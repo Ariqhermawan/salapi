@@ -2,8 +2,9 @@
 
 import { useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
+import { SkeletonLine, SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { Ico } from "@/components/ui/kit";
 import { ScreenHeaderBar, vaultPartStyles as parts } from "@/components/VaultParts";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -13,6 +14,7 @@ import VaultPoolPending, { VaultNewsPending, vaultNewsSlots } from "@/components
 import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import screens from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
+import web from "@/components/web/WebVault.module.css";
 import styles from "./RouteLoading.module.css";
 
 /** The Disaster Vault while the server picks the viewer's vault: its header (Back works), its four tabs and, on the
@@ -28,6 +30,7 @@ export default function VaultLoading() {
   const view = vaultTabFromParams(useSearchParams());
   const tabLabels = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
   const goBack = useGoBack(pathname === "/vault/contribute" ? "/vault" : "/");
+  const webView = useWebView();
   const panelRef = useRef<HTMLDivElement>(null);
   useOnePageFit(panelRef, view === "vault");
   const status = <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>;
@@ -41,7 +44,29 @@ export default function VaultLoading() {
     </div>
   </div>;
   if (pathname !== "/vault" && pathname !== "/vault/legacy-v4") return null;
-  return <div className={`${screens.screen} ${screens.disasterScreen} ${screens.prototypeVault}`} data-testid="vault-loading">
+  // The web version (owner, 17 Dec 2026: the window became a phone column for a moment, then the board): the frame is
+  // also the web Vault's own first look (components/web/WebVault.tsx, nothing read yet), so on a computer the window
+  // keeps its width and the page lands in place. CSS shows it only on a computer, with the phone frame hidden (globals.css).
+  const webFrame = webView && pathname === "/vault" ? <div className={web.page} data-web-only="" data-web-wide="" data-web-vault="" data-testid="vault-loading-web">
+    <div className={web.main}>
+      <header className={web.title}>
+        <button type="button" className={web.back} aria-label={copy("Back")} onClick={goBack}>{Ico.back({ size: 20, c: "var(--sl-ink)" })}</button>
+        <h1>Disaster Vault</h1>
+      </header>
+      <div className={`${web.banner} sl-skel`} aria-hidden="true" />
+    </div>
+    <aside className={web.side} aria-hidden="true">
+      <div className={`${screens.panel} ${screens.activityPanel}`}><VaultPoolPending copy={copy} /></div>
+      <section className={web.feedCard}>
+        <div className={web.tabs} role="tablist">
+          <button type="button" role="tab" tabIndex={-1} aria-selected="true">{copy("Activity")}</button>
+          <button type="button" role="tab" tabIndex={-1} aria-selected="false">{copy("Progress")}</button>
+        </div>
+        <div className={web.feed}><SkeletonRows label={copy("Loading activity…")} rows={3} /></div>
+      </section>
+    </aside>
+  </div> : null;
+  return <>{webFrame}<div className={`${screens.screen} ${screens.disasterScreen} ${screens.prototypeVault}`} data-testid="vault-loading">
     <div className={screens.vaultPageHeader}>
       <button type="button" className={screens.backLink} aria-label={copy("Back")} onClick={goBack}>{Ico.back({ size: 18, c: "var(--sl-ink)" })}</button>
       {pathname === "/vault" ? <h1>Disaster Vault</h1> : <h1>{copy("Earlier Disaster Vault")}</h1>}
@@ -57,5 +82,5 @@ export default function VaultLoading() {
       {pathname === "/vault" ? <VaultNewsPending slots={vaultNewsSlots("v3")} /> : null}
     </div>
       : <span className={`${styles.block} sl-skel`} style={{ height: 320 }} aria-hidden="true" />}
-  </div>;
+  </div></>;
 }

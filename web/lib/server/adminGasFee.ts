@@ -3,7 +3,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { availableBalanceFromHorizon } from "@/lib/available-balance";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { HORIZON, networkFeeSponsor } from "@/lib/server/stellar";
-import { sponsorPolicy } from "@/lib/server/networkFeeSponsor";
+import { NEW_ACCOUNT_MIN_XLM, sponsorPolicy } from "@/lib/server/networkFeeSponsor";
 import { gasFeeWindowStart, type GasFeeAccount, type GasFeeData, type GasFeeHandle, type GasFeeKind, type GasFeeTx } from "@/lib/admin-gas-fee";
 
 // Loads the admin "Gas fee" section (lib/admin-gas-fee.ts): the fee-sponsor's balance from Horizon, every transaction
@@ -106,7 +106,8 @@ async function readRecorded(since: number): Promise<{ rows: Recorded[]; truncate
 export async function loadGasFeeData(offset: number, now = new Date()): Promise<GasFeeData> {
   const { mode, sponsor, capStroops } = sponsorConfig();
   const policy = sponsorPolicy();
-  const base = { mode, sponsor, capStroops, dailyLimit: policy.dailyLimit, floorStroops: policy.minXlmStroops, now, offset };
+  const base = { mode, sponsor, capStroops, dailyLimit: policy.dailyLimit, floorStroops: policy.minXlmStroops,
+    signupFloorStroops: NEW_ACCOUNT_MIN_XLM * 10_000_000n, now, offset };
   // No address: nothing was read, so nothing is claimed (not even "0 fees paid").
   if (!sponsor) return { ...base, account: null, history: null, handles: new Map(), recordedRead: true, unlanded: null };
 

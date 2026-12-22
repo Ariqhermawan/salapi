@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usdcAsDollars } from "@/lib/ui/cause-amounts";
 import { isOptimizableMedia } from "@/lib/ui/optimized-media";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CategoryArt, CategoryPicker } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
-import { useWebLayoutShown } from "@/components/WebView";
+import { useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
@@ -18,7 +19,7 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import CauseCollage from "@/components/ui/CauseCollage";
 import { COLLAGE_MAX } from "@/lib/cause-collage";
 import { ALL, browseCategories, browseCauseRows, browseStatuses, CAUSE_CATEGORIES, causeCategories, causePickerCategories, categoryPath, categorySlug, donatePicks, filterBrowseCauses } from "@/lib/donate-catalog";
-import { homeCount } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
@@ -31,6 +32,9 @@ import { PROTOTYPE_CAUSES, sampleOrganizerRating, type PrototypeCause } from "@/
 import type { ForYouPick, ForYouReason } from "@/lib/for-you";
 import { rememberPickChoice, usePrefersGeneralPicks } from "@/lib/ui/causes-pick-choice";
 import styles from "./PrototypeCausesScreen.module.css";
+
+/** Saved causes in the web version (components/web/WebSavedCauses): loaded only for it, drawn by the server with the page. */
+const WebSavedCauses = dynamic(() => import("@/components/web/WebSavedCauses"));
 
 const pickLabels = { foryou: "For you", trending: "Trending", almost: "Almost there", new: "New" };
 type PickList = { kind: keyof typeof pickLabels; causes: PrototypeCause[]; reasons?: ReadonlyMap<string, ForYouReason> };
@@ -61,11 +65,6 @@ export function causeHref(id: string, live: boolean) {
   return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
-export function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
-  const phrase = rating.count > 0 ? rating.count === 1 ? "Rated {figure} by {count} donor" : "Rated {figure} by {count} donors" : "Rated {figure}";
-  return causesCopy(locale, phrase).replace("{figure}", rating.figure).replace("{count}", rating.count.toLocaleString("en-US"));
-}
-
 export function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
@@ -86,46 +85,49 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
 
 /** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
  *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
-export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, dollars = false) {
+export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, namesAsset = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
-  // Under a dollar figure (the web version) the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
-  const goal = target && dollars && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
+  // On the web version's wide rows the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
+  const goal = target && namesAsset && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
   return goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised");
 }
 
-/** The raised figure as the phone prints it: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
+/** The raised figure with its asset: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
 export const raisedText = (cause: PrototypeCause) => cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
 
-/** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. `dollars`: the web
- *  version prints a USDC figure in dollars, as its Home and Vault do (owner, 16 Dec 2026); the phone keeps "USDC". */
-export function Raised({ cause, flow = false, dollars = false }: { cause: PrototypeCause; flow?: boolean; dollars?: boolean }) {
+/** The raised figure, plus the estimate note for assistive technology. A USDC figure is printed in dollars, as a cause's
+ *  donation rows and the Vault balance are (owner: the web version 16 Dec 2026, the phone 22 Dec 2026). */
+export function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
   const text = raisedText(cause);
-  const figure = (dollars && usdcAsDollars(text)) || text;
+  const figure = usdcAsDollars(text) || text;
   // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
   // since one NumberFlow box cannot be cut short with "…".
   return <>{flow ? <MoneyFlow value={figure} /> : figure}
     {cause.raisedEstimate && <span className="sr-only">, {causesCopy(locale, "market estimate")}</span>}</>;
 }
 
-function CausePhoto({ cause, large = false, live }: { cause: PrototypeCause; large?: boolean; live: boolean }) {
+function CausePhoto({ cause, large = false, live, first = false }: { cause: PrototypeCause; large?: boolean; live: boolean; first?: boolean }) {
   // The cover, joined side by side by the cause's next photos when the card fits more than one (Opsi 3 Kolase).
   const photos = cause.image ? [cause.image, ...(cause.photos ?? []).filter(src => src !== cause.image)].slice(0, COLLAGE_MAX) : [];
   return <span className={styles.photo}>
     {photos.length ? <CauseCollage photos={photos} draw={(src, sizes) =>
-      <CardImage src={src} sizes={sizes ?? (large ? "(max-width: 500px) 100vw, 480px" : "180px")} live={live} />} />
+      <CardImage src={src} sizes={sizes ?? (large ? "(max-width: 500px) 100vw, 480px" : "180px")} live={live} first={first && sizes === null} />} />
       : <span className={styles.photoEmpty} aria-hidden="true" />}
   </span>;
 }
 
-function CardImage({ src, sizes, live }: { src: string; sizes: string; live: boolean }) {
+function CardImage({ src, sizes, live, first = false }: { src: string; sizes: string; live: boolean; first?: boolean }) {
   // A live cause's photo is resized only when it is in the public media bucket (lib/ui/optimized-media.ts); if the
   // resized file fails, the original is drawn.
   const [failed, setFailed] = useState(false);
   const optimize = !live || (isOptimizableMedia(src) && !failed);
-  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} onError={live && optimize ? () => setFailed(true) : undefined} />;
+  // C50 (tester feedback, 19 Dec 2026): the first pick's cover is the page's largest paint on a phone, so it is asked for
+  // at once and ahead of the rest (Next 16 deprecates `priority`; HomeCausePicks does the same for Home's first pick).
+  return <Image src={src} fill sizes={sizes} alt="" unoptimized={!optimize} loading={first ? "eager" : undefined}
+    fetchPriority={first ? "high" : undefined} onError={live && optimize ? () => setFailed(true) : undefined} />;
 }
 
 function Progress({ cause }: { cause: PrototypeCause }) {
@@ -183,18 +185,20 @@ function reachLine(locale: ReturnType<typeof useT>["locale"], cause: PrototypeCa
   return [donors, deadline].filter(Boolean).join(" · ");
 }
 
-export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false, reason }: {
+export function FeaturedCard({ cause, saved, onSave, live, embedded = false, href = causeHref(cause.id, live), busy = false, reason, first = false }: {
   cause: PrototypeCause; saved: boolean; onSave?: () => void; live: boolean; embedded?: boolean; href?: string; busy?: boolean;
   reason?: ForYouReason;
+  /** The first pick on the page: its cover loads eagerly, at high priority (C50). */
+  first?: boolean;
 }) {
   const { locale } = useT();
   const prefetch = useConnectionAllowsExtras();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  const dollars = useWebLayoutShown();
+  const web = useWebLayoutShown();
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
     <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
-      <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} /></span>
+      <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} first={first} /></span>
       <span className={styles.featuredBody}>
       <CardTags cause={cause} />
       {reason && <ReasonLine reason={reason} organizer={cause.organizer} />}
@@ -204,12 +208,12 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
           <OrganizerPic cause={cause} />
           <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
         </span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b><Raised cause={cause} flow dollars={dollars} /></b>{" "}
-          {raisedLine(locale, cause, target, dollars)}</span>
+        <span><b><Raised cause={cause} flow /></b>{" "}
+          {raisedLine(locale, cause, target, web)}</span>
         {target && <strong aria-hidden="true"><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
@@ -230,7 +234,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  const dollars = useWebLayoutShown();
+  const web = useWebLayoutShown();
   // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
   // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
   return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
@@ -246,12 +250,12 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       {byline && <span className={styles.smallByline}>
         <OrganizerPic cause={cause} />
         <span className={styles.organizer}>{cause.organizer}</span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>}
       <Progress cause={cause} />
-      <b className={styles.smallRaised}><Raised cause={cause} dollars={dollars} /></b>
+      <b className={styles.smallRaised}><Raised cause={cause} /></b>
       <span className={styles.smallSub}>
-        {raisedLine(locale, cause, target, dollars)}</span>
+        {raisedLine(locale, cause, target, web)}</span>
     </span>
   </Link>;
 }
@@ -335,7 +339,7 @@ function PickTrack({ causes, reasons, live, saved, pending, onSave }: {
       {causes.map((cause, index) => <div key={cause.id} role="group" aria-roledescription="slide"
         aria-label={of(index)} inert={index !== active} className={styles.slide}>
         <FeaturedCard cause={cause} saved={saved.includes(cause.id)} busy={pending === cause.id} onSave={() => onSave(cause)} live={live} embedded
-          reason={reasons?.get(cause.id)} />
+          reason={reasons?.get(cause.id)} first={index === 0} />
       </div>)}
     </div>
     {causes.length > 1 && <div className={styles.dots} role="group" aria-label={causesCopy(locale, "Go to cause")}>
@@ -535,7 +539,7 @@ function SavedElsewhereCard({ id, title, live, busy, onRemove }: { id: string; t
 }
 
 const TOGGLE_TOAST: Partial<Record<SavedCauseToggle, string>> = {
-  saved: "Saved. It is in You, Saved causes",
+  saved: "Saved. It is in Profile, Saved causes",
   removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.",
   unverified: "Verify your account email to save causes.",
@@ -557,6 +561,7 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   archiveLinks?: boolean;
 }) {
   const { locale } = useT();
+  const web = useWebView();
   const copy = (phrase: string) => causesCopy(locale, phrase);
   const params = useSearchParams();
   const pathname = usePathname();
@@ -655,11 +660,12 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
   const offCatalog = useOffCatalogTitles(saved.filter(id => !catalog.some(item => item.id === id)), live && savedOnly && ready && savedReady);
   const savedEmpty = savedReady && savedCauses.length === 0 && offCatalog.length === 0;
   const headerCategory = pageCategory ?? pendingCategory;
-  const title = savedOnly ? copy("Saved causes") : copy(headerCategory || "Causes");
+  // The main list is the Donate tab's page and takes the tab's word, as Home's section does (board farreledwin/salapi#18).
+  const title = savedOnly ? copy("Saved causes") : headerCategory ? copy(headerCategory) : donateTabWord(locale);
   // The catalog reader's own error lines are English; the screen shows the translated catalog error.
   const errorLine = loadError ? copy("The Causes catalog is unavailable. Refresh and try again.") : "";
   // Its parts rise in one after another as Donate is entered, as Home's and You's do (owner, 10 Dec 2026).
-  return <div ref={main} className={`${styles.screen} sl-stagger`}>
+  const phone = <div ref={main} className={`${styles.screen} sl-stagger`}>
     {savedOnly || categorySlugParam ? <header className={styles.header}>
       <button type="button" className={styles.back} onClick={goBack} aria-label={copy("Back")}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       {headerCategory && !savedOnly && <span className={styles.categoryArt}><CategoryArt name={headerCategory} /></span>}
@@ -728,4 +734,12 @@ export default function PrototypeCausesScreen({ initialSavedOnly = false, catego
     {live && archiveLinks && savedOnly && ready && savedReady &&
       <Link href="/campaigns?mode=testnet&saved=1" className={styles.legacyBrowse}>{copy("View earlier saved Testnet causes")}</Link>}
   </div>;
+  // Saved causes in the web version on a computer: Donate's cards in a grid (WebSavedCauses), the phone screen kept
+  // underneath out of sight (globals.css [data-web-saved] ~ *). The /saved page only: Donate's own web page covers the rest.
+  return web && initialSavedOnly ? <>
+    <WebSavedCauses catalogLoading={loading} catalogError={!!loadError} onRetryCatalog={onRetry} status={savedCauseList.status} onRetrySaved={savedCauseList.retry}
+      saved={savedCauses} offCatalog={offCatalog} pending={savedCauseList.pending} live={live} onRemove={id => void toggleSaved(id)}
+      archiveLink={live && archiveLinks} onBack={goBack} />
+    {phone}
+  </> : phone;
 }

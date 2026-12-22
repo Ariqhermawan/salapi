@@ -1,7 +1,7 @@
 import test from "node:test";
 import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -17,7 +17,6 @@ import { LOCALES, LOCALE_META, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_RECIPIENT, PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { xlmToStroopsExact } from "../lib/money.ts";
 import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts";
 import * as paymentChannels from "../lib/payment-channels.ts";
 import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
@@ -59,7 +58,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
   walletUi["@/components/wallet/AmountCard"] = { __esModule: true, default: (props: Record<string, unknown>) => React.createElement("section", null, props.label as string, React.createElement("input", { disabled: !!props.off, readOnly: true, value: String(props.text ?? "") }), props.sub as React.ReactNode), Equivalent: walletBox };
   walletUi["@/components/wallet/WalletReceipt"] = { __esModule: true, default: walletBox, ReceiptRoute: walletBox };
   runInNewContext(codes[name], {
-    exports: screen, fetch: forbidden, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden }, addEventListener() {}, removeEventListener() {} },
+    exports: screen, fetch: forbidden, process: { env: {} }, window: { location: {}, sessionStorage: { getItem: forbidden, setItem: forbidden }, addEventListener() {}, removeEventListener() {} },
     require(dependency: string) {
       if (dependency === "react") return mounted?.hooks ?? React;
       if (dependency in walletUi) return walletUi[dependency];
@@ -78,6 +77,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/MarketValue") return { default: box };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null, status: "ready" }) };
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return copyModule;
       if (dependency === "@/lib/i18n/revamp-home") return { homeCopy };
@@ -106,8 +106,11 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
+      // The web version is off here (WebView stub), so its settings page is never drawn.
+      if (dependency === "@/components/web/WebSettings") return { default: () => null, WebOptions: () => null, ThemePreview: () => null, webSettingsStyles: {} };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
+      if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
@@ -118,7 +121,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "./PaymentChannelOptions") return { default: () => React.createElement("span", null, paymentChannelText(locale, "notMoney")) };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
       if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };
-      if (dependency === "@/lib/money") return { xlmToStroopsExact };
+      if (dependency === "@/lib/money") return {};
       if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "issuer", network: "Stellar Testnet" }, usdcToUnitsExact: () => 0n, usdcUnitsToAmount: () => "0" };
       if (dependency === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
       if (dependency === "@/lib/payment-channels") return paymentChannels;
@@ -266,4 +269,21 @@ test("owned rendered screens contain no untranslated user-facing JSX prose", () 
     }
     visit(ast);
   }
+});
+
+// One word per idea in Indonesian (22 Dec 2026): the same money label must not change between screens.
+test("the Indonesian money words are the same on every screen", () => {
+  const dir = new URL("../lib/i18n/", import.meta.url);
+  const words: Record<string, string> = { "Your wallet is empty": "Wallet kamu masih kosong", "Add money": "Isi saldo", Amount: "Jumlah", "Organizer fee": "Bagian penggalang dana" };
+  const seen = new Set<string>();
+  for (const file of readdirSync(dir).filter(name => name.endsWith(".ts"))) {
+    const source = readFileSync(new URL(file, dir), "utf8");
+    assert.doesNotMatch(source, /dompet(?! dhuafa)/i, `${file} says wallet`);
+    // Rows are `"English": ["tl", "id", "vi"]`.
+    for (const [, key, id] of source.matchAll(/^\s*"([^"]+)": \["[^"]*", "([^"]*)", "[^"]*"\]/gm)) if (Object.hasOwn(words, key)) {
+      seen.add(key);
+      assert.equal(id, words[key], `${file}: ${key}`);
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(words).sort());
 });

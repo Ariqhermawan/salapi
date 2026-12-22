@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 // The landing's "Silk Drift" waves (public/landing/landing.js, the hero's WebGL2 shader), for a card. Only the colours
 // and the scale differ: the card is blue from the app's own family (#12279a to #2f5cf0, owner 13 Dec 2026, "terlalu
 // kontras" on navy), and `u_scale` is a fixed span in CSS px instead of the window's height, so a small card shows one
 // or two big soft folds as a crop of the landing does. No WebGL2: the canvas stays empty and the card's own CSS
 // background shows. Reduced motion: one still frame, as the landing draws. Off screen or in a hidden tab: no frames.
+// `palette="landing"` is the landing's own field (the guest welcome, Ariq 18 Dec 2026): its colours, and one unit per
+// canvas height as the landing's window. A lost WebGL context paints the canvas white (grey under a scrim, seen in the
+// desktop app's preview on 18 Dec 2026), so the canvas goes and the CSS background behind it shows.
 const VERT = `#version 300 es
 in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
@@ -38,13 +41,29 @@ const rgb = (hex: string) => {
   return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
 };
 
-export default function SilkDrift({ className }: { className?: string }) {
+/** The landing's colours (public/landing/landing.js): deep, mid, and the sheen mixed 65% from #eef2ff to #5b8cff. */
+const PALETTES: Record<"vault" | "landing", { deep: string; mid: string }> = {
+  vault: { deep: "#12279a", mid: "#2f5cf0" },
+  landing: { deep: "#08102e", mid: "#2448d6" },
+};
+
+export default function SilkDrift({ className, palette = "vault", paused = false }: { className?: string;
+  palette?: keyof typeof PALETTES;
+  /** Held on the frame it shows (a popup over it), and moving again when false. */
+  paused?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [lost, setLost] = useState(false);
+  const held = useRef(paused);
+  const rerun = useRef<() => void>(() => {});
+  useEffect(() => { held.current = paused; rerun.current(); }, [paused]);
   useEffect(() => {
     const canvas = ref.current;
     // alpha: an unpainted canvas stays clear, so the card's own blue shows until the first frame (or without WebGL2).
     const gl = canvas?.getContext("webgl2", { antialias: false });
     if (!canvas || !gl) return;
+    if (gl.isContextLost()) { setLost(true); return; }
+    const onLost = (event: Event) => { event.preventDefault(); setLost(true); };
+    canvas.addEventListener("webglcontextlost", onLost);
     const shader = (type: number, source: string) => {
       const made = gl.createShader(type);
       if (!made) return null;
@@ -52,9 +71,9 @@ export default function SilkDrift({ className }: { className?: string }) {
       return gl.getShaderParameter(made, gl.COMPILE_STATUS) ? made : null;
     };
     const vert = shader(gl.VERTEX_SHADER, VERT), frag = shader(gl.FRAGMENT_SHADER, FRAG), program = gl.createProgram();
-    if (!vert || !frag || !program) return;
+    if (!vert || !frag || !program) return () => canvas.removeEventListener("webglcontextlost", onLost);
     gl.attachShader(program, vert); gl.attachShader(program, frag); gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return () => canvas.removeEventListener("webglcontextlost", onLost);
     gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
@@ -62,16 +81,25 @@ export default function SilkDrift({ className }: { className?: string }) {
     gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     const uniform = (name: string) => gl.getUniformLocation(program, name);
     const sheen = rgb("#eef2ff"), accent = rgb("#5b8cff");
-    gl.uniform3fv(uniform("u_deep"), rgb("#12279a")); gl.uniform3fv(uniform("u_mid"), rgb("#2f5cf0"));
+    const colours = PALETTES[palette];
+    gl.uniform3fv(uniform("u_deep"), rgb(colours.deep)); gl.uniform3fv(uniform("u_mid"), rgb(colours.mid));
     gl.uniform3fv(uniform("u_sheen"), sheen.map((value, index) => value + (accent[index] - value) * 0.65));
     // Device pixels, at most 2 per CSS px: the folds keep the board's size and the grain stays fine on a phone.
     const density = Math.min(2, window.devicePixelRatio || 1);
-    gl.uniform1f(uniform("u_scale"), SCALE * density);
+    const scale = uniform("u_scale");
+    if (palette === "vault") gl.uniform1f(scale, SCALE * density);
     const time = uniform("u_time"), resolution = uniform("u_resolution");
+    // The size this program was last given: a run of this effect again (React Strict Mode, a new palette) has a new
+    // program on a canvas already the right size, and must still give it the size and scale.
+    let sized = "";
     const draw = (seconds: number) => {
+      if (gl.isContextLost()) return;
       const width = Math.max(1, Math.round(canvas.clientWidth * density)), height = Math.max(1, Math.round(canvas.clientHeight * density));
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height); gl.uniform2f(resolution, width, height);
+      if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+      if (sized !== `${width}x${height}`) {
+        sized = `${width}x${height}`;
+        gl.viewport(0, 0, width, height); gl.uniform2f(resolution, width, height);
+        if (palette !== "vault") gl.uniform1f(scale, height);
       }
       gl.uniform1f(time, seconds); gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
@@ -79,17 +107,26 @@ export default function SilkDrift({ className }: { className?: string }) {
     // would get a lost one. The context goes with its canvas.
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       draw(5);
-      return;
+      return () => canvas.removeEventListener("webglcontextlost", onLost);
     }
-    let frame = 0, onScreen = true;
-    const start = performance.now();
-    const tick = (now: number) => { draw((now - start) / 1000); frame = requestAnimationFrame(tick); };
-    const run = () => { cancelAnimationFrame(frame); if (onScreen && !document.hidden) frame = requestAnimationFrame(tick); };
+    let frame = 0, onScreen = true, seconds = 0, last = performance.now();
+    // Time runs only while frames are drawn, so a pause holds the folds where they are and play goes on from there.
+    const tick = (now: number) => { seconds += Math.min(0.1, (now - last) / 1000); last = now; draw(seconds); frame = requestAnimationFrame(tick); };
+    const run = () => {
+      cancelAnimationFrame(frame);
+      if (onScreen && !document.hidden && !held.current && !gl.isContextLost()) { last = performance.now(); frame = requestAnimationFrame(tick); }
+    };
+    rerun.current = run;
     const observer = new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; run(); });
     observer.observe(canvas);
     document.addEventListener("visibilitychange", run);
+    draw(0);
     run();
-    return () => { cancelAnimationFrame(frame); observer.disconnect(); document.removeEventListener("visibilitychange", run); };
-  }, []);
-  return <canvas ref={ref} className={className} aria-hidden="true" />;
+    return () => {
+      rerun.current = () => {};
+      cancelAnimationFrame(frame); observer.disconnect(); document.removeEventListener("visibilitychange", run);
+      canvas.removeEventListener("webglcontextlost", onLost);
+    };
+  }, [palette]);
+  return lost ? null : <canvas ref={ref} className={className} aria-hidden="true" />;
 }

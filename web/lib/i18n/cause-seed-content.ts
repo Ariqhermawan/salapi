@@ -22,14 +22,14 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
     tl: {
-      title: "Solar lamps para sa madilim na daan sa isang village sa Central Lombok",
+      title: "Solar lamps para sa madilim na daan sa Central Lombok",
       summary: "Labindalawang solar lamp ang magbibigay-liwanag sa 800 metrong daan na nilalakad gabi-gabi ng 46 na pamilya papunta sa main road.",
       story: "Labindalawang solar lamp ang magbibigay-liwanag sa 800 metrong daan na nilalakad gabi-gabi ng 46 na pamilya papunta sa main road. Ako ang nagko-coordinate ng youth group sa aming hamlet sa Central Lombok, at mula nang bumagsak ang mga lumang posteng kahoy noong nakaraang tag-ulan, tuluyan nang madilim ang daan. Umuuwi ang mga nanay galing palengke pagkalubog ng araw na flashlight ng phone lang ang ilaw, magkapares na naglalakad ang mga bata papunta sa evening study group nila, at dalawang kapitbahay na ang nahulog sa kanal noong October.\n\nDito eksaktong mapupunta ang pera: 12 all-in-one solar street lamp na $85 bawat isa ($1,020), 12 galvanised na poste na $25 bawat isa ($300), at semento, buhangin at bolts para sa pundasyon ($130). Kabuuan: $1,450. Kami mismo sa youth group ang maghuhukay at magbubuhos ng pundasyon sa loob ng dalawang weekend, kaya walang gastos sa labor.\n\nTimeline: oorderin ang mga lamp sa isang supplier sa Mataram sa linggong magsara ang funding, darating ito sa loob ng mga sampung araw, at ikakabit sa sumunod na dalawang weekend.\n\nProof: Ia-upload ko ang invoice ng supplier, litrato ng bawat poste na may nakapintang numero, at litrato sa gabi ng naiilawang daan. Nasa escrow ang pondo hanggang ma-rate ng mga donor ang proof na iyon.",
       location: "Central Lombok, West Nusa Tenggara, Indonesia",
       stages: [],
     },
     id: {
-      title: "Lampu tenaga surya untuk gang gelap di desa kami, Lombok Tengah",
+      title: "Lampu surya untuk gang gelap di desa Lombok Tengah",
       summary: "Dua belas lampu tenaga surya akan menerangi gang sepanjang 800 meter yang dilewati 46 keluarga setiap malam menuju jalan utama.",
       story: "Dua belas lampu tenaga surya akan menerangi gang sepanjang 800 meter yang dilewati 46 keluarga setiap malam menuju jalan utama. Aku koordinator karang taruna di dusun kami di Lombok Tengah, dan sejak tiang-tiang kayu yang lama roboh di musim hujan kemarin, gang ini gelap gulita. Ibu-ibu pulang dari pasar setelah magrib pakai senter HP, anak-anak berangkat ke kelompok belajar malam berdua-dua, dan dua tetangga kami jatuh ke selokan bulan Oktober lalu.\n\nDananya dipakai persis untuk ini: 12 lampu jalan tenaga surya all-in-one seharga $85 per unit ($1,020), 12 tiang galvanis seharga $25 per batang ($300), serta semen, pasir, dan baut untuk pondasinya ($130). Total $1,450. Karang taruna kami menggali dan mengecor pondasinya sendiri selama dua akhir pekan, jadi tidak ada biaya tukang.\n\nJadwal: lampu dipesan dari pemasok di Mataram pada minggu galang dana ditutup, tiba sekitar sepuluh hari kemudian, lalu dipasang selama dua akhir pekan berikutnya.\n\nBukti: aku akan mengunggah invoice dari pemasok, foto setiap tiang dengan nomornya yang dicat, dan foto gang yang sudah terang di malam hari. Dana tetap di escrow sampai donatur menilai bukti tersebut.",
       location: "Lombok Tengah, Nusa Tenggara Barat, Indonesia",
@@ -52,14 +52,14 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
     tl: {
-      title: "Waiting shed na may bubong para sa jeepney stop ng barangay namin",
+      title: "Waiting shed para sa jeepney stop ng barangay namin",
       summary: "Walang bubong ang jeepney stop namin sa national road, kaya nakabilad sa araw ang mga estudyante at vendor habang naghihintay, at basang-basa sila pag umulan sa hapon.",
       story: "Walang bubong ang jeepney stop namin sa national road, kaya nakabilad sa araw ang mga estudyante at vendor habang naghihintay, at basang-basa sila pag umulan sa hapon. Purok leader ako sa Jaro, Iloilo City, at mga 300 tao ang gumagamit ng stop na ito tuwing umaga, kasama ang mga bata mula sa elementary school sa dulo ng kalye at mga nanay na may bitbit na paninda papuntang palengke.\n\nLupa ng barangay ang puwesto at aprubado na ng council ang simpleng 3 x 6 metrong shed na may bench. Ang gastos ayon sa quote ng hardware dito sa amin: steel posts at roof frame $980, long-span na yero $640, concrete footings at sahig $520, kahoy na bench at pintura $260, at bayad sa welder para sa apat na araw $200. Kabuuan: $2,600.\n\nTimeline: magsisimula ang welder sa loob ng isang linggo pagka-payout at mga dalawang linggo ang trabaho. Ang mga volunteer ng purok ang bahala sa concrete.\n\nProof: Ibabahagi ko ang mga resibo ng hardware, ang pinirmahang acknowledgment ng welder, at before-and-after na litrato na kuha sa parehong puwesto. Ira-rate muna ng mga donor ang proof bago ilabas ang kahit anong pera.",
       location: "Jaro, Iloilo City, Philippines",
       stages: [],
     },
     id: {
-      title: "Halte beratap untuk tempat tunggu jeepney di barangay kami",
+      title: "Halte beratap untuk jeepney di barangay kami",
       summary: "Tempat tunggu jeepney kami di jalan nasional tidak punya atap, jadi pelajar dan pedagang menunggu di bawah terik matahari dan basah kuyup saat hujan sore datang.",
       story: "Tempat tunggu jeepney kami di jalan nasional tidak punya atap, jadi pelajar dan pedagang menunggu di bawah terik matahari dan basah kuyup saat hujan sore datang. Aku ketua purok di Jaro, Kota Iloilo, dan sekitar 300 orang memakai tempat tunggu ini setiap pagi, termasuk anak-anak SD di ujung jalan dan para nanay yang membawa hasil kebun ke pasar.\n\nLahannya milik barangay dan dewan barangay sudah menyetujui halte sederhana berukuran 3 x 6 meter lengkap dengan bangku. Rincian biaya dari penawaran toko bangunan setempat: tiang baja dan rangka atap $980, atap spandek panjang $640, pondasi dan lantai cor $520, bangku kayu dan cat $260, serta upah tukang las selama empat hari $200. Total $2,600.\n\nJadwal: tukang las mulai bekerja dalam seminggu setelah dana dicairkan, dan pengerjaannya makan waktu sekitar dua minggu. Relawan purok yang mengurus pengecoran.\n\nBukti: aku akan membagikan nota toko bangunan, tanda terima yang ditandatangani tukang las, serta foto sebelum dan sesudah yang diambil dari titik yang sama. Donatur menilai bukti itu dulu sebelum dana dicairkan.",
       location: "Jaro, Kota Iloilo, Filipina",
@@ -82,7 +82,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
     tl: {
-      title: "Tulungan si Bu Ratna na makapagpa-cataract surgery at makapanahi ulit",
+      title: "Cataract surgery para makapanahi ulit si Bu Ratna",
       summary: "Balo si Bu Ratna at tumatanggap siya ng tahi para buhayin ang tatlong anak niya sa Tegal, pero dahil sa katarata, hindi na niya maisulot ang sinulid sa karayom mula pa noong August.",
       story: "Balo si Bu Ratna at tumatanggap siya ng tahi para buhayin ang tatlong anak niya sa Tegal, pero dahil sa katarata, hindi na niya maisulot ang sinulid sa karayom mula pa noong August. Dalawang bahay lang ang layo ko sa kanila at labindalawang taon ko nang kilala ang pamilya niya.\n\nSagot ng national health card niya ang mismong operasyon sa eye clinic sa Semarang, pero hindi ang pamasahe, ang mas magandang lens na nirekomenda ng doktor, o ang mga linggong hindi siya makakapagtrabaho. Eksaktong sagot ng cause na ito: upgrade sa foldable lens $150, tatlong balikang bus trip papuntang Semarang para sa kanya at sa panganay niyang anak $60, dalawang gabing tutuluyan malapit sa clinic $40, eye drops at follow-up check $50, at dalawang linggong grocery para sa mga bata habang nagpapahinga siya $80. Kabuuan: $380.\n\nTimeline: naka-book ang surgery sa ikalawang linggo pagsara ng funding, at ang follow-up check ay makalipas ang isang buwan.\n\nProof: Ipo-post ko ang resibo ng clinic para sa lens, ang mga bus ticket, at litrato ni Bu Ratna na nasa sewing machine na ulit, nang may pahintulot niya. Nasa escrow ang pera hanggang ma-rate ng mga donor ang mga resibong iyon.",
       location: "Tegal, Central Java, Indonesia",
@@ -112,14 +112,14 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["Month 1 sessions and brace", "Month 2 sessions", "Month 3 sessions"],
     },
     tl: {
-      title: "Physiotherapy para makalakad ulit si Minh matapos ang aksidente sa kalsada",
+      title: "Physiotherapy para makalakad ulit si Minh matapos maaksidente",
       summary: "Si Minh ay 34 taong gulang na delivery rider sa Huế na nabalian ng kaliwang binti at balakang nang masagi ng truck ang motorbike niya noong September.",
       story: "Si Minh ay 34 taong gulang na delivery rider sa Huế na nabalian ng kaliwang binti at balakang nang masagi ng truck ang motorbike niya noong September. Tapos at bayad na ang surgery, pero sabi ng mga doktor kailangan niya ng tatlong buwang physiotherapy, tatlong session kada linggo, para makalakad nang walang saklay at makabalik sa trabaho. Nagtuturo ako ng English sa isang language centre sa Huế at tatlong taon ko nang kapitbahay si Minh, kaya pinakiusapan ako ng pamilya niya na ako ang mag-handle nito at itabi ang bawat resibo.\n\nKabuuan: 36 na session sa rehabilitation ward ng ospital na $22 bawat isa ($792), taxi papunta at pauwi na mga $60 kada buwan ($180), at knee brace kasama ang resistance bands para sa home exercises sa unang buwan ($108). Lahat-lahat, $1,080.\n\nRecurring cause ito na may tatlong stage, kaya makikita ng mga donor ang proof ng bawat buwan bago ang susunod na payout. Ang Stage 1 ay para sa unang buwan at sa brace, ang stages 2 at 3 para sa sumunod na dalawang buwan.\n\nProof sa bawat stage: ang monthly invoice ng ward, ang mga resibo ng taxi, at maikling note mula sa physiotherapist niya tungkol sa progreso niya. Nasa escrow ang pera ng bawat buwan hanggang ma-rate ng mga donor ang proof ng buwang iyon.",
       location: "Huế, Vietnam",
       stages: ["Buwan 1: mga session at brace", "Buwan 2: mga session", "Buwan 3: mga session"],
     },
     id: {
-      title: "Fisioterapi agar Minh bisa berjalan lagi setelah kecelakaan di jalan",
+      title: "Fisioterapi agar Minh bisa jalan lagi setelah kecelakaan",
       summary: "Minh, kurir motor berusia 34 tahun di Huế, patah kaki kiri dan pinggul saat motornya diserempet truk pada bulan September.",
       story: "Minh, kurir motor berusia 34 tahun di Huế, patah kaki kiri dan pinggul saat motornya diserempet truk pada bulan September. Operasinya sudah selesai dan lunas, tapi dokter bilang dia butuh fisioterapi selama tiga bulan, tiga sesi seminggu, supaya bisa berjalan tanpa kruk dan kembali bekerja. Aku mengajar bahasa Inggris di sebuah lembaga kursus di Huế dan Minh sudah jadi tetanggaku selama tiga tahun, jadi keluarganya memintaku mengelola galang dana ini dan menyimpan setiap kuitansi.\n\nRinciannya: 36 sesi di unit rehabilitasi rumah sakit seharga $22 per sesi ($792), ongkos taksi pulang-pergi sekitar $60 sebulan ($180), dan penyangga lutut beserta resistance band untuk latihan di rumah pada bulan pertama ($108). Totalnya $1,080.\n\nIni galang dana berulang dengan tiga tahap, jadi donatur bisa melihat bukti setiap bulan sebelum pencairan berikutnya. Tahap 1 untuk bulan pertama plus penyangga lutut, tahap 2 dan 3 untuk dua bulan berikutnya.\n\nBukti untuk setiap tahap: invoice bulanan dari unit rehabilitasi, kuitansi taksi, dan catatan singkat dari fisioterapisnya tentang perkembangannya. Dana setiap bulan tetap di escrow sampai donatur menilai bukti bulan itu.",
       location: "Huế, Vietnam",
@@ -209,7 +209,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["School kits para sa Term 1", "School kits para sa Term 2"],
     },
     id: {
-      title: "Perlengkapan sekolah untuk 25 anak kampung nelayan di Kupang",
+      title: "Alat sekolah untuk 25 anak kampung nelayan di Kupang",
       summary: "Dua puluh lima anak dari keluarga nelayan di lingkungan kami di Kupang berangkat sekolah dengan sepatu robek dan berbagi satu set buku pelajaran untuk bertiga.",
       story: "Dua puluh lima anak dari keluarga nelayan di lingkungan kami di Kupang berangkat sekolah dengan sepatu robek dan berbagi satu set buku pelajaran untuk bertiga. Aku mengelola kelompok membaca kecil sepulang sekolah di teras rumahku, dan sebagian besar anak-anak ini datang setiap sore. Tahun ini musim melaut sedang buruk dan para orang tua harus memilih antara makanan atau perlengkapan sekolah.\n\nSetiap anak mendapat satu paket setiap semester: sepatu sekolah ($9), tas ransel ($6), enam buku tulis dan pulpen ($3), dan satu set buku pelajaran bekas sesuai kelasnya ($6). Jadi $24 per anak, atau $600 per semester untuk 25 anak, dan $1,200 untuk dua semester dalam satu tahun ajaran.\n\nIni galang dana berulang dengan dua tahap: tahap 1 membeli paket untuk semester depan, dan tahap 2 membeli paket semester kedua sekitar lima bulan kemudian, saat sepatu anak-anak sudah kekecilan.\n\nBukti untuk setiap tahap: nota toko, foto paket yang dijajarkan dengan kartu nama depan tiap anak, dan lembar tanda terima dari para orang tua. Dana setiap tahap tetap di escrow sampai donatur menilai buktinya.",
       location: "Kupang, Nusa Tenggara Timur, Indonesia",
@@ -239,7 +239,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
     id: {
-      title: "Buku cerita dan pojok baca untuk tempat penitipan anak di Benguet",
+      title: "Buku cerita dan pojok baca untuk daycare di Benguet",
       summary: "Tempat penitipan anak milik barangay kami di La Trinidad punya 38 anak usia tiga sampai lima tahun dan cuma sebelas buku bergambar, kebanyakan halamannya sudah hilang.",
       story: "Tempat penitipan anak milik barangay kami di La Trinidad punya 38 anak usia tiga sampai lima tahun dan cuma sebelas buku bergambar, kebanyakan halamannya sudah hilang. Aku jadi relawan di sana dua pagi seminggu, dan Teacher Joy, yang mengelola tempat itu, memintaku membantu membuat pojok baca yang layak sebelum tahun ajaran berikutnya.\n\nRencana dan biayanya: 150 buku bergambar berbahasa Inggris, Filipino, dan Ilocano dari toko buku di Baguio, sekitar $2.40 per buku ($360), dua rak kayu rendah buatan tukang kayu setempat ($140), tikar lantai dan bantal ($90), serta mesin laminating dan plastiknya untuk melindungi buku yang paling sering dipakai ($50). Total $640.\n\nJadwal: aku membeli bukunya di Baguio dalam seminggu setelah galang dana ditutup, dan tukang kayu butuh sepuluh hari untuk membuat raknya. Pojok baca dibuka sebelum akhir bulan itu.\n\nBukti: nota toko buku beserta daftar judulnya, nota tukang kayu, dan foto pojok baca yang sudah jadi dengan wajah anak-anak membelakangi kamera. Dana ditahan di escrow sampai donatur menilai nota-nota itu.",
       location: "La Trinidad, Benguet, Filipina",
@@ -262,7 +262,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["Month 1 formula and rent", "Month 2 formula and rent", "Month 3 formula and rent"],
     },
     tl: {
-      title: "Formula, diaper at upa para sa bagong silang na kambal ni Pak Udin",
+      title: "Formula, diaper at upa para sa kambal ni Pak Udin",
       summary: "Motorbike taxi driver si Pak Udin sa Medan, at nanganak ang asawa niya ng kambal nang anim na linggong maaga noong October.",
       story: "Motorbike taxi driver si Pak Udin sa Medan, at nanganak ang asawa niya ng kambal nang anim na linggong maaga noong October. Malusog na ang mga baby ngayon, pero hindi kaya ng asawa niyang magpasuso nang sapat para sa dalawa, at naubos ng ilang linggong pabalik-balik sa ospital ang ipon niya at ang pambayad sana sa upa. Kapitbahay niya ako at tumutulong ang asawa ko sa mga baby tuwing umaga.\n\nBawat buwan sa susunod na tatlong buwan, sagot ng cause na ito ang infant formula para sa dalawa, mga 14 na lata na $6 ($84), diaper at wipes ($36), at bahagi ng upa sa kuwarto nila ($30). $150 iyon kada buwan at $450 lahat-lahat.\n\nRecurring cause ito na may tatlong buwanang stage, kaya buwan-buwan darating ang tulong at makikita mo kung saan napunta ang bawat buwan bago bayaran ang susunod.\n\nProof sa bawat stage: mga resibo mula sa minimarket para sa formula at diaper, ang resibo ng upa mula sa landlord, at litrato ng mga supply, hindi kailanman ng mukha ng mga baby. Nasa escrow ang pera ng bawat buwan hanggang ma-rate ng mga donor ang proof nito.",
       location: "Medan, North Sumatra, Indonesia",
@@ -292,14 +292,14 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
     tl: {
-      title: "Tulungan si Nanay Lorna na ma-restock ang sari-sari store niya matapos ang operasyon",
+      title: "Tulong sa sari-sari store ni Nanay Lorna matapos operahan",
       summary: "Si Nanay Lorna ay 19 na taon nang may maliit na sari-sari store sa harap ng bahay niya sa Quezon City, at ito ang nagpapaaral sa mga apo niya.",
       story: "Si Nanay Lorna ay 19 na taon nang may maliit na sari-sari store sa harap ng bahay niya sa Quezon City, at ito ang nagpapaaral sa mga apo niya. Noong September, inoperahan siya sa gallbladder at dalawang buwang sarado ang tindahan. Para mabayaran ang ospital, naibenta niya ang karamihan ng paninda, at nasira ang luma niyang chest freezer habang hindi ginagamit. Pamangkin niya ako at ako ang tumutulong sa listahan ng tindahan.\n\nPara makapagbukas ulit nang maayos, kailangan niya ng panimulang paninda na bigas, de-lata, noodles, sabon at inumin mula sa isang wholesale store ($240), secondhand na chest freezer para sa yelo at malamig na inumin ($150), at bagong padlock at wire mesh para sa bintana ng tindahan ($30). Kabuuan: $420.\n\nTimeline: bibilhin namin ang paninda at ang freezer sa weekend pagsara ng funding, at magbubukas ulit siya sa linggo ring iyon.\n\nProof: ang resibo ng wholesale, ang resibo ng nagbenta ng freezer, at litrato ng tindahang puno na ulit ng paninda. Nasa escrow ang pera hanggang ma-rate ng mga donor ang proof.",
       location: "Quezon City, Metro Manila, Philippines",
       stages: [],
     },
     id: {
-      title: "Bantu Nanay Lorna mengisi lagi warung sari-sari-nya setelah operasi",
+      title: "Bantu Nanay Lorna isi lagi warungnya setelah operasi",
       summary: "Nanay Lorna sudah 19 tahun membuka warung sari-sari kecil di depan rumahnya di Quezon City, dan dari warung itulah sekolah cucu-cucunya dibiayai.",
       story: "Nanay Lorna sudah 19 tahun membuka warung sari-sari kecil di depan rumahnya di Quezon City, dan dari warung itulah sekolah cucu-cucunya dibiayai. Bulan September dia menjalani operasi kantong empedu dan warungnya tutup selama dua bulan. Untuk membayar rumah sakit, dia menjual sebagian besar dagangannya, dan freezer box lamanya rusak karena lama tidak dipakai. Aku keponakannya dan aku membantu mengurus pembukuan warung.\n\nSupaya bisa buka lagi dengan layak, dia butuh stok awal beras, makanan kaleng, mi, sabun, dan minuman dari toko grosir ($240), freezer box bekas untuk es dan minuman dingin ($150), serta gembok baru dan kawat ram untuk jendela warung ($30). Total $420.\n\nJadwal: kami membeli stok dan freezer-nya pada akhir pekan setelah galang dana ditutup, dan dia buka lagi minggu itu juga.\n\nBukti: nota grosir, kuitansi dari penjual freezer, dan foto warung yang sudah terisi lagi. Dana tetap di escrow sampai donatur menilai buktinya.",
       location: "Quezon City, Metro Manila, Filipina",
@@ -322,14 +322,14 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["Month 1 meals", "Month 2 meals", "Month 3 meals"],
     },
     tl: {
-      title: "Pagkain dalawang beses kada linggo para sa 30 matatandang kapitbahay sa Penjaringan",
+      title: "Pagkain dalawang beses kada linggo para sa 30 matatanda",
       summary: "Tatlumpung matatanda sa neighborhood namin sa Penjaringan ang mag-isang nakatira o kasama lang ang mga apo, at marami sa kanila ang isang beses lang nakakakain nang maayos sa isang araw.",
       story: "Tatlumpung matatanda sa neighborhood namin sa Penjaringan ang mag-isang nakatira o kasama lang ang mga apo, at marami sa kanila ang isang beses lang nakakakain nang maayos sa isang araw. Mula noong July, ilan sa aming mga nanay ang nagluluto ng tanghalian tuwing Martes at Biyernes sa kusina ko at hinahatid ito bahay-bahay nang naglalakad. Sariling bulsa namin ang gumagastos, at hindi na namin ito kakayanin nang matagal.\n\nBawat meal ay may kanin, gulay, tempeh o tofu, itlog o isda, at prutas, at $1.90 ang gastos namin para gawin ito. Tatlumpung tao, walong meal kada buwan: $456 kada buwan para sa pagkain, dagdag $24 para sa gas sa pagluluto at food containers. $480 iyon kada buwan, o $1,440 para sa tatlong buwan.\n\nRecurring cause ito na may tatlong buwanang stage, at magsisimula ang stage 1 sa unang linggo pagsara ng funding.\n\nProof sa bawat stage: ang mga resibo namin sa palengke, ang delivery list na initials at house number lang ang nakalagay, at mga litrato ng araw ng pagluluto. Nasa escrow ang pera ng bawat buwan hanggang ma-rate ng mga donor ang proof nito.",
       location: "Penjaringan, North Jakarta, Indonesia",
       stages: ["Buwan 1: mga pagkain", "Buwan 2: mga pagkain", "Buwan 3: mga pagkain"],
     },
     id: {
-      title: "Makan dua kali seminggu untuk 30 tetangga lansia di Penjaringan",
+      title: "Makan dua kali seminggu untuk 30 lansia Penjaringan",
       summary: "Tiga puluh lansia di lingkungan kami di Penjaringan tinggal sendirian atau bersama cucu, dan banyak dari mereka hanya makan layak sekali sehari.",
       story: "Tiga puluh lansia di lingkungan kami di Penjaringan tinggal sendirian atau bersama cucu, dan banyak dari mereka hanya makan layak sekali sehari. Sejak Juli, beberapa dari kami ibu-ibu memasak makan siang setiap Selasa dan Jumat di dapurku dan mengantarkannya dari pintu ke pintu dengan berjalan kaki. Selama ini kami bayar dari kantong sendiri, dan kami tidak sanggup bertahan lebih lama lagi.\n\nSetiap porsi berisi nasi, sayur, tempe atau tahu, telur atau ikan, dan buah, dengan biaya $1.90 per porsi. Tiga puluh orang, delapan kali makan sebulan: $456 sebulan untuk makanan, ditambah $24 untuk gas masak dan wadah makanan. Jadi $480 sebulan, atau $1,440 untuk tiga bulan.\n\nIni galang dana berulang dengan tiga tahap bulanan, dan tahap 1 dimulai minggu pertama setelah galang dana ditutup.\n\nBukti untuk setiap tahap: nota belanja dari pasar, daftar pengantaran yang hanya berisi inisial dan nomor rumah, dan foto saat hari memasak. Dana setiap bulan tetap di escrow sampai donatur menilai buktinya.",
       location: "Penjaringan, Jakarta Utara, Indonesia",
@@ -403,14 +403,46 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
   },
+  // Not from the seed pack: Salapi's own example cause on Cause v4 (its first), created in the app on 20 Dec 2026.
+  "garut-school-garden": {
+    en: {
+      title: "Seed packets for a school garden in Garut",
+      summary: "Behind our village primary school in Garut there is a strip of land nobody has used for years. This term, 28 fourth graders and their teacher want to turn it into a vegetable garden they look after themselves.",
+      story: "Behind our village primary school in Garut there is a strip of land nobody has used for years. This term, 28 fourth graders and their teacher want to turn it into a vegetable garden they look after themselves.\n\nYour gift buys what they still need to start:\n- Seed packets for spinach, chili and tomato, one row for every student\n- Six small watering cans\n- Bamboo stakes and string for the tomato rows\n\nEach child plants a row, waters it before class and keeps a simple growth diary. What they harvest goes home to their families, and the class learns where food comes from by growing it.\n\nOnce the seeds and tools are bought, I will post the receipts and photos of planting day as proof, and you rate it before the funds are released.\n\nIllustrative example cause on Stellar Testnet. Photos are AI concept scenes.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    tl: {
+      title: "Mga binhi para sa taniman ng paaralan sa Garut",
+      summary: "Sa likod ng elementary school ng village namin sa Garut, may kapirasong lupa na ilang taon nang walang gumagamit. Ngayong term, gusto ng 28 fourth grader at ng guro nila na gawin itong taniman ng gulay na sila mismo ang mag-aalaga.",
+      story: "Sa likod ng elementary school ng village namin sa Garut, may kapirasong lupa na ilang taon nang walang gumagamit. Ngayong term, gusto ng 28 fourth grader at ng guro nila na gawin itong taniman ng gulay na sila mismo ang mag-aalaga.\n\nBibilhin ng ambag mo ang mga kailangan pa nila para makapagsimula:\n- Mga pakete ng binhi ng spinach, sili at kamatis, isang hanay para sa bawat estudyante\n- Anim na maliliit na regadera\n- Mga tulos na kawayan at tali para sa mga hanay ng kamatis\n\nMagtatanim ang bawat bata ng isang hanay, didiligan ito bago magklase, at isusulat ang paglaki nito sa isang simpleng diary. Iuuwi nila sa pamilya ang ani, at matututunan ng klase kung saan galing ang pagkain sa pamamagitan ng pagtatanim nito.\n\nKapag nabili na ang mga binhi at gamit, ipo-post ko ang mga resibo at litrato ng araw ng pagtatanim bilang patunay, at ire-rate mo ito bago ilabas ang pondo.\n\nHalimbawang cause lang ito sa Stellar Testnet. Mga eksenang konsepto na gawa ng AI ang mga litrato.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    id: {
+      title: "Benih sayur untuk kebun sekolah di Garut",
+      summary: "Di belakang SD desa kami di Garut ada sebidang tanah yang sudah bertahun-tahun tidak dipakai. Semester ini, 28 siswa kelas empat dan guru mereka ingin mengubahnya menjadi kebun sayur yang mereka rawat sendiri.",
+      story: "Di belakang SD desa kami di Garut ada sebidang tanah yang sudah bertahun-tahun tidak dipakai. Semester ini, 28 siswa kelas empat dan guru mereka ingin mengubahnya menjadi kebun sayur yang mereka rawat sendiri.\n\nDonasimu dipakai untuk membeli yang masih mereka butuhkan:\n- Benih bayam, cabai, dan tomat, satu baris untuk setiap siswa\n- Enam gembor kecil\n- Ajir bambu dan tali untuk barisan tomat\n\nSetiap anak menanam satu baris, menyiramnya sebelum pelajaran dimulai, dan mencatat pertumbuhannya di buku harian sederhana. Hasil panennya dibawa pulang untuk keluarga, dan seluruh kelas belajar dari mana makanan berasal dengan menanamnya sendiri.\n\nSetelah benih dan alatnya dibeli, aku akan mengunggah nota dan foto hari menanam sebagai bukti, lalu kamu menilainya sebelum dana dicairkan.\n\nIni contoh galang dana di Stellar Testnet. Fotonya adegan konsep buatan AI.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    vi: {
+      title: "Hạt giống cho vườn rau của trường học ở Garut",
+      summary: "Phía sau trường tiểu học của làng chúng mình ở Garut có một dải đất nhiều năm nay không ai dùng. Học kỳ này, 28 em học sinh lớp bốn cùng giáo viên của các em muốn biến nơi đó thành vườn rau do chính các em chăm sóc.",
+      story: "Phía sau trường tiểu học của làng chúng mình ở Garut có một dải đất nhiều năm nay không ai dùng. Học kỳ này, 28 em học sinh lớp bốn cùng giáo viên của các em muốn biến nơi đó thành vườn rau do chính các em chăm sóc.\n\nKhoản quyên góp của bạn mua những thứ các em còn thiếu để bắt đầu:\n- Các gói hạt giống rau bina, ớt và cà chua, mỗi học sinh một luống\n- Sáu bình tưới nhỏ\n- Cọc tre và dây buộc cho các luống cà chua\n\nMỗi em trồng một luống, tưới nước trước giờ học và ghi nhật ký đơn giản về cây lớn lên. Rau thu hoạch được các em mang về cho gia đình, và cả lớp học được thức ăn đến từ đâu khi tự tay trồng.\n\nKhi đã mua hạt giống và dụng cụ, mình sẽ đăng hóa đơn và ảnh ngày trồng cây làm bằng chứng, và bạn đánh giá trước khi tiền được giải ngân.\n\nĐây là ví dụ minh họa trên Stellar Testnet. Ảnh là cảnh ý tưởng do AI tạo.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+  },
 } as const satisfies Record<string, Record<Locale, SeedText>>;
 
 export type SeedCauseSlug = keyof typeof SEED_CAUSE_CONTENT;
 
-/** The Cause v2 (XLM) and Cause v3 (USDC) Testnet contracts the seed causes live on (`lib/server/stellar.ts`). */
+/** The Cause v2 (XLM), v3 and v4 (USDC) Testnet contracts the seed causes live on (`lib/server/stellar.ts`). */
 export const SEED_CAUSE_CONTRACTS = {
   v2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
   v3: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH",
+  v4: "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
 } as const;
 
 type SeedDeployment = keyof typeof SEED_CAUSE_CONTRACTS;
@@ -421,11 +453,12 @@ type SeedDeployment = keyof typeof SEED_CAUSE_CONTRACTS;
  * every other id read as written.
  */
 const SEED_CAUSE_IDS: Readonly<Record<SeedDeployment, Readonly<Record<string, SeedCauseSlug>>>> = {
+  v4: { 1: "garut-school-garden" },
   v3: {
     1: "lombok-solar-lamps", 2: "iloilo-waiting-shed", 3: "tegal-cataract-surgery", 4: "hue-physiotherapy",
     5: "garut-flood-cleanup", 6: "guiuan-storm-relief", 7: "kupang-school-kits", 8: "benguet-reading-corner",
     9: "medan-twins-support", 10: "quezon-sari-sari-restock", 11: "penjaringan-elderly-meals", 12: "cianjur-toddler-breakfast",
-    13: "surabaya-river-cleanup", 14: "lombok-solar-lamps", 15: "cianjur-toddler-breakfast",
+    13: "surabaya-river-cleanup", 14: "lombok-solar-lamps", 15: "cianjur-toddler-breakfast", 16: "surabaya-river-cleanup",
   },
   v2: {
     6: "lombok-solar-lamps", 7: "iloilo-waiting-shed", 8: "tegal-cataract-surgery", 9: "hue-physiotherapy",
@@ -460,10 +493,10 @@ function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null
   let deployment: SeedDeployment | null = null;
   let id: string | null = null;
   if ("routeId" in ref) {
-    const match = /^(v[23])-([1-9]\d{0,19})$/.exec(ref.routeId);
+    const match = /^(v[234])-([1-9]\d{0,19})$/.exec(ref.routeId);
     if (match) { deployment = match[1] as SeedDeployment; id = match[2]; }
   } else {
-    deployment = ref.contractId === SEED_CAUSE_CONTRACTS.v3 ? "v3" : ref.contractId === SEED_CAUSE_CONTRACTS.v2 ? "v2" : null;
+    deployment = (Object.keys(SEED_CAUSE_CONTRACTS) as SeedDeployment[]).find(key => SEED_CAUSE_CONTRACTS[key] === ref.contractId) ?? null;
     id = /^[1-9]\d{0,19}$/.test(ref.id) ? ref.id : null;
   }
   if (!deployment || !id) return null;

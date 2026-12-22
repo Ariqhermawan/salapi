@@ -82,6 +82,11 @@ const SUMSUB_TO_KYC: Record<SumsubStatus, CauseKyc> = {
 };
 export const CAUSE_KYC_APPLICANT_TYPES = ["individual", "company"] as const;
 
+/** Sumsub unless `NEXT_PUBLIC_KYC_PROVIDER=didit` (see `lib/kyc-provider.ts`); inlined by Next, so read it directly. */
+export function causeKycProvider(): "sumsub" | "didit" {
+  return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub";
+}
+
 /** The furthest-along check an account holds, across both applicant types; null if any status is unreadable. */
 export function causeKycFromSumsub(statuses: readonly unknown[]): CauseKyc | null {
   if (!statuses.length || statuses.some(status => typeof status !== "string" || !Object.hasOwn(SUMSUB_RANK, status))) return null;
@@ -93,7 +98,7 @@ export function causeKycFromSumsub(statuses: readonly unknown[]): CauseKyc | nul
 export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal): Promise<CauseKycView | "guest"> {
   try {
     const responses = await Promise.all(CAUSE_KYC_APPLICANT_TYPES.map(type =>
-      fetcher(`/api/verification/sumsub/status?applicantType=${type}`, { cache: "no-store", signal })
+      fetcher(`/api/verification/${causeKycProvider()}/status?applicantType=${type}`, { cache: "no-store", signal })
         .then(async response => ({ status: response.status, ok: response.ok,
           body: await response.json().catch(() => null) as { ok?: unknown; status?: unknown } | null }))));
     if (responses.some(response => response.status === 401)) return "guest";
@@ -104,16 +109,22 @@ export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal):
   }
 }
 
-/** Source `KYC_LABEL`, with the approved label kept sandbox-honest. */
+/** True only for the local Didit live spike (`NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`): the pass is a real ID check, not a sandbox one. */
+function diditLiveKyc(): boolean {
+  try { return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live"; } catch { return false; }
+}
+const KYC_LIVE = diditLiveKyc();
+
+/** Source `KYC_LABEL`, with the approved label kept sandbox-honest (a live Didit pass says so instead). */
 export const CAUSE_KYC_LABEL = {
-  none: "Not verified", pending: "Under review", approved: "Sandbox check passed", retry: "More info needed",
+  none: "Not verified", pending: "Under review", approved: KYC_LIVE ? "Identity check passed" : "Sandbox check passed", retry: "More info needed",
   rejected: "Not approved", loading: "Checking…", unavailable: "Unavailable",
 } as const satisfies Record<CauseKycView, string>;
 /** Source `KYC_NOTE`. */
 export const CAUSE_KYC_NOTE = {
   none: "Needed before the first payout. It takes a few minutes.",
   pending: "Under review. We tell you when it is done.",
-  approved: "Sandbox check passed. Testnet payouts are open for this account.",
+  approved: KYC_LIVE ? "Identity check passed. Testnet payouts are open for this account." : "Sandbox check passed. Testnet payouts are open for this account.",
   retry: "More information is needed before a payout.",
   rejected: "Not approved. Payouts stay closed for this account.",
   loading: "Checking your identity check…",
@@ -127,6 +138,26 @@ export const CAUSE_KYC_ACTION = {
 export const CAUSE_KYC_TONE = {
   none: "faded", pending: "warning", approved: "success", retry: "warning", rejected: "faded", loading: "faded", unavailable: "faded",
 } as const satisfies Record<CauseKycView, "faded" | "warning" | "success">;
+/**
+ * Before the identity provider is connected (`providerReady` is the server's kycReady()) no check can start (owner
+ * decision 13 Dec 2026, #405): Create's step 2 and Manage's payout both say it opens soon and keep Verify off.
+ */
+export function causeKycSoon(kyc: CauseKycView, providerReady: boolean) {
+  return !providerReady && (kyc === "none" || kyc === "retry" || kyc === "unavailable");
+}
+export const CAUSE_KYC_SOON_NOTE = "Identity checks open soon. You can continue for now.";
+/** The same, where the Testnet-only waiver already opens the claim (CAUSE_V2_TESTNET_KYC_WAIVER; tester #21, 19 Dec 2026). */
+export const CAUSE_KYC_SOON_WAIVER_NOTE = "Identity checks open soon. Testnet payouts are open without the check.";
+/** Manage, where the waiver is off or the viewer is not the organizer: nothing there to "continue". */
+export const CAUSE_KYC_SOON_MANAGE_NOTE = "Identity checks open soon.";
+/**
+ * Manage's Payout and Claim note while no check can start: Checking… until the payout read answers (it tells whether
+ * the waiver is on), then whether the Testnet waiver opens the claim.
+ */
+export function causeKycSoonNote(view: { testnetKycWaiverEnabled: boolean } | null, loaded: boolean) {
+  if (!view) return loaded ? CAUSE_KYC_SOON_MANAGE_NOTE : CAUSE_KYC_NOTE.loading;
+  return view.testnetKycWaiverEnabled ? CAUSE_KYC_SOON_WAIVER_NOTE : CAUSE_KYC_SOON_MANAGE_NOTE;
+}
 
 /** The fields the organizer's payout screens read. */
 export type CauseV2PayoutCampaign = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "total"> & {
@@ -168,6 +199,17 @@ export function causeV2Claimable(campaign: CauseV2PayoutCampaign) {
   const stage = campaign.stages[campaign.currentStage];
   return (campaign.state === "Approved" || campaign.state === "TestnetWaived") && !!stage && stage.approved
     && !stage.released && BigInt(stage.grossFunded) > 0n && !causeV2EscrowEmpty(campaign);
+}
+
+/** A rated stage opens for the claim a day after its third rating, so a donor who sees a problem has time to report it
+ *  (owner decision, 22 Dec 2026). */
+const CLAIM_WAIT_SECONDS = 86_400n;
+
+/** When an approved stage opens for the claim (ledger seconds), or null once it is open. */
+export function causeV2ClaimOpensAt(approvedAt: string | null, now: bigint): string | null {
+  if (approvedAt === null) return null;
+  const opensAt = BigInt(approvedAt) + CLAIM_WAIT_SECONDS;
+  return now < opensAt ? opensAt.toString() : null;
 }
 
 export type CauseV2StageState = "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Waiting" | "Not funded" | "Refunds open";

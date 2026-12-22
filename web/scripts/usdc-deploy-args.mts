@@ -19,6 +19,8 @@ export const VAULT_V4_WASM_HASH = "001feb5e6b07183a08a191eba57797c264f1cedf197ef
 export const CAUSE_V2_WASM_HASH = "5ac646be1c1d2b263ca231902948d0332fc7399ceaf32c5f365e4a59abc3d851";
 export const VAULT_VERSION = 4;
 export const CAUSE_VERSION = 2;
+/** Cause v2 with the organizer fee claimed apart (K14): its own WASM, so its hash is given with --cause-wasm-hash. */
+export const CAUSE_V3_VERSION = 3;
 export const VAULT_CAP_BPS = 2000;
 export const VAULT_TIMELOCK_LEDGERS = 20;
 export const USDC_DECIMALS = 7;
@@ -165,6 +167,8 @@ export type VerifyArgs = {
   feeReceiver?: string;
   attestor?: string;
   signers?: string[];
+  /** The cause's WASM hash when it is not the Cause v2 bytecode: version() must then be 3. */
+  causeWasmHash?: string;
   /** Expect the state of a deployment nobody has used yet: paused, empty, NextId 1. */
   fresh: boolean;
   /** Report the vault's state as INFO while the cause's NextId stays strict (the cause script's read-back). */
@@ -177,7 +181,8 @@ Nothing is signed or submitted. Run from web/ with node --experimental-strip-typ
 
   scripts/verify-usdc-deployments.mts --preflight --fee-receiver G… --attestor <64 hex>
   scripts/verify-usdc-deployments.mts --vault C… [--signers '["G…","G…","G…"]'] \\
-      [--cause C… --fee-receiver G… --attestor <64 hex>] [--vault-state-info | --skip-fresh-state]
+      [--cause C… --fee-receiver G… --attestor <64 hex> [--cause-wasm-hash <64 hex>]]
+      [--vault-state-info | --skip-fresh-state]
   scripts/verify-usdc-deployments.mts --predeploy vault --signers '[…]'          (deploy scripts)
   scripts/verify-usdc-deployments.mts --predeploy cause --vault C… --signers '[…]' \\
       --fee-receiver G… --attestor <hex>
@@ -186,9 +191,11 @@ Nothing is signed or submitted. Run from web/ with node --experimental-strip-typ
 fresh deployment (use it after the vault is unpaused or a cause has payouts).
 --vault-state-info reports only the vault's paused/balance/next_id as INFO and
 keeps the cause's NextId == 1 strict: anyone can contribute to a paused vault.
+--cause-wasm-hash reads a cause built from another WASM (Cause v3, version() 3)
+against that hash instead of the reused Cause v2 bytecode.
 Exit status: 0 when every check passes, 1 when any check fails, 2 on bad arguments.`;
 
-const VALUE_FLAGS = new Set(["--predeploy", "--vault", "--cause", "--fee-receiver", "--attestor", "--signers"]);
+const VALUE_FLAGS = new Set(["--predeploy", "--vault", "--cause", "--fee-receiver", "--attestor", "--signers", "--cause-wasm-hash"]);
 const BOOLEAN_FLAGS = new Set(["--preflight", "--skip-fresh-state", "--vault-state-info", "--help", "-h"]);
 
 export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
@@ -220,7 +227,7 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
     preflight: ["--fee-receiver", "--attestor"],
     "predeploy-vault": ["--predeploy", "--signers"],
     "predeploy-cause": ["--predeploy", "--vault", "--signers", "--fee-receiver", "--attestor"],
-    verify: ["--vault", "--cause", "--fee-receiver", "--attestor", "--signers"],
+    verify: ["--vault", "--cause", "--fee-receiver", "--attestor", "--signers", "--cause-wasm-hash"],
   };
   // The cause's `vault` is permanent and decides who governs every vault fee, so its guardians are always checked.
   const required: Record<VerifyMode, string[]> = {
@@ -235,6 +242,10 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
   for (const flag of required[mode]) if (!values.has(flag)) errors.push(`${modeName(mode)} needs ${flag}.`);
   if (!values.has("--cause") && mode === "verify" && (values.has("--fee-receiver") || values.has("--attestor")))
     errors.push("--fee-receiver and --attestor are verified against a cause; pass --cause too.");
+  const causeWasmHash = values.get("--cause-wasm-hash");
+  if (causeWasmHash !== undefined && !values.has("--cause")) errors.push("--cause-wasm-hash describes a cause; pass --cause too.");
+  if (causeWasmHash !== undefined && !/^[0-9a-f]{64}$/.test(causeWasmHash)) errors.push("--cause-wasm-hash must be 64 lowercase hex.");
+  if (causeWasmHash === CAUSE_V2_WASM_HASH) errors.push("--cause-wasm-hash is the Cause v2 bytecode; leave it out.");
   const out: VerifyArgs = { mode, fresh: !flags.has("--skip-fresh-state"), vaultStateInfo: flags.has("--vault-state-info"), help: false };
   const vault = values.get("--vault");
   const cause = values.get("--cause");
@@ -260,7 +271,7 @@ export function parseVerifyArgs(argv: string[]): Validation<VerifyArgs> {
     else errors.push(...result.errors);
   }
   if (errors.length) return { ok: false, errors };
-  return { ok: true, value: { ...out, vault, cause, feeReceiver, attestor } };
+  return { ok: true, value: { ...out, vault, cause, feeReceiver, attestor, ...(causeWasmHash ? { causeWasmHash } : {}) } };
 }
 
 function modeName(mode: VerifyMode) {
@@ -268,7 +279,11 @@ function modeName(mode: VerifyMode) {
 }
 
 export type VaultExpectation = { signers?: string[]; fresh: boolean };
-export type CauseExpectation = { vault: string; feeReceiver: string; attestor: string; fresh: boolean };
+export type CauseExpectation = {
+  vault: string; feeReceiver: string; attestor: string; fresh: boolean;
+  /** Absent: the reused Cause v2 bytecode with version() 2. Given: that WASM, with version() 3. */
+  wasmHash?: string;
+};
 
 /**
  * What the verifier expects of each contract it reads. Before the cause deploy the vault may already be unpaused or
@@ -279,7 +294,8 @@ export function verifyExpectations(args: VerifyArgs): { vault: VaultExpectation 
   const vault = args.vault && (args.mode === "verify" || args.mode === "predeploy-cause")
     ? { signers: args.signers, fresh: args.mode === "verify" && args.fresh && !args.vaultStateInfo } : null;
   const cause = args.mode === "verify" && args.cause && args.vault && args.feeReceiver && args.attestor
-    ? { vault: args.vault, feeReceiver: args.feeReceiver, attestor: args.attestor, fresh: args.fresh } : null;
+    ? { vault: args.vault, feeReceiver: args.feeReceiver, attestor: args.attestor, fresh: args.fresh,
+      ...(args.causeWasmHash ? { wasmHash: args.causeWasmHash } : {}) } : null;
   return { vault, cause };
 }
 
@@ -467,8 +483,10 @@ export type CauseReads = { instance: Read<InstanceRead | null>; version: Read<un
 
 /** Cause v2 has no vault() or salapi() getter, so those are read from instance storage. */
 export function causeChecks(reads: CauseReads, expected: CauseExpectation): { checks: Check[]; token: string | null; salapi: string | null } {
-  const { checks, instance } = instanceChecks("Cause", CAUSE_V2_WASM_HASH, reads.instance);
-  checks.push(readCheck("Cause version() == 2", reads.version, value => equalCheck("Cause version() == 2", value, CAUSE_VERSION)));
+  const { checks, instance } = instanceChecks("Cause", expected.wasmHash ?? CAUSE_V2_WASM_HASH, reads.instance);
+  const version = expected.wasmHash ? CAUSE_V3_VERSION : CAUSE_VERSION;
+  const versionLabel = `Cause version() == ${version}`;
+  checks.push(readCheck(versionLabel, reads.version, value => equalCheck(versionLabel, value, version)));
   checks.push(readCheck("Cause token() == USDC SAC", reads.token, value => equalCheck("Cause token() == USDC SAC", value, USDC_SAC)));
   checks.push(readCheck("Cause payout_attestation_key() == attestor", reads.attestorKey,
     value => equalCheck("Cause payout_attestation_key() == attestor", hexOf(value) ?? value, expected.attestor)));

@@ -1,41 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CauseSheet } from "@/components/cause/CauseParts";
-import { useCauseCopy } from "@/components/cause/useCauseCopy";
-import type { CauseCopyKey } from "@/lib/i18n/cause-v42";
+import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
+import { feeStoryCopy, type FeeStoryPhrase } from "@/lib/i18n/fee-stories";
 import PrototypeFeeStory, { type FeeStorySlide } from "@/components/screens/PrototypeFeeStory";
 import source from "@/components/cause/CauseSource.module.css";
 import styles from "@/components/screens/PrototypeDonationScreen.module.css";
 
-/** What a donation's info button explains: one of the donor story's slides, or the Disaster Vault sheet. */
+/** What a donation's info button explains: its fee row's own story, or the Disaster Vault sheet. */
 export type DonorFeeInfoKey = "organizer" | "platform" | "cause" | "vault";
+type StoryKey = Exclude<DonorFeeInfoKey, "vault">;
 
-type Slide = FeeStorySlide & { name: string };
-
-/** Ariq's board "pov donatur", one story in seven slides (prototype `donorStory`); the fifth follows the payout route.
- *  `inStages` undefined (a receipt, which does not carry the cause's payout route) leaves that slide out. */
-function donorStory(t: ReturnType<typeof useCauseCopy>, inStages: boolean | undefined): Slide[] {
-  const slide = (name: string, title: CauseCopyKey, body: CauseCopyKey) => ({ name, art: `/prototype-fee-story/story-${name}.png`, title: t(title), body: t(body) });
-  return [
-    slide("work", "Helping takes real work", "The organizer shops, travels, delivers the help and posts proof, often over many days."),
-    slide("share", "So they set a small share", "Up to 5%, set before the cause opens and never raised later. It covers their fuel, phone data and time. Some organizers choose 0%."),
-    slide("split", "Where your $10 goes", "At least $9.30 reaches the people in need. Up to $0.50 goes to the organizer, $0.10 keeps Salapi going and $0.10 goes to the Disaster Vault."),
-    slide("vault", "What's the Disaster Vault?", "A shared emergency fund. Every donation adds 1%, and when a flood, typhoon or earthquake strikes, 20% of the fund goes to two NGOs working on that disaster."),
-    ...inStages === undefined ? [] : [inStages
-      ? slide("stages", "Paid in stages", "The need is checked before the cause opens. The organizer gets the family's part in stages, each unlocked by receipts for the last. Their own share waits for proof of delivery and your rating.")
-      : slide("two-steps", "Paid in two steps", "The need is checked before the cause opens, and the family's part goes straight to them. The organizer's share waits until they prove delivery and donors like you rate it.")],
-    slide("refund", "Or your money comes back", "If the organizer can't prove delivery in time, whatever is still held, including their share, comes back to you."),
-    slide("helpers", "Fair pay keeps helpers going", "For many organizers, helping is their daily work. A small, visible share lets them support their own families while they help others, and inspires more people to start."),
-  ];
-}
-
-/** Where each info button opens the donor story (prototype `DONOR_AT`): the organizer at its work, the platform at the
- *  split, the cause at its payout route, or at the split when that route is unknown. */
-function storyStart(slides: Slide[], key: Exclude<DonorFeeInfoKey, "vault">, inStages: boolean | undefined) {
-  const name = key === "organizer" ? "work" : key === "cause" && inStages !== undefined ? inStages ? "stages" : "two-steps" : "split";
-  return Math.max(0, slides.findIndex(slide => slide.name === name));
+/** One doodle story per fee row (owner decision, 19-20 Dec 2026, canvas "Donate fee stories"), each from its first
+ *  slide. The cause's second slide follows the payout route; `inStages` undefined (a receipt, which does not carry the
+ *  route) reads the wording true of both. Doodles: public/prototype-fee-story (the new ones from Gemini, 19 Dec). */
+function feeStory(key: StoryKey, f: (phrase: FeeStoryPhrase) => string, t: ReturnType<typeof useCauseCopy>, inStages: boolean | undefined) {
+  const slide = (art: string, title: string, body: string): FeeStorySlide => ({ art: `/prototype-fee-story/story-${art}.png`, title, body });
+  if (key === "organizer") return { title: f("Why an organizer fee?"), slides: [
+    slide("work", f("Helping is real work"), f("Before your gift becomes help, someone shops, packs, rides and hands it over, often after their own day's work.")),
+    slide("share", f("A small share for a big effort"), f("It took initiative to start this cause. Then come the hours on the road, the late nights, the fuel, the phone data and the energy they could have spent on their own family. The organizer set their share for all of it, at most 5%, before this cause opened, and it can never go up.")),
+    slide("tip", f("Want to thank them more?"), f("An extra tip is your own thank-you, on top of your donation. It's optional and sent as its own payment: they receive 98%, 1% goes to the Disaster Vault and 1% keeps Salapi running.")),
+    slide("inspire", f("One organizer inspires the next"), f("A fair share turns helping into work people can live on. When others see that, they start causes too, and every new organizer on Salapi means more families get help.")),
+  ] };
+  if (key === "platform") return { title: f("Why a platform fee?"), slides: [
+    slide("team", f("1% keeps Salapi going"), f("It pays the developers and the team who build Salapi, so they can look after their own families too, and keeps the servers running so every cause stays online.")),
+    slide("network-fee", f("We pay the network fee for you"), f("Every transfer on Stellar has a small network fee. Salapi pays it, so your whole gift moves, even if you hold no XLM.")),
+    slide("open-books", f("Nothing hidden"), f("1% is all Salapi takes from your donation, and you see it before you donate. Every amount is public on Stellar.")),
+  ] };
+  const route = inStages === undefined ? f("It becomes what the cause needs, like books, meals or medicine, and reaches the people waiting.")
+    : inStages ? f("The organizer gets it in stages, each one unlocked by receipts for the last, and turns it into what the cause needs, like books, meals or medicine.")
+      : f("The family's part goes straight to them. The organizer's share waits until they prove the help arrived and donors like you rate it.");
+  return { title: t("Where your donation goes"), slides: [
+    slide("split", f("Most of it is for the cause"), f("After the organizer's share, 1% for Salapi and 1% for the Disaster Vault, the rest of your donation is for this cause. It's recorded on Stellar, where anyone can check it.")),
+    slide("delivered", f("Turned into real help"), route),
+    slide("difference", f("See what your gift became"), f("Proof and updates are posted on the cause page, so you can see the difference you made.")),
+    slide("refund", t("Or your money comes back"), t("If the organizer can't prove delivery in time, whatever is still held, including their share, comes back to you.")),
+  ] };
 }
 
 /**
@@ -52,11 +54,15 @@ export default function DonorFeeInfo({ open, onClose, vaultAmount, inStages, vau
   escrow?: boolean;
 }) {
   const t = useCauseCopy();
-  const slides = useMemo(() => donorStory(t, inStages), [t, inStages]);
-  const story = open && open !== "vault" ? open : null;
+  const locale = useCauseLocale();
+  // The sheet keeps the last story while it slides shut, so closing never flashes another story's title.
+  const [shown, setShown] = useState<StoryKey>("organizer");
+  if (open && open !== "vault" && open !== shown) setShown(open);
+  const story = useMemo(() => feeStory(shown, feeStoryCopy(locale), t, inStages), [shown, locale, t, inStages]);
+  const isStoryOpen = !!open && open !== "vault";
   return <>
-    <CauseSheet open={story !== null} onClose={onClose} title={t("Where your donation goes")} bare closeLabel={t("Close")}>
-      {story && <PrototypeFeeStory key={story} slides={slides} start={storyStart(slides, story, inStages)} ariaLabel={t("Where your donation goes")} onDone={onClose} />}
+    <CauseSheet open={isStoryOpen} onClose={onClose} title={story.title} bare closeLabel={t("Close")}>
+      {isStoryOpen && <PrototypeFeeStory key={shown} slides={story.slides} ariaLabel={story.title} onDone={onClose} />}
     </CauseSheet>
     <CauseSheet open={open === "vault"} onClose={onClose} title={t("Disaster Vault")} closeLabel={t("Close")}>
       <figure className={styles.vaultStory}>

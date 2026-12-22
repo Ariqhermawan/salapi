@@ -36,9 +36,16 @@ export const moneyFlowStub = {
   MoneyLine: ({ line, value }: { line: string; value: string }) => line.replace(MONEY_SLOT, value),
 };
 
+export const passkeyApprovalStub = {
+  usePasskeyCustody() {}, primePasskeyCustody: async () => undefined,
+  startPasskeyApproval: () => null, openPasskeyApproval: () => null, passkeyApprovalMessage: (outcome: string) => outcome,
+};
+
 /** The stand-in for one of the cache modules, or undefined for any other dependency. `resolve` gives the test's own
  *  stand-in for another module: the @username read (lib/server/walletUsername.ts) goes to its "@/lib/server/stellar". */
 export function instantTapStub(name: string, resolve?: (name: string) => unknown): unknown {
+  // Passkey wallets (lib/passkey-approval.ts): every wallet in these tests is a server wallet, so Confirm runs as before.
+  if (name === "@/lib/passkey-approval") return passkeyApprovalStub;
   if (name === "@/lib/server/walletUsername" && resolve) return {
     walletUsernameOf(address: string) {
       const stellar = resolve("@/lib/server/stellar") as { CONTRACTS: { usernameRegistry: string }; readContract(...args: unknown[]): Promise<unknown>; sc: { addr(value: string): unknown } };

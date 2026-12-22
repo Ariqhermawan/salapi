@@ -30,9 +30,9 @@ function walk(directory: URL): string[] {
 }
 
 const WEB = new URL("../", import.meta.url);
-const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcurrentVaultKey\b/;
+const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcauseV5CreateFor\b|\bcurrentVaultKey\b/;
 /** Where the per-user choices are defined; every module that could call them is scanned below. */
-const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
+const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeV5Rollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
 
 function resolveImport(specifier: string, from: URL): URL | null {
   const base = specifier.startsWith("@/") ? new URL(specifier.slice(2), WEB) : new URL(specifier, from);
@@ -73,8 +73,8 @@ test("[C8] nothing a public route runs reads a per-user rollout choice; public r
   }
   // The registries keep the per-user choices apart from what public lists may read.
   const registry = source("../lib/server/causeDeployments.ts");
-  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+return deployment\.key !== "v3" \|\| usdcListedPublicly\(phase\);/);
-  assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return deployment\.key === "v3" \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
+  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+if \(deployment\.key === "v5"\) return false;\n\s+return !isUsdcCauseRouteKey\(deployment\.key\) \|\| usdcListedPublicly\(phase\);/);
+  assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return isUsdcCauseRouteKey\(deployment\.key\) \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
 });
 
 /** USDC pinned and current for everyone (`default`): what the flip looks like to a confirm prepared before it. */
@@ -115,9 +115,11 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     "@/lib/server/causeUsdcLines": {
       async causeReleaseLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`release:${deployment.key}`); return null; },
       async causeRefundLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`refund:${deployment.key}`); return null; },
+      async causeClaimFeeLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`claim_fee:${deployment.key}`); return null; },
     },
-    "@/lib/server/causeV2Activity": strict("activity", {}), "@/lib/server/sumsub": strict("sumsub", {}),
-    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; } },
+    "@/lib/server/causeV2Activity": strict("activity", { async causeV2DonorShown() { return true; } }), "@/lib/server/sumsub": strict("sumsub", {}),
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
+      async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: (payload: unknown) => payload, checkedCauseV2GoalEdit: (payload: unknown) => payload,
       causeV2SummaryText: () => "", checkedCauseV2Text: () => ({}) },
     "@/lib/server/causeV1Drafts": strict("drafts", {}),
@@ -135,7 +137,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     }),
     "@/lib/server/causeDeployments": registry.causes,
     // prewarmSubmission only starts reads (lib/server/stellar.ts); it signs, writes and submits nothing.
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
       prewarmSubmission: () => {}, ...stellar }),
     ...extra,
   };
@@ -148,7 +150,9 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
 
 const intent = (payload: Record<string, unknown>): Intent => ({ ownerId, walletAddress: wallet, payload, transactionXdr: "AAAA", feeStroops: "100" });
 const metadataJson = "{}";
-const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (contractId: string, token: string) => Record<string, unknown>; invalid: RegExp }> = [
+const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (contractId: string, token: string) => Record<string, unknown>; invalid: RegExp;
+  /** K14: exists only on the split-claims contract (route prefix v4); v2 and v3 intents are refused unread. */
+  splitOnly?: true }> = [
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRating", invalid: /The saved rating review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_rate", contractId, campaignId: "5", stageIndex: 0, donor: wallet, stars: 5 }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRefund", invalid: /The saved refund review is invalid\./,
@@ -156,6 +160,8 @@ const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRelease", invalid: /The saved claim review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_release", contractId, creator: wallet, campaignId: "5", stageIndex: 0,
       amountStroops: "10", kycMode: "sumsub", testnetWaiverOptIn: false }) },
+  { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmClaimFee", invalid: /The saved fee claim review is invalid\./, splitOnly: true,
+    payload: contractId => ({ kind: "cause_v2_claim_fee", contractId, creator: wallet, campaignId: "5", stageIndex: 0, amountStroops: "10" }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmProof", invalid: /The saved proof review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_submit_proof", contractId, creator: wallet, campaignId: "5", stageIndex: 0,
       proofHash: crypto.createHash("sha256").update(metadataJson).digest("hex"), proofUri: "uri", storagePath: "path",
@@ -177,7 +183,8 @@ const NEW_MONEY = new Set(["causeV2ConfirmDonation", "causeV2ConfirmMetadataEdit
 
 test("[C1] each confirm resolves the contract its intent names (causeDeploymentByContract), never current, and refuses an unpinned one", async () => {
   for (const confirm of confirms) {
-    const registry = flipped();
+    const registry = confirm.splitOnly
+      ? loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } }) : flipped();
     const run = async (contractId: string, token: string) => {
       const harness = causeActions(confirm.path, registry, intent(confirm.payload(contractId, token)));
       const result = await harness.api[confirm.name]("intent-1", ...(confirm.args ?? []));
@@ -189,6 +196,15 @@ test("[C1] each confirm resolves the contract its intent names (causeDeploymentB
       assert.equal(refused.result.ok, false, `${confirm.name} ${contractId}`);
       assert.match(String(refused.result.error), confirm.invalid, `${confirm.name} ${contractId}`);
       assert.deepEqual(refused.reads, [], `${confirm.name} reads no campaign for an unpinned contract`);
+    }
+    if (confirm.splitOnly) {
+      for (const [contractId, token] of [[IDS.v2, IDS.xlmSac], [IDS.v3, IDS.usdcSac]]) {
+        const refused = await run(contractId, token);
+        assert.match(String(refused.result.error), confirm.invalid, `${confirm.name} ${contractId}`);
+        assert.deepEqual(refused.reads, [], `${confirm.name} reads nothing on a contract without a separate fee`);
+      }
+      assert.equal((await run(IDS.v4, IDS.usdcSac)).result.error, "STOP:v4", confirm.name);
+      continue;
     }
     // A v2 intent confirmed while v3 is current: refund, release, rate, proof and settings stay on v2 [C24]; new money
     // (donate, edit cause, edit goal) is refused by the archive role re-checked at confirm.
@@ -302,12 +318,12 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     } });
     return exports;
   };
-  const shared = { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
+  const shared = { "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule };
   const pool = run("../lib/server/disasterV4Pool.ts", shared);
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool,
     "@/lib/server/userWallet": { currentWalletPublicKey: async () => signer, getAuthenticatedSigner: async () => ({ demo: false, publicKey: signer, secret: "fixture" }) },
-    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}) }),
+    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}) }),
     "@/lib/server/marketPrices": strict("prices", {}), "@/lib/server/accountSpending": strict("spending", {}),
     "@/lib/spend-check": strict("spend", { stellarFailure: (message: string) => ({ ok: false, error: message }) }),
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
@@ -328,7 +344,7 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.match(String((await api.disasterV4State(IDS.legacyVault)).error), missing, "a contract id is not a vault key");
   assert.match(String((await api.disasterV4Proposals("0")).error), missing);
   assert.match(String((await api.disasterV4PartnerAssignment("storm-2026")).error), missing);
-  assert.match(String((await api.disasterV4Events()).error), /Recent event feed is unavailable/);
+  assert.match(String((await api.disasterV4Events()).error), /latest activity could not be loaded/);
   assert.match(String((await api.disasterV4Approve("1")).error), missing);
   assert.match(String((await api.disasterV4Execute("1")).error), missing);
   assert.match(String((await api.disasterV4Control("Pause")).error), missing);

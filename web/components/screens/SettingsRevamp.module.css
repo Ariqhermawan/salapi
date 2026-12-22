@@ -37,6 +37,8 @@
 .sheet, .support { border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); overflow: hidden; }
 .sheet { margin-bottom: 0; }
 .support { margin-top: 16px; padding: 4px 20px; }
+/* The web drawer's All settings button, just under the account card (owner pick B, 20 Dec 2026). */
+.allSettings { margin-top: 12px; }
 .rows { padding: 4px 20px; }
 
 /* The settings row (NavRow): a doodle in a tinted circle, title and line, a value, then the chevron. Every row is one
@@ -80,6 +82,15 @@ button.row:disabled { cursor: default; opacity: .6; }
 
 .screen button:focus-visible, .screen a:focus-visible, .signOutActions button:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
 
+/* The guest card on a phone: Sign in under the text, which was a 57 px column beside it in tl at 320 px. */
+@media (max-width: 400px) {
+  .profileMain:has(.profileSignIn) { flex-wrap: wrap; }
+  .profileMain > .profileSignIn { flex: 1 0 100%; }
+}
+
+/* A guest's You is one page: the card, then the drawing in the room left (YouProfile.module.css .guest). */
+.screen[data-one-page] { display: flex; flex-direction: column; }
+
 @media (max-width: 350px) {
   .screen { padding-inline: 12px; }
   .profile { padding: 12px 16px 16px; }
@@ -94,10 +105,15 @@ button.row:disabled { cursor: default; opacity: .6; }
    left that stays in view, News | Supported | Saved in the wide column beside it. No room of its own under the page: the
    shell already keeps 104 px under it for the dock (globals.css), so a page that fits above the dock does not scroll. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: var(--web-col); margin: 0 auto; padding: 24px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-you] > header { height: 56px; margin: 0 0 24px; }
+  :global(html[data-view="web"]) .screen[data-web-you] > header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-you] > * { grid-column: 1 / -1; }
   :global(html[data-view="web"]) .screen[data-web-you] > :is(.webSide, .webMain) { display: flex; flex-direction: column; min-width: 0; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webSide { position: sticky; top: 20px; grid-column: 1; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webMain { grid-column: 2; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webMain > :first-child { margin-top: 0; }
+  /* A guest has no account to show: one card with the page's only Sign in (YouProfile.module.css .guest), no blue card. */
+  :global(html[data-view="web"]) .screen[data-web-you][data-guest] > .webSide { display: none; }
+  :global(html[data-view="web"]) .screen[data-web-you][data-guest] > .webMain { grid-column: 1 / -1; width: min(100%, 720px); margin: 0 auto; }
 }

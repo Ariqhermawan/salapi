@@ -62,7 +62,8 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
 
   const goal = goalCents !== null ? formatUsdCents(goalCents) : goalFallback ?? c("Not set");
   const endsMs = endsAt ? Date.parse(endsAt) : NaN;
-  const days = Number.isFinite(endsMs) ? Math.max(1, Math.ceil((endsMs - now) / 86_400_000)) : null;
+  // Whole days, rounded down as the cause page counts (lib/cause-v2-view.ts causeDaysLeft), never "0 days" on the last one.
+  const days = Number.isFinite(endsMs) ? Math.max(1, Math.floor((endsMs - now) / 86_400_000)) : null;
   const open = () => router.replace(causeHref);
   const copyLink = async () => {
     if ((await copyCauseText(link)) === "failed") { toast(c("Couldn't copy the link")); return; }
@@ -99,7 +100,7 @@ export default function CauseCreateLiveScreen(props: CauseCreateLiveProps) {
           <span className={styles.body}>
             <span className={`${styles.title} sl-cause-title`}>{title}</span>
             {goalCents !== null && <span className={styles.progress} aria-hidden="true"><span /></span>}
-            <span className={styles.raised}>{c("0 USDC")}</span>
+            <span className={styles.raised}>$0.00</span>
             <span className={styles.raisedOf}>{goalCents !== null ? c("raised of {goal}", { goal: goal.slice(1) }) : c("raised")}</span>
           </span>
         </button>

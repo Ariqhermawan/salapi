@@ -2,15 +2,16 @@
  * You's News, Supported and Saved tabs (owner pick, board Y1v3, 14 Dec 2026). Pure and network free, so node tests load
  * it: which causes the tabs ask for, and how a news card writes its time.
  */
+import type { OrganizerCause } from "./cause-organizer.ts";
 import type { Locale } from "./i18n/config.ts";
 import type { OrganizerActivityItem } from "./organizer-activity.ts";
 import type { YouGift } from "./you-profile.ts";
 
 /** At most this many causes per tab are read: the newest supported, the newest saved. */
 export const YOU_TAB_CAUSES = 12;
-const SUPPORTED_ROUTE = /^v[23]-[1-9]\d{0,19}$/;
+const SUPPORTED_ROUTE = /^v[234]-[1-9]\d{0,19}$/;
 // Saved keeps a Cause v1 cause by its bare id (lib/saved-causes.ts), never as "v1-N".
-const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[23]-[1-9]\d{0,19})$/;
+const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[234]-[1-9]\d{0,19})$/;
 
 /** `units`: the account's confirmed gifts to it, added up in its asset's seven-decimal units; only its owner sees it
  *  (owner, 14 Dec 2026: "so they are aware"). A public profile names the cause and month, never the amount. */
@@ -20,8 +21,25 @@ export type SupportedCause = { route: string; firstAt: string; asset: YouGift["a
 export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null }; done?: boolean };
 /** A finished cause by the catalog's on-chain state. */
 export const causeDone = (state: string) => state === "Released" || state === "Closed";
-/** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread. */
-export type YouTabsResult = { ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null } | { ok: false };
+/** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread.
+ *  `kept`: what You last showed this account, drawn while the tabs are read again (it may lack a cause given to since). */
+export type YouTabsResult = ({ ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null; kept?: true } | { ok: false })
+  & { organized?: YouOrganizedCause[] | null };
+/** A cause the account started, for You's "Your causes" tab (owner, 20 Dec 2026: an organizer's causes show on the
+ *  profile, as everyone already sees them on the public one). `raised`: its net total in its asset's seven-decimal
+ *  units. `manage`: its Manage page. `organized` is [] for an account that started none, null when unread, and
+ *  absent from an older server. */
+export type YouOrganizedCause = YouCause & { asset: "XLM" | "USDC"; raised: string; manage: string };
+
+/** The rows of "Your causes", newest first as the public profile lists them; a Cause v1 cause keeps its bare route
+ *  (`causeHref`), while every Manage page is `/manage/<version>-<id>`. */
+export function organizedCauses(causes: readonly OrganizerCause[], wallet: string, handle: string | null): YouOrganizedCause[] {
+  return causes.map(cause => ({
+    route: cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`, title: cause.title, coverSrc: cause.coverSrc,
+    organizer: { wallet, handle }, done: causeDone(cause.state), asset: cause.asset ?? "XLM", raised: cause.netTotal,
+    manage: `/manage/${cause.version}-${cause.id}`,
+  }));
+}
 
 /** One row per cause the account gave to, the newest gift first; `firstAt` is its first gift. */
 export function supportedCauses(gifts: readonly YouGift[]): SupportedCause[] {

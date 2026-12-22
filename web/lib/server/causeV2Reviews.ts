@@ -3,7 +3,7 @@ import "server-only";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { OrganizerReview } from "@/lib/cause-organizer";
 import {
-  CAUSE_V2_REVIEW_ERRORS, CAUSE_V2_REVIEW_WINDOW_MS, CAUSE_V2_REVIEWS_LIMIT, causeV2ReviewProblem, causeV2ReviewRows,
+  CAUSE_V2_REVIEW_ERRORS, CAUSE_V2_REVIEW_WINDOW_MS, CAUSE_V2_REVIEWS_LIMIT, causeV2RatingRows, causeV2ReviewProblem, causeV2ReviewRows,
   causeV2ReviewText, type CauseV2ReviewOpening, type CauseV2ReviewsRead,
 } from "@/lib/cause-v2-reviews";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -11,6 +11,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { causeDeployment, causeDeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
+import { readPublicAccountPhotos } from "@/lib/server/publicAccountPhoto";
 
 /*
  * Cause v2 written reviews (20261204170100_cause_v2_reviews.sql), read and write.
@@ -20,8 +21,9 @@ import { causeDeployment, causeDeploymentByContract, pinnedCauseV2ContractIds } 
  *   confirmed `rate` row in cause_campaign_v2_operations), body 1-280 plain text, hidden_at, hidden_by, created_at
  *
  * Service role only. A comment is stored once per rating, by its rater, after the rating is confirmed, and never
- * edited; an admin may hide it (hidden_at), and a hidden review is never rendered. Public rows exist only for
- * comments (lib/cause-v2-reviews.ts); a rating without one stays in the on-chain totals.
+ * edited; an admin may hide it (hidden_at), and a hidden review is never rendered. The cause page's rows exist only for
+ * comments (lib/cause-v2-reviews.ts), a rating without one stays in its on-chain totals; the organizer profile lists
+ * every app-confirmed rating (readOrganizerV2Reviews).
  */
 
 const OPERATIONS = "cause_campaign_v2_operations";
@@ -55,30 +57,45 @@ export async function readCauseV2Reviews(contractId: string, campaignIds: readon
     const hashes = strings(rows.map(row => record(row) ? row.transaction_hash : null));
     if (!hashes.length) return { ok: true, reviews: [] };
     const owners = strings(rows.map(row => record(row) ? row.owner_id : null));
-    const [ratings, donations] = await Promise.all([
+    const [ratings, names] = await Promise.all([
       admin.from(OPERATIONS).select("owner_id,wallet_address,campaign_id,action,status,transaction_hash,payload,confirmed_at")
         .eq("contract_id", contractId).in("transaction_hash", hashes).eq("action", "rate").eq("status", "confirmed").abortSignal(timeout()),
-      admin.from(OPERATIONS).select("owner_id,wallet_address,campaign_id,action,status,transaction_hash")
-        .eq("contract_id", contractId).in("campaign_id", [...campaignIds]).in("owner_id", owners)
-        .eq("action", "donate").eq("status", "confirmed").limit(500).abortSignal(timeout()),
+      raterNames(admin, contractId, campaignIds, owners),
     ]);
     if (ratings.error || !Array.isArray(ratings.data)) return { ok: false };
-    let displays: unknown[] = [];
-    let wallets: unknown[] = [];
-    const given: unknown[] = !donations.error && Array.isArray(donations.data) ? donations.data : [];
-    const donationHashes = strings(given.map(row => record(row) ? row.transaction_hash : null));
-    if (donationHashes.length) {
-      const shown = await admin.from(DISPLAY).select("transaction_hash,owner_id,show_username")
-        .eq("contract_id", contractId).in("transaction_hash", donationHashes).abortSignal(timeout());
-      displays = !shown.error && Array.isArray(shown.data) ? shown.data : [];
-      const namedOwners = strings(displays.map(row => record(row) && row.show_username === true ? row.owner_id : null));
-      if (namedOwners.length) {
-        const named = await admin.from("wallets").select("user_id,public_key,username").in("user_id", namedOwners).abortSignal(timeout());
-        wallets = !named.error && Array.isArray(named.data) ? named.data : [];
-      }
-    }
-    return { ok: true, reviews: causeV2ReviewRows({ campaignIds, ratings: ratings.data, reviews: rows, donations: given, displays, wallets }) };
+    return { ok: true, reviews: causeV2ReviewRows({ campaignIds, ratings: ratings.data, reviews: rows, ...names }) };
   } catch { return { ok: false }; }
+}
+
+/** ponytail: the raters' gifts read in one request. Past it every rater reads Anonymous; page the read (or join in SQL)
+ *  if an organizer's raters ever pass it. It also keeps the display read's hash list well inside a URL. */
+export const RATER_DONATIONS_LIMIT = 200;
+
+/**
+ * What names a rater (lib/cause-v2-reviews.ts): these accounts' confirmed gifts to these causes, the display choice of
+ * each, and the cached username of the accounts that show it. Best effort: a failed read leaves the raters Anonymous.
+ * A cut read does too: one missing Anonymous gift would otherwise name its donor.
+ */
+async function raterNames(admin: ReturnType<typeof createSupabaseAdmin>, contractId: string, campaignIds: readonly string[], owners: string[]) {
+  const donations = await admin.from(OPERATIONS).select("owner_id,wallet_address,campaign_id,action,status,transaction_hash")
+    .eq("contract_id", contractId).in("campaign_id", [...campaignIds]).in("owner_id", owners)
+    .eq("action", "donate").eq("status", "confirmed").limit(RATER_DONATIONS_LIMIT + 1).abortSignal(timeout());
+  let displays: unknown[] = [];
+  let wallets: unknown[] = [];
+  const given: unknown[] = !donations.error && Array.isArray(donations.data) && donations.data.length <= RATER_DONATIONS_LIMIT
+    ? donations.data : [];
+  const donationHashes = strings(given.map(row => record(row) ? row.transaction_hash : null));
+  if (donationHashes.length) {
+    const shown = await admin.from(DISPLAY).select("transaction_hash,owner_id,show_username")
+      .eq("contract_id", contractId).in("transaction_hash", donationHashes).abortSignal(timeout());
+    displays = !shown.error && Array.isArray(shown.data) ? shown.data : [];
+    const namedOwners = strings(displays.map(row => record(row) && row.show_username === true ? row.owner_id : null));
+    if (namedOwners.length) {
+      const named = await admin.from("wallets").select("user_id,public_key,username").in("user_id", namedOwners).abortSignal(timeout());
+      wallets = !named.error && Array.isArray(named.data) ? named.data : [];
+    }
+  }
+  return { donations: given, displays, wallets };
 }
 
 /** The cause page's Reviews: read only for a cause that has on-chain ratings. Never throws. */
@@ -87,14 +104,41 @@ export async function publicCauseV2Reviews(contractId: string, campaign: Pick<Ca
   return readCauseV2Reviews(contractId, [campaign.id]);
 }
 
-/** The organizer profile's Cause v2 review rows (null when they cannot be read; the profile then keeps the totals). */
-export async function readOrganizerV2Reviews(contractId: string | null, causeIds: string[]): Promise<OrganizerReview[] | null> {
+/** The newest ratings the organizer profile lists per deployment; older ones keep its "N more" line.
+ *  ponytail: one page, newest first; page it if an organizer's causes ever collect more ratings than this. */
+export const ORGANIZER_RATINGS_LIMIT = 100;
+
+/**
+ * The organizer profile's rows for one Cause v2-WASM deployment (v2 XLM or v3 USDC): every rating the app confirmed on
+ * these causes, newest first, with the comment written on it (hidden ones left out) and the rater by @username and
+ * public photo, or Anonymous (lib/cause-v2-reviews.ts causeV2RatingRows). null when the ratings or comments cannot be
+ * read; the profile then keeps the on-chain totals. Names and photos are best effort.
+ */
+export async function readOrganizerV2Reviews(contractId: string | null, causeIds: string[], version: "v2" | "v3" | "v4" = "v2"): Promise<OrganizerReview[] | null> {
   if (!causeIds.length) return [];
-  if (!contractId) return null;
-  const read = await readCauseV2Reviews(contractId, causeIds, 40);
-  if (!read.ok) return null;
-  return read.reviews.map(review => ({ id: review.id, causeId: review.campaignId, by: review.by ?? "Anonymous",
-    stars: review.stars, text: review.text, stage: review.stage, createdAt: review.createdAt }));
+  if (!contractId || isLocalPreview || !supabaseAdminConfigured()) return null;
+  try {
+    const admin = createSupabaseAdmin();
+    const ratings = await admin.from(OPERATIONS)
+      .select("operation_id,owner_id,wallet_address,campaign_id,action,status,transaction_hash,payload,confirmed_at")
+      .eq("contract_id", contractId).in("campaign_id", causeIds).eq("action", "rate").eq("status", "confirmed")
+      .order("confirmed_at", { ascending: false }).limit(ORGANIZER_RATINGS_LIMIT).abortSignal(timeout());
+    if (ratings.error || !Array.isArray(ratings.data)) return null;
+    const rows: unknown[] = ratings.data;
+    const hashes = strings(rows.map(row => record(row) ? row.transaction_hash : null));
+    if (!hashes.length) return [];
+    const [comments, names] = await Promise.all([
+      admin.from(REVIEWS).select("review_id,transaction_hash,owner_id,rater_wallet,campaign_id,stage_index,body,hidden_at,created_at")
+        .eq("contract_id", contractId).in("transaction_hash", hashes).is("hidden_at", null).abortSignal(timeout()),
+      raterNames(admin, contractId, causeIds, strings(rows.map(row => record(row) ? row.owner_id : null))),
+    ]);
+    if (comments.error || !Array.isArray(comments.data)) return null;
+    const list = causeV2RatingRows({ campaignIds: causeIds, ratings: rows, reviews: comments.data, ...names });
+    const named = strings(list.map(row => row.wallet));
+    const photos = named.length ? await readPublicAccountPhotos(named).then(read => read.photos, () => new Map<string, string>()) : new Map<string, string>();
+    return list.map(row => ({ id: row.id, causeId: row.campaignId, version, by: row.by ?? "Anonymous", stars: row.stars, text: row.text,
+      stage: row.stage, createdAt: row.createdAt, photoUrl: row.wallet ? photos.get(row.wallet) ?? null : null }));
+  } catch { return null; }
 }
 
 /**

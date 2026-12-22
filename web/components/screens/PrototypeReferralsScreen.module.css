@@ -58,3 +58,15 @@
 :global([data-theme="dark"]) .initials { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .empty a { background-color: var(--sl-tint); color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .panel a { color: var(--sl-primary-ink); }
+
+/* The web version (WebSettings, owner 20 Dec 2026): the reward card beside the link, code and their actions, then the
+   invited friends across the pane. Same cards as the phone, at the web pages' radius and shadow. */
+.web { display: grid; gap: 12px; min-width: 0; }
+.webTop { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.webShare { display: grid; gap: 12px; }
+.webActions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.web .summary, .web .panel { padding: 20px; border-radius: 24px; box-shadow: var(--sl-card-shadow); }
+.web .inviteDetails { padding: 4px 20px; }
+.web .panel { margin-top: 0; }
+.web .groupTitle { margin: 20px 0 0; font-size: 20px; line-height: 28px; }
+.web .rows { padding: 0 20px; border-radius: 24px; box-shadow: var(--sl-card-shadow); }

@@ -1,7 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { causeV5OwnedCauses } from "@/app/cause-v5-actions";
 import { homeWalletOverview } from "@/app/home-read-actions";
+import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
@@ -23,11 +27,22 @@ import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import PrototypeHomeScreen, { type HomeWebParts, type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
+import Welcome from "@/components/welcome/Welcome";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import WebHome from "@/components/web/WebHome";
 import { useWebView } from "@/components/WebView";
 
+/** Local preview only: `/app?organizer=3` draws an organizer's Home from sample data. */
+const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/PreviewHome"));
+/** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. */
+const OrganizerCauses = dynamic(() => import("@/components/cause-v5/HomeCauses"));
+function PreviewHome() {
+  const organizer = useSearchParams().get("organizer");
+  return organizer ? <PreviewOrganizerHome organizer={organizer} /> : <PrototypeHomeScreen />;
+}
+
 export default function Home() {
-  if (isLocalPreview) return <PrototypeHomeScreen />;
+  if (isLocalPreview) return <PreviewHome />;
   return <LiveHome />;
 }
 
@@ -45,7 +60,7 @@ const lastPublic: { catalog: HomeCatalogState | null; recent: HomeRecent | null;
 function keptWallet(owner: string | null) {
   const kept = readCached<HomeWalletOverview>(owner, PRIVATE_KEYS.homeWallet)?.value;
   if (!kept || kept.ownerId !== owner) return null;
-  try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle }; } catch { return null; }
+  try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle, organizer: kept.organizer ? owner : null }; } catch { return null; }
 }
 type KeptHandle = { ownerId: string; handle: string | null };
 /** The account's @username as Home last read it (null: it has none), or undefined when this device has no answer. A money
@@ -62,6 +77,7 @@ function LiveHome() {
   // No session cookie: a guest from the server's HTML on (the root layout read the request's cookies), so the card does
   // not grow from the balance's 128 px to the guest's 154 px once the session read says the same.
   const noSessionCookie = useNoSessionCookie();
+  const welcome = useWelcome();
   const guest = noSessionCookie || photo.code === "unauthenticated" || (!supabaseConfigured() && photo.status === "ready" && !photo.profile);
   const dollarsOnly = useCatalogDollarsOnly();
   const [initialWallet] = useState(() => keptWallet(knownOwner()));
@@ -72,6 +88,10 @@ function LiveHome() {
   // account as a guest for a moment).
   const [handle, setHandle] = useState<string | null | undefined>(() =>
     initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : noSessionCookie || !supabaseConfigured() ? null : undefined);
+  // The account that runs a Cause v5 cause: its causes take the place of the picks, read for that account only.
+  const [organizer, setOrganizer] = useState<string | null>(initialWallet?.organizer ?? null);
+  const [ownCauses, setOwnCauses] = useState<{ owner: string; rows: CauseV5HomeRow[] } | null>(null);
+  const [ownFailed, setOwnFailed] = useState(false);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
@@ -99,7 +119,7 @@ function LiveHome() {
     if (!owner) return;
     rememberOwner(owner);
     const kept = keptWallet(owner);
-    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); return; }
+    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); setOrganizer(kept.organizer); return; }
     // Before the first paint: the kept name, or an empty greeting row (never "Welcome to Salapi" for a signed-in account).
     setHandle(keptHandle(owner));
   }, [initialWallet]);
@@ -131,7 +151,7 @@ function LiveHome() {
     const owner = await privateCacheOwner().catch(() => null);
     if (request !== walletRequest.current) return;
     const kept = keptWallet(owner);
-    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); }
+    if (kept) { setHandle(kept.handle); setWallet(kept.wallet); setOrganizer(kept.organizer); }
     else { const name = keptHandle(owner); if (name !== undefined) setHandle(name); }
     const since = Date.now();
     try {
@@ -146,11 +166,13 @@ function LiveHome() {
       if (owner && answer.ownerId !== owner) {
         if (answer.ownerId === undefined) throw new Error("Authentication is unavailable.");
         clearPrivateCache();
+        setOrganizer(null); setOwnCauses(null);
         setHandle(null); setWallet(null); setWalletError("Your wallet balance is unavailable.");
         return;
       }
       const { wallet: state, handle: name } = answer;
       setHandle(name);
+      setOrganizer(answer.organizer && answer.ownerId || null);
       try {
         setWallet(requireWalletState(state));
         // The name on its own key (kept with the same answer the card keeps), so a money write leaves it.
@@ -273,6 +295,18 @@ function LiveHome() {
     void loadCatalog();
     void loadVault(giftAt);
   }, [giftAt, loadCatalog, loadVault]);
+  // The organizer's own rows, again with every gift. One failed read leaves the rows already drawn; with none drawn, or
+  // none to draw (a launch still on its way), Home is the one everyone has.
+  useEffect(() => {
+    if (!organizer) return;
+    let active = true;
+    void causeV5OwnedCauses().catch(() => null).then(own => {
+      if (!active) return;
+      setOwnFailed(!own?.ok);
+      if (own?.ok) setOwnCauses({ owner: organizer, rows: own.rows });
+    });
+    return () => { active = false; };
+  }, [organizer, giftAt]);
   const liveSettled = catalog.status !== "loading" && (!tickerIds || recent?.ids === tickerIds || recentFailed === tickerIds);
   useEffect(() => {
     if (!liveSettled) return;
@@ -293,8 +327,12 @@ function LiveHome() {
   }, [guest, photo.status, photo.profile]);
 
   const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault}
-    causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} /> : undefined;
-  return <PrototypeHomeScreen web={web} liveData={{
+    causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} waiting={catalog.status === "loading"} /> : undefined;
+  // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
+  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : null;
+  const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
+    ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownRows} total={ownRows?.length ?? 0} /> } : undefined;
+  const home = <PrototypeHomeScreen web={web} organizer={own} liveData={{
     guest,
     handle: handle ?? null,
     handlePending: handle === undefined,
@@ -314,4 +352,7 @@ function LiveHome() {
     onRetryWallet: () => { void loadWallet(); },
     onRetryCatalog: () => { void loadCatalog(); },
   }} />;
+  // The guest welcome over Home's door, once (components/welcome; the root layout decides it before the first paint).
+  // Home reads under it as usual, so Continue as guest shows Home already drawn.
+  return welcome.open ? <><Welcome catalog={catalog.status === "loading" ? null : catalog} />{home}</> : home;
 }

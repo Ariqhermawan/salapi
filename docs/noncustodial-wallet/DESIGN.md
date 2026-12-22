@@ -18,7 +18,7 @@ Bacaan latar: `SALAPI-NONCUSTODIAL-WALLET-2026-12-15.md` dan `reports/Wallet Ste
 ## 1. Kondisi sekarang [Pasti]
 
 - `web/lib/server/userWallet.ts`: setiap pengguna yang login punya baris `wallets` (`public_key`, `secret_cipher`). Kunci ed25519 dibuat server (`Keypair.random()`), dienkripsi AES-GCM (`walletCrypto.ts`), dan didekripsi setiap kali server perlu menandatangani.
-- `web/lib/server/stellar.ts`: sepuluh fungsi menerima secret pengguna: `preparedContractCallHashAs`, `preparedContractCallsHashAs`, `submitPreparedContractCallAs`, `submitPreparedContractCallsAs`, `submitPreparedNativePaymentAs`, `submitPreparedUsdcPaymentAs`, `setupUsdcTrustlineAs`, `sweepUsdcToTreasuryAs`, `invokeAs` (ditambah pembungkus `invokeSponsored`), dan `createSponsoredAccountAs`. Totalnya 16 baris `.sign(` di berkas itu, termasuk tanda tangan sponsor dan signer demo.
+- `web/lib/server/stellar.ts`: sembilan fungsi menerima secret pengguna: `preparedContractCallHashAs`, `preparedContractCallsHashAs`, `submitPreparedContractCallAs`, `submitPreparedContractCallsAs`, `submitPreparedUsdcPaymentAs`, `setupUsdcTrustlineAs`, `sweepUsdcToTreasuryAs`, `invokeAs` (ditambah pembungkus `invokeSponsored`), dan `createSponsoredAccountAs`. Totalnya 16 baris `.sign(` di berkas itu, termasuk tanda tangan sponsor dan signer demo.
 - Sponsor fee (`NETWORK_FEE_SPONSOR_MODE=on`, PR #240): pengguna menandatangani transaksi dalam, lalu `submitUserSigned` membungkusnya dengan fee-bump, mencatatnya di `network_fee_sponsorships` di bawah batas harian, ditandatangani sponsor, lalu dikirim. Pembuatan akun dan trustline Enable USDC memakai sponsored reserves (CAP-33).
 - `web/app/actions.ts` punya 7 panggilan `getSigner(` (baris 126, 152, 180, 198, 219, 667, 716). Tiga di antaranya hanya membaca `publicKey`, tetapi `getSigner` tetap membuat dan mendanai wallet baru bila belum ada.
 
@@ -110,7 +110,7 @@ Diverifikasi ulang di `origin/main` `d65596df` pada 16 Desember 2026 [Pasti, `gi
 
 **A. Prepare → Confirm.** Server sudah membangun transaksi sebelum review, jadi yang diganti hanya langkah tanda tangan di Confirm.
 - Send dan tip ke @username: `app/actions.ts` `confirmUsernameSend`.
-- Withdraw: `usdc-wallet-actions.ts` `confirmWalletUsdcWithdrawal`, `withdraw-actions.ts` `confirmWalletWithdrawal`.
+- Withdraw: `usdc-wallet-actions.ts` `confirmWalletUsdcWithdrawal`.
 - Cause v2/v3: `cause-v2-actions.ts` `causeV2ConfirmDonation`, `ConfirmProof`, `ConfirmRating`, `ConfirmRelease`, `ConfirmRefund`, `ConfirmManageAction`. `cause-v2-edit-actions.ts` `ConfirmMetadataEdit`, `ConfirmGoalEdit`.
 - Create Cause dan Cause v1: `cause-v1-actions.ts` `submitPublish`, `ConfirmRating`, `ConfirmGoalEdit`, `ConfirmMetadataEdit`, `ConfirmManageAction`.
 - Vault v4: `disaster-v4-actions.ts` `contributeUsdc`, `disasterV4Contribute`.
@@ -319,3 +319,14 @@ PR draf: #451 (`spike/turnkey-noncustodial`, jangan di-merge).
 - Dokumen Turnkey (dibaca 16 Des 2026): [sub-organizations](https://docs.turnkey.com/concepts/sub-organizations), [Auth Proxy](https://docs.turnkey.com/reference/auth-proxy), [sessions](https://docs.turnkey.com/authentication/sessions), [email auth](https://docs.turnkey.com/authentication/email), [securing your integration](https://docs.turnkey.com/security/securing-your-integration), [harga](https://www.turnkey.com/pricing). Halaman `embedded-wallets/sub-organizations-as-wallets` yang dikutip handoff 15 Des sekarang 404.
 - Stellar: [fee-bump (CAP-15)](https://developers.stellar.org/docs/build/guides/transactions/fee-bump-transactions), [sponsored reserves (CAP-33)](https://developers.stellar.org/docs/build/guides/transactions/sponsored-reserves), [multisig](https://developers.stellar.org/docs/learn/fundamentals/transactions/signatures-multisig).
 - Kode Salapi `origin/main` `d65596df`: `web/lib/server/stellar.ts`, `userWallet.ts`, `networkFeeSponsor.ts`, `usdcGrants.ts`, `web/proxy.ts`, dan migrasi `20261207130000_network_fee_sponsorships.sql`.
+
+## Status implementasi (19 Desember 2026, allowlist saja)
+
+Ariq menyetujui Turnkey untuk akun tertentu dulu di `wallet.salapi.app`. Yang dibangun:
+
+- **Fondasi** (PR #582, migrasi `20261219130000_passkey_wallets.sql` sudah diterapkan di Production): `wallets.custody` (`server` | `turnkey`), `signer_public_key`, `turnkey_sub_org_id`; tabel `passkey_wallet_setups`; kolom `user_signature`/`user_signer` di `wallet_confirmation_intents`; jenis sponsor `signer`. Tidak ada jalur server yang bisa memakai kunci wallet passkey; Confirm hanya menerima tanda tangan pemiliknya yang sudah diverifikasi terhadap transaksi review.
+- **Origin wallet**: `proxy.ts` melayani hanya `/` (setup) dan `/sign` (approve) di `wallet.salapi.app`, dengan CSP sendiri (Turnkey saja, `frame-ancestors 'none'`); kedua halaman 404 di host lain. API `/api/passkey-wallet` di salapi.app hanya menjawab dua origin itu, write wajib membawa Origin yang benar.
+- **Pindah wallet**: start → link (K menandatangani tantangan) → Tx1 (K jadi signer, reserve disponsori) → Tx2 (K sendiri mematikan master key) → custody `turnkey` hanya setelah Horizon menunjukkan master weight 0 dan K di atas semua threshold. Alamat G, saldo, @username dan riwayat tetap.
+- **Send dan Donate Cause v2**: wallet passkey membuka jendela approve di tap Confirm, halaman approve membaca XDR sendiri, passkey menandatangani hash, tanda tangan disimpan di review, lalu Confirm berjalan seperti biasa. Wallet server tidak berubah sama sekali.
+- **Default yang dipakai sampai Ariq menetapkan lain**: passkey diminta per transaksi; recovery hanya passkey yang tersinkron (iCloud/Google/Windows); `secret_cipher` tidak dihapus; jendela popup (bukan navigasi top-level) supaya state review tiap layar tetap.
+- **Belum**: aksi uang lain (Arisan, Disaster Vault, Withdraw, Enable USDC, payout organizer) masih menolak wallet passkey dengan pesan "No transaction was submitted"; teks halaman wallet masih Inggris (allowlist); recovery tambahan dan pelebaran di luar allowlist butuh keputusan Ariq baru.

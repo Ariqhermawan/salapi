@@ -7,6 +7,10 @@ import * as sdk from "@stellar/stellar-sdk";
 import { Address, Asset, FeeBumpTransaction, Keypair, Networks, Transaction, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as money from "../lib/money.ts";
+import { moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { walletMessage } from "../lib/i18n/wallet-parity.ts";
+import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
+import { balanceMessage } from "../lib/i18n/insufficient-balance.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
 // process, no key below is real, and nothing is ever submitted to a network.
@@ -37,14 +41,21 @@ const plain = <T,>(value: T): T => structuredClone(value);
 type Envelope = { walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string; feeStroops: bigint; newReserves: number; kind: string };
 type Policy = { ok: true } | { ok: false; reason: "daily_limit" | "sponsor_low" | "unavailable" };
 type Result = { ok: boolean; pending?: boolean; hash?: string; innerHash?: string; error?: string };
+type Passkey = { account: string; signer: string; signature: string };
 type Expected = { source: string; contractId: string; method: string; args: xdr.ScVal[]; feeStroops: string };
 type Api = {
   networkFeeSponsor(env?: Record<string, string | undefined>): { state: string; publicKey?: string; maxFeeStroops?: bigint };
   networkFeeSponsored(env?: Record<string, string | undefined>): boolean;
   prepareContractCallAs(source: string, contractId: string, method: string, args: xdr.ScVal[]): Promise<{ transactionXdr: string; feeStroops: string }>;
-  preparedContractCallHashAs(secret: string, transactionXdr: string, expected: Expected): string;
-  submitPreparedContractCallAs(secret: string, transactionXdr: string, expected: Expected): Promise<Result>;
+  preparedContractCallHashAs(secret: string | Passkey, transactionXdr: string, expected: Expected): string;
+  submitPreparedContractCallAs(secret: string | Passkey, transactionXdr: string, expected: Expected): Promise<Result>;
+  verifiesPreparedTransaction(transactionXdr: string, signer: string, signature: string): boolean;
+  addPasskeySignerAs(secret: string, signer: string): Promise<Result>;
+  prepareMasterKeyOff(wallet: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }>;
+  submitMasterKeyOff(transactionXdr: string, signing: Passkey): Promise<Result>;
   setupUsdcTrustlineAs(secret: string, source: string): Promise<Result>;
+  submitSignedPayment(signed: Transaction): Promise<Result>;
+  signedPaymentHash(signed: Transaction): string;
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
   invokeAs(secret: string, contractId: string, method: string, args: xdr.ScVal[], options?: unknown, fee?: { sourcePays: true }): Promise<Result>;
@@ -53,7 +64,7 @@ type Api = {
 };
 
 /** stellar.ts in a sandbox: a fake RPC that records what would have been sent, and a fake policy module. */
-function setup(env: Record<string, string> = {}, options: { policy?: Policy; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
+function setup(env: Record<string, string> = {}, options: { policy?: Policy; authorize?: (envelope: Envelope) => Promise<Policy>; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
   const sent: Array<Transaction | FeeBumpTransaction> = [];
   const envelopes: Envelope[] = [];
   const policyLoads: string[] = [];
@@ -75,7 +86,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
     }
   }
   const policyModule = {
-    authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.policy ?? { ok: true }; },
+    authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.authorize?.(envelope) ?? options.policy ?? { ok: true }; },
     feeBumpHashForInner: async (hash: string) => options.outerFor?.[hash] ?? null,
     warmSponsorBalance: (sponsorPublic: string) => { warms.push(sponsorPublic); },
     warmBaseReserve: () => { warms.push("base reserve"); },
@@ -168,6 +179,71 @@ test("on: the user signs the inner transaction, the sponsor's fee-bump pays, and
   // Recorded before submission, with both hashes, against the user's wallet.
   assert.deepEqual(plain(envelopes), [{ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(), outerHash: savedHash,
     innerHash, feeStroops: BigInt(bump.fee), newReserves: 0, kind: "fee_bump" }]);
+});
+
+test("a payment to an exchange reaches the network as one classic payment with its memo, inside the sponsor's fee-bump too", async () => {
+  // Binance credits only a classic payment with a memo in that same transaction, never a contract transfer.
+  for (const env of [{}, ON]) {
+    const { api, sent } = setup(env);
+    const payment = new TransactionBuilder(new sdk.Account(user.publicKey(), "41"), { fee: sdk.BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(sdk.Operation.payment({ destination: recipient.publicKey(), asset: new Asset(USDC.code, USDC.issuer), amount: "15.0000000" }))
+      .addMemo(sdk.Memo.id("123456789")).setTimeout(60).build();
+    payment.sign(user);
+    const savedHash = api.signedPaymentHash(payment);
+    const result = await api.submitSignedPayment(payment);
+    assert.deepEqual([result.ok, result.hash], [true, savedHash]);
+    // Read back from the bytes the network gets, not from the object that was built.
+    const received = TransactionBuilder.fromXDR(sent[0].toXDR(), Networks.TESTNET);
+    const inner = received instanceof FeeBumpTransaction ? received.innerTransaction : received;
+    assert.equal(received instanceof FeeBumpTransaction, env === ON);
+    assert.deepEqual([inner.memo.type, inner.memo.value], ["id", "123456789"]);
+    assert.deepEqual(inner.operations.map(operation => operation.type), ["payment"]);
+  }
+});
+
+test("passkey wallet: the owner's Turnkey key (a signer of the same G account) signs the hash; the server only checks it", async () => {
+  // Turnkey signs the inner transaction's hash with the owner's key K (docs/noncustodial-wallet/DESIGN.md §3); a
+  // Keypair stands in for it here. The account stays G: K is its signer with weight, the server key's weight is 0.
+  const turnkey = Keypair.random();
+  const { api, sent, envelopes } = setup(ON);
+  const { intent, expected, innerHash } = await prepared(api);
+  const inner = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction;
+  const signature = Buffer.from(turnkey.sign(inner.hash())).toString("base64");
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, turnkey.publicKey(), signature), true);
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, other.publicKey(), signature), false, "another key's claim");
+  assert.equal(api.verifiesPreparedTransaction(intent.transactionXdr, turnkey.publicKey(), Buffer.from(user.sign(inner.hash())).toString("base64")), false);
+  assert.equal(api.verifiesPreparedTransaction("not xdr", turnkey.publicKey(), signature), false);
+  const passkey = { account: user.publicKey(), signer: turnkey.publicKey(), signature };
+  const savedHash = api.preparedContractCallHashAs(passkey, intent.transactionXdr, expected);
+  const result = await api.submitPreparedContractCallAs(passkey, intent.transactionXdr, expected);
+  assert.equal(result.ok, true); assert.equal(result.hash, savedHash); assert.equal(result.innerHash, innerHash);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.equal(bump.innerTransaction.source, user.publicKey(), "the address does not change");
+  assert.equal(bump.innerTransaction.signatures.length, 1);
+  const only = bump.innerTransaction.signatures[0];
+  assert.ok(turnkey.verify(bump.innerTransaction.hash(), only.signature as unknown as Buffer), "signed by K, not by any server key");
+  assert.ok(!user.verify(bump.innerTransaction.hash(), only.signature as unknown as Buffer));
+  assert.equal(envelopes.length, 1, "sponsored like any other write");
+});
+
+test("passkey wallet: a signature that is not K's over this transaction, or for another account, sends nothing", async () => {
+  const turnkey = Keypair.random();
+  const { api, sent, envelopes } = setup(ON);
+  const { intent, expected } = await prepared(api);
+  const inner = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET) as Transaction;
+  const good = Buffer.from(turnkey.sign(inner.hash())).toString("base64");
+  const cases: Passkey[] = [
+    { account: user.publicKey(), signer: turnkey.publicKey(), signature: Buffer.from(turnkey.sign(Buffer.alloc(32, 7))).toString("base64") },
+    { account: user.publicKey(), signer: other.publicKey(), signature: good },
+    { account: user.publicKey(), signer: user.publicKey(), signature: Buffer.from(user.sign(inner.hash())).toString("base64") },
+    { account: other.publicKey(), signer: turnkey.publicKey(), signature: good },
+  ];
+  for (const passkey of cases) {
+    const result = await api.submitPreparedContractCallAs(passkey, intent.transactionXdr, expected);
+    assert.equal(result.ok, false);
+    assert.throws(() => api.preparedContractCallHashAs(passkey, intent.transactionXdr, expected));
+  }
+  assert.equal(sent.length, 0); assert.equal(envelopes.length, 0);
 });
 
 test("on: a refusal (daily limit, sponsor floor, policy outage) sends nothing and never falls back to the user's fee", async () => {
@@ -291,8 +367,9 @@ const accountEntryXdr = (account: Keypair, native: string, numSponsoring: number
     ext: { v: 1, v1: { liabilities: { buying: 0n, selling: sellingStroops },
       ext: { v: 2, v2: { numSponsored: 0, numSponsoring, signerSponsoringIDs: [], ext: { v: 0 } } } } } },
 } as never).toXDR("base64");
-function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
+function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; offered?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const offeredReads: unknown[][] = [];
   const requests: string[] = [];
   const sandboxModule = { exports: {} as PolicyApi };
   runInNewContext(compile("../lib/server/networkFeeSponsor.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortSignal, Buffer,
@@ -317,6 +394,14 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
       if (name === "@/lib/available-balance") return availableBalance;
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
         rpcCalls.push({ name: fn, args }); return { data: options.rpc?.data ?? "reserved", error: options.rpc?.error ?? null };
+      }, from(table: string) {
+        const step = (call: string) => (...args: unknown[]) => {
+          offeredReads.push([call, ...args]);
+          return call === "limit" ? Promise.resolve({ data: options.offered?.data ?? [], error: options.offered?.error ?? null }) : query;
+        };
+        const query = { select: step("select"), eq: step("eq"), neq: step("neq"), gt: step("gt"), limit: step("limit") };
+        offeredReads.push(["from", table]);
+        return query;
       } }) };
       throw new Error(`Unexpected dependency: ${name}`);
     },
@@ -325,7 +410,7 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
   const api: PolicyApi = { ...sandboxed,
     sponsorPolicy: env => plain(sandboxed.sponsorPolicy(env)),
     authorizeSponsoredEnvelope: async (value, policy, now) => plain(await sandboxed.authorizeSponsoredEnvelope(value, policy, now)) };
-  return { api, rpcCalls, requests };
+  return { api, rpcCalls, requests, offeredReads };
 }
 const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(),
   outerHash: "c".repeat(64), innerHash: "d".repeat(64), feeStroops: 200n, newReserves: 0, kind: "fee_bump", ...extra });
@@ -352,6 +437,11 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   const low = policySetup({ native: "12.0000000" });
   assert.deepEqual(await low.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
   assert.deepEqual(await low.api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: false, reason: "sponsor_low" });
+  // New accounts stop at 1,000 XLM available, far above that floor: people who already have a wallet keep their fees.
+  const shared = policySetup({ native: "1001.5000000" });
+  assert.deepEqual(await shared.api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: false, reason: "sponsor_low" });
+  assert.deepEqual(await shared.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
+  assert.deepEqual(await policySetup({ native: "1003.0000000" }).api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: true });
   // Reserves the sponsor already carries (num_sponsoring) lower what it has available.
   const carrying = policySetup({ native: "12.0000000", numSponsoring: 4 });
   assert.deepEqual(await carrying.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "sponsor_low" });
@@ -373,6 +463,53 @@ test("policy: the envelope is recorded under the daily limit only when the spons
     const run = policySetup();
     assert.deepEqual(plain(await run.api.authorizeSponsoredEnvelope(bad, policy)), { ok: false, reason: "unavailable" });
     assert.equal(run.requests.length, 0); assert.equal(run.rpcCalls.length, 0);
+  }
+});
+
+test("policy: one wallet's envelopes offer at most 20 XLM in 24 hours, however high the cap for one of them is", async () => {
+  const policy = { dailyLimit: 50, minXlmStroops: 1_000_000_000n }, native = "9000.0000000", at = Date.parse("2026-12-22T06:00:00Z");
+  const rows = (count: number, fee_stroops: number) => ({ data: Array.from({ length: count }, () => ({ fee_stroops })) });
+  // The busiest wallet of 22 Dec 2026: 33 envelopes, 1.726 XLM in 24 hours.
+  assert.deepEqual(await policySetup({ native, offered: rows(32, 523_030) }).api.authorizeSponsoredEnvelope(envelope({ feeStroops: 523_030n }), policy), { ok: true });
+  // Two at the 10 XLM cap fit; the next one does not, however small.
+  const day = policySetup({ native, offered: rows(1, 100_000_000) });
+  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 100_000_000n }), policy, () => at), { ok: true }, "10 + 10 XLM");
+  assert.deepEqual(plain(day.offeredReads), [["from", "network_fee_sponsorships"], ["select", "fee_stroops"], ["eq", "wallet_address", user.publicKey()],
+    ["neq", "outer_hash", "c".repeat(64)], ["gt", "created_at", "2026-12-21T06:00:00.000Z"], ["limit", 50]], "a retry of this envelope is not counted twice");
+  const over = policySetup({ native, offered: rows(2, 100_000_000) });
+  assert.deepEqual(await over.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1n }), policy), { ok: false, reason: "daily_limit" });
+  assert.equal(over.rpcCalls.length, 0, "nothing is recorded");
+  // Through the real submit: the user's write is signed, then refused before anything is sent, and the user's own XLM never pays.
+  const write = setup(ON, { authorize: value => over.api.authorizeSponsoredEnvelope(value as Envelope, policy) });
+  const { intent, expected } = await prepared(write.api);
+  const refused = await write.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+  assert.deepEqual(plain(refused), { ok: false, error: write.api.NETWORK_FEE_SPONSOR_DAILY_LIMIT });
+  assert.equal(write.envelopes.length, 1); assert.equal(write.sent.length, 0);
+  for (const offered of [{ error: { message: "down" } }, { data: "not rows" }]) {
+    const unread = policySetup({ native, offered });
+    assert.deepEqual(await unread.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "unavailable" });
+    assert.equal(unread.rpcCalls.length, 0);
+  }
+});
+
+test("the sponsor's refusals read in four languages wherever a write can be refused", () => {
+  const { api } = setup(ON);
+  for (const refusal of [api.NETWORK_FEE_SPONSOR_DAILY_LIMIT, api.NETWORK_FEE_SPONSOR_UNAVAILABLE, api.NETWORK_FEE_SPONSOR_FEE_CAP])
+    for (const text of [moneyMessage, walletMessage, causeOrganizerText, balanceMessage]) {
+      assert.equal(text("en", refusal), refusal);
+      assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => text(locale, refusal))).size, 4, refusal);
+    }
+});
+
+test("the TTL keeper and the treasury pay for themselves: neither goes through the sponsor or its limits", () => {
+  // From stellar.ts, which holds the sponsored submit, they may take addresses and settings only.
+  const settings = ["CONTRACTS", "disasterV4Id", "FRIENDBOT", "RPC_URL"];
+  for (const file of ["contractTtl.ts", "usdcTreasury.ts", "usdcGrants.ts", "referralPayouts.ts"]) {
+    const source = readFileSync(new URL(`../lib/server/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /networkFeeSponsor"|network_fee_sponsorships|import\(/, file);
+    for (const [, names] of source.matchAll(/import \{([^}]*)\} from "[^"]*\/stellar";/g))
+      for (const name of names.split(",").map(part => part.trim()).filter(Boolean)) assert.ok(settings.includes(name), `${file} takes ${name}`);
+    assert.doesNotMatch(source.replace(/import \{[^}]*\} from "[^"]*\/stellar";/g, ""), /\/stellar"/, file);
   }
 });
 
@@ -478,7 +615,8 @@ test("the screens and actions read the flag, never the environment", () => {
   for (const path of ["../components/screens/SendScreen.tsx", "../components/screens/CauseV2DonationScreen.tsx", "../components/screens/TransparencyScreen.tsx"]) {
     const screen = read(path);
     assert.doesNotMatch(screen, /process\.env/);
-    assert.match(screen, /Paid by Salapi/);
+    // Donate (K2, R9 19 Dec 2026) has no fee note under the balance: it only leaves the sponsored fee out of the check.
+    assert.match(screen, path.includes("CauseV2Donation") ? /feeStroops: feeSponsored \? 0n : feeAllowance/ : /Paid by Salapi/);
   }
   for (const [path, pattern] of [["../app/actions.ts", /balances\.networkFeeSponsored \? 0n : feeStroops/],
     ["../app/cause-v2-actions.ts", /balances\.networkFeeSponsored \? 0n : fee/],
@@ -552,4 +690,80 @@ test("wallet readiness: a missing account is created by the given creator instea
   assert.ok(requests.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")));
   await sandboxModule.exports.ensureTestnetAccountRead(user.publicKey(), async () => { created++; return "accepted"; });
   assert.equal(created, 1, "an existing account is never created again");
+});
+
+test("the passkey wallet migration only adds: every wallet stays custody 'server', and the new table is private to the server", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261219130000_passkey_wallets.sql", import.meta.url), "utf8");
+  const code = sql.replace(/--.*$/gm, "");
+  assert.match(code, /add column if not exists custody text not null default 'server'/);
+  assert.match(code, /check \(custody in \('server', 'turnkey'\)\)/);
+  assert.match(code, /custody = 'server'\s+or \(signer_public_key ~ '\^G\[A-Z2-7\]\{55\}\$' and signer_public_key <> public_key/);
+  assert.doesNotMatch(code, /\bupdate\s+public\.|delete\s+from|drop\s+table|drop\s+column|truncate/i, "no existing row or column changes");
+  assert.match(code, /alter table public\.passkey_wallet_setups enable row level security/);
+  assert.match(code, /revoke all on public\.passkey_wallet_setups from public, anon, authenticated/);
+  assert.match(code, /grant select, insert, update, delete on public\.passkey_wallet_setups to service_role/);
+  assert.match(code, /kind in \('fee_bump', 'account', 'trustline', 'signer'\)/);
+  assert.match(code, /p_kind not in \('fee_bump', 'account', 'trustline', 'signer'\)/);
+});
+
+test("passkey move, step 1: K is added as a signer with weight 1 in the sponsor's exact reserve sandwich, nothing else", async () => {
+  const turnkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 91));
+  const { api, sent, envelopes } = setup(ON);
+  const result = await api.addPasskeySignerAs(user.secret(), turnkey.publicKey());
+  assert.equal(result.ok, true);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.ok(bump instanceof FeeBumpTransaction); assert.equal(bump.feeSource, sponsor.publicKey());
+  const inner = bump.innerTransaction;
+  assert.equal(inner.source, user.publicKey());
+  assert.deepEqual(inner.operations.map(operation => operation.type), ["beginSponsoringFutureReserves", "setOptions", "endSponsoringFutureReserves"]);
+  const set = inner.operations[1] as sdk.Operation.SetOptions;
+  assert.equal(set.masterWeight, undefined, "step 1 never touches the master key");
+  assert.equal((set.signer as { ed25519PublicKey: string }).ed25519PublicKey, turnkey.publicKey());
+  assert.equal((set.signer as { weight: number }).weight, 1);
+  assert.deepEqual(envelopes.map(envelope => [envelope.kind, envelope.newReserves]), [["signer", 1]]);
+  // K may not be the wallet itself or the sponsor; an invalid key sends nothing.
+  for (const bad of [user.publicKey(), sponsor.publicKey(), "GBAD"]) {
+    const refused = setup(ON);
+    assert.equal((await refused.api.addPasskeySignerAs(user.secret(), bad)).ok, false, bad);
+    assert.equal(refused.sent.length, 0);
+  }
+  // Sponsorship off: the wallet pays its own reserve, still only adding K.
+  const off = setup();
+  assert.equal((await off.api.addPasskeySignerAs(user.secret(), turnkey.publicKey())).ok, true);
+  const own = off.sent[0] as Transaction;
+  assert.ok(own instanceof Transaction);
+  assert.deepEqual(own.operations.map(operation => operation.type), ["setOptions"]);
+  assert.equal((own.operations[0] as sdk.Operation.SetOptions).masterWeight, undefined);
+});
+
+test("passkey move, step 2: only K's signature over the exact master-off transaction is sent; anything else sends nothing", async () => {
+  const turnkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 92));
+  const { api, sent } = setup(ON);
+  const prepared = await api.prepareMasterKeyOff(user.publicKey());
+  assert.equal(prepared.ok, true);
+  if (!prepared.ok) return;
+  const transaction = TransactionBuilder.fromXDR(prepared.transactionXdr, Networks.TESTNET) as Transaction;
+  assert.deepEqual(transaction.operations.map(operation => operation.type), ["setOptions"]);
+  assert.equal((transaction.operations[0] as sdk.Operation.SetOptions).masterWeight, 0);
+  assert.equal(transaction.signatures.length, 0);
+  const signature = Buffer.from(turnkey.sign(transaction.hash())).toString("base64");
+  const passkey = { account: user.publicKey(), signer: turnkey.publicKey(), signature };
+  assert.equal((await api.submitMasterKeyOff(prepared.transactionXdr, passkey)).ok, true);
+  const bump = sent[0] as FeeBumpTransaction;
+  assert.ok(bump instanceof FeeBumpTransaction);
+  assert.equal(bump.innerTransaction.signatures.length, 1);
+  assert.ok(turnkey.verify(bump.innerTransaction.hash(), bump.innerTransaction.signatures[0].signature as unknown as Buffer));
+
+  // A different transaction (a payment) with a valid K signature is refused before anything is sent.
+  const payment = new TransactionBuilder(new sdk.Account(user.publicKey(), "100"), { fee: "100", networkPassphrase: Networks.TESTNET })
+    .addOperation(sdk.Operation.payment({ destination: recipient.publicKey(), asset: Asset.native(), amount: "1" }))
+    .setTimeout(60).build();
+  const paymentSignature = Buffer.from(turnkey.sign(payment.hash())).toString("base64");
+  const other = setup(ON);
+  assert.equal((await other.api.submitMasterKeyOff(payment.toXDR(), { ...passkey, signature: paymentSignature })).ok, false);
+  // A signature by another key, or for another account, is refused too.
+  const wrongKey = Buffer.from(recipient.sign(transaction.hash())).toString("base64");
+  assert.equal((await other.api.submitMasterKeyOff(prepared.transactionXdr, { ...passkey, signature: wrongKey })).ok, false);
+  assert.equal((await other.api.submitMasterKeyOff(prepared.transactionXdr, { ...passkey, account: recipient.publicKey() })).ok, false);
+  assert.equal(other.sent.length, 0);
 });

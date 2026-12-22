@@ -10,8 +10,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImageEditLine, RiInformationFill, RiMegaphoneLine, RiSettings3Line,
   RiShieldCheckLine } from "@remixicon/react";
-import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
-import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -20,6 +20,9 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
+import { causeV2ProofDue } from "@/lib/cause-v2-view";
+import { formatCauseDate } from "@/lib/cause-date";
+import { useClientReady } from "@/components/cause/CauseParts";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -28,12 +31,12 @@ import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { shareCauseText } from "@/lib/cause-poster";
-import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
-import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeV2Claimable,
-  causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
+  causeV2Claimable, causeV2ClaimMissing, causeV2ClaimOpensAt, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
   readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
-  causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PendingManageAction, causeV2PrepareManageAction,
+  causeV2ConfirmClaimFee, causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PrepareClaimFee, causeV2PendingManageAction, causeV2PrepareManageAction,
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
 import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
 import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
@@ -46,7 +49,9 @@ type PayoutView = Extract<Awaited<ReturnType<typeof causeV2ReadPayout>>, { ok: t
 type ProofReview = Extract<Awaited<ReturnType<typeof causeV2PrepareProof>>, { ok: true }>;
 type ReleaseReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRelease>>, { ok: true }>;
 type RefundReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRefund>>, { ok: true }>;
-type Review = { kind: "proof"; value: ProofReview } | { kind: "release"; value: ReleaseReview } | { kind: "refund"; value: RefundReview };
+type FeeReview = Extract<Awaited<ReturnType<typeof causeV2PrepareClaimFee>>, { ok: true }>;
+type Review = { kind: "proof"; value: ProofReview } | { kind: "release"; value: ReleaseReview } | { kind: "refund"; value: RefundReview }
+  | { kind: "fee"; value: FeeReview };
 type Receipt = { hash: string; link: string; pending?: boolean; message: string };
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 
@@ -89,7 +94,7 @@ function Money({ value }: { value: { primary: string; secondary: string | null }
 }
 
 export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: initialCampaign, section = "payout", goalUsdCents = null, payoutUsername = null, stageUsdCents = [],
-  asset = "XLM", payoutUsdcWarning = false }: {
+  asset = "XLM", payoutUsdcWarning = false, kycReady = false }: {
   /** The cause in full (`v2-5`, `v3-5`): every action, link and flash note carries it, never the bare number [C2]. */
   routeId: string;
   campaign: CauseV2Campaign; section?: Section; goalUsdCents?: number | null; payoutUsername?: string | null; stageUsdCents?: Array<number | null>;
@@ -97,6 +102,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   asset?: "XLM" | "USDC";
   /** USDC: the creator or the payout wallet can't receive USDC yet. Shown as a note with Enable USDC, never a block. */
   payoutUsdcWarning?: boolean;
+  /** The identity provider is connected (the server's kycReady(), as Create's page passes it). */
+  kycReady?: boolean;
 }) {
   const router = useRouter();
   const { locale } = useT();
@@ -109,7 +116,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const { prices } = useMarketPrices();
   const routeId = causeV2LinkId(routeIdProp);
   const storageId = causeStorageId(routeId);
-  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const namespace = causeApiNamespace(causeV2RouteId(routeId)?.key ?? "v2");
   const hubPath = `/manage/${routeId}`;
   const payoutPath = `${hubPath}/payout`;
   const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
@@ -123,7 +130,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [localPhoto, setLocalPhoto] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [testnetWaiverOptIn, setTestnetWaiverOptIn] = useState(false);
@@ -134,7 +141,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
   const [pendingLink, setPendingLink] = useState("");
-  const [pendingError, setPendingError] = useState("");
+  const [rawPendingError, setPendingError] = useState("");
+  // The server answers in English: every sentence a dictionary knows is shown in the reader's language.
+  const say = (text: string) => causeOrganizerText(locale, causeUsdcLineText(locale, text));
+  const error = rawError && say(rawError), pendingError = say(rawPendingError);
   const [kyc, setKyc] = useState<CauseKycView>("loading");
   const [sent, setSent] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -151,6 +161,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const proofOpen = causeV2ProofOpen(campaign);
   const claimable = causeV2Claimable(campaign);
   const kycOpen = !!view && (view.kycApproved || !!view.testnetKycWaivedAt || view.testnetKycWaiverEnabled);
+  // Create's rule (causeKycSoon): until the provider is connected Verify stays off on Payout and Claim, and the note says
+  // whether the Testnet waiver already opens the claim, instead of sending the organizer to a check that cannot start.
+  const kycSoon = !view?.kycApproved && causeKycSoon(kyc, kycReady);
+  const kycNote = view?.kycApproved ? CAUSE_KYC_NOTE.approved : kycSoon ? causeKycSoonNote(view, viewLoaded) : CAUSE_KYC_NOTE[kyc];
 
   const amount = (stroops: string) => {
     // A USDC cause's amounts are exact dollars (toward zero on lists), never an estimate and never "XLM".
@@ -288,16 +302,22 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   }, [pendingHash]);
 
   const pageTitle = section === "hub" ? c("Manage cause") : section === "proof" ? c("Upload proof")
-    : section === "claim" ? c("Claim your benefit") : section === "refund" ? c("Claim a refund")
+    : section === "claim" ? campaign.feeClaims ? c("Claim the cause funds") : c("Claim your benefit") : section === "refund" ? c("Claim a refund")
       : section === "settings" ? c("Edit cause") : c("Payout");
-  const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n);
+  // K14: a released stage's organizer fee stays in the contract until claim_fee, so it is held, not released.
+  const heldFee = causeHeldFeeStroops(campaign);
+  const released = campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.grossFunded) : 0n), 0n) - heldFee;
   const benefitStroops = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
   const feePercent = `${(campaign.config.organizerFeeBps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const payTo = payoutUsername ? `@${payoutUsername}` : `${campaign.config.beneficiary.slice(0, 4)}…${campaign.config.beneficiary.slice(-4)}`;
   // What this claim pays out of escrow: the stage's net to the payout account, and the organizer's share
   // when the organizer is that account. Salapi 1% and the Disaster Vault 1% leave in the same transaction.
+  // K14 (`feeClaims`, contract version 3): the organizer's share stays apart and is claimed after, on its own.
   const toYouStroops = currentStage ? (BigInt(currentStage.funded)
-    + (campaign.config.beneficiary === campaign.config.creator ? BigInt(currentStage.organizerFee) : 0n)).toString() : "0";
+    + (!campaign.feeClaims && campaign.config.beneficiary === campaign.config.creator ? BigInt(currentStage.organizerFee) : 0n)).toString() : "0";
+  // K14: the first released stage whose organizer fee is still unclaimed; -1 when there is none (or the fee is not apart).
+  const feeStage = campaign.feeClaims ? campaign.stages.findIndex((stage, index) =>
+    stage.released && BigInt(stage.organizerFee) > 0n && campaign.feeClaims?.[index] === null) : -1;
   const serviceStroops = currentStage ? (BigInt(currentStage.vaultFee) + BigInt(currentStage.salapiFee)).toString() : "0";
 
   async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -328,6 +348,14 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(false);
     if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
     setReview({ kind: "release", value: result });
+  }
+
+  async function prepareFee() {
+    setLoading(true); setError(null); setReceipt(null);
+    const result = await causeV2PrepareClaimFee(routeId, feeStage);
+    setLoading(false);
+    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
+    setReview({ kind: "fee", value: result });
   }
 
   async function prepareRefund() {
@@ -373,6 +401,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   }
 
   function finished(kind: Review["kind"]) {
+    // The fee is claimed from Payout itself: it stays there, read again.
+    if (kind === "fee") { setReview(null); setReceipt(null); toast(c("Benefit claimed")); void refreshView(); router.refresh(); return; }
     setSent(true);
     if (kind === "proof") setFlash(storageId, c("Proof sent for review"));
     else if (kind === "release") setFlash(storageId, c("Released {amount} to {to}", { amount: amount(toYouStroops).primary, to: payTo }));
@@ -386,7 +416,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(true); setError(null);
     const result = await (review.kind === "proof" ? causeV2ConfirmProof(review.value.intentId)
       : review.kind === "release" ? causeV2ConfirmRelease(review.value.intentId)
-        : causeV2ConfirmRefund(review.value.intentId)).finally(invalidateMoneyReads);
+        : review.kind === "fee" ? causeV2ConfirmClaimFee(review.value.intentId)
+          : causeV2ConfirmRefund(review.value.intentId)).finally(invalidateMoneyReads);
     setLoading(false);
     if (!result.ok) {
       const hash = "hash" in result && typeof result.hash === "string" ? result.hash : "";
@@ -395,7 +426,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       const pending = "pending" in result && result.pending === true;
       setReceipt({ hash, link, pending, message: pending
         ? c("The transaction may still be confirming. Check its on-chain status before trying again.")
-        : causeUsdcLineText(locale, result.error) });
+        : say(result.error) });
       return;
     }
     if (review.kind === "release") setTestnetWaiverOptIn(false);
@@ -408,7 +439,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     const result = await causeV2CheckOperation(receipt.hash);
     setLoading(false);
     if (!result.ok) {
-      setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: result.error });
+      setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: say(result.error) });
       return;
     }
     setReceipt({ hash: result.hash, link: result.link, message: c("Confirmed on Stellar.") });
@@ -429,17 +460,33 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     { title: c("Payout"), sub: c("Proof, review and release"), icon: RiShieldCheckLine, path: "payout" },
     ...(view?.owner ? [{ title: c("Settings"), sub: c("Turn donations off or end the cause"), icon: RiSettings3Line, path: "settings" }] : []),
   ];
-  const inEscrow = amount(campaign.escrow);
+  const inEscrow = amount((BigInt(campaign.escrow) + heldFee).toString());
   const exactAmount = (stroops: string) => asset === "USDC" ? formatUsdcExact(stroops) : dollarsOnly ? amount(stroops).primary : `${formatStroops(stroops)} XLM`;
-  const reviewAmount = review?.kind === "release" ? exactAmount(review.value.amountStroops)
-    : review?.kind === "refund" ? exactAmount(review.value.amountStroops) : null;
-  const reviewFee = review?.kind === "proof" ? review.value.feeStroops
-    : review?.kind === "release" ? review.value.feeStroops : review?.kind === "refund" ? review.value.feeStroops : "0";
+  const reviewAmount = review && review.kind !== "proof" ? exactAmount(review.value.amountStroops) : null;
+  const reviewFee = review ? review.value.feeStroops : "0";
   const missing = causeV2ClaimMissing(campaign, kycOpen);
-  const missingText = missing === null ? "" : "due" in missing
+  const proofDue = causeV2ProofDue(campaign);
+  const missingLine = missing === null ? "" : "due" in missing
     ? c(missing.key, { n: missing.stage, date: due(missing.stage - 1) ?? "" })
     : "rated" in missing ? c(missing.key, { rated: missing.rated, needed: CAUSE_V2_RATINGS_NEEDED })
       : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
+  // The deadline's clock is the organizer's own, so it is written once the page runs in their browser.
+  const ready = useClientReady();
+  // The server checks this wait itself, at Review and at Confirm.
+  const opensAt = view?.owner && claimable && currentStage ? causeV2ClaimOpensAt(currentStage.approvedAt, BigInt(view.now)) : null;
+  const waitText = opensAt && ready ? c("You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
+    { date: formatCauseDate(opensAt, locale, { withYear: false, withTime: true }) }) : "";
+  // The wait can end while the page is open: at that time, or on coming back to the page, the cause is read again.
+  const opensInMs = opensAt && view ? Number(BigInt(opensAt) - BigInt(view.now)) * 1000 : 0;
+  useEffect(() => {
+    if (!opensInMs) return;
+    const reread = () => void causeV2ReadPayout(routeId).then(result => { if (result.ok) setView(result); });
+    const timer = window.setTimeout(reread, opensInMs + 6_000); // one ledger later
+    window.addEventListener("focus", reread);
+    return () => { window.clearTimeout(timer); window.removeEventListener("focus", reread); };
+  }, [opensInMs, routeId]);
+  const missingText = missingLine && proofDue && ready
+    ? `${missingLine} ${c("If no proof is posted by {date}, refunds open.", { date: formatCauseDate(proofDue, locale, { withYear: false, withTime: true }) })}` : missingLine;
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);
   const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/${routeId}/${section === "claim" ? "release" : "payout"}`)}`);
   const uploadedAt = currentStage?.reviewDeadline && currentStage.reviewDeadline !== "0"
@@ -545,7 +592,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <div className={styles.stepStack}>
             <ol className={styles.steps}>
               {STEP_NAMES.map((name, index) => {
-                const status = STEPS[proofState][index];
+                // K14: the benefit is claimed on its own after release, so its step waits for claim_fee.
+                const status = index === 2 && proofState === "released" && feeStage >= 0 ? "Waiting" : STEPS[proofState][index];
                 const noteText = index === 0 ? staged && turn > 0 ? c("After stage {n} is paid.", { n: turn }) : c("After the goal is reached or the deadline passes.")
                   : index === 1 ? c("3 ratings minimum, from donors.") : "";
                 return <li key={name} className={styles.step}>
@@ -557,19 +605,29 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             {proofState !== "released" && <div className={styles.kycRow} data-kyc={kyc}>
               <span className={styles.kycCopy}>
                 <span className={styles.kycTitle}>{c("Identity check (KYC)")} <CauseChip tone={view?.kycApproved ? "success" : CAUSE_KYC_TONE[kyc]}>{view?.kycApproved ? c(CAUSE_KYC_LABEL.approved) : c(CAUSE_KYC_LABEL[kyc])}</CauseChip></span>
-                <span className={styles.kycNote}>{view?.kycApproved ? c(CAUSE_KYC_NOTE.approved) : c(CAUSE_KYC_NOTE[kyc])}</span>
+                <span className={styles.kycNote}>{c(kycNote)}</span>
                 {view?.testnetKycWaivedAt && <span className={styles.kycNote}>{c("Testnet-only waiver recorded on Stellar at {date}. This is not a Sumsub approval.", { date: dateLabel(view.testnetKycWaivedAt, tag, c("Not set")) })}</span>}
               </span>
-              {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading"} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
+              {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading" || kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
             </div>}
             {proofState === "none" && <button type="button" className={styles.secondaryButton} disabled={!view?.owner || !proofOpen}
               onClick={() => router.push(`/manage/${routeId}/proof`)}>{c("Upload proof")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>}
             {proofState === "review" && <button type="button" className={styles.tintButton} onClick={() => setProofSheet(true)}>{c("View proof")}</button>}
-            {proofState === "released" ? <p className={styles.centerNote}>{c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
-              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen}
-                onClick={() => router.push(`/manage/${routeId}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-              {missingText && <p className={styles.centerNote}>{missingText}</p>}
+            {proofState === "released" ? <p className={styles.centerNote}>{feeStage >= 0 ? c("Cause funds claimed to {to}. Your benefit is still in escrow.", { to: payTo })
+              : c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
+              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen || !!opensAt}
+                onClick={() => router.push(`/manage/${routeId}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : campaign.feeClaims ? c("Claim the cause funds") : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
+              {(missingText || waitText) && <p className={styles.centerNote}>{missingText || waitText}</p>}
             </>}
+            {feeStage >= 0 && <div className={styles.kycRow}>
+              <span className={styles.kycCopy}>
+                <span className={styles.kycTitle}>{c("Your benefit · {percent}", { percent: feePercent })}</span>
+                <span className={styles.kycNote}>{c("Held apart from the cause funds. Donors see when you claim it.")}</span>
+              </span>
+              <button type="button" className={styles.secondaryButton} disabled={loading || !view?.owner} onClick={() => void prepareFee()}>
+                {c("Claim {amount}", { amount: amount(campaign.stages[feeStage].organizerFee).primary })}</button>
+            </div>}
+            {feeStage >= 0 && error && !review && <p className={styles.error} role="alert">{error}</p>}
             {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/${routeId}/refund`)}>{c("Claim a refund")}</button>}
             {ownerLine(c("Only this cause's organizer can upload proof or claim the payout."))}
           </div>
@@ -584,7 +642,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <p className={styles.stageForSub}>{due(turn) ? c("{amount} · Due {date}", { amount: amount(currentStage.grossFunded).primary, date: due(turn)! }) : amount(currentStage.grossFunded).primary}</p>
           </div>}
           <p className={styles.fieldLabel}>{c("Receipt photo")}</p>
-          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => void choosePhoto(event)} />
+          <input ref={fileRef} id="cause-v2-receipt" className={styles.fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={event => void choosePhoto(event)} />
           {localPhoto ? <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={localPhoto} alt={c("Receipt preview")} className={styles.coverPick} />
@@ -619,22 +677,24 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <div className={styles.row}><span>{c("Arrives")}</span><strong>{c("Instantly")}</strong></div>
           </section>
           <p className={styles.footnote}>{c("Salapi 1% and Disaster Vault 1% ({amount}) leave escrow in the same transaction.", { amount: amount(serviceStroops).primary })}</p>
+          {campaign.feeClaims && campaign.config.organizerFeeBps > 0 && <p className={styles.footnote}>{c("Your benefit stays apart and opens after this claim. Donors see when you claim it.")}</p>}
           {!view?.kycApproved && view?.testnetKycWaiverEnabled && <label className={styles.waiverOption}>
             <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
             <span><strong>{c("Use Testnet-only KYC waiver for this claim")}</strong><small>{c("Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.")}</small></span>
           </label>}
-          {view && !view.kycApproved && !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>}
-          {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
+          {view && !view.kycApproved && (kycSoon ? <p className={styles.hint}>{c(kycNote)}</p>
+            : !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>)}
+          {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} disabled={kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           {ownerLine(c("Only this cause's organizer can claim the payout."))}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <div className={styles.doodle} aria-hidden="true"><img src="/prototype-ui/doodle-coins.png" alt="" /></div>
         </div>
         {cta(<>
-          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable
+          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable || !!opensAt
             || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))} onClick={() => void prepareRelease()}>
             {loading ? c("Claiming…") : c("Claim {amount}", { amount: amount(toYouStroops).primary })}</button>
-          <p className={styles.ctaHint}>{c("Claimed funds can't be pulled back.")}</p>
+          <p className={styles.ctaHint}>{waitText || c("Claimed funds can't be pulled back.")}</p>
         </>)}
       </>}
 
@@ -682,10 +742,13 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     </CauseSheet>
 
     <CauseSheet open={!!review} onClose={() => { if (!loading) { setReview(null); setReceipt(null); } }}
-      title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : c("Review refund")} closeLabel={c("Close")}>
+      title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : review?.kind === "fee" ? c("Claim your benefit?") : c("Review refund")} closeLabel={c("Close")}>
       {review?.kind === "proof" ? <p className={styles.sheetLine}>{c("{title} · stage {n}. The photo hash and note will be anchored on Stellar.", { title: review.value.title, n: review.value.stageIndex + 1 })}</p>
-        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: dollarsOnly ? amount(toYouStroops).primary : `${formatStroops(toYouStroops)} XLM`, to: payTo, service: dollarsOnly ? amount(serviceStroops).primary : `${formatStroops(serviceStroops)} XLM` })}</p>
-          : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
+        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: exactAmount(toYouStroops), to: payTo, service: exactAmount(serviceStroops) })}</p>
+          : review?.kind === "fee" ? <p className={styles.sheetLine}>{c("{amount} goes to your wallet. Donors see this claim on the cause page.", { amount: reviewAmount ?? "" })}</p>
+            : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
+      {review?.kind === "release" && campaign.feeClaims && campaign.config.organizerFeeBps > 0 &&
+        <p className={styles.notice}>{c("Your benefit stays apart and opens after this claim. Donors see when you claim it.")}</p>}
       {review?.kind === "release" && review.value.kycMode === "testnet_waiver" &&
         <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.")}</p>}
       {showXlmFee ? <p className={styles.sheetLine}>{c("Maximum network fee · {fee}", { fee: `${formatStroops(reviewFee)} XLM` })}</p> : null}

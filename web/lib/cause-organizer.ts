@@ -7,7 +7,7 @@ import type { GivingSummary } from "./you-profile";
 import type { YouCause } from "./you-causes";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
-  version: "v1" | "v2" | "v3";
+  version: "v1" | "v2" | "v3" | "v4";
   /** The deployment's token: v3 is USDC, v1 and v2 XLM. Absent from an older server: XLM. */
   asset?: "XLM" | "USDC";
   // Null when the recorded USD goal no longer matches the on-chain goal, which
@@ -19,11 +19,13 @@ export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "categor
   stageFunded?: string[];
 };
 
-export type OrganizerReview = CauseV1RatingReview & { causeId: string };
+/** One rating on the organizer profile. `text` is "" for a rating without a comment. `version`: the deployment of a
+ *  Cause v2-WASM row (absent from an older server: v2). `photoUrl`: a named rater's public photo, never an Anonymous one. */
+export type OrganizerReview = CauseV1RatingReview & { causeId: string; version?: "v2" | "v3" | "v4"; photoUrl?: string | null };
 export type PublicCauseOrganizer = {
   handle: string | null;
   rating: { figure: string | null; count: number } | null;
-  /** `reviews`: Cause v1 written reviews. `v2Reviews`: one row per app-confirmed Cause v2 rating, with its optional
+  /** `reviews`: Cause v1 written reviews. `v2Reviews`: one row per app-confirmed Cause v2 or v3 rating, with its optional
    *  comment (lib/cause-v2-reviews.ts); null when they could not be read, absent from an older server. */
   /** `partial`: not every cause is shown (over the cap, or a deployment could not be read), so no overall rating.
    *  `degraded`: a deployment could not be read [C11]; the screen offers Retry and the answer is never cached. */

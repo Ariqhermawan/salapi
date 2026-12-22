@@ -1,5 +1,6 @@
 .home { position:relative; display:flex; height:calc(100cqh - 8px); min-height:0; flex-direction:column; padding:2px 16px 3px; color:var(--sl-ink); text-rendering:auto; zoom:var(--home-zoom,1); }
-.greeting { display:flex; align-items:center; gap:10px; min-height:40px; margin:0 0 10px; }
+/* Positioned and above the card: the language list (HomeLanguageMenu) hangs under the header's right end. */
+.greeting { position:relative; z-index:4; display:flex; align-items:center; gap:10px; min-height:40px; margin:0 0 10px; }
 .mark { display:grid; flex:none; width:28px; height:28px; place-items:center; overflow:hidden; border-radius:8px; }
 .mark img { display:block; width:28px; height:28px; }
 .wordmark { flex:1; min-width:0; overflow:hidden; color:var(--sl-ink); font-size:22px; font-weight:600; line-height:28px; letter-spacing:-.02em; white-space:nowrap; }
@@ -19,6 +20,13 @@
 .balanceHeader > span { display:flex; align-items:center; gap:8px; white-space:nowrap; }
 .balanceLabel { letter-spacing:-.011em; }
 .balanceHeader img { width:68px; height:17px; object-fit:contain; opacity:.88; }
+/* K11: the eye after "Total balance", the Testnet chip's glass, a 28 px circle that keeps the 24 px header row (negative
+   block margin); its tap area reaches 44 px around it. */
+.eye { position:relative; display:grid; flex:none; width:28px; height:28px; margin-block:-2px; place-items:center; padding:0; border:0; border-radius:50%; background:#ffffff29; color:#fff; transition:scale 150ms ease-out; }
+.eye::after { position:absolute; inset:-8px; content:""; }
+.eye:active { scale:.92; }
+.eye:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+@media (hover:hover) and (pointer:fine) { .eye:hover { background:#ffffff40; } }
 .testnet { height:24px; padding:0 10px; border-radius:999px; background:#ffffff29; font:500 14px/20px var(--font-geist-sans),ui-sans-serif,system-ui,sans-serif; }
 .stellar { display:block; flex:none; width:68px; height:17px; background:currentColor; opacity:.85; -webkit-mask:url('/illustrations/home-stellar-mask.png') center/contain no-repeat; mask:url('/illustrations/home-stellar-mask.png') center/contain no-repeat; }
 .balanceAmount { display:flex; align-items:center; gap:9px; min-height:44px; margin-top:12px; }
@@ -89,16 +97,16 @@
 .progress i { display:block; height:100%; border-radius:inherit; background:#335cff; }
 .raised { margin-top:4px; overflow:hidden; color:var(--sl-ink); font-size:14px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .goal { color:var(--sl-sub); font-size:14px; line-height:20px; }
-.tiles { flex:none; display:grid; height:92px; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:6px; padding-bottom:2px; }
+.tiles { flex:none; display:grid; height:92px; grid-template-columns:minmax(0,1fr); margin-top:6px; padding-bottom:2px; }
 .tile { display:flex; min-width:0; min-height:44px; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px; padding:8px 4px; border:0; border-radius:16px; background:var(--sl-tint); color:var(--sl-ink); font:inherit; text-align:center; text-decoration:none; }
-.tile > img { width:44px; height:32px; object-fit:contain; }
 .tile > strong { max-width:100%; overflow:hidden; font-size:16px; font-weight:500; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .tile > span { color:var(--sl-sub); font-size:13px; line-height:16px; }
-.tile[data-coming-soon] { opacity:.5; cursor:pointer; }
-/* Source .hc-soon (ariq-review.css): the label sits on its own pill. */
-.tile[data-coming-soon] > span { padding:0 6px; border-radius:6px; background:var(--sl-surface-alt); font-size:11px; font-weight:500; white-space:nowrap; }
-.tile:nth-child(2) { position:relative; overflow:visible; color:#fff; background:radial-gradient(70% 62% at 50% 22%,#ffc24d55,transparent 70%),linear-gradient(180deg,#16224a,#0b1230); box-shadow:inset 0 0 0 1px #ffd27a66,0 6px 16px -6px #0b123099; }
-.tile:nth-child(2) > span:last-child { color:#ffd98a; font-weight:500; }
+/* The Disaster Vault, alone across the row (owner, 17 Dec 2026): the piggy beside its name and figure, one group in the
+   middle, the tile as tall as before. */
+.vaultTile { position:relative; display:grid; grid-template-columns:auto auto; grid-template-rows:auto auto; align-content:center; align-items:center; justify-content:center; column-gap:12px; overflow:visible; color:#fff; background:radial-gradient(70% 62% at 50% 22%,#ffc24d55,transparent 70%),linear-gradient(180deg,#16224a,#0b1230); box-shadow:inset 0 0 0 1px #ffd27a66,0 6px 16px -6px #0b123099; }
+.vaultTile > strong, .vaultTile > span:last-child { grid-column:2; justify-self:start; text-align:left; }
+.vaultTile > .vaultPig { grid-column:1; grid-row:1 / 3; }
+.vaultTile > span:last-child { color:#ffd98a; font-weight:500; }
 .vaultPig { position:relative; display:block; width:44px; height:32px; }
 .vaultPig img { position:absolute; left:50%; bottom:-3px; width:auto; height:56px; max-width:none; translate:-50% 0; filter:drop-shadow(0 4px 6px #00000066); }
 .causeLayoutB,.causeLayoutC { display:flex; flex:1 1 0; min-width:0; min-height:132px; flex-direction:column; gap:8px; margin:-2px 0 -8px; padding:2px 0 12px; }
@@ -185,7 +193,9 @@
 .home[data-fit="short"] .action > span { width:32px; height:32px; }
 .home[data-fit="short"] .action + .action::before { top:4px; bottom:auto; height:24px; }
 .home[data-fit="short"] .ticker { height:28px; margin-top:8px; }
-.home[data-fit="short"] .actions + *,
+/* The web version's parts sit between the actions and the strip and are hidden here: what follows them keeps the room. */
+.home[data-fit="short"] .actions + :not([data-web-only]),
+.home[data-fit="short"] > [data-web-only] + :not([data-web-only]),
 .home[data-fit="short"] .ticker + * { margin-top:8px; }
 .home[data-fit="short"] .sectionHeading { min-height:32px; margin-bottom:6px; }
 .home[data-fit="short"] .sectionHeading h2 { font-size:20px; line-height:24px; }
@@ -207,11 +217,8 @@
 .home[data-fit="short"] .causeTileCopy > span { margin-top:2px; }
 .home[data-fit="short"] .tiles { height:80px; min-height:80px; margin-top:8px; }
 .home[data-fit="short"] .tile { min-height:44px; gap:2px; padding:6px 4px; }
-.home[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
-.home[data-fit="short"] .tile > img { width:40px; height:28px; }
 .home[data-fit="short"] .tile > strong { font-size:14px; line-height:18px; white-space:nowrap; }
 .home[data-fit="short"] .tile > span { font-size:12px; line-height:16px; }
-.home[data-fit="short"] .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
 .home[data-fit="short"] .vaultPig { width:30px; height:18px; }
 .home[data-fit="short"] .vaultPig img { height:38px; }
 
@@ -221,24 +228,19 @@
 .liveHome .action { min-height:60px; font-size:12px; line-height:16px; }
 .liveHome .action + .action::before { top:6px; bottom:auto; height:32px; }
 .liveHome .action > span { width:40px; height:40px; }
-.liveHome .tiles { height:auto; min-height:68px; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr); margin-top:10px; }
+.liveHome .tiles { height:auto; min-height:68px; margin-top:10px; }
 .liveHome .tile { min-height:0; gap:1px; padding:3px 4px 4px; }
-.liveHome .tile:nth-child(2) { padding:4px 4px 5px; }
-.liveHome .tile:not(:nth-child(2)) { margin-top:8px; }
+.liveHome .vaultTile { gap:0 12px; padding:4px 16px 5px; }
 
-/* The drawings on Arisan and Social feed are 30 px tall and rise 14 px over the tile's top edge (source `.hc-sm img.hc-tile-art`). */
-.liveHome .tile > img { width:auto; height:30px; margin-top:-14px; }
 .liveHome .tile > strong { font-size:13px; line-height:16px; letter-spacing:-.015em; }
-.liveHome .tile:nth-child(2) > strong { font-size:14px; line-height:18px; }
-.liveHome .tile:not(:nth-child(2)) { background:#476cff1a; }
+.liveHome .vaultTile > strong { font-size:15px; line-height:20px; }
 .liveHome .tile > span { font-size:12px; line-height:16px; }
-/* The Vault figure's line is the tile's width, so the shimmer, a kept figure and a new one sit in one place. Only that
-   figure: the Coming soon pills keep the width of their words (source `.hc-soon`). */
-.liveHome .tile:nth-child(2) > span:last-child { align-self:stretch; }
-.liveHome .tile[data-coming-soon] > span { font-size:10px; line-height:12px; }
-.liveHome .vaultPig { width:36px; height:16px; }
-.liveHome .vaultPig img { height:38px; }
-.home[data-fit="short"] .tile:nth-child(2) > strong { font-size:13px; line-height:16px; }
+/* The Vault figure is the tile's main number; the shimmer, a kept figure and a new one sit in one place. The piggy sits
+   whole beside the words instead of rising over the tile's top edge. */
+.liveHome .vaultTile > span:last-child { min-width:72px; font-size:16px; font-weight:600; line-height:20px; }
+.liveHome .vaultPig { width:56px; height:44px; }
+.liveHome .vaultPig img { height:46px; bottom:-1px; }
+.home[data-fit="short"] .vaultTile > strong { font-size:13px; line-height:16px; }
 
 /* In the 390 x 844 handset the tiles end at 742 and the tab bar starts at 758 (source DESIGN.md: "the tiles from 650 to
    742 and the tab bar from 758"), so Home keeps 12 px under its last row. */
@@ -255,16 +257,15 @@
 :global(html[data-landing-embed="framed"]) .liveHome { padding-top:0; padding-bottom:12px; }
 /* The short layout's tiles (source `[data-fit='short'] > .home-shortcuts.hc-sm`). */
 .liveHome[data-fit="short"] .tile { gap:0; padding:2px 4px 3px; }
-.liveHome[data-fit="short"] .tile:not(:nth-child(2)) { margin-top:6px; }
-.liveHome[data-fit="short"] .tile:nth-child(2) { padding:4px; }
-.liveHome[data-fit="short"] .tile > img { width:auto; height:26px; margin-top:-12px; }
-.liveHome[data-fit="short"] .vaultPig { width:30px; height:14px; }
-.liveHome[data-fit="short"] .vaultPig img { height:34px; }
+.liveHome[data-fit="short"] .vaultTile { gap:0 10px; padding:4px 12px; }
+.liveHome[data-fit="short"] .vaultPig { width:44px; height:34px; }
+.liveHome[data-fit="short"] .vaultPig img { height:36px; }
 /* The short layout's tile row takes the height of its tiles, not a fixed 80 px, and the labels are a step smaller
    (source `[data-fit='short'] > .home-shortcuts.hc-sm`: 12/16, the vault's figure 11/14); the room goes to the picks. */
 .liveHome[data-fit="short"] .tiles { height:auto; min-height:0; }
 .liveHome[data-fit="short"] .tile > strong { font-size:12px; line-height:16px; }
 .liveHome[data-fit="short"] .tile > span { font-size:11px; line-height:14px; }
+.liveHome[data-fit="short"] .vaultTile > span:last-child { font-size:13px; line-height:16px; }
 /* Home's Vault tile while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
 .tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; vertical-align: top; }
 .tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }
@@ -278,22 +279,45 @@
 :global([data-theme="dark"]) .update button:last-child { color: var(--sl-sub); }
 :global([data-theme="dark"]) .xlmIcon { color: var(--sl-sub); }
 :global([data-theme="dark"]) .priceSource b { color: var(--sl-sub); }
+/* An organizer's own causes, under the wallet's actions. A short phone has room for them only: the LIVE strip and the
+   Vault tile stay on a tall one, the tile at the foot as before. */
+.organizer { flex:none; margin-top:12px; }
+.home:has(> .organizer) > .tiles { margin-top:auto; }
+.home[data-fit="short"]:has(> .organizer) > :is(.tiles, .ticker, [data-live-ticker], [data-live-hold]) { display:none; }
+/* Three rows, the strip and the tile need 678 px (measured at 390 x 844): below it the strip goes first, then the tile. */
+@container prototype-home-viewport (max-height:679px) { .home:has(> .organizer) > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; } }
+@container prototype-home-viewport (max-height:619px) { .home:has(> .organizer) > .tiles { display:none; } }
+
 /* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
    (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
    and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks and tiles give way
-   to the web parts. Nothing here applies on a phone, a tablet or without the web version. */
+   to the web parts. Nothing here applies on a phone, a tablet or without the web version. Header option A (owner, 17 Dec
+   2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row) and the mark as tall as it. The held
+   LIVE row (HomeDonationTicker: the same element the strip then fills) takes the strip's place too: left unplaced it took
+   the lead's empty cell under the header, then dropped 541 px once the strip filled (17 Dec 2026, a signed-in hard load). */
 @media (min-width:1024px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) {
-    zoom:1; display:grid; width:min(1240px, calc(100% - 64px)); height:auto; min-height:0; margin:0 auto; padding:20px 0 112px;
+    zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;
     grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";
     grid-template-rows:auto auto auto auto 1fr auto auto; column-gap:24px; row-gap:12px; align-content:start;
   }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { grid-area:head; margin:0 0 4px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark { width:48px; height:48px; border-radius:14px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark img { width:48px; height:48px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .wordmark { font-size:48px; font-weight:500; line-height:56px; letter-spacing:-.02em; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > [data-live-ticker] { grid-area:ticker; margin-top:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has(> .organizer) {
+    grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead vault" "lead news" "ticker ticker" "week week"; grid-template-rows:auto auto auto auto auto 1fr auto auto;
+  }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:8px 0; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is(.tiles, section[aria-labelledby="prototype-home-causes"]) { display:none; }
+}
+/* Back hangs in the gutter once it has room, so the mark starts where every web page's title does (globals.css --web-col). */
+@media (min-width:1416px) and (pointer:fine) {
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webBack { position:absolute; top:8px; left:-52px; }
 }
 /* The web version: Home's own sheets (Show balance in, Prices) open as a card in the window's middle, as the shared sheet
    does (AccountKit.module.css). They are portaled out of .liveHome into the phone layer, so the web view alone scopes them. */

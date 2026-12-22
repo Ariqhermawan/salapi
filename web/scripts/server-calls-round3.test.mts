@@ -8,6 +8,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
 import * as causeDeploymentModule from "../lib/cause-deployment.ts";
+import * as causeV2ViewModule from "../lib/cause-v2-view.ts";
+import { causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
 import * as photo from "../lib/account-photo.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -162,7 +164,7 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.deepEqual(sinces, [0, 1765890000000]);
   assert.equal(ok.headers.get("Cache-Control"), "no-store");
   assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
-  answer = { ok: false, error: "Recent event feed is unavailable." };
+  answer = { ok: false, error: "The Vault's latest activity could not be loaded. Try again in a moment." };
   const failed = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=usdc-v4"));
   assert.equal(failed.status, 503); assert.equal(failed.headers.get("Vercel-CDN-Cache-Control"), null);
   // The shared reader names no viewer: no session, no per-user vault choice [C8].
@@ -170,19 +172,25 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.doesNotMatch(reader, /userWallet|currentWalletPublicKey|getUser|viewerVaultKey|currentVaultKey|usdcForUser/);
 });
 
-function inbox(options: { page?: Promise<unknown> } = {}) {
+type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown };
+function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
   const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
-    "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: () => ({ causes: [] }) },
+    "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
+    "@/lib/cause-v2-view": causeV2ViewModule,
     "@/lib/cause-deployment": causeDeploymentModule,
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
-      async readCauseV2Campaign(_deployment: unknown, id: string) { started.push(`campaign:${id}`); return { campaign: { state: "Funding", stages: [], currentStage: 0, id } }; },
+      async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
+        return { campaign: options.donated?.[`${deployment.key}-${id}`] ?? { state: "Funding", stages: [], currentStage: 0, id } }; },
     },
-    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2 }), currentCauseDeployment: () => ({ key: "v2", wasm: 2 }) },
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2, asset: key === "v2" ? "XLM" : "USDC" }),
+      currentCauseDeployment: () => ({ key: "v4", wasm: 2, asset: "USDC" }), pinnedCauseDeployments: () => [{ key: "v1", wasm: 1, asset: "XLM" },
+        { key: "v2", wasm: 2, asset: "XLM" }, { key: "v3", wasm: 2, asset: "USDC" }, { key: "v4", wasm: 2, asset: "USDC" }, { key: "v5", wasm: 5, asset: "USDC" }] },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: ownerA, address: "GWALLET" }) },
-    "@/lib/server/stellar": { async readContract(_id: string, method: string) { started.push(`read:${method}`); return []; }, sc: { u64: (v: unknown) => v, u32: (v: unknown) => v, addr: (v: unknown) => v } },
+    "@/lib/server/stellar": { async readContract(id: string, method: string) { started.push(`read:${method}`);
+      return method === "campaigns" ? options.owned?.[id] ?? [] : method === "contribution" ? options.contribution ?? null : null; }, sc: { u64: (v: unknown) => v, u32: (v: unknown) => v, addr: (v: unknown) => v } },
     "@/lib/server/walletActivity": { readWalletActivityPage(address: string, cursor: unknown, opts: unknown) {
       started.push(`page:${address}:${String(cursor)}:${JSON.stringify(opts)}`); return page;
     } },
@@ -197,7 +205,9 @@ test("the inbox reads the account's donations itself, without fee receipts, besi
   const result = h.mod.readInboxCauseNotices();
   await flush();
   assert.ok(h.started.includes("page:GWALLET:null:{\"fees\":false}"), "one Horizon page, no fee-bump reads");
-  assert.ok(h.started.includes("deployment:v2"), "the own-causes read starts before the donations are known");
+  assert.ok(h.started.includes("deployment:v4") && h.started.includes("deployment:v3"), "the own-causes reads start before the donations are known");
+  assert.ok(!h.started.includes("deployment:v2"), "an XLM archive is not read for this account's own causes");
+  assert.ok(!h.started.includes("deployment:v5"), "Cause v5 is not read here: its records are not Cause v2's, and it is off");
   page.resolve({ ok: true, items: [{ id: "v2-5" }, { id: "v3-7" }] });
   assert.equal((await result).ok, true);
   assert.ok(h.started.includes("campaign:5") && h.started.includes("campaign:7"), "each donated cause is checked on chain");
@@ -206,6 +216,31 @@ test("the inbox reads the account's donations itself, without fee receipts, besi
   await legacy.mod.readInboxCauseNotices(["v2-9"]);
   assert.ok(!legacy.started.some(step => step.startsWith("page:")));
   assert.ok(legacy.started.includes("campaign:9"));
+});
+
+test("the inbox tells an organizer when proof is due and a donor when their gift can come back", async () => {
+  const DAY = 86_400, closed = 1_790_000_000;
+  const cause = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: `Cause ${id}`, state: "AwaitingProof", escrow: "300", currentStage: 0, unlisted: false,
+    createdAt: String(closed - 30 * DAY), fundingClosedAt: String(closed), lastReleaseAt: null, reviewDeadline: "0", config: { fundingDeadline: String(closed + DAY), recurring: false },
+    stages: [{ proofHash: null, reviewDeadline: "0", approvedAt: null, dueDate: "0" }], ...extra });
+  const h = inbox({ owned: { "C-v3": [cause("6")], "C-v4": [cause("1", { state: "Released", escrow: "0" })] },
+    donated: { "v3-7": cause("7", { state: "Refundable", currentStage: 1, lastReleaseAt: String(closed + 5 * DAY),
+      stages: [{ proofHash: "a", dueDate: "0" }, { proofHash: null, dueDate: String(closed + 9 * DAY), reviewDeadline: "0", approvedAt: null }] }), "v2-5": cause("5", { state: "Refundable" }) },
+    contribution: { refunded: false, gross_stages: [4_000_000n, 6_000_000n] } });
+  const result = await h.mod.readInboxCauseNotices(["v3-7", "v2-5"]);
+  const notices = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
+  assert.deepEqual(notices.map(({ kind, deployment, campaignId }) => `${kind} ${deployment}-${campaignId}`), ["proof v3-6", "live v4-1", "refund v3-7", "refund v2-5"]);
+  const [proof, , refund, xlm] = notices;
+  assert.equal(proof.kind === "proof" && proof.due, String(closed + 7 * DAY)); assert.equal(Date.parse(proof.at) / 1000, closed);
+  // Stage 1 was already paid: only the unpaid stage comes back. No proof for stage 2, so refunds opened 7 days after its date.
+  assert.equal(refund.kind === "refund" && refund.amountUnits, "6000000"); assert.equal(Date.parse(refund.at) / 1000, closed + 16 * DAY);
+  assert.equal(xlm.kind === "refund" && xlm.amountUnits, null, "an XLM gift is never written as dollars");
+  assert.deepEqual([causeNoticeRow(proof, "en").href, causeNoticeRow(refund, "en").href], ["/manage/v3-6/proof", "/manage/v3-7/refund"]);
+  assert.match(causeNoticeRow(refund, "en").title, /^Refund open: you can take back \$0\.60$/);
+  for (const locale of ["tl", "id", "vi"]) for (const notice of [proof, refund, xlm]) assert.notEqual(causeNoticeRow(notice, locale).title, causeNoticeRow(notice, "en").title, locale);
+  // A gift already taken back, or fully paid out, yields nothing.
+  const none = inbox({ donated: { "v3-7": cause("7", { state: "Refundable" }) }, contribution: { refunded: true, gross_stages: [1n] } });
+  assert.deepEqual([...(await none.mod.readInboxCauseNotices(["v3-7"])).notices!], []);
 });
 
 test("Notifications asks for cause notices at once, not after /api/account/activity", () => {

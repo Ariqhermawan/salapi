@@ -71,6 +71,9 @@ const forbidden = () => { throw new Error("Unexpected external or mutation bound
 function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
+  webLayout = false,
+  // The computer version's cookie; a narrow window has it without the layout.
+  webCookie = webLayout,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -85,6 +88,9 @@ function loadScreen({
   cookie?: string;
   /** The root layout found no session cookie in the request (a guest's page load). */
   serverNoSession?: boolean;
+  /** The web version's layout is on screen (a computer). */
+  webLayout?: boolean;
+  webCookie?: boolean;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
@@ -122,8 +128,9 @@ function loadScreen({
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
-      if (dependency === "@/components/WebView") return { useWebView: () => false, WebColumn: ({ children }: { children: unknown }) => children };
-      if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
+      if (dependency === "@/components/WebView") return { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
+      if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
+      if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
@@ -134,6 +141,8 @@ function loadScreen({
       if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
       if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
       if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
+      // The copy hook keeps its own state; tested with Account details (account-details-ui.test.mts).
+      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
       if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
       if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
       if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
@@ -162,7 +171,7 @@ function loadScreen({
   });
   if (serverNoSession === undefined) return screen.default;
   const Screen = screen.default;
-  return function PageLoad() { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen)); };
+  return function PageLoad(props: object) { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen, props)); };
 }
 
 // Initial render uses real React hooks and SSR. Transition tests additionally
@@ -361,7 +370,8 @@ for (const locale of LOCALES) {
     await flush(); const html = h.render();
     profileState(html, "ready", locale);
     const c = accountCopy(locale);
-    assert.ok(html.includes(`class="profileName">${c.guestAccount}</span>`));
+    // A guest's title is marked so the Profile card lets it wrap instead of cutting it (17 Dec 2026: "Guest a…" in Tagalog).
+    assert.ok(html.includes(`class="profileName" data-guest-name="">${c.guestAccount}</span>`));
     assert.ok(html.includes(`class="profileSub">${c.guestAccountDetails}</span>`));
     assert.ok(html.includes(`data-account-mark="guest"`), "A guest gets the person mark, not an invented initial");
     assert.ok(!html.includes(`data-avatar-name="${c.guestAccount}"`));
@@ -725,6 +735,33 @@ for (const locale of LOCALES) {
     assert.ok(!html.includes(accountCopy(locale).profileLoading));
   });
 }
+// 22 Dec 2026: a guest's Profile was one card on an empty page. The invitation is drawn only for someone known to be a
+// guest, with one Sign in on each layout: the blue card's on a phone, the invitation's own on a computer.
+test("a guest's Profile says what signing in shows; the settings page and someone who may be signed in never see it", () => {
+  type Props = { view?: "settings" | "profile" };
+  const render = (options: Parameters<typeof loadScreen>[0], props: Props = { view: "profile" }) =>
+    renderToStaticMarkup(React.createElement(loadScreen(options) as React.ComponentType<Props>, props));
+  const phone = render({ serverNoSession: true });
+  assert.match(phone, /<div class="screen sl-stagger" data-guest="" data-one-page="">/);
+  assert.match(phone, /<section data-guest-giving=""><\/section>/, "no second Sign in on a phone");
+  const web = render({ serverNoSession: true, webLayout: true });
+  assert.match(web, /data-web-you="" data-guest="">/);
+  assert.match(web, /<section data-guest-giving=""><div>Sign in<\/div><\/section>/);
+  const narrow = render({ serverNoSession: true, webCookie: true });
+  assert.match(narrow, /data-web-you="" data-guest="" data-one-page="">/);
+  assert.match(narrow, /<section data-guest-giving=""><\/section>/, "the web version in a narrow window draws the phone's blue card, which has the Sign in");
+  for (const html of [render({ serverNoSession: true }, {}), render({ serverNoSession: false }), render({ serverNoSession: false, webLayout: true })])
+    assert.doesNotMatch(html, /data-guest-giving|data-guest=""|data-one-page/);
+});
+test("a guest never reads that a wallet failed to load, and nothing pushes the card down", async () => {
+  const h = harness(); h.render(); h.mount();
+  h.identity.resolve({ ok: true, handle: null });
+  h.auth.resolve({ data: { user: null } });
+  h.wallet.reject(new Error("Isolated wallet failure"));
+  await flush(); const html = h.render();
+  profileState(html, "ready"); assert.equal(h.snapshot().loadError, "settingsWalletLoad");
+  assert.doesNotMatch(html, /role="alert"/);
+});
 test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
   const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
   profileState(held, "loading");
@@ -749,8 +786,9 @@ test("a page load with a session cookie, or without Supabase, keeps the server's
   profileState(renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: true, configured: false }))), "loading");
   // The root layout asks with each cookie's value, so a session cookie proxy.ts emptied (a refused refresh) is none
   // (lib/supabase/client.ts hasAuthCookie, tested in auth-no-verdict).
-  assert.match(readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8"),
-    /supabaseConfigured\(\) && !hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\)/);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /const signedIn = hasAuthCookie\(jar\.getAll\(\)\.map\(\(\{ name, value \}\) => `\$\{name\}=\$\{value\}`\)\.join\("; "\)\);/);
+  assert.match(layout, /const noSessionCookie = supabaseConfigured\(\) && !signedIn;/);
 });
 test("any Supabase session cookie, whole or in chunks, keeps You neutral until its reads answer", () => {
   for (const cookie of ["sb-abc-auth-token=base64-eyJ", "theme=dark; sb-abc-auth-token.0=base64-eyJ; sb-abc-auth-token.1=x"]) {
@@ -761,4 +799,29 @@ test("any Supabase session cookie, whole or in chunks, keeps You neutral until i
   const unconfigured = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie: "", configured: false })));
   // Without Supabase the cookie decides nothing: You stays as it was.
   profileState(unconfigured, "loading");
+});
+
+// Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the
+// Settings page's rail. The phone panel and the /settings page keep every row.
+test("the web drawer on a computer keeps only the card, All settings, Salapi app, causes, Currency and Help & legal", () => {
+  const c = accountCopy("en");
+  const p = accountParityCopy("en");
+  type Props = { inPanel?: boolean };
+  const render = (webLayout: boolean, props: Props) =>
+    renderToStaticMarkup(React.createElement(loadScreen({ webLayout }) as React.ComponentType<Props>, props));
+  const hidden = [translate("en", "settings.language"), c.appearance, translate("en", "settings.notifications"), translate("en", "settings.security")];
+
+  const slim = render(true, { inPanel: true });
+  assert.ok(slim.includes(`>${c.allSettings}<`), "the drawer offers All settings");
+  for (const kept of [c.salapiApp, c.fundraising, c.yourCauses, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.privacy, c.terms]) {
+    assert.ok(slim.includes(kept.replaceAll("&", "&amp;")), `the web drawer keeps ${kept}`);
+  }
+  assert.ok(!slim.includes('id="account-title"'), "Username, Account details and Invite friends live on the Settings page");
+  for (const gone of hidden) assert.ok(!slim.includes(`>${gone}<`), `${gone} lives on the Settings page and in the header`);
+
+  for (const [name, html] of [["phone panel", render(false, { inPanel: true })], ["web /settings page", render(true, {})]] as const) {
+    assert.ok(!html.includes(`>${c.allSettings}<`), `the ${name} has no All settings button`);
+    assert.ok(html.includes('id="account-title"'), `the ${name} keeps the Account group`);
+    for (const row of hidden) assert.ok(html.includes(`>${row}<`), `the ${name} keeps ${row}`);
+  }
 });

@@ -45,7 +45,7 @@ function expectUpright(geometry: Awaited<ReturnType<typeof phoneGeometry>>, minH
 
 // The app on a touch screen: full height, unscaled and unrounded, no status bar or island drawn, no marketing panel,
 // and its tab bar at the foot of the window.
-async function expectFullScreenApp(page: Page) {
+async function expectFullScreenApp(page: Page, landscape = false) {
   const frame = page.locator(".sl-app-frame");
   await expect(frame).toBeVisible({ timeout: 20000 });
   await expect(page.locator(".lp-bar")).toHaveCount(0);
@@ -56,9 +56,14 @@ async function expectFullScreenApp(page: Page) {
   await expect(page.locator(".sl-marketing")).toBeHidden();
   const box = await frame.evaluate(element => {
     const rect = element.getBoundingClientRect();
-    return { top: rect.top, height: rect.height, window: document.documentElement.clientHeight };
+    return { top: rect.top, height: rect.height, left: rect.left, width: rect.width, window: document.documentElement.clientHeight, windowWidth: document.documentElement.clientWidth };
   });
   expect(box.top).toBe(0);
+  // Upright the app takes the whole width (owner, 11 Dec 2026); sideways from 1024 px it is a 480 px column in the
+  // middle, never the phone layout stretched across (farreledwin/salapi#28, 18 Dec 2026).
+  const column = landscape && box.windowWidth >= 1024;
+  expect(box.width).toBe(column ? 480 : box.windowWidth);
+  expect(Math.abs(box.left - (box.windowWidth - box.width) / 2)).toBeLessThanOrEqual(1);
   expect(Math.abs(box.height - box.window)).toBeLessThanOrEqual(1);
   const tabBar = await page.getByRole("navigation", { name: "Main navigation", exact: true }).boundingBox();
   expect(tabBar).not.toBeNull();
@@ -98,19 +103,19 @@ for (const name of IPADS) {
         await expect(tryApp).toHaveAttribute("href", "/app");
         await tryApp.click();
         await expect(page).toHaveURL(/\/app$/);
-        await expectFullScreenApp(page);
+        await expectFullScreenApp(page, landscape);
       });
 
       test("a shared phone-page link opens its screen in the app itself", async ({ page }) => {
         await page.goto("/landing?view=app#/causes", { waitUntil: "domcontentloaded" });
         await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
         await expect(page.locator(".lp-bar")).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: "Causes", exact: true })).toBeVisible({ timeout: 20000 });
+        await expect(page.getByRole("heading", { name: "Donate", exact: true })).toBeVisible({ timeout: 20000 });
       });
 
       test("the app opened by itself fills the window, with no phone frame and no side panel", async ({ page }) => {
         await page.goto("/app", { waitUntil: "domcontentloaded" });
-        await expectFullScreenApp(page);
+        await expectFullScreenApp(page, landscape);
       });
     });
   }

@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { cookies, headers } from "next/headers";
 import "@fontsource-variable/outfit";
 import "./globals.css";
+// ₱, ₫ and ≈ from a font the app ships, never the phone's (fonts/money-signs.css).
+import "./fonts/money-signs.css";
 import BottomNav from "@/components/BottomNav";
 import PwaRegister from "@/components/PwaRegister";
 import ErrorReporter from "@/components/ErrorReporter";
@@ -10,6 +12,7 @@ import { INSTALL_BOOT_SCRIPT } from "@/lib/install-boot";
 import InboxBell from "@/components/InboxBell";
 import LiveBalance from "@/components/LiveBalance";
 import { I18nProvider } from "@/components/I18nProvider";
+import { CURRENCY_COOKIE, LOCALE_COOKIE, preferencesFromCookies } from "@/lib/i18n/config";
 import InstallBanner from "@/components/InstallBanner";
 import MarketingAside from "@/components/MarketingAside";
 import PrototypePreviewAside from "@/components/PrototypePreviewAside";
@@ -36,6 +39,8 @@ import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
 import { SessionCookieHint } from "@/components/SessionCookieHint";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { hostHeaderName } from "@/lib/admin-host";
+import { isPasskeyWalletHost } from "@/lib/passkey-wallet";
 import { HOME_LIVE_BOOT_SCRIPT } from "@/lib/home-public-copy";
 import { guestUsdcGrantOffer } from "@/lib/server/homeUsdcBalance";
 import { XlmDisplayProvider } from "@/components/XlmDisplayProvider";
@@ -44,26 +49,18 @@ import ThirdPartyAnalytics from "@/components/ThirdPartyAnalytics";
 import { ANALYTICS } from "@/lib/analytics";
 import { WebViewProvider } from "@/components/WebView";
 import { isWebView, WEB_VIEW_COOKIE } from "@/lib/web-view";
+import { WelcomeProvider } from "@/components/welcome/WelcomeProvider";
+import { WELCOME_COOKIE, welcomeDue } from "@/lib/welcome";
+import { harnessWelcome } from "@/lib/server/e2eHarness";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
   title: "Salapi, crypto-invisible fintech for the Philippines and Indonesia",
-  description:
-    "Community money on Stellar Testnet. Give with proof, save together with Arisan, and send by username. No real-money donations.",
+  description: "Community giving, traced on-chain. Fund local causes with proof on Stellar and send USDC by @username.",
   appleWebApp: { capable: true, title: "Salapi", statusBarStyle: "default" },
-  openGraph: {
-    type: "website",
-    siteName: "Salapi",
-    title: "Salapi, crypto-invisible fintech for the Philippines and Indonesia",
-    description:
-      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Salapi, crypto-invisible fintech",
-    description:
-      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
-  },
+  // No title or description here: Next fills both from each page's own, so a shared link names the page it opens.
+  openGraph: { type: "website", siteName: "Salapi" },
+  twitter: { card: "summary_large_image" },
 };
 
 // The look is the person's choice (You › Appearance, lib/ui/theme.ts), kept in a cookie so the first response already
@@ -99,14 +96,26 @@ export default async function RootLayout({
   // prerendered page would ship those scripts with no nonce, and the CSP would
   // block them (blank screen). See proxy.ts.
   await connection();
+  // wallet.salapi.app (lib/passkey-wallet.ts): its two pages alone, without the app around them.
+  const walletHost = isPasskeyWalletHost(hostHeaderName((await headers()).get("host")));
+  if (walletHost) return <html lang="en" data-theme="light"><body className="min-h-dvh bg-white text-slate-900">{children}</body></html>;
   // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
   const jar = await cookies();
   const { choice: themeChoice, theme } = serverTheme(jar.get(THEME_KEY)?.value);
   // No Supabase session cookie in this request: a guest, whose Home and You cards are drawn as a guest's in this HTML
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
-  const noSessionCookie = supabaseConfigured() && !hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
-  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  // The viewer's language and currency from their cookies (components/I18nProvider.tsx), so this HTML is already in them.
+  const i18nPreferences = preferencesFromCookies(jar.get(LOCALE_COOKIE)?.value, jar.get(CURRENCY_COOKIE)?.value);
+  const signedIn = hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
+  const noSessionCookie = supabaseConfigured() && !signedIn;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  // The guest welcome (Ariq, 18 Dec 2026; lib/welcome.ts): a guest who has not seen it, in a top-level window. Decided
+  // here from the cookies and the frame header, so the first paint already shows it or not. A build without sign-in shows
+  // it only when a harness spec asks (lib/server/e2eHarness.ts harnessWelcome).
+  const welcome = welcomeDue({ seen: jar.get(WELCOME_COOKIE)?.value, signedIn, frame: requestHeaders.get("sec-fetch-dest"),
+    enabled: supabaseConfigured() || await harnessWelcome() });
   // The web version (lib/web-view.ts): drawn across a computer's window instead of the phone picture (globals.css).
   const webView = isWebView(jar.get(WEB_VIEW_COOKIE)?.value);
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
@@ -124,7 +133,7 @@ export default async function RootLayout({
     process.env.VERCEL_OBSERVABILITY_ENABLED === "1";
   return (
     <html
-      lang="en"
+      lang={i18nPreferences.split(":")[0]}
       data-theme={theme}
       data-local-preview={isLocalPreview ? "true" : undefined}
       data-view={webView ? "web" : undefined}
@@ -154,13 +163,14 @@ export default async function RootLayout({
         <ErrorReporter build={appBuild()} />
         <InboxBell />
         <LiveBalance />
-        <I18nProvider>
+        <I18nProvider serverPreferences={i18nPreferences}>
           <SkipLink />
           <SessionCookieHint none={noSessionCookie}>
           <UsdcSignInOfferProvider offer={usdcSignInOffer}>
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
           <WebViewProvider web={webView}>
+          <WelcomeProvider due={welcome}>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">
@@ -193,6 +203,7 @@ export default async function RootLayout({
             </div>
             {isLocalPreview ? <PrototypePreviewAside /> : <MarketingAside />}
           </div>
+          </WelcomeProvider>
           </WebViewProvider>
           </MarketPricesProvider>
           </XlmDisplayProvider>

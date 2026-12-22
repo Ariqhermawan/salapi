@@ -4,9 +4,18 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import Link from "next/link";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, RiPlayFill, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
+import { useT } from "@/components/I18nProvider";
+import { formatCauseDate } from "@/lib/cause-date";
+import type { FeaturedDisaster } from "@/lib/featured-disaster";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./DisasterShowcase.module.css";
 
 type Copy = (phrase: string) => string;
+
+/** The day a news item was published ("2026-08-10"), in the viewer's language: a calendar day, so read in UTC everywhere. */
+export function NewsDay({ day }: { day: string }) {
+  return <>{formatCauseDate(Date.parse(day) / 1000, useT().locale, { timeZone: "UTC" })}</>;
+}
 
 /** "Illustration · Testnet": every place that draws a showcase says it is one (lib/disaster-showcase.ts). */
 export function IllustrationChip({ copy, label = "Illustration · Testnet", className = "" }: { copy: Copy; label?: string; className?: string }) {
@@ -15,6 +24,9 @@ export function IllustrationChip({ copy, label = "Illustration · Testnet", clas
 }
 
 export function NewsMark({ news, size = 20 }: { news: ShowcaseNews; size?: number }) {
+  // The publisher's own favicon (owner, 17 Dec 2026: the source should look credible), on white so a dark logo reads in Dark.
+  // eslint-disable-next-line @next/next/no-img-element -- a 64 px logo from this origin, drawn as is
+  if (news.logo) return <img className={styles.markLogo} src={news.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
   // <b>, not <span>: the rows it sits in lay out their spans as text columns.
   return <b className={styles.mark} style={{ width: size, height: size, background: news.tone, fontSize: news.mark.length > 2 ? size * 0.36 : size * 0.48 }}
     aria-hidden="true">{news.mark}</b>;
@@ -57,19 +69,38 @@ export function ShowcaseVideo({ showcase, copy, className }: { showcase: Disaste
 
 /** Board I1: one disaster on the Vault tab, told by its first news item, and a way to donate straight to it (owner, 13 Dec
  *  2026: "Disaster 1 · Forest fires" read as a label; it now says what it does and opens that disaster's cause page,
- *  where Donate is, rather than skipping it for the amount step). */
-export function ShowcaseNewsCard({ showcase, href, copy }: {
-  showcase: DisasterShowcase; href: string; copy: Copy;
+ *  where Donate is, rather than skipping it for the amount step). Once the cause takes no more donations its page has no
+ *  Donate, so the link says "See this disaster" (22 Dec 2026). */
+export function ShowcaseNewsCard({ showcase, href, open, copy }: {
+  showcase: DisasterShowcase; href: string; open: boolean; copy: Copy;
 }) {
   const news = showcase.news[0];
   return <article className={styles.newsCard}>
     {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
     <img src={showcase.photos[0].src} alt={copy(showcase.photos[0].alt)} />
     <div>
-      <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · {news.date}</p>
+      <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · <NewsDay day={news.date} /></p>
       <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
         <span>{news.headline}</span><RiArrowRightUpLine size={14} aria-hidden="true" />
       </a>
+      <Link className={styles.more} href={href}>
+        {copy(open ? "Donate straight to this disaster" : "See this disaster")}
+        <RiArrowRightSLine size={16} aria-hidden="true" />
+      </Link>
+    </div>
+  </article>;
+}
+
+/** The same card for a disaster that takes donations and has no illustration: its own photo, organizer and title. */
+export function OpenDisasterCard({ disaster, href, status, copy }: {
+  disaster: FeaturedDisaster; href: string; status: string | null; copy: Copy;
+}) {
+  const by = disaster.organizer ? copy("By {name}").replace("{name}", `@${disaster.organizer}`) : disaster.location;
+  return <article className={styles.newsCard}>
+    <MediaImg src={disaster.coverSrc} alt="" sizes="96px" minWidth={128} maxWidth={384} />
+    <div>
+      <p className={styles.source}><strong>{by}</strong>{status ? <> · {status}</> : null}</p>
+      <span className={styles.headline}><span>{disaster.title}</span></span>
       <Link className={styles.more} href={href}>
         {copy("Donate straight to this disaster")}
         <RiArrowRightSLine size={16} aria-hidden="true" />
@@ -78,13 +109,14 @@ export function ShowcaseNewsCard({ showcase, href, copy }: {
   </article>;
 }
 
-/** The disaster's first news item in one line (board I2). */
+/** The disaster's first news item in one line (board I2), a link to the article itself: the outlet's logo is only ever
+ *  its attribution, beside its name and the article (Orchestrator, 17 Dec 2026). It sits over the card's stretched link. */
 export function NewsLine({ news }: { news: ShowcaseNews }) {
-  return <span className={styles.newsLine}>
+  return <a className={styles.newsLine} href={news.url} target="_blank" rel="noopener noreferrer">
     <NewsMark news={news} size={20} />
-    <span><small>{news.outlet} · {news.date}</small><span>{news.headline}</span></span>
+    <span><small>{news.outlet} · <NewsDay day={news.date} /></small><span>{news.headline}</span></span>
     <RiArrowRightUpLine size={14} aria-hidden="true" />
-  </span>;
+  </a>;
 }
 
 export function AidGroupsLine({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
@@ -132,6 +164,33 @@ const DRAG_PX = 8;
 const SWIPE_PX = 40;
 
 /**
+ * A drag or swipe across a banner steps it: the cause page's banner (ShowcaseHero) and the web Vault's story
+ * (WebVault.tsx, tester #27, 19 Dec 2026: "Cuma satu slide?"). A press `grabs` allows is followed; once it moves it is
+ * captured, so a release outside the banner still ends it. `swipedRef` tells a click that ended a swipe from a tap.
+ */
+export function useSwipe(step: (by: 1 | -1) => void, grabs: (target: Element) => boolean) {
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const onPress = (event: PointerEvent<HTMLElement>) => {
+    swiped.current = false;
+    press.current = event.button === 0 && grabs(event.target as Element) ? { x: event.clientX, y: event.clientY } : null;
+  };
+  const onMove = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    if (from && Math.abs(event.clientX - from.x) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onRelease = (event: PointerEvent<HTMLElement>) => {
+    const from = press.current;
+    press.current = null;
+    if (!from) return;
+    const dx = event.clientX - from.x;
+    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; step(dx < 0 ? 1 : -1); }
+  };
+  return { swipedRef: swiped, swipe: { onPointerDown: onPress, onPointerMove: onMove, onPointerUp: onRelease, onPointerCancel: () => { press.current = null; } } };
+}
+
+/**
  * Board I4/I5: the cause page's banner is the disaster's clip, under the category and the illustration chip. Given
  * `onOpen` (the web version, owner 16 Dec 2026: the photo grid under it pushed the news, organizer and aid groups off
  * the first screen) the banner holds all the media: small thumbs over it pick the clip or a photo, as board C's cause
@@ -145,34 +204,17 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
   const [at, setAt] = useState(0);
   const total = showcase.photos.length;
   const step = (by: number) => setAt(current => (current + by + total + 1) % (total + 1));
-  // A press on the banner or its photo (not a thumb or the sound button); once it moves it is captured, so a release
-  // outside the banner still ends it, and the photo does not open.
-  const press = useRef<{ x: number; y: number } | null>(null);
-  const swiped = useRef(false);
-  const onPress = (event: PointerEvent<HTMLDivElement>) => {
-    const button = (event.target as Element).closest("button");
-    swiped.current = false;
-    press.current = event.button === 0 && (!button || button.classList.contains(styles.heroPhoto)) ? { x: event.clientX, y: event.clientY } : null;
-  };
-  const onMove = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    if (from && Math.abs(event.clientX - from.x) > DRAG_PX && !event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const onRelease = (event: PointerEvent<HTMLDivElement>) => {
-    const from = press.current;
-    press.current = null;
-    if (!from) return;
-    const dx = event.clientX - from.x;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) { swiped.current = true; step(dx < 0 ? 1 : -1); }
-  };
+  // A press on the banner or its photo (not a thumb or the sound button); a swipe that ends on the photo does not open it.
+  const { swipedRef, swipe } = useSwipe(step, target => {
+    const button = target.closest("button");
+    return !button || button.classList.contains(styles.heroPhoto);
+  });
   const photo = onOpen && at > 0 ? showcase.photos[at - 1] : null;
   const chips = <div className={styles.heroChips}>{badges}<IllustrationChip copy={copy} /></div>;
   const photoLabel = (index: number) => copy("Open photo {n} of {total}").replace("{n}", String(index + 1)).replace("{total}", String(total));
   return <div className={styles.hero} data-media={onOpen ? "" : undefined} tabIndex={onOpen ? 0 : undefined}
     aria-roledescription={onOpen ? "carousel" : undefined} aria-label={onOpen ? copy("Photos · {n}").replace("{n}", String(total)) : undefined}
-    onPointerDown={onOpen ? onPress : undefined} onPointerMove={onOpen ? onMove : undefined} onPointerUp={onOpen ? onRelease : undefined}
-    onPointerCancel={onOpen ? () => { press.current = null; } : undefined}
+    {...(onOpen ? swipe : {})}
     onKeyDown={onOpen ? event => {
       if (event.target !== event.currentTarget || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
       event.preventDefault();
@@ -180,7 +222,7 @@ export function ShowcaseHero({ showcase, copy, badges, onOpen }: {
     } : undefined}>
     {photo ? <button type="button" className={styles.heroPhoto} aria-label={photoLabel(at - 1)} onClick={event => {
       // A swipe that ended on the photo is not a tap; a keyboard press (detail 0) always opens.
-      if (swiped.current) { swiped.current = false; if (event.detail !== 0) return; }
+      if (swipedRef.current) { swipedRef.current = false; if (event.detail !== 0) return; }
       onOpen?.(at - 1);
     }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
@@ -229,7 +271,7 @@ export function ShowcaseNews({ showcase, copy, locale, className, titleClassName
     <div className={styles.newsList}>
       {showcase.news.map(news => <a key={news.url} className={styles.newsItem} href={news.url} target="_blank" rel="noopener noreferrer">
         <NewsMark news={news} size={28} />
-        <span><small>{news.outlet} · {news.date}</small><strong>{news.headline}</strong><em>{new URL(news.url).hostname.replace(/^www\./, "")}</em></span>
+        <span><small>{news.outlet} · <NewsDay day={news.date} /></small><strong>{news.headline}</strong><em>{new URL(news.url).hostname.replace(/^www\./, "")}</em></span>
         <RiArrowRightUpLine size={16} aria-hidden="true" />
       </a>)}
     </div>

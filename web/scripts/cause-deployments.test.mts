@@ -6,6 +6,8 @@ import * as sdk from "@stellar/stellar-sdk";
 import * as memoize from "../lib/server/memoize-success.ts";
 import { memoizeSuccessByKey } from "../lib/server/memoize-success.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
+import * as causeBudget from "../lib/cause-budget.ts";
+import * as causePartner from "../lib/cause-partner.ts";
 
 // DESIGN.md §1.2 / PR-04: the cause and vault registries, the rollout switch, and the one keyed deployment check.
 // The fixture loads the registry with no USDC id unless a test pins one (PR-06 pinned them in code: usdc-pins.test.mts),
@@ -116,6 +118,22 @@ test("roles per phase once v3 is pinned: preview owners only, then everyone; a g
   }
   assert.equal(causes.causeDeploymentListed(v3), true);
   assert.equal(causes.causeDeploymentListed(v2), true, "v2 stays listed under Earlier causes");
+});
+
+test("K14: once the split-claims contract is pinned, new USDC causes go to v4 while v3 causes keep taking gifts", () => {
+  const registry = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const { causes } = registry;
+  const v3 = causes.causeDeployment("v3")!;
+  const v4 = causes.causeDeployment("v4")!;
+  assert.equal(v4.contractId, IDS.v4);
+  assert.equal(v4.version, 3, "its version() is 3: the app compares that, not the ABI family");
+  for (const user of ["owner", null]) assert.equal(causes.currentCauseDeployment(user).key, "v4");
+  assert.equal(causes.causeDeploymentRole(v3, "owner"), "current", "a v3 cause still takes gifts");
+  assert.equal(causes.causeDeploymentRole(v4, "owner"), "current");
+  assert.equal(causes.causeDeploymentListed(v4), true);
+  // XLM rollout: nothing moves to USDC, v4 included.
+  registry.env.SALAPI_USDC_ROLLOUT = "off";
+  assert.equal(causes.currentCauseDeployment("owner").key, "v2");
 });
 
 test("preview with an empty owners list on production resolves to off; unknown values are off", () => {
@@ -242,7 +260,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     "@/lib/cause-v1-detail": { causeV1RatingTotals: () => ({ count: 0, sum: 0 }) },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": strict("supabase", {}),
-    "@/lib/cause-v2-disaster-feed": strict("feed", {}),
+    "@/lib/cause-v2-disaster-feed": strict("feed", {}), "@/lib/disaster-showcase": strict("showcase", {}),
     "@/lib/cause-v2-view": strict("view", { causeV2BeneficiaryProofs: () => [] }),
     "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/server/causeV1Drafts": strict("drafts", {}),
@@ -265,7 +283,9 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     }),
   };
   runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Buffer, URL, Uint8Array, process: { env: registry.env },
-    require: (name: string) => { if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
+    require: (name: string) => { if (name === "@/lib/cause-budget") return causeBudget;
+      if (name === "@/lib/cause-partner") return causePartner;
+      if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
   return { api: exports, rpc };
 }
 

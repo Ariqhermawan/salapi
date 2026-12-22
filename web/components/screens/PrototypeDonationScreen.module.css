@@ -171,6 +171,11 @@
 /* Without a cover the band is 56 px: the brand sits on its right, so the donor's photo on the band's edge never covers it. */
 .giftPhoto[data-bare] > .giftBrand { top: 16px; right: 12px; left: auto; }
 .giftAvatar { position: absolute; bottom: -23px; left: 10px; display: flex; padding: 3px; border-radius: 999px; background: #2f55f0; }
+/* K15 (Ariq, 20 Dec 2026): Anonymous wears the comment sheet's heart (CauseDonorComments .face) at the avatar's 40 px. */
+.giftHeart { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: #f2f2f2; color: #5c5c5c; }
+/* Under the line, a small grey pill: the gift was given anonymously, so others read Anonymous. */
+.success > .anonBadge { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 12px; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 20px; letter-spacing: 0; }
+.anonBadge > svg { flex: none; }
 .giftBody { display: block; padding: 0 8px; }
 .giftBody > p { margin: 0; }
 .giftBody > .giftName { overflow: hidden; margin: 3px 0 0 56px; font-size: 18px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
@@ -193,13 +198,20 @@
    shrinks it, down to nothing, before anything else. The drawing sits in the middle of that room, whole at any height. */
 .successDoodle { position: relative; width: 100%; pointer-events: none; }
 .successDoodle > img { position: absolute; inset: 0; width: min(200px, 60%); height: auto; max-height: 100%; margin: auto; object-fit: contain; opacity: 0.32; }
+/* Since Done carries the optional comment (17 Dec 2026) that room can be a sliver: below 84 px, three quarters of the
+   drawing's 112 px, the drawing is left out rather than squeezed small between the comment and the bar. */
+.successDoodle { container-type: size; }
+@container (max-height: 83.98px) { .successDoodle > img { visibility: hidden; } }
 .successDoodle > .darkArt, :global([data-theme="dark"]) .successDoodle > .lightArt { display: none; }
 :global([data-theme="dark"]) .successDoodle > .darkArt { display: block; }
 /* Source SuccessScreen `.entrance`: the heading and its line rise in with the mark, then the card, the link and the doodle. */
 .success > :not(.checkCircle, .badge) { animation: success-rise 300ms cubic-bezier(0.32, 0.72, 0, 1) both; animation-delay: calc(var(--n, 0) * 90ms + 80ms); }
 .success > .gift { --n: 1; }
-.success > .txLink { --n: 2; }
-.success > .successDoodle { --n: 3; }
+.success > .txLink { --n: 3; }
+.success > .successDoodle { --n: 4; }
+/* Done's optional donor comment (17 Dec 2026), the width of the gift card, under the transaction link. */
+.successComment { display: grid; justify-items: center; width: 100%; margin-top: 8px; --n: 2; }
+.successComment > * { width: 100%; }
 @keyframes success-rise { from { opacity: 0; translate: 0 8px; filter: blur(2px); } }
 @media (prefers-reduced-motion: reduce) {
   .badgeCore path { stroke-dashoffset: 0; }
@@ -278,7 +290,9 @@
   .review .showName { padding: 5px 12px; }
   .review .escrowNote { margin-top: 4px; font-size: 13px; line-height: 16px; }
 }
-@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse) {
+/* Thank you's own tiers. Since Done carries the optional donor comment (17 Dec 2026), a phone narrower than the source's
+   390 px (Tagalog wraps every line once more there) takes the first up to 820 px, and a 660 px phone the photo's last 24 px. */
+@media (max-height: 700px) and (max-width: 639px), (max-height: 700px) and (pointer: coarse), (max-height: 820px) and (max-width: 389px) {
   .successScreen { padding-top: 4px; }
   .successScreen > .success { padding-top: 8px; }
   .badge { width: 56px; height: 56px; margin-bottom: 8px; }
@@ -289,4 +303,263 @@
   .giftBody > .giftAmount { font-size: 28px; line-height: 36px; }
   .giftBody > .giftTitle { font-size: 18px; line-height: 22px; }
   .giftFoot { margin-top: 8px; padding-top: 8px; }
+  /* The comment card and the tip line (20 Dec 2026) give back a little of their padding, as the rows above do. */
+  .successComment > button { padding-block: 6px; }
+  .successComment > button > i { width: 40px; height: 40px; }
+  .success > .tipStatus { padding-block: 6px; }
+}
+@media (max-height: 660px) and (max-width: 639px), (max-height: 660px) and (pointer: coarse) {
+  .giftPhoto { height: 88px; }
+  .badge { width: 44px; height: 44px; margin-bottom: 6px; }
+}
+/* A computer's handsets (790 and 788 px under their status bars, see above) give the comment the photo's last 28 px:
+   Tagalog on Linux fonts put it 8 px under the Done bar. The web version (1024 px and wider) draws no handset and keeps it. */
+@media (min-width: 640px) and (pointer: fine), (min-height: 821px) and (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
+  .giftPhoto:not([data-bare]) { height: 136px; }
+}
+@media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) .giftPhoto:not([data-bare]) { height: 164px; } }
+
+/* A frame shorter than a phone: the web version's Quick donate popup (components/web/WebQuickDonate.tsx) draws this
+   screen in a 440 px frame that is 480-640 px tall on a laptop 650-815 px high (owner's QA, 16 Dec 2026: at 1536 x 709
+   Amount scrolled and Review hid "Donate anonymously" under Confirm). Below 640 px every step keeps its content and the
+   bar's room, and the spacing, photos and big figures follow the height (100dvh is the frame's): each value is its
+   640 px size at 640 px and its smallest at 480 px, so a phone 640 px or taller (360 x 740, 390 x 844, 430 x 932) draws
+   exactly as before. Only the Cause donate screen (data-donate) takes it. */
+@media (max-height: 639.98px) and (max-width: 639px) {
+  .screen[data-donate] .header { min-height: clamp(40px, calc(40px + 8 * (100dvh - 480px) / 160), 48px); }
+  .screen[data-donate] .causeCard { padding: clamp(6px, calc(6px + 4 * (100dvh - 480px) / 160), 10px); }
+  .screen[data-donate] .causeCard > img, .screen[data-donate] .coverBlank { width: clamp(48px, calc(48px + 24 * (100dvh - 480px) / 160), 72px); height: clamp(48px, calc(48px + 24 * (100dvh - 480px) / 160), 72px); }
+  .screen[data-donate] .amountCard { padding-block: clamp(8px, calc(8px + 12 * (100dvh - 480px) / 160), 20px); }
+  .screen[data-donate] .amountCard label { line-height: clamp(20px, calc(20px + 4 * (100dvh - 480px) / 160), 24px); }
+  .screen[data-donate] .amountInput { min-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); margin-block: clamp(0px, calc(0px + 8 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountInput > span { font-size: clamp(28px, calc(28px + 8 * (100dvh - 480px) / 160), 36px); line-height: clamp(36px, calc(36px + 8 * (100dvh - 480px) / 160), 44px); }
+  .screen[data-donate] .amountInput input { font-size: clamp(40px, calc(40px + 16 * (100dvh - 480px) / 160), 56px); line-height: clamp(44px, calc(44px + 20 * (100dvh - 480px) / 160), 64px); }
+  /* The XLM estimate's line, empty for a USDC cause, keeps no room: the error line and Add money take it. */
+  .screen[data-donate] .amountCard > p:empty { min-height: 0; }
+  .screen[data-donate][data-one-page]:not(.review, .successScreen) { gap: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountCard > .error { margin-top: clamp(2px, calc(2px + 6 * (100dvh - 480px) / 160), 8px); }
+  .screen[data-donate] .amountCard > .v1Link { margin-top: clamp(0px, calc(0px + 4 * (100dvh - 480px) / 160), 4px); line-height: clamp(20px, calc(20px + 4 * (100dvh - 480px) / 160), 24px); }
+  .screen[data-donate] .presets { margin-top: clamp(6px, calc(6px + 10 * (100dvh - 480px) / 160), 16px); }
+  .screen[data-donate] .payFrom { min-height: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); }
+  .review[data-donate] .header { margin-bottom: clamp(2px, calc(2px + 10 * (100dvh - 480px) / 160), 12px); }
+  .review[data-donate] .total strong { font-size: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); line-height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); }
+  .review[data-donate] .groupLabel { margin: clamp(0px, calc(0px + 2 * (100dvh - 480px) / 160), 2px) 4px; }
+  .review[data-donate] .breakdown { padding-block: clamp(0px, calc(0px + 2 * (100dvh - 480px) / 160), 2px); }
+  .review[data-donate] .row { padding-block: clamp(1px, calc(1px + 2 * (100dvh - 480px) / 160), 3px); }
+  .review[data-donate] .rowIcon, .review[data-donate] .person { width: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px); }
+  .review[data-donate] .person [data-account-avatar], .review[data-donate] .person [data-account-avatar] > * { width: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px) !important; height: clamp(28px, calc(28px + 4 * (100dvh - 480px) / 160), 32px) !important; }
+  .review[data-donate] .header h1 { line-height: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); }
+  .review[data-donate] .headerText p { line-height: clamp(18px, calc(18px + 2 * (100dvh - 480px) / 160), 20px); }
+  .review[data-donate] .rowMain strong, .review[data-donate] .value { line-height: clamp(18px, calc(18px + 2 * (100dvh - 480px) / 160), 20px); }
+  .review[data-donate] .rowMain small { line-height: clamp(15px, calc(15px + 1 * (100dvh - 480px) / 160), 16px); }
+  .screen.review[data-donate] { padding-bottom: calc(clamp(80px, calc(80px + 8 * (100dvh - 480px) / 160), 88px) + env(safe-area-inset-bottom)); }
+  .review[data-donate] .showName { padding-block: clamp(2px, calc(2px + 3 * (100dvh - 480px) / 160), 5px); }
+  .review[data-donate] .total span, .review[data-donate] .groupLabel { line-height: clamp(16px, calc(16px + 2 * (100dvh - 480px) / 160), 18px); }
+  .review[data-donate] .showName small { line-height: clamp(15px, calc(15px + 1 * (100dvh - 480px) / 160), 16px); }
+  .review[data-donate] .breakdown + .breakdown, .review[data-donate] .causeReceives, .review[data-donate] .showName { margin-top: clamp(2px, calc(2px + 2 * (100dvh - 480px) / 160), 4px); }
+  .review[data-donate] .escrowNote { margin-top: clamp(2px, calc(2px + 2 * (100dvh - 480px) / 160), 4px); }
+  .screen.successScreen[data-donate] { padding-bottom: clamp(80px, calc(80px + 8 * (100dvh - 480px) / 160), 88px); }
+  .successScreen[data-donate] > .success { padding-top: clamp(0px, calc(0px + 8 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .badge { width: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); height: clamp(44px, calc(44px + 12 * (100dvh - 480px) / 160), 56px); margin-bottom: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .success > p { margin-top: clamp(0px, calc(0px + 4 * (100dvh - 480px) / 160), 4px); }
+  .successScreen[data-donate] .gift { margin-top: clamp(6px, calc(6px + 6 * (100dvh - 480px) / 160), 12px); }
+  .successScreen[data-donate] .giftPhoto:not([data-bare]) { height: clamp(56px, calc(56px + 32 * (100dvh - 480px) / 160), 88px); }
+  .successScreen[data-donate] .successComment { margin-top: clamp(4px, calc(4px + 4 * (100dvh - 480px) / 160), 8px); }
+  .successScreen[data-donate] .giftBody > .giftAmount { font-size: clamp(24px, calc(24px + 4 * (100dvh - 480px) / 160), 28px); line-height: clamp(30px, calc(30px + 6 * (100dvh - 480px) / 160), 36px); }
+}
+/* Thank you in that frame on a 560-620 px window (C34, 19 Dec 2026): the popup drops the organizer, so the frame is 500-545
+   px, where "Add a comment" and the doodle's room sat 1-8 px under Done. There the bar keeps its 560 px room, and the
+   gift's photo, the thanks line's line height and the card's foot give way a little faster (the photo to 40 px at 500 px: at 48 px, Linux's font metrics in CI left Thank you 1-3 px
+   too tall at 1366 x 580 and 1280 x 560).
+   Only on a computer (pointer: fine): a phone keeps the tier above. */
+@media (max-height: 559.98px) and (max-width: 639px) and (pointer: fine) {
+  .screen.successScreen[data-donate] { padding-bottom: 84px; }
+  .successScreen[data-donate] .giftPhoto:not([data-bare]) { height: clamp(40px, calc(40px + 32 * (100dvh - 500px) / 60), 72px); }
+  .successScreen[data-donate] .success > p { line-height: clamp(20px, calc(20px + 2 * (100dvh - 500px) / 60), 22px); }
+  .successScreen[data-donate] .gift { padding-bottom: clamp(12px, calc(12px + 4 * (100dvh - 500px) / 60), 16px); }
+  /* The comment card (K4 option B, 20 Dec 2026) is taller than the button it replaced: the mark and the card's padding
+     give it back here, where the photo is already at its 40 px floor. */
+  .successScreen[data-donate] .badge { width: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); height: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); }
+  .successScreen[data-donate] .successComment > button { padding-block: 4px; }
+}
+/* The same frame under 480 px (tester's feedback, 19 Dec 2026, C34: a 1366 x 768 laptop leaves a 580-630 px window, and
+   at 1366 x 600 Review's rows and "Donate anonymously" sat under Confirm): the padding, the line heights and the chips
+   give way down to a 440 px frame (a 560 px window), where Amount with Add money and Review fit whole. Below that the
+   frame scrolls under its pinned bar. Only on a computer (pointer: fine): a phone this short keeps its look. */
+@media (max-height: 479.98px) and (max-width: 639px) and (pointer: fine) {
+  .screen[data-donate]:not(.review, .successScreen) { padding-top: clamp(6px, calc(6px + 6 * (100dvh - 440px) / 40), 12px); }
+  .screen[data-donate][data-one-page]:not(.review, .successScreen) { padding-bottom: clamp(80px, calc(80px + 8 * (100dvh - 440px) / 40), 88px); }
+  .screen[data-donate] .causeCard strong { line-height: clamp(20px, calc(20px + 4 * (100dvh - 440px) / 40), 24px); }
+  .screen[data-donate] .causeCard small { line-height: clamp(18px, calc(18px + 2 * (100dvh - 440px) / 40), 20px); }
+  .screen[data-donate] .miniProgress { margin: clamp(3px, calc(3px + 3 * (100dvh - 440px) / 40), 6px) 0 clamp(1px, calc(1px + 1 * (100dvh - 440px) / 40), 2px); }
+  .screen[data-donate] .amountCard label, .screen[data-donate] .amountCard > .error, .screen[data-donate] .amountCard > .v1Link { line-height: clamp(18px, calc(18px + 2 * (100dvh - 440px) / 40), 20px); }
+  .screen[data-donate] .amountCard > .error { margin-top: clamp(0px, calc(0px + 2 * (100dvh - 440px) / 40), 2px); }
+  .screen[data-donate] .amountInput { min-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
+  .screen[data-donate] .amountInput input { line-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
+  .screen[data-donate] .presets { margin-top: clamp(4px, calc(4px + 2 * (100dvh - 440px) / 40), 6px); }
+  .screen[data-donate] .presets button { height: clamp(32px, calc(32px + 4 * (100dvh - 440px) / 40), 36px); }
+  .screen[data-donate] .payFrom { min-height: clamp(40px, calc(40px + 4 * (100dvh - 440px) / 40), 44px); }
+  .screen[data-donate]:not(.review) .escrowNote { margin-block: clamp(4px, calc(4px + 8 * (100dvh - 440px) / 40), 12px) clamp(0px, calc(0px + 4 * (100dvh - 440px) / 40), 4px); }
+  .screen.review[data-donate] { padding-top: clamp(2px, calc(2px + 2 * (100dvh - 440px) / 40), 4px); padding-bottom: clamp(78px, calc(78px + 2 * (100dvh - 440px) / 40), 80px); }
+  .review[data-donate] .header { margin-bottom: clamp(0px, calc(0px + 2 * (100dvh - 440px) / 40), 2px); }
+  .review[data-donate] .header h1 { line-height: clamp(22px, calc(22px + 2 * (100dvh - 440px) / 40), 24px); }
+  .review[data-donate] .headerText p { line-height: clamp(17px, calc(17px + 1 * (100dvh - 440px) / 40), 18px); }
+  .review[data-donate] .total strong { font-size: clamp(22px, calc(22px + 2 * (100dvh - 440px) / 40), 24px); line-height: clamp(26px, calc(26px + 2 * (100dvh - 440px) / 40), 28px); }
+  .review[data-donate] .total span, .review[data-donate] .groupLabel { line-height: clamp(15px, calc(15px + 1 * (100dvh - 440px) / 40), 16px); }
+  .review[data-donate] .row { padding-block: clamp(0px, calc(0px + 1 * (100dvh - 440px) / 40), 1px); }
+  .review[data-donate] .rowMain strong, .review[data-donate] .value { line-height: clamp(17px, calc(17px + 1 * (100dvh - 440px) / 40), 18px); }
+  .review[data-donate] .causeReceives .rowMain strong, .review[data-donate] .causeReceives .value { line-height: clamp(20px, calc(20px + 2 * (100dvh - 440px) / 40), 22px); }
+  .review[data-donate] .showName { padding-block: clamp(1px, calc(1px + 1 * (100dvh - 440px) / 40), 2px); }
+  .review[data-donate] .showName strong { line-height: clamp(18px, calc(18px + 2 * (100dvh - 440px) / 40), 20px); }
+  .review[data-donate] .breakdown + .breakdown, .review[data-donate] .causeReceives, .review[data-donate] .showName { margin-top: clamp(1px, calc(1px + 1 * (100dvh - 440px) / 40), 2px); }
+  .review[data-donate] .escrowNote { margin-top: clamp(0px, calc(0px + 2 * (100dvh - 440px) / 40), 2px); line-height: clamp(15px, calc(15px + 1 * (100dvh - 440px) / 40), 16px); }
+}
+
+/* K2 (Ariq, 19 Dec 2026, mockup R8/R9): one Donate screen. The amount card with the balance under its quick amounts, the
+   fees in the live Review's rows (the organizer's row carries the K1 tip), Cause receives in its blue frame, "Donate
+   anonymously", and a bottom panel with "You pay" over a Donate button as wide as the panel. Measured on the approved
+   390x844 board: the panel is 118 px tall, 12 px off the bottom, and the content ends 12 px above it. */
+.screen.donate[data-donate][data-one-page] { gap: 12px; padding-bottom: calc(142px + env(safe-area-inset-bottom)); }
+.donate .amountCard { padding: 12px 20px; }
+.donate .amountInput { margin: 0; }
+.donate .amountCard > p:empty { display: none; }
+.donate .presets { margin-top: 12px; }
+.donate .amountCard > .balanceLine { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 20px; margin: 10px 0 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.balanceLine > svg { flex: none; color: var(--sl-soft); }
+.balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.donate .causeReceives, .donate .showName { margin-top: 0; }
+.row[data-tall] { align-items: flex-start; }
+.row[data-tall] > .slot { margin-top: 2px; }
+.platformIcon { background: #476cff1a; }
+.platformIcon img { width: 24px; height: 24px; object-fit: contain; }
+/* The K1 tip: "Add an extra tip" under "Organizer fee", or the tip added, solid blue, with Edit beside it. */
+.tipLine { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.tipPill { display: inline-flex; min-width: 0; height: 28px; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.006em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out; }
+.tipPill > svg { flex: none; }
+.tipPill[data-added] { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+.tipPill:active:not(:disabled) { scale: .96; }
+.tipEdit { padding: 4px 0; border: 0; background: none; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; cursor: pointer; }
+.tipPill:disabled, .tipEdit:disabled { cursor: default; opacity: .45; }
+/* The box sits in the 40 px column of the rows' icons, so its words line up with theirs. */
+.donate .showName { align-items: center; }
+.donate .showName input { width: 22px; height: 22px; margin: 0 9px; }
+/* The bottom panel (CauseSource's bar, drawn as a card). */
+.payPanel[data-pay][data-solo] { height: auto; gap: 8px; padding: 10px 6px 6px; border-color: var(--sl-line); border-radius: 32px; background: var(--sl-surface); }
+.payTotal { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px 0 16px; }
+.payTotal > span { display: grid; min-width: 0; }
+.payTotal strong { color: var(--sl-ink); font: 600 16px/22px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.011em; }
+.payTotal small { overflow: hidden; color: var(--sl-sub); font: 400 13px/18px var(--font-geist-sans), Outfit, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.payTotal em { color: var(--sl-primary-ink); font-style: normal; font-weight: 600; }
+.payTotal > b { flex: none; color: var(--sl-ink); font: 700 30px/36px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+/* Thank you's tip line (K1): sent, sending, or not sent with its own action. */
+.tipStatus { display: flex; width: 100%; box-sizing: border-box; align-items: center; gap: 10px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); text-align: left; --n: 3; }
+.tipIcon { display: grid; flex: none; place-items: center; color: var(--sl-primary-ink); }
+.tipIcon[data-tone="done"] { color: #1fc16b; }
+.tipIcon[data-tone="wait"] { color: #fa7319; }
+.tipText { display: grid; min-width: 0; flex: 1; }
+.tipText strong { color: var(--sl-ink); font-size: 14px; font-weight: 600; line-height: 20px; }
+.tipText small { color: var(--sl-sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.tipAction { flex: none; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: #476cff1a; color: var(--sl-primary-ink); font: 600 14px/20px var(--font-geist-sans), Outfit, system-ui, sans-serif; cursor: pointer; }
+.tipAction:disabled { cursor: default; opacity: .45; }
+.success > .tipHeld { max-width: 320px; font-size: 14px; line-height: 20px; }
+
+/* One page on a phone, as Review was (data-one-page): each shorter tier takes back first the spacing, then the size of
+   the big figures, then a little of the type, never a line of content. 390 x 844, the approved board's size, draws the
+   board's full sizes; the computer's handset (790 px) takes the first tier. */
+@media (max-height: 843.98px) and (max-width: 639px), (max-height: 900px) and (max-width: 389px), (max-height: 843.98px) and (pointer: coarse), (min-width: 640px) and (pointer: fine) {
+  .screen.donate[data-donate][data-one-page] { gap: 8px; }
+  .donate .amountInput { min-height: 56px; }
+  .donate .amountInput input { font-size: 48px; line-height: 56px; }
+  .donate .row { min-height: 56px; padding-block: 8px; }
+}
+/* A computer's handset (the landing's: an 844 px frame under a mouse, 788 px under its status bar) takes the second tier:
+   Tagalog ran 24 px under the pay panel there. */
+@media (max-height: 760px) and (max-width: 639px), (max-height: 784px) and (max-width: 389px), (max-height: 760px) and (pointer: coarse), (max-height: 880px) and (max-width: 639px) and (pointer: fine) {
+  .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
+  .donate .header { min-height: 40px; }
+  .donate .header h1 { font-size: 20px; line-height: 28px; }
+  .donate .amountCard { padding: 8px 16px; }
+  .donate .amountCard label { line-height: 20px; }
+  .donate .amountInput { min-height: 48px; }
+  .donate .amountInput > span { font-size: 30px; line-height: 36px; }
+  .donate .amountInput input { font-size: 42px; line-height: 48px; }
+  .donate .presets { margin-top: 6px; }
+  .donate .presets button { height: 32px; }
+  .donate .amountCard > .balanceLine { margin-top: 6px; }
+  .donate .breakdown { padding-block: 0; }
+  .donate .row { min-height: 0; padding-block: 4px; }
+  .donate .rowIcon, .donate .person { width: 32px; height: 32px; }
+  .donate .person [data-account-avatar], .donate .person [data-account-avatar] > * { width: 32px !important; height: 32px !important; }
+  .donate .rowMain strong, .donate .value, .donate .showName strong { font-size: 15px; line-height: 20px; }
+  .donate .rowMain small, .donate .showName small { font-size: 13px; line-height: 16px; }
+  .donate .value small { font-size: 11px; line-height: 14px; }
+  .donate .causeReceives .rowMain strong, .donate .causeReceives .value { font-size: 17px; line-height: 22px; }
+  .donate .tipLine { margin-top: 4px; }
+  .donate .tipPill { height: 26px; font-size: 13px; }
+  .donate .showName { padding: 6px 12px; }
+  .donate .showName input { margin-inline: 5px; }
+  .payPanel[data-pay][data-solo] { gap: 6px; padding-top: 8px; }
+  .payTotal strong { font-size: 15px; line-height: 20px; }
+  .payTotal small { font-size: 12px; line-height: 16px; }
+  .payTotal > b { font-size: 26px; line-height: 32px; }
+  .payPanel .btn, .payPanel > button { height: 48px; min-height: 48px; }
+}
+@media (max-height: 680px) and (max-width: 639px), (max-height: 680px) and (pointer: coarse) {
+  .donate .amountCard label { font-size: 14px; line-height: 18px; }
+  .donate .amountInput { min-height: 44px; }
+  .donate .amountInput input { font-size: 38px; line-height: 44px; }
+  .donate .row { padding-block: 3px; }
+  .donate .causeReceives .rowMain strong, .donate .causeReceives .value { font-size: 16px; line-height: 20px; }
+  .donate .showName { padding-block: 4px; }
+}
+
+/* The web version's Donate popup (components/web/WebQuickDonate.tsx, R9 web board): its steps name the screen, so the
+   frame drops this screen's header; the rows sit closer and "Donate anonymously" is one small line, so the whole form
+   and the panel fit the 440 px column without a scroll. */
+:global(html[data-web-popup="donate"]) .screen.donate[data-donate][data-one-page] { gap: 8px; padding: 8px 12px calc(102px + env(safe-area-inset-bottom)); }
+:global(html[data-web-popup="donate"]) .donate .header { display: none; }
+:global(html[data-web-popup="donate"]) .donate .amountCard { padding: 8px 16px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard label { font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 44px; margin: 0; }
+:global(html[data-web-popup="donate"]) .donate .amountInput > span { font-size: 26px; line-height: 32px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 40px; line-height: 44px; }
+:global(html[data-web-popup="donate"]) .donate .presets { margin-top: 6px; gap: 6px; }
+:global(html[data-web-popup="donate"]) .donate .presets button { height: 28px; font-size: 14px; line-height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard > .balanceLine { margin-top: 4px; font-size: 12px; line-height: 16px; min-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .breakdown { padding: 0 12px; }
+:global(html[data-web-popup="donate"]) .donate .row { min-height: 0; gap: 10px; padding-block: 4px; }
+:global(html[data-web-popup="donate"]) .donate .rowIcon, :global(html[data-web-popup="donate"]) .donate .person { width: 28px; height: 28px; }
+:global(html[data-web-popup="donate"]) .donate .person [data-account-avatar], :global(html[data-web-popup="donate"]) .donate .person [data-account-avatar] > * { width: 28px !important; height: 28px !important; }
+:global(html[data-web-popup="donate"]) .donate .vaultIcon img, :global(html[data-web-popup="donate"]) .donate .platformIcon img { width: 20px; height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .rowMain strong, :global(html[data-web-popup="donate"]) .donate .value { font-size: 14px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .rowMain small { font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .value small { font-size: 10px; line-height: 12px; }
+:global(html[data-web-popup="donate"]) .donate .causeReceives .rowMain strong, :global(html[data-web-popup="donate"]) .donate .causeReceives .value { font-size: 16px; line-height: 20px; }
+:global(html[data-web-popup="donate"]) .donate .causeReceives .rowMain small { font-size: 11px; line-height: 14px; }
+:global(html[data-web-popup="donate"]) .donate .tipLine { margin-top: 4px; }
+:global(html[data-web-popup="donate"]) .donate .tipPill { height: 22px; gap: 4px; padding: 0 10px; font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .tipPill > svg { width: 13px; height: 13px; }
+:global(html[data-web-popup="donate"]) .donate .tipEdit { font-size: 12px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .showName { align-items: center; gap: 8px; padding: 0 4px; border: 0; background: none; box-shadow: none; }
+:global(html[data-web-popup="donate"]) .donate .showName input { width: 18px; height: 18px; margin: 0 6px 0 2px; }
+:global(html[data-web-popup="donate"]) .donate .showName > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; }
+:global(html[data-web-popup="donate"]) .donate .showName strong { font-size: 13px; font-weight: 600; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .showName small { font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .payPanel[data-pay][data-solo] { right: 12px; bottom: 8px; left: 12px; gap: 4px; padding: 8px 4px 4px; border-radius: 24px; }
+:global(html[data-web-popup="donate"]) .payTotal { padding: 0 12px; }
+:global(html[data-web-popup="donate"]) .payTotal strong { font-size: 14px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .payTotal small { font-size: 11px; line-height: 14px; }
+:global(html[data-web-popup="donate"]) .payTotal > b { font-size: 24px; line-height: 28px; }
+:global(html[data-web-popup="donate"]) .payPanel > button { height: 42px; min-height: 42px; }
+/* The shortest laptops (1280 x 560 to 1536 x 650, a 450-500 px frame): the last 16 px come from the gaps, the amount and
+   the rows' padding, never a line. */
+@media (max-height: 500px) {
+  :global(html[data-web-popup="donate"]) .screen.donate[data-donate][data-one-page] { gap: 6px; padding-top: 6px; padding-bottom: calc(98px + env(safe-area-inset-bottom)); }
+  :global(html[data-web-popup="donate"]) .donate .amountCard { padding-block: 6px; }
+  :global(html[data-web-popup="donate"]) .donate .amountInput { min-height: 40px; }
+  :global(html[data-web-popup="donate"]) .donate .amountInput input { font-size: 36px; line-height: 40px; }
+  :global(html[data-web-popup="donate"]) .donate .row { padding-block: 3px; }
+  :global(html[data-web-popup="donate"]) .payPanel > button { height: 40px; min-height: 40px; }
+  /* Over the balance, the shortfall line names the balance ("more than your Salapi balance of $15.00"), with Add money. */
+  :global(html[data-web-popup="donate"]) .donate .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
 }

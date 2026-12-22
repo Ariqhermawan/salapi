@@ -18,6 +18,8 @@ import { showToast } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { track } from "@/lib/analytics";
 import { useT } from "@/components/I18nProvider";
+import { useWebLayoutShown } from "@/components/WebView";
+import WebEntryCard from "@/components/web/WebEntryCard";
 import styles from "./screens/EntryFlow.module.css";
 import { invalidateCached, invalidateMoneyReads, PRIVATE_KEYS } from "@/lib/ui/private-cache";
 
@@ -48,6 +50,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const searchParams = useSearchParams();
   const router = useRouter();
   const { locale } = useT();
+  const web = useWebLayoutShown();
   const c = usernameOnboardingCopy(locale);
   const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const requestedNext = searchParams?.get("next") ?? null;
@@ -285,7 +288,10 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
       <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
     </div>
   </form>;
-  return <form id="username-form" className={styles.screen} data-pinned data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>
+  const claimButton = <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>
+    {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}
+  </button>;
+  const screen = <form id="username-form" className={styles.screen} data-pinned data-web-card={web ? "" : undefined} data-testid="username-screen" onSubmit={claim} aria-busy={busy || state === "checking"}>
     <header className={styles.header}>
       <button type="button" className={styles.back} aria-label={e("Back")} onClick={back}><RiArrowLeftSLine size={24} aria-hidden="true" /></button>
       <h1 className={styles.headerTitle}>{e("Choose a username")}</h1>
@@ -293,16 +299,15 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     <div className={styles.shortBody}>
       {lead}
       {card}
+      {web && <div className={styles.webActions}>{claimButton}</div>}
       <div className={styles.shortDoodle} aria-hidden="true">
         {/* The people doodle, as on the source's short screens. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
     </div>
-    {layer && createPortal(<div className={styles.ctaBar} data-dock>
-      <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>
-        {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}
-      </button>
-    </div>, layer)}
+    {!web && layer && createPortal(<div className={styles.ctaBar} data-dock>{claimButton}</div>, layer)}
   </form>;
+  // The web version on a computer: the same screen as a card on Sign in's stage, Claim right under the field.
+  return web ? <WebEntryCard>{screen}</WebEntryCard> : screen;
 }

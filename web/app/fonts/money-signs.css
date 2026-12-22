@@ -1,0 +1,13 @@
+/* ₱, ₫ and ≈ come from a font the app ships. Outfit has none of the three, so they fell to the phone's own font, and a
+   phone without ₱ drew a box in front of a PHP balance (tester #18, 19 Dec 2026). A 3 KB cut of Inter (README.md)
+   joins the "Outfit Variable" family for just these code points, so every screen on that family or var(--font-sans)
+   gets them; the browser downloads it only when one of them is on the page. An Outfit face whose range also covers
+   them has no glyph for them and passes them on to this one, so import order does not decide it (app/layout.tsx). */
+@font-face {
+  font-family: "Outfit Variable";
+  src: url("./inter-money-signs.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+20AB, U+20B1, U+2248;
+}

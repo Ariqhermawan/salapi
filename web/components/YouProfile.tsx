@@ -4,6 +4,7 @@
 // (social links, follow counts, Edit profile / Public view / Share), the "Your giving" card with its privacy switch,
 // and the giving figures an organizer page shows when its owner turned that switch on.
 import { useRef, useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiEyeLine, RiFacebookCircleLine, RiGlobalLine, RiInstagramLine, RiLockLine, RiPencilLine, RiShareForwardLine, RiTiktokLine, RiTwitterXLine } from "@remixicon/react";
@@ -25,6 +26,17 @@ const SOCIAL_ICONS: Record<SocialPlatform, ReactNode> = {
   instagram: <RiInstagramLine size={18} aria-hidden="true" />, tiktok: <RiTiktokLine size={18} aria-hidden="true" />,
   facebook: <RiFacebookCircleLine size={18} aria-hidden="true" />, x: <RiTwitterXLine size={18} aria-hidden="true" />,
 };
+
+/** A guest's You (22 Dec 2026): what this page holds once signed in. On a phone it fills the room under the blue card,
+ *  which keeps the Sign in button; on a computer it is the whole page, so it carries the button itself (`action`). */
+export function GuestGiving({ c, action }: { c: Copy; action: ReactNode }) {
+  return <section className={styles.guest} data-guest-giving="">
+    <span className={styles.guestArt} aria-hidden="true"><Image src="/illustrations/empty-donations.png" alt="" width={240} height={240} /></span>
+    <h2>{c("Your giving shows up here")}</h2>
+    <p>{c("Sign in to see the causes you support and the ones you save.")}</p>
+    {action}
+  </section>;
+}
 
 const count = (value: number | null) => value === null ? "—" : value.toLocaleString("en-US");
 

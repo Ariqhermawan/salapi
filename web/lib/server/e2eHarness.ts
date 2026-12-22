@@ -4,6 +4,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { AvailableBalance } from "@/lib/available-balance";
 import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import type { CauseV2CatalogCause } from "@/lib/cause-v2-catalog";
+import type { CauseV2Activity } from "@/lib/cause-v2-activity";
 import { causeV2RouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 import { USDC_TESTNET_SAC } from "@/lib/wallet-activity";
@@ -22,10 +23,28 @@ const XLM_SAC = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const HARNESS_CONTRACT: Record<CauseV2RouteKey, string> = {
   v2: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA",
   v3: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH",
+  v4: "CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ",
 };
 
 export function causeV2HarnessEnabled() {
   return process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1";
+}
+
+/**
+ * Donor activity for the harness cause while a spec sets the `salapi_e2e_activity=1` cookie: a named and an Anonymous
+ * donation, and a second named one (hashes c…, d…, e…), so specs can show comments under their donation rows. Null in
+ * production and without the cookie: the page reads activity as usual.
+ */
+export async function harnessCauseV2Activity(contractId: string): Promise<CauseV2Activity | null> {
+  if (!causeV2HarnessEnabled() || !Object.values(HARNESS_CONTRACT).includes(contractId)) return null;
+  const { cookies } = await import("next/headers");
+  if ((await cookies()).get("salapi_e2e_activity")?.value !== "1") return null;
+  const at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  return { donationsAvailable: true, updates: [], updatesAvailable: true, donations: [
+    { id: "harness-1", donor: "@rina_p", grossStroops: "100000000", amountUsd: "10.00", confirmedAt: at(1), transactionHash: "c".repeat(64) },
+    { id: "harness-2", donor: null, grossStroops: "20000000", amountUsd: "2.00", confirmedAt: at(2), transactionHash: "d".repeat(64) },
+    { id: "harness-3", donor: "@rina_p", grossStroops: "50000000", amountUsd: "5.00", confirmedAt: at(3), transactionHash: "e".repeat(64) },
+  ] };
 }
 
 /**
@@ -37,6 +56,16 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
   if (!causeV2HarnessEnabled()) return null;
   const { cookies } = await import("next/headers");
   return (await cookies()).get("salapi_e2e_phase")?.value === "default" ? "default" : null;
+}
+
+/**
+ * The guest welcome (lib/welcome.ts) where no sign-in exists (the CI E2E server has no Supabase), only while a harness
+ * spec sets the `salapi_e2e_welcome=1` cookie, so every other spec opens Home as before. False in production.
+ */
+export async function harnessWelcome(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_welcome")?.value === "1";
 }
 
 /**
@@ -64,7 +93,7 @@ export function causeV2HarnessDetail(routeId: string) {
     id: ID, title: "Harness cause for flow navigation", category: "Community",
     summary: "A development and CI fixture for the donate flow's history.",
     config: { creator: WALLET, beneficiary: "GDJSOTO3INBXRTFFWGL463DCSB4T2AJBKWXO4CFTO7KQUGHSN6XZIDBO",
-      token: route.key === "v3" ? USDC_TESTNET_SAC : XLM_SAC, organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
+      token: route.key === "v2" ? XLM_SAC : USDC_TESTNET_SAC, organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
     metadataUri: "https://example.invalid/cause-v2-harness", metadataHash: "0".repeat(64), photoCount: 0, createdAt: "1796079291",
     state: "Funding", total: "0", netTotal: "0", donorCount: 0, goal: "1000000000", escrow: "0", stages: [stage], currentStage: 0,
     fundingClosedAt: "0", lastReleaseAt: null, reviewDeadline: "0", proofHash: null, proofUri: "", ratingsCount: 0, ratingsSum: 0,
@@ -83,18 +112,28 @@ export function causeV2HarnessCatalogPage(key: CauseV2RouteKey, harnessPhase: Us
   if (harnessPhase === null || !causeV2HarnessEnabled()) return null;
   const detail = causeV2HarnessDetail(`${key}-${ID}`);
   if (!detail) return null;
+  // ponytail: the K14 namespace lists no harness cause (the v3 twin stands for the USDC list); it answers empty, offline.
+  if (key === "v4") return { contractId: detail.contractId, now: "1796079400", nextOffset: null, causes: [] };
   const { campaign } = detail;
   const cover = "https://salapi.invalid/e2e-harness-cover.jpg";
   const cause: CauseV2CatalogCause = {
-    id: campaign.id, title: key === "v3" ? "Harness cause in USDC" : "Harness cause in Testnet XLM", category: campaign.category,
+    id: campaign.id, title: key !== "v2" ? "Harness cause in USDC" : "Harness cause in Testnet XLM", category: campaign.category,
     summary: campaign.summary, creatorWallet: campaign.config.creator, creatorUsername: "harness_org", location: detail.display.place,
     coverSrc: cover, media: [{ url: cover, type: "image", sha256: "0".repeat(64), cover: true }],
     // The XLM cause is the newer one, so only the role order (main list first) can put the USDC cause ahead of it.
-    createdAt: key === "v3" ? "1796079291" : "1796079391", fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
+    createdAt: key !== "v2" ? "1796079291" : "1796079391", fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
     goalUsdCents: detail.display.goalUsdCents, total: "0", netTotal: "0", state: "Funding", paused: false, donorCount: 0,
     recentDonorCount: null, ratings: { count: 0, sum: 0 }, recurring: false,
   };
   return { contractId: detail.contractId, now: "1796079400", nextOffset: null, causes: [cause] };
+}
+
+/** Whether a harness spec wants `/causes` to draw the harness list in its HTML (`salapi_e2e_first_list=1`); the other specs
+ *  start from the waiting screen and answer the catalog themselves. False in production. */
+export async function harnessDrawsFirstList(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_first_list")?.value === "1";
 }
 
 /**

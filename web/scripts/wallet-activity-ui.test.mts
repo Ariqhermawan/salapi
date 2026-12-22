@@ -60,7 +60,7 @@ const pageResult = (items: WalletActivityItem[] = [], nextCursor: string | null 
 
 // These tests execute the actual component, effect/refresh handlers, and JSX.
 // Auth and actions are isolated fixtures, never live authenticated E2E proof.
-function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult; web?: boolean } = {}) {
+function mount(options: { preview?: boolean; configured?: boolean; locale?: "en" | "id" | "tl" | "vi"; prices?: MarketPriceResult; search?: string; usdcViewer?: boolean; kept?: WalletActivityResult; web?: boolean; sessionCookie?: boolean } = {}) {
   const preview = options.preview ?? false;
   let currentSearch = options.search ?? "";
   const slots: unknown[] = [];
@@ -154,8 +154,11 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
+      if (dependency === "./AccountKit") return { useScrolled: () => false };
       if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory" };
+      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
+      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => !options.sessionCookie };
       if (dependency === "@/lib/web-activity") return webActivity;
       if (dependency === "@/lib/i18n/web-version") return webVersionCopy;
       if (dependency === "@/lib/i18n/circles-content") return contentCopy;
@@ -213,6 +216,33 @@ test("initial authenticated lookup has an accessible loading state, not fake emp
   assert.doesNotMatch(text(h.tree), /Your history is in the explorer|No confirmed XLM transfers yet/);
   assert.equal(h.historyRequests.length, 0);
   h.unmount();
+});
+// Orchestrator, 17 Dec 2026: a signed-in hard load on a computer drew the guest's one column, then narrowed it (CLS 0.18).
+// A session cookie draws the table's frame while the first rows load; a guest's and a phone's page keep their own.
+test("the web version draws the table's frame while a page load with a session cookie reads its first rows", () => {
+  const frame = (h: ReturnType<typeof mount>) => ({ layout: h.tree.props["data-web-activity"],
+    waiting: nodes(h.tree).filter(node => node.type === "WebActivityRailWaiting" || node.type === "WebActivityHistoryWaiting").length,
+    head: nodes(h.tree).some(node => node.props.className === "webHead") });
+  const guest = mount({ web: true });
+  assert.equal(state(guest.tree), "loading");
+  assert.deepEqual(frame(guest), { layout: "", waiting: 0, head: false });
+  guest.unmount();
+  const phone = mount({ sessionCookie: true });
+  assert.deepEqual(frame(phone), { layout: undefined, waiting: 0, head: false });
+  phone.unmount();
+  const noSupabase = mount({ web: true, sessionCookie: true, configured: false });
+  assert.equal(noSupabase.tree.props["data-web-activity"], "");
+  noSupabase.unmount();
+  const signed = mount({ web: true, sessionCookie: true });
+  assert.equal(state(signed.tree), "loading");
+  assert.deepEqual(frame(signed), { layout: "table", waiting: 2, head: true });
+  assert.ok(nodes(signed.tree).some((node) => node.type === "SkeletonRows"));
+  signed.unmount();
+  // Once rows are here, the real rail and History take the frame's place.
+  const kept = mount({ web: true, sessionCookie: true, kept: pageResult([item()]) });
+  assert.deepEqual(frame(kept), { layout: "table", waiting: 0, head: true });
+  assert.ok(nodes(kept.tree).some((node) => node.type === "WebActivityRail"));
+  kept.unmount();
 });
 test("a soft navigation draws the kept list on the first render, never the loading skeleton", () => {
   const h = mount({ kept: pageResult([item()]) });
@@ -502,9 +532,16 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.click("Public proof");
   assert.match(text(h.tree), /Project receipts, not your transactions/);
-  // Source Activity55: the archive is four plain rows, none tappable, and never the account's own history.
-  assert.match(text(h.tree), /Deploy disaster vault/);
-  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
+  // Owner decision, 22 Dec 2026: four records the team picks, each opening the explorer, never the account's own history.
+  const proof = nodes(h.tree).filter(node => String(node.props.href ?? "").startsWith("https://stellar.expert/explorer/testnet/"));
+  assert.equal(proof.length, 4);
+  assert.ok(proof.every(node => node.props.target === "_blank" && node.props.rel === "noreferrer"));
+  // The same two transactions Docs shows, and the contracts the app pins.
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const pinned = (name: string) => new RegExp(`^  ${name}: "([A-Z0-9]{56})"`, "m").exec(read("lib/server/stellar.ts"))?.[1];
+  const ids = proof.map(node => String(node.props.href).split("/").at(-1));
+  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV4Usdc"), pinned("disasterV4Usdc")]);
+  for (const hash of ids.slice(0, 2)) assert.ok(read("components/screens/DocsScreen.tsx").includes(`${hash}`), String(hash));
   h.unmount();
 });
 test("local preview uses only local receipts without Auth or live actions", async () => {

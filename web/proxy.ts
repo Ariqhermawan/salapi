@@ -37,7 +37,9 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
+import { passkeyWalletHostRoute, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { googleWebClientId } from "@/lib/auth/google-identity";
+import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -110,6 +112,27 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = 
   ].join("; ");
 }
 
+// wallet.salapi.app's two pages (lib/passkey-wallet.ts): Turnkey's API and Auth Proxy, salapi.app's /api/passkey-wallet,
+// and nothing else. No frame may hold them (a passkey prompt must never sit under someone else's page).
+function buildWalletCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV === "development";
+  const { app } = passkeyWalletOrigins();
+  return [
+    "default-src 'self'",
+    "base-uri 'none'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "frame-src https://challenges.cloudflare.com",
+    "form-action 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${app} https://api.turnkey.com https://authproxy.turnkey.com https://challenges.cloudflare.com`,
+    "worker-src 'self' blob:",
+  ].join("; ");
+}
+
 // The nonce CSP belongs only on HTML documents Next renders. Skip /landing (a
 // static file that keeps its own CSP), /api (no HTML), and any static asset
 // (path with a file extension). Everything else is an app document route.
@@ -127,6 +150,26 @@ function skipsSessionRefresh(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  // Passkey wallets: wallet.salapi.app serves only its set-up and approve pages (and a few files); those pages are 404
+  // everywhere else. No Supabase session lives on that host: its pages call salapi.app's /api/passkey-wallet.
+  const walletRoute = passkeyWalletHostRoute(hostHeaderName(request.headers.get("host")), request.nextUrl.pathname);
+  if (walletRoute === "not-found")
+    return new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  if (walletRoute === "setup" || walletRoute === "sign") {
+    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+    const csp = buildWalletCsp(nonce);
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-nonce", nonce);
+    requestHeaders.set("Content-Security-Policy", csp);
+    const page = request.nextUrl.clone();
+    page.pathname = walletRoute === "sign" ? "/passkey-wallet/sign" : "/passkey-wallet";
+    const res = NextResponse.rewrite(page, { request: { headers: requestHeaders } });
+    res.headers.set("Content-Security-Policy", csp);
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)");
+    return res;
+  }
   // Admin panel: only on the admin.* host ("/" there), never on the app host.
   const adminRoute = adminHostRoute(hostHeaderName(request.headers.get("host")), request.nextUrl.pathname);
   if (adminRoute === "not-found")
@@ -152,6 +195,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
+  // A page opened by someone who never chose a language (a shared cause link) comes in their phone's language: set on the
+  // request before its headers are copied below, so the first HTML is in it, and on the response (withCsp) for the browser,
+  // readable by I18nProvider. A choice, the cookie or the one in localStorage, always wins. Not on the admin host.
+  const phoneLocale = wantsCsp && !isAdminHost(hostHeaderName(request.headers.get("host"))) && !isLocale(request.cookies?.get(LOCALE_COOKIE)?.value)
+    ? localeFromAcceptLanguage(request.headers.get("accept-language")) : null;
+  if (phoneLocale) request.cookies.set(LOCALE_COOKIE, phoneLocale);
   const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
     request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
@@ -168,11 +217,14 @@ export async function proxy(request: NextRequest) {
   }
 
   const withCsp = (res: NextResponse) => {
+    if (phoneLocale) res.cookies.set(LOCALE_COOKIE, phoneLocale, { path: "/", maxAge: 31536000, sameSite: "lax" });
     if (wantsCsp) {
       res.headers.set("Content-Security-Policy", csp);
       res.headers.set("Permissions-Policy", request.nextUrl.pathname === "/you/kyc-tier"
         ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
-        : "camera=(), microphone=(), geolocation=()");
+        // A Cause v5 organizer may scan their exchange's QR here, and only here (components/cause-v5/WithdrawSheet.tsx).
+        : /^\/manage\/v5-\d+\/withdraw$/.test(request.nextUrl.pathname) ? "camera=(self), microphone=(), geolocation=()"
+          : "camera=(), microphone=(), geolocation=()");
     }
     // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
     // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a

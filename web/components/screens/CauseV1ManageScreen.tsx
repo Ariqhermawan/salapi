@@ -11,6 +11,8 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
+import WebYourCauses, { type WebOwnedCause, type WebYourCausesState } from "@/components/web/WebYourCauses";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
@@ -95,6 +97,13 @@ function labelFor(campaign: CauseV1Campaign | CauseV2Campaign) {
   return campaign.unlisted ? "Hidden from search" as const : "Live" as const;
 }
 
+/** How a status reads on the web card's chip: still taking gifts, a proof step, refunds, or at rest. */
+function toneFor(label: ReturnType<typeof labelFor>): WebOwnedCause["tone"] {
+  if (label === "Live" || label === "Proof approved" || label === "Released") return "live";
+  if (label === "Awaiting proof" || label === "In review" || label === "Next stage scheduled") return "proof";
+  return label === "Refunds open" ? "refund" : "quiet";
+}
+
 /** A stroop amount USD first (market estimate), with the exact XLM under it. `unavailable` (the "Value unavailable" copy)
  *  is passed for a viewer whose money is USDC (owner decision, 7 Dec 2026): the estimate alone, or that copy without a
  *  quote, never the XLM. */
@@ -161,6 +170,7 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
 export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
   const router = useRouter();
   const { locale } = useT();
+  const web = useWebView();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const known = (text: string) => causeOrganizerText(locale, text);
   const { prices } = useMarketPrices();
@@ -177,6 +187,8 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const [v2List, setV2List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   // The organizer's USDC causes (PR-08). Empty, with no extra Testnet read, until this account has one.
   const [v3List, setV3List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
+  // The organizer's causes on the K14 USDC deployment (v4), read the same way.
+  const [v4List, setV4List] = useState<{ causes: CauseV2Campaign[]; nextBefore: string | null } | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
@@ -202,21 +214,22 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   useEffect(() => {
     if (!listMode) return;
     let active = true;
-    // One Server Action for the three histories: separate calls ran one after another on the client.
-    void readOwnedCausePages("0", "0", "0").then(({ v1: result, v2: v2Result, v3: v3Result }) => {
+    // One Server Action for the four histories: separate calls ran one after another on the client.
+    void readOwnedCausePages("0", "0", "0", "0").then(({ v1: result, v2: v2Result, v3: v3Result, v4: v4Result }) => {
       if (!active) return;
-      if (!result || !v2Result || !v3Result) throw new Error("Cause history is unavailable.");
+      if (!result || !v2Result || !v3Result || !v4Result) throw new Error("Cause history is unavailable.");
       setList(result.ok ? { causes: result.causes, nextBefore: result.nextBefore } : null);
       setV2List(v2Result.ok ? { causes: v2Result.causes, nextBefore: v2Result.nextBefore } : null);
       setV3List(v3Result.ok ? { causes: v3Result.causes, nextBefore: v3Result.nextBefore } : null);
+      setV4List(v4Result.ok ? { causes: v4Result.causes, nextBefore: v4Result.nextBefore } : null);
       // Not being signed in is not a load failure: it gets the empty sign-in state, not Try again.
       const guest = !result.ok && !v2Result.ok && result.guest && v2Result.guest;
       setSignedOut(guest);
       // Both reads can fail for the same reason, and one reason is shown once.
       setError(!result.ok && !v2Result.ok && !guest ? [...new Set([result.error, v2Result.error])].join(" ") : "");
-      setHistoryWarning(result.ok === v2Result.ok && (v3Result.ok || !result.ok) ? "" : "Some cause history could not be loaded. Try again.");
+      setHistoryWarning(result.ok === v2Result.ok && (v3Result.ok && v4Result.ok || !result.ok) ? "" : "Some cause history could not be loaded. Try again.");
       setLoading(false);
-    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setV3List(null); setLoading(false); } });
+    }).catch(() => { if (active) { setError("Cause history is unavailable. Refresh and try again."); setSignedOut(false); setList(null); setV2List(null); setV3List(null); setV4List(null); setLoading(false); } });
     return () => { active = false; };
   }, [listMode, refreshKey]);
 
@@ -225,9 +238,11 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     const v1Cursor = list?.nextBefore;
     const v2Cursor = v2List?.nextBefore;
     const v3Cursor = v3List?.nextBefore;
-    if (!v1Cursor && !v2Cursor && !v3Cursor) return;
+    const v4Cursor = v4List?.nextBefore;
+    if (!v1Cursor && !v2Cursor && !v3Cursor && !v4Cursor) return;
     setOlderLoading(true);
-    const { v1: result, v2: v2Result, v3: v3Result } = await readOwnedCausePages(v1Cursor || null, v2Cursor || null, v3Cursor || null);
+    const { v1: result, v2: v2Result, v3: v3Result, v4: v4Result } = await readOwnedCausePages(v1Cursor || null, v2Cursor || null,
+      v3Cursor || null, v4Cursor || null);
     const errors: string[] = [];
     if (result) {
       if (!result.ok) errors.push(result.error);
@@ -240,6 +255,10 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     if (v3Result) {
       if (!v3Result.ok) errors.push(v3Result.error);
       else setV3List(current => ({ causes: [...(current?.causes ?? []), ...v3Result.causes], nextBefore: v3Result.nextBefore }));
+    }
+    if (v4Result) {
+      if (!v4Result.ok) errors.push(v4Result.error);
+      else setV4List(current => ({ causes: [...(current?.causes ?? []), ...v4Result.causes], nextBefore: v4Result.nextBefore }));
     }
     setHistoryWarning(errors.length ? "Some older causes could not be loaded. Try again." : "");
     setOlderLoading(false);
@@ -319,8 +338,25 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     ...(list?.causes ?? []).map(campaign => ({ source: "v1" as const, campaign })),
     ...(v2List?.causes ?? []).map(campaign => ({ source: "v2" as const, campaign })),
     ...(v3List?.causes ?? []).map(campaign => ({ source: "v3" as const, campaign })),
+    ...(v4List?.causes ?? []).map(campaign => ({ source: "v4" as const, campaign })),
   ].sort((a, b) => BigInt(a.campaign.createdAt) > BigInt(b.campaign.createdAt) ? -1
     : BigInt(a.campaign.createdAt) < BigInt(b.campaign.createdAt) ? 1 : 0);
+
+  // A USDC cause's total is exact dollars, never an XLM estimate.
+  const amountOf = (source: (typeof ownedRows)[number]["source"], stroops: string) => source === "v3" || source === "v4"
+    ? { primary: `${formatUsdcList(stroops).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(stroops, prices, unavailable);
+  const hasOlder = Boolean(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore || v4List?.nextBefore);
+  // The web version on a computer draws Your causes as cards (WebYourCauses) over the phone list, kept underneath out of
+  // sight (globals.css [data-web-manage] ~ *); both read the same state.
+  const webList = (state: WebYourCausesState) => <WebYourCauses c={c} state={state} warning={historyWarning ? known(historyWarning) : ""}
+    older={hasOlder} olderLoading={olderLoading} onOlder={() => void loadOlderCauses()} onRetry={refresh} onBack={back} />;
+  const webCauses = (): WebOwnedCause[] => ownedRows.map(({ source, campaign }) => {
+    const raised = amountOf(source, campaign.netTotal);
+    const label = labelFor(campaign);
+    return { key: `${source}-${campaign.id}`, href: `/manage/${source}-${campaign.id}`, title: campaign.title, category: campaign.category,
+      status: c(label), tone: toneFor(label), raised: BigInt(campaign.netTotal) === 0n ? "0 USDC" : raised.primary,
+      goal: amountOf(source, campaign.goal).primary, percent: causeV1ProgressPercent(campaign.netTotal, campaign.goal), donors: campaign.donorCount };
+  });
 
   const perform = async (action: ManageAction, value: boolean | null) => {
     if (!cause || busyAction || pendingHash) return;
@@ -439,9 +475,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
-  if (loading) return <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
+  if (loading) {
+    const phone = <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
+    return web && listMode ? <>{webList({ kind: "loading" })}{phone}</> : phone;
+  }
 
-  if (listMode) return <div className={hub.screen}>
+  if (listMode) {
+    const phone = <div className={hub.screen}>
     <CauseScreenHeader title={c("Your causes")} onBack={back} backLabel={c("Back")} />
     {error ? <section className={styles.emptyState} role="alert">
         <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
@@ -457,8 +497,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
         {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
         <section className={hub.navRows} aria-label={c("Your causes")}>
           {ownedRows.map(({ source, campaign }) => {
-            // A USDC cause's total is exact dollars, never an XLM estimate.
-            const raised = source === "v3" ? { primary: `${formatUsdcList(campaign.netTotal).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(campaign.netTotal, prices, unavailable);
+            const raised = amountOf(source, campaign.netTotal);
             return <button key={`${source}-${campaign.id}`} type="button" className={hub.navRow}
               onClick={() => router.push(`/manage/${source}-${campaign.id}`)}>
               <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
@@ -470,19 +509,22 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
             </button>;
           })}
         </section>
-        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
+        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore || v4List?.nextBefore) && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
         <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} onClick={() => router.push("/create")}><RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</button>
       </> : <section className={styles.emptyState}>
         <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
         <h2>{c("No causes yet")}</h2><p>{c("Start one and manage it here.")}</p>
         <button type="button" className={styles.emptyAction} onClick={() => router.push("/create")}>{c("Create cause")}</button>
         {historyWarning && <p className={hub.reason} role="status">{known(historyWarning)}</p>}
-        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
+        {(list?.nextBefore || v2List?.nextBefore || v3List?.nextBefore || v4List?.nextBefore) && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
           {olderLoading ? c("Loading…") : c("Load older causes")}
         </button>}
       </section>}
     <div className={hub.powered}><PoweredByStellar /></div>
   </div>;
+    if (!web) return phone;
+    return <>{webList(error ? { kind: "error", message: known(error) } : signedOut ? { kind: "signed-out" } : { kind: "list", causes: webCauses() })}{phone}</>;
+  }
 
   if (!cause) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyState} role="alert">
@@ -551,7 +593,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
           {editLocked ? <ReadonlyRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} />
             : <EditRow label={c("Cover")} value={c("{count} photos", { count: campaign.photoCount })} onClick={() => coverInput.current?.click()} />}
         </div>
-        <input ref={coverInput} type="file" accept="image/jpeg,image/png" hidden onChange={event => void pickCover(event)} />
+        <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onChange={event => void pickCover(event)} />
         {error && <p className={styles.reason} role="alert">{known(error)}</p>}
         {notice && <p className={styles.reason} role="status">{notice}</p>}
         {pendingHash && <p className={styles.reason} role="status">{pendingError ? known(pendingError) : c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>}

@@ -3,6 +3,7 @@ import type { PrototypeCause } from "./prototype-causes.ts";
 import { causeBrowseStatus } from "./donate-catalog.ts";
 import { CAUSE_DATE_LOCALES } from "./cause-date.ts";
 import type { Locale } from "./i18n/config.ts";
+import { causeV1DonationSplit } from "./cause-v1-money.ts";
 
 /**
  * What the v4.2 cause page (prototype `Campaign27`, `CauseParts`, `lib/causeStatus.ts`) reads from a Cause v2
@@ -67,17 +68,49 @@ export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">
   return campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.funded) : 0n), 0n).toString();
 }
 
+/** The contract's proof and rating windows, and how long an approved stage waits for its identity check or waiver. */
+const PROOF_WINDOW_SECONDS = 7n * 86_400n;
+const KYC_WINDOW_SECONDS = 30n * 86_400n;
+type StageClock = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "fundingClosedAt" | "lastReleaseAt" | "stages" | "config">;
+const later = (a: bigint, b: bigint) => a > b ? a : b;
+
+/** When refunds open if the stage in turn gets no proof: 7 days after funding ended, or after that stage opened (the
+ *  contract's `no_proof_deadline`). */
+function proofDeadline(campaign: StageClock): bigint {
+  const stageDue = BigInt(campaign.stages[campaign.currentStage]?.dueDate ?? "0");
+  const start = campaign.currentStage > 0 ? later(BigInt(campaign.lastReleaseAt ?? campaign.config.fundingDeadline), stageDue)
+    : campaign.config.recurring ? later(BigInt(campaign.fundingClosedAt ?? campaign.config.fundingDeadline), stageDue)
+      : BigInt(campaign.fundingClosedAt ?? campaign.config.fundingDeadline);
+  return start + PROOF_WINDOW_SECONDS;
+}
+
+/** The last day to post proof (ledger seconds) while a cause waits for it with money in escrow, else null. */
+export function causeV2ProofDue(campaign: StageClock): string | null {
+  if (campaign.state !== "AwaitingProof" || campaign.stages[campaign.currentStage]?.proofHash || BigInt(campaign.escrow) <= 0n) return null;
+  return proofDeadline(campaign).toString();
+}
+
+/** When refunds opened (ledger seconds): no proof in time, fewer than three ratings in time, or an approved stage whose
+ *  payout wallet had no identity check or waiver in time. Null while refunds are closed. */
+export function causeV2RefundsOpenedAt(campaign: StageClock): string | null {
+  if (campaign.state !== "Refundable") return null;
+  const stage = campaign.stages[campaign.currentStage];
+  if (!stage?.proofHash) return proofDeadline(campaign).toString();
+  return stage.approvedAt ? (BigInt(stage.approvedAt) + KYC_WINDOW_SECONDS).toString() : stage.reviewDeadline;
+}
+
 export type StatusLine =
   | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof."; date: string; amount: string }
   | { key: "{paid} of {total} stages paid. {amount} stays in escrow until donors rate the proof for stage {stage}."; paid: number; total: number; amount: string; stage: number }
   | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof for stage {stage}."; date: string; amount: string; stage: number }
   | { key: "The organizer sent proof. Donors are rating it." }
   | { key: "The organizer sent proof for stage {stage}. Donors are rating it."; stage: number }
-  | { key: "Donors rated the proof. The organizer can release the funds." }
-  | { key: "Donors rated the proof for stage {stage}. The organizer can release it."; stage: number }
+  | { key: "Donors rated the proof. The organizer can release the funds 24 hours after the third rating." }
+  | { key: "Donors rated the proof for stage {stage}. The organizer can release it 24 hours after the third rating."; stage: number }
   | { key: "{amount} was released to the payout wallet after donors rated the proof."; amount: string }
   | { key: "Refunds are open. Donors can claim what is still held, including fees." }
   | { key: "Funding closed {date}. The next payout stage is scheduled."; date: string }
+  | { key: "If no proof is posted by {date}, refunds open."; date: string }
   | { key: "This cause has ended." };
 
 /** One sentence under the figures of a cause that is not simply taking donations (prototype `statusLine`).
@@ -99,8 +132,8 @@ export function causeV2StatusLine(campaign: CauseV2Campaign, now: string, amount
       return staged ? { key: "The organizer sent proof for stage {stage}. Donors are rating it.", stage }
         : { key: "The organizer sent proof. Donors are rating it." };
     case "Proof approved":
-      return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it.", stage }
-        : { key: "Donors rated the proof. The organizer can release the funds." };
+      return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it 24 hours after the third rating.", stage }
+        : { key: "Donors rated the proof. The organizer can release the funds 24 hours after the third rating." };
     case "Released": return { key: "{amount} was released to the payout wallet after donors rated the proof.", amount: amounts.released };
     case "Refund available": return { key: "Refunds are open. Donors can claim what is still held, including fees." };
     case "Scheduled": return { key: "Funding closed {date}. The next payout stage is scheduled.", date };
@@ -173,6 +206,43 @@ export function causeDonationCents(amountCents: number, split: { gross: string; 
   const salapi = part(split.salapi);
   const organizerFee = part(split.organizer);
   return { youPay: amountCents, vault, salapi, organizerFee, campaignReceives: amountCents - vault - salapi - organizerFee };
+}
+
+/** A cause's split shown on the one Donate screen before anything is prepared (K2, Ariq 19 Dec 2026), as string units. */
+export type CauseDonateSplit = { gross: string; vault: string; salapi: string; organizer: string; net: string };
+
+/**
+ * The split the one Donate screen shows while the donor types (K2, Ariq 19 Dec 2026), before anything is prepared: the
+ * typed cents as USDC units (cents × 100,000) split by the contract's rule (causeV1DonationSplit) at the cause's own
+ * organizer fee. Exact for a USDC cause; an XLM cause's rows are the same shares (its units come at the quote). Null for
+ * an amount or fee the contract would refuse.
+ */
+export function causeDonateScreenSplit(cents: number, organizerFeeBps: number): CauseDonateSplit | null {
+  if (!Number.isSafeInteger(cents) || cents <= 0) return null;
+  try {
+    const split = causeV1DonationSplit(BigInt(cents) * 100_000n, organizerFeeBps);
+    return { gross: split.gross.toString(), vault: split.vault.toString(), salapi: split.salapi.toString(),
+      organizer: split.organizer.toString(), net: split.net.toString() };
+  } catch { return null; }
+}
+
+/**
+ * Whether a prepared donation is the one the Donate screen showed, so Donate confirms nothing else: the same dollars,
+ * and for a USDC cause the same units in every part; an XLM cause (units at the server's quote) the same share of each
+ * part, read as whole basis points the way the receipt prints them.
+ */
+export function preparedDonationMatches(prepared: { amountUsd: string; amountStroops: string; vaultFeeStroops: string;
+  salapiFeeStroops: string; organizerFeeStroops: string; netStroops: string }, shown: { cents: number; organizerFeeBps: number; usdc: boolean }): boolean {
+  const split = causeDonateScreenSplit(shown.cents, shown.organizerFeeBps);
+  if (!split || !/^\d{1,9}\.\d{2}$/.test(prepared.amountUsd) || Math.round(Number(prepared.amountUsd) * 100) !== shown.cents) return false;
+  const parts = [prepared.amountStroops, prepared.vaultFeeStroops, prepared.salapiFeeStroops, prepared.organizerFeeStroops, prepared.netStroops];
+  if (!parts.every(part => /^\d{1,20}$/.test(part))) return false;
+  const [gross, vault, salapi, organizer, net] = parts.map(BigInt);
+  if (gross <= 0n || vault + salapi + organizer + net !== gross) return false;
+  if (shown.usdc) return prepared.amountStroops === split.gross && prepared.vaultFeeStroops === split.vault
+    && prepared.salapiFeeStroops === split.salapi && prepared.organizerFeeStroops === split.organizer && prepared.netStroops === split.net;
+  const bps = (units: bigint) => (units * 20_000n + gross) / (gross * 2n);
+  return bps(vault) === 100n && bps(salapi) === 100n && bps(organizer) === BigInt(shown.organizerFeeBps);
 }
 
 /**

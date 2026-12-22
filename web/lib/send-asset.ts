@@ -55,6 +55,13 @@ export function usdcSendDraft(text: string): { usd: string; units: bigint } | nu
   return { usd: `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`, units: cents * USDC_UNITS_PER_CENT };
 }
 
+/** The donor's extra tip as typed (K1): its canonical USD and units once the server takes it, else null. A tip is a
+ *  Send, so it has Send's own range from $1 (Ariq, 19 Dec 2026: no tip exception on the server). */
+export function donateTipDraft(text: string): { usd: string; units: bigint } | null {
+  const draft = usdcSendDraft(text);
+  return draft && draft.units >= USDC_SEND_MIN_UNITS && draft.units <= USDC_SEND_MAX_UNITS ? draft : null;
+}
+
 export const SEND_ASSET_CHANGED = "send_asset_changed" as const;
 /** What the server says when a tag differs from the user's current Send asset (or a confirm from its saved review). */
 export const SEND_ASSET_CHANGED_MESSAGES = {

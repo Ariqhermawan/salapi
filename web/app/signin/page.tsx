@@ -1,10 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
 import { referralCodeFromNext } from "@/lib/referral";
 import { readReferralInviter } from "@/lib/server/referrals";
 import { googleSignInHarness } from "@/lib/server/e2eHarness";
 
-export const metadata = { title: "Sign in · Salapi" };
+// An invite link (`/r/CODE`) redirects here, so its share preview names Salapi, not the sign-in step.
+export const metadata: Metadata = {
+  title: "Sign in · Salapi",
+  openGraph: { type: "website", siteName: "Salapi", title: "Salapi · Community giving, traced on-chain",
+    images: [{ url: "/opengraph-image.png", width: 1200, height: 630, alt: "Salapi logo and wordmark on a dark background" }] },
+};
 // Signing in finishes with the wallet (completeGoogleSignIn, initializeWallet), which may wait up to about 20 s
 // for a new wallet's Testnet funding.
 export const maxDuration = 60;

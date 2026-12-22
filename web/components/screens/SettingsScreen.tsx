@@ -30,6 +30,7 @@ import { useThemeChoice } from "@/lib/ui/theme-store";
 import AccountAvatar from "@/components/AccountAvatar";
 import AccountPhotoEditor from "@/components/AccountPhotoEditor";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
+import { useCopyAddress } from "@/components/useCopyAddress";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import {
   Ico,
@@ -44,9 +45,10 @@ import { WhatsNewSheet } from "@/components/WhatsNewSheet";
 import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
-import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
+import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
-import { WebColumn, useWebView } from "@/components/WebView";
+import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
@@ -61,6 +63,13 @@ const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: 
 const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
 /** Local preview only, like PREVIEW_PROFILE: sample causes and News so the tabs can be seen. */
 const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
+  // Your causes (owner, 20 Dec 2026): a local preview account that started two causes.
+  organized: [
+    { route: "v4-1", title: "Solar lamps for a Bohol night school", coverSrc: PREVIEW_IMG("bohol-reading-shelves"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
+      done: false, asset: "USDC", raised: "540000000", manage: "/manage/v4-1" },
+    { route: "v3-4", title: "School shoes for 40 kids in Leyte", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
+      done: true, asset: "USDC", raised: "2000000000", manage: "/manage/v3-4" },
+  ],
   causes: [
     { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" }, done: true },
     { route: "v3-2", title: "Free clinic day for elders in Bohol", coverSrc: PREVIEW_IMG("bohol-clinic-day"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
@@ -138,7 +147,9 @@ function SectionLabel({ children, id }: { children: ReactNode; id: string }) {
 }
 
 /** What You last showed this account (lib/ui/private-cache.ts PRIVATE_KEYS.you), all from verified reads. */
-type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null };
+type YouKept = { ownerId: string; handle: string | null; address: string; email: string; counts: YouCounts; joinedAt?: string; profile?: YouProfile | null;
+  /** The News, Supported and Saved tabs last read (public cause cards and News; amounts come from `profile`). */
+  tabs?: YouTabsResult };
 /** What You last showed the account this tab already knows (a soft navigation), read before the first render so the
  *  profile never starts as "Loading your profile". On a page load no account is known yet: the server's HTML and the
  *  first render agree, and the effect below fills it. */
@@ -159,6 +170,12 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const p = accountParityCopy(locale);
   const router = useRouter();
   const web = useWebView();
+  // The web drawer on a computer is short (owner pick B, 20 Dec 2026, board B1): the card, "All settings" to the Settings page,
+  // the Salapi app rows, your causes, Currency, Help & legal and Sign out. The rest lives on that page's rail, and the
+  // header already holds the language, the look and the bell. The phone panel and /settings keep every row.
+  const webLayout = useWebLayoutShown();
+  const slim = inPanel && webLayout;
+  const welcome = useWelcome();
   const configured = !isLocalPreview && supabaseConfigured();
   const [kept] = useState(() => configured ? keptYou() : null);
   // No Supabase session cookie: this browser cannot be signed in, and every read You makes answers as a guest's, so the
@@ -176,7 +193,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const [loadError, setLoadError] = useState<AccountCopyKey | "">("");
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
-  const [copiedAddress, setCopiedAddress] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
@@ -191,19 +207,21 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // While the photo read runs, kept counts belong to the account the kept copy was verified for; the read then decides.
   const counts = useAccountCounts(photo.profile?.ownerId ?? (photo.status === "loading" ? kept?.ownerId ?? null : null), ownedCounts);
   const [toast, showToast] = useToast();
+  const [copiedAddress, copyAddress] = useCopyAddress(addr, () => showToast(p.copyAddressFailed));
   const theme = useThemeChoice();
   const profileView = view === "profile";
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
   const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
   const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
-  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading.
-  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : null);
+  // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading. What You last
+  // showed this account fills them at once, as the profile above, while they are read again.
+  const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : kept?.tabs?.ok ? { ...kept.tabs, kept: true } : null);
 
   useEffect(() => {
     let active = true;
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
-    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false };
+    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false, tabs: false };
     const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
@@ -222,14 +240,18 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         if (!arrived.wallet) setAddr(kept.address);
         if (!arrived.counts) setOwnedCounts(kept.counts);
         if (!arrived.profile && kept.profile) { setYouProfile(kept.profile); setYouProfileRead("ready"); }
+        if (profileView && !arrived.tabs && kept.tabs?.ok) setYouTabs({ ...kept.tabs, kept: true });
         if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
       // arrives on its own, so the @username does not wait for the wallet or the counts.
       const overview = youOverview({ tabs: profileView });
       if (profileView) overview.then(read => read.tabs).then(value => {
-        if (active && !signOutInFlight.current) setYouTabs(value ?? { ok: false });
-      }).catch(() => { if (active && !signOutInFlight.current) setYouTabs({ ok: false }); });
+        if (!active || signOutInFlight.current) return;
+        arrived.tabs = true; setYouTabs(value ?? { ok: false });
+        // Kept only when every part was read: an unread News or Saved would open the next visit on its error line.
+        if (value?.ok && value.news !== null && value.saved !== null) { fresh.tabs = value; keep(); }
+      }).catch(() => { if (active && !signOutInFlight.current) { arrived.tabs = true; setYouTabs({ ok: false }); } });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
@@ -316,6 +338,13 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
     } catch { /* Storage can be unavailable; the guest card already shows the result. */ }
   }, [showToast, p.signedOut]);
 
+  // A guest's Sign in: the web version opens the welcome over Home (Ariq, 20 Dec 2026), the phone the Sign in page.
+  function signInGuest() {
+    if (!web) { router.push("/signin?next=%2Fyou"); return; }
+    welcome.reopen();
+    if (window.location.pathname !== "/app" && window.location.pathname !== "/") router.push("/app");
+  }
+
   async function signOut() {
     if (isLocalPreview) { router.push("/signin"); return; }
     if (signOutInFlight.current) return;
@@ -372,6 +401,9 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // already holds a signed-in account's rows, inert, and what this device kept fills them in place: nothing moves.
   const accountRows = signedIn || (configured && !cookieGuest && profileStatus === "loading");
   const webYou = web && profileView;
+  // Known to be a guest (never while the reads run), so someone signed in never sees it flash by.
+  const guest = profileStatus === "ready" && !signedIn;
+  const guestView = profileView && guest;
   const display = profileStatus === "loading" ? c.profileLoading
     : profileStatus === "error" ? c.profileUnavailable
       : name ? `@${name}` : signedIn ? supaEmail ?? c.profileUnavailable : c.guestAccount;
@@ -385,17 +417,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
   // The row names the release only, so its line fits one line in every language; the footer keeps the build.
   const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
-  async function copyAddress() {
-    if (!addr) return;
-    try {
-      await navigator.clipboard.writeText(addr);
-      setCopiedAddress(true);
-      window.setTimeout(() => setCopiedAddress(false), 1600);
-    } catch {
-      setCopiedAddress(false);
-      showToast(p.copyAddressFailed);
-    }
-  }
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
@@ -405,12 +426,14 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   return (
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
     // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
-    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}>
-      {/* No drawn title: the lit You tab already names the page (DESIGN.md, "You and the Causes tab show no
+    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}
+      data-guest={guestView ? "" : undefined} data-one-page={guestView && !webLayout ? "" : undefined}>
+      {/* No drawn title: the lit Profile tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       {profileView ? header : null}
-      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("settings.you")}</h1>}
-      {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
+      {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("nav.profile")}</h1>}
+      {/* A guest has no wallet to load: the line said nothing and pushed the card down when it came. */}
+      {loadError && !guest ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
@@ -440,7 +463,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
               counted as moving down the 5 px the shimmer sits from the line's top. */}
           {profileStatus === "loading" ? <span key="loading" className={`${styles.profileName} ${styles.profileNamePlaceholder}`}>
             <span className={styles.srOnly}>{display}</span><span className={`${styles.profileNameSkeleton} sl-skel`} aria-hidden="true" />
-          </span> : <span key="name" className={styles.profileName}>{display}</span>}
+          </span> : <span key="name" className={styles.profileName} data-guest-name={signedIn ? undefined : ""}>{display}</span>}
           {/* Loading keeps the wallet and Joined lines' height, so nothing below moves when the profile arrives. */}
           {profileStatus !== "ready" ? metaLine(<>
             {/* The wallet line's own box (an inline-flex on the text's line), so the address takes its place exactly. */}
@@ -456,7 +479,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           </>) : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
           {profileView && accountRows ? <YouSocials socials={youProfile?.socials ?? null} c={yc} /> : null}
         </span>
-        {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={() => router.push("/signin?next=%2Fyou")}>{t("signin.signIn")}</Btn> : null}
+        {guest ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
         </span>
         {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
           following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
@@ -470,11 +493,13 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       <WebColumn className={styles.webMain}>
       {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} ownerId={youProfile?.ownerId ?? null}
         shown={youProfile?.shownCauses ?? null} onShown={next => setYouProfile(value => value && { ...value, shownCauses: next })}
-        toast={showToast} locale={locale} c={yc} /> : null}
+        toast={showToast} locale={locale} c={yc} />
+        : guestView ? <GuestGiving c={yc} action={webLayout ? <Btn kind="primary" full={false} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null} /> : null}
       </WebColumn>
 
       {profileView ? null : <>
       {/* Salapi app first (owner pick A, 10 Dec 2026): installing and reporting bugs are seen without scrolling. */}
+      {slim ? <Btn kind="primary" className={styles.allSettings} trailing={Ico.chev({ size: 18, c: "currentColor" })} onClick={() => router.push("/settings/account")}>{c.allSettings}</Btn> : null}
       <SectionLabel id="app-title">{c.salapiApp}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="app-title">
         <div className={styles.rows}>
@@ -533,6 +558,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         </div>
       </section>
 
+      {slim ? null : <>
       <SectionLabel id="account-title">{p.account}</SectionLabel>
       {/* Busy while its held rows (a session cookie, the account still on its way) cannot be opened yet. */}
       <section className={styles.sheet} aria-labelledby="account-title" aria-busy={accountRows && !signedIn ? true : undefined}>
@@ -562,6 +588,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           </> : null}
         </div>
       </section>
+      </>}
 
       <SectionLabel id="fundraising-title">{c.fundraising}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="fundraising-title">
@@ -584,18 +611,19 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       <SectionLabel id="preferences-title">{t("settings.preferences")}</SectionLabel>
       <section className={styles.sheet} aria-labelledby="preferences-title">
         <div className={styles.rows}>
-          <SettingRow
+          {slim ? null : <SettingRow
             icon={doodle("language")}
             title={t("settings.language")}
             onClick={() => router.push("/settings/language")}
             trailing={<>{quiet(LOCALE_META[locale].native)}{chevron}</>}
-          />
+          />}
           <SettingRow
             icon={doodle("currency")}
             title={p.currency}
             onClick={() => router.push("/settings/currency")}
             trailing={<>{quiet(CURRENCY[currency].code)}{chevron}</>}
           />
+          {slim ? null : <>
           <SettingRow
             icon={doodle("appearance")}
             title={c.appearance}
@@ -615,6 +643,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
             onClick={() => router.push("/you/security")}
             trailing={chevron}
           />
+          </>}
         </div>
       </section>
 
@@ -680,6 +709,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           {signOutError ? <p role="alert" className={styles.loadError}>{c.signOutError}</p> : null}
         </div>
       </BottomSheet>
+      {/* The card's label changes silently; this says "copied" aloud. */}
+      <span aria-live="polite" className="sr-only">{copiedAddress ? c.walletAddressCopied : ""}</span>
       {toast}
     </div>
   );

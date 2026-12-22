@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decryptSecret, encryptSecret } from "../lib/server/walletCrypto.ts";
+import { decryptSecret, encryptSecret, keyedFingerprint } from "../lib/server/walletCrypto.ts";
 
 const scope = {
   contract: "CAI2KBQW6ZCM7TNJVT3UXC5IW6VLBN4DFDORNICWMQFJM7NVLBSKV3Y2",
@@ -55,4 +55,21 @@ test("v4.2 terms disclose server prediction and selective-abort trust", () => {
   assert.match(screen, /server-generated secret/i);
   assert.match(screen, /calculate the exact winner, and delay or withhold the draw/i);
   assert.match(screen, /not an independently unbiased lottery/i);
+});
+
+test("a keyed fingerprint is stable, differs per purpose, value and key, and never shows the value", () => {
+  const previous = process.env.WALLET_ENC_KEY;
+  process.env.WALLET_ENC_KEY = Buffer.alloc(32, 23).toString("base64");
+  try {
+    const one = keyedFingerprint("usdc-grant-identity", "google:1");
+    assert.match(one, /^[a-f0-9]{64}$/);
+    assert.equal(keyedFingerprint("usdc-grant-identity", "google:1"), one);
+    assert.notEqual(keyedFingerprint("usdc-grant-identity", "google:2"), one);
+    assert.notEqual(keyedFingerprint("other", "google:1"), one);
+    process.env.WALLET_ENC_KEY = Buffer.alloc(32, 24).toString("base64");
+    assert.notEqual(keyedFingerprint("usdc-grant-identity", "google:1"), one);
+  } finally {
+    if (previous === undefined) delete process.env.WALLET_ENC_KEY;
+    else process.env.WALLET_ENC_KEY = previous;
+  }
 });

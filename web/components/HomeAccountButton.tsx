@@ -7,6 +7,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import SettingsPanel from "@/components/SettingsPanel";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
 import { useT } from "@/components/I18nProvider";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
@@ -21,6 +22,13 @@ const TIP_CHECKS = 20;
 /** The bubble keeps 16 px from the phone edge (HomeAccountButton.module.css `.bubble`). */
 const BUBBLE_INSET = 16;
 
+/** Nothing else on Home asks for attention: What's new is read, no sheet is open and the tab is in front. A one-time tip
+ *  (this one, components/HomeTour.tsx) shows only then, so it is the only thing on screen. */
+export function homeIsQuiet(): boolean {
+  return !unreadNotes(startSeen(localStore(), hasAuthCookie())).length
+    && !readGuards(document, window.sessionStorage, false).sheetOpen && document.visibilityState === "visible";
+}
+
 /** Home's account button (owner pick H-D, 14 Dec 2026; not in source v4.2): the account photo with a small menu badge,
  *  a person mark for a guest. It opens the settings panel. Once per device, a signed-in account is shown what it does. */
 export default function HomeAccountButton({ guest, handle, photoUrl, photoLoading }: {
@@ -29,6 +37,9 @@ export default function HomeAccountButton({ guest, handle, photoUrl, photoLoadin
   const { locale } = useT();
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const [open, setOpen] = useState(false);
+  // The welcome over Home (a guest's Sign in from the panel, web version) takes the panel away.
+  const welcomeOpen = useWelcome().open;
+  if (welcomeOpen && open) setOpen(false);
   const [tip, setTip] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -40,9 +51,7 @@ export default function HomeAccountButton({ guest, handle, photoUrl, photoLoadin
       checks += 1;
       try {
         if (window.localStorage.getItem(MENU_TIP_KEY) === "1") return window.clearInterval(timer);
-        const quiet = !unreadNotes(startSeen(localStore(), hasAuthCookie())).length
-          && !readGuards(document, window.sessionStorage, false).sheetOpen && document.visibilityState === "visible";
-        if (quiet) { window.clearInterval(timer); setTip(true); }
+        if (homeIsQuiet()) { window.clearInterval(timer); setTip(true); }
       } catch { window.clearInterval(timer); }
       if (checks >= TIP_CHECKS) window.clearInterval(timer);
     }, TIP_CHECK_MS);

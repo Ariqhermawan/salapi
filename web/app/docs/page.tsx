@@ -13,8 +13,11 @@ export const metadata: Metadata = {
 // ponytail: the In use / Archive split states production since 7 Dec 2026 (SALAPI_USDC_ROLLOUT=default). If that env
 // goes back to `off`, move the XLM pair back up here.
 const ACTIVE: DocsContract[] = [
+  // K14 (20 Dec 2026): new causes, with the organizer fee claimed apart (contract cause-campaign-v3, route prefix v4).
+  ["causesSplit", CONTRACTS.causeCampaignV4Usdc],
   ["causesUsdc", CONTRACTS.causeCampaignV3Usdc],
   ["vaultUsdc", CONTRACTS.disasterV4Usdc],
+  ["tips", CONTRACTS.tipRouterUsdc],
   ["usernames", CONTRACTS.usernameRegistry],
   ["usdc", CONTRACTS.tokenUsdcSac],
 ];

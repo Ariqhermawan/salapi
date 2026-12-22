@@ -13,7 +13,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
 import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
-import { lastFeaturedDisaster, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
+import { deadlineDay, disasterStatus, lastFeaturedDisaster, takesDonations, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
@@ -31,10 +31,11 @@ import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
 import { rememberVaultContribution, VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
+import { useScrolled } from "./AccountKit";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
 import MediaImg from "@/components/ui/MediaImg";
-import { AidGroupsLine, DisasterPager, IllustrationChip, MediaCount, NewsLine, ShowcaseNewsCard, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
+import { AidGroupsLine, DisasterPager, IllustrationChip, MediaCount, NewsLine, OpenDisasterCard, ShowcaseNewsCard, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
 import show from "@/components/vault/DisasterShowcase.module.css";
 import { VaultNewsPending, vaultNewsSlots } from "@/components/vault/VaultPoolPending";
 import { disasterShowcase, showcaseLocale, type DisasterShowcase } from "@/lib/disaster-showcase";
@@ -179,18 +180,10 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
   </section>;
 }
 
-const DATE_LOCALES = { en: "en-GB", tl: "fil-PH", id: "id-ID", vi: "vi-VN" } as const;
-
-/** "21 Dec": the day a cause's funding closes, or null from an answer without it. */
-function deadlineDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.fundingDeadline
-    ? new Date(Number(disaster.fundingDeadline) * 1000).toLocaleDateString(DATE_LOCALES[locale], { day: "numeric", month: "short" })
-    : null;
-}
-
-/** "21 Dec" while a cause still takes donations (an active Funding cause's deadline is ahead); otherwise null. */
-function closingDay(disaster: FeaturedDisaster, locale: keyof typeof DATE_LOCALES) {
-  return disaster.state === "Funding" ? deadlineDay(disaster, locale) : null;
+/** The reference guardians assign partners under: the bare cause number, as every v2 and v3 assignment on chain uses, and
+ *  the full route id for a v4 cause, whose numbers start again at 1. */
+function partnerReference(disaster: FeaturedDisaster) {
+  return disaster.routeId.startsWith("v4-") ? disaster.routeId : disaster.id;
 }
 
 /** Where the vault's share is in its path; only the first step has happened for any disaster so far. */
@@ -204,8 +197,8 @@ function DisasterSteps({ copy }: { copy: (phrase: string) => string }) {
 
 /** Row H (owner, 12 Dec 2026; boards H1 and H2): one running disaster cause, opening its cause page. Its donations go
  *  to its own beneficiary by stage; the vault's share is separate and shows on Progress. No goal or progress bar. */
-function DisasterCard({ disaster, href, raised, closes, copy, showcase }: {
-  disaster: FeaturedDisaster; href: string; raised: string; closes: string | null; copy: (phrase: string) => string;
+function DisasterCard({ disaster, href, raised, status, copy, showcase }: {
+  disaster: FeaturedDisaster; href: string; raised: string; status: string | null; copy: (phrase: string) => string;
   /** Row I (boards I2, I3): an illustrated disaster's full card, its clip as the banner, its news and aid groups. */
   showcase: DisasterShowcase | null;
 }) {
@@ -214,14 +207,14 @@ function DisasterCard({ disaster, href, raised, closes, copy, showcase }: {
   const donors = disaster.donors === null ? null
     : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", String(disaster.donors));
   const body = <div className={vault.dBody}>
-      {disaster.organizer || closes ? <div className={vault.dMeta}>
+      {disaster.organizer || status ? <div className={vault.dMeta}>
         {/* A live cause is made by a user, so its chip is the organizer's photo or initial, never the Salapi team's mark. */}
         {disaster.organizer ? <span className={vault.dBy}>{disaster.organizerPhoto
           // eslint-disable-next-line @next/next/no-img-element -- the organizer's 256 px public photo (lib/public-account-photo.ts)
           ? <img className={show.face} src={disaster.organizerPhoto} alt="" />
           : <i aria-hidden="true">{disaster.organizer[0].toUpperCase()}</i>}
           <span>{copy("By {name}").replace("{name}", `@${disaster.organizer}`)}</span></span> : <span />}
-        {closes ? <span className={vault.dCloses}><RiTimeLine size={14} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</span> : null}
+        {status ? <span className={vault.dCloses}><RiTimeLine size={14} aria-hidden="true" />{status}</span> : null}
       </div> : null}
       <div><h3 className="sl-cause-title">{disaster.title}</h3><p className={vault.place}>{disaster.location}</p></div>
       {showcase ? <NewsLine news={showcase.news[0]} /> : null}
@@ -260,6 +253,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
    *  before: "Cause v2 #N" fee rows and `/vault?partner=` acceptance links. */
   rollout?: boolean;
 }) {
+  const scrolled = useScrolled();
   const submission = useUnresolvedSubmission("disaster:v4");
   // What this vault is in, and whose causes fund it (lib/vault-key.ts; the server registry agrees, a test checks it).
   const { asset, causeKey } = VAULT_FACTS[vaultKey];
@@ -315,8 +309,8 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // Row I: an illustrated disaster is known by its chain title (lib/disaster-showcase.ts); every card then reads the
   // illustration's title, place and photo, as the cause page does (lib/i18n/cause-seed-content.ts).
   const feed = featuredResponse?.ok ? featuredResponse.disasters : [];
-  const showcases = new Map(feed.map(item => [item.id, disasterShowcase({ routeId: `${causeKey}-${item.id}` }, item.title)]));
-  const disasters = feed.map(item => localizeSeedCause({ routeId: `${causeKey}-${item.id}` }, item, locale));
+  const showcases = new Map(feed.map(item => [item.routeId, disasterShowcase({ routeId: item.routeId }, item.title)]));
+  const disasters = feed.map(item => localizeSeedCause({ routeId: item.routeId }, item, locale));
   const featured = disasters[0] ?? null;
   const guardian = isGuardian(pool);
   const partnerLink = searchParams.get("partner");
@@ -327,7 +321,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const readVault = useCallback(async () => {
     // The pool (with the viewer's guardian role) is a Server Action; the running disaster is a public GET. Server
     // Actions run one at a time, so the feed is not one of them: each section fills as soon as its own read finishes.
-    // [C19] The running disaster from the causes whose fees fund this vault (Cause v2 for CB76, the USDC deployment for usdc-v4).
+    // [C19] The disasters from the causes whose fees fund this vault (Cause v2 for CB76, both USDC deployments for usdc-v4).
     const feed = readFeaturedDisaster(causeKey).then(setFeaturedResponse, () => setFeaturedResponse({ ok: false, error: FEATURED_DISASTER_UNAVAILABLE }));
     const owner = privateCacheOwner().catch(() => null);
     const since = Date.now();
@@ -587,7 +581,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const offerAddMoney = shownError === "insufficient" && (!usdc || usdcGap?.reason === "balance");
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
-      <div className={parts.flow}>
+      <div className={parts.flow} data-testid="vault-contribute-amount">
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <ScreenHeaderBar title={copy("Contribute")} backLabel={copy("Back")} disabled={pending}
           onBack={() => { if (pending) return; if (initialPhase === "amount") goBack(); else setPhase("view"); }} />
@@ -721,11 +715,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const money = (units: string) => usdc ? formatUsdcList(units) : dollarsOnly ? marketOnly(formatMarketValue(units, prices, currency))
     : `${formatXlmDisplay(units)} XLM`;
   function marketOnly(value: string | null) { return value ? `≈ ${value}` : copy("Value unavailable"); }
-  const causeHref = (disaster: FeaturedDisaster) => `/cause/${causeKey}-${disaster.id}`;
-  const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.id} disaster={disaster} href={causeHref(disaster)}
-    raised={money(disaster.raised)} closes={closingDay(disaster, locale)} copy={copy} showcase={showcases.get(disaster.id) ?? null} />;
+  const causeHref = (disaster: FeaturedDisaster) => `/cause/${disaster.routeId}`;
+  const card = (disaster: FeaturedDisaster) => <DisasterCard key={disaster.routeId} disaster={disaster} href={causeHref(disaster)}
+    raised={money(disaster.raised)} status={disasterStatus(disaster, locale, copy)} copy={copy} showcase={showcases.get(disaster.routeId) ?? null} />;
   const inTheNews = disasters.flatMap(disaster => {
-    const showcase = showcases.get(disaster.id);
+    const showcase = showcases.get(disaster.routeId);
     return showcase ? [{ disaster, showcase }] : [];
   });
   const tabLabels: Record<VaultTab, string> = { vault: copy("Vault"), disasters: copy("Disasters"), progress: copy("Progress"), activity: copy("Activity") };
@@ -741,12 +735,22 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     <p>{copy("No disaster is running right now.")}</p>
     <Link className={`${parts.button} ${parts.primary}`} href="/create?category=Disaster%20relief">{copy("Create an urgent cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
   </div>;
-  const newsSection = inTheNews.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
-    <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
-      <IllustrationChip copy={copy} className={show.headChip} /></h2>
-    {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.id} showcase={showcase}
-      href={causeHref(disaster)} copy={copy} />)}
-  </section> : null;
+  // A disaster people can give to now that has no illustration (one made with Create an urgent cause) leads the illustrated
+  // ones, so a closed story never hides it. ponytail: a closed one without an illustration stays on the Disasters tab only.
+  const openNow = inTheNews.length ? disasters.filter(disaster => takesDonations(disaster) && !showcases.get(disaster.routeId)) : [];
+  const newsSection = inTheNews.length ? <>
+    {openNow.length ? <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-open-title">
+      <h2 id="disaster-open-title"><span aria-hidden="true" />{copy("Happening now · {n}").replace("{n}", String(openNow.length))}</h2>
+      {openNow.map(disaster => <OpenDisasterCard key={disaster.routeId} disaster={disaster} href={causeHref(disaster)}
+        status={disasterStatus(disaster, locale, copy)} copy={copy} />)}
+    </section> : null}
+    <section className={`${vault.now}${newsArrive}`} aria-labelledby="disaster-now-title">
+      <h2 id="disaster-now-title"><span aria-hidden="true" />{copy("In the news · {n}").replace("{n}", String(inTheNews.length))}
+        <IllustrationChip copy={copy} className={show.headChip} /></h2>
+      {inTheNews.map(({ disaster, showcase }) => <ShowcaseNewsCard key={disaster.routeId} showcase={showcase}
+        href={causeHref(disaster)} open={takesDonations(disaster)} copy={copy} />)}
+    </section>
+  </> : null;
   const progressPanel = <>
     {/* Row H (board H3, owner 13 Dec 2026): Progress is one screen: Not sent yet, Money sent, then the aid groups'
         updates; guardians alone get more below. A running disaster's vault share has not been sent (no aid group
@@ -755,7 +759,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     <DisasterControls pool={pool} vaultKey={vaultKey} onRefresh={refresh} tab="progress" plainCauseLabel={plainCauseLabel}
       sentRows={disasters.length ? disasters.map(disaster => {
         const after = deadlineDay(disaster, locale);
-        return <li key={disaster.id}>
+        return <li key={disaster.routeId}>
           <div className={vault.sentRow}>
             <MediaImg src={disaster.coverSrc} className={vault.sentThumb} alt="" sizes="40px" maxWidth={128} />
             <span>
@@ -763,7 +767,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
               <small>{copy("Two aid groups get 20% of the vault for this disaster. Its proof will show under Money sent.")}</small>
             </span>
           </div>
-          <FeaturedPartnerStatus reference={disaster.id} vaultKey={vaultKey} />
+          <FeaturedPartnerStatus reference={partnerReference(disaster)} vaultKey={vaultKey} />
         </li>;
       }) : null} />
     <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
@@ -771,7 +775,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
     {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
       <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
-        initialReference={partnerLink ?? featured?.id ?? null} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
+        initialReference={partnerLink ?? (featured ? partnerReference(featured) : null)} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />
     </div> : null}
     {guardian ? <details className={`${styles.controlsDisclosure} ${vault.guardian}`} onToggle={(event) => setControlsOpen(event.currentTarget.open)}>
       <summary>{copy("On-chain approvals and guardian controls")}</summary>
@@ -781,7 +785,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   </>;
   const screen = webLayout && computer ? null : (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
-      <div className={styles.vaultPageHeader}>
+      <div className={styles.vaultPageHeader} data-top-bar="veil" data-scrolled={scrolled}>
         <button type="button" className={styles.backLink} aria-label={copy("Back")} onClick={goBack}>
           {Ico.back({ size: 18, c: "var(--sl-ink)" })}
         </button>
@@ -824,7 +828,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
             : !featuredResponse.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse.error)}</p>
               : disasters.length > 1 && inTheNews.length
                 ? <DisasterPager label={copy("Disasters")} labels={disasters.map(disaster => {
-                  const showcase = showcases.get(disaster.id);
+                  const showcase = showcases.get(disaster.routeId);
                   return showcase ? showcase.text[showcaseLocale(locale)].short : disaster.location;
                 })}>{disasters.map(card)}</DisasterPager>
               : disasters.length ? disasters.map(card) : noDisaster}
@@ -844,9 +848,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // Board C-Vault (owner, 16 Dec 2026): the illustrated disasters as the banner's story, the rest in the live cards. The
   // fragment keeps one shape in every case, so the phone screen keeps its place (and its state) when the web layout drops out.
   const stories = featuredResponse ? inTheNews.map(({ disaster, showcase }) => ({ disaster, showcase, href: causeHref(disaster),
-    raised: money(disaster.raised), closes: closingDay(disaster, locale) })) : null;
+    raised: money(disaster.raised), open: takesDonations(disaster), status: disasterStatus(disaster, locale, copy) })) : null;
   return <>
-    {webLayout && computer !== false && <WebVault copy={copy} locale={locale} running={disasters.length} stories={stories} steps={<DisasterSteps copy={copy} />}
+    {webLayout && computer !== false && <WebVault copy={copy} locale={locale} running={disasters.filter(takesDonations).length} stories={stories} steps={<DisasterSteps copy={copy} />}
       fallback={!featuredResponse?.ok ? <p role="status" className={styles.amountNote}>{copy(featuredResponse?.error ?? "")}</p>
         : disasters.length ? disasters.map(card) : noDisaster}
       pool={poolCard} activity={activityPanel} progress={progressPanel} news={newsSection}

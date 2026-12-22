@@ -88,7 +88,7 @@ function cardFigure(cents: number): string {
  * Display only: stroops stay untouched for donation, refund and payout.
  */
 /**
- * A card's USDC figure in dollars, for the web version (board C-Causes: "$280.28 raised of 1,450.00 USDC"):
+ * A card's USDC figure in dollars, on the phone and the computer (board C-Causes: "$280.28 raised of 1,450.00 USDC"):
  * "312.62 USDC" to "$312.62", "< 0.01 USDC" to "< $0.01", "0 USDC" to "$0.00". Null for any other text, so an XLM
  * figure is never relabelled. Display only.
  */
@@ -180,7 +180,7 @@ export function causeTickerAmount(stroops: string, prices: MarketPriceResult | n
  */
 export function causePeekAmounts(cause: { id: string; netTotal: string; goal: string }, prices: MarketPriceResult | null,
   dollarsOnly = false): { unit: "XLM"; raised: string; goal: string } | { unit: "USD"; raised: string | null; goal: string | null } {
-  if (cause.id.startsWith("v3-")) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
+  if (/^v[34]-/.test(cause.id)) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
   if (!dollarsOnly) return { unit: "XLM", raised: formatXlmDisplay(cause.netTotal, 2), goal: formatXlmDisplay(cause.goal, 2) };
   const estimate = (stroops: string) => {
     if (!UNITS.test(stroops)) return null;

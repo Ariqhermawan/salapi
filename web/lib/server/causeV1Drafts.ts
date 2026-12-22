@@ -7,6 +7,8 @@ import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { causeDeploymentByContract, causeV2DeploymentByContract, pinnedCauseV2ContractIds } from "@/lib/server/causeDeployments";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
+import { causeBudgetTotal, parseCauseBudget, type CauseBudgetLine } from "@/lib/cause-budget";
+import { parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 
 const TABLE = "cause_campaign_v1_drafts";
 const V2_TABLE = "cause_campaign_v2_drafts";
@@ -22,7 +24,7 @@ const MAX_PROOF_TOTAL_BYTES = 25 * 1024 * 1024;
 const PUBLIC_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
 // Owner decision 9 Dec 2026: a beneficiary proof may also be one video (MP4, WebM or QuickTime, 50 MB at most).
 const PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
-/** What a proof is stored as: a photo re-encoded to JPEG, or a video kept byte for byte (as cause videos are). */
+/** What a proof is stored as: a photo re-encoded to JPEG, or a video without what the phone wrote about it (as cause videos are). */
 const STORED_PROOF_TYPES = new Set(["image/jpeg", "video/mp4", "video/webm", "video/quicktime"]);
 const EXTENSION: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
@@ -41,6 +43,10 @@ type CauseV1DraftForm = {
   location: string; about: string; links: string; payout: string; goalCents: number; fundingDeadline: string;
   organizerFeeBps: number; recurring: boolean;
   stages: Array<{ title: string; amountCents: number; dueAt: string }>;
+  /** K13: optional; [] when the organizer set none. When set, its lines add up exactly to `goalCents`. */
+  budget: CauseBudgetLine[];
+  /** K7: optional; null when the organizer named none. Its logo is one uploadCauseV1PartnerLogo wrote. */
+  partner: CausePartner | null;
 };
 type PartialCauseV1DraftForm = Omit<CauseV1DraftForm, "stages"> & { stages: CauseV1DraftForm["stages"] };
 type DraftRow = {
@@ -110,8 +116,11 @@ function parseDraftForm(value: unknown): CauseV1DraftForm {
   });
   if (stages.reduce((sum, stage) => sum + stage.amountCents, 0) !== goalCents)
     throw new Error("Payout stages must add up exactly to the goal.");
+  const budget = parseCauseBudget(raw.budget);
+  if (!budget) throw new Error("Check the cause budget.");
+  if (budget.length && causeBudgetTotal(budget) !== goalCents) throw new Error("The budget must add up exactly to the goal.");
   return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
-    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages };
+    goalCents, fundingDeadline, organizerFeeBps, recurring: raw.recurring, stages, budget, partner: draftPartner(raw.partner) };
 }
 
 function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
@@ -147,7 +156,26 @@ function sanitizeDraftForm(value: unknown): PartialCauseV1DraftForm {
     beneficiaryKind: text(raw.beneficiaryKind, 80), beneficiaryName: text(raw.beneficiaryName, 80),
     location: text(raw.location, 60), about: text(raw.about, 400), links: text(raw.links, 240),
     payout: /^[a-z0-9_]{3,32}$/.test(payout) ? payout : "", goalCents: goal, fundingDeadline: deadline,
-    organizerFeeBps: fee, recurring: typeof raw.recurring === "boolean" ? raw.recurring : false, stages };
+    organizerFeeBps: fee, recurring: typeof raw.recurring === "boolean" ? raw.recurring : false, stages,
+    budget: draftBudget(raw.budget), partner: draftPartner(raw.partner) };
+}
+
+/** K7: a partner NGO is all or nothing; its logo must be one Salapi wrote to its own storage. */
+function draftPartner(value: unknown): CausePartner | null {
+  const partner = parseCausePartner(value, storageOrigin());
+  if (partner === undefined) throw new Error("Check the partner NGO.");
+  return partner;
+}
+
+function storageOrigin(): string | undefined {
+  try { return new URL(SUPABASE_URL).origin; } catch { return undefined; }
+}
+
+/** Create saves only finished budget lines; launch (parseDraftForm) also checks they add up to the goal. */
+function draftBudget(value: unknown): CauseBudgetLine[] {
+  const budget = parseCauseBudget(value);
+  if (!budget) throw new Error("Check the cause budget.");
+  return budget;
 }
 
 function normalizeFileDescriptors(value: unknown, kind: "public" | "proof"): FileDescriptor[] {
@@ -192,16 +220,16 @@ function ownerPaths(value: unknown, ownerId: string, draftId: string, kind: "pub
   return files;
 }
 
-function normalizedProofPaths(value: unknown, draftId: string): string[] {
-  if (!Array.isArray(value) || value.length > MAX_PROOF_FILES) return [];
-  const prefix = `normalized/${draftId}/`;
+/** The verified files a draft row names: its public gallery (`path`) or its private proofs (`privatePath`). */
+function storedPaths(value: unknown, key: "path" | "privatePath", prefix: string, types: ReadonlySet<string>): string[] {
+  if (!Array.isArray(value)) return [];
   const paths: string[] = [];
   for (const item of value) {
-    const raw = object(item);
-    if (!raw || typeof raw.privatePath !== "string" || !raw.privatePath.startsWith(prefix)) return [];
-    const [fileId, extension, ...extra] = raw.privatePath.slice(prefix.length).split(".");
-    if (!UUID.test(fileId) || extra.length || ![...STORED_PROOF_TYPES].some(type => EXTENSION[type] === extension)) return [];
-    paths.push(raw.privatePath);
+    const path = object(item)?.[key];
+    if (typeof path !== "string" || !path.startsWith(prefix)) return [];
+    const [fileId, extension, ...extra] = path.slice(prefix.length).split(".");
+    if (!UUID.test(fileId) || extra.length || ![...types].some(type => EXTENSION[type] === extension)) return [];
+    paths.push(path);
   }
   return paths;
 }
@@ -275,6 +303,31 @@ function videoSignature(type: string, bytes: Buffer): boolean {
   return bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
 }
 
+const MP4_CONTAINERS = new Set(["moov", "trak"]);
+const MP4_METADATA = new Set(["udta", "meta", "uuid"]);
+
+/** An MP4 or MOV without the tags a phone writes into it (place, device, titles): those boxes become empty `free` boxes of
+ *  the same size, so every offset in the file, and with it the picture and sound, stays as uploaded. */
+function withoutVideoMetadata(input: Buffer): Buffer {
+  const out = Buffer.from(input);
+  const walk = (from: number, end: number) => {
+    for (let at = from; at + 8 <= end;) {
+      const type = out.toString("latin1", at + 4, at + 8);
+      const long = out.readUInt32BE(at) === 1 && at + 16 <= end;
+      const header = long ? 16 : 8;
+      const size = long ? Number(out.readBigUInt64BE(at + 8)) : out.readUInt32BE(at) || end - at;
+      if (size < header || at + size > end) return;
+      if (MP4_METADATA.has(type)) {
+        out.write("free", at + 4, "latin1");
+        out.fill(0, at + header, at + size);
+      } else if (MP4_CONTAINERS.has(type)) walk(at + header, at + size);
+      at += size;
+    }
+  };
+  walk(0, out.length);
+  return out;
+}
+
 function proofSignature(type: string, bytes: Buffer): boolean {
   return type.startsWith("video/") ? videoSignature(type, bytes) : imageSignature(bytes);
 }
@@ -340,13 +393,46 @@ export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: u
       const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
       if (["published", "submitted"].includes(String(row.status))) throw new Error("A cause being launched or already published cannot be edited as a draft.");
       const { data, error } = await admin.from(tableFor(contractId)).update({ form_data: formData, updated_at: new Date().toISOString() })
-        .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+        .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+        .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
       if (error || data?.draft_id !== draftIdValue) throw new Error("The cause draft could not be saved.");
       draftId = draftIdValue;
     }
     return { ok: true as const, draftId, ownerId: wallet.ownerId };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "The cause draft could not be saved." };
+  }
+}
+
+const PARTNER_LOGO_MAX_BYTES = 512 * 1024;
+
+/** K7: the partner NGO's logo. The device shrinks it first (shrinkPhoto); here it becomes a 256 px square JPEG on white,
+ *  so the cause page only ever shows a file Salapi wrote, with no metadata. It is public at once, as cause photos are
+ *  once a cause launches: Create says so beside the picker. */
+// ponytail: a replaced or abandoned logo stays in the bucket (a few KB); sweep public/<draft>/partner-* if it ever matters.
+export async function uploadCauseV1PartnerLogo(expectedOwnerId: unknown, draftIdValue: unknown, data: unknown, contractIdValue?: unknown) {
+  try {
+    const wallet = await walletFor(expectedOwnerId);
+    if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
+    const file = data instanceof FormData ? data.get("logo") : null;
+    if (!(file instanceof File) || !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+      || file.size < 1 || file.size > PARTNER_LOGO_MAX_BYTES) throw new Error("Choose a JPG, PNG or WebP logo.");
+    const contractId = draftContractId(contractIdValue);
+    const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
+    if (row.creator_wallet !== wallet.address || ["published", "submitted"].includes(String(row.status))) throw new Error("This account cannot upload to the cause draft.");
+    const input = Buffer.from(await file.arrayBuffer());
+    if (input.length !== file.size || !imageSignature(input)) throw new Error("Choose a JPG, PNG or WebP logo.");
+    const logo = await sharp(input, { limitInputPixels: 40_000_000 }).rotate()
+      .resize({ width: 256, height: 256, fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" })
+      .jpeg({ quality: 86 }).toBuffer();
+    const { admin, origin } = adminOrThrow();
+    const path = `public/${draftIdValue}/partner-${randomUUID()}.jpg`;
+    const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, logo,
+      { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
+    if (uploaded.error || uploaded.data?.path !== path) throw new Error("The logo could not be uploaded. Try again.");
+    return { ok: true as const, logo: publicUrl(origin, path) };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "The logo could not be uploaded." };
   }
 }
 
@@ -367,11 +453,12 @@ export async function createCauseV1UploadTickets(
     const proofFiles = normalizeFileDescriptors(proofFilesValue, "proof");
     const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
-    if (row.creator_wallet !== wallet.address || row.status === "published") throw new Error("This account cannot upload to the cause draft.");
+    if (row.creator_wallet !== wallet.address || ["published", "submitted"].includes(String(row.status))) throw new Error("This account cannot upload to the cause draft.");
     const { admin } = adminOrThrow();
     const previousPublic = ownerPaths(row.public_media, wallet.ownerId, draftIdValue, "public") ?? [];
     const previousProofs = ownerPaths(row.beneficiary_proofs, wallet.ownerId, draftIdValue, "proof") ?? [];
-    const previousNormalizedProofs = normalizedProofPaths(row.beneficiary_proofs, draftIdValue);
+    const previousMedia = storedPaths(row.public_media, "path", `public/${draftIdValue}/`, PUBLIC_TYPES);
+    const previousNormalizedProofs = storedPaths(row.beneficiary_proofs, "privatePath", `normalized/${draftIdValue}/`, STORED_PROOF_TYPES);
 
     const publicPlans: UploadPlan[] = publicFiles.map(file => {
       const kind = file.type.startsWith("video/") ? "video" : "image";
@@ -393,11 +480,14 @@ export async function createCauseV1UploadTickets(
     for (const plan of proofPlans) proofTickets.push(await ticket(PRIVATE_BUCKET, plan));
     const update = await admin.from(tableFor(contractId)).update({ public_media: publicPlans, beneficiary_proofs: proofPlans,
       public_acknowledged: true, status: "draft", updated_at: new Date().toISOString() })
-      .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+      .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+      // A launch that started meanwhile keeps its row and its files.
+      .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
     if (update.error || update.data?.draft_id !== draftIdValue) throw new Error("The cause files could not be attached to this draft.");
-    // Delete the prior staging objects only after their replacement tickets are
-    // saved; a ticket failure must leave the previous draft usable.
-    if (previousPublic.length) await admin.storage.from(PUBLIC_BUCKET).remove(previousPublic.map(file => file.path));
+    // Delete the replaced files, staged or verified, only after their replacement
+    // tickets are saved; a ticket failure must leave the previous draft usable.
+    if (previousPublic.length || previousMedia.length) await admin.storage.from(PUBLIC_BUCKET)
+      .remove([...previousPublic.map(file => file.path), ...previousMedia]);
     if (previousProofs.length || previousNormalizedProofs.length) await admin.storage.from(PRIVATE_BUCKET)
       .remove([...previousProofs.map(file => file.path), ...previousNormalizedProofs]);
     ticketPaths = [];
@@ -423,7 +513,7 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !Number.isInteger(coverIndex)) throw new Error("The cause upload is invalid.");
     const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
-    if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true || row.status === "published")
+    if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true || ["published", "submitted"].includes(String(row.status)))
       throw new Error("This account cannot finalize the cause files.");
     const publicPlans = ownerPaths(row.public_media, wallet.ownerId, draftIdValue, "public");
     const proofPlans = ownerPaths(row.beneficiary_proofs, wallet.ownerId, draftIdValue, "proof");
@@ -456,13 +546,14 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
           width: normalized.info.width, height: normalized.info.height });
       } else {
         if (!videoSignature(plan.type, input)) throw new Error("A cause video is not a supported MP4, WebM, or QuickTime file.");
+        const video = withoutVideoMetadata(input);
         const path = `public/${draftIdValue}/${randomUUID()}.${EXTENSION[plan.type]}`;
-        const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, input,
+        const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, video,
           { contentType: plan.type, cacheControl: "31536000", upsert: false });
         if (uploaded.error || uploaded.data?.path !== path) throw new Error("A cause video could not be published.");
         createdPublicPaths.push(path);
         outputMedia.push({ path, url: publicUrl(origin, path), type: "video", mimeType: plan.type,
-          sizeBytes: input.byteLength, sha256: createHash("sha256").update(input).digest("hex") });
+          sizeBytes: video.byteLength, sha256: createHash("sha256").update(video).digest("hex") });
       }
     }
     const outputProofs: StoredProof[] = [];
@@ -475,9 +566,9 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
       if (input.length !== plan.size || !PROOF_TYPES.has(plan.type) || !proofSignature(plan.type, input))
         throw new Error("A beneficiary proof file is not valid.");
       stagingProofPaths.push(plan.path);
-      // A photo is re-encoded to JPEG, which drops its metadata. A video is kept byte for byte, as cause videos are.
+      // A photo is re-encoded to JPEG, which drops its metadata. A video keeps its picture and sound as uploaded.
       const video = plan.type.startsWith("video/");
-      const stored = video ? input : await sharp(input, { limitInputPixels: 40_000_000 })
+      const stored = video ? withoutVideoMetadata(input) : await sharp(input, { limitInputPixels: 40_000_000 })
         .rotate().resize({ width: 1800, height: 1800, fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 82 }).toBuffer();
       const mimeType = video ? plan.type : "image/jpeg";
@@ -495,7 +586,10 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
     persistenceAttempted = true;
     const { data, error } = await admin.from(tableFor(contractId)).update({ public_media: media, beneficiary_proofs: outputProofs,
       status: "media_uploaded", updated_at: new Date().toISOString() }).eq("draft_id", draftIdValue)
-      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+      // Checking the files takes a while: a launch that started meanwhile keeps its row and its files.
+      .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
+    if (!error && !data) persistenceAttempted = false;
     if (error || data?.draft_id !== draftIdValue) throw new Error("Cause media verification could not be saved. Refresh the draft.");
     await Promise.all([
       stagingPublicPaths.length ? admin.storage.from(PUBLIC_BUCKET).remove(stagingPublicPaths) : Promise.resolve(null),

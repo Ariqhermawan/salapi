@@ -6,7 +6,7 @@ import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
-import { homeCopy } from "../lib/i18n/revamp-home.ts";
+import { donateTabWord, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 
@@ -47,6 +47,17 @@ const compileHome = (text: string) => ts.transpileModule(text, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const code = compileHome(source);
+// Hide balance (lib/ui/hide-balance.ts), Security's and the eye's one choice: the real module, run on the renderer's own
+// React and window, so its layout-effect read and its listeners are what Home gets.
+const hideBalanceCode = compileHome(readFileSync(new URL("../lib/ui/hide-balance.ts", import.meta.url), "utf8"));
+function hideBalanceModule(react: unknown, window: unknown) {
+  const exported = {} as Record<string, unknown>;
+  runInNewContext(hideBalanceCode, { exports: exported, window, require(name: string) {
+    if (name === "react") return react;
+    throw new Error(`Unexpected Hide balance dependency: ${name}`);
+  } });
+  return exported;
+}
 const icon = () => null;
 const icons = new Proxy({}, { get: () => icon });
 
@@ -69,7 +80,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: ssr.locale ?? "en" }) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
@@ -97,9 +108,13 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      if (name === "@/components/HomeLanguageMenu") return { default: () => null };
+      if (name === "@/components/HomeTour") return { default: () => null };
+      if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
+      if (name === "@/lib/ui/hide-balance") return hideBalanceModule(React, {});
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
   });
@@ -156,6 +171,14 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
   const jsx = (type: unknown, props: Record<string, unknown>, key?: string) => ({ type, props, key });
   let refreshCount = 0;
   const storage = options.storage ?? new Map<string, string>();
+  const window = {
+    localStorage: {
+      getItem: (key: string) => key === "salapi.security.hide-home-balance.v1" && options.hidden && !storage.has(key) ? "1" : storage.get(key) ?? null,
+      setItem: (key: string, value: string) => { storage.set(key, value); }, removeItem: (key: string) => { storage.delete(key); },
+    },
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    location: { assign() {} }, history: { replaceState() {} },
+  };
   runInNewContext(homeCode, {
     exports: screen,
     require(name: string) {
@@ -169,7 +192,7 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy };
+      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay };
@@ -190,19 +213,16 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       // The balance figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
       if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
+      if (name === "@/components/HomeLanguageMenu") return { default: () => null };
+      if (name === "@/components/HomeTour") return { default: () => null };
+      if (name === "@/components/useGoogleDirect") return { useGoogleDirect: () => ({ start: () => false, phase: "idle" }) };
       // The web version's Back and Light/Dark switch (drawn only with `web`, which these renders never pass).
       if (name === "@/components/ui/icons") return { Ico: { back: () => null } };
       if (name === "@/lib/ui/theme-store") return { setThemeChoice() {}, useThemeChoice: () => ({ choice: "light", theme: "light" }) };
+      if (name === "@/lib/ui/hide-balance") return hideBalanceModule(react, window);
       throw new Error(`Unexpected Home dependency: ${name}`);
     },
-    window: {
-      localStorage: {
-        getItem: (key: string) => key === "salapi.security.hide-home-balance.v1" && options.hidden ? "1" : storage.get(key) ?? null,
-        setItem: (key: string, value: string) => { storage.set(key, value); }, removeItem: (key: string) => { storage.delete(key); },
-      },
-      addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
-      location: { assign() {} }, history: { replaceState() {} },
-    },
+    window,
   });
 
   let root: unknown;
@@ -395,13 +415,43 @@ test("zero balance keeps a real zero and the empty balance caption", () => {
   assert.match(html, /<a href="\/receive" class="action"/);
 });
 
-test("hidden Home balance links to Security and cannot be revealed from Home", () => {
-  const root = renderInteractive(liveData(), { hidden: true, prices: quote() }).render();
-  const securityLink = findNode(root, node => node.props.href === "/you/security");
-  assert.ok(securityLink);
-  assert.match(nodeText(securityLink), /Hidden\. Show it in Security/);
+test("K11: the eye after Total balance hides and shows the figure with Security's one Hide balance choice", () => {
+  const storage = new Map<string, string>();
+  const h = renderInteractive(liveData(), { hidden: true, prices: quote(), storage });
+  let root = h.render();
+  const eye = () => findNode(root, node => node.props["data-testid"] === "home-balance-eye")!;
+  // Hidden (Security's switch was on): no figure, the eye pressed, an XLM wallet still finds the switch in Security.
+  assert.equal(eye().props["aria-label"], "Hide balance");
+  assert.equal(eye().props["aria-pressed"], true);
   assert.equal(findNode(root, node => node.props["data-home-balance"] !== undefined), undefined);
-  assert.equal(findNode(root, node => node.type === "button" && /Show balance/.test(nodeText(node))), undefined);
+  assert.equal(nodeText(findNode(root, node => node.props["data-home-balance-hidden"] !== undefined)), "•••••");
+  assert.match(nodeText(findNode(root, node => node.props.href === "/you/security")), /Hidden\. Show it in Security/);
+  // A tap shows it again and keeps that in the one stored choice Security's switch reads.
+  (eye().props.onClick as () => void)();
+  root = h.render();
+  assert.equal(storage.get("salapi.security.hide-home-balance.v1"), "0");
+  assert.equal(eye().props["aria-pressed"], false);
+  assert.ok(findNode(root, node => node.props["data-home-balance"] !== undefined));
+  // And hides it once more.
+  (eye().props.onClick as () => void)();
+  root = h.render();
+  assert.equal(storage.get("salapi.security.hide-home-balance.v1"), "1");
+  assert.equal(findNode(root, node => node.props["data-home-balance"] !== undefined), undefined);
+});
+
+test("K11: a hidden USDC balance names no amount anywhere on the card, in any currency", () => {
+  for (const currency of ["USDC", "PHP", "IDR", "VND"]) {
+    for (const wallet of [usdcWallet(), usdcWallet("0")]) {
+      const root = renderInteractive(wallet, { hidden: true, prices: quote(), storage: new Map([["salapi_home_balance_currency.v1", currency]]) }).render();
+      const card = findNode(root, node => node.props.className === "balance");
+      const text = nodeText(card);
+      assert.doesNotMatch(text, /\d/, `${currency}: ${text}`);
+      assert.match(text, /•••••.*Testnet USDC · no real value/);
+    }
+  }
+  // A guest has no balance to hide: no eye.
+  const guestRoot = renderInteractive({ ...usdcWallet(), guest: true, handle: null }).render();
+  assert.equal(findNode(guestRoot, node => node.props["data-testid"] === "home-balance-eye"), undefined);
 });
 
 test("price sheet labels stale quotes and retains their real values and timestamp", () => {

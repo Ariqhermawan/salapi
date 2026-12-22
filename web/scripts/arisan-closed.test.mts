@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { ARISAN_CLOSED_HOME, arisanAvailability, closedArisanRoute } from "../lib/arisan-availability.ts";
+import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
 
 // Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production
 // ("close new, keep existing rooms"). Local preview keeps everything.
@@ -70,14 +72,13 @@ test("the closed-route list names the list and the create/join routes, never a r
   assert.equal(closedArisanRoute("/arisan", false), false, "local preview keeps the list");
 });
 
-test("Home shows Arisan as a Coming soon tile in production, with the Social feed toast pattern", () => {
+// Owner, 17 Dec 2026: Home drops the Arisan tile (it read Coming soon since 3 Dec) and its toast, in production and in
+// local preview alike; the closed routes above still send anyone who types them to the right place.
+test("Home has no Arisan tile, Coming soon or otherwise", () => {
   const home = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   const copy = readFileSync(new URL("../lib/i18n/revamp-home.ts", import.meta.url), "utf8");
-  assert.match(home, /\{arisanClosed \? <button type="button" className=\{styles\.tile\} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick=\{showArisanComingSoon\}>/);
-  assert.match(home, /const showArisanComingSoon = \(\) => showToast\(copy\("Arisan is coming soon"\)\);/);
-  assert.match(home, /<strong>\{copy\("Arisan"\)\}<\/strong><span>\{copy\("Coming soon"\)\}<\/span>/);
-  assert.match(home, /: <Link prefetch=\{false\} href="\/vaults" className=\{styles\.tile\}>/, "local preview keeps the Arisan link");
-  assert.match(copy, /"Arisan is coming soon": \["[^"]+", "[^"]+", "[^"]+"\]/);
+  assert.doesNotMatch(home, /arisan-coming-soon|showArisanComingSoon|copy\("Arisan"\)|href="\/vaults"|arisanClosed/);
+  assert.doesNotMatch(copy, /"Arisan is coming soon"/);
 });
 
 test("existing rooms drop links to the closed list and to new rooms, and other entry points go quiet", () => {
@@ -96,4 +97,17 @@ test("existing rooms drop links to the closed list and to new rooms, and other e
   assert.match(read("../lib/i18n/docs.ts"), /Arisan is closed to new rooms/);
   const dictionaries = read("../lib/i18n/dictionaries.ts");
   assert.equal((dictionaries.match(/    closedNotice: "/g) ?? []).length, 4, "EN/TL/ID/VI closed notice");
+});
+
+test("Learn and Terms never offer Arisan as something to join, in any language", () => {
+  // 22 Dec 2026: Learn still had "How does Arisan work?" with a link that goes Home, and Terms opened with joining a pool.
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const { guides } = learnGuidesCopy(locale);
+    assert.equal(guides.length, learnGuidesCopy("en").guides.length, locale);
+    assert.doesNotMatch(JSON.stringify(guides), /arisan/i, locale);
+    for (const { href } of guides) assert.equal(href ? closedArisanRoute(href) : false, false, `${locale} ${href}`);
+    const terms = legalPage(locale, "terms").sections;
+    assert.doesNotMatch(terms[0].paragraphs[0], /arisan/i, locale);
+    assert.equal(terms.flatMap(section => section.paragraphs).filter(line => /arisan/i.test(line)).length, 1, `${locale}: one line, that it is closed`);
+  }
 });

@@ -4,6 +4,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { RiArrowRightLine, RiBuilding2Line, RiCalendarLine, RiGroupLine, RiHandHeartLine, RiHeart3Fill, RiMapPinLine,
   RiStarFill, RiStarLine, RiUserHeartLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
+import { CauseFeeRow, causeFactsStyles } from "@/components/cause/CauseFacts";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
@@ -15,7 +17,7 @@ import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
-import { readQuickStory, storyParagraphs, type QuickStory } from "@/lib/web-quick-story";
+import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRead } from "@/lib/web-quick-story";
 import styles from "./WebHome.module.css";
 
 const DAY = 86_400;
@@ -29,38 +31,48 @@ export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photo
   const { locale } = useT();
   return <div className={styles.storyWho}>
     <AccountAvatar name={name.replace(/^@/, "").replaceAll("_", " ")} photoUrl={photoUrl} size={36} alt="" />
-    <span><b>{name}</b><small>{webCopy(locale, "Organizer")} · {rating
+    <span><b>{name}</b><small>{webCopy(locale, "Organizer")}<span className={styles.storyDot}> · </span><span className={styles.storyRate}>{rating
       ? <><RiStarFill size={14} aria-hidden="true" />{rating.figure}{rating.count ? ` (${rating.count.toLocaleString("en-US")})` : ""}</>
-      : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</small></span>
+      : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</span></small></span>
   </div>;
 }
 
 /**
  * Quick donate's story mode (owner's Galeri v2.6, 16 Dec 2026): the full story beside the donation flow, so reading
- * never leaves it. Its photos (the popup's own story, held still while read), the title, Raised by → Goes to, place and
- * start, the figures, then the story as its organizer published it. The story and the recipient are read when the popup
+ * never leaves it. Its photos (the popup's own story, held still while read), the title, place and start, Raised by →
+ * Goes to, the figures, then the story as its cause page shows it. The story and the recipient are read when the popup
  * opens (lib/web-quick-story.ts); until then the story's lines shimmer.
  */
-export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode }) {
+export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
+  /** Recent donations, live, right under the figures (Welcome A v2: the feed shows in story mode too). */
+  recent?: ReactNode }) {
   const { locale } = useT();
-  const [read, setRead] = useState<{ id: string; story: QuickStory | null } | null>(null);
+  const [read, setRead] = useState<{ id: string; story: QuickStoryRead | null } | null>(null);
   useEffect(() => {
     let live = true;
     readQuickStory(cause.id).then(story => { if (live) setRead({ id: cause.id, story }); }).catch(() => { if (live) setRead({ id: cause.id, story: null }); });
     return () => { live = false; };
   }, [cause.id]);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
-  const story = read?.id === cause.id ? read.story : null;
+  // The cause page's own story in this language (a seeded or illustrated cause's overlay), never the chain text under it.
+  const story = read?.id === cause.id && read.story ? localizeQuickStory(cause.id, read.story, locale) : null;
   const receiver = story?.beneficiary ?? null;
+  // K3 (Ariq, 20 Dec 2026): the organizer fee in Raised by / Goes to, read with the story (lib/web-quick-story.ts).
+  const feeBps = read?.id === cause.id ? read.story?.organizerFeeBps ?? null : null;
   const Mark = receiver ? RECEIVER[receiver.kind as keyof typeof RECEIVER] ?? RiHandHeartLine : RiHandHeartLine;
   const started = Math.floor((now - Number(cause.createdAt)) / DAY);
   const share = homeCauseProgress(cause);
   const days = causeDaysLeft(cause.fundingDeadline, String(now));
-  const dollars = cause.id.startsWith("v3-");
+  const dollars = /^v[34]-/.test(cause.id);
   const goal = `${(Number(BigInt(cause.goal) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
   const parts = [
     shot,
     <h2 key="title">{cause.title}</h2>,
+    <p key="place" className={styles.storyPlace}>
+      {cause.organizer?.place ? <span><RiMapPinLine size={16} aria-hidden="true" />{cause.organizer.place}</span> : null}
+      <span><RiCalendarLine size={16} aria-hidden="true" />{started < 1 ? webCausesCopy(locale, "Started today")
+        : webCausesCopy(locale, started === 1 ? "Started {n} day ago" : "Started {n} days ago", { n: started.toLocaleString("en-US") })}</span>
+    </p>,
     receiver ? <div key="pair" className={styles.storyPair}>
       <span className={styles.storyLabel} data-at="by">{webCausesCopy(locale, "Raised by")}</span>
       <span className={styles.storyLabel} data-at="to">{webCausesCopy(locale, "Goes to")}</span>
@@ -71,12 +83,9 @@ export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause
         <span><b>{receiver.name}</b><small>{receiver.kind ? causeOrganizerText(locale, receiver.kind) : webCausesCopy(locale, "Recipient")}</small></span>
       </div>
       {receiver.about ? <p className={styles.storyAbout}>{receiver.about}</p> : null}
+      {feeBps !== null ? <CauseFeeRow bps={feeBps} info={false} className={causeFactsStyles.feeInBox} /> : null}
     </div> : <div key="pair" className={styles.storyPairless}>{organizer}</div>,
-    <p key="place" className={styles.storyPlace}>
-      {cause.organizer?.place ? <span><RiMapPinLine size={16} aria-hidden="true" />{cause.organizer.place}</span> : null}
-      <span><RiCalendarLine size={16} aria-hidden="true" />{started < 1 ? webCausesCopy(locale, "Started today")
-        : webCausesCopy(locale, started === 1 ? "Started {n} day ago" : "Started {n} days ago", { n: started.toLocaleString("en-US") })}</span>
-    </p>,
+    !receiver && feeBps !== null ? <CauseFeeRow key="fee" bps={feeBps} info={false} className={causeFactsStyles.feeAlone} /> : null,
     <div key="money" className={styles.storyMoney}>
       <div className={styles.storyFig}>
         {dollars ? <span><b><MoneyFlow value={usdc(cause.netTotal)} /></b>
@@ -91,6 +100,7 @@ export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause
         <span>{days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day")}</span>
       </div>
     </div>,
+    recent ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
     // A story that could not be read leaves its heading out too; the cause page still has it (Full page).
     read && !story ? null : <h3 key="head">{webCausesCopy(locale, "Story")}</h3>,
     read && !story ? null : <div key="text" className={styles.storyText} aria-busy={!read || undefined}>
@@ -100,7 +110,10 @@ export function QuickStoryArticle({ cause, shot, organizer }: { cause: HomeCause
     </div>,
   ];
   // Each part rises in after the one before it (WebHome.module.css .storyIn).
-  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}</div>;
+  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
+    {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
+        (or still loading) leaves no empty row in the grid. */}
+    {/^v[234]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
 }
 
 /** Recent donations to this cause (owner's Galeri v2.6): the confirmed gifts the LIVE strip reads, newest first, read
@@ -123,7 +136,7 @@ export function QuickRecent({ causeId, at }: { causeId: string; at: string }) {
     {feed.rows.length ? <ol>{feed.rows.map(row => {
       const handle = row.display.kind === "public_handle" ? row.display.handle : null;
       const photo = row.display.kind === "public_handle" ? row.display.photoUrl ?? null : null;
-      const amount = causeId.startsWith("v3-") ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
+      const amount = /^v[34]-/.test(causeId) ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
       return <li key={row.id} data-new={feed.fresh.has(row.id) || undefined}>
         {handle ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={28} alt="" />
           : <span className={styles.feedFace} aria-hidden="true"><RiHeart3Fill size={14} /></span>}

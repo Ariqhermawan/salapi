@@ -12,6 +12,8 @@
   const statsRow = document.querySelector(".lp-stats");
   let stats = null;
   const languages = ["en", "id", "tl"];
+  // The app's languages: Vietnamese has no landing copy, so it reads English here and stays Vietnamese in the app.
+  const appLanguages = [...languages, "vi"];
   const copy = {
     en: {
       heroTitle: "Salapi · Community giving, traced on-chain", appTitle: "Salapi · Try the App", by: "by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
@@ -24,7 +26,7 @@
       linkSend: "Send by @username", linkSendNote: "USDC to a name, not an address",
       phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
       statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statSignups: "Sign-ups", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statVolume: "Donation & send volume", statDonors: "Donors",
-      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App", tabWeb: "Web version",
+      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App", tabMobile: "Try with Mobile Version", tabWeb: "Try with Web Version",
     },
     id: {
       heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
@@ -37,7 +39,7 @@
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
       phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
       statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statSignups: "Pendaftar", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Volume donasi & kirim uang", statDonors: "Donatur",
-      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App", tabWeb: "Versi web",
+      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App", tabMobile: "Coba Versi Mobile", tabWeb: "Coba Versi Web",
     },
     tl: {
       heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
@@ -50,7 +52,7 @@
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
       phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
       statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statSignups: "Nag-sign up", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume: ambag, padala", statDonors: "Donor",
-      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan", tabWeb: "Web na bersyon",
+      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan", tabMobile: "Subukan sa Mobile", tabWeb: "Subukan sa Web",
     },
   };
 
@@ -59,12 +61,12 @@
     const first = preferred?.[0] || "";
     if (/^(id|in)\b/i.test(first)) return "id";
     if (/^(fil|tl)\b/i.test(first)) return "tl";
-    return "en";
+    return /^vi\b/i.test(first) ? "vi" : "en";
   }
   function setLanguage(value, picked = false) {
     const lang = language(value) ?? "en";
     const words = copy[lang];
-    root.lang = language(value) ? lang : value;
+    root.lang = lang;
     document.title = appPage ? words.appTitle : words.heroTitle;
     document.querySelectorAll("[data-copy]").forEach((element) => {
       const key = element.dataset.copy;
@@ -88,10 +90,8 @@
       try { localStorage.setItem(languageKey, lang); } catch {}
     }
     // The app is same-origin in the handset. Keep its language in step with the landing copy.
-    try { localStorage.setItem(localeKey, language(value) ? lang : value); } catch {}
-    try {
-      document.cookie = `${localeKey}=${encodeURIComponent(language(value) ? lang : value)}; path=/; max-age=31536000; SameSite=Lax`;
-    } catch {}
+    try { localStorage.setItem(localeKey, value); } catch {}
+    try { document.cookie = `${localeKey}=${value}; path=/; max-age=31536000; SameSite=Lax`; } catch {}
   }
 
   function setPageTab() {
@@ -114,15 +114,33 @@
   // 10 Dec 2026): the phone picture and this page's bar are for a computer. The app's own frame uses the same test
   // (app/globals.css, pointer: coarse).
   const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  const appHref = (screen = "") => handheld ? withCampaign(screen && screen !== "/app" ? screen : "/app") : `${home}?view=app${campaign ? `&${campaign}` : ""}${screen && screen !== "/app" ? `#${screen}` : ""}`;
+  // A computer (from 1024 px with a mouse or trackpad: the web version's own test, app/globals.css) opens the hero's
+  // links and phone as the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24): /web keeps the choice and opens the
+  // screen the link names (lib/web-view.ts WEB_VIEW_SCREENS). The phone page stays for a narrower window, and for
+  // whoever is on it ("Phone version", /web?version=phone, or a shared link): its links stay in the phone. The bar's
+  // app tab is "Try with Mobile Version" on a computer, beside "Try with Web Version", so it keeps the phone page (web
+  // false; Farrel, 18 Dec 2026).
+  const computer = window.matchMedia?.("(min-width: 1024px) and (pointer: fine)") ?? null;
+  const appHref = (screen = "", web = true) => {
+    const named = screen && screen !== "/app" ? screen : "";
+    if (handheld) return withCampaign(named || "/app");
+    if (web && computer?.matches && !appPage) return withCampaign(named ? `/web?screen=${named}` : "/web");
+    return `${home}?view=app${campaign ? `&${campaign}` : ""}${named ? `#${named}` : ""}`;
+  };
   document.querySelectorAll('[data-tab="hero"], .lp-back').forEach((link) => link.setAttribute("href", home));
-  document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref());
   // The web version (app/web/route.ts) keeps the campaign too.
   document.querySelector(".lp-tab-web")?.setAttribute("href", withCampaign("/web"));
+  // Each app link keeps the screen its HTML names, so its address can follow the window across 1024 px.
   document.querySelectorAll("[data-leave]").forEach((link) => {
     const target = new URL(link.getAttribute("href") || "", location.href);
-    if (target.searchParams.get("view") === "app") link.setAttribute("href", appHref(target.hash.slice(1)));
+    if (target.searchParams.get("view") === "app") link.dataset.screen = target.hash.slice(1);
   });
+  function pointAppLinks() {
+    document.querySelector('[data-tab="app"]')?.setAttribute("href", appHref("", false));
+    document.querySelectorAll("[data-leave][data-screen]").forEach((link) => link.setAttribute("href", appHref(link.dataset.screen)));
+  }
+  pointAppLinks();
+  computer?.addEventListener?.("change", pointAppLinks);
 
   // The phone page's screen lives after the "#" (source: the prototype's screen is in its hash): any app screen opens
   // from a shared link, and the address follows the screen the visitor moves to, so a reload stays there.
@@ -192,8 +210,9 @@
     wide.addEventListener?.("change", show);
   }
 
+  // The language chosen in the app wins: the landing used to write its own guess over it on every visit.
   const savedLanguage = (() => {
-    try { return language(localStorage.getItem(languageKey)); } catch { return null; }
+    try { return [localeKey, languageKey].map((key) => localStorage.getItem(key)).find((value) => appLanguages.includes(value)); } catch { return null; }
   })();
   setLanguage(savedLanguage ?? browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]));
   setPageTab();
@@ -204,7 +223,7 @@
     button.addEventListener("click", () => setLanguage(button.dataset.language, true));
   });
   window.addEventListener("storage", (event) => {
-    if (event.key === localeKey && event.newValue) setLanguage(event.newValue, language(event.newValue) !== null);
+    if (event.key === localeKey && appLanguages.includes(event.newValue)) setLanguage(event.newValue, language(event.newValue) !== null);
   });
   window.addEventListener("hashchange", () => {
     if (frame && appPage) frame.src = withCampaign(appRouteFromHash());
@@ -428,6 +447,8 @@
     delete veil.dataset.play;
     void veil.offsetWidth;
     veil.dataset.play = way;
+    // The veil takes the colour of the page it opens: Try the App's light stage, the hero's night blue.
+    veil.dataset.tone = !away && next.searchParams.get("view") === "app" ? "light" : "dark";
     veil.dataset.state = "on";
     setTimeout(() => location.assign(href), isReduced() || away ? 0 : LEAVE_MS);
   }

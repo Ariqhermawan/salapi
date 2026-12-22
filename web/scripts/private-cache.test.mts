@@ -331,6 +331,7 @@ test("Home's wallet answer says when Auth could not name the account, and Home n
     runInNewContext(compile("../app/home-read-actions.ts"), { exports, Promise, require(name: string) {
       if (name === "./actions") return { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" };
       if (name === "@/lib/server/userWallet") return { verifiedOwnerOrNull: owner };
+      if (name === "@/lib/server/causeV5Launch") return { homeListsOwnCauses: async () => false };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency: ${name}`);
     } });
@@ -509,13 +510,12 @@ test("while a balance is checked every money screen draws it dimmed and keeps ea
   const balance = source("components/AvailableWalletBalance.tsx");
   assert.match(balance, /const reported = state\.value \?\? \(onChecking \? state\.checking : null\);/);
   assert.match(balance, /useEffect\(\(\) => \(\) => onChecking\?\.\(false\), \[onChecking\]\);/);
-  // Donate and Quick donate: Review waits for a confirmed balance; Confirm and its handler wait while it is checked.
+  // Donate and Quick donate (one screen since K2): Donate and its handler wait for a confirmed balance.
   const donate = source("components/screens/CauseV2DonationScreen.tsx");
   assert.match(donate, /const checking = !spending\.value && !!spending\.checking;/);
-  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\)\}/);
-  assert.match(donate, /handlePending \|\| checking\} aria-busy/);
-  assert.match(donate, /handlePending \|\| checking\) return;/);
-  assert.equal(count(donate, /checking=\{checking\}/g), 5, "Pay from (3) and the review's From line (2)");
+  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\) \|\| handlePending \|\| checking\}\n\s+aria-busy/);
+  assert.match(donate, /handlePending \|\| checking \|\| claiming \|\| tipOpen\) return;/);
+  assert.equal(count(donate, /checking=\{checking\}/g), 3, "the balance line under the quick amounts (3)");
   // Contribute: one gate for Review contribution and Contribute.
   const contribute = source("components/screens/TransparencyScreen.tsx");
   assert.match(contribute, /const canContribute = contributeOffered && !checking && \(usdc/);
@@ -599,7 +599,8 @@ test("Settings' sign-out clears the private cache before its reload", () => {
 test("every money confirm drops the kept balances, whatever its outcome", () => {
   const files: Record<string, RegExp[]> = {
     "../components/screens/SendScreen.tsx": [/confirmUsernameSend\(recipient\.intentId, "USDC"\)\.finally\(invalidateMoneyReads\)/, /confirmUsernameSend\(recipient\.intentId\)\.finally\(invalidateMoneyReads\)/],
-    "../components/screens/CauseV2DonationScreen.tsx": [/causeV2ConfirmDonation\(preview\.intentId, showName\)\.finally\(invalidateMoneyReads\)/],
+    "../components/screens/CauseV2DonationScreen.tsx": [/causeV2ConfirmDonation\(prepared\.intentId, tipShowName\.current\)\.finally\(invalidateMoneyReads\)/,
+      /confirmOrganizerTip\(prepared\.intentId, "USDC", organizerWallet, prepared\.showUsername\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/CauseV1DonationScreen.tsx": [/causeV1ConfirmDonation\(preview\.intentId\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/UsdcWithdrawScreen.tsx": [/confirmWalletUsdcWithdrawal\(prepared\.intentId\)\.finally\(invalidateMoneyReads\)/, /await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/TipScreen.tsx": [/confirmOrganizerTip\([^)]*\)\.finally\(invalidateMoneyReads\)/],
@@ -719,9 +720,12 @@ test("a cold start draws Home's kept card before the first paint, for the sessio
   assert.match(cold, /const owner = sessionCookieOwner\(\);\s*if \(!owner\) return;\s*rememberOwner\(owner\);\s*const kept = keptWallet\(owner\);/);
   // The server answered for no account or another one: what the device kept for the cookie's account goes, from the
   // device and from the screen, and that answer is not shown as the account's either.
-  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
+  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setOrganizer\(null\); setOwnCauses\(null\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
   const screen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /useLayoutEffect\(\(\) => \{\s*try \{ setHidden\(window\.localStorage\.getItem\(isLive \? LIVE_BALANCE_KEY : BALANCE_KEY\) === "1"\); \}/,
+  // Home reads Hide balance through Security's one choice (lib/ui/hide-balance.ts, K11), in a layout effect.
+  assert.match(screen, /const \[hidden, setHidden\] = useHideBalance\(\);/);
+  const hideBalance = readFileSync(new URL("../lib/ui/hide-balance.ts", import.meta.url), "utf8");
+  assert.match(hideBalance, /useLayoutEffect\(\(\) => \{\s*const sync = \(\) => setHidden\(readHideBalance\(\)\);\s*sync\(\);/,
     "Hide balance applies in the same pre-paint pass as the kept card");
 });
 

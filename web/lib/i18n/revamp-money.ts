@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Feature-local copy only. Language is independent of display currency.
 // The English key remains the English output, including in older test stubs.
@@ -19,17 +20,14 @@ export const REVAMP_MONEY_COPY = {
   // NETWORK_FEE_SPONSOR_MODE=on (docs/usdc-migration/FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee.
   "Network fee": ["Network fee", "Biaya jaringan", "Phí mạng"],
   "Paid by Salapi": ["Sagot ng Salapi", "Ditanggung Salapi", "Salapi chi trả"],
-  // The sponsor's refusals (NETWORK_FEE_SPONSOR_* in lib/server/stellar.ts), passed through as the server's error.
-  "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": ["Hindi masagot ng Salapi ang network fee ngayon. Walang na-send. Subukan ulit mamaya.", "Salapi belum bisa menanggung biaya jaringan saat ini. Belum ada yang terkirim. Coba lagi nanti.", "Salapi hiện chưa thể chi trả phí mạng. Chưa có gì được gửi. Vui lòng thử lại sau."],
-  "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.": ["Naabot mo na ang limit ngayong araw ng mga transaction na sagot ng Salapi ang network fee. Walang na-send. Subukan ulit bukas.", "Kamu sudah mencapai batas transaksi hari ini dengan biaya jaringan yang ditanggung Salapi. Belum ada yang terkirim. Coba lagi besok.", "Bạn đã đạt giới hạn giao dịch hôm nay được Salapi chi trả phí mạng. Chưa có gì được gửi. Vui lòng thử lại vào ngày mai."],
-  "The network fee for this transaction is higher than Salapi covers. Nothing was sent.": ["Mas mataas ang network fee ng transaction na ito kaysa sa sinasagot ng Salapi. Walang na-send.", "Biaya jaringan transaksi ini lebih tinggi dari yang ditanggung Salapi. Belum ada yang terkirim.", "Phí mạng của giao dịch này cao hơn mức Salapi chi trả. Chưa có gì được gửi."],
+  ...SPONSOR_REFUSAL_COPY,
   "Fee": ["Fee", "Biaya", "Phí"],
   "Free": ["Libre", "Gratis", "Miễn phí"],
   "Salapi balance": ["Balance sa Salapi", "Saldo Salapi", "Số dư Salapi"],
   "Network and recipient details": ["Mga detalye ng network at tatanggap", "Detail jaringan dan penerima", "Chi tiết mạng và người nhận"],
   "Date": ["Petsa", "Tanggal", "Ngày"],
   "Just now": ["Ngayon lang", "Baru saja", "Vừa xong"],
-  "Amount": ["Halaga", "Nominal", "Số tiền"],
+  "Amount": ["Halaga", "Jumlah", "Số tiền"],
   "Your wallet": ["Wallet mo", "Wallet kamu", "Ví của bạn"],
   "Show full wallet address": ["Ipakita ang buong wallet address", "Lihat alamat wallet lengkap", "Hiện đầy đủ địa chỉ ví"],
   "Receipt ID": ["Receipt ID", "ID bukti transaksi", "Mã biên nhận"],
@@ -181,6 +179,9 @@ export const REVAMP_MONEY_COPY = {
   "The amount exceeds the supported safety limit.": ["Lampas sa safety limit ang amount.", "Nominal melebihi batas aman yang didukung.", "Số tiền vượt quá giới hạn an toàn."],
   "Send valueless Testnet XLM. Review the amount and username before confirming.": ["Mag-send ng Testnet XLM na walang totoong halaga. I-review ang amount at username bago mag-confirm.", "Kirim XLM Testnet yang bukan uang sungguhan. Cek nominal dan username sebelum konfirmasi.", "Gửi XLM Testnet không có giá trị thật. Kiểm tra số tiền và tên người dùng trước khi xác nhận."],
   // USDC Send (DESIGN.md §2 PR-11): only a preview owner, or everyone once the rollout is `default`, ever sees these.
+  "Type in {currency}": ["I-type sa {currency}", "Ketik dalam {currency}", "Nhập bằng {currency}"],
+  "{amount} at 1 USDC {rate}": ["{amount} sa 1 USDC {rate}", "{amount} dengan kurs 1 USDC {rate}", "{amount} theo tỷ giá 1 USDC {rate}"],
+  "Rate 1 USDC {rate} from CoinGecko. Review fixes the exact USDC. Testnet USDC has no real value.": ["Rate na 1 USDC {rate} mula sa CoinGecko. Itinatakda ng Review ang eksaktong USDC. Walang totoong halaga ang Testnet USDC.", "Kurs 1 USDC {rate} dari CoinGecko. Saat Tinjau, jumlah USDC dikunci. USDC Testnet bukan uang sungguhan.", "Tỷ giá 1 USDC {rate} theo CoinGecko. Bước Xem lại chốt số USDC chính xác. USDC Testnet không có giá trị thật."],
   "Send Testnet USDC with no real value. Review the amount and username before confirming.": ["Mag-send ng Testnet USDC na walang totoong halaga. I-review ang amount at username bago mag-confirm.", "Kirim USDC Testnet yang bukan uang sungguhan. Cek nominal dan username sebelum konfirmasi.", "Gửi USDC Testnet không có giá trị thật. Kiểm tra số tiền và tên người dùng trước khi xác nhận."],
   "Send now uses USDC. Review again.": ["USDC na ang gamit ng Send. I-review ulit.", "Kirim sekarang pakai USDC. Cek lagi, ya.", "Gửi tiền giờ dùng USDC. Vui lòng xem lại."],
   "Send now uses Testnet XLM. Review again.": ["Testnet XLM na ang gamit ng Send. I-review ulit.", "Kirim sekarang pakai XLM Testnet. Cek lagi, ya.", "Gửi tiền giờ dùng XLM Testnet. Vui lòng xem lại."],
@@ -194,6 +195,7 @@ export const REVAMP_MONEY_COPY = {
   "This demo did not move tokens. Browser storage could not save its receipt, so it will not appear in Activity.": ["Walang token na gumalaw sa demo na ito. Hindi na-save ng browser ang receipt, kaya hindi ito lalabas sa Activity.", "Demo ini tidak memindahkan token. Browser tidak bisa menyimpan buktinya, jadi tidak akan muncul di Aktivitas.", "Bản demo này không chuyển token. Trình duyệt không lưu được biên nhận nên sẽ không hiện trong Hoạt động."],
   "The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.": ["Nawala ang response. Huwag mag-submit ulit. I-verify ang transaksyon sa wallet history mo; walang natanggap na hash ang browser na ito.", "Responsnya terputus. Jangan kirim ulang. Cek transaksinya di riwayat wallet kamu; browser ini belum menerima hash-nya.", "Mất phản hồi. Đừng gửi lại. Kiểm tra giao dịch trong lịch sử ví; trình duyệt này chưa nhận được mã hash."],
   "The status check is unavailable. The original transaction remains unresolved; do not submit again.": ["Hindi available ang status check. Hindi pa malinaw ang orihinal na transaksyon; huwag mag-submit ulit.", "Cek status lagi nggak tersedia. Transaksi awal masih belum jelas; jangan kirim ulang.", "Chưa kiểm tra được trạng thái. Giao dịch ban đầu vẫn chưa rõ kết quả; đừng gửi lại."],
+  "This transaction expired before it reached Testnet. Nothing was sent.": ["Nag-expire ang transaksyong ito bago makarating sa Testnet. Walang naipadala.", "Transaksi ini kedaluwarsa sebelum sampai ke Testnet. Nggak ada yang terkirim.", "Giao dịch này đã hết hạn trước khi đến Testnet. Không có gì được gửi."],
   "Try receiving with your example username in this local preview.": ["Subukang mag-receive gamit ang sample username mo sa local preview na ito.", "Coba terima pakai username contoh kamu di pratinjau lokal ini.", "Thử nhận tiền bằng tên người dùng mẫu trong bản xem thử cục bộ này."],
   "Share your username or scan this code to receive Circle-issued Testnet USDC.": ["I-share ang username mo o i-scan ang code na ito para maka-receive ng Circle-issued Testnet USDC.", "Bagikan username kamu atau scan kode ini untuk terima USDC Testnet dari Circle.", "Chia sẻ tên người dùng hoặc quét mã này để nhận USDC Testnet do Circle phát hành."],
   "Your wallet could not be loaded. Reload this page before sharing a receive link.": ["Hindi ma-load ang wallet mo. I-reload ang page bago mag-share ng receive link.", "Wallet kamu belum bisa dimuat. Muat ulang halaman ini sebelum bagikan link terima.", "Chưa tải được ví. Vui lòng tải lại trang trước khi chia sẻ liên kết nhận tiền."],
@@ -205,8 +207,8 @@ export const REVAMP_MONEY_COPY = {
   "The explorer provides transaction status, token amounts and network fees. This page identifies the receipt; it does not independently decode or validate it.": ["Nasa explorer ang status ng transaksyon, token amounts at network fees. Tinutukoy lang ng page na ito ang receipt; hindi nito sarili itong dine-decode o vina-validate.", "Status transaksi, jumlah token, dan biaya jaringan ada di explorer. Halaman ini cuma menunjukkan bukti transaksinya, tanpa men-decode atau memvalidasinya sendiri.", "Explorer hiển thị trạng thái giao dịch, số token và phí mạng. Trang này chỉ xác định biên nhận, không tự giải mã hay xác minh."],
   "This is not a valid Stellar transaction hash.": ["Hindi ito valid na Stellar transaction hash.", "Ini bukan hash transaksi Stellar yang valid.", "Đây không phải mã hash giao dịch Stellar hợp lệ."],
   "Activity": ["Aktibidad", "Aktivitas", "Hoạt động"],
-  "My activity": ["Activity ko", "Aktivitas saya", "Hoạt động của tôi"],
-  "Public proof": ["Public proof", "Bukti publik", "Bằng chứng công khai"],
+  "My activity": ["Activity ko", "Aktivitas saya", "Của tôi"],
+  "Public proof": ["Public proof", "Bukti publik", "Bằng chứng"],
   "Your money, with a paper trail.": ["Pera mo, may malinaw na record.", "Uang kamu, jejaknya jelas.", "Tiền của bạn, có lịch sử rõ ràng."],
   "Example Testnet wallet": ["Sample na Testnet wallet", "Contoh wallet Testnet", "Ví Testnet mẫu"],
   "Your saved Testnet wallet": ["Naka-save mong Testnet wallet", "Wallet Testnet tersimpan kamu", "Ví Testnet bạn đã lưu"],

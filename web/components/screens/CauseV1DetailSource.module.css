@@ -46,7 +46,7 @@
 .standing p { margin:0; color:var(--sl-sub); font-size:14px; line-height:20px; }
 .tabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding:4px; border-radius:10px; background:var(--sl-surface-alt); }
 .tabs button { min-width:0; height:36px; border:0; border-radius:7px; background:transparent; color:var(--sl-sub); font-size:14px; font-weight:500; }
-.tabs button[aria-selected="true"] { background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.tabs button[aria-selected="true"] { background:var(--sl-segment); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
 .story { display:grid; gap:12px; }
 .storySummary { margin:0; color:var(--sl-ink); font-size:16px; font-weight:500; line-height:24px; }
 .storyBody { margin:0; color:var(--sl-sub); font-size:16px; line-height:24px; white-space:pre-line; }
@@ -59,9 +59,6 @@
 .proofPhotos > a { flex:none; display:grid; width:88px; height:88px; place-items:center; overflow:hidden; border-radius:12px; background:var(--sl-surface-alt); color:var(--sl-primary); font-size:12px; text-align:center; }
 .proofPhotos img { width:100%; height:100%; object-fit:cover; }
 .activity { display:grid; gap:12px; }
-.activityTabs { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding:4px; border-radius:10px; background:var(--sl-surface-alt); }
-.activityTabs button { min-height:36px; border:0; border-radius:7px; background:transparent; color:var(--sl-sub); font-size:14px; }
-.activityTabs button[aria-pressed="true"] { background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
 .activityHeader { display:flex; align-items:flex-start; gap:12px; }
 .activityHeader > div { min-width:0; flex:1; }
 .activityHeader h2,.cardHeading { margin:0; font-size:20px; font-weight:500; line-height:28px; }

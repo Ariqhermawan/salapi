@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
+import { causeFeeClaimStatus, causeHeldFeeStroops, parseCauseFeeClaims, parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "../lib/cause-campaign-v2.ts";
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
-  causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign } from "../lib/cause-v2-manage.ts";
+  causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
+  causeKycSoon, causeKycSoonNote, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
+import { causeV2ProofDue, causeV2RefundsOpenedAt } from "../lib/cause-v2-view.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
@@ -51,6 +53,34 @@ test("Cause v2 owner history keeps the on-chain cursor and rejects invalid order
   assert.equal(page.nextBefore, "1");
   assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), v2Campaign(3, otherWallet)], ownerWallet, "0"),
     /history could not be verified/);
+});
+
+test("Cause v2 owner history skips causes created by a contract (smart wallet) and keeps their cursor", () => {
+  // The USDC deployment's causes #17/#18 were created by a Soroban smart wallet: creator and beneficiary are `C…`.
+  const smartWallet = "CD6GFAOH4NXBZOKEGJI5Q3DL3JL7AGJWU4YNF2TT4ZVQ3AB4H2RDWUO6";
+  const contractRow = (id: number) => {
+    const row = v2Campaign(id, smartWallet);
+    return { ...row, config: { ...row.config, beneficiary: smartWallet }, unlisted: true };
+  };
+  assert.throws(() => parseCauseV2Campaign(contractRow(18)), /organizer/);
+  const page = parseCauseV2OwnedCampaignPage([contractRow(18), contractRow(17), v2Campaign(16, ownerWallet),
+    v2Campaign(15, otherWallet)], ownerWallet, "0");
+  assert.deepEqual(page.causes.map(cause => cause.id), ["16"]);
+  assert.equal(page.nextBefore, null);
+
+  // A full page that ends on a contract-created row still hands its id on as the cursor.
+  const full = Array.from({ length: 20 }, (_, index) => index === 19 ? contractRow(1) : v2Campaign(20 - index,
+    index % 2 ? ownerWallet : otherWallet));
+  assert.equal(parseCauseV2OwnedCampaignPage(full, ownerWallet, "0").nextBefore, "1");
+  // Contract-created rows still take part in the ordering check.
+  assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), contractRow(3)], ownerWallet, "0"),
+    /history could not be verified/);
+});
+
+test("Cause v2 owner history still rejects a malformed creator", () => {
+  for (const creator of ["", "not-an-address", ownerWallet.toLowerCase(), "M" + ownerWallet.slice(1), 7])
+    assert.throws(() => parseCauseV2OwnedCampaignPage([v2Campaign(2, ownerWallet), v2Campaign(1, creator as string)],
+      ownerWallet, "0"), /Invalid Cause v2 owner history/);
 });
 
 test("explicit Testnet waiver is prepared without Sumsub or an attestor write", async () => {
@@ -114,7 +144,7 @@ test("ordinary create and donation routes use Cause v2 while V1 stays addressabl
   // [C2] `v2-N` and `v3-N` name their deployment (lib/cause-deployment.ts); `v1-N` stays Cause v1.
   assert.match(causeAlias, /const route = causeV2RouteId\(id\);/);
   assert.match(causeAlias, /id\.startsWith\("v1-"\)/);
-  assert.match(manageAlias, /if \(\/\^v\[23\]-\/\.test\(id\)\) \{\n[\s\S]*?const route = causeV2Route\(id\);\n\s+if \(!route\) notFound\(\);/);
+  assert.match(manageAlias, /if \(\/\^v\[234\]-\/\.test\(id\)\) \{\n[\s\S]*?const route = causeV2Route\(id\);\n\s+if \(!route\) notFound\(\);/);
   assert.match(manageAlias, /id\.startsWith\("v1-"\)/);
   for (const action of ["donate", "submit_proof", "rate", "release", "refund"])
     assert.match(actions + source("../app/cause-v2-actions.ts"), new RegExp(`cause_v2_${action}`));
@@ -385,6 +415,25 @@ test("the payout screen maps every Cause v2 state onto the source proof steps an
   assert.equal(causeV2ClaimMissing(released, true), null);
 });
 
+test("the proof deadline and the day refunds opened follow the contract's own clock", () => {
+  const DAY = 86_400n, stage = { proofHash: null, reviewDeadline: "0", approvedAt: null, dueDate: "0" };
+  const base = { state: "AwaitingProof", escrow: "5", currentStage: 0, fundingClosedAt: "1000000", lastReleaseAt: null, stages: [stage],
+    config: { fundingDeadline: "2000000", recurring: false } } as unknown as Parameters<typeof causeV2ProofDue>[0];
+  const at = (seconds: bigint) => seconds.toString();
+  assert.equal(causeV2ProofDue(base), at(1_000_000n + 7n * DAY));
+  assert.equal(causeV2ProofDue({ ...base, fundingClosedAt: null }), at(2_000_000n + 7n * DAY), "no early close: the funding deadline");
+  const dated = [{ ...stage, dueDate: "3000000" }, { ...stage, dueDate: "4000000" }] as typeof base.stages;
+  assert.equal(causeV2ProofDue({ ...base, stages: dated, config: { ...base.config, recurring: true } }), at(3_000_000n + 7n * DAY));
+  assert.equal(causeV2ProofDue({ ...base, currentStage: 1, stages: dated, lastReleaseAt: "5000000" }), at(5_000_000n + 7n * DAY), "a late payout moves the next stage's start");
+  for (const quiet of [{ escrow: "0" }, { state: "Scheduled" }, { state: "InReview" }]) assert.equal(causeV2ProofDue({ ...base, ...quiet } as typeof base), null);
+  const refundable = { ...base, state: "Refundable" } as typeof base;
+  const only = (extra: object) => ({ ...refundable, stages: [{ ...stage, ...extra }] as typeof base.stages });
+  assert.equal(causeV2RefundsOpenedAt(base), null);
+  assert.equal(causeV2RefundsOpenedAt(refundable), at(1_000_000n + 7n * DAY));
+  assert.equal(causeV2RefundsOpenedAt(only({ proofHash: "a", reviewDeadline: "1500000" })), "1500000");
+  assert.equal(causeV2RefundsOpenedAt(only({ proofHash: "a", reviewDeadline: "1500000", approvedAt: "1400000" })), at(1_400_000n + 30n * DAY));
+});
+
 test("recurring stages read Paid, the stage in turn, and Waiting, with a dated note while scheduled", () => {
   const stage = (title: string, extra: Partial<CauseV2PayoutCampaign["stages"][number]> = {}) => ({ amount: "500", dueDate: "1900000000",
     title, grossFunded: "500", proofHash: null, ratingsCount: 0, approved: false, released: false, ...extra });
@@ -552,7 +601,11 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
       if (name === "server-only") return {};
       if (name === "@/lib/cause-v2-manage") return { CAUSE_KYC_APPLICANT_TYPES: ["individual", "company"], causeKycFromSumsub };
       if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) };
-      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready,
+      // Sumsub by default; the Didit Sandbox provider (NEXT_PUBLIC_KYC_PROVIDER=didit) is only selected where the flag is set.
+      if (name === "@/lib/kyc-provider") return { kycProvider: () => "sumsub" };
+      if (name === "@/lib/server/diditKyc") return { diditKycReady: () => { throw new Error("Didit must not be read"); },
+        readDiditKycStatus: () => { throw new Error("Didit must not be read"); }, readApprovedDiditPassForWallet: () => null };
+      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready, readApprovedSumsubPassForWallet: async () => null,
         readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
           ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } };
       throw new Error(`Unexpected import ${name}`);
@@ -575,7 +628,7 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
   const actions = source("../app/cause-v1-actions.ts");
   assert.match(actions, /refuseCreateElsewhere\(deployment, wallet\.ownerId\);\n    if \(deployment\) await refuseLaunchWithoutKyc\(wallet\);\n[\s\S]*?readCauseV1PublishDraft/);
   // Step 2: the page passes Sumsub's state; Continue waits for an approved check only when it is connected.
-  assert.match(source("../app/create/page.tsx"), /kycRequired=\{sumsubReady\(\)\}/);
+  assert.match(source("../app/create/page.tsx"), /kycRequired=\{kycReady\(\)\}/);
   const screen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(screen, /step === 2 \? validBeneficiary && \(!kycRequired \|\| kyc === "approved"\)/);
   assert.match(screen, /gate=\{!live \? undefined : kycRequired \? "required" : "soon"\}/);
@@ -587,4 +640,73 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
     assert.equal(row?.length, 3, phrase);
     assert.ok(row.every(text => text.trim() && text !== phrase), phrase);
   }
+});
+
+test("Manage says what Create says about the identity check until the provider is connected (tester #21, 19 Dec 2026)", () => {
+  // The one rule: before the provider is connected, a check that has not started, must restart or is unreadable waits.
+  for (const kyc of ["none", "retry", "unavailable"] as const) {
+    assert.equal(causeKycSoon(kyc, false), true, kyc);
+    assert.equal(causeKycSoon(kyc, true), false, kyc);
+  }
+  for (const kyc of ["pending", "approved", "rejected", "loading"] as const) assert.equal(causeKycSoon(kyc, false), false, kyc);
+  // Both pages pass the server's kycReady(), and both screens apply the same helper.
+  assert.match(source("../app/manage/[id]/[[...parts]]/page.tsx"), /kycReady=\{kycReady\(\)\}/);
+  assert.match(source("../components/screens/PrototypeCreateCauseScreen.tsx"), /const soon = !!gate && causeKycSoon\(kyc, gate === "required"\);/);
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  assert.match(manager, /const kycSoon = !view\?\.kycApproved && causeKycSoon\(kyc, kycReady\);/);
+  // The note Manage shows while no check can start: Checking… until the payout read answers, then whether the Testnet
+  // waiver opens the claim. Manage never borrows Create's "You can continue for now" (no waiver, or not the organizer).
+  assert.equal(causeKycSoonNote(null, false), CAUSE_KYC_NOTE.loading);
+  assert.equal(causeKycSoonNote(null, true), CAUSE_KYC_SOON_MANAGE_NOTE);
+  assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: true }, true), CAUSE_KYC_SOON_WAIVER_NOTE);
+  assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: false }, true), CAUSE_KYC_SOON_MANAGE_NOTE);
+  assert.match(manager, /kycSoon \? causeKycSoonNote\(view, viewLoaded\) : CAUSE_KYC_NOTE\[kyc\]/);
+  // Payout shows it in the KYC row; Claim shows it in place of "Complete Sumsub verification", which cannot start yet.
+  // Neither Verify sends anyone to a check that cannot start.
+  assert.match(manager, /<span className=\{styles\.kycNote\}>\{c\(kycNote\)\}<\/span>/);
+  assert.match(manager, /\(kycSoon \? <p className=\{styles\.hint\}>\{c\(kycNote\)\}<\/p>\s*: !view\.testnetKycWaiverEnabled && <p className=\{styles\.hint\}>\{c\("The Testnet-only waiver is disabled\./);
+  assert.match(manager, /disabled=\{kyc === "loading" \|\| kycSoon\} onClick=\{verify\}/);
+  assert.match(manager, /disabled=\{kycSoon\} onClick=\{verify\}/);
+  for (const phrase of [CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE] as const) {
+    const row: readonly string[] = CAUSE_ORGANIZER_COPY[phrase];
+    assert.equal(row.length, 3, phrase);
+    assert.ok(row.every(text => text.trim() && text !== phrase && !/[\u2013\u2014]/.test(text)), phrase);
+  }
+});
+
+test("K14: fee_claims parses one entry per stage and donors read whether the organizer took the fee, and when", () => {
+  assert.deepEqual(parseCauseFeeClaims([null, 1_800_000_000n], 2), [null, "1800000000"]);
+  for (const bad of [[null], [0n, null], [-1n, null], [2n ** 64n, null], ["1", null], "x"])
+    assert.throws(() => parseCauseFeeClaims(bad, 2), /Invalid organizer fee claim/);
+  const stage = (released: boolean, organizerFee: string) => ({ released, organizerFee }) as never;
+  // Earlier contracts pay the fee inside release: nothing to show.
+  assert.equal(causeFeeClaimStatus({ stages: [stage(true, "10")] }), null);
+  // Nothing released yet, or a released stage with no fee: nothing is due.
+  assert.equal(causeFeeClaimStatus({ stages: [stage(false, "10")], feeClaims: [null] }), null);
+  assert.equal(causeFeeClaimStatus({ stages: [stage(true, "0")], feeClaims: [null] }), null);
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(false, "10")], feeClaims: [null, null] }), { claimedAt: null });
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", null] }), { claimedAt: null });
+  assert.deepEqual(causeFeeClaimStatus({ stages: [stage(true, "10"), stage(true, "10")], feeClaims: ["5", "9"] }), { claimedAt: "9" });
+});
+
+test("K14: an unclaimed organizer fee still counts as held in escrow, and Manage never names XLM on a USDC cause", () => {
+  const stage = (released: boolean, organizerFee: string) => ({ released, organizerFee }) as never;
+  // Earlier contracts pay the fee inside release, so nothing is held after it.
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")] }), 0n);
+  // The K14 contract drops the fee from `escrow` at release but keeps it until claim_fee.
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")], feeClaims: [null] }), 27000000n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "27000000")], feeClaims: ["1797747951"] }), 0n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(false, "27000000")], feeClaims: [null] }), 0n);
+  assert.equal(causeHeldFeeStroops({ stages: [stage(true, "10"), stage(true, "5"), stage(false, "7")], feeClaims: ["9", null, null] }), 5n);
+  const manager = source("../components/screens/CauseV2ManageScreen.tsx");
+  const detail = source("../components/screens/CauseV2DetailScreen.tsx");
+  // The release review names the cause's own asset through exactAmount, like every other figure on the screen.
+  assert.match(manager, /toYou: exactAmount\(toYouStroops\), to: payTo, service: exactAmount\(serviceStroops\)/);
+  assert.doesNotMatch(manager, /\$\{formatStroops\(toYouStroops\)\} XLM|\$\{formatStroops\(serviceStroops\)\} XLM/);
+  // Released and escrow move the held fee back; Benefit claimed waits for claim_fee.
+  assert.match(manager, /const heldFee = causeHeldFeeStroops\(campaign\);/);
+  assert.match(manager, /BigInt\(stage\.grossFunded\) : 0n\), 0n\) - heldFee;/);
+  assert.match(manager, /const inEscrow = amount\(\(BigInt\(campaign\.escrow\) \+ heldFee\)\.toString\(\)\);/);
+  assert.match(manager, /index === 2 && proofState === "released" && feeStage >= 0 \? "Waiting"/);
+  assert.match(detail, /const escrow = \(BigInt\(campaign\.escrow\) \+ causeHeldFeeStroops\(campaign\)\)\.toString\(\);/);
 });

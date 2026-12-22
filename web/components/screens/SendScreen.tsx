@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer } from "@/app/actions";
+import { myHandle, confirmUsernameSend, prepareUsernameSend, cancelUsernameSend, lookupRecipient, checkSubmittedTransfer, checkSendReceipt, unresolvedSendReceipt } from "@/app/actions";
 import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { T, Ico, Btn } from "@/components/ui/kit";
@@ -14,7 +14,7 @@ import { usdShort } from "@/lib/ui/usd-short";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
-import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
+import { formatLocalText, formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, localTextToUsdcCents, usdCentsToText, usdCentsToUsdcUnits, usdcUnitsToLocalText, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 import { isUsdcBalanceUnavailable, isUsdcRecipientReason, isUsdcShortfall, usdcSpendCheck, type UsdcShortfallResult, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { localToStroops, marketUsdToStroops, pesosToStroopsExact, STROOPS_PER_XLM, type MoneyInput } from "@/lib/money";
@@ -45,16 +45,32 @@ import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
-import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
+type LocalCurrency = Exclude<Locale, "en">;
+/** K10 (Ariq, 20 Dec 2026): the quick amounts while Send is typed in the Currency setting, with the chip's label. */
+const QUICK_LOCAL: Record<LocalCurrency, readonly { text: string; label: string }[]> = {
+  tl: [{ text: "100", label: "₱100" }, { text: "500", label: "₱500" }, { text: "1000", label: "₱1,000" }, { text: "2000", label: "₱2,000" }],
+  id: [{ text: "50000", label: "Rp 50k" }, { text: "100000", label: "Rp 100k" }, { text: "200000", label: "Rp 200k" }, { text: "500000", label: "Rp 500k" }],
+  vi: [{ text: "50000", label: "50k ₫" }, { text: "100000", label: "100k ₫" }, { text: "200000", label: "200k ₫" }, { text: "500000", label: "500k ₫" }],
+};
+/** What the local amount field lets through while typing: whole rupiah or dong, pesos with up to two decimals. */
+const LOCAL_DRAFT: Record<LocalCurrency, RegExp> = { tl: /^\d{0,9}(\.\d{0,2})?$/, id: /^\d{0,12}$/, vi: /^\d{0,12}$/ };
+const isLocalCurrency = (value: unknown): value is LocalCurrency => value === "tl" || value === "id" || value === "vi";
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
-type UnresolvedSend = { hash: string | null };
+/** An unresolved send: its hash once known, and its server receipt (D4), which survives this tab, a sign-out and another
+ *  device. Stored as "unknown", "<hash>" or "<hash>:<receipt id>". */
+type UnresolvedSend = { hash: string | null; receiptId?: string | null };
+const RECEIPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** An XLM review keeps its quoted stroops and USD estimate; a USDC review is exact units ("$" is one USDC), no estimate. */
 type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: string | null }
   | { asset: "USDC"; amountUnits: string; usdEstimate: null };
-type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null };
+/** `fieldText` is the amount field as reviewed (a shortfall answer is matched to it); `typedLine` says what a local amount
+ *  was and the rate that fixed its USDC ("Rp 200.000 at 1 USDC ≈ Rp 18.421"), null when dollars were typed. */
+type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null; fieldText: string; typedLine: string | null };
 type RecipientSuggestion = { username: string; wallet: string };
 type SuggestionState = { prefix: string; status: "loading" | "ready" | "unavailable"; items: RecipientSuggestion[] };
 
@@ -90,7 +106,9 @@ function storedUnresolvedSend(): UnresolvedSend | null {
   try {
     const value = sessionStorage.getItem(UNRESOLVED_SEND_KEY);
     if (value === "unknown") return { hash: null };
-    return value && /^[a-f0-9]{64}$/.test(value) ? { hash: value } : null;
+    const [hash, receiptId] = (value ?? "").split(":");
+    if (!/^[a-f0-9]{64}$/.test(hash)) return null;
+    return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
   } catch { return null; }
 }
 
@@ -109,6 +127,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   /** The spendable-balance read the page started while it rendered (app/send/(form)/page.tsx); the balance card checks it. */
   initialSpending?: Promise<unknown> | null;
 }) {
+  usePasskeyCustody();
   const { t, currency, locale } = useT();
   const m = moneyCopy(locale);
   const w = walletCopy(locale);
@@ -147,6 +166,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const [kept] = useState(() => isLocalPreview ? undefined : takeKept("/send"));
   const [to, setTo] = useState(kept?.to ?? initialTo ?? "");
   const [amount, setAmount] = useState(kept?.amount ?? "");
+  // K10 (Ariq, 20 Dec 2026): USDC Send is typed in the Currency setting (IDR, PHP, VND) while a CoinGecko rate is known,
+  // else in USD. The first edit fixes the currency the digits mean ("en" for USD), so a rate arriving or leaving later
+  // never re-reads them; the chip under the amount flips it. A kept amount from before this has no typeIn: dollars.
+  const [typeIn, setTypeIn] = useState<Locale | null>(() => !kept?.amount ? null : isLocalCurrency(kept.typeIn) ? kept.typeIn : "en");
   const [recentWallets, setRecentWallets] = useState<Record<string, string>>({});
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [recipient, setRecipient] = useState<ReviewedTransfer | null>(null);
@@ -161,7 +184,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
   const [sharing, setSharing] = useState(false);
-  const addMoney = useAddMoney(() => ({ to, amount }));
+  const addMoney = useAddMoney(() => ({ to, amount, typeIn: localTyped ?? "en" }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null);
@@ -171,17 +194,27 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const reviewOpen = !!recipient && !done && !unresolved && !transferPhase;
   const showingForm = !done && !unresolved && !transferPhase;
   // The web version on a computer (owner, 16 Dec 2026): the form, and its confirmed receipt, sit beside the share card
-  // (components/web/WebSendPreview, SendRevamp.module.css). Sending, checking and an unresolved send keep the phone column.
+  // (components/web/WebSendPreview, SendRevamp.module.css). Sending keeps the card on the left, "ready when it arrives",
+  // with the steps and the paper plane on the right (K9, 20 Dec 2026). Checking and an unresolved send keep the phone column.
   const web = useWebView();
-  const webSend = web && (showingForm || !!done && !isLocalPreview && !done.statusOnly && !!done.posterAmount);
+  const webSending = web && !isLocalPreview && transferPhase === "send" && !!recipient;
+  const webSend = web && (showingForm || webSending || !!done && !isLocalPreview && !done.statusOnly && !!done.posterAmount);
   const clean = recipientUsername(to);
   const canSuggest = /^[a-z0-9_]{2,32}$/.test(clean);
   const currentSuggestionState = suggestionState?.prefix === clean ? suggestionState : null;
   const quote = validateMarketPrices(prices);
   const freshQuote = quote.status === "fresh" ? quote : null;
   const oneDollarStroops = freshQuote ? marketUsdToStroops("1", freshQuote.assets.xlm.prices.usd) : null;
-  const usdcDraft = usdcMode ? usdcSendDraft(amount) : null;
-  // XLM: stroops quoted from the typed dollars. USDC: the typed dollars as exact units.
+  // K10: the local currency is only a way to type. Its amount becomes whole USDC cents at the CoinGecko rate (lib/usdc-money
+  // localTextToUsdcCents) and, from here on, everything reads those exact units; Review fixes them at a fresh rate.
+  const localCurrency: LocalCurrency | null = usdcMode && isLocalCurrency(currency) ? currency : null;
+  const frozenLocal = isLocalCurrency(typeIn) ? typeIn : null;
+  const rateCurrency = frozenLocal ?? localCurrency;
+  const localRate = rateCurrency ? formatUsdcLocal(USDC_UNITS_PER_DOLLAR, prices, rateCurrency) : null;
+  const localTyped: LocalCurrency | null = !usdcMode ? null : typeIn === null ? localRate ? localCurrency : null : frozenLocal;
+  const localCents = localTyped ? localTextToUsdcCents(amount, prices, localTyped) : null;
+  const usdcDraft = !usdcMode ? null : localTyped ? localCents === null ? null : usdcSendDraft(usdCentsToText(localCents)) : usdcSendDraft(amount);
+  // XLM: stroops quoted from the typed dollars. USDC: the typed dollars (or the local amount's cents) as exact units.
   const units = isLocalPreview
     ? localToStroops(amount, sendCurrency)
     : usdcMode ? usdcDraft?.units ?? null
@@ -239,9 +272,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const recipientHandle = shownIdentity?.handle ?? recipient?.username ?? clean;
   // The recipient's photo everywhere Send shows them (Details card, Review "To", receipt, poster): the verified lookup's,
   // else the one the match list already read for that username (owner's QA, 16 Dec 2026: Review showed "A" beside a
-  // share card with the photo). A username never matched before keeps its initials.
+  // share card with the photo), else the search result's photo for that exact username and wallet (K9, 20 Dec 2026: the
+  // @joaquinrivera row had a photo, the share card "JO"). A username never matched before keeps its initials.
   const photoName = recipient?.username ?? (validUsername ? clean : null);
-  const recipientPhoto = shownIdentity?.photoUrl ?? (photoName ? photos[photoName] : undefined) ?? null;
+  const searchPhoto = exactMatch && exactMatch.username === photoName && (!recipient || recipient.address === exactMatch.wallet)
+    ? suggestionPhotos.get(exactMatch.wallet) : undefined;
+  const recipientPhoto = shownIdentity?.photoUrl ?? (photoName ? photos[photoName] : undefined) ?? searchPhoto ?? null;
   // Close slides the Review sheet down for 200 ms (source BottomSheet) while it still shows the transfer it held: Close
   // has already let the recipient go, so the sheet keeps its own copy. Send leaves at once (a new screen takes over).
   const review = useExitValue(reviewOpen && recipient ? { recipient, handle: recipientHandle, photoUrl: recipientPhoto } : null,
@@ -326,6 +362,16 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     // Restore browser-only session state after hydration, never in SSR output.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnresolved(saved);
+    // D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server
+    // receipt, so it is checked before anything new is sent.
+    if (!saved?.receiptId) void unresolvedSendReceipt().then(found => {
+      const current = unresolvedRef.current;
+      // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
+      if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
+        || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
+      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
+      retainUnresolved({ hash: found.hash, receiptId: found.receiptId });
+    }).catch(() => undefined);
     myHandle().then(value => {
       const handle = typeof value === "string" && RECIPIENT_USERNAME_PATTERN.test(value) ? value : null;
       setMine(handle);
@@ -394,7 +440,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     if (isLocalPreview) return false;
     if (typeof window !== "undefined") {
       try {
-        const stored = value.hash ?? "unknown";
+        const stored = value.hash ? (value.receiptId ? `${value.hash}:${value.receiptId}` : value.hash) : "unknown";
         sessionStorage.setItem(UNRESOLVED_SEND_KEY, stored);
         if (sessionStorage.getItem(UNRESOLVED_SEND_KEY) !== stored) return false;
       } catch { return false; }
@@ -412,7 +458,19 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   function editAmount(value: string) {
     lookupVersion.current++;
+    if (typeIn === null && usdcMode) setTypeIn(localTyped ?? "en");
     setAmount(value);
+  }
+
+  // The chip under the amount: type in USD, or back in the Currency setting. The amount moves with it at the rate the
+  // card shows (a display rate; Review fixes the USDC), and an amount that does not convert is cleared.
+  function flipTypeIn() {
+    const next: LocalCurrency | null = localTyped ? null : localCurrency;
+    const text = units === null || units === 0n || !usdcDraft ? ""
+      : next ? (usdcUnitsToLocalText(units, prices, next) ?? "").replace(/\.00$/, "") : usdcDraft.usd.replace(/\.00$/, "");
+    lookupVersion.current++;
+    setTypeIn(next ?? "en");
+    setAmount(text);
   }
 
   function focusAmountInput(target: EventTarget | null) {
@@ -428,10 +486,22 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       return;
     }
     const marketQuote = !isLocalPreview && !usdcMode && checkedQuote.status === "fresh" ? checkedQuote : null;
-    const input: MoneyInput = isLocalPreview ? { amount, currency: sendCurrency } : { amount, currency: "en" };
+    // K10, the lock: a local amount becomes exact USDC here, at a fresh CoinGecko rate only (a stale one is refreshed
+    // and Review waits for the next tap). Review, the intent and the receipt carry that USDC; the rate is not read again.
+    const lockedCents = usdcMode && localTyped ? localTextToUsdcCents(amount, prices, localTyped, Date.now(), true) : null;
+    if (usdcMode && localTyped && lockedCents === null) {
+      void refresh(true);
+      return;
+    }
+    const lockedDraft = lockedCents === null ? null : usdcSendDraft(usdCentsToText(lockedCents));
+    if (lockedCents !== null && (!lockedDraft || lockedDraft.units < USDC_SEND_MIN_UNITS || lockedDraft.units > USDC_SEND_MAX_UNITS)) return;
+    const input: MoneyInput = isLocalPreview ? { amount, currency: sendCurrency } : { amount: lockedDraft?.usd ?? amount, currency: "en" };
+    const typedLine = localTyped && lockedDraft ? m("{amount} at 1 USDC {rate}", { amount: formatLocalText(amount, localTyped),
+      rate: formatUsdcLocal(USDC_UNITS_PER_DOLLAR, prices, localTyped, Date.now()) ?? "" }) : null;
+    const fieldText = amount;
     const amountStroops = units.toString();
     // [C9] The tagged USDC amount: the canonical dollars the server converts itself, and the units this screen expects.
-    const usdcAmount = usdcMode ? usdcDraft : null;
+    const usdcAmount = usdcMode ? lockedDraft ?? usdcDraft : null;
     const usdEstimate = draftUsdEstimate;
     const request = ++lookupVersion.current;
     start(async () => {
@@ -472,10 +542,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           setPhotoLoading(!isLocalPreview);
           if (preparedUsdc) setRecipient({ username: r.username, address: preparedUsdc.recipient, input, asset: "USDC",
             amountUnits: preparedUsdc.amountUnits, usdEstimate: null, marketQuote: null, intentId: preparedUsdc.intentId,
-            feeStroops: preparedUsdc.feeStroops });
+            feeStroops: preparedUsdc.feeStroops, fieldText, typedLine });
           else setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
             usdEstimate, marketQuote, intentId: prepared?.ok ? prepared.intentId : null,
-            feeStroops: prepared?.ok ? prepared.feeStroops : null });
+            feeStroops: prepared?.ok ? prepared.feeStroops : null, fieldText, typedLine: null });
         } else setLookupError(r.code === "not_found"
           ? m("@{username} is not registered. Check the spelling or ask the recipient for their exact username.", { username: clean })
           : r.code === "unavailable" ? m("We could not verify this username. This does not mean it is unregistered. Try again.") : moneyMessage(locale, r.error));
@@ -499,6 +569,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       setErr(m("Browser storage is unavailable. Sending is blocked because an unfinished transaction could not be retained safely."));
       return;
     }
+    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
+    const approval = !isLocalPreview && recipient.intentId ? startPasskeyApproval(recipient.intentId) : null;
     submitting.current = true;
     setTransferPhase("send");
     start(async () => {
@@ -513,6 +585,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           return;
         }
         if (!recipient.intentId) throw new Error("Review the transfer again before confirming.");
+        if (approval) {
+          const outcome = await approval.wait();
+          if (outcome !== "signed") { clearUnresolved(); setErr(passkeyApprovalMessage(outcome)); return; }
+        }
         // The XLM screen confirms as before; a USDC review names its asset, and the server refuses any other ([C9]).
         const r = recipient.asset === "USDC" ? await confirmUsernameSend(recipient.intentId, "USDC").finally(invalidateMoneyReads) : await confirmUsernameSend(recipient.intentId).finally(invalidateMoneyReads);
         if (r.ok) {
@@ -533,17 +609,18 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
-          if (!retainUnresolved({ hash: r.hash })) {
-            unresolvedRef.current = { hash: r.hash };
-            setUnresolved({ hash: r.hash });
+          const pendingSend = { hash: r.hash, receiptId: r.receiptId };
+          if (!retainUnresolved(pendingSend)) {
+            unresolvedRef.current = pendingSend;
+            setUnresolved(pendingSend);
           }
           setErr(r.error);
         } else if (isInsufficientBalance(r)) {
           // Rejected for the balance: back to the form, with the reason and the limit under the amount.
-          clearUnresolved(); setRecipient(null); keepShortfall(r, recipient.input.amount);
+          clearUnresolved(); setRecipient(null); keepShortfall(r, recipient.fieldText);
         } else if (isUsdcShortfall(r)) {
           // USDC rejected at submit: the reread names the USDC limit, the XLM fee or the recipient's trustline.
-          clearUnresolved(); setRecipient(null); keepUsdcShortfall(r, recipient.input.amount, recipient.username);
+          clearUnresolved(); setRecipient(null); keepUsdcShortfall(r, recipient.fieldText, recipient.username);
         } else { clearUnresolved(); setRecipient(null); setErr(r.error); if (isSendAssetChanged(r)) router.refresh(); }
       } catch { setRecipient(null); setErr(m("The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.")); }
       finally { submitting.current = false; setTransferPhase(null); }
@@ -552,17 +629,20 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   function checkSubmitted() {
     const hash = unresolvedRef.current?.hash;
+    const receiptId = unresolvedRef.current?.receiptId;
     if (!hash || submitting.current || isLocalPreview) return;
     submitting.current = true;
     setTransferPhase("check");
     start(async () => {
       try {
-        const result = await checkSubmittedTransfer(hash);
+        // D4: a send with a server receipt is checked by that receipt (owner-scoped, verified against the review).
+        const result = receiptId ? await checkSendReceipt(receiptId) : await checkSubmittedTransfer(hash);
         if (result.ok) {
           clearUnresolved();
           setDone({ link: result.link, hash, confirmedAt: Date.now(), statusOnly: true });
           setErr("");
-        } else if (result.pending) setErr(result.error);
+        } else if ("pending" in result && result.pending) setErr(result.error);
+        else if ("expired" in result && result.expired) { clearUnresolved(); setRecipient(null); setErr(m("This transaction expired before it reached Testnet. Nothing was sent.")); }
         else { clearUnresolved(); setRecipient(null); setErr(result.error); }
       } catch { setErr(m("The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
       finally { submitting.current = false; setTransferPhase(null); }
@@ -635,7 +715,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       {selected ? <RiCheckLine size={20} className={styles.matchCheck} aria-label={w("Selected")} /> : null}
     </button>;
   };
-  const presets = QUICK.en.map(text => {
+  const presets = localTyped ? QUICK_LOCAL[localTyped].map(({ text, label }) => {
+    const cents = localTextToUsdcCents(text, prices, localTyped);
+    const presetUnits = cents === null ? null : usdCentsToUsdcUnits(cents);
+    return { label, text, off: usableUsdcUnits !== null && presetUnits !== null && presetUnits > usableUsdcUnits };
+  }) : QUICK.en.map(text => {
     if (usdcMode) {
       // USDC: a preset above the USDC available is off; the fee is XLM and never lowers it.
       const presetUnits = usdcSendDraft(text)?.units ?? null;
@@ -645,6 +729,14 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     // A preset above what the wallet can cover with the fee is off, so no tap leads straight to an error (AmountCard.tsx).
     return { label: formatLocalAmount(Number(text), "en"), text, off: usableStroops !== null && stroops !== null && stroops > usableStroops };
   });
+  const availableUsd = usableUsdcUnits !== null ? formatUsdcAvailable(usableUsdcUnits) : null;
+  const availableLocal = usableUsdcUnits !== null && rateCurrency && (localTyped || localRate) ? formatUsdcLocal(usableUsdcUnits, prices, localTyped ?? rateCurrency) : null;
+  // Under the amount, the other currency: "≈ 10.86 USDC" while typing locally, "≈ Rp 200.000" while typing dollars.
+  const equivalent = units === null || units === 0n ? null
+    : localTyped ? `≈ ${formatUsdcList(units).replace("$", "")} USDC` : localCurrency ? formatUsdcLocal(units, prices, localCurrency) : null;
+  // The web share card's dollars: the reviewed (locked) amount once there is one, else what the field makes now; a local
+  // amount shows the USDC it makes, never its digits read as dollars (K10).
+  const cardAmount = recipient ? recipient.input.amount : localTyped ? usdcDraft?.usd ?? "" : amount;
   const receiptHeading = successHeading;
   // The form is one page (data-one-page, app/globals.css) while it lists no one, as Invite before friends join: a
   // signed-in sender's recent people (up to 5 rows of 60 px) or the suggestions grow past a short phone (source Send46
@@ -653,11 +745,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   return (
     <div className={`${kit.screen} ${styles.screen}`} data-send-screen="true" data-send-pending={transferPhase === "send" ? "true" : undefined}
-      data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : "form" : undefined}>
+      data-one-page={showingForm && !listsPeople ? "" : undefined} data-web-wide={webSend ? "" : undefined} data-web-send={webSend ? done ? "done" : webSending ? "sending" : "form" : undefined}>
       {webSend ? <>
-        <WebSendPreview amount={done?.posterAmount ?? previewAmount(amount)} name={done ? `@${recipientHandle}` : validUsername ? clean : null}
-          photoUrl={recipientPhoto} done={!!done} at={done?.confirmedAt} />
-        <WebSendSteps step={done ? 3 : reviewOpen ? 2 : 1} />
+        <WebSendPreview amount={done?.posterAmount ?? previewAmount(cardAmount)} name={done || webSending ? `@${recipientHandle}` : validUsername ? clean : null}
+          photoUrl={recipientPhoto} done={!!done} sending={webSending} at={done?.confirmedAt} />
+        <WebSendSteps step={done || webSending ? 3 : reviewOpen ? 2 : 1} sending={webSending} />
       </> : null}
       {transferPhase !== "send" && !done ? <WalletHeader title={transferPhase ? m("Checking the original transaction…") : unresolved ? m("Check submitted transaction") : t("send.title")}
         backLabel={m("Back")} onBack={transferPhase ? undefined : goBack} /> : null}
@@ -781,11 +873,24 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               {/* Under the $1 minimum there is no amount to type: the card says what is missing and the button adds money. */}
               <EmptyState art="wallet" small title={walletEmpty ? m("Your wallet is empty") : m("Your balance is under $1")}
                 line={walletEmpty ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")} />
-            </Card> : <AmountCard id="send-amount" label={`${m("Amount ·")} USD`} regionLabel={m("Amount")} text={amount} onChange={editAmount}
+            </Card> : <AmountCard id="send-amount" label={`${m("Amount ·")} ${CURRENCY[localTyped ?? "en"].code}`} regionLabel={m("Amount")} text={amount} onChange={editAmount}
+              symbol={CURRENCY[localTyped ?? "en"].symbol.trim()} accept={localTyped ? text => LOCAL_DRAFT[localTyped].test(text) : undefined}
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={usdcMode ? <>
-                {/* USDC: what can be sent in exact dollars, always in view; no quote, no XLM equivalent. */}
-                <span className={kit.block}>{usableUsdcUnits !== null ? <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdcUnits)} checking={balanceChecking} /> : null}</span>
+                {/* USDC: what can be sent in exact dollars, always in view; no XLM equivalent. With a Currency setting (K10)
+                    it is in both, the typed currency first: "Available ≈ Rp 1.694.714 · $92.00". */}
+                <span className={kit.block}>{usableUsdcUnits !== null ? <>
+                  <MoneyLine line={w("Available {amount}", { amount: MONEY_SLOT })} value={localTyped ? availableLocal ?? availableUsd! : availableUsd!} checking={balanceChecking} />
+                  {availableLocal ? <> · <MoneyFlow value={localTyped ? availableUsd! : availableLocal} checking={balanceChecking} /></> : null}
+                </> : null}</span>
+                {localTyped || localRate ? <span className={`${kit.block} ${styles.typeInRow}`}>
+                  {equivalent ? <span><Equivalent value={equivalent} /></span> : null}
+                  <button type="button" className={styles.typeInChip} onClick={flipTypeIn}>{m("Type in {currency}", { currency: CURRENCY[localTyped ? "en" : localCurrency ?? "en"].code })}</button>
+                </span> : null}
+                {localTyped && !localRate ? <span className={styles.quoteRecovery} role="status">
+                  <span>{priceLoading ? m("Loading the CoinGecko quote…") : m("A fresh CoinGecko quote is unavailable.")}</span>
+                  {!priceLoading ? <button className={styles.refreshQuote} type="button" onClick={() => void refresh(true)}>{m("Refresh quote")}</button> : null}
+                </span> : null}
                 {belowMinimum ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status">{m("Enter $1 or more.")}</span> : null}
                 {shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="status" data-shortfall={usdcGap?.reason}>{shortfallLine}</span> : null}
                 {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
@@ -809,7 +914,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
-            <p className={styles.formNote}>{usdcMode ? m("Send Testnet USDC with no real value. Review the amount and username before confirming.")
+            <p className={styles.formNote}>{usdcMode ? localTyped && localRate ? m("Rate 1 USDC {rate} from CoinGecko. Review fixes the exact USDC. Testnet USDC has no real value.", { rate: localRate })
+              : m("Send Testnet USDC with no real value. Review the amount and username before confirming.")
               : m("Send valueless Testnet XLM. Review the amount and username before confirming.")}</p>
           </section>}
           {showingForm ? <CtaBar>
@@ -836,6 +942,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             <p className={styles.reviewTestnet}><span className={styles.summaryTag}>Testnet</span>{m("Test money only. It has no real value.")}</p>
             <div className={styles.reviewSummary}>
               <strong className={styles.summaryAmount}>{reviewAmount(review.recipient.input)}</strong>
+              {review.recipient.typedLine ? <small className={styles.summaryTyped}>{review.recipient.typedLine}</small> : null}
             </div>
             <p className={styles.reviewSectionLabel}>{m("From")}</p>
             {/* The sender (owner, 5 Dec 2026): their own photo (initials without one), "@username" with "You", as the

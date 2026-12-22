@@ -66,37 +66,23 @@ export function causesClosestFirst(causes: readonly PrototypeCause[]): Prototype
   });
 }
 
-export const WEB_HIGHLIGHT_MAX = 6;
 export type WebHighlightKind = HomePickKind | "closest";
+/** What the web Causes page lists as its highlights: Trending, New and Closest to goal. */
+export type WebHighlightSlot = Exclude<WebHighlightKind, "almost">;
 
 /**
- * The web Causes page's Highlights (owner, Galeri v2.6 mockup, 16 Dec 2026): Trending, New and Almost there by the same
- * rules as `donatePicks`, at most six causes each, never one cause in two. Trending takes its causes first (the strongest
- * signal), then New and Almost there each open on a cause no other shows. With nothing past half its goal, the third is
- * "closest": every cause still taking gifts, closest to its goal first. `trending` and `almost` mark the cards.
+ * The web Causes page's highlights: Trending and New by the same rules as `donatePicks`, and Closest to goal: every
+ * cause still taking gifts, closest to its goal first (owner, 17 Dec 2026: Closest to goal, not Almost there, so the
+ * chapter, its Browse row and its page read the same; a cause past half still wears its Almost there pill). Each holds
+ * all of its causes, as Home's hero tabs do (a cause can sit under two). `trending` and `almost` mark the cards.
  */
 export function webCauseHighlights(causes: PrototypeCause[]) {
   const picks = new Map(donatePicks(causes).map(pick => [pick.kind, pick.causes]));
-  const trending = picks.get("trending") ?? [], fresh = picks.get("new") ?? [], almost = picks.get("almost") ?? [];
-  const near = almost.length ? almost : causesClosestFirst(causes.filter(causeTakesGifts));
-  const used = new Set<string>();
-  const lead = (list: PrototypeCause[]) => {
-    const cause = list.find(item => !used.has(item.id));
-    if (cause) used.add(cause.id);
-    return cause;
-  };
-  const take = (list: PrototypeCause[], first: PrototypeCause | undefined) => {
-    if (!first) return [];
-    const taken = [first, ...list.filter(item => !used.has(item.id))].slice(0, WEB_HIGHLIGHT_MAX);
-    taken.forEach(item => used.add(item.id));
-    return taken;
-  };
-  const trendingList = take(trending, lead(trending));
-  const freshLead = lead(fresh), nearLead = lead(near);
-  const slots: { kind: WebHighlightKind; causes: PrototypeCause[] }[] = [
-    { kind: "trending", causes: trendingList },
-    { kind: "new", causes: take(fresh, freshLead) },
-    { kind: almost.length ? "almost" : "closest", causes: take(near, nearLead) },
+  const trending = picks.get("trending") ?? [], almost = picks.get("almost") ?? [];
+  const slots: { kind: WebHighlightSlot; causes: PrototypeCause[] }[] = [
+    { kind: "trending", causes: trending },
+    { kind: "new", causes: picks.get("new") ?? [] },
+    { kind: "closest", causes: causesClosestFirst(causes.filter(causeTakesGifts)) },
   ];
   return { slots: slots.filter(slot => slot.causes.length), trending: new Set(trending.map(cause => cause.id)),
     almost: new Set(almost.map(cause => cause.id)) };
@@ -127,4 +113,19 @@ export function donatePicks(causes: PrototypeCause[]) {
   }), now);
   return DONATE_PICK_ORDER.map(kind => ({ kind, causes: ranked[kind].map(item => item.cause) }))
     .filter(pick => pick.causes.length);
+}
+
+/** How long the web Donate page holds its loading shape for a signed-in donor's For you picks once the causes are in,
+ *  so a slow read never holds the page (the picks then come in late, as before). */
+export const FOR_YOU_WAIT_MS = 1500;
+
+/** The web Donate page keeps its loading shape until the causes are in and, for a signed-in donor, their For you picks
+ *  are known (`forYou` null while they load; undefined for a guest): drawn later, the rail's For you row and its
+ *  chapter pushed what stood under them 46 px down (signed in on Production, 17 Dec 2026). A failed catalog read
+ *  shows its error at once; past FOR_YOU_WAIT_MS (`waitedOut`) the page shows without the picks. */
+export function webCausesWaiting({ loading, causes, error, forYou, waitedOut }: {
+  loading: boolean; causes: number; error: string | null; forYou: unknown; waitedOut: boolean;
+}): boolean {
+  if (error) return false;
+  return (loading && causes === 0) || (forYou === null && !waitedOut);
 }

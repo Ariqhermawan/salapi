@@ -8,19 +8,21 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
+import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { memo, Suspense, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { causeFeeClaimStatus, causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { isReturnNavigation } from "@/lib/ui/app-navigation";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
   CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
+  causeV2ProofDue, causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -33,11 +35,18 @@ import {
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
+import CausePayoutLink from "@/components/cause/CausePayoutLink";
+import CauseBudget from "@/components/cause/CauseBudget";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
+import CausePartnerCard from "@/components/cause/CausePartner";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { CAUSE_V2_ACTIVITY_EMPTY, type CauseV2Activity } from "@/lib/cause-v2-activity";
-import { causeApiNamespace, causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
+import type { CauseBudgetLine } from "@/lib/cause-budget";
+import type { CausePartner } from "@/lib/cause-partner";
+import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -74,6 +83,10 @@ export type CauseV2Display = {
   goalUsdCents?: number | null; organizerUsername?: string | null;
   /** The organizer's public photo URL (null: initials), read with the page. */
   organizerPhotoUrl?: string | null;
+  /** K13: the organizer's budget from Create, [] or absent when they set none. */
+  budget?: CauseBudgetLine[];
+  /** K7: the partner NGO the organizer named in Create; null or absent when they named none. */
+  partner?: CausePartner | null;
 };
 
 /**
@@ -144,14 +157,42 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
   // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
-  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" }); }, [toTabs, web]);
+  // A link to a tab stays at the tabs while the comments and photos above them come in, until the reader touches the page
+  // (10 s at most). After Back or a reload the reader's own place wins.
+  useLayoutEffect(() => {
+    const main = document.getElementById("app-content");
+    if (!toTabs || !main?.firstElementChild) return;
+    const hold = () => {
+      if (isReturnNavigation()) stop();
+      else tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start", behavior: "instant" });
+    };
+    // AppScrollReset starts every new screen at the top, sometimes a moment after this.
+    const reset = () => { if (main.scrollTop === 0) hold(); };
+    const touches = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"];
+    const grown = new ResizeObserver(hold);
+    const timer = window.setTimeout(stop, 10_000);
+    function stop() {
+      grown.disconnect(); window.clearTimeout(timer); main!.removeEventListener("scroll", reset);
+      touches.forEach(touch => window.removeEventListener(touch, stop));
+    }
+    grown.observe(main.firstElementChild);
+    main.addEventListener("scroll", reset, { passive: true });
+    touches.forEach(touch => window.addEventListener(touch, stop, { passive: true }));
+    hold();
+    return stop;
+  }, [toTabs, web]);
 
   const [photo, setPhoto] = useState<number | null>(null);
   // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
   // button and the open gallery hold it; reduced motion keeps it still. `far` mounts each photo one step before it shows
-  // (the last one too, for a swipe back from the first).
+  // (the last one too, for a swipe back from the first), but none before the cover is in: together they took the line from
+  // it (about 1 s on slow 4G). `loaded` holds the photos that are in, so the bar also waits for the next one.
   const [slide, setSlide] = useState({ at: 0, far: 0 });
   const [storyPaused, setStoryPaused] = useState(false);
+  const [loaded, setLoaded] = useState<ReadonlySet<number>>(new Set());
+  const photoIn = useCallback((index: number) => setLoaded(current => current.has(index) ? current : new Set([...current, index])), []);
+  // A cover that loaded before React started fires no load event here.
+  const coverRef = useCallback((image: HTMLImageElement | null) => { if (image?.complete) photoIn(0); }, [photoIn]);
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const [proofPhoto, setProofPhoto] = useState<number | null>(null);
@@ -182,7 +223,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [commentFresh, setCommentFresh] = useState(false);
   const handledInitialReport = useRef(false);
   const routeId = causeV2LinkId(routeIdProp);
-  const namespace = causeApiNamespace(routeId.startsWith("v3-") ? "v3" : "v2");
+  const namespace = causeApiNamespace(causeV2RouteId(routeId)?.key ?? "v2");
   const savedId = routeId;
   const saved = savedCauses.ids.includes(savedId);
 
@@ -239,10 +280,15 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const reach = causeV2Reach(campaign, now);
   const status = causeV2StatusWord(campaign, now);
   const released = causeV2ReleasedStroops(campaign);
-  const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(campaign.escrow), released: amountWords(released) });
+  // K14: an organizer fee not claimed yet is still in the contract, so donors see it as held.
+  const escrow = (BigInt(campaign.escrow) + causeHeldFeeStroops(campaign)).toString();
+  const proofDue = causeV2ProofDue(campaign);
+  const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(escrow), released: amountWords(released) });
   const categories = [campaign.category];
   const paused = donationOpen && campaign.paused;
   const organizerFee = campaign.stages.reduce((sum, stage) => sum + BigInt(stage.organizerFee), 0n).toString();
+  // K14: on the split-claims contract donors see whether the organizer has taken their fee yet, and when.
+  const feeClaim = causeFeeClaimStatus(campaign);
   const ratingTotals = campaign.stages.reduce((sum, stage) => ({ count: sum.count + stage.ratingsCount, total: sum.total + stage.ratingsSum }), { count: 0, total: 0 });
   const ratingAverage = ratingTotals.count ? (ratingTotals.total / ratingTotals.count).toFixed(1) : "";
 
@@ -311,7 +357,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
 
   async function toggleSaved() {
     const result = await savedCauses.toggle(savedId);
-    if (result === "saved") toast.show(t("Saved. It is in You, Saved causes"));
+    if (result === "saved") toast.show(t("Saved. It is in Profile, Saved causes"));
     else if (result === "removed") toast.show(t("Removed from saved"));
     else if (result === "unverified") toast.show(t("Verify your account email to save causes."));
     else if (result === "error") toast.show(t("Saved causes could not be updated. Try again."));
@@ -429,13 +475,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const steps = causeV2PayoutSteps(campaign, now);
   const stageViews = causeV2StageViews(campaign);
   const staged = campaign.config.recurring && campaign.stages.length > 1;
-  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(campaign.escrow) * 100n / BigInt(campaign.total)) : 0;
+  const escrowPart = BigInt(campaign.total) > 0n ? Number(BigInt(escrow) * 100n / BigInt(campaign.total)) : 0;
+  // Donor comments sit under their donation in Activity (Ariq, 17 Dec 2026, option C: no Comments tab).
   const tabs: Tab[] = reviewsTab ? ["Activity", "Proof", "Reviews"] : ["Activity", "Proof"];
   const commentBox = <>
     <textarea className={styles.rtText} aria-label={t("Tell other donors more")} aria-describedby={`rating-comment-${campaign.id}`}
       placeholder={t("Tell other donors more (optional)")} value={ratingComment} maxLength={CAUSE_V2_REVIEW_MAX} disabled={ratingBusy}
       onChange={event => { setRatingComment(event.target.value); setRatingError(""); }} />
-    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your comment is public with your stars. It shows your @username unless you gave to this cause anonymously. Comments can't be edited.")}</p>
+    <p id={`rating-comment-${campaign.id}`} className={styles.rtHint}>{t("Your stars and comment are public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")}</p>
   </>;
   const stageRatingLines = campaign.stages.flatMap((stage, index) => stage.ratingsCount > 0 ? [<div key={index} className={styles.pfRating}>
     <p className={styles.labelSm}>{staged ? stage.title : t("Proof of delivery")}<span className={`${styles.pfScore} ${styles.paraXs}`}>
@@ -456,6 +503,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const storyBlock = <>
       {showcase && <ShowcaseNews showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
 
+      {/* K13 (Ariq, 20 Dec 2026): the organizer's budget above the story, when they set one at Create. */}
+      {display?.budget && <CauseBudget lines={display.budget} goalCents={display.goalUsdCents} web={web} />}
+
       <section className={`${styles.card} ${styles.story}`}>
         <h2 className={styles.cardTitle}>{t("Story")}</h2>
         <p className={styles.storyBody}>{storyBody}</p>
@@ -474,6 +524,11 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       </section>
 
       {showcase && <ShowcaseAidGroups showcase={showcase} copy={vaultCopy} locale={locale} className={`${styles.card} ${styles.mt3}`} titleClassName={styles.cardTitle} />}
+      {/* C14 (Ariq, 20 Dec 2026): the newest three donor comments on the phone too, as the web popup shows them; See all
+          opens Activity right below, where every comment sits under its donation. Nothing while there are none. */}
+      {!web && /^v[234]-\d+$/.test(routeId) && <CauseDonorComments routeId={routeId} preview={3}
+        className={`${styles.card} ${styles.mt3} ${styles.comments}`}
+        onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
 
   const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!donationOpen && !closedCopy) || undefined}>
@@ -511,12 +566,12 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
           }}>
         {media.cover ? <>
           {/* Verified public cover from the published manifest, resized for the screen (lib/ui/optimized-media.ts). */}
-          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
+          <MediaImg className={styles.heroImage} src={media.cover} alt="" fetchPriority="high" ref={coverRef} onLoad={() => photoIn(0)} onError={() => photoIn(0)} sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
             : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
-          {storyOn && media.photos.map((src, index) => index > 0 && (index <= slide.far + 1 || index === storyCount - 1)
+          {storyOn && loaded.has(0) && media.photos.map((src, index) => index > 0 && (index <= slide.far + 1 || index === storyCount - 1)
             ? <MediaImg key={`${src}-${index}`} className={styles.storySlide} data-on={index === storyAt || undefined} src={src} alt=""
               fetchPriority="low" sizes={web ? "(min-width: 1024px) and (pointer: fine) 820px, (max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"
-            : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} />
+            : "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px"} minWidth={384} onLoad={() => photoIn(index)} onError={() => photoIn(index)} />
             : null)}
           <button type="button" className={styles.heroOpen} aria-label={media.video
             ? t("Open photos and video, {n} in total", { n: mediaTotal }) : t("Open photos, {n} in total", { n: mediaTotal })}
@@ -526,7 +581,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
               setPhoto(storyOn ? storyAt : 0);
             }} />
           {storyOn && <>
-            <div className={styles.storyBars} data-paused={storyPaused || photo !== null || undefined} aria-hidden="true">
+            <div className={styles.storyBars} data-paused={storyPaused || photo !== null || !loaded.has((storyAt + 1) % storyCount) || undefined} aria-hidden="true">
               {media.photos.map((src, index) => <span key={`${src}-${index}`}>
                 <i className={index < storyAt ? styles.storyDone : index === storyAt ? styles.storyNow : undefined}
                   onAnimationEnd={event => { if (event.target === event.currentTarget) storyGo(1); }} />
@@ -570,8 +625,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </Link>
       </section>}
 
-      <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
-        photoUrl={display?.organizerPhotoUrl} />
+      {/* K3 (Ariq, 20 Dec 2026): the organizer fee under the organizer, in the same card. */}
+      <CauseOrganizerCard>
+        <CauseOrganizerRow wallet={campaign.config.creator} place={display?.place} handle={display?.organizerUsername}
+          photoUrl={display?.organizerPhotoUrl} />
+        <CauseFeeRow bps={campaign.config.organizerFeeBps} />
+      </CauseOrganizerCard>
+      {display?.partner && <CausePartnerCard partner={{ ...display.partner, cause: campaign.title }} web={web} />}
 
       <WebColumn className={styles.webAside}>
       <section className={`${styles.card} ${styles.funding}`} aria-label={t("Cause funding")}>
@@ -593,7 +653,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {!standing && staged && <p className={`${styles.reach}`}>{t("Paid out in {n} stages, each after donors rate its proof.", { n: campaign.stages.length })}</p>}
         {standing && <div className={styles.standing} role="status">
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
-          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} /></p>
+          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} />
+            {proofDue && <>{" "}<StandingLine line={{ key: "If no proof is posted by {date}, refunds open.", date: proofDue }} /></>}</p>
         </div>}
         {closedCopy && <div className={styles.standing} role="status" data-testid="legacy-xlm-closed">
           <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>
@@ -609,12 +670,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
+      {tab === "Activity" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden}
+        outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
-          {([["confirmed", campaign.netTotal], ["escrow", campaign.escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
+          {([["confirmed", campaign.netTotal], ["escrow", escrow]] as const).map(([kind, stroops]) => <div key={kind} className={styles.stat}>
             <p className={styles.statLabel}>{kind === "escrow" ? t("Held in escrow") : t("Confirmed contributions")}
               <button type="button" className={styles.info} aria-haspopup="dialog"
                 aria-label={kind === "escrow" ? t("What is escrow?") : t("What is a confirmed contribution?")} onClick={() => setInfo(kind)}>
@@ -625,10 +687,13 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             {kind === "confirmed" && BigInt(campaign.netTotal) > 0n && <p className={styles.statNote}>
               {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
                 amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
+            {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
+              ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} />
+                <CausePayoutLink activity={activity} action="claim_fee" stageIndex={campaign.feeClaims?.lastIndexOf(feeClaim.claimedAt) ?? -1} /></> : t("Organizer fee not claimed yet")}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>
-        {(BigInt(campaign.netTotal) > 0n || BigInt(campaign.escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
+        {(BigInt(campaign.netTotal) > 0n || BigInt(escrow) > 0n) && raisedFigure && !usdcCause && <p className={styles.priceNote}>{t("USDC at the last known price.")}</p>}
       </section>}
 
       {tab === "Proof" && staged && <section className={`${styles.card} ${styles.mt3}`}>
@@ -659,10 +724,14 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </li>)}</ol>
       </section>}
 
-      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} className={styles.mt3}>
+      {tab === "Proof" && <div className={styles.proofNews}><ActivitySection only="Organizer" donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} /></div>}
+
+      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} activity={activity} className={styles.mt3}>
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
+
 
       {tab === "Reviews" && reviewsTab && <section className={styles.card}>
         <div className={styles.pfHeader}>
@@ -708,7 +777,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <p className={styles.rtCauseTitle}>{campaign.title}</p>
         <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(campaign.netTotal) })}</p>
       </div>
-      <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Your rating helps release the funds.")}</p>
+      {!commentRetry && !pendingRating && <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause.")}</p>}
       {commentRetry ? <>
         <p className={styles.sheetText}>{commentFresh ? t("Add a comment to the rating you sent. You can add one within 24 hours of rating.")
           : t("Your rating is on Stellar, but your comment was not saved.")}</p>
@@ -733,7 +802,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>
         <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
         {commentBox}
-        {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
+        {ratingError && <p className={styles.error} role="alert">{balanceMessage(locale, ratingError)}</p>}
         <div className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
           <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={() => setRating(false)}>{t("Not now")}</button>

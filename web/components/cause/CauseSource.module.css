@@ -118,17 +118,27 @@ a.organizer:active { scale: 0.98; }
 /* Beneficiary proof from Create step 2, under the story: photo thumbnails (they open the gallery) and one video. */
 .needProof { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--sl-line); }
 .needProof h3 { margin: 0; color: var(--sl-ink); font: 500 16px/22px var(--font-sans); letter-spacing: -0.011em; }
+/* C14: the donor comments preview on the phone cause page, titled like the cards around it. */
+.comments h3 { margin: 0 0 8px; color: var(--sl-ink); font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; }
 .needProofVideo { display: block; width: 100%; max-height: 320px; margin-top: 12px; border-radius: 12px; background: #000; }
 
 /* ---- Activity | Proof switch ---- */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
-.segmented button { height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-sans); transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
-.segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.segmented button::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
+.segmented button { position: relative; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-sans); transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
+.segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:active:not(:disabled) { scale: 0.96; }
 .causeTabs { margin: 12px 0; scroll-margin-top: 104px; }
+/* Four tabs since donor comments (17 Dec 2026): equal widths while every label fits, a long label (vi "Bằng chứng", tl
+   "Mga review") takes its own width on one line instead of wrapping out of the 28 px row. */
+.causeTabs { grid-auto-columns: minmax(max-content, 1fr); }
+.causeTabs button { padding: 0 2px; white-space: nowrap; }
 .sourceSwitch { margin-bottom: 12px; }
 .feed { display: grid; gap: 4px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 /* Activity feed (prototype .ca-*): donor rows by day on a rail, organizer updates, the Details rows. */
+/* The organizer's updates among the Proof tab's cards. */
+.proofNews { margin-top: 12px; }
+.proofNews > .feed { margin: 0; padding: 20px; border-radius: 20px; }
 .caHead { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
 .caHead > div { min-width: 0; flex: 1; }
 .labelLg { margin: 0; font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; }
@@ -191,6 +201,9 @@ a.organizer:active { scale: 0.98; }
 .pfPhotos { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; }
 .pfPhotos img { flex: none; width: 88px; height: 88px; border-radius: 12px; object-fit: cover; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; }
 .pfRating { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--sl-line); }
+/* A link inside a line of small text: the line's own size, with a taller tap area. */
+.textLink { position: relative; color: var(--sl-primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.textLink::after { position: absolute; inset: -10px -6px; content: ""; }
 .hash { display: block; margin-top: 4px; overflow-wrap: anywhere; color: var(--sl-soft); font: 400 12px/16px var(--font-geist-mono); }
 
 /* ---- Buttons (prototype .btn) ---- */
@@ -228,6 +241,22 @@ a.organizer:active { scale: 0.98; }
 .sheetLayer[data-open='false'] .sheetOverlay { opacity: 0; transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sheetLayer[data-open='false'] .sheet { transform: translateY(100%); transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1); }
 @keyframes sheet-up { from { transform: translateY(100%); } }
+.sheetClose { display: none; }
+/* The web version (Ariq, 17 Dec 2026: "Ya, jadikan popup"): on a computer a cause sheet opens as a card in the middle of
+   the window, as the app's other web popups do (AccountKit), with the web Donate popup's close button. Phones, tablets
+   and the phone frame never match. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .sheetLayer { align-items: center; justify-content: center; }
+  :global(html[data-view="web"]) .sheet { width: min(480px, 100% - 48px); max-height: min(720px, 100% - 96px); padding: 24px; border: 1px solid var(--sl-line); border-radius: 24px; box-shadow: var(--sl-card-shadow); animation: none; transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1), opacity 300ms cubic-bezier(0.32, 0.72, 0, 1); }
+  :global(html[data-view="web"]) .sheetLayer[data-open="false"] .sheet { transform: translateY(24px); opacity: 0; }
+  :global(html[data-view="web"]) .sheetHandle { display: none; }
+  :global(html[data-view="web"]) .sheetTitle { padding-right: 48px; }
+  :global(html[data-view="web"]) .sheetClose { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--sl-line); border-radius: 50%; background: var(--sl-surface); color: var(--sl-ink); cursor: pointer; }
+  @starting-style { :global(html[data-view="web"]) .sheetLayer[data-open="true"] .sheet { transform: translateY(24px); opacity: 0; } }
+}
+@media (min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  :global(html[data-view="web"]) .sheet { transition: none; }
+}
 @keyframes sheet-fade { from { opacity: 0; } }
 
 /* ---- Rating sheet ---- */
@@ -279,7 +308,7 @@ a.organizer:active { scale: 0.98; }
 
 /* ---- Missing page (prototype CauseMissing / EmptyState) ---- */
 .missingScreen { display: flex; min-height: 100%; flex-direction: column; padding: 0 16px 112px; color: var(--sl-ink); font-family: var(--font-sans); }
-.screenHeader { position: sticky; z-index: 3; top: 0; display: flex; min-height: 48px; align-items: center; gap: 12px; margin: 8px -16px 16px; padding: 0 16px 0 20px; }
+.screenHeader { position: sticky; z-index: 3; top: 0; display: flex; min-height: 48px; align-items: center; gap: 12px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
 .screenHeader h1 { min-width: 0; margin: 0; overflow: hidden; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; font: 500 24px/32px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; -webkit-text-fill-color: transparent; }
 .middle { display: flex; flex: 1; flex-direction: column; justify-content: center; padding: 40px 4px; text-align: center; }
 .emptyArt { display: block; width: 240px; height: 240px; margin: 0 auto 16px; }

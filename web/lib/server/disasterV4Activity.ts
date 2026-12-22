@@ -17,7 +17,7 @@ const LEDGER_SECONDS = 5;
 
 type Provider = Pick<rpc.Server, "getHealth" | "getEvents">;
 type EventFilter = rpc.Api.EventFilter;
-type Described = ReturnType<typeof describeDisasterEvent> & { causeId?: string; stageIndex?: number; tipFee?: true };
+type Described = ReturnType<typeof describeDisasterEvent> & { causeId?: string; causeKey?: "v4"; stageIndex?: number; tipFee?: true };
 export type DisasterV4ActivityEvent = Described & { id: string; ledger: number; hash: string; link: string; time: string };
 export type DisasterV4Activity = {
   events: DisasterV4ActivityEvent[];
@@ -93,8 +93,10 @@ function windowDays(page: rpc.Api.GetEventsResponse, oldest: number, latest: num
   return Math.max(1, Math.round(seconds / 86_400));
 }
 
-export async function scanDisasterV4Activity(provider: Provider, { vaultId, causeV2Id, sacId, tipRouterId }: {
+export async function scanDisasterV4Activity(provider: Provider, { vaultId, causeV2Id, causeV4Id, sacId, tipRouterId }: {
   vaultId: string; causeV2Id: string; sacId: string;
+  /** K14: the split-claims cause contract (route prefix v4) that pays this vault too; its fees link to `/cause/v4-<id>`. */
+  causeV4Id?: string;
   /** The tip router that pays this vault 1% of every tip (CONTRACTS.tipRouterUsdc, the USDC vault only). */
   tipRouterId?: string;
 }): Promise<DisasterV4Activity> {
@@ -102,11 +104,13 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   const { oldestLedger: oldest, latestLedger: latest } = health;
   if (!ledgerNumber(oldest) || !ledgerNumber(latest) || oldest > latest) throw new Error("Vault event range is unavailable.");
 
-  const [own, releases, tips] = await Promise.all([
+  const none = Promise.resolve({ events: [] as rpc.Api.EventResponse[] });
+  const releasesOf = (id: string) => scanRange(provider, [{ type: "contract", contractIds: [id], topics: [[sym("released"), "*", "*"]] }], oldest, latest);
+  const [own, releases, splitReleases, tips] = await Promise.all([
     scanRange(provider, [{ type: "contract", contractIds: [vaultId] }], oldest, latest),
-    scanRange(provider, [{ type: "contract", contractIds: [causeV2Id], topics: [[sym("released"), "*", "*"]] }], oldest, latest),
+    releasesOf(causeV2Id), causeV4Id ? releasesOf(causeV4Id) : none,
     tipRouterId ? scanRange(provider, [{ type: "contract", contractIds: [tipRouterId], topics: [[sym("tipped"), "*", "*"]] }], oldest, latest)
-      : Promise.resolve({ events: [] as rpc.Api.EventResponse[] }),
+      : none,
   ]);
 
   const direct: DisasterV4ActivityEvent[] = own.events.map(event => {
@@ -122,12 +126,12 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   // ponytail: 40 of each per scan; a busier vault (over 40 tips between 6-hour ledger runs) needs paging here.
   const newest = <T extends { event: rpc.Api.EventResponse }>(list: T[]) =>
     list.sort((a, b) => b.event.ledger - a.event.ledger || b.event.id.localeCompare(a.event.id));
-  const releaseFees = newest(
-    releases.events.flatMap(event => {
-      if (event.topic.length < 3 || topicName(event) !== "released") return [];
-      const description = describeCauseVaultRelease(scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value));
-      return description ? [{ event, description, from: causeV2Id }] : [];
-    }));
+  const causeFees = (list: rpc.Api.EventResponse[], from: string, causeKey?: "v4") => list.flatMap(event => {
+    if (event.topic.length < 3 || topicName(event) !== "released") return [];
+    const description = describeCauseVaultRelease(scValToNative(event.topic[1]), scValToNative(event.topic[2]), scValToNative(event.value));
+    return description ? [{ event, description: causeKey ? { ...description, causeKey } : description, from }] : [];
+  });
+  const releaseFees = newest([...causeFees(releases.events, causeV2Id), ...(causeV4Id ? causeFees(splitReleases.events, causeV4Id, "v4") : [])]);
   const tipFees = newest(
     tips.events.flatMap(event => {
       if (event.topic.length < 3 || topicName(event) !== "tipped") return [];
@@ -177,9 +181,9 @@ const recent = new Map<string, { startedAt: number; expiresAt: number; forced: b
  * that read. On 16 Dec 2026 a scan from five seconds before a $1 gift answered the read just after it, and Vercel's
  * edge kept that answer for the next 30 s, so "collected in December" stayed $1 short while the gift was listed.
  */
-export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; sacId: string; tipRouterId?: string },
+export function readDisasterV4Activity(provider: Provider, ids: { vaultId: string; causeV2Id: string; causeV4Id?: string; sacId: string; tipRouterId?: string },
   since = 0) {
-  const key = `${ids.vaultId}:${ids.causeV2Id}:${ids.sacId}:${ids.tipRouterId ?? ""}`;
+  const key = `${ids.vaultId}:${ids.causeV2Id}:${ids.causeV4Id ?? ""}:${ids.sacId}:${ids.tipRouterId ?? ""}`;
   const now = Date.now();
   const cached = recent.get(key);
   const fresh = !!cached && cached.expiresAt > now;

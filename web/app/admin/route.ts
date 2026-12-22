@@ -13,6 +13,8 @@ import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/ad
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
 import { adminCauseReviewsUrl, renderCauseReviewsQueue, type AdminCauseReviewFilter } from "@/lib/admin-cause-reviews-view";
 import { adminReviewCause, listCauseV2ReviewsForModerators, setCauseV2ReviewHidden } from "@/lib/server/causeV2Reviews";
+import { adminCauseCommentsUrl, renderCauseCommentsQueue } from "@/lib/admin-cause-comments-view";
+import { listCauseDonorCommentsForModerators, setCauseDonorCommentHidden } from "@/lib/server/causeDonorComments";
 import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
@@ -21,6 +23,10 @@ import { renderGasFeePanel } from "@/lib/admin-gas-fee";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/lib/admin-feedback-view";
 import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
+import { loadUserDevices } from "@/lib/server/userDevices";
+import { devicesByUser } from "@/lib/admin-devices";
+import { adminReceiptsFilter, renderReceiptDetail, renderReceiptsPanel } from "@/lib/admin-receipts-view";
+import { getReceiptForAdmin, listReceiptsForAdmin } from "@/lib/server/adminReceipts";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -50,6 +56,23 @@ export async function GET(request: Request): Promise<Response> {
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
     }
+    if (params.get("section") === "receipts") {
+      // D4 Send receipts and their audit trail, read-only (lib/server/adminReceipts.ts). Nothing here writes.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const receiptId = params.get("receipt");
+      if (receiptId !== null) {
+        const result = await getReceiptForAdmin(receiptId);
+        return new Response(renderAdminDocument("Receipt · Salapi Admin", renderReceiptDetail(viewer, result.ok
+          ? { row: result.row, events: result.events } : { error: result.code === "not_found" || result.code === "missing" ? result.code : "unavailable" })),
+        { status: result.ok ? 200 : result.code === "not_found" ? 404 : 503, headers: HEADERS });
+      }
+      const filter = adminReceiptsFilter(params);
+      const result = await listReceiptsForAdmin(filter);
+      return new Response(renderAdminDocument("Receipts · Salapi Admin", renderReceiptsPanel(viewer, result.ok
+        ? { rows: result.rows, counts: result.counts, more: result.more, filter }
+        : { filter, error: result.code === "invalid_search" || result.code === "missing" ? result.code : "unavailable" })),
+      { status: result.ok ? 200 : result.code === "invalid_search" ? 400 : 503, headers: HEADERS });
+    }
     if (params.get("section") === "feedback") {
       // Feedback from the app's forms, with "Tandai selesai" / "Buka lagi" (lib/server/adminFeedback.ts).
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
@@ -72,6 +95,21 @@ export async function GET(request: Request): Promise<Response> {
         : await listCauseV2ReviewsForModerators({ offset: filter.offset, cause, state: filter.state });
       return new Response(renderAdminDocument("Cause reviews · Salapi Admin", renderCauseReviewsQueue(viewer, {
         reviews: result.ok ? result.reviews : [], more: result.ok && result.more, error: !result.ok, invalidCause,
+        filter: cause ? { ...filter, cause: cause.routeId } : filter,
+        notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
+      })), { status: result.ok ? 200 : 503, headers: HEADERS });
+    }
+    if (params.get("section") === "cause-comments") {
+      // Donor comments on causes, moderated like Cause reviews: hiding only sets a flag the app never renders.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const notice = params.get("notice");
+      const filter = reviewFilter(params);
+      const cause = filter.cause ? adminReviewCause(filter.cause) : null;
+      const invalidCause = Boolean(filter.cause) && !cause;
+      const result = invalidCause ? { ok: true as const, comments: [], more: false }
+        : await listCauseDonorCommentsForModerators({ offset: filter.offset, cause, state: filter.state });
+      return new Response(renderAdminDocument("Cause comments · Salapi Admin", renderCauseCommentsQueue(viewer, {
+        comments: result.ok ? result.comments : [], more: result.ok && result.more, error: !result.ok, invalidCause,
         filter: cause ? { ...filter, cause: cause.routeId } : filter,
         notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { status: result.ok ? 200 : 503, headers: HEADERS });
@@ -111,10 +149,13 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
-    const [directory, snapshot] = await Promise.all([
+    // Devices likewise: null (no table yet, or a failed read) only says the device report is unavailable.
+    const [directory, snapshot, deviceRows] = await Promise.all([
       loadAdminDirectory(),
       readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; }),
+      loadUserDevices().catch(() => null),
     ]);
+    const devices = deviceRows ? devicesByUser(deviceRows) : null;
     // Admins are always team; SALAPI_TEAM_USER_IDS adds other internal accounts.
     const users = markTeam(directory.users, new Set([...access.adminIds, ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]));
     const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
@@ -127,6 +168,7 @@ export async function GET(request: Request): Promise<Response> {
       const detail = await loadAdminUserDetail(target);
       return new Response(renderAdminDocument(`${target.email ?? target.id} · Salapi Admin`, renderAdminUserDetail({
         ...viewer, detail, isAdmin: access.adminIds.has(target.id.toLowerCase()), handles,
+        devices: devices ? devices.get(target.id.toLowerCase()) ?? [] : null,
       })), { headers: HEADERS });
     }
     const txById = snapshot ? new Map([...snapshot.latest].map(([id, row]) => [id, row.txSent])) : undefined;
@@ -138,7 +180,7 @@ export async function GET(request: Request): Promise<Response> {
       const now = new Date();
       const period = { month: query.month, from: query.from, to: query.to };
       const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }));
-      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period)), { headers: {
+      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices)), { headers: {
         ...HEADERS,
         "Content-Type": XLSX_TYPE,
         "Content-Disposition": `attachment; filename="${xlsxFilename(now, period)}"`,
@@ -150,6 +192,7 @@ export async function GET(request: Request): Promise<Response> {
     const body = renderAdminPanel({
       users, walletCount: directory.walletCount, rows, query, page, pages,
       matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
+      devices,
     });
     // The proxy's per-request CSP nonce lets the panel's one filter script run.
     return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });
@@ -179,7 +222,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback")
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -206,6 +249,16 @@ export async function POST(request: Request): Promise<Response> {
     if ([...fields.keys()].some(key => key !== "reviewId" && key !== "hidden") || reviewIds.length !== 1 || hidden.length !== 1
       || !isReportUuid(reviewIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
     const result = await setCauseV2ReviewHidden({ reviewId: reviewIds[0], hidden: hidden[0] === "1", actorId: access.userId });
+    return back(result.ok ? "updated" : "unavailable");
+  }
+
+  if (section === "cause-comments") {
+    const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
+      Location: new URL(adminCauseCommentsUrl(reviewFilter(requestUrl.searchParams), notice), requestUrl).href } });
+    const commentIds = fields.getAll("commentId"), hidden = fields.getAll("hidden");
+    if ([...fields.keys()].some(key => key !== "commentId" && key !== "hidden") || commentIds.length !== 1 || hidden.length !== 1
+      || !isReportUuid(commentIds[0]) || (hidden[0] !== "1" && hidden[0] !== "0")) return back("unavailable");
+    const result = await setCauseDonorCommentHidden({ commentId: commentIds[0], hidden: hidden[0] === "1", actorId: access.userId });
     return back(result.ok ? "updated" : "unavailable");
   }
 

@@ -36,12 +36,12 @@ let pending = 0;
 let pendingPeek = 0;
 
 /**
- * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM) and v3 (USDC). v3 joins
+ * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM), v3 and v4 (USDC). v3 joins
  * together with per-deployment failure isolation in readProfile [C11]; DESIGN PR-17.
  */
 function organizerDeployments(): OrganizerDeployment[] {
   return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
-    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3");
+    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3" || deployment.key === "v4");
 }
 
 /**
@@ -125,17 +125,15 @@ async function readProfile(wallet: string) {
   return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded };
 }
 
-/** The profile's written reviews: Cause v1 rows and Cause v2 comments, for rated causes only. A failed read is null
- *  (the profile then keeps the on-chain totals). */
+/** The profile's ratings: Cause v1 rows, and every app-confirmed rating of the Cause v2 (XLM) and v3 (USDC) causes with
+ *  its comment, for rated causes only. A failed read is null (the profile then keeps the on-chain totals). */
 async function readProfileReviews(causes: OrganizerCause[]): Promise<ProfileReviews> {
   const rated = (version: OrganizerCause["version"]) => causes.filter(cause => cause.version === version && cause.ratings.count).map(cause => cause.id);
-  // v2 rows read the deployment the "v2" causes were verified on.
-  const v2ContractId = organizerDeployments().find(deployment => deployment.key === "v2")?.contractId ?? null;
-  const [reviews, v2Reviews] = await Promise.all([
-    readOrganizerV1Reviews(rated("v1")).catch(() => null),
-    readOrganizerV2Reviews(v2ContractId, rated("v2")).catch(() => null),
-  ]);
-  return { reviews, v2Reviews };
+  // Each version's rows read the deployment its causes were verified on.
+  const contractOf = (key: "v2" | "v3" | "v4") => organizerDeployments().find(deployment => deployment.key === key)?.contractId ?? null;
+  const read = (key: "v2" | "v3" | "v4") => rated(key).length ? readOrganizerV2Reviews(contractOf(key), rated(key), key).catch(() => null) : Promise.resolve([]);
+  const [reviews, v2, v3, v4] = await Promise.all([readOrganizerV1Reviews(rated("v1")).catch(() => null), read("v2"), read("v3"), read("v4")]);
+  return { reviews, v2Reviews: v2 && v3 && v4 ? [...v2, ...v3, ...v4] : null };
 }
 
 /** Shared for 30 s per organizer and set of rated causes; a failed read is not kept. */
@@ -217,4 +215,11 @@ function baseOrganizer(wallet: string, peek: boolean): Promise<PublicCauseOrgani
   };
   cache.set(wallet, entry);
   return entry.result;
+}
+
+/** The causes `wallet` started, as its public profile lists them (the same bounded, shared read), for You's "Your
+ *  causes" tab (owner, 20 Dec 2026). null when the profile could not be read. */
+export async function readOrganizedCauses(wallet: string): Promise<{ handle: string | null; causes: OrganizerCause[] } | null> {
+  const { handle, profile } = await publicCauseOrganizer(wallet);
+  return profile ? { handle, causes: profile.causes } : null;
 }

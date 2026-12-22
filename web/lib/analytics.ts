@@ -346,6 +346,11 @@ export function createAnalytics(config: AnalyticsConfig | null, getWindow: () =>
       }
       return true;
     },
+    /** Whether fbevents.js may be added now: it reads the address bar when it arrives. */
+    metaMayRead(): boolean {
+      const win = getWindow();
+      return Boolean(win && metaSafe(win));
+    },
     track,
     trackOnce,
     /**

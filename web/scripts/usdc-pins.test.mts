@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Asset, Networks, StrKey } from "@stellar/stellar-sdk";
+import { DISASTER_FEEDS } from "../lib/featured-disaster.ts";
 import { USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "../lib/wallet-activity.ts";
 import { CAUSE_V2_WASM_HASH, USDC_SAC, VAULT_V4_WASM_HASH } from "./usdc-deploy-args.mts";
 import { IDS, loadRegistry, pinnedRegistry, pinnedUsdcIds, source } from "./usdc-registry-fixture.mts";
@@ -17,9 +18,30 @@ const GUARDIANS = ["GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG", "
   "GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE"];
 const FEE_RECEIVER = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const ATTESTOR = "72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7";
+// K14's split-claims Cause contract (route prefix v4), deployed 20 Dec 2026 (PR #611).
+const SPLIT_CAUSE = "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55";
+// Cause v5 (withdraw anytime + admin freeze), deployed 21 Dec 2026 (PR #624). Registered, and hidden while SALAPI_CAUSE_V5 is off.
+const CAUSE_V5 = "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK";
+
+test("Cause v5 is pinned once in CONTRACTS and registered with its own ABI, never as a Cause v2 or current deployment", () => {
+  assert.ok(StrKey.isValidContract(CAUSE_V5));
+  const stellar = source("../lib/server/stellar.ts");
+  assert.equal(stellar.split(CAUSE_V5).length - 1, 1);
+  assert.match(stellar, /causeCampaignV5Usdc: "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK",/);
+  const { causes } = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const v5 = causes.causeDeploymentByContract(CAUSE_V5);
+  assert.deepEqual({ ...v5 }, { key: "v5", contractId: CAUSE_V5, wasm: 5, version: 5, asset: "USDC", tokenSac: IDS.usdcSac,
+    apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
+    vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true });
+  assert.ok(!Array.from(causes.pinnedCauseV2ContractIds()).includes(CAUSE_V5));
+  assert.equal(causes.causeV2DeploymentByContract(CAUSE_V5), null, "no Cause v2 action ever reaches it");
+  assert.equal(causes.causeV2Route("v5-1"), null);
+  for (const phase of ["off", "preview", "default"] as const) assert.equal(causes.causeDeploymentListed({ key: "v5" }, phase), false, phase);
+  assert.equal(causes.currentCauseDeployment("11111111-1111-4111-8111-111111111111").key, "v4", "new causes still go to v4");
+});
 
 test("the USDC Cause v2 and Vault v4 deployments are pinned to the read-back-verified Testnet ids", () => {
-  assert.deepEqual(pinnedUsdcIds(), { v3: CAUSE, usdcVault: VAULT });
+  assert.deepEqual(pinnedUsdcIds(), { v3: CAUSE, v4: SPLIT_CAUSE, v5: CAUSE_V5, usdcVault: VAULT });
   for (const id of [CAUSE, VAULT]) assert.ok(StrKey.isValidContract(id), id);
   const stellar = source("../lib/server/stellar.ts");
   // One literal each, inside CONTRACTS; every other reader takes them from the registries.
@@ -39,8 +61,9 @@ test("no environment value can pin, repoint or disable a USDC deployment", () =>
     assert.doesNotMatch(code, /process\.env/, path);
     assert.doesNotMatch(code, /["'`]C[A-Z2-7]{55}["'`]/, `${path}: ids are CONTRACTS.* constants`);
   }
-  assert.match(source("../lib/server/causeDeployments.ts"), /\{ key: "v3", contractId: CONTRACTS\.causeCampaignV3Usdc, wasm: 2, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac,/);
-  assert.match(source("../lib/server/vaultDeployments.ts"), /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", tipRouter: CONTRACTS\.tipRouterUsdc \}/);
+  assert.match(source("../lib/server/causeDeployments.ts"), /\{ key: "v3", contractId: CONTRACTS\.causeCampaignV3Usdc, wasm: 2, version: 2, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac,/);
+  assert.match(source("../lib/server/causeDeployments.ts"), /\{ key: "v4", contractId: CONTRACTS\.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac,/);
+  assert.match(source("../lib/server/vaultDeployments.ts"), /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", splitCauseKey: "v4", tipRouter: CONTRACTS\.tipRouterUsdc \}/);
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default", CAUSE_CAMPAIGN_V3_CONTRACT: IDS.v2, DISASTER_V4_USDC_CONTRACT: IDS.legacyVault,
     DISASTER_V4_CONTRACT: "not-a-contract" } });
   assert.equal(registry.causes.requireCauseDeployment("v3").contractId, CAUSE);
@@ -72,7 +95,16 @@ test("registry pairing: v3's 1% fee funds usdc-v4, both on the USDC SAC; v2 stay
     attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true });
   assert.equal(registry.causes.causeDeploymentByContract(CAUSE)?.key, "v3");
   assert.equal(registry.causes.causeV2DeploymentByContract(CAUSE)?.key, "v3", "confirm and reconcile resolve a v3 intent [C1]");
-  assert.deepEqual(Array.from(registry.causes.pinnedCauseV2ContractIds()), [IDS.v2, CAUSE]);
+  assert.deepEqual(Array.from(registry.causes.pinnedCauseV2ContractIds()), [IDS.v2, CAUSE, SPLIT_CAUSE]);
+  // K14: the split-claims contract pays the same vault in the same token, read beside v3.
+  const v4 = registry.causes.requireCauseDeployment("v4");
+  assert.deepEqual({ vaultKey: v4.vaultKey, tokenSac: v4.tokenSac, version: v4.version, split: usdcVault?.splitCauseKey },
+    { vaultKey: "usdc-v4", tokenSac: IDS.usdcSac, version: 3, split: "v4" });
+  // The Vault and the web Home list disasters from every cause contract that pays this vault: until 22 Dec 2026 they read
+  // v3 only, so an urgent cause made on v4 never showed. A new cause contract goes into DISASTER_FEEDS too. Cause v5 is
+  // listed nowhere while SALAPI_CAUSE_V5 is `off`: it joins these feeds with its lists, before that switch reaches everyone.
+  assert.deepEqual([...DISASTER_FEEDS.v3], Array.from(registry.causes.pinnedCauseDeployments())
+    .filter(entry => entry.vaultKey === "usdc-v4" && entry.key !== "v5").map(entry => entry.key));
   assert.equal(registry.vaults.vaultDeploymentByContract(VAULT)?.key, "usdc-v4");
   // The app's own USDC SAC (the literal CONTRACTS.tokenUsdcSac re-exports), not the fixture compared with itself:
   // Circle's Testnet USDC, recomputed from its issuer, and the token both USDC entries above were read with.
@@ -102,7 +134,8 @@ test("pinned, but nothing users see or do changes while SALAPI_USDC_ROLLOUT is u
     // Writes: everyone but a preview owner creates on Cause v2 and contributes to CB76.
     for (const user of [owner, "22222222-2222-4222-8222-222222222222", null]) {
       const usdc = preview && user === owner;
-      assert.equal(registry.causes.currentCauseDeployment(user).key, usdc ? "v3" : "v2", `${label} ${user}`);
+      // K14 (20 Dec 2026): new USDC causes go to the split-claims contract.
+      assert.equal(registry.causes.currentCauseDeployment(user).key, usdc ? "v4" : "v2", `${label} ${user}`);
       assert.equal(registry.vaults.currentVaultKey(user), usdc ? "usdc-v4" : "legacy-v4", `${label} ${user}`);
       assert.equal(registry.causes.causeDeploymentRole(v2, user), usdc ? "archive" : "current", `${label} ${user}`);
     }

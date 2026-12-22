@@ -4,7 +4,6 @@ export const CONFIRMATION_INTENT_TTL_SECONDS = 120;
 
 export type ConfirmationIntentAction =
   | "username_send"
-  | "wallet_withdrawal"
   | "wallet_usdc_withdrawal"
   | "campaign_create"
   | "campaign_donate"
@@ -36,6 +35,12 @@ export type ConfirmationIntentAction =
   | "cause_v2_end"
   | "cause_v2_edit_metadata"
   | "cause_v2_update_goal"
+  | "cause_v2_claim_fee"
+  | "cause_v5_create"
+  | "cause_v5_donate"
+  | "cause_v5_withdraw"
+  | "cause_v5_proof"
+  | "cause_v5_claim"
   | "recurring_campaign_create"
   | "recurring_campaign_donate"
   | "recurring_campaign_submit_proof"

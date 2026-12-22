@@ -2,14 +2,32 @@ import "server-only";
 
 import { CAUSE_KYC_APPLICANT_TYPES, causeKycFromSumsub, type CauseKycView } from "@/lib/cause-v2-manage";
 import { resolveCirclesSignupIdentity } from "@/lib/server/circlesSignup";
-import { readSumsubStatus, sumsubReady } from "@/lib/server/sumsub";
+import { kycProvider } from "@/lib/kyc-provider";
+import { diditKycReady, readApprovedDiditPassForWallet, readDiditKycStatus } from "@/lib/server/diditKyc";
+import { readApprovedSumsubPassForWallet, readSumsubStatus, sumsubReady } from "@/lib/server/sumsub";
+
+/**
+ * The KYC provider this environment uses (`NEXT_PUBLIC_KYC_PROVIDER`, Sumsub by default). Didit runs only where the flag
+ * is set; both write the same five statuses and give the payout path the same `{ walletAddress, verifiedAt }` pass.
+ */
+export function kycReady(): boolean {
+  return kycProvider() === "didit" ? diditKycReady() : sumsubReady();
+}
+
+export function readKycStatus(input: { ownerId: string; walletAddress: string; applicantType: "individual" | "company" }) {
+  return kycProvider() === "didit" ? readDiditKycStatus(input) : readSumsubStatus(input);
+}
+
+export function readApprovedKycPassForWallet(walletAddress: string) {
+  return kycProvider() === "didit" ? readApprovedDiditPassForWallet(walletAddress) : readApprovedSumsubPassForWallet(walletAddress);
+}
 
 export const KYC_BEFORE_LAUNCH = "Finish the identity check (KYC) in step 2 before you launch.";
 
 /** The furthest-along check across both applicant types, by the status route's rules; `unavailable` if unreadable. */
 async function readCauseKycFor(wallet: { ownerId: string; address: string }): Promise<CauseKycView> {
   const results = await Promise.all(CAUSE_KYC_APPLICANT_TYPES.map(applicantType =>
-    readSumsubStatus({ ownerId: wallet.ownerId, walletAddress: wallet.address, applicantType })));
+    readKycStatus({ ownerId: wallet.ownerId, walletAddress: wallet.address, applicantType })));
   return causeKycFromSumsub(results.map(result => result.ok ? result.status : null)) ?? "unavailable";
 }
 
@@ -29,5 +47,5 @@ export async function readCauseKycOnServer(wallet: { ownerId: string; address: s
  * has not passed is refused before any transaction is prepared. Step 2's locked Continue is only the screen's side of it.
  */
 export async function refuseLaunchWithoutKyc(wallet: { ownerId: string; address: string }) {
-  if (sumsubReady() && await readCauseKycFor(wallet) !== "approved") throw new Error(KYC_BEFORE_LAUNCH);
+  if (kycReady() && await readCauseKycFor(wallet) !== "approved") throw new Error(KYC_BEFORE_LAUNCH);
 }

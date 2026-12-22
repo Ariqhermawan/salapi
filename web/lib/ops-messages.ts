@@ -49,6 +49,20 @@ export function feedbackAlert(input: FeedbackAlert): string {
   ].join("\n");
 }
 
+/** Several money actions failed within minutes: which ones and how often. No reason text, person or amount. */
+export function failureBurstAlert(actions: readonly string[], minutes: number, at: Date): string {
+  const counts = new Map<string, number>();
+  for (const action of actions) counts.set(action, (counts.get(action) ?? 0) + 1);
+  return [
+    "<b>🚨 BANYAK AKSI UANG GAGAL</b>",
+    "",
+    `${actions.length} kegagalan dalam ${minutes} menit terakhir:`,
+    ...[...counts].sort((a, b) => b[1] - a[1]).map(([action, count]) => `• ${escapeTelegram(action || "tidak dikenal")}: ${count}`),
+    "",
+    `🕒 ${wibTime(at)} · tabel app_error_logs (pesan berawalan [server])`,
+  ].join("\n");
+}
+
 export type CauseReportAlert = {
   reportId: string;
   causeId: string;
@@ -120,6 +134,8 @@ const KIND_LABEL: Record<string, string> = {
 function attention(stats: DigestStats): string[] {
   const lines: string[] = [];
   if (stats.gas === "missing") lines.push("🔴 Akun sponsor gas tidak ada di Testnet: transaksi pengguna tidak bisa dibayari.");
+  if (stats.gas && typeof stats.gas === "object" && BigInt(stats.gas.availableStroops) < 20_000_000_000n)
+    lines.push("🟠 Saldo sponsor gas di bawah 2.000 XLM. Pendaftaran baru berhenti di 1.000 XLM: isi ulang akunnya.");
   if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
   if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
   return lines;
@@ -164,7 +180,8 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>⚠ LOG ERROR APLIKASI</b>",
     e ? `   Total: ${num(e.total)} · ${num(e.identities)} identitas pengguna/perangkat` : `   ${NA}`,
-    e?.top ? `   Top: ${escapeTelegram(clip(e.top, 160))} ×${num(e.topCount)}` : null,
+    // Browser-supplied text: one line in code style, so Telegram never turns part of it into a link.
+    e?.top ? `   Top: <code>${escapeTelegram(clip(e.top.replace(/\s+/g, " "), 160))}</code> ×${num(e.topCount)}` : null,
     e && e.total ? "   Satu log tidak selalu berarti satu transaksi gagal." : null,
     "",
     "<b>💬 FEEDBACK &amp; LAPORAN</b>",

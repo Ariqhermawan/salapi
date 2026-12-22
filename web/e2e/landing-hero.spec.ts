@@ -130,8 +130,9 @@ test.describe("links", () => {
     ]);
     expect(Math.abs(powered[0] - powered[1])).toBeLessThanOrEqual(1);
     const cards = page.getByRole("navigation", { name: "Try Salapi", exact: true });
-    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/landing?view=app#/causes");
-    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/landing?view=app#/send");
+    // On a computer the cards open the web version at their screen (Farrel, 18 Dec 2026, farreledwin/salapi#24).
+    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/web?screen=/causes");
+    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/web?screen=/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
     await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
     // The figure rolls with number-flow (owner, 10 Dec 2026), which draws its digits in a shadow tree.
@@ -181,8 +182,8 @@ test.describe("live figures", () => {
     });
     await page.goto("/landing", { waitUntil: "domcontentloaded" });
     await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "loading");
-    await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try the App", exact: true }).click();
-    await page.waitForURL(/view=app/);
+    await page.getByRole("navigation", { name: "Pages", exact: true }).getByRole("link", { name: "Try with Web Version", exact: true }).click();
+    await page.waitForURL(/\/app/);
     await page.waitForTimeout(2000);
     await page.goBack();
     await expect(page.locator(".lp-stats")).toHaveAttribute("data-state", "ready", { timeout: 15000 });
@@ -260,3 +261,31 @@ test.describe("live figures", () => {
     expect(await page.evaluate(() => (window as unknown as { lpStates: string[] }).lpStates)).not.toContain("off");
   });
 });
+
+// 22 Dec 2026: opening salapi.app wrote the landing's own guess over the language picked in the app.
+for (const [picked, landing] of [["id", "id"], ["vi", "en"]] as const) {
+  test(`the landing keeps the app's language: ${picked}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, locale: "en-US" });
+    const page = await context.newPage();
+    await page.addInitScript(lang => { if (!localStorage.getItem("salapi_locale")) localStorage.setItem("salapi_locale", lang); }, picked);
+    await page.goto("/landing", { waitUntil: "load" });
+    // Vietnamese has no landing copy: English here, still Vietnamese in the app.
+    await expect(page.locator("html")).toHaveAttribute("lang", landing);
+    expect(await page.evaluate(() => localStorage.getItem("salapi_locale"))).toBe(picked);
+    expect((await context.cookies()).find(cookie => cookie.name === "salapi_locale")?.value).toBe(picked);
+    await context.close();
+  });
+}
+
+// The same day: a shared link opened in English on an Indonesian, Filipino or Vietnamese phone.
+for (const [phone, language] of [["id-ID", "id"], ["fil-PH", "tl"], ["vi-VN", "vi"], ["en-PH", "en"]] as const) {
+  test(`a first visit from a ${phone} phone gets its first HTML in "${language}"`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, locale: phone });
+    const page = await context.newPage();
+    const response = await page.goto("/learn", { waitUntil: "domcontentloaded" });
+    expect(await response!.text()).toContain(`<html lang="${language}"`);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    expect((await context.cookies()).find(cookie => cookie.name === "salapi_locale")?.value).toBe(language === "en" ? undefined : language);
+    await context.close();
+  });
+}

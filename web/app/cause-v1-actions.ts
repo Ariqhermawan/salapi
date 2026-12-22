@@ -16,7 +16,7 @@ import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prep
   submitPreparedContractCallsAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
   readCauseCreateDrafts, readLatestOwnedCauseV1Draft, readOwnedCauseV1Draft, readSubmittedCauseV1Draft, saveCauseV1Draft,
-  savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media,
+  savePreparedCauseV1Metadata, createCauseV1UploadTickets, finalizeCauseV1Media, uploadCauseV1PartnerLogo,
   publishCauseV1BeneficiaryProofs, readOwnedPublishedCauseV1Metadata,
   saveEditedPublishedCauseV1Metadata, createCauseV1CoverEditTicket,
   finalizeCauseV1CoverEdit, discardCauseV1CoverEditAsset, copyCauseV2DraftToDeployment,
@@ -260,7 +260,8 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
       readContract(draft.contractId, "version"), readContract(draft.contractId, "token"),
       readContract(draft.contractId, "clock"), usdc ? Promise.resolve(null) : getMarketPrices({ forceRefresh: true }),
     ]);
-    if (onChainVersion !== version || token !== target.tokenSac || typeof nowValue !== "bigint" || nowValue <= 0n)
+    // version() is the deployment's own (3 on K14's split-claims contract, route prefix v4), not its ABI family.
+    if (onChainVersion !== (deployment ? deployment.version : 1) || token !== target.tokenSac || typeof nowValue !== "bigint" || nowValue <= 0n)
       throw new Error("Cause deployment is unavailable. No transaction was prepared.");
     if (!usdc && quote?.status !== "fresh") throw new Error("A current XLM/USD quote is unavailable. Try again before launch.");
     const usdPerXlm = quote?.status === "fresh" ? quote.assets.xlm.prices.usd : 0;
@@ -308,6 +309,9 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
         ...(item.width ? { width: item.width } : {}), ...(item.height ? { height: item.height } : {}) })),
       beneficiaryProofs: draft.proofs.map(item => ({ url: item.url, mimeType: item.mimeType,
         sizeBytes: item.sizeBytes, sha256: item.sha256 })),
+      // K13: the organizer's budget, only when they set one (it adds up to the goal: parseDraftForm checked it).
+      ...(draft.formData.budget.length ? { budget: draft.formData.budget } : {}),
+      ...(draft.formData.partner ? { partner: draft.formData.partner } : {}),
       publicContentNotice: "Cause photos, beneficiary details, and beneficiary proof files are public.",
     };
     const metadataJson = JSON.stringify(metadata);
@@ -1423,6 +1427,11 @@ export async function causeV2CreateUploadTickets(ownerId: unknown, draftId: unkn
   return draftWriteRefused(ownerId, contractId)
     ?? createCauseV1UploadTickets(ownerId, draftId, publicFiles, proofFiles, publicAcknowledged, contractId);
 }
+/** K7: the partner NGO logo picked in Create, re-encoded and stored for this draft (FormData field "logo"). */
+export async function causeV2UploadPartnerLogo(ownerId: unknown, draftId: unknown, data: FormData, contractIdValue?: unknown) {
+  const contractId = causeV2Contract(contractIdValue);
+  return draftWriteRefused(ownerId, contractId) ?? uploadCauseV1PartnerLogo(ownerId, draftId, data, contractId);
+}
 export async function causeV2FinalizeMedia(ownerId: unknown, draftId: unknown, coverIndex: unknown, contractIdValue?: unknown) {
   const contractId = causeV2Contract(contractIdValue);
   return draftWriteRefused(ownerId, contractId) ?? finalizeCauseV1Media(ownerId, draftId, coverIndex, contractId);
@@ -1484,10 +1493,20 @@ async function legacyDraftToResume(ownerId: string, contractId: string) {
 }
 
 async function resumedCauseV2Draft(ownerId: unknown, contractId: unknown, draftId: unknown) {
+  const target = causeV2DeploymentByContract(contractId);
+  // An unfinished draft from an earlier deployment continues on this one: v3 (USDC) before K14's v4, then v2 (XLM).
+  for (const key of target?.key === "v4" ? ["v3", "v2"] as const : target?.key === "v3" ? ["v2"] as const : []) {
+    const resumed = await resumedCauseV2DraftFrom(key, ownerId, contractId, draftId);
+    if (resumed) return resumed;
+  }
+  return null;
+}
+
+async function resumedCauseV2DraftFrom(key: "v2" | "v3", ownerId: unknown, contractId: unknown, draftId: unknown) {
   try {
     const target = causeV2DeploymentByContract(contractId);
-    const legacy = causeDeployment("v2");
-    if (!target || !legacy?.contractId || target.key === "v2" || typeof ownerId !== "string"
+    const legacy = causeDeployment(key);
+    if (!target || !legacy?.contractId || typeof ownerId !== "string"
       || currentCauseDeployment(ownerId).contractId !== target.contractId) return null;
     const found = draftId === null ? await legacyDraftToResume(ownerId, legacy.contractId)
       : await readOwnedCauseV1Draft(ownerId, draftId, legacy.contractId).then(read => read.ok ? read : null);

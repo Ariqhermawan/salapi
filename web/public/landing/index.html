@@ -6,6 +6,17 @@
   <meta name="theme-color" content="#08102e" />
   <meta name="description" content="Community giving, traced on-chain. Fund local causes with proof on Stellar and send USDC by @username." />
   <title>Salapi · Community giving, traced on-chain</title>
+  <!-- The card WhatsApp, X and other chats draw for a shared salapi.app link. They need full addresses. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Salapi" />
+  <meta property="og:url" content="https://salapi.app/" />
+  <meta property="og:title" content="Salapi · Community giving, traced on-chain" />
+  <meta property="og:description" content="Fund local causes with proof on Stellar and send USDC by @username." />
+  <meta property="og:image" content="https://salapi.app/opengraph-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Salapi logo and wordmark on a dark background" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="preload" href="/landing/assets/outfit-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/landing/landing.css" />
@@ -22,13 +33,15 @@
       addEventListener("resize", size);
       addEventListener("orientationchange", size);
       root.dataset.lp = new URLSearchParams(location.search).get("view") === "app" ? "app" : "hero";
+      // The language chosen in the app first, then the landing's own, then the phone's (as landing.js). The landing has no
+      // Vietnamese copy, so a Vietnamese reader gets English here.
       let language;
-      try { language = localStorage.getItem("salapi-lp-language"); } catch {}
-      if (!['en', 'id', 'tl'].includes(language)) {
+      try { language = ["salapi_locale", "salapi-lp-language"].map((key) => localStorage.getItem(key)).find((value) => ['en', 'id', 'tl', 'vi'].includes(value)); } catch {}
+      if (!language) {
         const first = navigator.languages?.[0] || navigator.language || '';
         language = /^(id|in)\b/i.test(first) ? 'id' : /^(fil|tl)\b/i.test(first) ? 'tl' : 'en';
       }
-      root.lang = language;
+      root.lang = language === 'vi' ? 'en' : language;
     })();
   </script>
 </head>
@@ -49,7 +62,7 @@
       const play = carry[2] === 'out' ? 'out' : 'in';
       if (Date.now() - since > 5000) since = 0;
       document.body.insertAdjacentHTML('afterbegin',
-        '<div id="lp-veil" data-state="on" data-play="' + (since ? play : 'late') + '"' +
+        '<div id="lp-veil" data-state="on"' + (document.documentElement.dataset.lp === 'app' ? ' data-tone="light"' : '') + ' data-play="' + (since ? play : 'late') + '"' +
         (since ? ' data-since="' + since + '" data-floor="' + floor + '" style="--t:-' + (Date.now() - since) + 'ms;--floor:' + floor + 'ms"' : '') +
         ' role="status">' + art() + '</div>');
 
@@ -97,10 +110,11 @@
     <div class="lp-bar">
       <nav class="lp-tabs" aria-label="Pages" data-copy-aria="tabsLabel">
         <a class="lp-tab" href="/landing" data-tab="hero" data-copy="tabHome" aria-current="page">Home</a>
-        <a class="lp-tab" href="/landing?view=app" data-tab="app" data-copy="tabApp">Try the App</a>
-        <!-- The web version (owner, 16 Dec 2026): the app across a computer window instead of inside the drawn phone. Only a
-             computer shows it (lp.css); Try the App stays the phone. -->
-        <a class="lp-tab lp-tab-web" href="/web" data-leave data-copy="tabWeb">Web version</a>
+        <!-- A computer gets two ways in (Farrel, 18 Dec 2026): Try with Web Version, the app across the window (owner, 16 Dec
+             2026), and Try with Mobile Version, the app inside the drawn phone. Only a computer shows the web tab, and the
+             app tab says "Try the App" everywhere else, where the app is the only way in (lp.css). -->
+        <a class="lp-tab lp-tab-web" href="/web" data-leave data-copy="tabWeb">Try with Web Version</a>
+        <a class="lp-tab" href="/landing?view=app" data-tab="app"><span class="lp-tab-app" data-copy="tabApp">Try the App</span><span class="lp-tab-mobile" data-copy="tabMobile">Try with Mobile Version</span></a>
         <a class="lp-tab" href="/landing?view=app#/docs" data-leave data-copy="docs">Docs</a>
       </nav>
       <!-- Powered by Stellar stands at the bar's left on the hero from 768 px (owner, 10 Dec 2026), leaving the badge row to

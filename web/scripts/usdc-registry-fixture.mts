@@ -11,8 +11,8 @@ import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 
 export const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (code: string) => ts.transpileModule(code, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+const compile = (code: string, jsx = false) => ts.transpileModule(code, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
 }).outputText;
 
 const contract = (byte: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, byte));
@@ -24,7 +24,7 @@ export function pinnedUsdcIds() {
     if (!match) throw new Error(`CONTRACTS.${name} is not pinned in lib/server/stellar.ts`);
     return match[1];
   };
-  return { v3: read("causeCampaignV3Usdc"), usdcVault: read("disasterV4Usdc") };
+  return { v3: read("causeCampaignV3Usdc"), v4: read("causeCampaignV4Usdc"), v5: read("causeCampaignV5Usdc"), usdcVault: read("disasterV4Usdc") };
 }
 export const IDS = {
   v1: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD",
@@ -32,6 +32,10 @@ export const IDS = {
   legacyVault: "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK",
   v3: contract(31),
   usdcVault: contract(32),
+  /** K14's split-claims Cause contract (route prefix v4). */
+  v4: contract(33),
+  /** Cause v5, withdraw anytime (route prefix v5, its own ABI). */
+  v5: contract(34),
   xlmSac: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
   usdcSac: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
 } as const;
@@ -55,6 +59,7 @@ export type Registry = {
   env: Record<string, string | undefined>;
   stellar: Record<string, unknown>;
   rollout: typeof import("../lib/server/usdcRollout.ts");
+  causeV5Rollout: typeof import("../lib/server/causeV5Rollout.ts");
   causes: typeof import("../lib/server/causeDeployments.ts");
   vaults: typeof import("../lib/server/vaultDeployments.ts");
   vaultKey: typeof import("../lib/vault-key.ts");
@@ -69,7 +74,7 @@ export type Registry = {
  * `bareIdGrace: false` simulates the release after the one-release grace [C2]: lib/cause-deployment.ts with
  * CAUSE_ACTION_BARE_ID_GRACE set to false, so the Cause v2 actions refuse a bare campaign id.
  */
-export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; usdcVault?: string }; bareIdGrace?: boolean;
+export function loadRegistry(options: { env?: Record<string, string | undefined>; pin?: { v3?: string; v4?: string; v5?: string; usdcVault?: string }; bareIdGrace?: boolean;
   v1?: string | null; v2?: string | null; legacyVault?: string | null } = {}): Registry {
   const env: Record<string, string | undefined> = { ...options.env };
   const causeSource = source("../lib/server/causeDeployments.ts");
@@ -79,6 +84,8 @@ export function loadRegistry(options: { env?: Record<string, string | undefined>
   const stellar = {
     CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac,
       ...(options.pin?.v3 ? { causeCampaignV3Usdc: options.pin.v3 } : {}),
+      ...(options.pin?.v4 ? { causeCampaignV4Usdc: options.pin.v4 } : {}),
+      ...(options.pin?.v5 ? { causeCampaignV5Usdc: options.pin.v5 } : {}),
       ...(options.pin?.usdcVault ? { disasterV4Usdc: options.pin.usdcVault } : {}) },
     causeCampaignV1Id: () => options.v1 === undefined ? IDS.v1 : options.v1,
     causeCampaignV2Id: () => options.v2 === undefined ? IDS.v2 : options.v2,
@@ -91,13 +98,14 @@ export function loadRegistry(options: { env?: Record<string, string | undefined>
   const routes = run<Registry["routes"]>(compile(options.bareIdGrace === false
     ? routeSource.replace(GRACE, "export const CAUSE_ACTION_BARE_ID_GRACE = false;") : routeSource), {}, env);
   const rollout = run<Registry["rollout"]>(compile(source("../lib/server/usdcRollout.ts")), {}, env);
+  const causeV5Rollout = run<Registry["causeV5Rollout"]>(compile(source("../lib/server/causeV5Rollout.ts")), { "@/lib/server/usdcRollout": rollout }, env);
   const causes = run<Registry["causes"]>(compile(causeSource), {
-    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey, "@/lib/cause-deployment": routes,
+    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/server/causeV5Rollout": causeV5Rollout, "@/lib/vault-key": vaultKey, "@/lib/cause-deployment": routes,
   }, env);
   const vaults = run<Registry["vaults"]>(compile(vaultSource), {
     "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey,
   }, env);
-  return { env, stellar, rollout, causes, vaults, vaultKey, routes };
+  return { env, stellar, rollout, causeV5Rollout, causes, vaults, vaultKey, routes };
 }
 
 /** The registry exactly as production loads it after PR-06: the USDC ids pinned in lib/server/stellar.ts. */
@@ -117,5 +125,5 @@ export function strict<T extends Record<string, unknown>>(name: string, members:
 }
 
 export function transpiled(path: string) {
-  return compile(source(path));
+  return compile(source(path), path.endsWith(".tsx"));
 }

@@ -172,6 +172,8 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
           return { ok: true, to: recipient, amountStroops: "153846153", link: "https://stellar.expert/explorer/testnet/tx/test-server-receipt" };
         },
         cancelUsernameSend: async () => { log.cancels++; return { ok: true }; },
+        // D4: no unresolved server receipt to restore on mount.
+        unresolvedSendReceipt: async () => { assert.equal(preview, false, "A local preview never reads server receipts"); return null; },
       };
       if (instantTapStub(name)) return instantTapStub(name);
       throw new Error(`Unexpected dependency: ${name}`);

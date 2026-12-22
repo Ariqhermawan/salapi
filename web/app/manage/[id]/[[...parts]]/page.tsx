@@ -11,6 +11,7 @@ import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
 import { causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 import { causePayoutLineWarning } from "@/lib/server/causeUsdcLines";
+import { kycReady } from "@/lib/server/causeKyc";
 
 // Every Cause v2 manage URL resolves to exactly one screen. An unknown section is
 // a 404, never a silent fallback that renders a different screen under its URL.
@@ -20,10 +21,25 @@ const CAUSE_V2_SECTIONS: Record<string, Section | "edit" | "goal" | "updates" | 
 };
 const UPDATE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function ManageCauseAliasPage({ params }: { params: Promise<{ id: string; parts?: string[] }> }) {
+type Props = { params: Promise<{ id: string; parts?: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function ManageCauseAliasPage({ params, searchParams }: Props) {
   const { id, parts = [] } = await params;
+  // Cause v5 has a page of its own (_lib/cause-v5-manage.tsx). In local preview sample data stands in for the server's.
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && /^v5-\d+$/.test(id)) {
+    if (parts.length > 1 || (parts.length === 1 && parts[0] !== "withdraw")) notFound();
+    const [{ default: Preview }, { PREVIEW_STATES }, query] = await Promise.all([
+      import("@/components/cause-v5/Preview"), import("@/lib/cause-v5-preview"), searchParams]);
+    const state = PREVIEW_STATES.find(name => name === query.state) ?? "f0";
+    const network = query.net === "mainnet" ? "mainnet" : "testnet";
+    return <Preview key={`${state}:${network}`} state={state} network={network} withdraw={parts.length ? { scan: query.scan === "1" } : undefined} />;
+  }
+  if (id.startsWith("v5-")) {
+    const [{ default: CauseV5Manage }, { scan }] = await Promise.all([import("@/app/manage/_lib/cause-v5-manage"), searchParams]);
+    return <CauseV5Manage id={id} parts={parts} scan={scan === "1"} />;
+  }
   // `v2-N` (XLM) and `v3-N` (USDC) manage the cause of that deployment [C2]; an unpinned or malformed one is not found.
-  if (/^v[23]-/.test(id)) {
+  if (/^v[234]-/.test(id)) {
     const route = causeV2Route(id);
     if (!route) notFound();
     const causeId = route.id;
@@ -60,7 +76,7 @@ export default async function ManageCauseAliasPage({ params }: { params: Promise
       ? await causePayoutLineWarning(route.deployment, result.campaign) : false;
     return <CauseV2ManageScreen key={`${routeId}:${section}`} routeId={routeId} campaign={result.campaign} section={section}
       goalUsdCents={display.goalUsdCents} payoutUsername={display.payoutUsername} stageUsdCents={display.stageUsdCents}
-      {...(asset === "USDC" ? { asset, payoutUsdcWarning } : {})} />;
+      kycReady={kycReady()} {...(asset === "USDC" ? { asset, payoutUsdcWarning } : {})} />;
   }
   // Cause v1 uses a namespace because its numeric IDs can overlap legacy D4 IDs.
   if (id.startsWith("v1-")) {

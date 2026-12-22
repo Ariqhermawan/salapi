@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import {
-  RiAddLine, RiArrowDownSLine, RiBearSmileLine, RiBrushLine, RiCheckboxCircleFill, RiCloseCircleFill, RiDropLine, RiFloodLine,
+  RiAddLine, RiArrowDownSLine, RiCheckLine, RiBearSmileLine, RiBrushLine, RiCheckboxCircleFill, RiCloseCircleFill, RiDropLine, RiFloodLine,
   RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine, RiHome4Line, RiInformationFill, RiLeafLine,
   RiParentLine, RiRestaurantLine, RiSearchLine,
 } from "@remixicon/react";
@@ -20,7 +20,7 @@ import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
-  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft } from "@/app/cause-v1-actions";
+  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft, causeV2UploadPartnerLogo } from "@/app/cause-v1-actions";
 import type { causeV1ReadDraft } from "@/app/cause-v1-actions";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
@@ -29,14 +29,19 @@ import { Clock } from "@phosphor-icons/react/dist/csr/Clock";
 import { Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
 import { causeCategoryLabel, causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { CAUSE_BUDGET_ITEM_MAX, CAUSE_BUDGET_LINES_MAX, CAUSE_BUDGET_QTY_MAX, causeBudgetTotal, parseCauseBudget, type CauseBudgetLine } from "@/lib/cause-budget";
 import { causeUsdcLineText } from "@/lib/cause-usdc-lines";
-import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
+import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_TONE, causeKycSoon, readCauseKyc,
+  type CauseKycView } from "@/lib/cause-v2-manage";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
+import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_MAX, parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 import { trackOnce } from "@/lib/analytics";
+import { textBytes } from "@/lib/text-bytes";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
 import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
@@ -46,8 +51,9 @@ import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
-/** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version. */
-const WebCreatePreview = dynamic(() => import("@/components/web/WebCreatePreview"), { ssr: false });
+/** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
+ *  drawn by the server with the form, so a hard load does not grow the preview in once the JS comes (17 Dec 2026). */
+const WebCreatePreview = dynamic(() => import("@/components/web/WebCreatePreview"));
 
 const CATEGORIES = ["Community", "Medical", "Disaster relief", "Education", "Family", "Care & meals", "Animal care", "Volunteer action", "Creator support", "Housing", "Environment", "Clean water"];
 /** Source CategoryIcon: the drawn art where a category has it, the Remix line icon otherwise. */
@@ -133,11 +139,26 @@ function initials(name: string) {
 }
 
 type Photo = { name: string; url: string; kind: "image" | "video"; file?: File };
-const PROOF_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+// Photos are re-encoded on this device (lib/ui/campaign-photo-preparation.ts), so HEIC counts, and so does a file with
+// no type at all, which some phone pickers send. The explicit list (not image/*) makes iOS hand over a JPEG copy.
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+const isPhotoFile = (file: File) => file.type === "" || PHOTO_TYPES.includes(file.type);
+const MEDIA_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,video/mp4,video/webm,video/quicktime";
 const PROOF_VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 type StageDraft = { title: string; amountCents: number | null; amountText?: string; dueDate: string };
 const blankStages = (): StageDraft[] => Array.from({ length: STAGES_MIN }, () => ({ title: "", amountCents: null, dueDate: "" }));
+const NO_PARTNER: CausePartner = { name: "", line: "", website: "", logo: "" };
+/** K13: a budget row as typed, quantity and unit price kept as text like the goal. */
+type BudgetDraft = { item: string; qty: string; unit: string };
+/** A row's finished line, "blank" when nothing is typed (it is left out), or null while it is half filled. */
+function budgetLineOf(row: BudgetDraft): CauseBudgetLine | "blank" | null {
+  const item = row.item.trim();
+  if (!item && !row.qty && !row.unit) return "blank";
+  const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+  const unitCents = parseCents(row.unit) ?? 0;
+  return item && qty >= 1 && qty <= CAUSE_BUDGET_QTY_MAX && unitCents >= 1 ? { item, qty, unitCents } : null;
+}
 type SavedDraft = Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }>;
 const instant = (value: unknown) => {
   const date = typeof value === "string" && value ? new Date(value) : null;
@@ -169,7 +190,7 @@ function savedDraftForm(saved: SavedDraft) {
   });
   const beneficiaryKind = text("beneficiaryKind");
   const savedKey: unknown = "routeKey" in saved ? saved.routeKey : undefined;
-  const routeKey: "v2" | "v3" | undefined = savedKey === "v2" || savedKey === "v3" ? savedKey : undefined;
+  const routeKey: CreateRouteKey | undefined = savedKey === "v2" || savedKey === "v3" || savedKey === "v4" ? savedKey : undefined;
   return {
     routeKey,
     title: text("title"), story: text("story"), category: text("category") || undefined,
@@ -180,6 +201,9 @@ function savedDraftForm(saved: SavedDraft) {
     fee: typeof form.organizerFeeBps === "number" ? form.organizerFeeBps / 100 : undefined,
     recurring: typeof form.recurring === "boolean" ? form.recurring : undefined,
     stages, stageDues: savedStages?.map(stage => instant(stage.dueAt)) ?? [],
+    budget: (parseCauseBudget(form.budget) ?? []).map((line): BudgetDraft => ({ item: line.item, qty: String(line.qty),
+      unit: `${Math.floor(line.unitCents / 100)}.${String(line.unitCents % 100).padStart(2, "0")}` })),
+    partner: parseCausePartner(form.partner) ?? NO_PARTNER,
     photos, mainPhotoUrl: typeof cover?.url === "string" ? cover.url : photos.find(photo => photo.kind === "image")?.url ?? null,
     proofFiles: Array.isArray(saved.beneficiaryProofs) ? saved.beneficiaryProofs.flatMap((value, index) => {
       const file = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -344,8 +368,8 @@ function TimePicker({ id, value, onChange, c }: { id: string; value: string; onC
 function KycRow({ kyc, c, busy, onAction, gate }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void;
   /** `required`: Continue waits for an approved check. `soon`: Sumsub is not connected yet, so no check can start. */
   gate?: "required" | "soon" }) {
-  const soon = gate === "soon" && (kyc === "none" || kyc === "retry" || kyc === "unavailable");
-  const note = soon ? KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
+  const soon = !!gate && causeKycSoon(kyc, gate === "required");
+  const note = soon ? CAUSE_KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
   return <div className={styles.kyc} data-kyc={kyc} data-done={kyc === "approved" || undefined}>
     <span><strong>{c("Identity check (KYC)")}</strong><small>{c(note)}</small></span>
     {kyc === "approved" ? <RiCheckboxCircleFill size={24} className={styles.kycDone} aria-label={c(CAUSE_KYC_LABEL.approved)} />
@@ -373,21 +397,22 @@ async function previewCoverDataUrl(file: File) {
 }
 
 /** The launched screen, the source's `/create/live/:id`, under the deployment the cause launched on (`v2-N`, `v3-N`). */
-const causeV2LivePath = (id: string, key: "v2" | "v3" = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
+/** The Cause v2-WASM deployment a cause is created on: v2 (XLM), v3 (USDC) or v4 (USDC, K14 split claims). */
+type CreateRouteKey = "v2" | "v3" | "v4";
+const causeV2LivePath = (id: string, key: CreateRouteKey = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
 /** useSyncExternalStore for a DOM node that is there for the page's life: nothing to subscribe to. */
 const noStore = () => () => {};
 /** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
 const CTA_MOTION = { transition: "scale 150ms ease-out, background .18s, box-shadow .18s, opacity 200ms ease-out" };
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
-/** Step 2's KYC notes for the owner's 13 Dec 2026 rule (mockup C2): before Sumsub is connected, and once it locks Continue. */
-const KYC_SOON_NOTE = "Identity checks open soon. You can continue for now.";
+/** Step 2's KYC note for the owner's 13 Dec 2026 rule (mockup C2) once Sumsub locks Continue; before, CAUSE_KYC_SOON_NOTE. */
 const KYC_REQUIRED_NOTE = "Required to start a cause. Continue opens once it is approved. It takes a few minutes.";
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
   deploymentKey = "v2", initialDraft = null, initialKyc = null, kycRequired = false }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
-  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM) or `v3` (USDC). Every action names its contract. */
-  deploymentKey?: "v2" | "v3";
+  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM), `v3` or `v4` (USDC; v4 = K14 split claims). Every action names its contract. */
+  deploymentKey?: CreateRouteKey;
   /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
    *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
   initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null;
@@ -465,6 +490,12 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [endTime, setEndTime] = useState("18:00");
   const [recurring, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
   const [stages, setStages] = useState<StageDraft[]>(restored?.stages ?? recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
+  const [budget, setBudget] = useState<BudgetDraft[]>(restored?.budget ?? []);
+  const [partner, setPartner] = useState<CausePartner>(restored?.partner ?? NO_PARTNER);
+  // The logo as picked, shown in a preview (no account) where nothing is uploaded; live, partner.logo is the stored copy.
+  const [previewLogo, setPreviewLogo] = useState("");
+  const [logoBusy, setLogoBusy] = useState(false);
+  const [logoError, setLogoError] = useState("");
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       const deadline = restored?.deadline;
@@ -496,7 +527,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // A USDC launch's own note (DESIGN [C26]): the payout wallet can't receive USDC yet, or is not on Stellar yet. Not a block.
   const [launchNote, setLaunchNote] = useState("");
   // A resumed launch still confirming on another deployment (a Cause v2 draft submitted before the switch, [C23]).
-  const [launchedKey, setLaunchedKey] = useState<"v2" | "v3">(restored?.routeKey ?? deploymentKey);
+  const [launchedKey, setLaunchedKey] = useState<CreateRouteKey>(restored?.routeKey ?? deploymentKey);
   const [liveError, setLiveError] = useState("");
   const [pendingPublish, setPendingPublish] = useState(restored?.pending ?? false);
   const [transactionLink, setTransactionLink] = useState(restored?.pending ? restored.transactionLink : "");
@@ -509,7 +540,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const frame = useSyncExternalStore(noStore, () => document.querySelector<HTMLElement>(".sl-app-frame"), () => null);
   const portalHost = useSyncExternalStore(noStore, () => document.getElementById("phone-layer") ?? document.body, () => null);
   const objectUrls = useRef(new Set<string>());
-  const initializationStarted = useRef(false);
+  // Create's opening read: one Server Action per mount, applied by the effect run still mounted (lib/ui/once-per-mount).
+  const opening = useRef<OncePerMount<Awaited<ReturnType<typeof causeCreateOpen>> | null> | null>(null);
   const draftPath = (id: string, draftStep: number) => {
     const path = causeV1DraftPath(id, draftStep);
     return version === 1 ? `${path}&version=v1` : path;
@@ -521,19 +553,17 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, []);
 
   useEffect(() => {
-    if (!live || initializationStarted.current) return;
-    initializationStarted.current = true;
-    let active = true;
-    void (async () => {
-      if (!contractId) {
+    if (!live) return;
+    // One Server Action for the session, the draft and a first empty draft: three calls ran one after another.
+    return applyOncePerMount(opening, async () => contractId
+      ? await causeCreateOpen(version, contractId, requestedDraftId, initialRecurring)
+      : null, opened => {
+      if (!opened) {
         setLiveError(`Cause v${version} is not configured on this server.`);
         setSessionReady(true);
         return;
       }
-      // One Server Action for the session, the draft and a first empty draft: three calls ran one after another.
-      const opened = await causeCreateOpen(version, contractId, requestedDraftId, initialRecurring);
       const session = opened.session;
-      if (!active) return;
       if (!session.ok) {
         setLiveError(session.error);
         setSessionReady(true);
@@ -586,6 +616,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         if (restoredForm.fee !== undefined) setFee(restoredForm.fee);
         if (restoredForm.recurring !== undefined) setRecurring(restoredForm.recurring);
         if (restoredForm.stages) setStages(withDueDates(restoredForm.stages, restoredForm.stageDues));
+        setBudget(restoredForm.budget);
+        setPartner(restoredForm.partner);
         setPhotos(restoredForm.photos);
         setMainPhotoUrl(restoredForm.mainPhotoUrl);
         setProofFiles(restoredForm.proofFiles);
@@ -606,8 +638,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         setUnfinished(opened.unfinished ?? null);
       }
       setSessionReady(true);
-    })();
-    return () => { active = false; };
+    });
   }, [live, requestedDraftId, initialRecurring, contractId, version, createActions, router, deploymentKey, drawnDraftId]);
 
   // A guest whose session ended after the page was served goes to sign in, and comes back here.
@@ -638,7 +669,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   useEffect(() => {
     if (!live || !sessionReady || !draftId) return;
-    const current = searchParams.toString();
+    // Compared with the address bar itself: useSearchParams can lag a replaceState, and a stale "step=1" there matched
+    // the step Back returned to, so the address stayed at step 2 and a reload opened step 2 (17 Dec 2026 check).
+    const current = window.location.search.slice(1);
     const params = new URLSearchParams(current);
     params.delete("draftId");
     params.set("draft", draftId);
@@ -661,6 +694,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, [feeStory]);
 
   const validTitle = title.trim().length >= 3;
+  // The limits are bytes on Stellar (lib/text-bytes.ts), so a title inside the character count can still be too long.
+  const titleTooLong = textBytes(title.trim()) > TITLE_LIMIT;
+  const stageTitleTooLong = (stage: StageDraft) => textBytes(stage.title.trim()) > STAGE_TITLE_MAX;
+  const stageTooLong = recurring && stages.some(stageTitleTooLong);
   const validStory = story.trim().length >= STORY_MIN;
   const targetCents = parseCents(goal) ?? 0;
   const validGoal = targetCents >= 100;
@@ -681,16 +718,29 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         : { text: stagesTyped ? c("{total} of {goal} in stages. {left} left.", { total: money(stagesTotal), goal: money(targetCents), left: money(targetCents - stagesTotal) })
           : c("The stages must add up to the goal, {goal}.", { goal: money(targetCents) }), tone: stagesAllAmounts ? "error" : undefined };
   const updateStage = (index: number, patch: Partial<StageDraft>) => setStages(current => current.map((stage, at) => at === index ? { ...stage, ...patch } : stage));
+  const budgetRows = budget.map(budgetLineOf);
+  const budgetLines = budgetRows.filter((row): row is CauseBudgetLine => row !== null && row !== "blank");
+  const budgetTotal = causeBudgetTotal(budgetLines);
+  const budgetHalf = budgetRows.includes(null);
+  // K13 (Ariq, 20 Dec 2026): optional, but once a line is filled the lines add up exactly to the goal before Continue.
+  const validBudget = !budgetHalf && (!budgetLines.length || budgetTotal === targetCents);
+  const updateBudget = (index: number, patch: Partial<BudgetDraft>) => setBudget(current => current.map((row, at) => at === index ? { ...row, ...patch } : row));
   const validKind = beneficiaryKind !== "";
   const validName = beneficiaryName.trim().length >= 2;
   const validPlace = location.trim().length >= 2;
   const validLink = !links.trim() || httpsLink(links.trim());
-  const validBeneficiary = validKind && validName && validPlace && validLink && (!live || !!payout);
-  const canContinue = step === 1 ? validTitle && validStory && !!category
+  // K7 (Ariq, 20 Dec 2026): optional; a partner needs a name, and its website, when given, a full https:// link.
+  const partnerValue = parseCausePartner(partner);
+  const partnerTyped = !!(partner.name.trim() || partner.line.trim() || partner.website.trim() || partner.logo || previewLogo);
+  const partnerNameMissing = partnerTyped && partner.name.trim().length < 2;
+  const partnerLinkBad = !!partner.website.trim() && !httpsLink(partner.website.trim());
+  const validPartner = partnerValue !== undefined && !partnerNameMissing;
+  const validBeneficiary = validKind && validName && validPlace && validLink && validPartner && (!live || !!payout);
+  const canContinue = step === 1 ? validTitle && !titleTooLong && validStory && !!category
     : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
       : step === 3 ? photoCount >= MEDIA_MIN
-        : validGoal && (!recurring || stagesComplete);
-  const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && (!recurring || stagesComplete);
+        : validGoal && validBudget && (!recurring || stagesComplete && !stageTooLong);
+  const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && validBudget && (!recurring || stagesComplete);
 
   function go(target: number) {
     setEnter(target > step ? "forward" : "back");
@@ -702,7 +752,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const localDeadline = new Date(`${endDate}T${endTime}:00`);
     return { title, story, category, beneficiaryKind, beneficiaryName, location, about, links, payout,
       goalCents, fundingDeadline: Number.isFinite(localDeadline.getTime()) ? localDeadline.toISOString() : "",
-      organizerFeeBps: Math.round(fee * 100), recurring,
+      organizerFeeBps: Math.round(fee * 100), recurring, budget: budgetLines, partner: partnerValue ?? null,
       stages: recurring ? stages.map(stage => ({ title: stage.title, amountCents: stage.amountCents ?? 0,
         dueAt: stage.dueDate ? new Date(`${stage.dueDate}T12:00:00`).toISOString() : "" }))
         : [{ title: "One-time payout", amountCents: goalCents, dueAt: "" }] };
@@ -729,6 +779,26 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(returnTo)}`);
   }
 
+  /** K7: the partner's logo, shrunk here (shrinkPhoto) and stored for this draft at once (public, as Create says). */
+  async function pickPartnerLogo(file: File | undefined) {
+    if (!file || logoBusy) return;
+    setLogoError("");
+    let logo: File;
+    try { logo = await shrinkPhoto(file, { maxEdge: 512, maxBytes: 256 * 1024 }); }
+    catch (failure) { setLogoError(c(photoProblemText(failure))); return; }
+    if (!live) { setPreviewLogo(URL.createObjectURL(logo)); return; }
+    if (!ownerId || !draftId) { setLogoError(c("Sign in before uploading cause photos.")); return; }
+    setLogoBusy(true);
+    const data = new FormData(); data.set("logo", logo);
+    const result = await causeV2UploadPartnerLogo(ownerId, draftId, data, v2Contract)
+      .catch(() => ({ ok: false as const, error: "The logo could not be uploaded. Try again." }));
+    setLogoBusy(false);
+    if (!result.ok) { setLogoError(causeOrganizerText(locale, result.error)); return; }
+    setPartner(current => ({ ...current, logo: result.logo }));
+  }
+  const removePartnerLogo = () => { setPartner(current => ({ ...current, logo: "" })); setPreviewLogo(""); setLogoError(""); };
+  const partnerLogoShown = partner.logo || previewLogo;
+
   async function uploadCauseMedia() {
     if (!live || mediaReady) return true;
     if (!ownerId || !draftId) { setLiveError(c("Sign in before uploading cause photos.")); return false; }
@@ -736,10 +806,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setLiveError(c("This saved cause already has photos. Add three new photos and upload them together to replace its gallery."));
       return false;
     }
-    // Photos of any size are shrunk here, one at a time, before they are sent; videos go as they are.
+    // Photos of any size are shrunk here, one at a time, before they are sent; videos go as they are. A file with no
+    // type (some phone pickers send none) is read as a photo, so it is never uploaded unshrunk with its metadata.
     const shrink = async (files: File[]) => {
       const out: File[] = [];
-      for (const file of files) out.push(file.type.startsWith("image/") ? await shrinkPhoto(file) : file);
+      for (const file of files) out.push(file.type.startsWith("video/") ? file : await shrinkPhoto(file));
       return out;
     };
     let publicFiles: File[], proofUploads: File[];
@@ -795,6 +866,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const editStep = (at: number) => { setFromReview(true); go(at); };
 
   async function prepareLaunch() {
+    // A draft saved before this check opens on the step that says what to shorten, not on a refused launch.
+    if (titleTooLong || stageTooLong) { editStep(titleTooLong ? 1 : 4); return; }
     if (!live) { setReviewOpen(true); return; }
     if (saving || !ownerId || !draftId) return;
     if (!payout) { setLiveError(c("Set a Salapi username for your wallet before launching this cause.")); return; }
@@ -876,10 +949,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     // Photos, plus one video at most (owner decision 9 Dec 2026), the same types and 50 MB limit as the cause's video.
     const usableVideos = selected.filter(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size <= VIDEO_MAX_BYTES);
     const videos = usableVideos.slice(0, proofFiles.some(file => file.kind === "video") ? 0 : 1);
-    const accepted = selected.filter(file => PROOF_IMAGE_TYPES.includes(file.type) || videos.includes(file));
+    const accepted = selected.filter(file => isPhotoFile(file) || videos.includes(file));
     setProofIssue(selected.some(file => PROOF_VIDEO_TYPES.includes(file.type) && file.size > VIDEO_MAX_BYTES) ? c("A video can be 50 MB at most.")
       : usableVideos.length > videos.length ? c("Add at most one proof video.")
-        : accepted.length < selected.length ? c("Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.") : "");
+        : accepted.length < selected.length ? c("Use JPEG, PNG, WebP or HEIC photos and MP4, WebM or QuickTime videos.") : "");
     const picked = accepted.slice(0, remaining).map(file => {
       const url = URL.createObjectURL(file);
       objectUrls.current.add(url);
@@ -902,14 +975,14 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     const selected = Array.from(files);
     const picked = selected.slice(0, remaining);
     const accepted = picked.filter(file => {
-      if (file.type.startsWith("image/") && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return false;
+      if (isPhotoFile(file)) return true;
       if (file.type.startsWith("video/") && !["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) return false;
       if (file.type.startsWith("video/") && file.size > 50 * 1024 * 1024) return false;
-      return file.type.startsWith("image/") || file.type.startsWith("video/");
+      return file.type.startsWith("video/");
     });
     const tooLarge = picked.some(file => file.type.startsWith("video/") && file.size > 50 * 1024 * 1024);
     const unsupported = accepted.length !== picked.length;
-    setPhotoIssue(tooLarge ? c("A video can be 50 MB at most.") : unsupported ? c("Use JPEG, PNG or WebP photos and MP4, WebM or QuickTime videos.") : selected.length > remaining ? c("You can add 7 files at most.") : "");
+    setPhotoIssue(tooLarge ? c("A video can be 50 MB at most.") : unsupported ? c("Use JPEG, PNG, WebP or HEIC photos and MP4, WebM or QuickTime videos.") : selected.length > remaining ? c("You can add 7 files at most.") : "");
     const created = accepted.map(file => {
       const url = URL.createObjectURL(file);
       objectUrls.current.add(url);
@@ -1048,7 +1121,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <h1>{c("Tell us what matters.")}</h1>
         <label htmlFor="create-title">{c("Cause title")}</label>
         <input id="create-title" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => { setTitle(event.target.value); setTyped(true); }} />
-        <FieldHint tone={title.trim().length > 0 && !validTitle ? "error" : undefined}>{c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
+        <FieldHint tone={titleTooLong || title.trim().length > 0 && !validTitle ? "error" : undefined}>{titleTooLong ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")
+          : c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
         <label htmlFor="create-story">{c("The story")}</label>
         <textarea className={styles.story} id="create-story" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => { setStory(event.target.value); setTyped(true); }} />
         <FieldHint tone={story.trim().length > 0 && !validStory ? "error" : undefined}>{c("{count} / {max} characters. Use at least {min}.", { count: story.length, max: STORY_LIMIT.toLocaleString("en-US"), min: STORY_MIN })}</FieldHint>
@@ -1088,6 +1162,36 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <input id="beneficiary-links" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={240} value={links} placeholder={c("A website, a page or a news story")}
           aria-invalid={!validLink || undefined} onChange={event => setLinks(event.target.value)} />
         {!validLink && <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>}
+        {/* K7 (Ariq, 20 Dec 2026): an optional partner NGO; the cause page shows it under the organizer, as named by them.
+            No board for this form: the plainest fields, in step 2's own label, input and hint. */}
+        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="partner-ngo">{c("Partner NGO")}</p><small>{c("Optional")}</small></div>
+        <div className={styles.partnerRow} role="group" aria-labelledby="partner-ngo">
+          <span className={styles.partnerLogo}>
+            {partnerLogoShown ? <>
+              {/* eslint-disable-next-line @next/next/no-img-element -- the logo just picked, or Salapi's 256 px copy of it */}
+              <img src={partnerLogoShown} alt="" width={64} height={64} />
+              <button className={styles.removePhoto} type="button" aria-label={c("Remove the logo")} onClick={removePartnerLogo}>×</button>
+            </> : <button className={styles.photoAdd} type="button" disabled={logoBusy} aria-busy={logoBusy || undefined}
+              onClick={() => document.getElementById("partner-logo")?.click()}><RiAddLine size={18} aria-hidden="true" /><small>{logoBusy ? c("Saving…") : c("Logo")}</small></button>}
+          </span>
+          <span className={styles.partnerName}>
+            <label htmlFor="partner-name">{c("NGO name")}</label>
+            <input id="partner-name" maxLength={CAUSE_PARTNER_NAME_MAX} value={partner.name} autoComplete="organization"
+              aria-invalid={partnerNameMissing || undefined} onChange={event => setPartner(current => ({ ...current, name: event.target.value }))} />
+          </span>
+        </div>
+        <input id="partner-logo" className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp"
+          onChange={event => { void pickPartnerLogo(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+        {logoError && <p className={styles.error} role="alert">{logoError}</p>}
+        {partnerNameMissing && <FieldHint tone="error">{c("Add the NGO's name, or clear the partner fields.")}</FieldHint>}
+        <label htmlFor="partner-line">{c("One line about them")}</label>
+        <input id="partner-line" maxLength={CAUSE_PARTNER_LINE_MAX} value={partner.line} placeholder={c("What they do for this cause")}
+          onChange={event => setPartner(current => ({ ...current, line: event.target.value }))} />
+        <label htmlFor="partner-website">{c("Website")}</label>
+        <input id="partner-website" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={CAUSE_PARTNER_WEBSITE_MAX} value={partner.website}
+          placeholder="https://" aria-invalid={partnerLinkBad || undefined} onChange={event => setPartner(current => ({ ...current, website: event.target.value }))} />
+        {partnerLinkBad ? <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>
+          : <FieldHint>{c("Donors see it under your name, marked as named by you; Salapi does not check it. A logo is public once you add it.")}</FieldHint>}
         <p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>
         <div className={styles.photoGrid} role="group" aria-label={c("Proof for the beneficiary")}>
           {proofFiles.map((file, index) => <div className={styles.photo} key={`${file.name}-${index}`}>
@@ -1096,7 +1200,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           </div>)}
           {proofFiles.length < 5 && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("beneficiary-proof")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
-        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept="image/*,video/*" multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
+        <input id="beneficiary-proof" className={styles.hiddenInput} type="file" accept={MEDIA_ACCEPT} multiple onChange={event => { addProofFiles(event.target.files); event.currentTarget.value = ""; }} />
         {proofIssue && <p className={styles.error} role="alert">{proofIssue}</p>}
         <FieldHint>{c("A letter, a registration paper, or a photo or video that shows the need. 50 MB a video. Donors see it on the cause page.")}</FieldHint>
       </section>}
@@ -1112,7 +1216,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         </div>)}
         {photos.length < MEDIA_MAX && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("cause-photos")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
-        <input id="cause-photos" className={styles.hiddenInput} type="file" accept="image/*,video/*" multiple onChange={event => { addCauseFiles(event.target.files); event.currentTarget.value = ""; }} />
+        <input id="cause-photos" className={styles.hiddenInput} type="file" accept={MEDIA_ACCEPT} multiple onChange={event => { addCauseFiles(event.target.files); event.currentTarget.value = ""; }} />
         {photoIssue && <p className={styles.error} role="alert">{photoIssue}</p>}
         <FieldHint tone={photos.length > 0 && photoCount < MEDIA_MIN ? "error" : undefined}>{c("Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.")}</FieldHint>
       </section>}
@@ -1123,6 +1227,37 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
           aria-invalid={goal !== "" && !validGoal || undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
         <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
+        {/* K13 (Ariq, 20 Dec 2026, board k13-phone-create): an optional budget whose lines add up to the goal. */}
+        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="cause-budget">{c("Budget")}</p><span>{c("Optional")}</span></div>
+        {budget.length > 0 && <div className={styles.budgetTable} role="group" aria-labelledby="cause-budget">
+          <div className={styles.budgetRow} data-head="" aria-hidden="true"><span>{c("Item")}</span><span>{c("Qty")}</span><span>{c("Unit $")}</span><span>{c("Total")}</span></div>
+          {budget.map((row, index) => {
+            const line = budgetRows[index];
+            const half = line === null;
+            const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
+            return <div className={styles.budgetRow} key={index}>
+              <input aria-label={c("Item {n}", { n: index + 1 })} maxLength={CAUSE_BUDGET_ITEM_MAX} autoComplete="off" value={row.item}
+                aria-invalid={half && !row.item.trim() || undefined} onChange={event => updateBudget(index, { item: event.target.value })} />
+              <input aria-label={c("Quantity of item {n}", { n: index + 1 })} inputMode="numeric" autoComplete="off" value={row.qty}
+                aria-invalid={half && (qty < 1 || qty > CAUSE_BUDGET_QTY_MAX) || undefined}
+                onChange={event => { if (/^\d{0,5}$/.test(event.target.value)) updateBudget(index, { qty: event.target.value }); }} />
+              <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
+                aria-invalid={half && !((parseCents(row.unit) ?? 0) >= 1) || undefined}
+                onChange={event => { if (isAmountDraft(event.target.value)) updateBudget(index, { unit: event.target.value }); }} />
+              <output>{line && line !== "blank" ? money(line.qty * line.unitCents) : ""}</output>
+            </div>;
+          })}
+        </div>}
+        {budget.length < CAUSE_BUDGET_LINES_MAX
+          ? <button className={styles.addItem} type="button" onClick={() => setBudget(current => [...current, { item: "", qty: "", unit: "" }])}><RiAddLine size={18} aria-hidden="true" />{c("Add item")}</button>
+          : <p className={styles.stagesMax}>{c("{max} items at most.", { max: CAUSE_BUDGET_LINES_MAX })}</p>}
+        {budgetHalf ? <FieldHint tone="error">{c("Fill in each line's item, quantity and unit price, or clear the line.")}</FieldHint>
+          : budgetLines.length > 0 && validGoal ? <p className={styles.budgetSum} data-tone={budgetTotal === targetCents ? "ok" : "error"}>
+            <span>{budgetTotal === targetCents ? <><RiCheckLine size={16} aria-hidden="true" />{c("Matches the {goal} goal", { goal: money(targetCents) })}</>
+              : budgetTotal > targetCents ? c("{over} over the {goal} goal", { over: money(budgetTotal - targetCents), goal: money(targetCents) })
+                : c("{left} short of the {goal} goal", { left: money(targetCents - budgetTotal), goal: money(targetCents) })}</span>
+            <strong>{money(budgetTotal)}</strong></p> : null}
+        {budget.length > 0 && <FieldHint>{c("Donors see this table above your story. Receipts in Proof should match these lines.")}</FieldHint>}
         <p className={styles.fieldLabel} id="cause-kind">{c("Cause type")}</p>
         <div className={styles.causeTypes} role="radiogroup" aria-labelledby="cause-kind">
           <button type="button" role="radio" aria-checked={!recurring} className={styles.causeType} onClick={() => setRecurring(false)}><span><strong>{c("One time")}</strong><small>{c("A single need, like a surgery.")}</small></span><i /></button>
@@ -1154,7 +1289,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                   }} /></div>
                   <div><label htmlFor={`stage-due-${index}`}>{c("Due date")}</label><DatePicker id={`stage-due-${index}`} min={minDue} max={dateInDays(730)} value={stage.dueDate} onChange={dueDate => updateStage(index, { dueDate })} c={c} tag={tag} /></div>
                 </div>
-                {small ? <FieldHint tone="error">{c("Enter $1 or more.")}</FieldHint>
+                {stageTitleTooLong(stage) ? <FieldHint tone="error">{c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")}</FieldHint>
+                  : small ? <FieldHint tone="error">{c("Enter $1 or more.")}</FieldHint>
                   : early ? <FieldHint tone="error">{c("Stage {n} is due before stage {previous}. Pick a later day.", { n: index + 1, previous: index })}</FieldHint>
                     : past ? <FieldHint tone="error">{c("Pick a day after today.")}</FieldHint> : null}
               </fieldset>;

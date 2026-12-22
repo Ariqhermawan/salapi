@@ -55,7 +55,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
   const archived = !!deployment && causeDeploymentRole(deployment, account.ok ? account.ownerId : null, phase) === "archive";
   // A USDC cause (PR-09) is exact: its gift needs no market quote, so none is read for it.
-  if (harness ? harness.key === "v3" : deployment?.asset === "USDC") {
+  if (harness ? harness.key !== "v2" : deployment?.asset === "USDC") {
     const display = harness ? harness.display : await publicCauseV2Display(result.campaign, result.contractId);
     return <CauseV2DonationScreen routeId={parsed.routeId} contractId={result.contractId} campaign={result.campaign} display={display} step={step}
       initialAmount={amount} transactionHash={transactionHash} now={nowSeconds()} archived={archived} asset="USDC" initialReads={initialReads}

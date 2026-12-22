@@ -1,0 +1,25 @@
+/* K8: the language pill on Home's header and its small list (owner's image, 20 Dec 2026). The root is not positioned:
+   the list hangs from Home's header (`.greeting`), under its right end. */
+.root { display: contents; }
+.pill { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 36px; margin-right: 4px; padding: 0 8px 0 7px;
+  border: 1px solid color-mix(in srgb, var(--sl-primary) 22%, transparent); border-radius: 999px; background: var(--sl-tint); color: var(--sl-ink);
+  font: inherit; font-size: 15px; font-weight: 600; line-height: 20px; cursor: pointer; transition: scale 150ms ease-out; -webkit-tap-highlight-color: transparent; }
+.pill:active { scale: .96; }
+.pill:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+.pill > svg { color: var(--sl-sub); }
+.flag { display: block; flex: none; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 1px rgb(14 18 27 / .08); }
+.flag svg { display: block; }
+
+.menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 240px; padding: 12px 8px 12px; border: 1px solid var(--sl-line); border-radius: 20px;
+  background: var(--sl-surface); color: var(--sl-ink); box-shadow: 0 18px 40px -14px rgb(8 12 24 / .38); animation: menuIn 180ms cubic-bezier(.32, .72, 0, 1) both; }
+.title { margin: 0 0 4px; padding: 0 12px; color: var(--sl-sub); font-size: 12px; font-weight: 600; line-height: 18px; letter-spacing: .08em; text-transform: uppercase; }
+.option { display: flex; width: 100%; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 14px; background: transparent;
+  color: inherit; font: inherit; font-size: 16px; font-weight: 600; line-height: 22px; text-align: left; cursor: pointer; }
+.option > span:nth-child(2) { flex: 1; min-width: 0; }
+.option[aria-checked="true"] { background: var(--sl-tint); }
+.option > svg { flex: none; color: var(--sl-primary); }
+.option:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .option:hover { background: var(--sl-surface-alt); } .option[aria-checked="true"]:hover { background: var(--sl-tint); } }
+.note { margin: 6px 0 0; padding: 0 12px; color: var(--sl-sub); font-size: 12px; line-height: 17px; }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .menu { animation: none; } }

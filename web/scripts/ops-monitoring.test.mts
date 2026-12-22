@@ -56,7 +56,10 @@ test("the digest states each figure, the change in volume since the last digest,
   assert.match(message, /Total: \$180,23 · \+\$28,00 sejak digest sebelumnya/);
   assert.match(message, /Saldo di luar reserve: 123,45 XLM/);
   assert.match(message, /Dibayar: 0,0123 XLM · 15 transaksi/);
-  assert.match(message, /Top: TypeError: &lt;x&gt; is undefined ×3/);
+  // Error text comes from browsers: one line, in code style, so Telegram never turns part of it into a link.
+  assert.match(message, /Top: <code>TypeError: &lt;x&gt; is undefined<\/code> ×3/);
+  assert.match(formatDigest({ ...FULL, errors: { ...FULL.errors!, top: "Failed\n\n<b>🔴</b>\tloading  example.test/x" } }, AT),
+    /\n   Top: <code>Failed &lt;b&gt;🔴&lt;\/b&gt; loading example\.test\/x<\/code> ×3\n/);
   assert.match(message, /Feedback baru: 2 \(bug 1, saran\/rating 1\)\n   Belum ditangani: 5\n/);
   assert.match(message, /🔗 admin\.salapi\.app · <a href="https:\/\/admin\.salapi\.app\/\?section=feedback&amp;state=open">Feedback belum ditangani<\/a>$/);
   assert.match(formatDigest({ ...FULL, openFeedback: 0 }, AT), /Belum ditangani: 0\n/, "a read that found none is 0");
@@ -77,6 +80,8 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(bad, /🔴 2 grant USDC gagal/);
   assert.match(bad, /🔴 Treasury USDC tidak terbaca/);
   assert.match(bad, /Total: \$10,00 · -\$5,00 sejak digest sebelumnya/);
+  assert.match(formatDigest(FULL, AT), /^🟠 Saldo sponsor gas di bawah 2\.000 XLM/, "123,45 XLM left");
+  assert.doesNotMatch(formatDigest({ ...FULL, gas: { availableStroops: "20000000000", paidStroops: "0", paidTx: 0, unlanded: 0 } }, AT), /Saldo sponsor/);
   assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0 } }, AT), /🟢 Tidak ada error/);
 });
 

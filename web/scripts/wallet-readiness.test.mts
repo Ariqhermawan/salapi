@@ -574,7 +574,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in wallet readiness action"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": {},
     "@/lib/server/homeUsdcBalance": homeUsdcModule(options, calls),
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
     "@stellar/stellar-sdk": { StrKey }, "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: prohibited },
@@ -798,6 +798,7 @@ test("[C25] the root layout decides the offer per request and Home reads it from
     "./actions": { walletState: async (options: unknown) => { calls.push(options); return { ok: false, error: "Your wallet balance is unavailable." }; },
       myHandle: async () => null },
     "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => null },
+    "@/lib/server/causeV5Launch": { homeListsOwnCauses: async () => false },
   });
   assert.deepEqual(json(await api.homeWalletOverview()), { wallet: { ok: false, error: "Your wallet balance is unavailable." }, handle: null, ownerId: null });
   assert.deepEqual(json(calls), [{ networkFee: true }]);

@@ -2,12 +2,16 @@
 .card { padding-block: 4px !important; }
 .guide { border-top: 1px solid var(--sl-line); }
 .guide:first-of-type { border-top: 0; }
-.guide summary { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
+.guide summary { display: flex; min-height: 52px; padding: 14px 0; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
 .guide summary::-webkit-details-marker { display: none; }
 .guide summary svg { flex: none; color: var(--sl-sub); transition: rotate 200ms cubic-bezier(.32, .72, 0, 1); }
 .guide[open] summary svg { rotate: 180deg; }
 .guide p { margin: 0 0 12px; color: var(--sl-sub); font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
 .link { margin-bottom: 16px; }
+.bullets { margin: 0 0 12px; padding-left: 22px; list-style: disc outside; color: var(--sl-sub); font: 400 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.011em; }
+/* On a computer the list sits in a WebReader section, at the size of its paragraphs (WebReader.module.css .section > p). */
+:global([data-web-learn]) .bullets { margin: 0; font-size: 17px; line-height: 27px; text-wrap: pretty; }
+.bullets li + li { margin-top: 6px; }
 .legal { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 16px; }
 .legal a { position: relative; color: var(--sl-sub); font: 500 18px/24px var(--font-geist-sans), system-ui, sans-serif; text-decoration: none; }
 .legal a::after { content: ''; position: absolute; inset: -12px -8px; }

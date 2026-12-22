@@ -1,8 +1,16 @@
 name: CI
 
+# A pull request is tested once, on the merge of its head and its base. Pushes run only on main: before 22 Dec 2026 most
+# PR commits ran the whole workflow twice. A branch gets no CI until its PR is open, or while the PR has a conflict.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer commit on a PR replaces its older run. Every main commit keeps its own run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-test:
@@ -103,6 +111,9 @@ jobs:
       - name: Sprint 2 USDC settlement boundaries
         run: npm run test:sprint2-settlement
 
+      - name: Sprint 2 D4 transaction receipt schema and audit trail
+        run: npm run test:sprint2-receipts
+
       - name: D4 organizer media ownership, validation and isolated UI
         run: npm run test:campaign-media
 
@@ -179,9 +190,15 @@ jobs:
         run: npm run test:analytics
 
   web-e2e-local:
-    name: web E2E (local)
+    name: web E2E (local) ${{ matrix.shard }}/3
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # One job ran all 878 tests in 15 to 19 min (22 Dec 2026). Each of the three parts builds the app itself and runs a
+    # third of the tests; together they run every test. Add a part if the longest one nears 15 min.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    timeout-minutes: 25
     # Playwright's own image already holds the browsers and their OS libraries. `playwright install --with-deps`
     # apt-installed 181 packages (138 MB) on every run, and when the Ubuntu mirror stalled (8-9 Dec 2026) the job hit
     # its timeout before any test ran. Keep the tag equal to the playwright version in web/package-lock.json.
@@ -243,13 +260,13 @@ jobs:
           # The ephemeral signer has no Horizon account. Assert its honest
           # unavailable/retry UI, rather than requiring a funded live wallet.
           E2E_EXPECT_UNFUNDED_WALLET: "1"
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
 
       - name: Upload E2E traces
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-local-traces
+          name: e2e-local-traces-${{ matrix.shard }}
           path: web/test-results
           if-no-files-found: ignore
 

@@ -8,10 +8,10 @@ export const ORGANIZER_PROFILE_COPY = {
   "Organizer profile": ["Profile ng organizer", "Profil penggalang dana", "Hồ sơ người tổ chức"],
   "Example organizer": ["Sample na organizer", "Contoh penggalang dana", "Người tổ chức mẫu"],
   "Stellar Testnet": ["Stellar Testnet", "Stellar Testnet", "Stellar Testnet"],
-  "View organizer wallet": ["Tingnan ang wallet ng organizer", "Lihat dompet penggalang dana", "Xem ví của người tổ chức"],
+  "View organizer wallet": ["Tingnan ang wallet ng organizer", "Lihat wallet penggalang dana", "Xem ví của người tổ chức"],
   // The donor profile (board Y7, owner 14 Dec 2026): an account that never made a cause.
   "Profile": ["Profile", "Profil", "Hồ sơ"],
-  "View wallet": ["Tingnan ang wallet", "Lihat dompet", "Xem ví"],
+  "View wallet": ["Tingnan ang wallet", "Lihat wallet", "Xem ví"],
   // The organizer's Instagram, TikTok, Facebook and X (owner request, 14 Dec 2026), set in Account details.
   "Social links": ["Mga social link", "Tautan sosial", "Liên kết mạng xã hội"],
   "Add social links": ["Magdagdag ng social link", "Tambah tautan sosial", "Thêm liên kết mạng xã hội"],
@@ -31,7 +31,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "Tip": ["Tip", "Beri tip", "Tặng tip"],
   "Tip @{handle}": ["Mag-tip kay @{handle}", "Beri tip ke @{handle}", "Tặng tip cho @{handle}"],
   "Tips": ["Mga tip", "Tip", "Tip"],
-  "Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.": ["Napupunta ang mga tip sa sariling wallet ni @{handle}, hindi sa fundraiser: 98% sa kanila, 1% sa Disaster Vault at 1% sa Salapi. Naka-record sa Stellar Testnet ang bawat tip.", "Tip masuk ke dompet pribadi @{handle}, bukan ke galang dana: 98% untuknya, 1% ke Disaster Vault, dan 1% ke Salapi. Setiap tip tercatat di Stellar Testnet.", "Tip vào ví riêng của @{handle}, không vào mục đích nào: 98% cho họ, 1% vào Disaster Vault và 1% cho Salapi. Mọi lượt tip đều được ghi trên Stellar Testnet."],
+  "Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.": ["Napupunta ang mga tip sa sariling wallet ni @{handle}, hindi sa fundraiser: 98% sa kanila, 1% sa Disaster Vault at 1% sa Salapi. Naka-record sa Stellar Testnet ang bawat tip.", "Tip masuk ke wallet pribadi @{handle}, bukan ke galang dana: 98% untuknya, 1% ke Disaster Vault, dan 1% ke Salapi. Setiap tip tercatat di Stellar Testnet.", "Tip vào ví riêng của @{handle}, không vào mục đích nào: 98% cho họ, 1% vào Disaster Vault và 1% cho Salapi. Mọi lượt tip đều được ghi trên Stellar Testnet."],
   "Organizer received": ["Natanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],
   "No tips yet": ["Wala pang tip", "Belum ada tip", "Chưa có lượt tip nào"],
   "Be the first to thank @{handle} with a tip.": ["Ikaw na ang unang mag-thank you kay @{handle} gamit ang tip.", "Yuk, jadi yang pertama berterima kasih ke @{handle} lewat tip.", "Hãy là người đầu tiên gửi lời cảm ơn @{handle} bằng một lượt tip."],
@@ -57,7 +57,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "Example profile": ["Sample na profile", "Contoh profil", "Hồ sơ mẫu"],
   "This profile contains sample data.": ["Sample data ang laman ng profile na ito.", "Profil ini berisi data contoh.", "Hồ sơ này dùng dữ liệu mẫu."],
   "Stellar username registered": ["Registered ang Stellar username", "Username Stellar terdaftar", "Tên người dùng Stellar đã đăng ký"],
-  "The username resolves to the organizer’s public wallet.": ["Naka-link ang username sa public wallet ng organizer.", "Username ini terhubung ke dompet publik penggalang dana.", "Tên người dùng này dẫn tới ví công khai của người tổ chức."],
+  "The username resolves to the organizer’s public wallet.": ["Naka-link ang username sa public wallet ng organizer.", "Username ini terhubung ke wallet publik penggalang dana.", "Tên người dùng này dẫn tới ví công khai của người tổ chức."],
   "No proof documented yet": ["Wala pang na-upload na proof", "Belum ada bukti tercatat", "Chưa có bằng chứng nào được ghi nhận"],
   "1 proof documented": ["1 proof ang na-upload", "1 bukti tercatat", "Đã ghi nhận 1 bằng chứng"],
   "{count} proofs documented": ["{count} proof ang na-upload", "{count} bukti tercatat", "Đã ghi nhận {count} bằng chứng"],
@@ -73,7 +73,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "List view": ["List view", "Tampilan daftar", "Dạng danh sách"],
   "No completed causes yet": ["Wala pang nakumpletong fundraiser", "Belum ada galang dana yang selesai", "Chưa có mục đích nào hoàn thành"],
   "Work being supported now": ["Sinusuportahan ngayon", "Sedang dibantu sekarang", "Đang được ủng hộ"],
-  "Funds, the organizer benefit, proof and donor comments can be read before you give.": ["Makikita mo ang pondo, benefit ng organizer, proof at comments ng mga donor bago ka mag-donate.", "Kamu bisa cek dana, imbalan penggalang dana, bukti, dan komentar donatur sebelum berdonasi.", "Bạn có thể xem quỹ, phần của người tổ chức, bằng chứng và bình luận của người quyên góp trước khi quyên góp."],
+  "Funds, the organizer benefit, proof and donor comments can be read before you give.": ["Makikita mo ang pondo, benefit ng organizer, proof at comments ng mga donor bago ka mag-donate.", "Kamu bisa cek dana, bagian penggalang dana, bukti, dan komentar donatur sebelum berdonasi.", "Bạn có thể xem quỹ, phần của người tổ chức, bằng chứng và bình luận của người quyên góp trước khi quyên góp."],
   "Running causes": ["Mga ongoing na fundraiser", "Galang dana yang berjalan", "Các mục đích đang diễn ra"],
   "Choose a running cause": ["Pumili ng ongoing na fundraiser", "Pilih galang dana yang berjalan", "Chọn một mục đích đang diễn ra"],
   "Cause {n} of {total}": ["Fundraiser {n} sa {total}", "Galang dana {n} dari {total}", "Mục đích {n} / {total}"],
@@ -89,6 +89,8 @@ export const ORGANIZER_PROFILE_COPY = {
   "Reviews · {count}": ["Mga review · {count}", "Ulasan · {count}", "Đánh giá · {count}"],
   "Written reviews are temporarily unavailable.": ["Pansamantalang hindi available ang mga written review.", "Ulasan tertulis sedang tidak tersedia.", "Nhận xét tạm thời chưa tải được."],
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
+  // A rating row's stars, said to assistive technology.
+  "{stars} of 5 stars": ["{stars} sa 5 bituin", "{stars} dari 5 bintang", "{stars} trên 5 sao"],
   "{count} confirmed donor rating": ["{count} confirmed na rating ng donor", "{count} rating donatur terkonfirmasi", "{count} đánh giá đã xác nhận từ người quyên góp"],
   "{count} confirmed donor ratings": ["{count} confirmed na rating ng mga donor", "{count} rating donatur terkonfirmasi", "{count} đánh giá đã xác nhận từ người quyên góp"],
   // A cause's ratings beyond its written comments (star-only, or hidden by moderation).
@@ -103,7 +105,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "Got it": ["Sige", "Oke, paham", "Đã hiểu"],
   "Sign-in status could not be verified. Try opening the report again.": ["Hindi ma-verify kung naka-sign in ka. Subukang buksan ulit ang report.", "Status login belum bisa dipastikan. Coba buka laporan lagi.", "Không xác minh được trạng thái đăng nhập. Hãy thử mở lại báo cáo."],
   "The report form could not be opened.": ["Hindi mabuksan ang report form.", "Formulir laporan gagal dibuka.", "Không mở được biểu mẫu báo cáo."],
-  "Saved. It is in You, Saved causes": ["Na-save! Makikita ito sa Ikaw › Mga naka-save na fundraiser", "Tersimpan! Cek di Akun › Galang dana tersimpan", "Đã lưu! Xem trong Bạn › Mục đích đã lưu"],
+  "Saved. It is in Profile, Saved causes": ["Na-save! Makikita ito sa Profile › Mga naka-save na fundraiser", "Tersimpan! Cek di Profil › Galang dana tersimpan", "Đã lưu! Xem trong Hồ sơ › Mục đích đã lưu"],
   "Removed from saved": ["Inalis na sa naka-save", "Dihapus dari daftar simpanan", "Đã bỏ lưu"],
   "Saved causes could not be updated. Try again.": ["Hindi ma-update ang mga naka-save na fundraiser. Subukan ulit.", "Galang dana tersimpan gagal diperbarui. Coba lagi, ya.", "Chưa cập nhật được mục đích đã lưu. Vui lòng thử lại."],
   "Verify your account email to save causes.": ["I-verify ang email ng account mo para makapag-save ng fundraiser.", "Verifikasi email akunmu dulu untuk menyimpan galang dana.", "Hãy xác minh email tài khoản để lưu mục đích."],
@@ -119,7 +121,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "NGO not found": ["Hindi nahanap ang NGO", "LSM tidak ditemukan", "Không tìm thấy tổ chức"],
   "Open the vault": ["Buksan ang vault", "Buka Disaster Vault", "Mở Disaster Vault"],
   "Release {reference}": ["Release {reference}", "Pencairan {reference}", "Giải ngân {reference}"],
-  "Every payout the current Disaster Vault sent to this wallet, read from the vault contract on Stellar Testnet. It does not verify an organization’s identity or the real-world delivery of aid.": ["Lahat ng payout na na-send ng kasalukuyang Disaster Vault sa wallet na ito, galing mismo sa vault contract sa Stellar Testnet. Hindi nito vine-verify ang identity ng organisasyon o kung talagang naihatid ang tulong.", "Semua pencairan dari Disaster Vault saat ini ke dompet ini, dibaca langsung dari kontrak vault di Stellar Testnet. Ini tidak memverifikasi identitas organisasi atau penyaluran bantuan di lapangan.", "Mọi khoản giải ngân mà Disaster Vault hiện tại gửi tới ví này, đọc trực tiếp từ hợp đồng vault trên Stellar Testnet. Thông tin này không xác minh danh tính tổ chức hay việc trao cứu trợ trên thực tế."],
+  "Every payout the current Disaster Vault sent to this wallet, read from the vault contract on Stellar Testnet. It does not verify an organization’s identity or the real-world delivery of aid.": ["Lahat ng payout na na-send ng kasalukuyang Disaster Vault sa wallet na ito, galing mismo sa vault contract sa Stellar Testnet. Hindi nito vine-verify ang identity ng organisasyon o kung talagang naihatid ang tulong.", "Semua pencairan dari Disaster Vault saat ini ke wallet ini, dibaca langsung dari kontrak vault di Stellar Testnet. Ini tidak memverifikasi identitas organisasi atau penyaluran bantuan di lapangan.", "Mọi khoản giải ngân mà Disaster Vault hiện tại gửi tới ví này, đọc trực tiếp từ hợp đồng vault trên Stellar Testnet. Thông tin này không xác minh danh tính tổ chức hay việc trao cứu trợ trên thực tế."],
   // The Activity tab (owner pick, POV 7 boards G7 and G8, 13 Dec 2026): Tips and the organizer's own activity, in the
   // cause page's Activity template.
   "Activity": ["Activity", "Aktivitas", "Hoạt động"],

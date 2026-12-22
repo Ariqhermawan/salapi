@@ -8,6 +8,6 @@ export default async function CauseV1DonateAmountPage({ params, searchParams }: 
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   // Cause v2/v3 donate on their own v4.2 routes: Amount → Review → Success under /donate/v2-<id> or /donate/v3-<id>.
-  if (/^v[23]-/.test(id)) redirect(causeV2DonatePath(id, "amount", { amount: causeV2DonateAmount(query.amount) }));
+  if (/^v[234]-/.test(id)) redirect(causeV2DonatePath(id, "amount", { amount: causeV2DonateAmount(query.amount) }));
   return <CauseV1DonationRoute id={id} step="amount" amount={typeof query.amount === "string" ? query.amount : undefined} />;
 }

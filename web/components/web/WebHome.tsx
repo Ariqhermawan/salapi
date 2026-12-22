@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -11,6 +11,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
+import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
@@ -20,13 +21,14 @@ import { validateMarketPrices } from "@/lib/market-prices";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { lastFeaturedDisaster, readFeaturedDisaster } from "@/lib/featured-disaster";
-import { disasterShowcase } from "@/lib/disaster-showcase";
+import { closingDay, disasterStatus, lastFeaturedDisaster, readFeaturedDisaster, takesDonations, type FeaturedDisaster } from "@/lib/featured-disaster";
+import { disasterShowcase, showcaseLocale } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { webCopy } from "@/lib/i18n/web-version";
+import type { Locale } from "@/lib/i18n/config";
 import styles from "./WebHome.module.css";
 
 /** How many causes "This week on Salapi" lists under the lead (canvas board C-Home: two columns of three). */
@@ -52,8 +54,9 @@ export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCau
     tabs: HERO_TABS.filter(kind => hero[kind].length > 0).map(kind => ({ kind, causes: hero[kind] })) };
 }
 
-/** The first running disaster that has news (lib/disaster-showcase.ts), for the card under the Vault (board C-Home):
- *  undefined while the vault's cause line or the disasters are read, null when none is illustrated or the read failed. */
+/** The disaster with news (lib/disaster-showcase.ts) for the card under the Vault: one that takes donations first, then
+ *  one happening now before a past one (owner pick, 17 Dec 2026): undefined while the vault's cause line or the disasters are read, null when none is
+ *  illustrated or the read failed. */
 function useDisasterNews(causeKey: "v2" | "v3" | null) {
   const [answer, setAnswer] = useState(() => causeKey ? lastFeaturedDisaster(causeKey) : null);
   const [failed, setFailed] = useState(false);
@@ -68,15 +71,34 @@ function useDisasterNews(causeKey: "v2" | "v3" | null) {
     return () => request.abort();
   }, [causeKey]);
   if (!causeKey || (!answer && !failed)) return undefined;
-  for (const disaster of answer?.disasters ?? []) {
-    const showcase = disasterShowcase({ routeId: `${causeKey}-${disaster.id}` }, disaster.title);
-    if (showcase) return { showcase, href: `/cause/${causeKey}-${disaster.id}` };
-  }
-  return null;
+  const shown = (answer?.disasters ?? []).flatMap(disaster => {
+    const showcase = disasterShowcase({ routeId: disaster.routeId }, disaster.title);
+    return showcase ? [{ disaster, showcase, href: `/cause/${disaster.routeId}` }] : [];
+  });
+  const open = shown.filter(item => takesDonations(item.disaster));
+  const first = open.length ? open : shown;
+  return first.find(item => !item.showcase.past) ?? first[0] ?? null;
+}
+
+/** "10 donors · Closes 21 Dec" under the disaster card's title; nothing from an answer without either. */
+function newsTitle(showcase: NonNullable<ReturnType<typeof disasterShowcase>>, locale: Locale) {
+  const text = showcase.text[showcaseLocale(locale)];
+  return `${text.short} · ${text.location.split(",")[0]}`;
+}
+
+/** What the card opens: the cause page has a Donate only while the cause takes donations. */
+const newsAction = (disaster: FeaturedDisaster, copy: (phrase: string) => string) =>
+  copy(takesDonations(disaster) ? "Donate" : "See this disaster");
+
+function newsMeta(disaster: FeaturedDisaster, locale: Locale | undefined, copy: (phrase: string) => string) {
+  const closes = closingDay(disaster, showcaseLocale(locale));
+  const parts = [disaster.donors === null ? null : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", disaster.donors.toLocaleString("en-US")),
+    closes ? copy("Closes {date}").replace("{date}", closes) : null].filter(Boolean);
+  return parts.length ? <small>{parts.join(" · ")}</small> : null;
 }
 
 /** Only a Cause v2/v3 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
-const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
+const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
 
 /**
  * Home's own parts in the web version (owner decision 16 Dec 2026, canvas board C-Home): the hero's causes under the
@@ -85,9 +107,11 @@ const quick = (cause: HomeCause) => /^v[23]-/.test(cause.id);
  * box (PrototypeHomeScreen `web`), beside its wallet card, actions and LIVE strip; CSS shows them on a computer only.
  * A cause opens Quick donate, a popup over Home, never the cause's page.
  */
-export default function WebHome({ causes, now, vault, causeKey }: { causes: HomeCause[]; now: string; vault: ReactNode;
+export default function WebHome({ causes, now, vault, causeKey, waiting = false }: { causes: HomeCause[]; now: string; vault: ReactNode;
   /** The Vault's cause line, from its asset (USDC: Cause v3); null while the Vault is read. */
-  causeKey: "v2" | "v3" | null }) {
+  causeKey: "v2" | "v3" | null;
+  /** Home's catalog is still read: the lead's place stands, so the rows beside and under it keep their height. */
+  waiting?: boolean }) {
   const { locale } = useT();
   const news = useDisasterNews(causeKey);
   const vaultCopy = disasterVaultCopy(locale);
@@ -130,7 +154,7 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
   const weekMoney = (cause: HomeCause) => {
     const figures = amounts(cause);
     if (figures.unit === "XLM") return { raised: `${figures.raised} XLM`, goal: `${figures.goal} XLM` };
-    return { raised: figures.raised, goal: figures.goal && cause.id.startsWith("v3-") ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
+    return { raised: figures.raised, goal: figures.goal && /^v[34]-/.test(cause.id) ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
   };
   const raisedLine = (cause: HomeCause) => {
     const figures = amounts(cause);
@@ -179,31 +203,54 @@ export default function WebHome({ causes, now, vault, causeKey }: { causes: Home
           </div>
         </div>
       </>}</HeroCarousel>
-    </section> : null}
+    </section> : waiting ? <section className={`${styles.leadWaiting} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
-    {/* With no news to show, the Vault takes the news card's place too, so the column under the wallet is not left empty. */}
+    {/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3): the Vault as a short strip, its piggy and amount centred as one
+        group; with no news to show it takes the news card's place too, the piggy over the amount. */}
     <Link href="/vault" className={`${styles.vault}${news === null ? ` ${styles.vaultFill}` : ""}`} data-web-only data-web-wide>
-      <span className={styles.vaultCopy}>
-        <strong>{homeCopy(locale, "Disaster Vault")}</strong>
-        <span><span className={styles.vaultValue}>{vault}</span><small>{webCopy(locale, "Shared pool · Testnet USDC")}</small></span>
+      <span className={styles.vaultGroup}>
+        <VaultPiggyScene funded className={` ${styles.vaultPig}`} />
+        <span className={styles.vaultCopy}>
+          <strong>{homeCopy(locale, "Disaster Vault")}</strong>
+          <span className={styles.vaultValue}>{vault}</span>
+          <small>{webCopy(locale, "Shared pool · Testnet USDC")}</small>
+        </span>
       </span>
-      <VaultPiggyScene funded className={` ${styles.vaultPig}`} />
+      <RiArrowRightSLine className={styles.vaultGo} size={20} aria-hidden="true" />
     </Link>
 
-    {news ? <Link href={news.href} className={styles.news} data-web-only data-testid="web-home-news">
+    {/* The disaster as a photo card. Its urgency is the disaster's own status in the Vault (a 2004 disaster's appeal is
+        open, never "Happening now"); the news is its dated source, with the publisher's logo and name (owner: the
+        source should look credible). The article keeps the date it was published, never sold as new. The logo is only ever
+        the source's attribution: beside the outlet's name, and a link to the article itself (Orchestrator, 17 Dec 2026), so
+        the card is an article under one stretched link to the cause, not a link holding a link. */}
+    {news ? <article className={styles.news} data-web-only data-testid="web-home-news">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={news.showcase.photos[0]?.src ?? news.showcase.video.poster} alt="" width={128} height={96} loading="lazy" />
-      <span>
-        <small>{vaultCopy("In the news")} · {news.showcase.news[0].outlet} · {news.showcase.news[0].date}</small>
-        <b>{news.showcase.news[0].headline}</b>
-        <span>{vaultCopy("Donate straight to this disaster")}<RiArrowRightSLine size={16} aria-hidden="true" /></span>
+      <img src={news.showcase.banner.src} alt="" width={440} height={158} loading="lazy" style={{ objectPosition: news.showcase.banner.position }} />
+      <span className={styles.newsTop}>
+        <b className={styles.newsStatus} data-past={news.showcase.past || !takesDonations(news.disaster) || undefined}><i aria-hidden="true" />
+          {takesDonations(news.disaster) ? vaultCopy(news.showcase.past ? "Appeal open" : "Happening now")
+            : disasterStatus(news.disaster, showcaseLocale(locale), vaultCopy)}</b>
+        <IllustrationChip copy={vaultCopy} />
       </span>
-    </Link> : news === undefined ? <span className={`${styles.news} ${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
+      <span className={styles.newsFoot}>
+        <span className={styles.newsCopy}>
+          <a className={styles.newsSource} href={news.showcase.news[0].url} target="_blank" rel="noopener noreferrer">
+            <NewsMark news={news.showcase.news[0]} size={18} />
+            <b>{news.showcase.news[0].outlet}</b><span>· <NewsDay day={news.showcase.news[0].date} /></span>
+            <RiArrowRightUpLine size={14} aria-hidden="true" /></a>
+          <b className={styles.newsTitle}>{newsTitle(news.showcase, locale)}</b>
+          {newsMeta(news.disaster, locale, vaultCopy)}
+        </span>
+        <span className={styles.newsDonate}>{newsAction(news.disaster, vaultCopy)}<RiArrowRightSLine size={18} aria-hidden="true" /></span>
+      </span>
+      <Link className={styles.newsGo} href={news.href} aria-label={`${newsTitle(news.showcase, locale)}, ${newsAction(news.disaster, vaultCopy)}`} />
+    </article> : news === undefined ? <span className={`${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
       <div className={styles.weekHead}>
         <h2 id="web-week-title">{webCopy(locale, "This week on Salapi")}</h2>
-        <Link href="/causes">{homeCopy(locale, "See all")}</Link>
+        <Link href="/causes" data-tab-link="">{homeCopy(locale, "See all")}</Link>
       </div>
       <ol className={styles.weekList}>
         {week.map((cause, index) => {

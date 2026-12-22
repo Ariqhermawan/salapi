@@ -98,6 +98,9 @@ html[data-site='lp'] { --lp-bar: 48px; }
 .lp-tab:focus-visible { outline: 2px solid #fff; outline-offset: -6px; border-radius: 12px; }
 /* The web version needs a computer window (app/globals.css asks for 1024 px and a fine pointer): no tab elsewhere. */
 @media (max-width: 1023px), (pointer: coarse) { .lp-tab-web { display: none; } }
+/* The app tab's two names (Farrel, 18 Dec 2026): "Try with Mobile Version" beside the web tab on a computer, "Try the App" elsewhere. */
+.lp-tab-mobile { display: none; }
+@media (min-width: 1024px) and (pointer: fine) { .lp-tab-mobile { display: inline; } .lp-tab-app { display: none; } }
 @media (hover: hover) and (pointer: fine) { .lp-tab:not([aria-current='page']):hover { color: #fff; } }
 /* The hero's tabs: the mockup's 18 px from 640 wide, the quiet ink for the other page, the full ink for this one. */
 [data-lp='hero'] .lp-tab, [data-lp='hero'] .lp-tabs:has([data-pressed]) .lp-tab[aria-current='page'] { color: var(--lp-ink-3); }

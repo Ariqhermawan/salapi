@@ -262,7 +262,7 @@ test("once the phase is `default`, an earlier XLM cause's card and Home peek sho
 test("[C8] public lists take the dollars-only choice from the phase alone, and a v3 card or gift is USDC", () => {
   const catalog = read("../components/screens/CauseV1CausesScreen.tsx");
   assert.match(catalog, /const dollarsOnly = useCatalogDollarsOnly\(\);/);
-  assert.match(catalog, /causeCardAmounts\(source === "v3" \? \{ \.\.\.cause, asset: "USDC" \} : cause, prices, dollarsOnly\)/);
+  assert.match(catalog, /causeCardAmounts\(source === "v3" \|\| source === "v4" \? \{ \.\.\.cause, asset: "USDC" \} : cause, prices, dollarsOnly\)/);
   const cards = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(cards, /if \(cause\.raisedUnavailable\) return <>\{VALUE_UNAVAILABLE\[locale\]\}<\/>;/);
   assert.match(cards, /if \(cause\.raisedUnavailable\) return target \? causesCopy\(locale, "Goal \{goal\}"\)/);
@@ -271,7 +271,7 @@ test("[C8] public lists take the dollars-only choice from the phase alone, and a
   const ticker = read("../components/HomeDonationTicker.tsx");
   // The strip's rows come from lib/home-campaigns.ts, which Home's page-load hold (lib/home-public-copy.ts) shares.
   assert.match(ticker, /homeTickerDonations\(causes, donations, dollarsOnly\)/);
-  assert.match(read("../lib/home-campaigns.ts"), /filter\(cause => !dollarsOnly \|\| cause\.id\.startsWith\("v3-"\)\)/);
+  assert.match(read("../lib/home-campaigns.ts"), /filter\(cause => !dollarsOnly \|\| \/\^v\[34\]-\/\.test\(cause\.id\)\)/);
   for (const path of ["../components/screens/CauseV1CausesScreen.tsx", "../components/screens/PrototypeCausesScreen.tsx", "../components/CausePeek.tsx",
     "../components/HomeDonationTicker.tsx", "../components/CampaignDiscoveryNav.tsx"])
     assert.doesNotMatch(read(path), /useXlmDollarsOnly|usdcForUser/, `${path} never depends on the viewer`);

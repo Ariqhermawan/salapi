@@ -1,5 +1,20 @@
 # Salapi — Stellar Testnet Deployment Evidence
 
+## Contracts in use (22 December 2026)
+
+This page is a dated log, so older sections below describe older contracts. These are the ones that matter today. All run on
+Stellar Testnet, and the app pins them in `CONTRACTS` (`web/lib/server/stellar.ts`).
+
+| Contract | ID | Used for |
+|---|---|---|
+| Cause v3 · USDC | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | New causes |
+| Cause v2 · USDC | [`CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) | Earlier USDC causes |
+| Disaster Vault v4 · USDC | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | The shared disaster pool |
+| Tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | USDC tips |
+| Username registry | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | `@username` to wallet |
+| Cause v5 · USDC | [`CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`](https://stellar.expert/explorer/testnet/contract/CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK) | Deployed and kept alive, no app screen yet |
+| Cause v2 · XLM | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive: old causes, refunds and payouts |
+
 ## Revamp integration on 26 November 2026
 
 The local app used a separate Supabase instance and disposable Testnet wallets for these browser runs. The `salapi.app` configuration was not used.
@@ -88,7 +103,8 @@ edit on a v3 cause is exact USDC (`cents × 100,000` units, no market quote). A 
 paid `G…` account (beneficiary, organizer, the Salapi receiver read from instance storage) holds an authorized USDC line.
 The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK` stay live and unchanged as the read-only archives.
 
-Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing was rebuilt or uploaded. The
+Both instances reuse the bytecode already installed for the XLM deployments, with `--wasm-hash`; nothing was rebuilt or
+uploaded. ("Audited" in the read-back below means reviewed by the team; no independent audit has been done.) The
 constructors have no admin, setter or upgrade, so these arguments are permanent. A Testnet reset or any different id
 is a new deployment and a new code change through this same process (design R18).
 
@@ -243,6 +259,71 @@ fresh deployment. Every transfer to a `G…` account needs an authorized Circle
 USDC trustline with enough limit headroom, or the whole invocation reverts with
 SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
+## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (pinned)
+
+**Status: deployed and read back on Stellar Testnet on 20 Dec 2026, and pinned in code** as
+`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes use it since that day. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
+release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
+(outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
+cause money first, then the fee), pays once, and emits `("feeclaim", id, stage)` with the fee. `fee_claims(id)` returns
+when each stage's fee was claimed. Campaign and Stage keep the Cause v2 shape, `version()` is 3, and the `released`
+event's organizer value is 0. Ariq named the constructor arguments on 20 Dec 2026: the same as Cause v2 · USDC
+(`CAJB74…`). The constructor has no admin, setter or upgrade, so they are permanent.
+
+| Item | Value |
+|---|---|
+| Contract | `CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55` |
+| Source | `contracts/cause-campaign-v3` at `b2cae2ab` (PR #611, 26 unit tests); the WASM is CI's `contract-wasm` artifact from run 50577392609 (`cargo build --workspace --target wasm32v1-none --release --locked`, ubuntu-latest, stable) |
+| WASM hash | `0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2` (72,196 bytes) |
+| Upload transaction | [`1f8ac7d9…9a5a`](https://stellar.expert/explorer/testnet/tx/1f8ac7d943bf9646a20b2c971447d7e61c4698e96502c8a767e015806bbc9a5a) (ledger 6343057) |
+| Deploy transaction | [`f0b78a7d…724f`](https://stellar.expert/explorer/testnet/tx/f0b78a7d25c2bcfe62292348414ada03b9dca851908b81f9c36de3a4cac0724f) (ledger 6343058, 2026-12-20T03:55:46Z) |
+| Constructor arguments | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`) |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v3-deployer-20261220` = `GDKV4EWIH6P52ER3MIN5GD6T2UCRZVF7AUHFRY6DPIOTNNWVUF2VJRZW` (it holds no authority over the contract) |
+| Pre-deploy checks | 15 PASS · 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`: vault token USDC, its three guardians, fee receiver trustline, attestor funded) |
+| Read-back | 27 PASS · 0 FAIL · 0 WARN, after the TTL extension (instance runs this WASM, `version()` 3, `token()`, `payout_attestation_key()`, storage Token / Vault / Salapi / Attestor, `NextId` 1, vault pairing) |
+| TTL | code and instance extended by 3,000,000 ledgers ([`d6040dd6…a7d`](https://stellar.expert/explorer/testnet/tx/d6040dd676e36b7e1017cccc1bf7d020132142661ef22567f38e2fd9dc6bda7d), [`4d2b4da6…a90`](https://stellar.expert/explorer/testnet/tx/4d2b4da60e5f6f37c8e4c8493d9494996757219a22f6d949059f2536fdc53a90)): live until ledger about 9,343,060 (about 173 days). The daily keeper ([contract-ttl.md](contract-ttl.md)) tracks it |
+| Script | `scripts/deploy-cause-campaign-v3-usdc-testnet.sh` (dry run unless `--execute`) |
+| First release | [`3b5f8b54…0546`](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) (2026-12-20T06:24:46Z, cause `v4-1`): 50.22 USDC to the recipient, 0.54 to the Vault, 0.54 to Salapi |
+| First fee claim | [`37cd650f…52ba`](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) (2026-12-20T06:25:51Z): 2.70 USDC to the organizer, in its own transaction |
+
+Read-back command (from `web/`):
+
+```bash
+node --experimental-strip-types scripts/verify-usdc-deployments.mts \
+  --vault CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75 --cause CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55 \
+  --signers '["GCKPTUOISOI6VOSAJGOX2IWALAKNLL2VSWA3H6HRD4DOVPE3XCPBJUTG","GAYGDYJRVVIHTKV67E2IAY2HAO5G77PACNYER3U3E6RRHYDMFLPAE6XS","GCCQUSARIYYSRCSDY5IKOX4CPP6MJT3SEQOEOC7Q5X5JPWJTCSWOKMGE"]' \
+  --fee-receiver GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT \
+  --attestor 72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7 \
+  --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
+```
+
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 21 Dec 2026 (pinned, keeper only)
+
+**Status: deployed on Testnet and pinned as `CONTRACTS.causeCampaignV5Usdc` for the TTL keeper; no route or write path uses it yet.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
+on 20 Dec 2026: the same token, Vault, Salapi receiver and attestor as Cause v3 · USDC (K14), plus the admin below. The
+constructor has no setter or upgrade, so these arguments are permanent. The constructor extends the instance and the
+code to the network's maximum TTL, paid once by the deployer: the upload cost 41.9979233 Testnet XLM and the deploy
+1,038.3734492 Testnet XLM on 21 Dec 2026. Stellar CLI v26 could not simulate the constructor deploy with `--build-only`
+("Must provide either --wasm or --wasm-hash"), so the script stopped after the upload; the deploy ran from a copy of the
+script with only that fee simulation removed, and every read-back below passed.
+
+| Item | Value |
+|---|---|
+| Contract | `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK` |
+| Source | `contracts/cause-campaign-v5` at `beb79837` (PR #624, 60 unit tests, final independent review DEPLOY-OK); the WASM is CI's `contract-wasm` artifact from run 50674197439 (78,923 bytes) |
+| WASM hash | `5a7a3e64375592e8b5a0d1dae5dcda2f89934f63d4e5d74c93b5ef1933fbdbc3` |
+| Upload transaction | `953fd090ec0794cc516fb2d9fc8a90449e4f2a979322a54bdd2bd25701883838` (ledger 6357124, successful) |
+| Deploy transaction | `e286c3c69a857c7fecdc9f57504e57f17ba847a2d1803c2d74b1b1559219412f` (ledger 6357134, successful) |
+| Constructor arguments (in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v5-deployer-20261221` = `GCFXDCI3BYDY32AZEYEJSANVQPOE4STVK2EP252QPAQ22WQZUQAY7YKT` (it holds no authority over the contract) |
+| Pre-deploy checks | 15 PASS, 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
+| Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9467533 (3,110,398 ledgers left at ledger 6357135) |
+| TTL keeper | tracked as "Cause v5 · USDC" in `web/lib/server/contractTtl.ts` (instance, code and `Campaign(1..NextId-1)`) |
+| Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
+| Practice exchange | `GAO7E5NTUCHTMALNXSYW4JKAGYBFYQO5DYWZ4VKJYIODJ4WM6A5HCCIE`, a Testnet account that stands in for an exchange, not a real one. It holds a Circle USDC trustline and asks for a memo (`config.memo_required` = `1`, SEP-29). For `CAUSE_V5_PRACTICE_EXCHANGE`; Salapi's code never needs its key. Read on 22 Dec 2026: the app's address check accepts it with a memo and answers `memo_required` without one |
+
 ## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
 
 **Status: deployed on Stellar Testnet on 13 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`
@@ -267,7 +348,7 @@ setter or upgrade, so the arguments below are permanent; any change is a new dep
 | Script | `scripts/deploy-tip-router-testnet.sh` (dry run unless `--execute`) |
 
 Refusals, as contract errors (never the SAC's #10, #11 or #13): #1 not a positive amount or nothing left for the
-organizer, #2 arithmetic, #3 tipper is the organizer, #4 either side is a fee receiver, the token or the router, #5 not
+organizer, #2 tipper is the organizer, #3 either side is a fee receiver, the token or the router, #4 arithmetic, #5 not
 configured. TTL: each tip extends the instance to 500,000 ledgers (about 29 days) once fewer than 100,000 remain. After
 about four weeks with no tip, the instance or its code may need `stellar contract extend` (or a restore) before the next
 tip; the app then answers with the simulation's error and nothing moves. That happened on 15-16 Dec 2026 (the rent was above the fee
@@ -810,80 +891,11 @@ current D2 deployment above.
 
 ---
 
-## Visual evidence — live testnet app, captured 2026-05-30
+## Screenshot pass of 30 May 2026
 
-Reviewers don't have to take our word for the on-chain trail — they can also
-see the running UI. The screenshots below were captured directly against the
-live production deploy at `https://salapi-blond.vercel.app` using
-[vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)
-(a native Rust CDP CLI). Each flow is captured at two viewports so
-mobile-first behavior and desktop layout are both visible.
-
-**Reproduce locally:**
-
-```bash
-npm install -g agent-browser   # one-time, native Rust binary
-agent-browser install          # auto-detects existing Chrome
-node scripts/capture-evidence.mjs   # writes evidence/*.png
-```
-
-The script visits 7 routes × 2 viewports = 14 PNGs in `evidence/`, no auth
-required for any of them (all flows render the unauthenticated state of
-each screen).
-
-<table>
-<thead>
-<tr><th>#</th><th>Flow</th><th>Route</th><th>Mobile · 375×812</th><th>Desktop · 1440×900</th></tr>
-</thead>
-<tbody>
-<tr><td>1</td><td>Home / V7 dashboard</td><td><code>/</code></td>
-<td><img src="evidence/01-home-mobile.png" width="180"></td>
-<td><img src="evidence/01-home-desktop.png" width="360"></td></tr>
-<tr><td>2</td><td>Disaster Vault — public ledger</td><td><code>/transparency</code></td>
-<td><img src="evidence/02-disaster-public-mobile.png" width="180"></td>
-<td><img src="evidence/02-disaster-public-desktop.png" width="360"></td></tr>
-<tr><td>3</td><td>Vaults overview</td><td><code>/vaults</code></td>
-<td><img src="evidence/03-vaults-mobile.png" width="180"></td>
-<td><img src="evidence/03-vaults-desktop.png" width="360"></td></tr>
-<tr><td>4</td><td>Paluwagan — rotating savings</td><td><code>/paluwagan</code></td>
-<td><img src="evidence/04-paluwagan-mobile.png" width="180"></td>
-<td><img src="evidence/04-paluwagan-desktop.png" width="360"></td></tr>
-<tr><td>5</td><td>Smart Savings vault</td><td><code>/savings</code></td>
-<td><img src="evidence/05-savings-mobile.png" width="180"></td>
-<td><img src="evidence/05-savings-desktop.png" width="360"></td></tr>
-<tr><td>6</td><td>Send by @username</td><td><code>/send</code></td>
-<td><img src="evidence/06-send-mobile.png" width="180"></td>
-<td><img src="evidence/06-send-desktop.png" width="360"></td></tr>
-<tr><td>7</td><td>Salapi Circles (Build-Award preview)</td><td><code>/circles</code></td>
-<td><img src="evidence/07-circles-mobile.png" width="180"></td>
-<td><img src="evidence/07-circles-desktop.png" width="360"></td></tr>
-</tbody>
-</table>
-
-### What the screenshots prove
-
-- **Day-30 SOW scope is shipped, not just compiled.** All 5 day-30 flows
-  (Disaster public ledger, Vaults overview, Paluwagan, Smart Savings, Send
-  by @username) render the real UI on the live production URL — not a
-  staging or local instance.
-- **Mobile-first is honest.** The mobile column is captured at iPhone X
-  dimensions (375×812). No screen relies on desktop hover or breakpoint
-  tricks to be usable.
-- **Brand consistency.** Every screen ships the same nav shell (Home /
-  Vaults / center action / Activity / You) and "Powered by Stellar"
-  attribution — the crypto-invisible thesis isn't just on the home page.
-- **Build-Award vision is in the codebase.** `/circles` exists and renders
-  (row 7), labelled as the Build-Award expansion of the Disaster Vault
-  primitive.
-
-### Post-deploy smoke test (operational)
-
-The same browser primitive backs a post-deploy smoke test that runs at the
-end of `scripts/sync-vercel-env.mjs`. After Vercel reports `READY`,
-`scripts/vercel-check.mjs` invokes `scripts/post-deploy-smoke.mjs` against
-the production alias, asserts the hero text renders, and exits non-zero on
-`Application error` / `500` / `404` / missing brand. This closes the
-silent failure mode where a build is green but the page is broken.
+Seven screens were captured on the live app on 30 May 2026. The 14 pictures were never committed to this repository, so
+this page no longer links them, and most of those screens have been replaced since. The README shows the app as it is
+today.
 
 ---
 

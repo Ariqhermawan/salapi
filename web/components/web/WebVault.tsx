@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { RiArrowRightSLine, RiCloseLine, RiInformationLine, RiMapPin2Line, RiPauseFill, RiPlayFill, RiTimeLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCloseLine, RiInformationLine, RiMapPin2Line, RiPauseFill, RiPlayFill, RiTimeLine } from "@remixicon/react";
 import { Ico } from "@/components/ui/kit";
 import { AidGroupDetails } from "@/components/vault/AidGroupScreen";
-import { AidGroupLogo, IllustrationChip, MediaCount, ShowcaseVideo } from "@/components/vault/DisasterShowcase";
+import { AidGroupLogo, IllustrationChip, MediaCount, ShowcaseVideo, useSwipe } from "@/components/vault/DisasterShowcase";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase } from "@/lib/disaster-showcase";
 import type { FeaturedDisaster } from "@/lib/featured-disaster";
 import styles from "./WebVault.module.css";
@@ -13,8 +13,9 @@ import styles from "./WebVault.module.css";
 type Copy = (phrase: string) => string;
 type Feed = "activity" | "progress";
 
-/** One running illustrated disaster, as the Vault screen reads it (components/screens/TransparencyScreen.tsx). */
-export type WebVaultStory = { disaster: FeaturedDisaster; showcase: DisasterShowcase; href: string; raised: string; closes: string | null };
+/** One illustrated disaster, as the Vault screen reads it (components/screens/TransparencyScreen.tsx). `open`: its cause
+ *  still takes donations; `status`: "Closes 21 Dec", "Donations closed" (lib/featured-disaster.ts disasterStatus). */
+export type WebVaultStory = { disaster: FeaturedDisaster; showcase: DisasterShowcase; href: string; raised: string; open: boolean; status: string | null };
 
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
@@ -27,7 +28,7 @@ const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
  */
 export default function WebVault({ copy, locale, running, stories, fallback, steps, pool, activity, progress, news, feed, onBack }: {
   copy: Copy; locale: string;
-  /** How many disasters are running, illustrated or not. */
+  /** How many disasters take donations now, illustrated or not; the title says nothing when none does. */
   running: number;
   /** The illustrated ones, or null while the running disasters are read. */
   stories: readonly WebVaultStory[] | null;
@@ -83,7 +84,8 @@ export default function WebVault({ copy, locale, running, stories, fallback, ste
   </div>;
 }
 
-/** The banner: one disaster at a time, as a story (its bar fills, then the next plays; reduced motion stays put). */
+/** The banner: one disaster at a time, as a story (its bar fills, then the next plays; reduced motion stays put). A drag,
+ *  the arrows by the pills, a pill or the arrow keys pick another (tester #27, 19 Dec 2026: "Cuma satu slide?"). */
 function Story({ stories, copy, locale, steps, news, onGroup }: {
   stories: readonly WebVaultStory[]; copy: Copy; locale: string; steps: ReactNode; news: ReactNode; onGroup: (slug: AidGroupSlug) => void;
 }) {
@@ -94,22 +96,24 @@ function Story({ stories, copy, locale, steps, news, onGroup }: {
   const banner = useRef<HTMLElement>(null);
   const count = stories.length;
   const at = Math.min(active, count - 1);
-  const { disaster, showcase, href, raised, closes } = stories[at];
+  const { disaster, showcase, href, raised, open, status } = stories[at];
   const language = showcaseLocale(locale);
   const go = (index: number) => { setActive((index % count + count) % count); setTurn(value => value + 1); };
+  // A press on the photo, not on Donate or a button, drags.
+  const { swipe } = useSwipe(by => go(at + by), target => !target.closest("a, button"));
   const donors = disaster.donors === null ? null
     : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", String(disaster.donors));
   const [beforeAmount, afterAmount = ""] = copy("{amount} raised").split("{amount}");
   return <>
     <section ref={banner} className={styles.banner} data-paused={paused ? "" : undefined} tabIndex={0} aria-roledescription="carousel"
-      aria-label={copy("Running disasters")} onKeyDown={event => {
+      aria-label={copy("Disasters")} {...(count > 1 ? swipe : {})} onKeyDown={event => {
         if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
         event.preventDefault();
         go(at + (event.key === "ArrowRight" ? 1 : -1));
       }}>
-      <ShowcaseVideo key={disaster.id} showcase={showcase} copy={copy} className={styles.video} />
+      <ShowcaseVideo key={disaster.routeId} showcase={showcase} copy={copy} className={styles.video} />
       <span className={styles.shade} aria-hidden="true" />
-      {count > 1 ? <span className={styles.bars} aria-hidden="true">{stories.map((story, index) => <span key={story.disaster.id}>
+      {count > 1 ? <span className={styles.bars} aria-hidden="true">{stories.map((story, index) => <span key={story.disaster.routeId}>
         <i key={index === at ? turn : undefined} data-state={index < at ? "done" : index === at ? "now" : undefined}
           onAnimationEnd={index === at ? () => go(at + 1) : undefined} />
       </span>)}</span> : null}
@@ -118,7 +122,7 @@ function Story({ stories, copy, locale, steps, news, onGroup }: {
           {/* eslint-disable-next-line @next/next/no-img-element -- the organizer's 256 px public photo (lib/public-account-photo.ts) */}
           {disaster.organizerPhoto ? <img src={disaster.organizerPhoto} alt="" /> : <i aria-hidden="true">{disaster.organizer[0].toUpperCase()}</i>}
           <span><b>{copy("By {name}").replace("{name}", `@${disaster.organizer}`)}</b>
-            {closes ? <small><RiTimeLine size={13} aria-hidden="true" />{copy("Closes {date}").replace("{date}", closes)}</small> : null}</span>
+            {status ? <small><RiTimeLine size={13} aria-hidden="true" />{status}</small> : null}</span>
         </span> : <span />}
         <IllustrationChip copy={copy} />
         {count > 1 ? <button type="button" className={styles.pause} aria-label={copy(paused ? "Play" : "Pause")} onClick={() => {
@@ -132,14 +136,16 @@ function Story({ stories, copy, locale, steps, news, onGroup }: {
         <h2>{disaster.title}</h2>
         <p><RiMapPin2Line size={16} aria-hidden="true" />{disaster.location} · <span>{beforeAmount}<strong>{raised}</strong>{afterAmount}</span>
           {donors ? <> · {donors}</> : null}</p>
-        {/* On the photo (owner, 16 Dec 2026: under the banner it was unclear what to click). It always gives to the
-            disaster on show: the story holds while the pointer or focus is in the banner (WebVault.module.css). */}
-        <Link className={styles.donate} href={href}>{copy("Donate straight to this disaster")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>
+        {/* On the photo (owner, 16 Dec 2026: under the banner it was unclear what to click). It always opens the
+            disaster on show, and offers a donation only while its cause takes one: the story holds while the pointer is on it or keyboard focus is in the banner (WebVault.module.css). */}
+        <Link className={styles.donate} href={href}>{copy(open ? "Donate straight to this disaster" : "See this disaster")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>
       </div>
       {count > 1 ? <div className={styles.pills} role="group" aria-label={copy("Disasters")}>
-        {stories.map((story, index) => <button key={story.disaster.id} type="button" aria-current={index === at} onClick={() => go(index)}>
+        <button type="button" className={styles.arrow} aria-label={copy("Previous disaster")} onClick={() => go(at - 1)}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+        {stories.map((story, index) => <button key={story.disaster.routeId} type="button" aria-current={index === at} onClick={() => go(index)}>
           <i aria-hidden="true">{index + 1}</i>{story.showcase.text[language].short}
         </button>)}
+        <button type="button" className={styles.arrow} aria-label={copy("Next disaster")} onClick={() => go(at + 1)}><RiArrowRightSLine size={20} aria-hidden="true" /></button>
       </div> : null}
     </section>
     <div className={styles.lead}>

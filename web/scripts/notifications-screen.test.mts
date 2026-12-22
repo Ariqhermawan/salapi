@@ -36,8 +36,8 @@ const source = ts.transpileModule(readFileSync(new URL("../components/screens/No
 const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === "object" && "props" in value ? [value as Node, ...nodes((value as Node).props.children)] : [];
 const text = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : Array.isArray(value) ? value.map(text).join("") : value && typeof value === "object" && "props" in value ? text((value as Node).props.children) : "";
 
-function setup(options: { activityStatus?: string; reportStatus?: string; arisanStatus?: string; activityValue?: unknown; reportValue?: unknown; arisanValue?: unknown; locale?: string } = {}) {
-  const { activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en" } = options;
+function setup(options: { activityStatus?: string; reportStatus?: string; arisanStatus?: string; activityValue?: unknown; reportValue?: unknown; arisanValue?: unknown; locale?: string; web?: boolean } = {}) {
+  const { activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en", web = false } = options;
   const component = { exports: {} as { default(): unknown } };
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : { type: String(type), props };
   const react = { useEffect() {}, useMemo(run: () => unknown) { return run(); }, useRef(value: unknown) { return { current: value }; }, useState(value: unknown) { return [value, () => {}]; } };
@@ -48,6 +48,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
       if (name === "next/link") return { default: (props: Record<string, unknown>) => jsx("a", props) };
       if (name === "@/components/ui/kit") return { AppBar: ({ title, leading }: Record<string, unknown>) => jsx("header", { children: [title, leading] }), IconButton: ({ ariaLabel, ...props }: Record<string, unknown>) => jsx("button", { ...props, "aria-label": ariaLabel }), Ico: { back: () => null, bell: () => null, send: () => null, arrowDown: () => null, chev: () => null } };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "@/components/WebView") return { useWebView: () => web };
       if (name === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel: (value: string, selectedLocale: string) => {
         const date = new Date(value), now = new Date();
         return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
@@ -125,6 +126,29 @@ test("inbox groups owner-bound Arisan room updates with reports and confirmed wa
   assert.ok(nodes(tree).some(node => node.type === "a" && node.props.href === "/cause/9"));
   assert.ok(nodes(tree).some(node => node.type === "a" && node.props.href === "/arisan/scheduled/9"));
   assert.ok(nodes(tree).some(node => node.type === "span" && node.props.role === "img" && node.props["aria-label"] === "New"));
+});
+
+test("the web version draws its own layout over the phone screen, with filters read from the rows it already has", () => {
+  const phoneOnly = setup();
+  assert.ok(!nodes(phoneOnly).some(node => "data-web-notifications" in node.props), "no web layout without the web version");
+  const tree = setup({ web: true });
+  const all = nodes(tree);
+  const page = all.find(node => "data-web-notifications" in node.props)!;
+  assert.ok(page && "data-web-only" in page.props && "data-web-wide" in page.props);
+  // The phone screen stays mounted beside it (globals.css hides it on a computer).
+  assert.ok(all.some(node => node.props["data-top-bar"] === ""), "the phone header is still rendered");
+  // A sent payment is Payments, a report's outcome is Causes, an Arisan room update is neither: All only.
+  const rail = nodes(page).find(node => node.type === "nav" && node.props["aria-label"] === "Filter")!;
+  assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(text), ["All3", "Payments1", "Causes1"]);
+  assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(node => node.props["aria-pressed"]), [true, false, false]);
+  // Each web row opens what the phone row opens.
+  const hrefs = (root: unknown) => nodes(root).filter(node => node.type === "a" && typeof node.props.href === "string" && !String(node.props.href).startsWith("/signin")).map(node => node.props.href).sort();
+  assert.deepEqual(hrefs(page), hrefs(phoneOnly));
+  // The guest state has no rail and keeps the sign-in link.
+  const guest = setup({ web: true, activityStatus: "guest", reportStatus: "guest", arisanStatus: "guest", activityValue: null, reportValue: null, arisanValue: null });
+  const guestPage = nodes(guest).find(node => "data-web-notifications" in node.props)!;
+  assert.ok(!nodes(guestPage).some(node => node.type === "nav"));
+  assert.ok(nodes(guestPage).some(node => node.type === "a" && node.props.href === "/signin?next=%2Fnotifications"));
 });
 
 test("malformed report or wallet read is not rendered as notification content", () => {

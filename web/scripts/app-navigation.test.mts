@@ -132,6 +132,24 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   stop();
 });
 
+test("only Back, Forward and a reload count as a return; a new screen or a restarted tracker does not", () => {
+  const context = fakeWindow(); const tracker = context.tracker(); let stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "a link opened in a new page");
+  stop(); stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "React mounts the effect twice in development");
+  commit(context, tracker);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false);
+  context.win.history.go(-1);
+  assert.equal(tracker.isReturn(), true);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false, "the next screen is new, also right after a Back");
+  stop();
+  const reloaded = context.tracker(); stop = reloaded.start();
+  assert.equal(reloaded.isReturn(), true, "a reload");
+  stop();
+});
+
 test("Testnet campaign page count is harmless per-entry state and survives Back/forward", () => {
   const context = fakeWindow("/campaigns"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
   tracker.writeView("testnet-campaigns", { pages: 2 });
@@ -723,7 +741,7 @@ test("screens end their flows through useExitFlow and sign-in hands over by repl
   assert.match(donate, /const toCause = \(\) => exitFlow\(FLOW_EXITS\.donate\(routeId\), \{ refresh: true \}\);/);
   assert.match(donate, /data-testid="cause-v2-donation-done" onClick=\{toCause\}/);
   assert.doesNotMatch(donate, /href=\{detailPath\} replace/);
-  assert.match(donate, /exitFlow\(FLOW_EXITS\.donateAmount\(id, amountStep\)\)/);
+  assert.match(donate, /exitFlow\(FLOW_EXITS\.donateAmount\(id, causeV2DonatePath\(id, "amount"\)\)\)/);
   assert.match(donate, /const addMoney = useAddMoney\(\);/);
   const vault = read("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /exitFlow\(FLOW_EXITS\.vault\(from \?\? "\/vault\?tab=activity"\), \{ refresh: true \}\)/);

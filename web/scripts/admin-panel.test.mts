@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
-import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type SnapshotState } from "../lib/admin-users.ts";
+import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type SnapshotState } from "../lib/admin-users.ts";
 import { ADMIN_FILTER_SCRIPT, adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
 import { renderAdminUserDetail, renderAdminUserMissing } from "../lib/admin-detail-view.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -13,6 +13,8 @@ import { escapeHtml, html } from "../lib/admin-html.ts";
 import { adminHostRoute, hostHeaderName } from "../lib/admin-host.ts";
 import { adminUsersXlsx, crc32, excelMonth, excelWib, xlsxFilename } from "../lib/admin-xlsx.ts";
 import { inflateRawSync } from "node:zlib";
+import { devicesByUser, normalizeUserAgent, parseUserAgent, summarizeDevices, type UserDevice } from "../lib/admin-devices.ts";
+import { adminReceiptsFilter, adminReceiptsUrl, parseReceiptSearch, renderReceiptDetail, renderReceiptsPanel, sevenDecimals, type AdminReceiptRow } from "../lib/admin-receipts-view.ts";
 import { GAS_FEE_WINDOW_DAYS, adminGasFeeUrl, gasFeeWindowStart, gasXlm, renderGasFeePanel, runwayDays, summarizeGasFees, type GasFeeData, type GasFeeTx } from "../lib/admin-gas-fee.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
@@ -615,6 +617,8 @@ test("the snapshot cron runs only with the exact bearer secret and no query stri
         if (env.GRANT_HEALTH_THROWS) throw Error("Fixture Horizon outage");
         return health;
       } };
+      // Browser agents copied from live Auth sessions ride along too; null (no table yet) never fails the snapshot.
+      if (name === "@/lib/server/userDevices") return { async captureSessionDevices() { return env.DEVICES_MISSING ? null : 4; } };
       throw Error(`Unexpected dependency ${name}`);
     } });
     return api.GET;
@@ -627,11 +631,11 @@ test("the snapshot cron runs only with the exact bearer secret and no query stri
   assert.equal(runs, 0);
   const ok = await call(`Bearer ${secret}`);
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: health });
+  assert.deepEqual(await ok.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: health, devicesCaptured: 4 });
   assert.equal(runs, 1);
-  const degraded = await load({ CRON_SECRET: secret, GRANT_HEALTH_THROWS: "1" })(new Request("https://salapi.app/api/cron/admin-snapshot", { headers: { authorization: `Bearer ${secret}` } }));
+  const degraded = await load({ CRON_SECRET: secret, GRANT_HEALTH_THROWS: "1", DEVICES_MISSING: "1" })(new Request("https://salapi.app/api/cron/admin-snapshot", { headers: { authorization: `Bearer ${secret}` } }));
   assert.equal(degraded.status, 200);
-  assert.deepEqual(await degraded.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: { ok: false } });
+  assert.deepEqual(await degraded.json(), { ok: true, day: "2026-11-20", written: 1, skipped: 0, usdcGrants: { ok: false }, devicesCaptured: null });
   assert.equal((await load({ CRON_SECRET: "short" })(new Request("https://salapi.app/api/cron/admin-snapshot"))).status, 503);
 });
 
@@ -998,7 +1002,7 @@ const gasViewer = { viewerId: adminId, viewerEmail: "admin@salapi.app", appUrl: 
 const SPONSOR = "GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU";
 const gasTx = (over: Partial<GasFeeTx> = {}): GasFeeTx => ({ hash: "a".repeat(64), at: "2026-12-08T10:54:39Z", ok: true, feeStroops: 7_401n, wallet: address, kind: "fee_bump", ...over });
 const gasData = (over: Partial<GasFeeData> = {}): GasFeeData => ({
-  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n,
+  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n, signupFloorStroops: 10_000_000_000n,
   account: { nativeStroops: 99_999_899_266n, availableStroops: 99_989_899_266n, sponsoring: 0, baseReserveStroops: 5_000_000n },
   history: { txs: [gasTx()], truncated: false }, handles: new Map([[address, { userId: otherId, username: "ariqhermawan" }]]),
   recordedRead: true, unlanded: 0, now: new Date("2026-12-08T11:00:00Z"), offset: 0, ...over,
@@ -1045,9 +1049,12 @@ test("gas fee runway counts the reserves new wallets lock, and hides when the hi
 });
 
 test("gas fee warns before signups are refused, and names a missing sponsor or unread records", () => {
-  // 0.3 XLM above the floor: fees still pass, but a new wallet (1 XLM of reserve) is already refused.
+  // 0.3 XLM above the floor, and 900 XLM: fees still pass, but a new wallet is already refused.
+  assert.match(renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 9_010_000_000n, availableStroops: 9_000_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value,
+    /Saldo sponsor menipis: pendaftaran baru berhenti saat sisanya 1\.000 XLM/);
+  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData()).value, /Saldo sponsor menipis/);
   const tight = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 1_003_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value;
-  assert.match(tight, /Saldo sponsor menipis: kurang dari 3,50 XLM di atas batas aman\. Wallet baru butuh reserve 1 XLM/);
+  assert.match(tight, /Saldo sponsor menipis: .*tiap wallet baru mengunci 1 XLM.*tetap dibayari sampai batas aman 100 XLM/);
   assert.match(tight, /class="stat warn"/);
   assert.doesNotMatch(tight, /sudah di batas aman/);
 
@@ -1130,4 +1137,463 @@ test("gas fee history pages by 50 and a stale offset shows the last page", () =>
   assert.match(stale, /101–120 dari 120/);
   assert.match(stale, /href="\/\?section=gas-fee&amp;offset=50">← Lebih baru/);
   assert.equal(adminGasFeeUrl(), "/?section=gas-fee");
+});
+
+// ---------------------------------------------------------------- devices (board farreledwin/salapi#20)
+
+const UA = {
+  androidChrome: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+  samsung: "Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36",
+  iphoneSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1.1 Mobile/15E148 Safari/604.1",
+  iphoneApp: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+  ipad: "Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
+  windowsChrome: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  windowsEdge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.86",
+  macSafari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
+  linuxFirefox: "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  instagram: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 356.0.0.24.84 (iPhone15,2; iOS 18_0; en_US; en; scale=3.00; 1179x2556; 657396232)",
+  webview: "Mozilla/5.0 (Linux; Android 13; 2201117TG Build/TKQ1.221114.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.39 Mobile Safari/537.36",
+  miui: "Mozilla/5.0 (Linux; Android 12; M2101K6G) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36 XiaoMi/MiuiBrowser/14.5.10-gn",
+  headless: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+  googlebot: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  cubot: "Mozilla/5.0 (Linux; Android 11; CUBOT X30) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+  androidTablet: "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  chromebook: "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  iphoneChrome: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+};
+
+test("the user-agent reader names device type, OS and browser, and never takes a phone brand for a bot", () => {
+  const read = (agent: string) => { const d = parseUserAgent(agent); return [d.kind, d.os, d.osVersion, d.browser, d.browserVersion, d.model].join("|"); };
+  // Chrome's reduced agent freezes "Android 10; K": neither the version nor the model is the phone's.
+  assert.equal(read(UA.androidChrome), "phone|Android||Chrome|131|");
+  assert.equal(read(UA.samsung), "phone|Android|14|Samsung Internet|26|SAMSUNG SM-A546E");
+  assert.equal(read(UA.iphoneSafari), "phone|iOS|18.1|Safari|18|");
+  // Safari's engine without its token: a home-screen web app or another app's web view.
+  assert.equal(read(UA.iphoneApp), "phone|iOS|17.5|iOS WebView||");
+  assert.equal(read(UA.ipad), "tablet|iPadOS|17.2|Safari|17|");
+  assert.equal(read(UA.windowsChrome), "desktop|Windows|10/11|Chrome|131|");
+  assert.equal(read(UA.windowsEdge), "desktop|Windows|10/11|Edge|131|");
+  // Every Mac browser freezes 10.15.7, so no version is claimed.
+  assert.equal(read(UA.macSafari), "desktop|macOS||Safari|18|");
+  assert.equal(read(UA.linuxFirefox), "desktop|Linux||Firefox|133|");
+  assert.equal(read(UA.instagram), "phone|iOS|18.0|Instagram (in-app)|356|");
+  assert.equal(read(UA.webview), "phone|Android|13|Android WebView|131|2201117TG");
+  assert.equal(read(UA.miui), "phone|Android|12|Mi Browser|14|M2101K6G");
+  assert.equal(read(UA.androidTablet), "tablet|Android|14|Chrome|131|SM-X710");
+  assert.equal(read(UA.chromebook), "desktop|ChromeOS||Chrome|131|");
+  assert.equal(read(UA.iphoneChrome), "phone|iOS|18.1|Chrome|131|");
+  // Automation and crawlers are flagged; a Cubot phone is a phone.
+  assert.equal(read(UA.headless), "bot|Linux||Headless Chrome|131|");
+  assert.equal(parseUserAgent(UA.googlebot).kind, "bot");
+  assert.equal(parseUserAgent("curl/8.4.0").kind, "bot");
+  assert.equal(parseUserAgent("node").kind, "bot");
+  assert.equal(read(UA.cubot), "phone|Android|11|Chrome|120|CUBOT X30");
+  assert.equal(read(""), "unknown|Lainnya||Lainnya||");
+  assert.equal(read("x".repeat(5000)), "unknown|Lainnya||Lainnya||");
+});
+
+test("stored agents are trimmed, capped at 512 characters and free of control characters", () => {
+  assert.equal(normalizeUserAgent(`  ${UA.iphoneSafari}  `), UA.iphoneSafari);
+  assert.equal(normalizeUserAgent("a".repeat(600))?.length, 512);
+  assert.equal(normalizeUserAgent("Mozilla/5.0\nX-Injected: 1"), null);
+  assert.equal(normalizeUserAgent("   "), null);
+  assert.equal(normalizeUserAgent(null), null);
+  assert.equal(normalizeUserAgent(42), null);
+});
+
+const device = (userId: string, agent: string, firstSeenAt: string, over: Partial<UserDevice> = {}): UserDevice =>
+  ({ userId, deviceKey: `${agent.length.toString(16)}${firstSeenAt}`, userAgent: agent, firstSeenAt, lastSeenAt: firstSeenAt, source: "sign_in", ...over });
+
+test("the device summary counts each account once by its first device, plus distinct devices and bots", () => {
+  const ids = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003", "00000000-0000-4000-8000-000000000004"];
+  const devices = devicesByUser([
+    // Account 1 signed up on a Samsung phone, then also used a Windows laptop: counted as Android, 2 devices.
+    device(ids[0].toUpperCase(), UA.windowsChrome, "2026-12-05T00:00:00Z"),
+    device(ids[0], UA.samsung, "2026-12-01T00:00:00Z"),
+    device(ids[1], UA.iphoneSafari, "2026-12-02T00:00:00Z"),
+    device(ids[2], UA.headless, "2026-12-03T00:00:00Z"),
+    device("00000000-0000-4000-8000-0000000000ff", UA.macSafari, "2026-12-03T00:00:00Z"), // not in view
+  ]);
+  assert.deepEqual(devices.get(ids[0])!.map(row => row.userAgent), [UA.samsung, UA.windowsChrome]); // first seen first, ids lowercased
+  const summary = summarizeDevices([...ids, ids[1].toUpperCase()], devices);
+  assert.equal(summary.accounts, 4); // a repeated id counts once
+  assert.equal(summary.recorded, 3);
+  assert.equal(summary.devices, 4);
+  assert.equal(summary.multiDevice, 1);
+  assert.equal(summary.bots, 1);
+  assert.deepEqual(summary.byKind, [{ label: "Ponsel", count: 2 }, { label: "Bot / otomasi", count: 1 }]);
+  assert.deepEqual(summary.byOs, [{ label: "Android 14", count: 1 }, { label: "iOS 18", count: 1 }, { label: "Linux", count: 1 }]);
+  assert.deepEqual(summary.byBrowser, [{ label: "Headless Chrome", count: 1 }, { label: "Safari", count: 1 }, { label: "Samsung Internet", count: 1 }]);
+  // A long tail folds into one "Lainnya" row, merged with agents nothing recognised.
+  const many = devicesByUser([UA.androidChrome, UA.samsung, UA.iphoneSafari, UA.ipad, UA.windowsChrome, UA.macSafari, UA.linuxFirefox, "???"]
+    .map((agent, i) => device(`00000000-0000-4000-8000-00000000010${i}`, agent, "2026-12-01T00:00:00Z")));
+  const os = summarizeDevices(many.keys(), many, 4).byOs;
+  assert.equal(os.length, 4);
+  assert.deepEqual(os.at(-1), { label: "Lainnya", count: 5 });
+  assert.equal(os.reduce((sum, row) => sum + row.count, 0), 8);
+  assert.deepEqual(summarizeDevices([], new Map()), { accounts: 0, recorded: 0, devices: 0, multiDevice: 0, bots: 0, byKind: [], byOs: [], byBrowser: [] });
+});
+
+const devicePanel = (devices: ReadonlyMap<string, readonly UserDevice[]> | null | undefined, query: Partial<AdminQuery> = {}) => {
+  const users = [user({ id: adminId, email: "first@gmail.com", created_at: "2026-12-02T03:00:00Z" }), user({ email: "second@gmail.com", created_at: "2026-12-03T03:00:00Z" })];
+  return renderAdminDocument("Admin", renderAdminPanel({
+    users, walletCount: 2, rows: users.map(u => ({ user: u, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }) as AdminAccountRow),
+    query: { segment: "real", q: "", page: 1, month: "2026-12", sort: "daftar", ...query }, page: 1, pages: 1, matches: 2,
+    adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-17T05:00:00Z"), appUrl: "https://salapi.app", devices,
+  }));
+};
+
+test("the Users section shows each account's first device and the filter's device breakdown, escaped", () => {
+  const hostile = `${UA.androidChrome} <script>alert(1)</script>"`;
+  const page = devicePanel(devicesByUser([
+    device(adminId, UA.iphoneSafari, "2026-12-02T03:01:00Z"), device(adminId, UA.windowsChrome, "2026-12-04T00:00:00Z"),
+    device(otherId, hostile, "2026-12-03T03:01:00Z"),
+  ]));
+  assert.doesNotMatch(page, /<script>alert/);
+  assert.match(page, /<th>Akun<\/th><th>Perangkat<\/th><th>Username<\/th>/);
+  assert.match(page, /<td data-label="Perangkat" title="Mozilla\/5\.0 \(iPhone[^"]*"><span class="strong">Ponsel<\/span> · iOS 18\.1\s*<small>Safari 18<\/small><small>\+1 perangkat lain<\/small><\/td>/);
+  assert.match(page, /title="Mozilla\/5\.0 \(Linux; Android 10; K\)[^"]*&lt;script&gt;alert\(1\)&lt;\/script&gt;&quot;"><span class="strong">Ponsel<\/span> · Android\s*<small>Chrome 131<\/small><\/td>/);
+  // The breakdown follows the filter in view and says so.
+  assert.match(page, /<span class="eyebrow">PERANGKAT · Akun asli · Des 2026<\/span>/);
+  assert.match(page, /<b>2<\/b> dari 2 akun terekam/);
+  assert.match(page, /<b>3<\/b> perangkat unik/);
+  assert.match(page, /<b>1<\/b> akun &gt;1 perangkat/);
+  assert.match(page, /<span class="chip-stat"><b>0<\/b> bot \/ otomasi/);
+  assert.match(page, /<span class="eyebrow">Jenis perangkat<\/span>\s*<ul><li><span class="dev-label">Ponsel<\/span><span class="dev-bar" aria-hidden="true"><i style="width:100\.0%"><\/i><\/span><b>2<\/b><small>100%<\/small><\/li><\/ul>/);
+  assert.match(page, /<span class="dev-label">iOS 18<\/span>.*?<b>1<\/b><small>50%<\/small>/);
+  assert.match(page, /alamat IP tidak disimpan/);
+  // A search narrows the breakdown to what is listed.
+  assert.match(devicePanel(new Map(), { q: "second", month: "" }), /PERANGKAT · Akun asli · semua waktu · cari &quot;second&quot;<\/span>[\s\S]*<b>0<\/b> dari 1 akun terekam[\s\S]*Belum ada perangkat terekam untuk akun di filter ini/);
+  assert.match(devicePanel(new Map(), { month: "" }), /PERANGKAT · Akun asli · semua waktu/);
+  assert.match(devicePanel(new Map()), /<td data-label="Perangkat"><span class="muted">Belum terekam<\/span><\/td>/);
+});
+
+test("without the device table the panel says so and still renders; without device data it shows no device UI", () => {
+  const missing = devicePanel(null);
+  assert.match(missing, /Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca/);
+  assert.match(missing, /<td data-label="Perangkat"><span class="muted">Belum tersedia<\/span><\/td>/);
+  assert.match(missing, /first@gmail\.com/);
+  const none = devicePanel(undefined);
+  assert.doesNotMatch(none, /Perangkat|class="devices"/);
+  assert.match(none, /<th>Akun<\/th><th>Username<\/th>/);
+});
+
+test("the detail page lists every device with first and last seen, and says when there is none", () => {
+  const detail = (devices: readonly UserDevice[] | null | undefined) => renderAdminDocument("Admin", renderAdminUserDetail({
+    viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app", isAdmin: false, handles: new Map(), devices,
+    detail: {
+      row: { user: user(), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } },
+      balances: { status: "none" }, activity: { status: "none" }, donations: { status: "none" }, campaigns: { status: "none" },
+      arisanRooms: { status: "none" }, history: { status: "none" },
+    },
+  }));
+  const page = detail([device(otherId, UA.samsung, "2026-12-01T03:00:00Z", { lastSeenAt: "2026-12-10T03:00:00Z" }),
+    device(otherId, `${UA.headless}<b>`, "2026-12-02T03:00:00Z", { source: "auth_session" })]);
+  assert.match(page, /<h2 id="devices-title">Perangkat yang dipakai<\/h2><\/div><span class="tag">2 perangkat<\/span>/);
+  assert.match(page, /<span class="strong">Ponsel<\/span><small>SAMSUNG SM-A546E<\/small>/);
+  assert.match(page, /<td data-label="Sistem operasi">Android 14<\/td>\s*<td data-label="Browser">Samsung Internet 26<\/td>\s*<td data-label="Pertama terlihat \(WIB\)">1 Des/);
+  assert.match(page, /<td data-label="Terakhir terlihat \(WIB\)">10 Des/);
+  assert.match(page, /<td data-label="Sumber">Saat masuk<\/td>/);
+  assert.match(page, /<span class="strong warn">Bot \/ otomasi<\/span>/);
+  assert.match(page, /<td data-label="Sumber">Sesi Auth<\/td>/);
+  assert.match(page, /HeadlessChrome\/131\.0\.0\.0 Safari\/537\.36&lt;b&gt;/);
+  assert.match(detail([]), /Belum ada perangkat terekam\./);
+  assert.match(detail(null), /Data perangkat belum tersedia/);
+  assert.doesNotMatch(detail(undefined), /devices-title/);
+});
+
+test("the Excel export adds first device, OS, browser and device count, and the device breakdown", () => {
+  const rows: AdminAccountRow[] = [
+    { user: user({ id: adminId, email: "a@gmail.com", created_at: "2026-12-02T03:00:00Z" }), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "ok", value: 2 } },
+    { user: user({ email: "b@gmail.com", created_at: "2026-12-03T03:00:00Z" }), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "ok", value: 0 } },
+  ];
+  const devices = devicesByUser([device(adminId, UA.samsung, "2026-12-02T03:00:00Z"), device(adminId, UA.windowsChrome, "2026-12-05T03:00:00Z")]);
+  const parts = unzip(adminUsersXlsx(rows, new Set(), new Date("2026-12-17T05:00:00Z"), { month: "2026-12" }, devices));
+  const sheet = parts.get("xl/worksheets/sheet1.xml")!;
+  assert.match(parts.get("xl/workbook.xml")!, /'Akun asli'!\$A\$1:\$N\$3/);
+  assert.match(sheet, /<autoFilter ref="A1:N3"\/>/);
+  for (const [i, title] of ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"].entries())
+    assert.match(sheet, new RegExp(`<c r="${String.fromCharCode(75 + i)}1" s="1" t="inlineStr"><is><t xml:space="preserve">${title}</t>`));
+  assert.match(sheet, /<c r="K2" t="inlineStr"><is><t xml:space="preserve">Ponsel<\/t><\/is><\/c><c r="L2" t="inlineStr"><is><t xml:space="preserve">Android 14<\/t><\/is><\/c><c r="M2" t="inlineStr"><is><t xml:space="preserve">Samsung Internet 26<\/t><\/is><\/c><c r="N2" s="5"><v>2<\/v><\/c>/);
+  assert.match(sheet, /<c r="K3" t="inlineStr"><is><t xml:space="preserve">belum terekam<\/t><\/is><\/c><c r="N3" s="5"><v>0<\/v><\/c>/);
+  const summary = parts.get("xl/worksheets/sheet2.xml")!;
+  assert.match(summary, /Akun dengan perangkat terekam<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
+  assert.match(summary, /Perangkat unik<\/t><\/is><\/c><c r="B\d+" s="5"><v>2<\/v>/);
+  assert.match(summary, /Akun dengan &gt;1 perangkat<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
+  assert.match(summary, /Jenis perangkat<\/t>[\s\S]*Ponsel<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
+  // Unavailable device data is said in the summary; the columns stay as before.
+  const missing = unzip(adminUsersXlsx(rows, new Set(), new Date("2026-12-17T05:00:00Z"), {}, null));
+  assert.match(missing.get("xl/worksheets/sheet1.xml")!, /<autoFilter ref="A1:J3"\/>/);
+  assert.match(missing.get("xl/worksheets/sheet2.xml")!, /Data perangkat<\/t><\/is><\/c><c r="B\d+" t="inlineStr"><is><t xml:space="preserve">belum tersedia<\/t>/);
+});
+
+// lib/server/userDevices.ts with a mocked Supabase client and next/server's after().
+const userDevicesSource = ts.transpileModule(readFileSync(new URL("../lib/server/userDevices.ts", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+function userDevicesModule(o: { rows?: Record<string, unknown>[]; readError?: boolean; rpcError?: boolean; rpcThrows?: boolean } = {}) {
+  const calls = { rpc: [] as [string, unknown][], after: [] as (() => Promise<void>)[], ranges: [] as [number, number][], order: [] as string[] };
+  const rows = o.rows ?? [];
+  const api = {} as { recordSignInDevice(id: unknown, agent: unknown): boolean; captureSessionDevices(): Promise<number | null>; loadUserDevices(): Promise<UserDevice[] | null> };
+  runInNewContext(userDevicesSource, { exports: api, Error, Promise, String, Number, console: { error() {} }, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "next/server") return { after(task: () => Promise<void>) { calls.after.push(task); } };
+    if (name === "@/lib/admin-devices") return { normalizeUserAgent };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({
+      rpc(fn: string, args?: unknown) {
+        calls.rpc.push([fn, args]);
+        if (o.rpcThrows) throw Error("network");
+        return Promise.resolve(o.rpcError ? { data: null, error: { code: "PGRST202" } } : { data: fn === "capture_session_devices" ? 3 : null, error: null });
+      },
+      from(table: string) {
+        assert.equal(table, "user_devices");
+        const chain = {
+          select(columns: string) { assert.equal(columns, "user_id, device_key, user_agent, first_seen_at, last_seen_at, source"); return chain; },
+          order(column: string) { calls.order.push(column); return chain; },
+          range(from: number, to: number) {
+            calls.ranges.push([from, to]);
+            return Promise.resolve(o.readError ? { data: null, error: { code: "42P01" } } : { data: rows.slice(from, to + 1), error: null });
+          },
+        };
+        return chain;
+      },
+    }) };
+    throw Error(`Unexpected dependency ${name}`);
+  } });
+  return { api, calls };
+}
+
+test("a sign-in's browser is recorded after the response, only for a real account id and a clean agent", async () => {
+  const { api, calls } = userDevicesModule();
+  assert.equal(api.recordSignInDevice(adminId.toUpperCase(), `  ${UA.iphoneSafari} `), true);
+  assert.equal(calls.rpc.length, 0); // nothing runs before the response
+  await calls.after[0]();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.rpc)), [["record_user_device", { p_user_id: adminId, p_user_agent: UA.iphoneSafari }]]);
+  assert.equal(api.recordSignInDevice("not-a-uuid", UA.iphoneSafari), false);
+  assert.equal(api.recordSignInDevice(undefined, UA.iphoneSafari), false);
+  assert.equal(api.recordSignInDevice(adminId, null), false);
+  assert.equal(api.recordSignInDevice(adminId, "bad\r\nagent"), false);
+  assert.equal(calls.after.length, 1);
+  // A failed write is logged, never thrown into the sign-in.
+  const failing = userDevicesModule({ rpcError: true });
+  assert.equal(failing.api.recordSignInDevice(adminId, UA.samsung), true);
+  await failing.calls.after[0]();
+});
+
+test("loading devices captures live sessions first, pages through the table, and reports a missing table as null", async () => {
+  const stored = Array.from({ length: 1001 }, (_, i) => ({ user_id: adminId, device_key: i.toString(16).padStart(64, "0"), user_agent: UA.samsung,
+    first_seen_at: "2026-12-01T00:00:00+00:00", last_seen_at: "2026-12-02T00:00:00+00:00", source: i ? "auth_session" : "sign_in" }));
+  stored.push({ user_id: adminId, device_key: "f".repeat(64), user_agent: "bad\nagent", first_seen_at: "x", last_seen_at: "x", source: "sign_in" });
+  const { api, calls } = userDevicesModule({ rows: stored });
+  const devices = await api.loadUserDevices();
+  assert.equal(calls.rpc[0][0], "capture_session_devices");
+  assert.deepEqual(calls.ranges, [[0, 999], [1000, 1999]]);
+  assert.deepEqual(calls.order, ["user_id", "device_key", "user_id", "device_key"]);
+  assert.equal(devices!.length, 1001); // the malformed agent is dropped
+  assert.deepEqual(JSON.parse(JSON.stringify(devices![0])), { userId: adminId, deviceKey: "0".repeat(64), userAgent: UA.samsung, firstSeenAt: "2026-12-01T00:00:00+00:00", lastSeenAt: "2026-12-02T00:00:00+00:00", source: "sign_in" });
+  assert.equal(devices![1].source, "auth_session");
+  assert.equal(await api.captureSessionDevices(), 3);
+  // Before the migration: the capture fails and the read fails, so the panel gets null (unavailable), never a throw.
+  const missing = userDevicesModule({ rpcError: true, readError: true });
+  assert.equal(await missing.api.loadUserDevices(), null);
+  assert.equal(await missing.api.captureSessionDevices(), null);
+  assert.equal(await userDevicesModule({ rpcThrows: true }).api.captureSessionDevices(), null);
+  // A failed capture still shows what is stored.
+  assert.equal((await userDevicesModule({ rpcError: true, rows: stored.slice(0, 2) }).api.loadUserDevices())!.length, 2);
+});
+
+test("the device migration is additive, server-only and stores no IP address", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261217150000_user_devices.sql", import.meta.url), "utf8");
+  assert.match(sql, /create table if not exists public\.user_devices/);
+  assert.match(sql, /references auth\.users \(id\) on delete cascade/);
+  assert.match(sql, /alter table public\.user_devices enable row level security;/);
+  assert.match(sql, /revoke all on public\.user_devices from public, anon, authenticated, service_role;\s*grant select on public\.user_devices to service_role;/);
+  for (const fn of ["record_user_device\\(uuid, text\\)", "capture_session_devices\\(\\)"]) {
+    assert.match(sql, new RegExp(`revoke all on function public\\.${fn} from public, anon, authenticated;`));
+    assert.match(sql, new RegExp(`grant execute on function public\\.${fn} to service_role;`));
+  }
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\bip\b|inet/i);
+  assert.doesNotMatch(sql, /\b(drop|truncate|alter table (?!public\.user_devices enable))\b/i);
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(update|delete)\s+(auth|public)\.(?!user_devices)/i);
+});
+
+test("both Google sign-in endpoints record the browser, and the snapshot cron captures sessions", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../app/auth/callback/route.ts"), /recordSignInDevice\(data\?\.user\?\.id, request\.headers\.get\("user-agent"\)\);/);
+  assert.match(read("../app/google-signin-actions.ts"), /recordSignInDevice\(data\.user\.id, requestHeaders\.get\("user-agent"\)\);/);
+  assert.match(read("../app/api/cron/admin-snapshot/route.ts"), /captureSessionDevices\(\)\.catch\(\(\) => null\)/);
+  assert.match(read("../app/admin/route.ts"), /loadUserDevices\(\)\.catch\(\(\) => null\)/);
+});
+
+// ---- Receipts (D4 Send receipts, admin.salapi.app/?section=receipts): read-only cross-check of a Send against Testnet.
+const RECIPIENT = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const receiptId = "99306702-2ea0-415a-97f5-789ab100fa3b";
+const receiptRow = (over: Partial<AdminReceiptRow> = {}): AdminReceiptRow => ({
+  id: receiptId, ownerId: otherId, username: "farrel", wallet: address, asset: "USDC", method: "transfer",
+  recipient: RECIPIENT, recipientUsername: "jamamam", amountUnits: "10000000", maxFeeStroops: "12168",
+  feeChargedStroops: "7372", feePayer: SPONSOR, hash: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04",
+  innerHash: "01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde", ledger: 6301708, status: "confirmed",
+  maxTime: "2026-12-17T18:34:49Z", createdAt: "2026-12-17T18:29:49Z", updatedAt: "2026-12-17T18:29:56Z", ...over,
+});
+
+test("receipts: amounts keep 7 decimals without floats, and the search names a hash, wallet, username or receipt", () => {
+  assert.equal(sevenDecimals("10000000"), "1.00");
+  assert.equal(sevenDecimals("7372"), "0.0007372");
+  assert.equal(sevenDecimals("123456789012345678901234567890"), "12,345,678,901,234,567,890,123.456789");
+  assert.equal(sevenDecimals("-1"), "");
+  assert.deepEqual(parseReceiptSearch(" 7EDD94D1E7EF2E3C317B1113B134585CF8A3E42F1324BAE5E9B2723A16D46D04 "), { kind: "hash", value: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04" });
+  assert.deepEqual(parseReceiptSearch(RECIPIENT.toLowerCase()), { kind: "wallet", value: RECIPIENT });
+  assert.deepEqual(parseReceiptSearch("@JamaMam"), { kind: "username", value: "jamamam" });
+  assert.deepEqual(parseReceiptSearch(receiptId.toUpperCase()), { kind: "receipt", value: receiptId });
+  // Anything else is refused, so nothing a person types reaches the database filter.
+  for (const bad of ["", "ab", "x".repeat(33), "a,b", "status.eq.confirmed", "jam mam", "@", "G" + "A".repeat(54), "%"]) assert.equal(parseReceiptSearch(bad), null, bad);
+  assert.deepEqual(adminReceiptsFilter(new URLSearchParams("section=receipts&state=attention&q=%20@jamamam%20&offset=50")), { state: "attention", q: "@jamamam", offset: 50 });
+  assert.deepEqual(adminReceiptsFilter(new URLSearchParams("state=nope&offset=-1")), {});
+  assert.equal(adminReceiptsUrl({ state: "confirmed", q: "@jamamam", offset: 50 }), "/?section=receipts&state=confirmed&q=%40jamamam&offset=50");
+});
+
+test("receipts: the list puts what needs a look first, links the chain, escapes account data and changes nothing", () => {
+  const page = renderReceiptsPanel(gasViewer, {
+    rows: [receiptRow({ status: "pending", feeChargedStroops: "", feePayer: "", ledger: null, username: "<script>x</script>" }), receiptRow({ method: "tip", asset: "XLM" })],
+    counts: { submitting: 1, pending: 2, confirmed: 5, failed: 1, expired: 0 }, filter: { state: "attention" }, more: true,
+  }).value;
+  assert.match(page, /<a href="\/\?section=receipts&amp;state=attention" aria-current="page">Perlu dicek <span>4<\/span><\/a>/);
+  assert.match(page, /Terkonfirmasi <span>5<\/span>/); assert.match(page, /Semua <span>9<\/span>/);
+  assert.match(page, /<strong>1\.00 USDC<\/strong><small>Send<\/small>/);
+  assert.match(page, /<strong>1\.00 XLM<\/strong><small>Tip ke organizer<\/small>/);
+  assert.match(page, /class="pill report-status under_review">Menunggu</);
+  assert.match(page, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04"/);
+  assert.match(page, /href="\/\?section=receipts&amp;receipt=99306702-2ea0-415a-97f5-789ab100fa3b">Detail</);
+  assert.match(page, /@jamamam/); assert.match(page, /&lt;script&gt;/); assert.doesNotMatch(page, /<script>x/);
+  assert.match(page, /href="\/api\/admin\/receipts\/export">Download CSV</);
+  assert.match(page, /Lebih lama →/);
+  // Read-only: a search form (GET) and links, never a form that posts.
+  assert.doesNotMatch(page, /method="post"/i);
+  assert.match(page, /<form class="filters" method="get" action="\/" role="search"/);
+  assert.match(page, /<a href="\/\?section=receipts&amp;state=attention">Receipts<\/a>/, "in the Pantau menu");
+  for (const [error, text] of [["missing", "Tabel receipt belum ada"], ["unavailable", "Receipt tidak tersedia"], ["invalid_search", "Pencarian tidak dikenali"]] as const)
+    assert.match(renderReceiptsPanel(gasViewer, { error, filter: { q: "x" } }).value, new RegExp(text));
+  assert.match(renderReceiptsPanel(gasViewer, { rows: [], counts: null, filter: { state: "attention" } }).value, /Tidak ada receipt yang perlu dicek\./);
+});
+
+test("receipts: the detail shows the reviewed ceiling apart from the fee charged, who paid it, and every status change", () => {
+  const detail = renderReceiptDetail(gasViewer, { row: receiptRow(), events: [
+    { from: null, to: "submitting", rpcStatus: null, ledger: null, reason: null, at: "2026-12-17T18:29:49Z" },
+    { from: "submitting", to: "pending", rpcStatus: "PENDING", ledger: null, reason: null, at: "2026-12-17T18:29:51Z" },
+    { from: "pending", to: "pending", rpcStatus: "NOT_FOUND", ledger: null, reason: "not_found_within_time_bounds", at: "2026-12-17T18:29:53Z" },
+    { from: "pending", to: "confirmed", rpcStatus: "SUCCESS", ledger: 6301708, reason: null, at: "2026-12-17T18:29:56Z" },
+  ] }).value;
+  assert.match(detail, /<dt>Fee maksimal \(review\)<\/dt><dd>0\.0012168 XLM<\/dd>/);
+  assert.match(detail, /<dt>Fee dipotong<\/dt><dd>0\.0007372 XLM<\/dd>/);
+  assert.match(detail, /<dt>Pembayar fee<\/dt><dd>Sponsor · <a href="https:\/\/stellar\.expert\/explorer\/testnet\/account\/GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU"/);
+  assert.match(detail, /<code>01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde<\/code>/);
+  assert.match(detail, /Menunggu → <strong>Menunggu<\/strong><\/td>\s*<td data-label="RPC">NOT_FOUND<\/td>\s*<td data-label="Ledger">—<\/td>\s*<td data-label="Keterangan">Belum ditemukan, masih dalam batas waktu/);
+  assert.match(detail, /Menunggu → <strong>Terkonfirmasi<\/strong><\/td>\s*<td data-label="RPC">SUCCESS<\/td>\s*<td data-label="Ledger">6301708/);
+  assert.ok(detail.indexOf("Sedang dikirim") < detail.indexOf("Terkonfirmasi</strong>"), "oldest first");
+  assert.doesNotMatch(detail, /method="post"/i);
+  // A wallet that paid its own fee, an older fee-bumped receipt with no payer, and one not settled yet.
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ feePayer: address, innerHash: null }), events: [] }).value, /<dd>Wallet pengirim · /);
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ feePayer: "" }), events: null }).value, /Tidak tercatat \(receipt lama dengan fee bump\)[\s\S]*Riwayat tidak tersedia/);
+  assert.match(renderReceiptDetail(gasViewer, { row: receiptRow({ status: "pending", feeChargedStroops: "", feePayer: "" }), events: [] }).value, /Belum ada \(belum selesai di chain\)/);
+  assert.match(renderReceiptDetail(gasViewer, { error: "not_found" }).value, /Receipt ini tidak ada\./);
+});
+
+function receiptsModule(o: { tables?: Record<string, Record<string, unknown>[] | "missing" | "error">; preview?: boolean } = {}) {
+  const calls: { table: string; ops: [string, ...unknown[]][] }[] = [];
+  const tables = o.tables ?? {};
+  const builder = (table: string) => {
+    const entry = { table, ops: [] as [string, ...unknown[]][] };
+    calls.push(entry);
+    const self: Record<string, unknown> = {};
+    for (const op of ["select", "eq", "in", "or", "order", "range", "limit", "abortSignal"]) self[op] = (...args: unknown[]) => { entry.ops.push([op, ...args]); return self; };
+    const result = () => {
+      const data = tables[table];
+      if (data === "missing") return { data: null, error: { code: "PGRST205" }, count: null };
+      if (data === "error") return { data: null, error: { code: "XX000" }, count: null };
+      const head = entry.ops.some(([op, , options]) => op === "select" && (options as { head?: boolean } | undefined)?.head);
+      return { data: head ? null : data ?? [], error: null, count: (data ?? []).length };
+    };
+    self.maybeSingle = () => { entry.ops.push(["maybeSingle"]); const r = result(); return Promise.resolve({ ...r, data: Array.isArray(r.data) ? r.data[0] ?? null : r.data }); };
+    self.then = (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve(result()).then(resolve, reject);
+    return self;
+  };
+  const source = ts.transpileModule(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports: Record<string, unknown> = {};
+  const view = { ADMIN_RECEIPT_STATUSES: ["submitting", "pending", "confirmed", "failed", "expired"], ATTENTION_STATUSES: ["submitting", "pending", "failed", "expired"], parseReceiptSearch };
+  runInNewContext(source, { exports, AbortSignal, Promise, Map, Set, Number, String, Array, Object, require(name: string) {
+    if (name === "server-only") return {};
+    if (name === "@/lib/local-preview") return { isLocalPreview: o.preview ?? false };
+    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: builder }) };
+    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
+    if (name === "@/lib/receipt-export") return { receiptFee: (receipt: Record<string, unknown> | null) => ({ feeChargedStroops: String(receipt?.feeChargedStroops ?? ""), feePayer: String(receipt?.feePayer ?? "") }) };
+    if (name === "@/lib/admin-receipts-view") return view;
+    throw new Error(`Unexpected dependency ${name}`);
+  } });
+  return { api: exports as typeof import("../lib/server/adminReceipts.ts"), calls };
+}
+const storedReceipt = (over: Record<string, unknown> = {}) => ({
+  intent_id: receiptId, owner_id: otherId, wallet_address: address, asset: "USDC", method: "transfer", recipient: RECIPIENT,
+  amount_units: "10000000", fee_stroops: "12168", transaction_hash: "7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04",
+  inner_hash: null, max_time: "2026-12-17T18:34:49Z", status: "confirmed", receipt: { ledger: 6301708, feeChargedStroops: "7372", feePayer: SPONSOR },
+  created_at: "2026-12-17T18:29:49Z", updated_at: "2026-12-17T18:29:56Z", ...over,
+});
+
+test("receipts loader: reads only, filters by the parsed search, names both sides, and says when the table is missing", async () => {
+  const wallets = [{ user_id: otherId, username: "farrel", public_key: address }, { user_id: adminId, username: "jamamam", public_key: RECIPIENT }];
+  const { api, calls } = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets, transaction_receipt_events: [] } });
+  const list = await api.listReceiptsForAdmin({ state: "attention", q: "7EDD94D1E7EF2E3C317B1113B134585CF8A3E42F1324BAE5E9B2723A16D46D04" });
+  assert.ok(list.ok);
+  if (list.ok) {
+    assert.deepEqual(plain(list.rows.map(row => [row.username, row.recipientUsername, row.ledger, row.feeChargedStroops, row.maxFeeStroops])), [["farrel", "jamamam", 6301708, "7372", "12168"]]);
+    assert.deepEqual(plain(list.counts), { submitting: 1, pending: 1, confirmed: 1, failed: 1, expired: 1 });
+  }
+  const read = calls.find(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range"))!;
+  assert.deepEqual(plain(read.ops.filter(([op]) => op === "in" || op === "or")), [
+    ["in", "status", ["submitting", "pending", "failed", "expired"]],
+    ["or", "transaction_hash.eq.7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04,inner_hash.eq.7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04"],
+  ]);
+  // Nothing in the module can write.
+  const allOps = calls.flatMap(call => call.ops.map(([op]) => op));
+  for (const write of ["insert", "update", "upsert", "delete", "rpc"]) assert.ok(!allOps.includes(write), write);
+  assert.doesNotMatch(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), /\.(insert|update|upsert|delete|rpc)\(/);
+
+  // @username: what the account sent and what was sent to its wallet, like a wallet search; malformed ids stay out.
+  const jamamam = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets: [
+    { user_id: adminId, public_key: RECIPIENT }, { user_id: "x),status.eq.confirmed", public_key: "not-a-key" }] } });
+  const named = await jamamam.api.listReceiptsForAdmin({ q: "@jamamam" });
+  assert.ok(named.ok && named.rows.length === 1);
+  assert.deepEqual(plain(jamamam.calls.find(call => call.table === "wallets")!.ops.filter(([op]) => op === "select" || op === "eq")),
+    [["select", "user_id,public_key"], ["eq", "username", "jamamam"]]);
+  const namedRead = jamamam.calls.find(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range"))!;
+  assert.deepEqual(plain(namedRead.ops.filter(([op]) => op === "in" || op === "or")), [["or", `owner_id.in.(${adminId}),recipient.in.(${RECIPIENT})`]]);
+  // An unknown username reads no receipts.
+  const byName = receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets: [] } });
+  const none = await byName.api.listReceiptsForAdmin({ q: "@nobody" });
+  assert.ok(none.ok && none.rows.length === 0);
+  assert.ok(!byName.calls.some(call => call.table === "wallet_send_receipts" && call.ops.some(([op]) => op === "range")));
+  assert.deepEqual(plain(await receiptsModule().api.listReceiptsForAdmin({ q: "status.eq.confirmed" })), { ok: false, code: "invalid_search" });
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: "missing" } }).api.listReceiptsForAdmin({})), { ok: false, code: "missing" });
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: "error" } }).api.listReceiptsForAdmin({})), { ok: false, code: "unavailable" });
+  assert.deepEqual(plain(await receiptsModule({ preview: true }).api.listReceiptsForAdmin({})), { ok: false, code: "unavailable" });
+
+  // Detail: the receipt and its events in order, with the reason from each event's detail.
+  const detail = await receiptsModule({ tables: { wallet_send_receipts: [storedReceipt()], wallets, transaction_receipt_events: [
+    { from_status: "pending", to_status: "pending", rpc_status: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" }, observed_at: "2026-12-17T18:29:53Z" },
+  ] } }).api.getReceiptForAdmin(receiptId);
+  assert.ok(detail.ok);
+  if (detail.ok) assert.deepEqual(plain(detail.events), [{ from: "pending", to: "pending", rpcStatus: "NOT_FOUND", ledger: null, reason: "not_found_within_time_bounds", at: "2026-12-17T18:29:53Z" }]);
+  assert.deepEqual(plain(await receiptsModule({ tables: { wallet_send_receipts: [] } }).api.getReceiptForAdmin(receiptId)), { ok: false, code: "not_found" });
+  assert.deepEqual(plain(await receiptsModule().api.getReceiptForAdmin("not-a-uuid")), { ok: false, code: "not_found" });
+});
+
+test("receipts wiring: a GET section behind the admin gate, in the Pantau menu, with no POST path", () => {
+  const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8");
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.ok(get.indexOf('if (access.status !== "admin")') < get.indexOf('params.get("section") === "receipts"'), "the admin gate runs first");
+  assert.match(get, /listReceiptsForAdmin\(filter\)/); assert.match(get, /getReceiptForAdmin\(receiptId\)/);
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.doesNotMatch(post, /receipt/i, "receipts cannot be changed from the panel");
+  assert.match(readFileSync(new URL("../lib/admin-view.ts", import.meta.url), "utf8"),
+    /<p class="group">Pantau<\/p>.*<a href="\/\?section=gas-fee">Gas fee<\/a><a href="\/\?section=receipts&amp;state=attention">Receipts<\/a><\/nav>/);
 });

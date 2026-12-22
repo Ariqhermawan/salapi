@@ -29,7 +29,7 @@ import {
   pesosToStroopsExact,
   type MoneyInput,
 } from "@/lib/money";
-import { getSigner, getAuthenticatedSigner, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
+import { getSigner, getAuthenticatedSigner, getConfirmSigning, currentWalletPublicKey, currentArisanPublicKey, walletBalanceSnapshot } from "@/lib/server/userWallet";
 import { forgetWalletUsername, resolveUsernameWallet, walletUsernameOf } from "@/lib/server/walletUsername";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -49,6 +49,8 @@ import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendCon
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
+import { noteActionFailure } from "@/lib/server/actionErrors";
+import { beginSendReceipt, checkOwnSendReceipt, finishSendReceipt, latestUnresolvedSendReceipt } from "@/lib/server/transactionReceipts";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
   cancelConfirmationIntent,
@@ -413,6 +415,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     return { ok: true as const, intentId: intent.id, sender: wallet.address, username,
       recipient: resolved, amountStroops: stroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
+    noteActionFailure(sendContext ? "tip.prepare" : "send.prepare", error);
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
   }
 }
@@ -445,9 +448,16 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
       readUsdcRecipientLine(resolved).then(line => ({ ok: true as const, line }), () => ({ ok: false as const })),
     ]);
     const usdc = balances.ok ? balances.usdc : undefined;
-    if (!balances.ok || !usdc) return usdcBalanceUnavailableResult();
+    const failed = (reason: string) => noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", reason);
+    if (!balances.ok || !usdc) {
+      failed(`Wallet balance read failed: ${balances.ok ? "no USDC line" : balances.code}`);
+      return usdcBalanceUnavailableResult();
+    }
     // An unreadable recipient is never taken for "no trustline": nothing is prepared, and Review can be tried again.
-    if (!recipientRead.ok) return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    if (!recipientRead.ok) {
+      failed("Recipient trustline read failed");
+      return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    }
     // While Salapi pays network fees (FEE-SPONSORSHIP.md) the sender's XLM pays none: the fee is not checked against it.
     const spend = (feeStroops: bigint) => {
       try { return usdcSpendCheck({ amountUnits, usdc, xlm: balances.balance, feeStroops: balances.networkFeeSponsored ? 0n : feeStroops, recipient: recipientRead.line }); }
@@ -478,6 +488,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
       recipient: resolved, amountUnits: payload.amountUnits, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt,
       ...(call.method === "tip" ? { routed: true as const } : {}) };
   } catch (error) {
+    if (!stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: "direct" })) noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", error);
     // A direct SAC call (or the tip router, whose own errors #1-#5 never collide with the SAC's #10, #11 and #13): a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
   }
@@ -487,7 +498,8 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
 type UsernameSendConfirmResult =
   | { ok: true; to: string; hash: string; link: string; amountStroops: string; tipId?: string | null; routed?: boolean }
   | { ok: true; asset: "USDC"; to: string; hash: string; link: string; amountUnits: string; tipId?: string | null; routed?: boolean }
-  | { ok: false; pending: true; hash: string; link: string; error: string }
+  | { ok: false; pending: true; hash: string; link: string; error: string; receiptId: string | null }
+  | { ok: false; pending: true; hash: null; link: null; error: string; receiptId: null }
   | ReturnType<typeof submitFailure> | ReturnType<typeof usdcSubmitFailure> | ReturnType<typeof sendAssetChangedResult>
   | { ok: false; error: string };
 
@@ -498,13 +510,35 @@ type UsernameSendConfirmResult =
  * `reviewedContext` is the tip the screen reviewed (left out by Send): a plain Send confirms only a plain Send review, and
  * a tip only the same tip to the same organizer, so a tip can never be replayed as something else.
  */
+/**
+ * A Confirm that arrives again for a review already used: its first answer was lost and the request was sent again (on
+ * salapi.app, 20 Dec 2026, a $2 tip went through while the screen said "Tip not sent" and offered to send it again), or
+ * another tab confirmed it. The receipt saved before that submission answers, as checkSendReceipt does: a submission
+ * still to be checked, never an error that invites a second transfer. No receipt, or one that never reached Stellar:
+ * nothing was submitted for this review (the receipt is saved before any submission), so the refusal stands.
+ */
+async function earlierSendSubmission(intentId: string): Promise<UsernameSendConfirmResult | null> {
+  try {
+    const wallet = await getConfirmationWallet();
+    const own = await checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
+    if (!own || !(["submitting", "pending", "confirmed"] as const).some(status => status === own.status)) return null;
+    return { ok: false as const, pending: true as const, hash: own.hash, link: txLink(own.hash), receiptId: intentId,
+      error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${own.hash}.` };
+  } catch {
+    return { ok: false as const, pending: true as const, hash: null, link: null, receiptId: null,
+      error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." };
+  }
+}
+
 export async function confirmUsernameSend(intentId: string, reviewedAsset?: unknown, reviewedContext?: unknown): Promise<UsernameSendConfirmResult> {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit transfers." };
   const reviewed: SendAsset | null = reviewedAsset === undefined || reviewedAsset === "XLM" ? "XLM" : reviewedAsset === "USDC" ? "USDC" : null;
   if (reviewed === null) return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
   let sac: SacCall = true;
   try {
-    const intent = await consumeConfirmationIntent(intentId, "username_send");
+    let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
+    try { intent = await consumeConfirmationIntent(intentId, "username_send"); }
+    catch (error) { const earlier = await earlierSendSubmission(intentId); if (earlier) return earlier; throw error; }
     const saved = parseSendIntent(intent.payload);
     if (!saved || saved.payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved transfer details are invalid. Review the transaction again." };
@@ -520,15 +554,21 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     const reviewError = typeof resolved === "string" ? recipientReviewError(resolved, payload.recipient) : "The username could not be verified.";
     if (reviewError) return { ok: false as const, error: reviewError };
 
-    const signer = await getAuthenticatedSigner(intent.ownerId);
-    if (signer.demo || signer.publicKey !== payload.sender)
+    // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
+    const { publicKey: senderKey, signing } = await getConfirmSigning(intent);
+    if (senderKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the transaction again." };
     const expectedArgs = [sc.addr(payload.sender), sc.addr(payload.recipient), sc.i128(saved.amount)];
     const call = saved.asset === "USDC" ? sendCall(saved.payload) : { contractId: sendAssetSac(saved.asset), method: "transfer" as const };
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, {
-      source: payload.sender, contractId: call.contractId, method: call.method, args: expectedArgs,
-      feeStroops: intent.feeStroops,
-    });
+    const expectedCall = { source: payload.sender, contractId: call.contractId, method: call.method, args: expectedArgs,
+      feeStroops: intent.feeStroops };
+    // D4: the receipt (the hash the network will know this envelope by) is saved before anything is sent, so a lost
+    // response, a closed tab, a sign-out or a restart can still be reconciled. No receipt, no submission.
+    const receipt = await beginSendReceipt(signing, intent.transactionXdr, expectedCall, {
+      intentId: intent.id, ownerId: intent.ownerId, asset: saved.asset, recipient: payload.recipient,
+      amountUnits: saved.amount.toString() });
+    const result = await submitPreparedContractCallAs(signing, intent.transactionXdr, expectedCall);
+    await finishSendReceipt(receipt, result);
     if (result.ok) {
       // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
       // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
@@ -548,7 +588,8 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
         : { ok: true as const, to: payload.recipient, hash: result.hash, link: txLink(result.hash), amountStroops: saved.payload.amountStroops, ...tipField };
     }
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
-      link: txLink(result.hash), error: result.error };
+      link: txLink(result.hash), error: result.error, receiptId: receipt.recorded ? intent.id : null };
+    if (!stellarBalanceFailure(result.error, { sac })) noteActionFailure(payload.context ? "tip.confirm" : "send.confirm", result.error);
     if (saved.asset === "USDC") {
       // Both of this wallet's lines and the recipient's are read again: the answer names the USDC limit, the XLM fee or
       // whose trustline it is, in words; when they cannot be read, the result codes still answer typed.
@@ -564,6 +605,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     return submitFailure(result.error, { sac: true, amountStroops: saved.amount, feeStroops: BigInt(intent.feeStroops),
       balance: fresh?.ok ? fresh.balance : null });
   } catch (error) {
+    noteActionFailure(reviewedContext ? "tip.confirm" : "send.confirm", error);
     return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac });
   }
 }
@@ -585,6 +627,37 @@ export async function checkSubmittedTransaction(hash: string) {
 /** Compatibility name for Send; all reconciliation shares the same guard. */
 export async function checkSubmittedTransfer(hash: string) {
   return checkSubmittedTransaction(hash);
+}
+
+/**
+ * D4: the signed-in owner's own Send receipt, reconciled by its saved review id (never by a hash the browser sends).
+ * Confirmed only when the Testnet result is the reviewed envelope and amounts; never signs or resubmits.
+ */
+export async function checkSendReceipt(receiptId: unknown) {
+  if (isLocalPreview) return { ok: false as const, error: "Local preview cannot query submitted transactions." };
+  try {
+    const wallet = await getConfirmationWallet();
+    const own = await checkOwnSendReceipt(receiptId, wallet.ownerId, wallet.address);
+    if (!own) return { ok: false as const, error: "No pending receipt was found for this wallet." };
+    const { status, hash } = own;
+    if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
+    if (status === "submitting" || status === "pending")
+      return { ok: false as const, pending: true as const, hash, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+    if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
+    return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
+  } catch {
+    return { ok: false as const, pending: true as const, hash: null, error: "The status check is unavailable. The original transaction remains unresolved; do not submit again." };
+  }
+}
+
+/** D4: this wallet's newest unresolved Send, so Send restores it after a refresh, sign-out, restart or another device. */
+export async function unresolvedSendReceipt(): Promise<{ receiptId: string; hash: string } | null> {
+  if (isLocalPreview) return null;
+  try {
+    const wallet = await getConfirmationWallet();
+    const row = await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address);
+    return row ? { receiptId: row.intent_id, hash: row.transaction_hash } : null;
+  } catch { return null; }
 }
 
 // ── Paluwagan (arisan) ────────────────────────────────────────────
@@ -664,9 +737,10 @@ export async function paluwaganState() {
 export async function paluwaganPayMine() {
   const id = paluwaganId();
   if (!id) return { ok: false as const, error: "Circle not set up" };
-  const s = await getSigner();
-  const r = await invokeAs(s.secret, id, "contribute", [
-    sc.addr(s.publicKey),
+  const own = await arisanSavedSigner();
+  if (!own.ok) return own;
+  const r = await invokeAs(own.signer.secret, id, "contribute", [
+    sc.addr(own.signer.publicKey),
   ]);
   return r.ok
     ? { ok: true as const, link: txLink(r.hash) }
@@ -713,8 +787,9 @@ export async function paluwaganFriendsPay() {
 export async function paluwaganCollect() {
   const id = paluwaganId();
   if (!id) return { ok: false as const, error: "Circle not set up" };
-  const s = await getSigner();
-  const r = await invokeAs(s.secret, id, "payout", []);
+  const own = await arisanSavedSigner();
+  if (!own.ok) return own;
+  const r = await invokeAs(own.signer.secret, id, "payout", []);
   return r.ok
     ? { ok: true as const, link: txLink(r.hash) }
     : failedTransaction(r);

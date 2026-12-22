@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MediaImage from "@/components/ui/MediaImage";
 import MediaImg from "@/components/ui/MediaImg";
 import Link from "next/link";
-import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star } from "@phosphor-icons/react";
+import { CheckCircle, FileText, Flag, GridFour, ImageSquare, Info, ListBullets, Star, User } from "@phosphor-icons/react";
 import { RiCheckLine, RiExternalLinkLine, RiEyeLine, RiHandHeartLine, RiPulseLine, RiShieldCheckLine, RiUserAddLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
@@ -66,7 +66,7 @@ type ProfileCause = {
   finished: boolean;
   proofDocumented: boolean;
   reportId?: string;
-  version: "v1" | "v2" | "v3" | "legacy" | "preview";
+  version: "v1" | "v2" | "v3" | "v4" | "legacy" | "preview";
   /** What `raised` counts: USDC units (v3) or XLM stroops (every earlier cause); a preview counts cents. */
   asset: "XLM" | "USDC";
 };
@@ -90,7 +90,7 @@ const FOLLOW_TOAST: Partial<Record<OrganizerFollowCode, OrganizerProfilePhrase>>
 /** Browser storage, or null where the browser blocks it (the old per-device follow flag lives there). */
 const localStore = () => { try { return window.localStorage; } catch { return null; } };
 const SAVE_TOAST: Partial<Record<SavedCauseToggle, OrganizerProfilePhrase>> = {
-  saved: "Saved. It is in You, Saved causes", removed: "Removed from saved",
+  saved: "Saved. It is in Profile, Saved causes", removed: "Removed from saved",
   error: "Saved causes could not be updated. Try again.", unverified: "Verify your account email to save causes.",
 };
 // Total raised as the prototype writes it (`usd(raised)`: "$3,872.53"), converted once from the summed stroops at
@@ -109,7 +109,7 @@ const previewAmount = (cents: bigint) => ({ text: formatUsdCents(Number(cents)),
 function publicCard(cause: OrganizerCause, handle: string, now: string, prices: MarketPriceResult | null,
   rating?: { figure: string | null; count: number } | null, avatar?: string | null, dollarsOnly = false, locale = "en"): ProfileCause {
   const status = causeBrowseStatus(cause, now);
-  // Cause v1 keeps its bare id; v2 and v3 carry their route prefix (`/cause/v3-16`).
+  // Cause v1 keeps its bare id; v2 to v4 carry their route prefix (`/cause/v3-16`).
   const id = cause.version === "v1" ? cause.id : `${cause.version}-${cause.id}`;
   const asset = cause.asset ?? "XLM";
   // A seeded example cause reads in the viewer's language; any other cause as written.
@@ -163,6 +163,17 @@ function previewCards(handle: string): ProfileCause[] {
     finished: cause.status === "Released",
     proofDocumented: cause.status === "Released" && !!cause.proofNote,
   }));
+}
+
+/** One rating in the profile's Reviews: the rater (`by` "@handle", or null for Anonymous) and their public photo, the
+ *  stars, the comment ("" when none), the cause it rates and when. `route`: the cause's route id, for the "N more" count. */
+type RatingRow = { key: string; route: string; by: string | null; photoUrl: string | null; stars: number; text: string;
+  title: string | undefined; href: string; at: string | null };
+
+/** The local preview's example ratings: the sample reviews its example causes carry (lib/prototype-causes.ts). */
+function previewRatingRows(causes: ProfileCause[]): RatingRow[] {
+  return causes.flatMap(({ card, href }) => (card.reviews ?? []).map((review, index) => ({ key: `preview-${card.id}-${index}`, route: card.id,
+    by: review.by, photoUrl: null, stars: review.stars, text: review.text, title: card.title, href: `${href}?tab=reviews`, at: null })));
 }
 
 /** Source Organizer30 "Total raised" BottomSheet: a handle, what each cause raised in one bordered list, the
@@ -268,7 +279,8 @@ function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { 
         const href = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id) : `/cause/${route}`;
         const card = causes.find(cause => cause.href === href)?.card;
         const photo = item.media?.find(media => media.type === "image")?.url ?? card?.image;
-        return <li key={item.id}><Link href={href}>
+        // The update itself is in the cause's Proof tab.
+        return <li key={item.id}><Link href={item.cause.version === "v1" ? causeV1DetailPath(item.cause.id, { tab: "proof" }) : `${href}?tab=proof`}>
           {photo ? <MediaImg src={photo} alt="" sizes="72px" maxWidth={256} loading="lazy" />
             : <span className={styles.updateThumb} aria-hidden="true"><ImageSquare size={20} /></span>}
           <span className={styles.updateCopy}>
@@ -422,24 +434,33 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         ? show({ text: formatUsdCents(Number(usdcUnitsToCents(totals.USDC, "floor")) + Math.round(xlmUsd * 100)), estimate: true }, roll)
         : <>{format(totals.USDC, "USDC", roll)} + {format(totals.XLM, "XLM", roll)}</>;
   const total = totalOf(true);
-  // Cause v2: one row per written comment (lib/cause-v2-reviews.ts). The ratings of a cause that have no shown comment
-  // (star-only, made outside the app, or hidden by moderation) keep the on-chain summary line, as the cause page's
-  // "N more donor ratings": the whole count when the cause has no comment row (or rows cannot be read), else the rest.
-  // ponytail: a v3 (USDC) cause's comments are not read here yet, so its ratings always show as the summary line.
+  // Every rating, one row each (owner request, 17 Dec 2026: who rated, the stars and the comment): Cause v1 rows, and each
+  // app-confirmed Cause v2 and v3 rating with its comment when it has one (lib/cause-v2-reviews.ts causeV2RatingRows).
+  // A cause's ratings the list does not hold (made outside the app, past the read's limit, or the rows could not be
+  // read) keep the on-chain summary line, as the cause page's "N more donor ratings".
   const v2Reviews: OrganizerReview[] | null = profile && Array.isArray(profile.v2Reviews) ? profile.v2Reviews : null;
-  const v2Rows = new Map<string, number>();
-  for (const review of v2Reviews ?? []) v2Rows.set(review.causeId, (v2Rows.get(review.causeId) ?? 0) + 1);
-  const comments = (cause: OrganizerCause) => cause.version === "v2" ? v2Rows.get(cause.id) ?? 0 : 0;
-  const ratedCauses = (profile?.causes.filter(cause => cause.version !== "v1" && cause.ratings.count > comments(cause)) ?? [])
-    .map(cause => ({ cause, route: `${cause.version}-${cause.id}`, rest: cause.ratings.count - comments(cause), written: comments(cause) > 0 }));
-  const writtenReviews = [...(profile?.reviews ?? []).map(review => ({ review, version: "v1" as const })),
-    ...(v2Reviews ?? []).map(review => ({ review, version: "v2" as const }))]
-    .sort((a, b) => b.review.createdAt.localeCompare(a.review.createdAt));
-  const reviewCount = writtenReviews.length + ratedCauses.length;
-  const reviewTitle = ({ review, version }: { review: OrganizerReview; version: "v1" | "v2" }) => {
+  const routeOf = (version: OrganizerCause["version"], id: string) => version === "v1" ? id : `${version}-${id}`;
+  const ratingRows: RatingRow[] = preview ? previewRatingRows(causes) : [
+    ...(profile?.reviews ?? []).map(review => ratingRow(review, "v1")),
+    ...(v2Reviews ?? []).map(review => ratingRow(review, review.version ?? "v2")),
+  ].sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  function ratingRow(review: OrganizerReview, version: OrganizerCause["version"]): RatingRow {
+    const route = routeOf(version, review.causeId);
     const title = profile?.causes.find(cause => cause.version === version && cause.id === review.causeId)?.title;
-    return title && version === "v2" ? seedCauseTitle({ routeId: `v2-${review.causeId}` }, title, locale) : title;
-  };
+    return { key: `${version}-${review.id}`, route, by: review.by === "Anonymous" ? null : review.by, photoUrl: review.photoUrl ?? null,
+      stars: review.stars, text: review.text, at: review.createdAt,
+      title: title && version !== "v1" ? seedCauseTitle({ routeId: route }, title, locale) : title,
+      href: version === "v1" ? causeV1DetailPath(review.causeId, { tab: "reviews" }) : `/cause/${route}?tab=reviews` };
+  }
+  const listed = new Map<string, number>();
+  for (const row of ratingRows) listed.set(row.route, (listed.get(row.route) ?? 0) + 1);
+  const ratedCauses = (preview ? [] : profile?.causes ?? []).flatMap(cause => {
+    const route = routeOf(cause.version, cause.id);
+    const rest = cause.ratings.count - (listed.get(route) ?? 0);
+    return cause.version !== "v1" && rest > 0 ? [{ cause, route, rest, written: listed.has(route) }] : [];
+  });
+  const reviewCount = ratingRows.length + ratedCauses.reduce((sum, item) => sum + item.rest, 0);
+  const reviewsUnread = profile?.reviews === null || profile?.v2Reviews === null;
   const hasData = preview || Boolean(profile) || legacy.length > 0;
   const loading = pending || (Boolean(address) && organizer === null);
   // What replaces a shimmer arrives with the blur-fade the app's other screens use (sl-arrive); a page drawn whole at once
@@ -571,7 +592,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     track.scrollTo({ left: slide.offsetLeft - (first?.offsetLeft ?? 0), behavior: reduce ? "instant" : "smooth" });
   }
 
-  if (unavailable) return <div className={styles.screen}>
+  if (unavailable) return <div className={styles.screen} data-web-wide="" data-web-missing="">
     <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyCard} role="alert">
       <h2>{c("This organizer can't be loaded right now.")}</h2>
@@ -650,7 +671,9 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? completed.length : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Causes finished")}</dt></div>
         <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{hasData ? proofs : loading ? <SkeletonLine width={32} height={24} center /> : "—"}</dd><dt>{c("Proofs documented")}</dt></div>
-        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : hasData ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+        <div><dd className={arrive ?? (loading ? styles.pendingLine : undefined)}>{rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} /> : rating ? c("None") : loading ? <SkeletonLine width={48} height={24} center /> : "—"}</dd>
+          {/* "None" only for a rating that was read and is empty; an unread one (a deployment failed: the partial notice says
+              why) shows "—", never "None". */}
           {/* Tapping Rating opens the written reviews below (owner request, POV 7, 13 Dec 2026); the whole cell is the target. */}
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>}
@@ -748,22 +771,40 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
       {legacyError && <div className={styles.notice} role="status">{c("Earlier Testnet causes could not be loaded.")} <button type="button" onClick={() => void loadLegacy()}>{c("Retry")}</button></div>}
       {legacyLoading && !loading && <p className={`${styles.notice} sl-pulse`} role="status">{c("Loading earlier Testnet causes…")}</p>}
 
-      <section className={styles.reviews} aria-label={c("Reviews")}>
+      {/* Every rating with who gave it (owner request, 17 Dec 2026). Its links open the cause's Reviews, never Quick donate
+          (data-full-story, WebCauseLinks). */}
+      <section className={styles.reviews} aria-label={c("Reviews")} data-full-story="" data-testid="organizer-reviews">
         <h2 ref={reviewsRef} tabIndex={-1}>{reviewCount ? c("Reviews · {count}", { count: reviewCount }) : c("Reviews")}</h2>
         <div className={styles.reviewCard}>
-          {writtenReviews.map(item => <article key={`${item.version}-${item.review.id}`}>
-            <header><strong>{item.review.by === "Anonymous" ? c("Anonymous") : item.review.by}</strong><OrganizerRating figure={String(item.review.stars)} /></header>
-            {item.review.text && <p>{item.review.text}</p>}
-            <Link href={item.version === "v1" ? causeV1DetailPath(item.review.causeId, { tab: "reviews" }) : `/cause/v2-${item.review.causeId}?tab=reviews`}>{reviewTitle(item)}</Link>
-          </article>)}
-          {profile?.reviews === null && <p>{c("Written reviews are temporarily unavailable.")}</p>}
+          {ratingRows.map(row => {
+            const handle = row.by && /^@[a-z0-9_]{3,32}$/.test(row.by) && !preview ? row.by.slice(1) : null;
+            const date = row.at ? formatCauseDate(Math.floor(Date.parse(row.at) / 1000), locale) : "";
+            return <article key={row.key} className={styles.ratingRow}>
+              <header>
+                {row.by ? <AccountAvatar name={row.by.slice(1).replaceAll("_", " ")} photoUrl={row.photoUrl} size={32} alt="" />
+                  : <span className={styles.anonymousAvatar} aria-hidden="true"><User size={16} weight="bold" /></span>}
+                <strong>{handle ? <Link href={`/organizer/${handle}`}>{row.by}</Link> : row.by ?? c("Anonymous")}</strong>
+                <OrganizerRating figure={String(row.stars)} srLabel={c("{stars} of 5 stars", { stars: row.stars })} />
+              </header>
+              {row.text && <p>{row.text}</p>}
+              <footer><Link href={row.href} className="sl-cause-title">{row.title ?? c("Open cause")}</Link>{date && <time dateTime={row.at ?? undefined}>{date}</time>}</footer>
+            </article>;
+          })}
+          {reviewsUnread && <p>{c("Written reviews are temporarily unavailable.")}</p>}
           {ratedCauses.map(({ cause, route, rest, written }) => <article key={route}>
             {written ? <header><strong>{c(rest === 1 ? "{count} more confirmed donor rating" : "{count} more confirmed donor ratings", { count: rest })}</strong></header>
               : <header><strong>{c(cause.ratings.count === 1 ? "{count} confirmed donor rating" : "{count} confirmed donor ratings", { count: cause.ratings.count })}</strong>
                 <OrganizerRating figure={(cause.ratings.sum / cause.ratings.count).toFixed(1)} count={cause.ratings.count} /></header>}
             <Link href={`/cause/${route}?tab=reviews`}>{seedCauseTitle({ routeId: route }, cause.title, locale)}</Link>
           </article>)}
-          {!reviewCount && profile?.reviews !== null && (loading ? <SkeletonRows label={c("Loading reviews…")} rows={1} />
+          {/* The loading row has the shape of a rating row, so the list fills in without moving. */}
+          {!reviewCount && !reviewsUnread && (loading ? <div role="status" aria-busy="true">
+            <span className="sr-only">{c("Loading reviews…")}</span>
+            <article className={styles.ratingRow} aria-hidden="true">
+              <header><span className={`${styles.anonymousAvatar} sl-skel`} /><SkeletonLine width={112} height={16} /></header>
+              <footer><SkeletonLine width="56%" height={14} /></footer>
+            </article>
+          </div>
             : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}
         </div>
       </section>

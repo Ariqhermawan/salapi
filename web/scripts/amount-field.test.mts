@@ -88,7 +88,7 @@ test("the Vault pool, a featured Causes card's raised figure and share, and the 
   assert.match(vault, /\{usdc \? <><img className=\{vault\.usdcMark\} src="\/home-money\/usdc\.svg" alt="" width=\{26\} height=\{26\} \/><MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/><\/>\s+: marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
   const causes = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(causes, /return <>\{flow \? <MoneyFlow value=\{figure\} \/> : figure\}/);
-  assert.match(causes, /<b><Raised cause=\{cause\} flow dollars=\{dollars\} \/><\/b>/);
+  assert.match(causes, /<b><Raised cause=\{cause\} flow \/><\/b>/);
   // The bar's label already says the share to assistive tech, so the rolling copy is hidden from it (as on Home).
   assert.match(causes, /\{target && <strong aria-hidden="true"><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);
   assert.match(causes, /<span style=\{\{ translate: `\$\{\(Math\.min\(100, percent\(cause\)\) - 100\)\.toFixed\(2\)\}% 0` \}\} \/>/);
@@ -180,12 +180,15 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   const uses = (path: string, pattern: RegExp) => assert.match(read(path), pattern, path);
   const donate = "../components/screens/CauseV2DonationScreen.tsx";
   for (const value of ["formatUsdcAvailable\\(usdcLine\\.availableUnits\\)", "usd\\(balanceCents\\)", "`\\$\\{formatXlmDisplay\\(availableStroops\\)\\} XLM`"])
-    uses(donate, new RegExp(`<MoneyLine line=\\{t\\("Salapi balance · \\{balance\\}", \\{ balance: MONEY_SLOT \\}\\)\\} value=\\{${value}\\} checking=\\{checking\\} />`));
-  // While a balance is checked after a write (owner, 16 Dec 2026) each figure is marked, never replaced: it still rolls.
-  uses(donate, /<MoneyLine line=\{t\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
+    uses(donate, new RegExp(`<MoneyLine line=\\{MONEY_SLOT\\} value=\\{${value}\\} checking=\\{checking\\} />`));
+  // K2 (19 Dec 2026): Donate's one balance line sits under the quick amounts, "Salapi balance" beside the rolling figure.
+  uses(donate, /<span>\{t\("Salapi balance"\)\}<\/span>\{balanceValue && <strong>\{balanceValue\}<\/strong>\}/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{c\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
-  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdcUnits\)\} checking=\{balanceChecking\} \/>/);
+  // K10 (20 Dec 2026): with a Currency setting both figures roll, the typed currency first.
+  uses("../components/screens/SendScreen.tsx", /const availableUsd = usableUsdcUnits !== null \? formatUsdcAvailable\(usableUsdcUnits\) : null;/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{localTyped \? availableLocal \?\? availableUsd! : availableUsd!\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /\{availableLocal \? <> · <MoneyFlow value=\{localTyped \? availableUsd! : availableLocal\} checking=\{balanceChecking\} \/><\/> : null\}/);
   uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} checking=\{checking\} \/>/);

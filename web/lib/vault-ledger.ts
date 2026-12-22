@@ -46,6 +46,8 @@ export type VaultCauseFee = {
   /** The cause's verified cover (the cause page's), drawn behind the row; null leaves it plain. */
   causeCover: string | null;
   vaultFeeUnits: string; status: CauseFeeStatus;
+  /** K14: a gift to the split-claims deployment links to `/cause/v4-<id>`; absent = the vault's own `causeKey`. */
+  causeKey?: "v4";
 };
 export type CauseDonation = { id: string; ledger: number; hash: string; time: string; campaignId: string; donor: string; vaultFeeUnits: bigint };
 export type CauseRefund = { id: string; campaignId: string; donor: string };

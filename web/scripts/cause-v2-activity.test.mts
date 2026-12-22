@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { causeV2ActivityDays, causeV2DonationRows, causeV2UpdateMedia, causeV2UpdateRows } from "../lib/cause-v2-activity.ts";
+import { causeV2ActivityDays, causeV2DonationRows, causeV2PayoutRows, causeV2UpdateMedia, causeV2UpdateRows } from "../lib/cause-v2-activity.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const hash = (n: number) => n.toString(16).padStart(64, "0");
@@ -120,11 +120,23 @@ test("the migration is additive, service-role only, and the opt-in is written on
   assert.match(server, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)/);
   assert.match(server, /causeV2UpdateRows\(campaign\.id, campaign\.config\.creator, data, storageOrigin\(\)\)/);
 
+  // A payout is linked to its own transaction only from a confirmed operation whose receipt names this cause.
+  const paid = (over: object = {}, receipt: object = {}) => ({ campaign_id: "4", action: "release", status: "confirmed", transaction_hash: "a".repeat(64),
+    receipt: { campaignId: "4", action: "release", stageIndex: 0, amountStroops: "5", ...receipt }, ...over });
+  assert.deepEqual(causeV2PayoutRows("4", [paid(), paid({ action: "claim_fee", transaction_hash: "b".repeat(64) }, { action: "claim_fee" })]),
+    [{ action: "release", stageIndex: 0, transactionHash: "a".repeat(64) }, { action: "claim_fee", stageIndex: 0, transactionHash: "b".repeat(64) }]);
+  assert.deepEqual(causeV2PayoutRows("4", [paid({ status: "pending" }), paid({ campaign_id: "5" }), paid({}, { campaignId: "5" }), paid({ action: "donate" }, { action: "donate" }),
+    paid({ transaction_hash: "javascript:alert(1)" }), paid({}, { stageIndex: "0" }), paid({ action: "claim_fee" }), null]), []);
+  assert.deepEqual(causeV2PayoutRows("4", null), []);
+  assert.match(server, /\.in\("action", \["release", "claim_fee"\]\)/);
+
   const review = source("../components/screens/CauseV2DonationScreen.tsx");
   // "Donate anonymously" (owner decision, 7 Dec 2026): unticked by default, and the name is sent only with a username.
   assert.match(review, /const \[anonymous, setAnonymous\] = useState\(false\);/);
   assert.match(review, /const showName = !anonymous && !!handle;/);
-  assert.match(review, /causeV2ConfirmDonation\(preview\.intentId, showName\)/);
+  // Read once, at the Donate tap (K2), so the tip that follows the donation shows the donor the same way.
+  assert.match(review, /tipShowName\.current = showName;/);
+  assert.match(review, /causeV2ConfirmDonation\(prepared\.intentId, tipShowName\.current\)/);
   assert.match(review, /disabled=\{!handle \|\| busy \|\| handlePending\}/);
   const feed = source("../components/cause/CauseActivityFeed.tsx");
   assert.match(feed, /\{row\.donor \?\? t\("Anonymous"\)\}/);

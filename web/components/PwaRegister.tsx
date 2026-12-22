@@ -34,7 +34,7 @@ export default function PwaRegister() {
       });
     };
     // A page the worker already controls registers at once (the update check, as before). On a first visit the
-    // install downloads the offline drawings (~180 KB): it waits until the screen's own reads and photos are in
+    // install downloads the offline drawings: it waits until the screen's own reads and photos are in
     // (lib/ui/screen-settled.ts), and at most 30 s, so it never competes with the first screen.
     if (navigator.serviceWorker.controller) { register(); return; }
     const cancel = whenScreenSettled(register);

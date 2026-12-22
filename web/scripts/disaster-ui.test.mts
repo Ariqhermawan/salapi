@@ -17,7 +17,7 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
   // receipt steps are source short screens that fill the frame (`.short-body`).
   assert.equal((screen.match(/styles\.disasterScreen/g) ?? []).length, 1);
   assert.match(css, /\.disasterScreen\s*\{\s*padding: 16px 20px;/);
-  assert.match(screen, /<div className=\{parts\.flow\}>/);
+  assert.match(screen, /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/, "the web popup waits for this step (lib/web-view.ts FRAME_READY)");
   assert.match(screen, /<div className=\{parts\.flowHost\}[^>]*>/);
   assert.match(partsCss, /:global\(\.sl-main\):has\(\.flow\) > :global\(\.sl-state-enter\)/);
 });
@@ -25,11 +25,21 @@ test("v4 every contribution phase uses the single-navigation-reserve layout", ()
 test("v4 explains the shared fund with a small safe illustration and live contract rules", () => {
   assert.match(screen, /<h1>Disaster Vault<\/h1>/);
   assert.match(controls, /Contributions gather in one shared Testnet fund, separate from personal wallets/);
-  // Board H1 (13 Dec 2026): three short rules under the pool, no info sheet; the loaded card and the one waiting for the
-  // pool (also the route's loading frame) share them.
-  assert.match(pending, /1% of every cause donation lands here once it is paid out\./);
-  assert.match(pending, /Give to the vault with Contribute, or donate straight to a disaster below\./);
-  assert.match(pending, /When a disaster hits, 20% of the vault goes to two aid groups there, half each\./);
+  // Owner pick K6 (board R2, 20 Dec 2026): IN and OUT cards and the guard list under the pool, no info sheet; the loaded
+  // card and the one waiting for the pool (also the route's loading frame) share them.
+  for (const phrase of ["IN", "OUT", "of every cause gift, once it is paid out", "to two aid groups when a disaster hits, half each",
+    "Guarded by 3 Salapi leaders", "2 of 3 sign each payout, then a wait", "Partner NGOs", "None signed yet · logo and profile once signed"]) {
+    assert.ok(pending.includes(`copy("${phrase}")`), phrase);
+    assert.ok(phrase in DISASTER_VAULT_COPY, `${phrase} is translated`);
+  }
+  assert.match(pending, /<strong>1%<\/strong>/);
+  assert.match(pending, /<strong>20%<\/strong>/);
+  // No guardian address under the pool until Ariq names them at a new vault deploy (plan-v42, 13 Dec 2026).
+  assert.doesNotMatch(pending, /\bG[A-Z2-7]{55}\b|stellar\.expert|config\.signers/);
+  // The rows open nothing, so no chevron (owner, 20 Dec 2026: "Hapus panahnya").
+  assert.doesNotMatch(pending, /RiArrowRightSLine|rowChev/);
+  // The web page keeps its Aid groups strip in place of the partners row.
+  assert.match(vaultCss, /:global\(\[data-web-vault\]\) \.keeps > \[data-partners\] \{ display: none; \}/);
   assert.match(controls, /<VaultFacts copy=\{copy\} \/>/);
   assert.doesNotMatch(controls, /VaultSheet|infoOpen|RiInformationFill/);
   assert.match(controls, /Create an urgent cause/);
@@ -166,7 +176,7 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   // Board H4: the week's gifts, then "Latest gifts" with each row's day and time.
   assert.match(controls, /<h3>\{copy\("Latest gifts"\)\}<\/h3><span>\{copy\("Newest first"\)\}<\/span>/);
   assert.match(controls, /count === 1 \? "1 gift in the last \{days\} days" : "\{n\} gifts in the last \{days\} days"/);
-  assert.match(controls, /causeFee \? t\("\{time\} · 1% cause fee", \{ time: whenOf\(event\) \}\) : tipFee \? copy\("\{time\} · 1% of a tip"\)\.replace\("\{time\}", \(\) => whenOf\(event\)\) : whenOf\(event\)/);
+  assert.match(controls, /causeFee \? t\("1% cause fee · \{time\}", \{ time: whenOf\(event\) \}\) : tipFee \? copy\("1% of a tip · \{time\}"\)\.replace\("\{time\}", \(\) => whenOf\(event\)\) : whenOf\(event\)/);
   // The tip router's 1% (13 Dec 2026) names no tipper: "A tip", never a wallet or @name, even for a named tip.
   assert.match(controls, /: tipFee \? copy\("A tip"\) : contributor \?/);
   // Loading is not a failure.
@@ -229,7 +239,7 @@ test("Progress is one screen: no NGO directory or payout card, and old directory
 test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {
   const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /initialReference=\{partnerLink \?\? featured\?\.id \?\? null\}/);
+  assert.match(screen, /initialReference=\{partnerLink \?\? \(featured \? partnerReference\(featured\) : null\)\}/);
   assert.match(screen, /scrollToOnLoad=\{!!partnerLink\}/);
   assert.match(screen, /const partnerLink = searchParams\.get\("partner"\);/);
   assert.match(partners, /disasterV4PartnerAssignment\(reference, vaultKey\)/);
@@ -249,7 +259,7 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
   // [C19] The feed and the cause link follow the vault's own cause deployment (v2 for CB76, v3 for the USDC vault).
   assert.match(screen, /readFeaturedDisaster\(causeKey\)/);
-  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{causeKey\}-\$\{disaster\.id\}`;/);
+  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{disaster\.routeId\}`;/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
   // The route names its namespace; the shared handler reads that deployment's featured disaster ([C19]: the vault its fees fund).
   assert.match(route, /causeFeaturedDisasterGET\(request, "v2"\)/);
@@ -265,11 +275,13 @@ test("Cause v2 Vault activity requires both its release record and matching nati
   const scanner = readFileSync(new URL("../lib/server/disasterV4Activity.ts", import.meta.url), "utf8");
   // One scan per (vault, cause, SAC) triple from the registries: the cause whose fees fund the vault, in its token.
   assert.match(action, /causeDeployment\(vault\.causeKey\)\?\.contractId/);
-  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, sacId: vault\.tokenSac/);
+  assert.match(action, /readDisasterV4Activity\(new rpc\.Server\(RPC_URL[\s\S]*vaultId: id, causeV2Id: causeV2, causeV4Id: causeV4, sacId: vault\.tokenSac/);
   assert.doesNotMatch(action, /latestLedger - 720/, "the feed reads the whole RPC window, not the last hour");
   assert.match(scanner, /topics: \[\[sym\("released"\), "\*", "\*"\]\]/);
   assert.match(scanner, /topics: \[\[sym\("transfer"\), addr\(from\), addr\(vaultId\), "\*"\]\]/);
-  assert.match(scanner, /return description \? \[\{ event, description, from: causeV2Id \}\] : \[\];/);
+  assert.match(scanner, /return description \? \[\{ event, description: causeKey \? \{ \.\.\.description, causeKey \} : description, from \}\] : \[\];/);
+  // K14: the split-claims contract's releases are read too, each fee checked against its own contract's transfer.
+  assert.match(scanner, /\.\.\.causeFees\(releases\.events, causeV2Id\), \.\.\.\(causeV4Id \? causeFees\(splitReleases\.events, causeV4Id, "v4"\) : \[\]\)/);
   // The tip router's 1%: its `tipped` event, checked against the tipper's own transfer to the vault in the same ledger.
   assert.match(scanner, /topics: \[\[sym\("tipped"\), "\*", "\*"\]\]/);
   assert.match(scanner, /describeTipVaultFee\(scValToNative\(event\.topic\[1\]\), scValToNative\(event\.value\)\)/);
@@ -390,7 +402,8 @@ test("Send feedback keeps only a checked about", async () => {
   const g = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
   assert.equal(feedbackAbout("ngo"), "ngo");
   assert.equal(feedbackAbout(`ngo:${g}`), `ngo:${g}`);
-  for (const bad of [undefined, "", "ngo:", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
+  assert.equal(feedbackAbout(`payment:${"a1".repeat(32)}`), `payment:${"a1".repeat(32)}`);
+  for (const bad of [undefined, "", "ngo:", "payment:", `payment:${"a1".repeat(32)} hi`, "payment:abc", "ngo:GABC", `ngo:${g} hi`, `cause:${g}`, "NGO", ["ngo", "ngo"], `ngo:${g.toLowerCase()}`])
     assert.equal(feedbackAbout(bad as string | string[] | undefined), undefined, String(bad));
   const ngo = readFileSync(new URL("../components/screens/DisasterRecipientScreen.tsx", import.meta.url), "utf8");
   // The live flag opens the NGO ReportSheet (below); the Testnet example profile still sends feedback.

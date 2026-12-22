@@ -1004,7 +1004,7 @@ tests to a CI step; a new `test:usdc` suite is added to `web/package.json` and `
   - `docs/product/plan-v42.md` decision and gate rows.
   - `/docs` (`web/app/docs/page.tsx:90-97,142-270`) and Learn (`web/lib/learn-content.ts:23,43,63,83`), 4 locales.
   - `README.md`, `SECURITY.md`, `docs/operations/market-prices.md`, `deployments.md`.
-  - Optional: remove the dead `web/app/withdraw-actions.ts` (it has no UI caller).
+  - Done 21 Dec 2026: removed the dead `web/app/withdraw-actions.ts` (it had no UI caller) and its XLM payment helpers in `web/lib/server/stellar.ts`.
   - `e2e/smoke.spec.ts`: assert that the public v3 catalog reports `asset: "USDC"`.
 - **Dark:** none. This is docs for the state after the flip.
 

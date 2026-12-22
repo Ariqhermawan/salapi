@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightUpLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
@@ -35,7 +35,9 @@ import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import TransferActivityDetail from "./TransferActivityDetail";
 import { useWebLayoutShown } from "@/components/WebView";
-import { WebActivityHistory, WebActivityRail } from "@/components/web/WebActivity";
+import { useScrolled } from "./AccountKit";
+import { useNoSessionCookie } from "@/components/SessionCookieHint";
+import { WebActivityHistory, WebActivityHistoryWaiting, WebActivityRail, WebActivityRailWaiting } from "@/components/web/WebActivity";
 import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
 import { webCopy } from "@/lib/i18n/web-version";
 import styles from "./ActivityRevamp.module.css";
@@ -61,52 +63,16 @@ const emptyFilterCopy = {
   withdraw: "noWithdrawals",
 } as const;
 
-// Historical project evidence. These are never inserted into personal history.
-const TRAIL = [
-  {
-    title: "Deploy disaster vault",
-    detail: "A test contract deployed on Stellar Testnet.",
-    method: "Deploy disaster vault",
-    hash: "1bed6a16e6b6b2a8fddf3c8e247764f77f80bc18f58cd019bec225e60d891d12",
-    icon: "deploy",
-  },
-  {
-    title: "Register @juandelacruz",
-    detail: "A human-readable username registered.",
-    method: "Register @juandelacruz",
-    hash: "00d0861463b124d7ec83b1cb5ef65f4b13579167127b8acede5c01362f8bf913",
-    icon: "register",
-  },
-  {
-    title: "Initialize the vault",
-    detail: "Initial contract configuration.",
-    method: "Initialize(admin, token)",
-    hash: "f49b815b47b052ba12f288c64c1e11e336b9a6a1afaf5d359db08b928e20beb1",
-    icon: "deploy",
-  },
-  {
-    title: "Contribute 5 XLM",
-    detail: "Testnet funds contributed to the project pool.",
-    method: "Contribute 5 XLM",
-    hash: "618dedd72dd1ba49f7432dc33e237007da5280c857d00e4eff6164247ad0cd66",
-    icon: "fund",
-  },
-  {
-    title: "Set disaster mode",
-    detail: "Disaster mode enabled for the test deployment.",
-    method: "set_disaster(true)",
-    hash: "7ecdeaf152745257b1d0f619503f6f59971068ad1a3bf7dd8499a08295608d0a",
-    icon: "mode",
-  },
-  {
-    title: "Disburse 2 XLM",
-    detail: "Testnet funds released from the pool.",
-    method: "Disburse 2 XLM",
-    hash: "1115f685287faf7b508e97d378df5f4ccb1ccc302d007b2190776ad0c986a837",
-    icon: "payout",
-  },
+// Public proof (owner decision, 22 Dec 2026, docs/product/plan-v42.md): four rows the team picks, each opening the
+// explorer. Never inserted into personal history. Both amounts were read from Horizon on 22 Dec 2026 (cause v4-1); the
+// contracts are CONTRACTS.causeCampaignV4Usdc and disasterV4Usdc (scripts/wallet-activity-ui.test.mts keeps them the same).
+const EXPLORER = "https://stellar.expert/explorer/testnet";
+const PUBLIC_PROOF = [
+  { title: "proofRelease", note: "proofReleaseNote", path: "tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546" },
+  { title: "proofFee", note: "proofFeeNote", path: "tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba" },
+  { title: "proofCause", note: "proofCauseNote", path: "contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55" },
+  { title: "proofVault", note: "proofVaultNote", path: "contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75" },
 ] as const;
-const highlights = [TRAIL[0], TRAIL[1], TRAIL[3], TRAIL[5]];
 
 function nativeAmount(stroops: string) {
   const units = BigInt(stroops);
@@ -181,6 +147,7 @@ export default function ActivityScreen() {
   const m = moneyCopy(locale);
   const h = activityCopy(locale);
   const r = receiptCopy(locale);
+  const scrolled = useScrolled();
   const { prices } = useMarketPrices();
   // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the notes under the list name none.
   const usdcViewer = useXlmDollarsOnly();
@@ -363,6 +330,7 @@ export default function ActivityScreen() {
   // side (the newest row at first). A movement picked in the History opens its receipt there (TransferActivityDetail,
   // drawn from the row); Back or Done returns to the History. A phone keeps its cards, filters and receipt page.
   const web = useWebLayoutShown();
+  const noSessionCookie = useNoSessionCookie();
   const [webFilter, setWebFilter] = useState<WebActivityFilter>("all");
   const [webPick, setWebPick] = useState<string | null>(null);
   const [webOpen, setWebOpen] = useState<string | null>(null);
@@ -387,6 +355,13 @@ export default function ActivityScreen() {
   useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
+  // A page load with a session cookie (the root layout read it, so the server's HTML has it too): until the first rows
+  // come, the table's frame stands (the rail, the list's card and its head, the History), so nothing moves when they do
+  // (Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it, CLS 0.18).
+  // ponytail: a cookie whose session turns out empty or stale still collapses to one column once that is known.
+  const webWaiting = web && tab === "personal" && !isLocalPreview && loading && !webTable && supabaseConfigured() && !noSessionCookie;
+  const webHead = <div className={styles.webHead} aria-hidden="true"><span>{webCopy(locale, "Time")}</span><span>{webCopy(locale, "Kind")}</span>
+    <span>{webCopy(locale, "To or from")}</span><span>{webCopy(locale, "Amount")}</span></div>;
   // Who a movement is with, as its card names and pictures them; the web table and its History read the same.
   function whoOf(receipt: WalletActivityItem) {
     const context = receipt.context;
@@ -457,8 +432,8 @@ export default function ActivityScreen() {
     setExpanded(null);
   }
   return (
-    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable ? "table" : "" : undefined}>
-      <header className={styles.header}>
+    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
+      <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
         <h1>{m("Activity")}</h1>
       </header>
       <div className={styles.tabs} role="tablist" aria-label={m("Activity source")}>
@@ -480,7 +455,7 @@ export default function ActivityScreen() {
         ))}
       </div>
       {webTable ? <WebActivityRail items={personal.items} morePages={Boolean(personal.nextCursor)} filter={webFilter} owner={owner ?? null}
-        refreshKey={headId} onFilter={next => { setWebFilter(next); setWebPick(null); setWebOpen(null); }} /> : null}
+        refreshKey={headId} onFilter={next => { setWebFilter(next); setWebPick(null); setWebOpen(null); }} /> : webWaiting ? <WebActivityRailWaiting /> : null}
 
       {tab === "personal" ? (
         <section
@@ -498,7 +473,7 @@ export default function ActivityScreen() {
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
                 // Shaped like the list it stands for, so the rows take its place without a jump.
-                <SkeletonRows label={h("checking")} rows={5} testId="activity-loading" />
+                <>{webWaiting ? webHead : null}<SkeletonRows label={h("checking")} rows={5} testId="activity-loading" /></>
               ) : authError ? (
                 <div className={styles.error} role="alert">
                   <strong>{m("Your account could not be checked. Try again.")}</strong>
@@ -556,8 +531,7 @@ export default function ActivityScreen() {
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <>{web ? <div className={styles.webHead} aria-hidden="true"><span>{webCopy(locale, "Time")}</span><span>{webCopy(locale, "Kind")}</span>
-                      <span>{webCopy(locale, "To or from")}</span><span>{webCopy(locale, "Amount")}</span></div> : null}
+                    <>{web ? webHead : null}
                     <ol className={web ? styles.webTable : `${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
                       {filteredItems.map((receipt, index) => {
                         const received = receipt.direction === "received";
@@ -619,7 +593,7 @@ export default function ActivityScreen() {
                               <span className={styles.webWho}>{picture}<span>{identityName}</span></span>
                               <strong data-in={received ? "" : undefined}>{figureOf(receipt)}</strong>
                             </>;
-                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"}>
+                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"} data-reveal="row">
                               {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
                                 onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
                                 : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
@@ -630,7 +604,7 @@ export default function ActivityScreen() {
                             // A day row carries that day's USDC total and count, as the History writes its own.
                             const dayItems = filteredItems.filter(other => new Date(other.createdAt).toDateString() === at.toDateString());
                             const dayTotal = partyTotal(dayItems);
-                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay}>
+                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay} data-reveal="row">
                               <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
                               <span className={styles.webDayTotal}>
                                 {dayTotal !== null ? <><b data-in={dayTotal > 0n ? "" : undefined}>{signedUsdcTotal(dayTotal)}</b> · </> : null}
@@ -801,22 +775,29 @@ export default function ActivityScreen() {
           className={`${styles.creamPanel} ${styles.proofPanel}`}
         >
           <p className={styles.proofIntro}>{m("Project receipts, not your transactions.")}</p>
-          {/* Source Activity55: one card of four plain rows, none of them tappable, then How Salapi works. */}
+          {/* Source Activity55's one card of four rows, then How Salapi works; here each row opens its record. */}
           <ul className={styles.proofRows} aria-label={m("Project receipts, not your transactions.")}>
-            {highlights.map(row => <li key={row.hash}>{moneyMessage(locale, row.title)}</li>)}
+            {PUBLIC_PROOF.map(row => <li key={row.path}>
+              <a href={`${EXPLORER}/${row.path}`} target="_blank" rel="noreferrer">
+                <span><strong>{h(row.title)}</strong><small>{h(row.note)}</small></span>
+                <RiArrowRightUpLine size={18} aria-hidden="true" />
+                <span className="sr-only">{h("opensExplorer")}</span>
+              </a>
+            </li>)}
           </ul>
           <Link href="/learn" className={styles.projectDocs}>
             {h("howSalapiWorks")} {Ico.chev({ size: 13, c: T.action })}
           </Link>
         </section>
       )}
+      {webWaiting ? <aside className={styles.webReceipt} data-web-only="" aria-hidden="true"><WebActivityHistoryWaiting /></aside> : null}
       {webRow && webFace ? <aside className={styles.webReceipt} data-web-only="" aria-label={webReceipt ? r("receipt") : webCopy(locale, "History")}>
         {webReceipt ? <TransferActivityDetail key={`${webReceipt.hash}.${webReceipt.id}`} receipt={webReceipt} address={address} identities={personal.identities}
           unavailable={false} fromRow onDone={() => setWebOpen(null)} />
           : <WebActivityHistory key={activityParty(webRow)} name={webFace.identityName} picture={webFace.picture} href={webLink?.href ?? null} linkLabel={webLink?.label ?? ""}
             items={webParty} picked={webRow.id} when={item => receiptDate(item.createdAt, false, locale)} kind={item => cardKindLabel(item, locale)}
             amount={figureOf} canOpen={item => Boolean(walletActivityDetailHref(item))} onOpen={setWebOpen}
-            cause={webRow.context?.type === "campaign-donation" ? /^\/cause\/(v3-\d+)$/.exec(activityContextHref(webRow.context) ?? "")?.[1] ?? null : null} />}
+            cause={webRow.context?.type === "campaign-donation" ? /^\/cause\/(v[34]-\d+)$/.exec(activityContextHref(webRow.context) ?? "")?.[1] ?? null : null} />}
       </aside> : null}
     </div>
   );

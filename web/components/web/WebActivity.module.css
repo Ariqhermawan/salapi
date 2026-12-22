@@ -17,9 +17,10 @@
 .legend { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: rgb(255 255 255 / .86); }
 .legend li { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .legend i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
-/* The month's figures while the whole month is read: the boxes keep their size, a bar and four legend lines hold the
-   legend's place, so nothing below moves when the figures arrive. */
-.inOut b[data-wait] { width: 72%; height: 22px; margin: 3px 0; border-radius: 8px; background: #ffffff33; animation: monthWait 1.2s ease-in-out infinite alternate; }
+/* The month's figures while the whole month is read: each figure's bar fills its 28 px line (padding, not margin, so the
+   figure lands where it stood), and a bar and a line for each legend line the loaded rows have hold the legend's place,
+   so nothing below moves when the figures arrive. */
+.inOut b[data-wait] { width: 72%; height: 28px; padding: 3px 0; border-radius: 8px; background: #ffffff33; background-clip: content-box; animation: monthWait 1.2s ease-in-out infinite alternate; }
 .monthWait { display: grid; gap: 5px; }
 .monthWait i { height: 8px; border-radius: 99px; background: #ffffff2e; animation: monthWait 1.2s ease-in-out infinite alternate; }
 /* The bar, the card's 14 px gap, then legend rows of 19.5 px (13 px text) 5 px apart, as the figures lay out. */
@@ -27,7 +28,8 @@
 .monthWait i:not(:first-child) { width: 64%; height: 9.5px; margin: 5px 0; }
 .monthWait i:nth-child(odd):not(:first-child) { width: 52%; }
 @keyframes monthWait { to { opacity: .45; } }
-@media (prefers-reduced-motion: reduce) { .inOut b[data-wait], .monthWait i { animation: none; } }
+.monthHead b[data-wait] { width: 120px; height: 16px; border-radius: 6px; background: #ffffff33; animation: monthWait 1.2s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .inOut b[data-wait], .monthWait i, .monthHead b[data-wait] { animation: none; } }
 .legend b { margin-left: auto; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .balance { padding-top: 12px; border-top: 1px solid #ffffff33; font-size: 14px; color: rgb(255 255 255 / .86); }
 .balance b { color: #fff; font-size: 16px; font-weight: 600; }
@@ -64,6 +66,13 @@
 .partyLink:hover { border-color: color-mix(in srgb, var(--sl-primary) 40%, var(--sl-line)); }
 .moves { flex: 1; min-height: 0; margin: 0; padding: 4px; overflow-y: auto; list-style: none; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); scrollbar-width: none; }
 .moves::-webkit-scrollbar { display: none; }
+/* The rail's filters and the History while a signed-in page load reads its first rows (WebActivityRailWaiting and
+   WebActivityHistoryWaiting): the same boxes, shimmering. */
+.filters > [data-wait] { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px 0 6px; }
+.filters > [data-wait] > span:first-child { flex: none; width: 30px; height: 30px; border-radius: 10px; }
+.partyWait { width: 56px; height: 56px; border-radius: 14px; }
+.movesWait > span { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 6px 36px 6px 12px; }
+.movesWait > span + span { box-shadow: inset 0 1px 0 var(--sl-line); }
 .moves li + li { box-shadow: inset 0 1px 0 var(--sl-line); }
 .moves :is(button, div) { display: grid; grid-template-columns: minmax(0, 1fr) auto 20px; align-items: center; gap: 10px; width: 100%; min-height: 58px; padding: 6px 8px 6px 12px; border: 0; border-radius: 14px; background: none; color: var(--sl-ink); font: inherit; text-align: left; }
 .moves button { cursor: pointer; }
@@ -86,12 +95,14 @@
   --lift: 0 0 0 1px rgb(23 23 23 / .03), 0 2px 4px rgb(14 18 27 / .05), 0 16px 32px -12px rgb(14 18 27 / .16), 0 40px 80px -32px rgb(14 18 27 / .24); }
 :global([data-theme="dark"]) .causeCard { --lift: 0 0 0 1px rgb(255 255 255 / .07), 0 2px 4px rgb(0 0 0 / .3), 0 16px 32px -12px rgb(0 0 0 / .55), 0 40px 80px -32px rgb(0 0 0 / .6); }
 .causeCard :is(h3, p) { margin: 0; }
+/* The card's place while it is read: about the card's height (a 236 px photo over its body, 168 px under 1200 px). */
+.causeCardWait { height: 588px; border-radius: 24px; }
 /* The panel scrolls, so the card stays put on hover rather than lift out of it. */
 .causeCard > article:hover { transform: none; }
-.causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
-.causeTabs button { min-width: 0; height: 38px; padding: 0 8px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
+.causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, auto); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
+.causeTabs button { min-width: 0; height: 38px; padding: 0 4px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
 .causeTabs button:hover { color: var(--sl-ink); }
-.causeTabs button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
+.causeTabs button[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
 .causeTabs button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
 .causePane { flex: none; display: grid; gap: 12px; min-width: 0; }
 .causeWait { margin: 12px 4px; font-size: 14px; line-height: 20px; color: var(--sl-sub); }
@@ -100,11 +111,11 @@
 @media (prefers-reduced-motion: reduce) {
   .causeCard *, .causeTabs button { animation: none !important; transition: none !important; }
 }
-/* Under 1200 px the panel is about 300 px wide: a shorter photo, so the tabs show, and tighter tab labels. */
+/* Under 1200 px a shorter photo, so the tabs show. The tabs take their labels' widths at every size (the panel is
+   300-320 px), so "Proof & news" is never cut. */
 @media (max-width: 1199px) {
   .causeCard article > :first-child { height: 168px; }
-  .causeTabs { grid-template-columns: repeat(3, auto); }
-  .causeTabs button { padding: 0 6px; font-size: 13px; }
+  .causeCardWait { height: 520px; }
 }
 
 /* Up to 1360 px the rail narrows (ActivityRevamp sets its width), so money in and out stack; under 1200 px it also
@@ -113,7 +124,7 @@
   .inOut { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .inOut p { grid-auto-flow: column; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 12px; }
   .inOut b { font-size: 18px; line-height: 24px; }
-  .inOut b[data-wait] { align-self: center; width: 84px; height: 18px; margin: 3px 0; }
+  .inOut b[data-wait] { align-self: center; width: 84px; height: 24px; }
 }
 @media (max-width: 1199px) {
   .rail { padding-bottom: 96px; }

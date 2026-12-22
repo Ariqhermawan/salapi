@@ -1,19 +1,23 @@
 import "server-only";
-import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Address, BASE_FEE, Contract, FeeBumpTransaction, nativeToScVal, Networks, rpc, scValToNative, StrKey, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import { arisanRoomsId, CONTRACTS, disasterId, donationCampaignId, recurringCampaignId, paluwaganId, smartSavingsId, RPC_URL } from "./stellar";
 import { causeDeployment } from "./causeDeployments";
+import { causeV5Phase } from "./causeV5Rollout";
 import { vaultDeployment } from "./vaultDeployments";
 import { readCircleDiscoveryMappings } from "./circlesTestnet";
 import { readDonationCoverPublications, verifiedDonationCover, type DonationCoverPublication } from "./activityDonationCovers";
 import { validatedCircleTestnetCampaign } from "../circles/testnet";
 import { SEED_CIRCLES } from "../circles/seed";
+import { tipSplit } from "../cause-v5-money";
 import type { WalletActivityContext, WalletActivityItem } from "../wallet-activity";
 import type { VaultKey } from "../vault-key";
 
 type Deployments = { campaign: string | null; recurringCampaign: string | null; arisan: string | null; disaster: string | null; disasterV4: string | null; paluwagan: string | null; savings: string | null; causeV1?: string | null; causeV2?: string | null;
   /** The USDC deployments, the contracts here whose movements are Circle USDC, not XLM: the Disaster Vault `usdc-v4`
-   *  and the USDC Cause deployment (route prefix `v3`). */
-  disasterV4Usdc?: string | null; causeV3?: string | null };
+   *  and the USDC Cause deployments (route prefixes `v3` and `v4`). */
+  disasterV4Usdc?: string | null; causeV3?: string | null; causeV4?: string | null;
+  /** Cause v5 (withdraw anytime, USDC), or null while SALAPI_CAUSE_V5 is `off`. */
+  causeV5?: string | null };
 type ContractActivityContextType = Exclude<WalletActivityContext["type"], "wallet-withdrawal">;
 // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts). PR-10 adds
 // the USDC vault (`usdc-v4`) with its asset check: a USDC movement is read only against a USDC deployment (that vault and
@@ -22,7 +26,8 @@ const deployments = (): Deployments => ({ campaign: donationCampaignId(), recurr
   disasterV4: vaultDeployment("legacy-v4")?.contractId ?? null, disasterV4Usdc: vaultDeployment("usdc-v4")?.contractId ?? null,
   paluwagan: paluwaganId(), savings: smartSavingsId(),
   causeV1: causeDeployment("v1")?.contractId ?? null, causeV2: causeDeployment("v2")?.contractId ?? null,
-  causeV3: causeDeployment("v3")?.contractId ?? null });
+  causeV3: causeDeployment("v3")?.contractId ?? null, causeV4: causeDeployment("v4")?.contractId ?? null,
+  causeV5: causeV5Phase() === "off" ? null : causeDeployment("v5")?.contractId ?? null });
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const title = (value: unknown): string | null => typeof value === "string" && value.trim().length > 0 && value.length <= 200 && !/[\u0000-\u001f\u007f]/.test(value) ? value.trim() : null;
 
@@ -45,8 +50,9 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
     if (item.counterparty !== contractId || !StrKey.isValidContract(contractId)) return;
     // The asset each contract moves: USDC only for the USDC vault and the USDC cause deployment, XLM for every other here.
     const usdcVault = !!configured.disasterV4Usdc && contractId === configured.disasterV4Usdc;
-    const usdcCause = !!configured.causeV3 && contractId === configured.causeV3;
-    if ((item.asset.code === "USDC") !== (usdcVault || usdcCause)) return;
+    const usdcCause = !!configured.causeV3 && contractId === configured.causeV3 || !!configured.causeV4 && contractId === configured.causeV4;
+    const causeV5 = !!configured.causeV5 && contractId === configured.causeV5;
+    if ((item.asset.code === "USDC") !== (usdcVault || usdcCause || causeV5)) return;
     const method = invocation.functionName.toString(), args = invocation.args;
     const source = operation.source ?? tx.source;
     if (record.source_account !== source) return;
@@ -95,9 +101,21 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       if (method === "deposit" && sent && args.length === 2 && addr(0) === viewer && amount(1)) return context("savings-deposit");
       if (method === "withdraw" && received && args.length === 1 && addr(0) === viewer) return context("savings-withdrawal");
     }
+    if (causeV5) {
+      const campaign = id(0, "scvU64");
+      if (!campaign) return;
+      const cause = (type: ContractActivityContextType): WalletActivityContext => ({ type, contractId, referenceId: campaign, title: null, causeVersion: 5 });
+      if (method === "donate" && sent && args.length === 4 && addr(1) === viewer) {
+        // One payment, up to three transfers: the gift and the tip's held part to the contract, the tip's 1% and 1% apart.
+        const { gift, tip } = giftArgs(args);
+        return gift + tipSplit(tip).organizer === BigInt(item.amountStroops) ? cause("campaign-donation") : undefined;
+      }
+      if (method === "refund" && received && args.length === 2 && addr(1) === viewer) return cause("campaign-refund");
+      if (method === "claim_income" && received && args.length === 1) return cause("campaign-payout");
+    }
     // Cause v1, v2 and the USDC v3 deployment share D4's donate/refund call shape but are separate immutable deployments
     // with their own routes. Without this a donation reads as "Sent" to a contract wallet (a USDC v3 gift did until 7 Dec).
-    const causeVersion = usdcCause ? 3 : configured.causeV2 && contractId === configured.causeV2 ? 2
+    const causeVersion = configured.causeV4 && contractId === configured.causeV4 ? 4 : usdcCause ? 3 : configured.causeV2 && contractId === configured.causeV2 ? 2
       : configured.causeV1 && contractId === configured.causeV1 ? 1 : null;
     if (causeVersion) {
       const campaign = id(0, "scvU64");
@@ -105,9 +123,41 @@ export function activityContextFromRecord(item: WalletActivityItem, record: unkn
       const cause = (type: ContractActivityContextType): WalletActivityContext => ({ type, contractId, referenceId: campaign, title: null, causeVersion });
       if (method === "donate" && sent && args.length === 3 && addr(1) === viewer && amount(2)) return cause("campaign-donation");
       if (method === "refund" && received && args.length === 2 && addr(1) === viewer) return cause("campaign-refund");
-      if ((method === "release" || method === "release_testnet") && received) return cause("campaign-payout");
+      // K14 (v4): the organizer fee reaches its creator in its own claim_fee call, a payout like the release.
+      if ((method === "release" || method === "release_testnet" || method === "claim_fee") && received) return cause("campaign-payout");
     }
   } catch { /* Purpose is optional; never hide a verified asset movement. */ }
+}
+
+function giftArgs(args: xdr.ScVal[]): { gift: bigint; tip: bigint } {
+  const [gift, tip] = [args[2], args[3]].map(value => value?.type === "scvI128" ? BigInt(String(scValToNative(value))) : -1n);
+  if (gift <= 0n || tip < 0n) throw Error("Not a Cause v5 gift");
+  return { gift, tip };
+}
+
+/**
+ * A Cause v5 gift with a tip is one row: the whole payment, once the tip's 1% Disaster Vault and 1% Salapi transfers of
+ * that same operation are on the page with exactly those amounts. The contract makes no other transfer from the donor.
+ */
+function foldGiftTips(items: WalletActivityItem[], byId: Map<string, Record<string, unknown>>): WalletActivityItem[] {
+  const folded = new Set<string>();
+  const operationOf = (item: WalletActivityItem) => item.id.split(":")[0];
+  const rows = items.map(item => {
+    const { context } = item;
+    if (context?.type !== "campaign-donation" || context.causeVersion !== 5) return item;
+    try {
+      const { envelope_xdr: envelope } = byId.get(operationOf(item))!.transaction as { envelope_xdr: string };
+      const outer = TransactionBuilder.fromXDR(envelope, Networks.TESTNET), tx = outer instanceof FeeBumpTransaction ? outer.innerTransaction : outer;
+      const [operation] = tx.operations;
+      if (operation.type !== "invokeHostFunction" || operation.func.type !== "hostFunctionTypeInvokeContract") return item;
+      const { gift, tip } = giftArgs(operation.func.invokeContract.args), { vault, salapi } = tipSplit(tip);
+      const fees = items.filter(other => other.id !== item.id && other.direction === "sent" && operationOf(other) === operationOf(item));
+      if (tip === 0n || fees.map(fee => fee.amountStroops).sort().join() !== [vault, salapi].filter(part => part > 0n).map(String).sort().join()) return item;
+      for (const fee of fees) folded.add(fee.id);
+      return { ...item, amountStroops: (gift + tip).toString(), context: { ...context, tipUnits: tip.toString() } };
+    } catch { return item; }
+  });
+  return folded.size ? rows.filter(item => !folded.has(item.id)) : rows;
 }
 
 /**
@@ -126,10 +176,11 @@ export function markArchivedVaultRows(items: WalletActivityItem[], currentVault:
 export function attachActivityContexts(items: WalletActivityItem[], records: unknown[], viewer: string): WalletActivityItem[] {
   const byId = new Map(records.filter(object).map(record => [String(record.id), record]));
   const configured = deployments();
-  return items.map(item => {
+  const rows = items.map(item => {
     const context = activityContextFromRecord(item, byId.get(item.id.split(":")[0]), viewer, configured);
     return context ? { ...item, context } : item;
   });
+  return configured.causeV5 ? foldGiftTips(rows, byId) : rows;
 }
 
 // A campaign's or room's public on-chain record, kept per instance for a few minutes. Only the parts that never change
@@ -171,7 +222,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
   const candidates = new Map<string, Extract<WalletActivityContext, { type: Exclude<WalletActivityContext["type"], "wallet-withdrawal"> }>>();
   for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type)) candidates.set(`${context.contractId}:${context.referenceId}`, context);
   const names = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
-  const terms = new Map<string, { organizerFeeBps: number; category?: string }>();
+  const terms = new Map<string, { organizerFeeBps?: number; category?: string }>();
   // Discovery metadata is not linkage proof. It is checked against the full
   // immutable contract config below, never inferred from a QA-looking title.
   const configured = deployments();
@@ -198,7 +249,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         const campaignId = recurring
           ? context.referenceId!.match(/^r([1-9]\d{0,19})$/)?.[1] ?? null
           : context.referenceId;
-        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3].includes(context.contractId))) continue;
+        if (campaign && (!campaignId || ![configured.campaign, configured.recurringCampaign, configured.causeV1, configured.causeV2, configured.causeV3, configured.causeV4, configured.causeV5].includes(context.contractId))) continue;
         const argument = campaign ? nativeToScVal(BigInt(campaignId!), { type: "u64" })
           : nativeToScVal(Number(context.referenceId), { type: "u32" });
         const remaining = Math.max(1, deadline - Date.now());
@@ -222,7 +273,9 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         if (matches && context.causeVersion && object(raw.config)) {
           const bps = Number(raw.config.organizer_fee_bps);
           const category = typeof raw.category === "string" && raw.category.length <= 40 ? raw.category : undefined;
-          if (Number.isInteger(bps) && bps >= 0 && bps <= 500 && bps % 50 === 0) terms.set(key, { organizerFeeBps: bps, ...(category ? { category } : {}) });
+          // A v5 gift is not split when it is given, so its row carries no fee to split it by.
+          if (context.causeVersion === 5) { if (category) terms.set(key, { category }); }
+          else if (Number.isInteger(bps) && bps >= 0 && bps <= 500 && bps % 50 === 0) terms.set(key, { organizerFeeBps: bps, ...(category ? { category } : {}) });
         }
       } catch { /* Honest campaign/room ID fallback, never a guessed cause. */ }
       finally { if (timer) clearTimeout(timer); }

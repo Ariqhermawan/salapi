@@ -70,8 +70,6 @@ export const HOME_COPY = {
   "Hi there": ["Kumusta", "Halo", "Xin chào"],
   "Welcome to Salapi": ["Maligayang pagdating sa Salapi", "Selamat datang di Salapi", "Chào mừng đến với Salapi"],
   "Welcome, {username}": ["Maligayang pagdating, {username}", "Selamat datang, {username}", "Chào mừng, {username}"],
-  "Social feed is coming soon": ["Coming soon ang community feed", "Feed komunitas segera hadir", "Bảng tin cộng đồng sắp ra mắt"],
-  "Arisan is coming soon": ["Coming soon ang Arisan", "Arisan segera hadir", "Arisan sắp ra mắt"],
   "Your community money, together.": ["Pera ng community, sama-sama.", "Uang komunitas, dikelola bareng.", "Tiền chung của cộng đồng, cùng nhau quản lý."],
   "Help and learning": ["Help at gabay", "Bantuan & panduan", "Trợ giúp và hướng dẫn"],
   "Receive by QR": ["Mag-receive gamit ang QR", "Terima lewat QR", "Nhận bằng QR"],
@@ -140,8 +138,6 @@ export const HOME_COPY = {
   "Send to anyone by name": ["Mag-send kahit kanino gamit ang pangalan", "Kirim ke siapa aja lewat nama", "Chuyển cho bất kỳ ai bằng tên"],
   "Shared payout approvals": ["Sabay na pag-approve ng payout", "Persetujuan pencairan bersama", "Cùng phê duyệt chi trả"],
   "Local demo": ["Lokal na demo", "Demo lokal", "Demo trên máy"],
-  "Coming soon": ["Malapit na", "Segera hadir", "Sắp ra mắt"],
-  // "Social feed" stays in English, as in the source (its `tl.ts`/`id.ts` have no row); only "Coming soon" is translated.
   "Back to Vaults": ["Bumalik sa Vaults", "Kembali ke Vaults", "Quay lại Vaults"],
   "Vaults": ["Mga Vault", "Vault", "Kho quỹ"],
   "Explore vaults": ["Tingnan ang mga vault", "Lihat vault", "Khám phá các kho quỹ"],
@@ -149,6 +145,8 @@ export const HOME_COPY = {
   "Public proof on Stellar Testnet": ["Public proof sa Stellar Testnet", "Bukti publik di Stellar Testnet", "Bằng chứng công khai trên Stellar Testnet"],
   "How Salapi works": ["Paano gumagana ang Salapi", "Cara kerja Salapi", "Cách Salapi hoạt động"],
   "Show balance": ["Ipakita ang balance", "Tampilkan saldo", "Hiện số dư"],
+  "Same switch as the landing page. Also in Settings.": ["Kapareho ng switch sa landing page. Nasa Mga Setting din.", "Sama dengan pilihan bahasa di halaman depan. Ada juga di Pengaturan.", "Giống nút chuyển ở trang giới thiệu. Cũng có trong Cài đặt."],
+  "Hide balance": ["Itago ang balance", "Sembunyikan saldo", "Ẩn số dư"],
   "Hidden. Show it in Security": ["Nakatago. Ipakita sa Security", "Tersembunyi. Tampilkan di Security", "Đã ẩn. Hiện trong Bảo mật"],
   "Price details": ["Detalye ng presyo", "Detail harga", "Chi tiết giá"],
   "EXAMPLES": ["MGA HALIMBAWA", "CONTOH", "VÍ DỤ"],
@@ -161,10 +159,30 @@ export const HOME_COPY = {
   "Your profile and settings": ["Ang iyong profile at mga setting", "Profil dan pengaturanmu", "Hồ sơ và cài đặt của bạn"],
   "Tap your photo for your profile, wallet, language and more.": ["I-tap ang iyong larawan para sa profile, wallet, wika at iba pa.", "Ketuk fotomu untuk profil, wallet, bahasa, dan lainnya.", "Chạm vào ảnh của bạn để xem hồ sơ, ví, ngôn ngữ và hơn thế nữa."],
   "Got it": ["Sige", "Oke, mengerti", "Đã hiểu"],
+  // K12: the tour after a first sign-in (lib/ui/home-tour.ts TOUR_LINES, components/HomeTour.tsx).
+  "Skip": ["Laktawan", "Lewati", "Bỏ qua"],
+  "Next": ["Susunod", "Lanjut", "Tiếp"],
+  "{n} of {total}": ["{n} sa {total}", "{n} dari {total}", "{n}/{total}"],
+  "Add money to your Salapi balance.": ["Magdagdag ng pera sa iyong Salapi balance.", "Tambah uang ke saldo Salapi-mu.", "Nạp tiền vào số dư Salapi của bạn."],
+  "Takes money out of Salapi: to a bank, an exchange or your own wallet. To pay a friend, use Send.": ["Inilalabas ang pera mula sa Salapi: papunta sa bangko, exchange o sarili mong wallet. Para magbayad sa kaibigan, gamitin ang Magpadala.", "Mengeluarkan uang dari Salapi: ke bank, exchange, atau wallet milikmu sendiri. Untuk membayar teman, pakai Kirim.", "Rút tiền ra khỏi Salapi: về ngân hàng, sàn giao dịch hoặc ví của riêng bạn. Để trả tiền cho bạn bè, hãy dùng Gửi."],
+  "Pay a friend on Salapi by their @username.": ["Magbayad sa kaibigan sa Salapi gamit ang kanyang @username.", "Bayar teman di Salapi lewat @username-nya.", "Trả tiền cho bạn bè trên Salapi bằng @username của họ."],
+  "Your wallet address and QR code, to get USDC from another wallet.": ["Ang iyong wallet address at QR code, para makatanggap ng USDC mula sa ibang wallet.", "Alamat wallet dan kode QR-mu, untuk menerima USDC dari wallet lain.", "Địa chỉ ví và mã QR của bạn, để nhận USDC từ ví khác."],
+  "Find causes and give to the ones you care about.": ["Maghanap ng fundraiser at magbigay sa mga mahalaga sa iyo.", "Temukan galang dana dan beri ke yang kamu pedulikan.", "Tìm các mục đích và ủng hộ những điều bạn quan tâm."],
+  "Start your own cause and raise money for it.": ["Magsimula ng sarili mong fundraiser at mangalap ng pera para rito.", "Mulai galang danamu sendiri dan kumpulkan dana untuknya.", "Tạo mục đích của riêng bạn và gây quỹ cho nó."],
+  "Every gift, payment and receipt, in one place.": ["Lahat ng bigay, bayad at resibo, nasa iisang lugar.", "Semua donasi, pembayaran, dan bukti transaksi di satu tempat.", "Mọi khoản ủng hộ, thanh toán và biên nhận, ở cùng một nơi."],
+  "A shared fund for disaster relief. 1% of every gift goes here, and you can add to it.": ["Isang pinagsasaluhang pondo para sa tulong sa sakuna. 1% ng bawat bigay ay napupunta rito, at puwede kang magdagdag.", "Dana bersama untuk bantuan bencana. 1% dari setiap donasi masuk ke sini, dan kamu bisa ikut menambah.", "Quỹ chung cứu trợ thiên tai. 1% mỗi khoản ủng hộ được đưa vào đây, và bạn có thể góp thêm."],
 } as const;
 export function homeCopy(locale: Locale | undefined, phrase: string): string {
   const row = HOME_COPY[phrase as keyof typeof HOME_COPY];
   return row ? locale === "tl" ? row[0] : locale === "id" ? row[1] : locale === "vi" ? row[2] : phrase : phrase;
+}
+
+/** The Donate tab's word. Home's causes section, the Donate page's title and the tab bar all use it, so "See all"
+ *  reads as a move to the Donate tab, not to another feature (tester D4, board farreledwin/salapi#18, 17 Dec 2026).
+ *  Tagalog's table turns "Donate" into "Mag-donate", the Donate button's word on a cause; the tab says "Donate"
+ *  (the coordinator's call, 30 Nov 2026; Ariq: "donate, lumrah juga kek nya di semua negara"). */
+export function donateTabWord(locale: Locale | undefined): string {
+  return locale === "tl" ? "Donate" : homeCopy(locale, "Donate");
 }
 
 /** A counted phrase. English picks the singular or plural row; the other languages keep one form. */

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { forwardFrameEscape, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, webViewTarget } from "../lib/web-view.ts";
+import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
+import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -25,9 +26,10 @@ test("/web always opens Home and keeps only the link's ad and campaign keys", ()
 test("Quick donate reads the donation step from the frame's path and closes once the flow is left", () => {
   const donate = "/donate/v3-11";
   assert.equal(quickDonateStep("/donate/v3-11", donate), "amount");
-  assert.equal(quickDonateStep("/donate/v3-11/review", donate), "review");
+  // K2 (19 Dec 2026): one Donate step; an old /review address is sent on to it, so the popup still reads Donate there.
+  assert.equal(quickDonateStep("/donate/v3-11/review", donate), "amount");
   assert.equal(quickDonateStep("/donate/v3-11/success", donate), "success");
-  assert.equal(quickDonateStep("/donate/v3-11/review", "/donate/v3-11?amount=5"), "review");
+  assert.equal(quickDonateStep("/donate/v3-11/review", "/donate/v3-11?amount=5"), "amount");
   for (const path of ["/cause/v3-11", "/signin", "/donate/v3-1", "/donate/v3-11/reviewx", "/app"]) assert.equal(quickDonateStep(path, donate), null, path);
 });
 
@@ -84,6 +86,11 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   assert.match(links, /link\.closest\("\[data-full-story\], \[data-testid=\\"web-quick-donate\\"\]"\)/);
   // Loaded only for the web version.
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebCauseLinks \/> : null\}/);
+  // Try the App's 390 px frame on a computer (owner, 18 Dec 2026): no view transition off a computer, so a tap draws the
+  // next screen at once, as the phone app does, instead of painting the screen under the sheet and cross-fading it.
+  const viewSource = read("../components/WebView.tsx");
+  assert.match(viewSource, /export function WebViewProvider\(\{ web, children \}[^\n]*\n {2}useComputerViewTransitions\(web\);/);
+  assert.match(viewSource, /get: \(\) => \(matchMedia\(COMPUTER\)\.matches \? native : undefined\)/);
 });
 
 // Owner, Galeri v2.6 (approved 16 Dec 2026): web Causes opens with the landing's live numbers, a rail that switches views
@@ -95,13 +102,20 @@ test("web Causes: numbers panel, a rail of views, Highlights over the chapters, 
   const page = read("../components/web/WebCauses.tsx");
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
   // The same chapters and order as the phone, and the same search over titles and organizers.
   assert.match(page, /browseCauseRows\(shown, browseCategories\(shown\)\)/);
   assert.match(page, /filterBrowseCauses\(causes, ALL, ALL, query\)/);
   // Highlights by donatePicks' own rules (lib/donate-catalog.ts webCauseHighlights), left out while searching.
   assert.match(page, /const \{ slots, trending, almost \} = webCauseHighlights\(causes\);/);
-  assert.match(page, /\{!searching && slots\.length > 0 && <section className=\{styles\.highlights\}/);
+  assert.match(page, /\{!searching && lead && <section className=\{styles\.highlights\}/);
+  // Trending as the one Highlights card; New and Closest to goal as chapters after For you, with For you's cards
+  // (owner, 17 Dec 2026), and the same kinds in Browse with what each one holds.
+  assert.equal(page.match(/<WebHighlight /g)?.length, 2, "Highlights' one card and a category's Spotlight");
+  assert.match(page, /const \[lead, \.\.\.kindChapters\] = slots;/);
+  assert.match(page, /chapter\(FOR_YOU,[\s\S]*?kindChapters\.map\([\s\S]*?rows\.map\(\(\{ category/);
+  assert.doesNotMatch(page, /role="tab"/);
+  assert.match(page, /\.\.\.slots\.map\(\(\{ kind, causes: list \}\) => \{[\s\S]*?n: list\.length/);
   // The rail switches views. The page reads nothing itself; the panel's two landing figures are read once and per gift.
   assert.match(page, /<button type="button" aria-current=\{view === item\.key \? "true" : undefined\} onClick=\{\(\) => choose\(item\.key\)\}>/);
   assert.doesNotMatch(page, /\bfetch\(|from "@\/lib\/server/);
@@ -129,19 +143,24 @@ test("a cause's page in the web version reads in two columns, and only there", (
   assert.match(aside, /\{!web && storyBlock\}\n\s*<WebColumn className=\{styles\.webFeed\}>\n\s*<div ref=\{tabsRef\}/);
   assert.match(aside, /<\/section>\}\n\s*<\/WebColumn>\n\s*<\/WebColumn>\n\s*$/);
   // Phones keep one column in the old order: the story block still comes between the funding card and the tabs.
-  assert.match(screen, /const storyBlock = <>\n\s*\{showcase && <ShowcaseNews [^]*?<section className=\{`\$\{styles\.card\} \$\{styles\.story\}`\}>[^]*?\{showcase && <ShowcaseAidGroups [^\n]*\n\s*<\/>;/);
-  assert.match(screen, /scrollIntoView\(\{ block: web \? "nearest" : "start" \}\)/);
+  assert.match(screen, /const storyBlock = <>\n\s*\{showcase && <ShowcaseNews [^]*?<section className=\{`\$\{styles\.card\} \$\{styles\.story\}`\}>[^]*?\{showcase && <ShowcaseAidGroups [^\n]*\n\s*\{\/\* C14 [^]*?\{!web && [^]*? \/>\}\n\s*<\/>;/);
+  assert.match(screen, /scrollIntoView\(\{ block: web \? "nearest" : "start", behavior: "instant" \}\)/);
   // A showcase disaster's clip fits the left column, only on that page in the web version.
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /@media \(min-width: 1024px\) and \(pointer: fine\) \{\n  :global\(html\[data-view="web"\] main\[data-web-cause\]\) > \.hero \{/);
 });
 
-test("a guest gets no donation frame: the cause stays readable and Sign in to donate comes back to this donation", () => {
+test("a guest gets no donation frame: the amount, then Sign in to donate, which comes back to this donation and amount", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   assert.match(quick, /const \[guest\] = useState\(\(\) => !hasAuthCookie\(\)\);/);
   // No frame and no follower for a guest; the frame only for someone signed in.
   assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
-  assert.match(quick, /\{guest \? <div className=\{styles\.guest\} data-testid="web-quick-guest">[\s\S]*?<\/div> : <div className=\{styles\.frameBox\}/);
-  assert.match(quick, /const signIn = \(\) => \{ leaving\.current = true; shut\(\); router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\); \};/);
+  // The column fills its box (Review at the foot, the gate in the middle) and its small card shows the photo on show.
+  assert.match(quick, /\{guest \? <div className=\{`\$\{styles\.frameBox\} \$\{styles\.guestBox\}`\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} photo=\{slides\[story\.at\] \?\? cause\.coverSrc\} \/>/);
+  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\}`\)/);
+  // The guest column (Welcome A v2, Ariq 18 Dec 2026) asks for no wallet and sends nothing: chips, Review, the gate.
+  const guest = read("../components/web/GuestDonate.tsx");
+  assert.match(guest, /WELCOME_AMOUNTS/);
+  assert.doesNotMatch(guest, /from "@\/(app|lib\/server|lib\/wallet)|"use server"|submitTransaction|signTransaction|fetch\(/);
 });
 
 // Owner, 16 Dec 2026 (board C, round 5): Send, Add money, Withdraw and Receive read in two columns in the web version.
@@ -163,9 +182,15 @@ test("the money screens' web layout waits for the cookie and a computer, and mov
   }
   for (const screen of ["PrototypeTopUpScreen", "UsdcWithdrawScreen", "ReceiveScreen"]) assert.match(read(`../components/screens/${screen}.tsx`), /useWebMoney\(\)/, screen);
   const send = read("../components/screens/SendScreen.tsx");
-  assert.match(send, /const webSend = web && \(showingForm \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
-  assert.match(send, /data-web-send=\{webSend \? done \? "done" : "form" : undefined\}/);
+  assert.match(send, /const webSend = web && \(showingForm \|\| webSending \|\| !!done && !isLocalPreview && !done\.statusOnly && !!done\.posterAmount\);/);
+  assert.match(send, /data-web-send=\{webSend \? done \? "done" : webSending \? "sending" : "form" : undefined\}/);
+  // K9 (Ariq, 20 Dec 2026): while sending, the card stays on the left ("ready when it arrives") and the third step reads
+  // Sending. Only what is shown changes: the same doSend confirms, and a check or an unresolved send keeps the phone column.
+  assert.match(send, /const webSending = web && !isLocalPreview && transferPhase === "send" && !!recipient;/);
+  assert.match(send, /<WebSendSteps step=\{done \|\| webSending \? 3 : reviewOpen \? 2 : 1\} sending=\{webSending\} \/>/);
   const preview = read("../components/web/WebSendPreview.tsx");
+  assert.match(preview, /webCopy\(locale, sending \? "Sending" : "Done"\)/);
+  assert.match(preview, /sending \? "Your share card · ready when it arrives"/);
   assert.match(preview, /data-web-only=""/);
   assert.doesNotMatch(preview, /\bfetch\(|from "@\/lib\/server|from "@\/app\/|useRouter/);
 });
@@ -233,7 +258,7 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
   assert.match(web, /\{group \? <AidGroupDetails slug=\{group\} \/> : null\}/);
   assert.doesNotMatch(web, /@\/lib\/server|@\/app\/actions|use server/);
   assert.match(read("../components/vault/AidGroupScreen.tsx"), /<AidGroupDetails slug=\{slug\} \/>/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\]\) ~ \* \{ display:none; \}/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
 });
 
 // Owner, 16 Dec 2026 (board C-Home and the login tests of #461/#462): the Home Vault tile is short with the whole piggy
@@ -241,21 +266,21 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
 // You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
 test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
   const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.vaultPig \{ position:absolute; right:8px; bottom:4px; height:min\(calc\(100% - 8px\), 176px\); width:auto; \}/);
   assert.match(css, /\.news \{ grid-area:news;/);
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
     /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
   const home = read("../components/web/WebHome.tsx");
-  assert.match(home, /disasterShowcase\(\{ routeId: `\$\{causeKey\}-\$\{disaster\.id\}` \}, disaster\.title\)/);
+  assert.match(home, /disasterShowcase\(\{ routeId: disaster\.routeId \}, disaster\.title\)/);
   assert.match(home, /news === null \? ` \$\{styles\.vaultFill\}` : ""/);
   assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
   const activity = read("../components/screens/ActivityRevamp.module.css");
   assert.match(activity, /:is\(\.webHead, \.webRow\) \{ display: grid; grid-template-columns: 48px 128px minmax\(0, 1fr\) 104px;/);
   assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
-  assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => false\);\n {2}return useWebView\(\) && computer;/);
+  // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
+  assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
-  assert.match(tabs, /const tab: Tab = picked \?\? \(web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
+  assert.match(tabs, /const tab: Tab = picked \?\? \(showOrganized \? "organized" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });
@@ -265,26 +290,26 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
 // reads "+$X just now" in place of "raised of …". A highlight's last photo hands over to its next cause.
 test("web Causes cards: story photos, Quick donate and Read story, organizer link, rolling dollars, no bottom padding", () => {
   const css = read("../components/web/WebCauses.module.css");
-  assert.match(css, /\.head h1 \{ margin: 0; font-size: 56px; font-weight: 500; line-height: 64px;/);
+  assert.match(css, /\.head h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/);
   // The shell leaves the dock's room (globals.css), so the page adds none.
-  assert.match(css, /width: min\(1296px, calc\(100% - 96px\)\); margin: 0 auto; padding: 28px 0 0;/);
+  assert.match(css, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
   assert.match(css, /\.rail \{ position: sticky; top: 24px; \}/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  \.page \*, \.page \*::before, \.page \*::after \{ animation: none !important; transition: none !important; \}/);
   const parts = read("../components/web/WebCauseParts.tsx");
   assert.match(parts, /useWebStory\(photos\.length, \{ active: seen && !popup, onEdge: edge, entry: edge \? \{ visit: 0, last: startLast \} : null \}\)/);
   assert.match(parts, /<Link href=\{causeHref\(cause\.id, true\)\} className=\{styles\.reelOpen\} tabIndex=\{-1\} aria-hidden="true"/);
   // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
-  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\}>/);
+  assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\} title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
-  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
+  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
   assert.match(parts, /onEdge=\{count > 1 \? by => go\(by, true\) : undefined\}/);
   assert.match(parts, /disabled=\{count < 2\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /quickOpen = open !== null;/);
-  // A USDC figure reads in dollars wherever the web layout is on screen, as on Home and organizers.
+  // A USDC figure reads in dollars on every card (owner, 22 Dec 2026); only the web layout's goal names the asset.
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
-  assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
+  assert.match(screen, /const figure = usdcAsDollars\(text\) \|\| text;/);
+  assert.equal((screen.match(/const web = useWebLayoutShown\(\);/g) ?? []).length, 2);
 });
 
 
@@ -301,7 +326,9 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
     /:global\(html\[data-view="web"\]\) \.webTip\[data-web-send\] \{ --send-side: clamp\(480px, 42%, 640px\); position: relative;/);
   const send = read("../components/screens/SendScreen.tsx");
   // One photo for the recipient wherever Send shows them (owner's QA of #466: Review's "To" showed "A" beside the photo).
-  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? null;/);
+  assert.match(send, /const recipientPhoto = shownIdentity\?\.photoUrl \?\? \(photoName \? photos\[photoName\] : undefined\) \?\? searchPhoto \?\? null;/);
+  // K9 (20 Dec 2026): the search result's photo counts too, only for the exact username and the reviewed wallet.
+  assert.match(send, /const searchPhoto = exactMatch && exactMatch\.username === photoName && \(!recipient \|\| recipient\.address === exactMatch\.wallet\)\s+\? suggestionPhotos\.get\(exactMatch\.wallet\) : undefined;/);
   assert.equal(send.match(/shownIdentity\?\.photoUrl/g)?.length, 1, "no screen part reads the lookup's photo on its own");
   assert.equal(send.match(/photoUrl: recipientPhoto|photoUrl=\{recipientPhoto\}/g)?.length, 4, "Details card, Review, receipt and poster");
   assert.match(read("../components/screens/SendRevamp.module.css"),
@@ -320,7 +347,7 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
   assert.match(web, /\.\.\.forYouRows\.length \? \[\{ key: FOR_YOU, label: causesCopy\(locale, "For you"\)/);
   assert.match(web, /\{!searching && forYouRows\.length > 0 && chapter\(FOR_YOU, causesCopy\(locale, "For you"\)/);
   assert.ok(web.indexOf("chapter(FOR_YOU") < web.indexOf("rows.map(({ category, causes: list }) => chapter("));
-  assert.match(read("../components/web/WebCauseParts.tsx"), /\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : null\}/);
+  assert.match(read("../components/web/WebCauseParts.tsx"), /\{reason \? <ReasonLine reason=\{reason\} organizer=\{cause\.organizer\} \/> : toGo \? <WhyLine kind="closest" cause=\{cause\} \/> : null\}/);
 });
 
 
@@ -332,23 +359,44 @@ test("web Causes: For you is the first rail view and chapter for a signed-in don
 test("Quick donate's photos play as a story, Read full story turns to the full story, Full page closes before opening the page", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
   const story = read("../components/web/WebStory.tsx");
-  assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading \}\);/);
+  assert.match(quick, /const slides = causeStoryPhotos\(cause\);[\s\S]*const story = useWebStory\(slides\.length, \{ active: !reading, start: photo \}\);/);
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
-  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{readStory\}/);
+  assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
+  // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens, as Full page does; any other page
+  // change (Back, Forward, the frame's flow) closes Quick donate and Contribute too, unless a gift is on its way
+  // (e2e/web-popup-leave.spec.ts).
+  assert.match(quick, /className=\{styles\.org\} onClick=\{openPage\} data-testid="web-quick-organizer"/);
+  assert.match(quick, /router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
+  for (const file of ["WebQuickDonate", "WebContribute"]) {
+    assert.match(read(`../components/web/${file}.tsx`), /useClosesOnPageChange\(\(\) => \{ leaving\.current = true; shut\(\); \}, locked\);/, file);
+  }
+  const leave = read("../components/web/useFrameReady.ts");
+  assert.match(leave, /const pathname = usePathname\(\);\n  const opened = useRef\(pathname\);/);
+  assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
   assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/>\s*<h2>/);
-  assert.equal(quick.match(/<QuickRecent /g)?.length, 1);
+  // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): the
+  // story's copy mounts only while it is open, so the popup holds one feed and reads it once.
+  assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
+  assert.match(quick, /recent=\{reading \? <QuickRecent causeId=\{cause\.id\} at=\{giftAt\} \/> : null\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
-  assert.match(story, /const playing = movable && active && !held && !still;/);
+  // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.
+  assert.match(story, /const shown = useSyncExternalStore\(onVisibility, \(\) => !document\.hidden, \(\) => true\);/);
+  // Reduced motion holds every story still, unless its caller plays it (the welcome's Play, Ariq 19 Dec 2026).
+  assert.match(story, /const playing = movable && active && !held && \(!still \|\| playWhenStill\) && shown;/);
+  assert.match(story, /\{ active = true, onEdge, entry = null, start = 0, playWhenStill = false \}: StoryOptions = \{\}/);
+  for (const caller of ["../components/web/WebHome.tsx", "../components/web/WebCauseParts.tsx", "../components/web/WebQuickDonate.tsx", "../components/welcome/WelcomeSheet.tsx"]) {
+    assert.doesNotMatch(read(caller), /playWhenStill/, caller);
+  }
   assert.match(story, /const timer = window\.setTimeout\(\(\) => stepRef\.current\(1\), STORY_MS\);/);
   assert.match(story, /frame: movable \? \{ ref, onPointerDown, onPointerUp, onPointerCancel \} : null/);
   assert.match(quick, /\{\.\.\.\(reading \? null : story\.frame\)\} onKeyDown=\{reading \? undefined : onStoryKey\}>/);
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
-  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(homeCauseHref\(cause\.id\)\);/);
+  assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
   assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
@@ -385,12 +433,28 @@ test("Quick donate's story slides on one track, wraps forward, and its bars are 
   assert.ok(storyMounted(storyStart(3, true), 3, true, 2));
 });
 
-test("the web Vault's Donate is on the banner and the story holds while the pointer or focus is there", () => {
+// Tester #27, 19 Dec 2026 ("Cuma satu slide?"): the story froze while the pointer rested on the photo and after a click
+// left focus in the banner, and it could not be dragged. It holds only on Donate or a button, a press or keyboard focus.
+test("the web Vault's Donate is on the banner; the story holds only on a control or keyboard focus, and drags and arrows step it", () => {
   const web = read("../components/web/WebVault.tsx");
   const foot = web.slice(web.indexOf("<div className={styles.foot}>"), web.indexOf("{count > 1 ? <div className={styles.pills}"));
   assert.match(foot, /<Link className=\{styles\.donate\} href=\{href\}>/);
   assert.equal(web.split("styles.donate").length, 2);
-  assert.match(read("../components/web/WebVault.module.css"), /\.banner\[data-paused\] \.bars i, \.banner:hover \.bars i, \.banner:focus-within \.bars i/);
+  const css = read("../components/web/WebVault.module.css");
+  assert.match(css, /\.banner\[data-paused\] \.bars i, \.banner:has\(:is\(a, button\):hover\) \.bars i, \.banner:active \.bars i, \.banner:focus-visible \.bars i,\s+\.banner:has\(:focus-visible\) \.bars i, \.page:has\(\.sheet\[open\]\) \.bars i \{ animation-play-state: paused; \}/);
+  assert.doesNotMatch(css, /\.banner:hover|\.banner:focus-within/);
+  // Only a banner with more than one disaster (its pills) drags: one disaster and the skeletons never show a grab cursor.
+  assert.match(css, /\.banner:has\(> \.pills\) \{ cursor: grab; touch-action: pan-y; user-select: none;/);
+  assert.doesNotMatch(css, /^\.banner \{[^}]*(cursor|user-select)/m);
+  // The cause banner's drag, shared: a press on the photo (not Donate or a button) steps from the disaster on show.
+  assert.match(web, /const \{ swipe \} = useSwipe\(by => go\(at \+ by\), target => !target\.closest\("a, button"\)\);/);
+  assert.match(web, /aria-label=\{copy\("Disasters"\)\} \{\.\.\.\(count > 1 \? swipe : \{\}\)\}/);
+  // Previous and next either side of the pills, in the four languages.
+  const pills = web.slice(web.indexOf("{count > 1 ? <div className={styles.pills}"), web.indexOf("</section>", web.indexOf("styles.pills")));
+  assert.match(pills, /^\{count > 1 \? <div className=\{styles\.pills\} role="group" aria-label=\{copy\("Disasters"\)\}>\n\s+<button type="button" className=\{styles\.arrow\} aria-label=\{copy\("Previous disaster"\)\} onClick=\{\(\) => go\(at - 1\)\}>/);
+  assert.match(pills, /<button type="button" className=\{styles\.arrow\} aria-label=\{copy\("Next disaster"\)\} onClick=\{\(\) => go\(at \+ 1\)\}><RiArrowRightSLine size=\{20\} aria-hidden="true" \/><\/button>\n\s+<\/div> : null\}/);
+  const rows = DISASTER_VAULT_COPY as Record<string, readonly string[]>;
+  for (const phrase of ["Previous disaster", "Next disaster"]) assert.ok(rows[phrase]?.length === 3 && rows[phrase].every(text => text.trim() && text !== phrase), phrase);
 });
 
 test("the web Vault is one screen: In the news beside the steps, both columns ending above the dock", () => {
@@ -400,10 +464,13 @@ test("the web Vault is one screen: In the news beside the steps, both columns en
   assert.match(web, /<div className=\{styles\.steps\}>\{steps\}<\/div>\n\s+\{\/\*[\s\S]*?\*\/\}\n\s+\{news \? <div className=\{styles\.news\}>\{news\}<\/div> : null\}/);
   assert.doesNotMatch(web, /newsLink|NewsLine/);
   assert.equal(web.split("styles.news").length, 2);
-  // 16 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
-  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 120px\)/);
-  assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
-  assert.match(css, /\.side \{[^}]*height: calc\(100dvh - 120px\)/);
+  // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
+  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
+  // The words sit in the banner's flow under room for the organizer's row, so a long title makes the banner taller; laid
+  // over it (position: absolute, a fixed 300 px) they printed across the organizer on a laptop (22 Dec 2026).
+  assert.match(css, /\.banner \{ position: relative; display: flex; flex: 1 0 300px; flex-direction: column; justify-content: flex-end; min-height: min-content; max-height: 660px;/);
+  assert.match(css, /\.foot \{ position: relative;[^}]*margin: 72px /);
+  assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
 
@@ -433,9 +500,11 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /\{photo \? <button type="button" className=\{styles\.heroPhoto\} aria-label=\{photoLabel\(at - 1\)\} onClick=\{event => \{/);
   // Owner, 16 Dec 2026 ("swipe swipe sama kaya tampilan app"): a drag or swipe steps the banner, and a swipe that ends
   // on the photo does not open the gallery.
-  assert.match(hero, /onPointerDown=\{onOpen \? onPress : undefined\} onPointerMove=\{onOpen \? onMove : undefined\} onPointerUp=\{onOpen \? onRelease : undefined\}/);
+  assert.match(hero, /return \{ swipedRef: swiped, swipe: \{ onPointerDown: onPress, onPointerMove: onMove, onPointerUp: onRelease, onPointerCancel: \(\) => \{ press\.current = null; \} \} \};/);
+  assert.match(hero, /const \{ swipedRef, swipe \} = useSwipe\(step, target => \{\n\s+const button = target\.closest\("button"\);\n\s+return !button \|\| button\.classList\.contains\(styles\.heroPhoto\);/);
+  assert.match(hero, /\{\.\.\.\(onOpen \? swipe : \{\}\)\}/);
   assert.match(hero, /if \(Math\.abs\(dx\) > SWIPE_PX && Math\.abs\(dx\) > Math\.abs\(event\.clientY - from\.y\)\) \{ swiped\.current = true; step\(dx < 0 \? 1 : -1\); \}/);
-  assert.match(hero, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
+  assert.match(hero, /if \(swipedRef\.current\) \{ swipedRef\.current = false; if \(event\.detail !== 0\) return; \}\n\s*onOpen\?\.\(at - 1\);/);
   assert.match(hero, /event\.currentTarget\.setPointerCapture\(event\.pointerId\)/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /\.hero\[data-media\] \{ touch-action: pan-y;/);
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
@@ -473,6 +542,31 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
   const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
+  // History stays narrow so "To or from" shows a whole @username (owner, 17 Dec 2026); under 1500 px the doodles shrink first.
+  assert.match(css, /\{ --act-rail: 300px; --act-side: 320px; --act-gap: 24px; \}/);
+  assert.match(css, /\{ --act-rail: 248px; --act-side: 300px; --act-gap: 16px; \}/);
+  const mid = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1499px) and (pointer: fine)"));
+  assert.match(mid.slice(0, mid.indexOf("\n}\n")), /\.webRow:is\(\[data-art\], \[data-cover\]\) \.webWho \{ padding-right: 56px; \}/);
+});
+
+// Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it once the rows came (CLS
+// 0.18). A session cookie (the root layout's hint, so the server's HTML has it) draws the table's frame while the first
+// rows load: the rail and the History waiting, the list's card under its head. A guest's page keeps its one column.
+test("web Activity: a session cookie draws the table's frame while the first rows load", () => {
+  const screen = read("../components/screens/ActivityScreen.tsx");
+  assert.match(screen, /const noSessionCookie = useNoSessionCookie\(\);/);
+  assert.match(screen, /const webWaiting = web && tab === "personal" && !isLocalPreview && loading && !webTable && supabaseConfigured\(\) && !noSessionCookie;/);
+  assert.match(screen, /data-web-activity=\{web \? webTable \|\| webWaiting \? "table" : "" : undefined\}/);
+  assert.match(screen, /: webWaiting \? <WebActivityRailWaiting \/> : null\}/);
+  assert.match(screen, /<>\{webWaiting \? webHead : null\}<SkeletonRows label=\{h\("checking"\)\} rows=\{5\} testId="activity-loading" \/><\/>/);
+  assert.match(screen, /\{webWaiting \? <aside className=\{styles\.webReceipt\} data-web-only="" aria-hidden="true"><WebActivityHistoryWaiting \/><\/aside> : null\}/);
+  const rail = read("../components/web/WebActivity.tsx");
+  assert.match(rail, /export function WebActivityRailWaiting\(\) \{[\s\S]*?<aside className=\{styles\.rail\} data-web-rail="" aria-hidden="true">/);
+  assert.match(rail, /export function WebActivityHistoryWaiting\(\) \{[\s\S]*?<section className=\{styles\.history\}>/);
+  // While the month is read, its figures' bars sit in their 28 px lines and a line holds each legend line the loaded rows
+  // have, so the card does not move when the figures come.
+  assert.match(rail, /\{waiting \? waitParts\.length \? <div className=\{styles\.monthWait\} aria-hidden="true"><i \/>\{waitParts\.map\(part => <i key=\{part\.id\} \/>\)\}<\/div> : null/);
+  assert.match(read("../components/web/WebActivity.module.css"), /\.inOut b\[data-wait\] \{ width: 72%; height: 28px; padding: 3px 0;[^}]*background-clip: content-box;/);
 });
 
 // Owner, 16 Dec 2026: a gift to a USDC cause, picked in the table, puts that cause in the right panel: the Causes card
@@ -480,22 +574,49 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
 test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v3-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[34\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
-  assert.match(history, /<Suspense fallback=\{<>\{head\}\{gifts\}<\/>\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} \/><\/Suspense>/);
+  // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
+  assert.match(history, /<Suspense fallback=\{wait\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} wait=\{wait\} \/><\/Suspense>/);
+  assert.match(history, /const wait = <div className=\{styles\.causeCard\} aria-hidden="true"><div className=\{`\$\{styles\.causeCardWait\} sl-skel`\} \/><\/div>;/);
   const panel = read("../components/web/WebActivityCause.tsx");
+  assert.match(panel, /if \(catalog === null\) return wait;\n  return <>/);
+  // A failed read shows the History's head, as for an unlisted cause, never the waiting card for good.
+  assert.match(panel, /\(\) => \{ if \(active\) setCatalog\(current => current \|\| false\); \}/);
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
   assert.match(panel, /const TABS = \["gifts", "activity", "proof"\] as const;/);
   assert.match(panel, /tab === "activity" \? <CauseActivityFeed only="User" \{\.\.\.feedProps\} \/>/);
   assert.match(panel, /<CauseActivityFeed only="Organizer" \{\.\.\.feedProps\} \/>\n\s+<CauseProofOfDelivery campaign=/);
-  assert.match(panel, /fetch\(`\/api\/public\/cause-campaign-v3\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
+  assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}>/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
+  // In the 300-320 px panel the tabs take their labels' widths and the card's goal line spans under the share (17 Dec 2026).
+  assert.match(css, /\.causeTabs \{[^}]*grid-template-columns: repeat\(3, auto\);/);
+  const causeCss = read("../components/web/WebCauses.module.css");
+  assert.match(causeCss, /\.fig \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto; align-items: start; gap: 2px 12px; \}\n\.amt \{ display: contents; \}\n\.fig \.of \{ grid-column: 1 \/ -1; \}/);
+  assert.match(causeCss, /\.money \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  // Donate is never cut: Read story shortens first; a cut tab keeps its whole name as its title (17 Dec 2026).
+  assert.match(causeCss, /\.foot \{ container-type: inline-size; display: grid; grid-template-columns: minmax\(0, max-content\) minmax\(max-content, 1fr\);/);
+  assert.match(causeCss, /@container \(max-width: 260px\) \{\n  \.foot > \[data-quick-story\] \{ width: 46px; padding: 0; \}\n  \.foot > \[data-quick-story\] \.btnText \{ display: none; \}\n\}/);
+  assert.match(read("../components/web/WebCauseParts.tsx"), /title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>\n\s+<RiBookOpenLine size=\{18\} aria-hidden="true" \/><span className=\{styles\.btnText\}>/);
+  assert.match(read("../components/web/WebActivityCause.tsx"), /tabIndex=\{tab === key \? 0 : -1\} title=\{label\(key\)\}/);
+  assert.match(css, /\.causeCardWait \{ height: 588px; border-radius: 24px; \}/);
+});
+
+// 17 Dec 2026 (Orchestrator, a signed-in hard load of Home at 1707 px): the held LIVE row sat in the lead's empty cell,
+// then dropped 541 px; the lead's own place now stands while the catalog is read.
+test("web Home: the held LIVE row takes the strip's place, and the lead's place stands while the catalog is read", () => {
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) > :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
+  assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold="">\{tag\}<\/div>/);
+  const web = read("../components/web/WebHome.tsx");
+  assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only aria-hidden="true" \/> : null\}/);
+  assert.match(read("../app/page.tsx"), /waiting=\{catalog\.status === "loading"\} \/> : undefined;/);
 });
 
 test("web Activity: kind filters, the other side a History gathers, and the month in USDC", () => {
@@ -626,7 +747,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.match(rail, /const waiting = Boolean\(key\) && !full && !readFailed;/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>\+\{formatUsdcList\(month\.inUnits\)\}<\/b>\}/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>−\{formatUsdcList\(month\.outUnits\)\}<\/b>\}/);
-  assert.match(rail, /\{waiting \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
+  assert.match(rail, /\{waiting \? waitParts\.length \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
   assert.match(rail, /\{month\.xlm && !waiting \?/);
 });
 
@@ -690,6 +811,11 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   assert.equal(storyAt(last, 3, false), 2);
   assert.equal(storyMove(last, 3, false, 1), 1);
   assert.equal(storyMove(storyStart(1, false), 1, false, 1), 1);
+  // A popup opens on the photo shown where it was opened (Welcome A v2), within the photos it has.
+  assert.equal(storyAt(storyStart(3, true, false, 2), 3, true), 2);
+  assert.equal(storyAt(storyStart(3, false, false, 9), 3, false), 2);
+  assert.equal(storyAt(storyStart(3, true, false, -1), 3, true), 0);
+  assert.ok(storyMounted(storyStart(3, true, false, 2), 3, true, 2));
   // The cause in view mounts its next photo ahead; one not in view only the photos it has shown.
   assert.ok(storyMounted(first, 3, false, 1));
   assert.ok(!storyMounted(first, 3, false, 1, false));
@@ -717,6 +843,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(read("../components/WebView.tsx"), /\{web \? <WebContributeHost \/> : null\}/);
   assert.match(css, /\.screen\[data-web-cause\] \{[^\n]*padding: 24px 0 32px;/);
   assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}/);
+  // Board farreledwin/salapi#23: the frame names its popup, so Thank you keeps the row under Close empty and its blue card
+  // never sits under Close; a phone never has the marker (e2e/web-contribute-done-close.spec.ts measures it).
+  assert.match(popup, /<iframe ref=\{frame\} src=\{CONTRIBUTE_PATH\}[^\n]* data-web-popup="contribute"/);
+  assert.match(read("../components/ResponsiveFrameTheme.tsx"), /parentFrame\.getAttribute\("data-web-popup"\)[\s\S]*root\.dataset\.webPopup = popup;/);
+  assert.match(read("../components/VaultParts.module.css"), /:global\(html\[data-web-popup="contribute"\]\) \.flowHost:has\(\.success\) \{ padding-top: 56px; \}/);
   assert.match(popup, /setSending\(frameSending\(frame\.current\)\);/);
   assert.match(popup, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
   assert.match(popup, /if \(locked\(\) && !leaving\.current\) \{ dialog\.current\?\.showModal\(\); return; \}/);
@@ -768,19 +899,25 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
   // Cause: the Sending screen, which replaces Review (and its Confirm) for the whole send. Owner's QA, 16 Dec 2026
   // (23:49 WIB): the first rule named the busy Confirm, which is unmounted in the same render, so it never matched.
   assert.match(FRAME_SENDING, /(^|, )\[data-testid="cause-v2-donate-sending"\](,|$)/);
-  assert.doesNotMatch(FRAME_SENDING, /cause-v2-confirm-donation/);
+  // K2 (19 Dec 2026): one Donate tap prepares and confirms. Its button stays on screen, busy, from the tap until Sending
+  // replaces it, so a confirm already on its way before Sending draws still keeps the popup open; so does a tip being sent.
+  assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
+  assert.match(FRAME_SENDING, /(^|, )\[data-tip-sending\](,|$)/);
   assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-confirm"\]\[aria-busy="true"\]/);
   // Owner's QA, 16 Dec 2026 (22:42 WIB): the Vault's Confirm sits in PinnedBar's portal, outside its Review screen, so
   // the first rule ("[data-testid=vault-contribute-review] [aria-busy]") never matched and a contribution closed mid-send.
   // Each part names the button itself: no descendant step, so where a screen draws its Confirm never matters.
   for (const part of FRAME_SENDING.split(",")) assert.doesNotMatch(part.trim(), /\]\s+\[|\S\s+\S/, part);
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
-  // Confirm sets `sending` in its own click; the screen is Sending from that render until the send settles (finally).
-  assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\); setSending\("sending"\);/);
-  assert.match(cause, /const showSending = step === "review" && !!sending && !!split;/);
+  // Donate is busy from its own tap; once prepared, the screen is Sending until the send settles (finally).
+  assert.match(cause, /actionLock\.current = true; setBusy\(true\); setRecoveryError\(""\);/);
+  assert.match(cause, /setPreview\(prepared\); setSending\("sending"\);/);
+  assert.match(cause, /aria-busy=\{busy \|\| undefined\} onClick=\{\(\) => void donate\(\)\}/);
+  assert.match(cause, /const showSending = step === "amount" && !!sending && !!preview;/);
   assert.match(cause, /data-testid=\{`cause-v2-donate-\$\{showSending \? "sending" : step\}`\}/);
   assert.match(cause, /\} finally \{\n\s+window\.clearTimeout\(slowTimer\.current\); setSending\(""\);/);
-  assert.match(cause, /\{frame && !showSending && createPortal\(/, "Confirm is unmounted while Sending shows");
+  assert.match(cause, /const form = step === "amount" && !showSending && !usdcBlocked && !short;/);
+  assert.match(cause, /\{frame && form && createPortal\(/, "Donate is unmounted while Sending shows");
   const vault = read("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /data-testid="vault-contribute-review"[\s\S]{0,2400}<PinnedBar>\s*<button [^>]*data-testid="vault-contribute-confirm" disabled=\{!canContribute\} aria-busy=\{pending \|\| undefined\} onClick=\{contribute\}>/);
   assert.match(read("../components/VaultParts.tsx"), /createPortal\(<div className=\{styles\.cta\} data-dock>\{children\}<\/div>, layer\)/, "PinnedBar draws in a portal");
@@ -790,8 +927,51 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
     const popup = read(file);
     assert.match(popup, /const shutIfIdle = \(\) => \{ if \(!locked\(\)\) shut\(\); \};/, file);
     assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
-    assert.match(popup, /onLoad=\{\(\) => \{ setLoaded\(true\); forwardFrameEscape\(frame\.current, shutIfIdle\); \}\}/, file);
+    assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
   }
+});
+
+// Owner, 17 Dec 2026: "buka donasi itu ada jeda yg terlihat seperti website murahan". Quick donate and Contribute draw the form's shape until the frame shows the form itself, then crossfade.
+test("a popup keeps the form's shape until its frame shows the form, then fades the frame in", () => {
+  // `forms`: each form the frame holds, as whether it sits in a hidden holder.
+  const frameWith = (form: boolean | boolean[], sheets: Array<object | null>) => ({ contentDocument: {
+    querySelectorAll: (selector: string) => {
+      if (selector === FRAME_READY) return (form === true ? [false] : form || []).map(held => ({ closest: (near: string) => { assert.equal(near, "[hidden]"); return held ? {} : null; } }));
+      assert.equal(selector, 'link[rel="stylesheet"]'); return sheets.map(sheet => ({ sheet }));
+    },
+  } as unknown as Document });
+  assert.equal(frameShowsForm(frameWith(false, [{}])), false, "a blank start or the route skeleton is not the form");
+  assert.equal(frameShowsForm(frameWith([true], [{}])), false, "a form still streaming in React's hidden holder, behind the Loading screen, is not shown yet");
+  assert.equal(frameShowsForm(frameWith([true, false], [{}])), true, "once React swaps it in, the form shows");
+  assert.equal(frameShowsForm(frameWith(true, [{}, null])), false, "the form before its styles would fade in blank");
+  assert.equal(frameShowsForm(frameWith(true, [{}, {}])), true, "the form, styled");
+  assert.equal(frameShowsForm(null), false);
+  assert.equal(frameShowsForm({ contentDocument: null }), false);
+  assert.equal(frameShowsForm({ get contentDocument(): null { throw new Error("cross-origin"); } }), false, "the time limit shows it");
+  assert.ok(FRAME_READY_LIMIT_MS >= 4000 && FRAME_READY_LIMIT_MS <= 10000, "an error page is never hidden for long");
+  const look = read("../components/web/useFrameReady.ts");
+  assert.match(look, /if \(frameShowsForm\(frame\.current\) \|\| Date\.now\(\) - opened >= FRAME_READY_LIMIT_MS\) setReady\(true\);/);
+  assert.match(look, /return \(\) => window\.clearInterval\(look\);/);
+
+  // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
+  // vault-loading) are not.
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]');
+  const cause = read("../components/screens/CauseV2DonationScreen.tsx");
+  for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);
+
+  const skeleton = read("../components/web/WebFrameSkeleton.tsx");
+  assert.match(skeleton, /role=\{ready \? undefined : "status"\} aria-busy=\{ready \? undefined : true\}/);
+  for (const [file, css, kind, label] of [["WebQuickDonate", "WebHome", "donate", "Loading donation…"], ["WebContribute", "WebContribute", "contribute", "Loading contribution…"]]) {
+    const popup = read(`../components/web/${file}.tsx`);
+    assert.match(popup, /const ready = useFrameReady\(frame\);/, file);
+    assert.ok(popup.includes(`data-ready={ready || undefined}>\n`) && popup.includes(`<WebFrameSkeleton kind="${kind}" label={webCopy(locale, "${label}")} ready={ready} />`), file);
+    const look = read(`../components/web/${css}.module.css`);
+    assert.match(look, /\.frameBox:not\(\[data-ready\]\) \.frame \{ visibility:hidden; opacity:0; \}/, css);
+    assert.match(look, /\.frameBox\[data-ready\] \.frame \{ transition:opacity 220ms ease-out; \}/, css);
+    assert.match(look, /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.frameBox\[data-ready\] \.frame[^}]*\{ transition:none; \}/, css);
+  }
+  assert.match(read("../components/web/WebFrameSkeleton.module.css"), /@media \(prefers-reduced-motion: reduce\) \{ \.skeleton \{ transition:none; \} \}/);
 });
 
 // Owner, 16 Dec 2026 (21:35 WIB): the story bars were "terlalu samar ga keliatan". The web version's three sets (WebStory:
@@ -838,6 +1018,31 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   assert.equal(closes, 1);
 });
 
+// Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3, with two changes): the Vault a short strip with its piggy and amount
+// centred as one group; the disaster a photo card whose source shows as the publisher's logo and name with the date; a
+// disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
+test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
+  const home = read("../components/web/WebHome.tsx");
+  assert.match(home, /const first = open\.length \? open : shown;\n {2}return first\.find\(item => !item\.showcase\.past\) \?\? first\[0\] \?\? null;/);
+  assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
+  assert.match(home, /\{takesDonations\(news\.disaster\) \? vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)/);
+  assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
+  // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
+  assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);
+  // No link inside a link: an article under one stretched link to the cause, the chip raised over it.
+  assert.match(home, /<article className=\{styles\.news\} data-web-only data-testid="web-home-news">/);
+  assert.match(home, /<Link className=\{styles\.newsGo\} href=\{news\.href\} aria-label=/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /<a className=\{styles\.newsLine\} href=\{news\.url\} target="_blank" rel="noopener noreferrer">/);
+  assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
+  const css = read("../components/web/WebHome.module.css");
+  assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);
+  assert.match(css, /\.vaultGo \{ position:absolute; top:50%; right:14px;/);
+  assert.match(css, /\.vaultFill \.vaultGroup \{ flex-direction:column;/);
+  assert.match(css, /\.news \{ grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px;/);
+  assert.match(css, /@media \(prefers-reduced-motion:no-preference\) \{\n {2}\.news > img \{ animation:news-drift 16s/);
+  assert.match(read("../components/vault/DisasterShowcase.tsx"), /if \(news\.logo\) return <img className=\{styles\.markLogo\} src=\{news\.logo\}/);
+});
+
 // Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,
 // both only in the computer layout. The switch keeps the choice You › Appearance keeps, so the two stay in step and the
 // server renders a reload in that theme (the theme cookie), with no flash.
@@ -852,4 +1057,142 @@ test("web Home: Back to the landing and a Light/Dark switch, web layout only", (
   const css = read("../components/screens/PrototypeHomeScreen.module.css");
   assert.match(css, /\n\.webOnly \{ display:none; \}/);
   assert.match(css, /:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webOnly \{ display:grid; \}/);
+});
+// Owner, 17 Dec 2026 ("home, activity, dan you itu ... belum ada motion dari react-bits jadi ga kerasa konsisten, dan untuk di
+// donate motion nya ketika scroll kebawah itu harus smooth mengikuti"): one motion for every web page, as Donate's cards.
+test("web pages bring their blocks in as Donate's cards do: as a moved-to page draws them, further down with the scroll", () => {
+  const globals = read("../app/globals.css");
+  const enter = 'html[data-view="web"] .sl-route[data-enter]';
+  // As a page moved to draws them (what comes after the loading frame too), 70 ms apart up to the sixth; the header stays.
+  assert.ok(globals.includes(`${enter} .sl-stagger > :not(.sl-stagger, header){animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards}`));
+  assert.ok(globals.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards}`));
+  for (const [nth, delay] of [[2, 70], [3, 140], [4, 210], [5, 280], ["n+6", 350]]) assert.ok(globals.includes(`${enter} :is(.sl-stagger > *, [data-reveal]):nth-child(${nth}){animation-delay:${delay}ms,0s}`));
+  assert.ok(globals.includes(`${enter} :is(.sl-stagger > *, [data-reveal], [data-rise]):has([aria-modal="true"]),${enter} header[data-rise]{animation:none}`));
+  // Further down: tied to the scroll and settled 160 px in, only where scroll timelines exist; a moved-to page keeps both.
+  const scroll = globals.slice(globals.indexOf("@supports (animation-timeline:view()) {"), globals.indexOf("} }", globals.indexOf("@supports (animation-timeline:view()) {")));
+  assert.match(scroll, /@media \(min-width:1024px\) and \(pointer:fine\)/);
+  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view(0px);animation-range:entry 0px entry 160px}'));
+  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view(0px);animation-range:normal,entry 0px entry 160px}`));
+  // AnimatedContent for a card, AnimatedList for a row; transform, opacity and blur only, never a fill that outlives it.
+  const frames = globals.match(/@keyframes sl-reveal\{from\{([^}]+)\}\}/)?.[1];
+  assert.equal(frames, "opacity:0;translate:0 var(--reveal-y,28px);scale:var(--reveal-scale,1);filter:blur(var(--reveal-blur,8px))");
+  assert.ok(globals.includes('html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--reveal-blur:0px}'));
+  assert.doesNotMatch(globals.slice(globals.indexOf("/* Owner, 17 Dec 2026 (\"home, activity"), globals.indexOf("@keyframes sl-reveal")), /forwards|\bboth\b|will-change/);
+  // The rows that take part: Activity's table and History; RouteMotion lets a web rise's mark go at its end.
+  const activity = read("../components/screens/ActivityScreen.tsx");
+  assert.match(activity, /const row = <li key=\{receipt\.id\} data-activity-purpose=\{context\?\.type \?\? "transfer"\} data-reveal="row">/);
+  assert.match(activity, /<li key=\{`day:\$\{at\.toDateString\(\)\}`\} className=\{styles\.webDay\} data-reveal="row">/);
+  assert.match(read("../components/web/WebActivity.tsx"), /\{items\.map\(item => <li key=\{item\.id\} data-reveal="row">/);
+  assert.match(read("../components/RouteMotion.tsx"), /event\.animationName !== "sl-rise-in" && event\.animationName !== "sl-reveal"/);
+  // Donate: with scroll timelines nothing waits on the observer.
+  const causesCss = read("../components/web/WebCauses.module.css");
+  assert.match(causesCss, /@supports \(animation-timeline: view\(\)\) \{\s*@media \(min-width: 1024px\) and \(pointer: fine\) \{\s*\.page \[data-reveal\] \{ opacity: 1; translate: none; filter: none;/);
+});
+
+// Owner's Donate, 17 Dec 2026: on Production "Loading Testnet causes…" stood alone for 1.1 to 1.4 s, then the numbers
+// panel, the rail and the cards came and pushed the columns 135 px down. While the catalog loads the page keeps its shape.
+test("web Donate keeps its shape while the causes load: numbers, rail and Highlights shimmer in place", () => {
+  const causes = read("../components/web/WebCauses.tsx");
+  const causesCss = read("../components/web/WebCauses.module.css");
+  // The catalog, and a signed-in donor's For you picks (scripts/donate-catalog.test.mts webCausesWaiting).
+  assert.match(causes, /const waiting = webCausesWaiting\(\{ loading, causes: causes\.length, error, forYou, waitedOut: forYouWaitedOut \}\);/);
+  assert.match(causes, /waiting \? <div className=\{styles\.waiting\} role="status" data-testid="web-causes-loading">\s*<span className="sr-only">\{causesCopy\(locale, "Loading Testnet causes…"\)\}<\/span>/);
+  assert.match(causes, /\{waiting \? <section className=\{styles\.stats\} aria-hidden="true">/);
+  assert.match(causes, /\{waiting \? <div className=\{styles\.rail\} aria-hidden="true">.*Array\.from\(\{ length: 11 \}/s);
+  // The panel's own blue under the shimmer, and the global .sl-skel shimmer (reduced motion stops it there).
+  assert.match(causesCss, /\.statSkel \{ --sl-skel: rgb\(255 255 255 \/ \.12\); --sl-skel-shine: rgb\(255 255 255 \/ \.26\);/);
+  assert.equal((causes.match(/ sl-skel`\}/g) ?? []).length, 5, "the loading shape's four, and a landing figure still on its way");
+  // A landing figure that comes after the causes fills its shimmering cell instead of sliding the others.
+  assert.match(causes, /value === undefined \? <i className=\{`\$\{styles\.statSkel\} sl-skel`\} aria-hidden="true" \/>/);
+});
+
+// Header option A (owner, 17 Dec 2026: "A dan si salapi dan logo nya juga sama besar nya"): every web page shares one
+// column (1296 px at most, a 32-72 px gutter) and one title, 48 px in a 56 px row 24 px from the top; Home's "Salapi" is
+// that size and its mark as tall; Back hangs in the gutter once it has room. The phone layout keeps its own header.
+test("web header option A: one column and one 48 px title on Home, Donate, Activity, You and the Vault", () => {
+  assert.match(read("../app/globals.css"), /\n  html\[data-view="web"\] \{ --web-col:min\(1296px, 100% - 2 \* clamp\(32px, 4vw, 72px\)\); \}\n\}/);
+  const home = read("../components/screens/PrototypeHomeScreen.module.css");
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) \{\n\s+zoom:1; display:grid; width:var\(--web-col\); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;/);
+  assert.match(home, /> \.greeting \{ position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; \}/);
+  assert.match(home, /> \.greeting > \.mark \{ width:48px; height:48px;/);
+  assert.match(home, /> \.greeting > \.wordmark \{ font-size:48px; font-weight:500; line-height:56px;/);
+  assert.match(home, /@media \(min-width:1416px\) and \(pointer:fine\) \{\n {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webBack \{ position:absolute; top:8px; left:-52px; \}/);
+  // The phone keeps its 28 px mark and 22 px wordmark.
+  assert.match(home, /^\.mark \{ display:grid; flex:none; width:28px; height:28px;/m);
+  assert.match(home, /^\.wordmark \{[^}]*font-size:22px;/m);
+  const causes = read("../components/web/WebCauses.module.css");
+  assert.match(causes, /^\.head \{[^}]*height: 56px; margin-bottom: 24px; \}/m);
+  assert.doesNotMatch(causes, /calc\(100% - 64px\)/);
+  const activity = read("../components/screens/ActivityRevamp.module.css");
+  assert.match(activity, /\.screen\[data-web-activity\] \{[^}]*row-gap: 24px; width: var\(--web-col\); height: 100dvh; margin: 0 auto; padding: 24px 0 20px;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header \{[^}]*height: 56px; padding: 0;/);
+  assert.match(activity, /\.screen\[data-web-activity\] > \.header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const you = read("../components/screens/SettingsRevamp.module.css");
+  assert.match(you, /\.screen\[data-web-you\] \{[^}]*width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header \{ height: 56px; margin: 0 0 24px; \}/);
+  assert.match(you, /\.screen\[data-web-you\] > header h1 \{ font-size: 48px; font-weight: 500; line-height: 56px;/);
+  const vault = read("../components/web/WebVault.module.css");
+  assert.match(vault, /width: var\(--web-col\); margin: 0 auto; padding: 24px 0 0;/);
+  assert.match(vault, /^\.title \{ position: relative;[^}]*height: 56px; margin: 0 0 24px; \}/m);
+  assert.match(vault, /^\.title h1 \{ margin: 0; font-size: 48px; font-weight: 500; line-height: 56px;/m);
+  assert.match(vault, /@media \(min-width: 1416px\) \{ \.title > \.back \{ position: absolute; top: 8px; left: -52px; \} \}/);
+});
+
+test("Sign in in the web version on a computer is a card on the welcome's stage, and the phone Sign in is unchanged", () => {
+  const screen = readFileSync(new URL("../components/screens/SignInScreen.tsx", import.meta.url), "utf8");
+  const stage = readFileSync(new URL("../components/web/WebSignInStage.tsx", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../components/screens/SignInPreview.module.css", import.meta.url), "utf8");
+  assert.match(screen, /const web = useWebLayoutShown\(\);/);
+  assert.match(screen, /return web \? <div className=\{styles\.web\} data-web-wide="" data-one-page="" data-testid="signin-web">\s*<WebSignInStage \/>\s*<div className=\{styles\.webCard\}>\{screen\}<\/div>\s*<\/div> : screen;/);
+  // Only the live catalog's own cause (the welcome's first), never a made-up one; its place is kept so the card never moves.
+  assert.match(stage, /welcomeCauses\(catalog\)\[0\]/);
+  assert.match(stage, /<figure className=\{styles\.cause\} data-shown=/);
+  // The card's frame is drawn only on a computer.
+  assert.match(css, /@media \(min-width:1024px\) and \(pointer:fine\) \{\s*\.web \{/);
+});
+
+// Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp!"): the settings pages,
+// Learn and the legal pages have a web layout; each draws it before its phone screen, which the rule hides behind it.
+test("web Settings, Learn and the legal pages draw their web layout first and hide the phone screen behind it", () => {
+  const rule = /html\[data-view="web"\] :is\(([^)]*)\) ~ \* \{ display:none; \}/.exec(read("../app/globals.css"))?.[1] ?? "";
+  for (const name of ["settings", "learn", "legal"]) assert.ok(rule.includes(`[data-web-${name}]`), name);
+  assert.match(read("../components/web/WebSettings.tsx"), /data-web-only data-web-wide data-web-settings>/);
+  assert.match(read("../components/web/WebReader.tsx"), /data-web-only data-web-wide \{\.\.\.\{ \[`data-web-\$\{name\}`\]: "" \}\}>/);
+  const screens: [string, string][] = [["CurrencyPickerScreen", 'WebSettings current="currency"'], ["LanguagePickerScreen", 'WebSettings current="language"'],
+    ["AppearancePickerScreen", 'WebSettings current="appearance"'], ["SecurityScreen", 'WebSettings current="security"'], ["AccountDetailsScreen", 'WebSettings current="account"'],
+    ["PrototypeReferralsScreen", 'WebSettings current="invite"'], ["PrototypeLearnScreen", 'WebReader name="learn"'], ["LegalScreen", 'WebReader name="legal"']];
+  for (const [file, web] of screens) {
+    const source = read(`../components/screens/${file}.tsx`);
+    assert.match(source, /const webView = useWebView\(\);/, file);
+    assert.match(source, new RegExp(`if \\(!webView\\) return phone;[\\s\\S]*?return <><${web}[\\s\\S]*\\{phone\\}</>;\\n\\}`), file);
+  }
+  // A picker keeps its radio group and applies on tap, as the phone rows do.
+  assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
+});
+
+// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications, Your causes and Saved causes have their own web layout
+// and hide their phone screen behind it, only in the web view.
+test("web Notifications, Your causes and Saved causes hide the phone screen behind them, only in the web view", () => {
+  const css = read("../app/globals.css");
+  for (const name of ["notifications", "manage", "saved"])
+    assert.match(css, new RegExp(`html\\[data-view="web"\\] :is\\([^)]*\\[data-web-${name}\\][^)]*\\) ~ \\* \\{ display:none; \\}`), name);
+  assert.match(read("../components/screens/NotificationsScreen.tsx"), /data-web-only data-web-wide data-web-notifications/);
+  assert.match(read("../components/web/WebYourCauses.tsx"), /data-web-only data-web-wide data-web-manage/);
+  assert.match(read("../components/web/WebSavedCauses.tsx"), /data-web-only data-web-wide data-web-saved/);
+  // Your causes' web cards come only in its list mode; Saved only on the /saved page.
+  assert.match(read("../components/screens/CauseV1ManageScreen.tsx"), /return web && listMode \? <>\{webList\(\{ kind: "loading" \}\)\}\{phone\}<\/> : phone;/);
+  assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /return web && initialSavedOnly \? <>/);
+});
+
+test("web Docs hides the phone Docs behind it, only in the web view", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\([^)]*\[data-web-docs\][^)]*\) ~ \* \{ display:none; \}/);
+  assert.match(read("../components/screens/DocsScreen.tsx"), /data-web-only data-web-wide data-web-docs/);
+});
+
+// Owner, 20 Dec 2026 ("currency kalau bisa pake bendera nya"): each web currency card shows its country's flag.
+test("web Currency cards show each currency's flag, served from public/flags", () => {
+  const src = read("../components/screens/CurrencyPickerScreen.tsx");
+  assert.match(src, /const FLAG: Record<Locale, string> = \{ en: "us", tl: "ph", id: "id", vi: "vn" \};/);
+  assert.match(src, /<img className=\{web\.flag\} src=\{`\/flags\/\$\{FLAG\[code\]\}\.svg`\} alt=""/);
+  for (const flag of ["us", "ph", "id", "vn"]) assert.match(read(`../public/flags/${flag}.svg`), /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 60 40">/, flag);
 });

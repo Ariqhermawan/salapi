@@ -46,7 +46,8 @@ const VAULT_DEPLOYED_AT: Readonly<Record<string, string>> = {
 function scanIds(id: string, vault: VaultDeployment) {
   const causeV2Id = causeDeployment(vault.causeKey)?.contractId;
   if (!causeV2Id) throw new Error("Cause v2 is unavailable");
-  return { vaultId: id, causeV2Id, sacId: vault.tokenSac, tipRouterId: vault.tipRouter };
+  const causeV4Id = (vault.splitCauseKey && causeDeployment(vault.splitCauseKey)?.contractId) || undefined;
+  return { vaultId: id, causeV2Id, causeV4Id, sacId: vault.tokenSac, tipRouterId: vault.tipRouter };
 }
 
 async function vaultBalance(id: string) {
@@ -170,7 +171,14 @@ async function donorNames(contractId: string, gifts: readonly CauseDonation[]) {
 
 async function readCauseFees(vaultKey: VaultKey): Promise<VaultCauseFee[]> {
   const vault = vaultDeploymentForAction(vaultKey);
-  const deployment = causeDeployment(vault.causeKey);
+  // K14: the split-claims deployment pays this vault too; its gifts join the list newest first, each linking to its own cause.
+  const [main, split] = await Promise.all([readCauseFeesOf(vault.causeKey),
+    vault.splitCauseKey ? readCauseFeesOf(vault.splitCauseKey) : []]);
+  return [...main, ...split].sort((a, b) => b.time.localeCompare(a.time) || b.id.localeCompare(a.id)).slice(0, CAUSE_FEES_MAX);
+}
+
+async function readCauseFeesOf(key: "v2" | "v3" | "v4"): Promise<VaultCauseFee[]> {
+  const deployment = causeDeployment(key);
   const contractId = await verifiedCauseDeployment(deployment);
   const provider = server();
   const { oldestLedger, latestLedger } = await provider.getHealth();
@@ -193,7 +201,8 @@ async function readCauseFees(vaultKey: VaultKey): Promise<VaultCauseFee[]> {
   // Photos only for donors who chose to show their name; a failed read leaves initials.
   const shown = [...new Set(newest.flatMap(gift => donors.has(gift.hash) ? [gift.donor] : []))];
   const photos = shown.length ? await readPublicAccountPhotos(shown).then(({ photos }) => photos, () => new Map<string, string>()) : new Map<string, string>();
-  return causeFeeRows({ donations: newest, refunds, campaigns, donors, photos, link: txLink });
+  const rows = causeFeeRows({ donations: newest, refunds, campaigns, donors, photos, link: txLink });
+  return key === "v4" ? rows.map(row => ({ ...row, causeKey: "v4" as const })) : rows;
 }
 
 const recentFees = new Map<string, { expiresAt: number; result: Promise<VaultCauseFee[]> }>();

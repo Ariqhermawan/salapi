@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import { WEB_VIEW_SCREENS, webViewTarget } from "../lib/web-view.ts";
 
 const landingUrl = new URL("../public/landing/index.html", import.meta.url);
 const landing = readFileSync(landingUrl, "utf8");
@@ -9,9 +10,8 @@ const css = readFileSync(new URL("../public/landing/landing.css", import.meta.ur
 const js = readFileSync(new URL("../public/landing/landing.js", import.meta.url), "utf8");
 
 test("landing matches the prototype's page bar, three languages, four figures, and responsive handset", () => {
-  for (const [page, label] of [["hero", "tabHome"], ["app", "tabApp"]]) {
-    assert.match(landing, new RegExp(`data-tab="${page}" data-copy="${label}"`));
-  }
+  assert.match(landing, /data-tab="hero" data-copy="tabHome"/);
+  assert.match(landing, /data-tab="app"><span class="lp-tab-app" data-copy="tabApp">/);
   assert.match(landing, /class="lp-bar">\s*<nav class="lp-tabs"/);
   assert.match(landing, /class="lp-lang" role="group"[^>]*data-copy-aria="language"/);
   assert.doesNotMatch(landing, /class="lp-try"/);
@@ -27,6 +27,18 @@ test("landing matches the prototype's page bar, three languages, four figures, a
   assert.match(css, /@media \(min-width: 1024px\)/);
   assert.match(css, /\.lp-bar \{/);
   assert.match(css, /\[data-lp='app'\] \.lp-lang \{/);
+});
+
+// WhatsApp and X read the first HTML only: the landing carries its own card (full addresses, a static file has no
+// metadataBase), and every app page is named by its own title, so the layout must not set one for all of them.
+test("a shared link names the page it opens, with a picture, and never Arisan", () => {
+  for (const tag of ['property="og:title" content="Salapi · Community giving, traced on-chain"', 'property="og:image" content="https://salapi.app/opengraph-image.png"',
+    'property="og:description"', 'property="og:url" content="https://salapi.app/"', 'name="twitter:card" content="summary_large_image"']) assert.ok(landing.includes(`<meta ${tag}`), tag);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /openGraph: \{ type: "website", siteName: "Salapi" \},\s*twitter: \{ card: "summary_large_image" \},/);
+  for (const source of [layout, landing]) assert.doesNotMatch(source, /Arisan/);
+  assert.match(readFileSync(new URL("../app/vault/(home)/page.tsx", import.meta.url), "utf8"), /url: "\/og\/disaster-vault\.jpg"/);
+  assert.ok(existsSync(new URL("../public/og/disaster-vault.jpg", import.meta.url)));
 });
 
 // The bar is 72 tall from 640 px wide, so the 40 px EN | ID | PH pill has 16 px over it and the tabs sit on the same
@@ -120,9 +132,15 @@ test("the hero keeps one flag switch, links the AIBC badge out, and shows only r
 test("Docs is the bar's third tab, beside Try the App, in short words that fit a 320 px phone", () => {
   // Owner, 10 Dec 2026: Docs moves from the logo row to the tab bar at every size, so Indonesian and Filipino take
   // shorter tab words. On the phone page the Docs tab only changes the phone's screen (no veil, no page load).
-  assert.match(landing, /data-copy="tabApp">Try the App<\/a>[\s\S]*?<a class="lp-tab lp-tab-web" href="\/web" data-leave data-copy="tabWeb">Web version<\/a>\s*<a class="lp-tab" href="\/landing\?view=app#\/docs" data-leave data-copy="docs">Docs<\/a>\s*<\/nav>/);
+  assert.match(landing, /<a class="lp-tab lp-tab-web" href="\/web" data-leave data-copy="tabWeb">Try with Web Version<\/a>\s*<a class="lp-tab" href="\/landing\?view=app" data-tab="app"><span class="lp-tab-app" data-copy="tabApp">Try the App<\/span><span class="lp-tab-mobile" data-copy="tabMobile">Try with Mobile Version<\/span><\/a>\s*<a class="lp-tab" href="\/landing\?view=app#\/docs" data-leave data-copy="docs">Docs<\/a>\s*<\/nav>/);
   // The web version tab (owner, 16 Dec 2026) shows on a computer only, so a phone keeps three tabs on one row.
   assert.match(css, /@media \(max-width: 1023px\), \(pointer: coarse\) \{ \.lp-tab-web \{ display: none; \} \}/);
+  // Farrel, 18 Dec 2026: a computer has two ways in, "Try with Web Version" and "Try with Mobile Version" (the phone
+  // page); everywhere else the app tab stays "Try the App", the only way in.
+  assert.match(css, /\.lp-tab-mobile \{ display: none; \}\n@media \(min-width: 1024px\) and \(pointer: fine\) \{ \.lp-tab-mobile \{ display: inline; \} \.lp-tab-app \{ display: none; \} \}/);
+  assert.match(js, /tabApp: "Try the App", tabMobile: "Try with Mobile Version", tabWeb: "Try with Web Version",/);
+  assert.match(js, /tabMobile: "Coba Versi Mobile", tabWeb: "Coba Versi Web",/);
+  assert.match(js, /tabMobile: "Subukan sa Mobile", tabWeb: "Subukan sa Web",/);
   assert.doesNotMatch(landing, /lp-docs-sm/);
   assert.match(js.split("    id:")[1], /tabApp: "Coba App"[\s\S]*?docs: "Docs"|docs: "Docs"[\s\S]*?tabApp: "Coba App"/);
   assert.match(js.split("    tl:")[1], /tabApp: "Subukan"/);
@@ -173,7 +191,7 @@ test("the production page uses the prototype's landing artwork and mark", () => 
 // phone page are for a computer. The landing and the app's own frame use the same test.
 test("a phone or tablet opens the app itself, full screen, and only a computer draws the phone", () => {
   assert.ok(js.includes('const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;'));
-  assert.match(js, /const appHref = \(screen = ""\) => handheld \? withCampaign\(/);
+  assert.match(js, /const appHref = \(screen = "", web = true\) => \{\n {4}const named = [^\n]*\n {4}if \(handheld\) return withCampaign\(named \|\| "\/app"\);/);
   assert.match(js, /if \(appPage && handheld\) \{ location\.replace\(withCampaign\(appRouteFromHash\(\)\)\); return; \}/);
   assert.match(js, /if \(frame && appPage && !handheld\) \{/);
   // A tablet (640-1023) has one column and no hand, like a phone (owner, 10 Dec 2026): the hero loads the app and the
@@ -229,4 +247,53 @@ test("the figures stay live, come back after Back, and roll with number-flow onl
       `public/landing/number-flow/${name} is stale: run node scripts/vendor-landing-number-flow.mjs`);
   }
   assert.ok(existsSync(new URL("LICENSE.md", target)));
+});
+
+// Farrel, 18 Dec 2026 (farreledwin/salapi#24, Neet: Try the App on a desktop still opened the phone picture): on a
+// computer (from 1024 px with a mouse or trackpad, the web version's own test) Try the App, the hero's two links, Docs
+// and the hero's phone open the web version at the screen they name; a phone or tablet opens the app itself as before;
+// a narrower window and the phone page itself ("Phone version", a shared link) keep the phone page.
+test("the hero's links open the web version on a computer, the app on a touch screen, and the phone page elsewhere", () => {
+  const start = js.indexOf("  const computer = window.matchMedia");
+  const end = js.indexOf("  document.querySelectorAll('[data-tab=\"hero\"], .lp-back')");
+  assert.ok(start > 0 && end > start);
+  assert.ok(js.includes('const computer = window.matchMedia?.("(min-width: 1024px) and (pointer: fine)") ?? null;'));
+  const make = (handheld: boolean, wide: boolean, appPage: boolean, campaign = "") => new Function(
+    "window", "handheld", "appPage", "home", "campaign", "withCampaign",
+    `${js.slice(start, end)}\nreturn appHref;`,
+  )({ matchMedia: () => ({ matches: wide }) }, handheld, appPage, "/landing", campaign,
+    (path: string) => (campaign ? `${path}${path.includes("?") ? "&" : "?"}${campaign}` : path)) as (screen?: string, web?: boolean) => string;
+  const computer = make(false, true, false, "utm_source=x");
+  assert.equal(computer(), "/web?utm_source=x");
+  assert.equal(computer("/causes"), "/web?screen=/causes&utm_source=x");
+  // The bar's "Try with Mobile Version" keeps the phone page on a computer (Farrel, 18 Dec 2026); a phone still opens the app.
+  assert.equal(computer("", false), "/landing?view=app&utm_source=x");
+  assert.equal(make(true, false, false)("", false), "/app");
+  assert.match(js, /document\.querySelector\('\[data-tab="app"\]'\)\?\.setAttribute\("href", appHref\("", false\)\);/);
+  assert.equal(make(true, false, false)("/send"), "/send");
+  assert.equal(make(true, false, false)(), "/app");
+  assert.equal(make(false, false, false)("/docs"), "/landing?view=app#/docs");
+  assert.equal(make(false, true, true)("/docs"), "/landing?view=app#/docs", "the phone page keeps its links in the phone");
+  // Each link keeps the screen its HTML names, and follows the window across 1024 px.
+  assert.match(js, /if \(target\.searchParams\.get\("view"\) === "app"\) link\.dataset\.screen = target\.hash\.slice\(1\);/);
+  assert.match(js, /computer\?\.addEventListener\?\.\("change", pointAppLinks\);/);
+  assert.match(js, /slot\.addEventListener\("click", \(\) => leaveTo\(appHref\(\), slot\)\);/);
+  // /web opens only the screens the landing names; anything else opens Home, never a path from the address.
+  assert.deepEqual([...WEB_VIEW_SCREENS], ["/causes", "/send", "/docs"]);
+  for (const screen of WEB_VIEW_SCREENS) assert.ok(landing.includes(`href="/landing?view=app#${screen}" data-leave`), screen);
+  assert.equal(webViewTarget("?screen=/causes&utm_source=x"), "/causes?utm_source=x");
+  for (const screen of ["//evil.example", "https://evil.example", "/admin", "/causes/../admin", "causes", "/web"])
+    assert.equal(webViewTarget(`?screen=${encodeURIComponent(screen)}`), "/app", screen);
+  assert.equal(webViewTarget("?version=phone&screen=/send"), "/landing?view=app");
+});
+
+// farreledwin/salapi#28 (18 Dec 2026, Android tablet in landscape): a touch screen 1024 px wide or more held sideways no
+// longer stretches the phone layout across the screen; it draws a 480 px column in the middle, after the full-width
+// touch rule so it wins, and upright tablets keep the full width (owner, 11 Dec 2026).
+test("a touch screen 1024 px wide in landscape draws the app as a 480 px column; upright keeps the full width", () => {
+  const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  const full = app.indexOf("@media(max-width:639px),(pointer:coarse) {");
+  const column = app.indexOf("@media (pointer:coarse) and (min-width:1024px) and (orientation:landscape) {\n  .sl-app-frame-preview { width:480px; margin-inline:auto;");
+  assert.ok(full > 0 && column > full, "the landscape column comes after the full-width touch rule");
+  assert.match(app.slice(full, column), /\.sl-app-frame-preview \{ position:relative; width:100%;/);
 });

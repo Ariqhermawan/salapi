@@ -284,10 +284,16 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
   assert.deepEqual(tabsToWarm("/"), ["/causes", "/activity", "/you"]);
   assert.deepEqual(tabsToWarm("/you"), ["/app", "/causes", "/activity"]);
   assert.ok(!tabsToWarm("/vault").includes("/create" as never));
-  for (const [tab, page] of [["/causes", "../app/causes/page.tsx"], ["/activity", "../app/activity/(list)/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
+  for (const [tab, page] of [["/activity", "../app/activity/(list)/page.tsx"], ["/you", "../app/you/page.tsx"]] as const) {
     const code = source(page);
     assert.doesNotMatch(code, /\bawait\b|cookies\(|headers\(|createSupabaseServer|readContract/, `${tab}'s server part must carry no data to be kept in a prefetch`);
   }
+  // Donate's page carries its first list only when a guest opens it as a document (cause-v3-routes.test.mts runs it); the
+  // warm-up and a tab tap ask for no HTML.
+  const causes = source("../app/causes/page.tsx");
+  assert.match(causes, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
+  assert.match(causes, /<CauseV1CausesScreen first=\{draw \? await firstCausesList\(\) : null\} \/>/);
+  assert.equal(causes.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
   assert.match(source("../app/app/page.tsx"), /^"use client";/);
 });
 
@@ -296,7 +302,7 @@ test("the cause page streams Activity and has a route-level frame; the landing v
   assert.match(page, /const activity = publicCauseV2Activity\(result\.contractId, result\.campaign\)\.catch\(\(\) => CAUSE_V2_ACTIVITY_EMPTY\);/);
   assert.doesNotMatch(page, /await Promise\.all\(\[[^\]]*publicCauseV2Activity/);
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(detail, /<ActivitySection donorCount=\{campaign\.donorCount\} activity=\{activity\}[\s\S]*loadingLabel=\{t\("Loading activity…"\)\}/);
+  assert.match(detail, /<ActivitySection only="User" donorCount=\{campaign\.donorCount\} activity=\{activity\}[\s\S]*loadingLabel=\{t\("Loading activity…"\)\}/);
   assert.match(detail, /if \(!isPending\(activity\)\) return <CauseActivityFeed activity=\{activity\} \{\.\.\.feed\} \/>;/,
     "a plain value renders without a boundary, as before");
   assert.match(detail, /const ActivitySection = memo\(/);
@@ -324,8 +330,8 @@ test("tapped detail and flow screens draw their own frame at once while the serv
   assert.match(source("../components/route-loading/VaultLoading.tsx"), /if \(pathname !== "\/vault" && pathname !== "\/vault\/legacy-v4"\) return null;/);
 });
 
-test("Donate's frame draws the card the cause page just showed, never its figures (owner decision 5)", () => {
-  assert.equal(keptCauseCard("v3-1"), null, "opened by a link: the shimmering card");
+test("Donate's frame names the cause the cause page just showed, never its figures (owner decision 5)", () => {
+  assert.equal(keptCauseCard("v3-1"), null, "opened by a link: the shimmering line");
   keepCauseCard("v3-1", { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
   assert.deepEqual(keptCauseCard("v3-1"), { title: "Clean water", cover: "https://media.example/c.jpg", organizer: "@pak_budi" });
   assert.equal(keptCauseCard("v3-2"), null, "only the cause it was kept for");
@@ -337,14 +343,11 @@ test("Donate's frame draws the card the cause page just showed, never its figure
   assert.match(detail, /href=\{`\/donate\/\$\{savedId\}`\}/, "kept under the id its Donate opens");
   const frame = source("../components/route-loading/DonateLoading.tsx");
   assert.match(frame, /const card = typeof params\?\.id === "string" \? keptCauseCard\(params\.id\) : null;/);
-  // Donate's own card markup and sizes; the bar and the "raised of" line shimmer, with no figure in them.
-  assert.match(frame, /<MediaImg src=\{card\.cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
-  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /<MediaImg src=\{cover\} width=\{72\} height=\{72\} alt="" sizes="72px" maxWidth=\{256\} \/>/);
-  assert.match(frame, /<span className=\{`\$\{donate\.miniProgress\} sl-skel`\} \/><small><span className=\{`\$\{styles\.figureLine\} sl-skel`\} \/><\/small>/);
-  assert.doesNotMatch(frame, /netTotal|\.goal|raisedCents|usdShort|formatXlm/);
-  assert.match(frame, /\{review \? card \? <p>\{card\.title\}<\/p> : <SkeletonLine width="60%" \/> : null\}/);
+  // K2 (19 Dec 2026): Donate has no cause card. Its header names the cause, as the frame's header does at once.
+  assert.match(source("../components/screens/CauseV2DonationScreen.tsx"), /header\(t\("Donate"\), campaign\.title\)/);
+  assert.match(frame, /\{card \? <p>\{card\.title\}<\/p> : <SkeletonLine width="60%" \/>\}/);
+  assert.doesNotMatch(frame, /netTotal|\.goal|raisedCents|usdShort|formatXlm|MediaImg/);
 });
-
 test("reduced motion stops every animation and transition in the app at once", () => {
   assert.match(source("../app/globals.css"),
     /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important; transition: none !important; \}\s*\}/);

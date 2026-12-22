@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { RiAddLine, RiArrowLeftDownLine, RiDeleteBinLine, RiEdit2Line, RiMoreFill } from "@remixicon/react";
-import { causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeStorageId, causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import type { CauseV2ActivityDonation, CauseV2ActivityUpdate } from "@/lib/cause-v2-activity";
 import { CAUSE_V2_UPDATE_BODY_MAX, CAUSE_V2_UPDATE_PHOTOS_MAX, CAUSE_V2_UPDATE_TITLE_MAX, causeV2UpdatePhotoPathOf,
@@ -76,7 +76,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   const ready = useClientReady();
   const { prices } = useMarketPrices();
   const routeId = causeV2LinkId(routeIdProp);
-  const usdcCause = causeV2RouteId(routeId)?.key === "v3";
+  const usdcCause = isUsdcCauseRouteKey(causeV2RouteId(routeId)?.key);
   // An XLM cause for a viewer whose money is USDC (owner decision, 7 Dec 2026): a gift reads its receipt dollars, else
   // its dollars at its own time ([C16]), else "Value unavailable"; never its XLM. A viewer on XLM reads as before.
   const dollarsOnly = useXlmDollarsOnly() && !usdcCause;
@@ -263,9 +263,9 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
             {owner && photos.length < CAUSE_V2_UPDATE_PHOTOS_MAX && <button type="button" className={styles.photoAdd} disabled={busy || preparing}
               onClick={() => photoInput.current?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{preparing ? c("Adding…") : c("Add photos")}</small></button>}
           </div>
-          <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp" multiple tabIndex={-1} aria-hidden="true"
+          <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabIndex={-1} aria-hidden="true"
             onChange={event => { void addPhotos(event.target.files); event.currentTarget.value = ""; }} />
-          <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Activity tab of your cause page.")}</p>
+          <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Proof tab of your cause page.")}</p>
           {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
         </section>
@@ -291,7 +291,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   if (section === "updates") return <>
     <main className={styles.screen}>
       <CauseScreenHeader title={c("Updates")} onBack={back} backLabel={c("Back")} />
-      <p className={styles.sectionLine}>{c("Updates show on your cause page, in its Activity tab.")}</p>
+      <p className={styles.sectionLine}>{c("Updates show on your cause page, in its Proof tab.")}</p>
       {owner && <button type="button" className={styles.primaryButton} onClick={() => router.push(`${listPath}/new`)}>
         <RiAddLine size={20} aria-hidden="true" />{c("New update")}</button>}
       {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}

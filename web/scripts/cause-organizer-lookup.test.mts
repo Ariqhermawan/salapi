@@ -46,9 +46,9 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
     // Social links (14 Dec 2026): read for the profile scope only, beside the reviews and activity.
     "@/lib/server/organizerSocials": { readOrganizerAccount: async (wallet: string) => ({ socials: { instagram: `${wallet.replace("-", "_")}.ig` }, giving: null }) },
     // Cause v2 review rows read the deployment the v2 causes were verified on, only for rated causes.
-    "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[]) => {
+    "@/lib/server/causeV2Reviews": { readOrganizerV2Reviews: async (contractId: string | null, causeIds: string[], version: "v2" | "v3") => {
       count.v2Reviews.push([contractId, [...causeIds]]);
-      return causeIds.map(causeId => ({ id: "00000000-0000-4000-9000-000000000001", causeId, by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" }));
+      return causeIds.map(causeId => ({ id: "00000000-0000-4000-9000-000000000001", causeId, version, by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" }));
     } },
     "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => ({ complete: true,
       photos: new Map(wallets.filter(wallet => wallet === "wallet-0").map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=fixture`])) }) },
@@ -116,7 +116,7 @@ test("only the profile scope reads written reviews: Cause v2 rows from the v2 de
   const profile = await api.publicCauseOrganizer("wallet-0", "profile");
   assert.deepEqual(count.v2Reviews, [["v2", ["1"]]]);
   assert.deepEqual(JSON.parse(JSON.stringify(profile.profile?.v2Reviews)), [
-    { id: "00000000-0000-4000-9000-000000000001", causeId: "1", by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" },
+    { id: "00000000-0000-4000-9000-000000000001", causeId: "1", version: "v2", by: "Anonymous", stars: 4, text: "Clear", stage: 1, createdAt: "2026-12-04T00:00:00.000Z" },
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(profile.profile?.reviews)), []);
   assert.equal(profile.handle, summary.handle);
@@ -215,6 +215,10 @@ test("v3 USDC causes join the organizer's history and rating, each deployment wi
   // Ratings do not depend on the asset: (9 + 7 + 10) / 6.
   assert.deepEqual(resolved.rating, { count: 6, figure: "4.3" });
   assert.equal(count.publications, 3);
+  // The profile lists the v3 causes' ratings too, each read on its own deployment (owner request, 17 Dec 2026).
+  const profile = await api.publicCauseOrganizer("wallet-0", "profile");
+  assert.deepEqual(count.v2Reviews, [["v2", ["1"]], ["v3", ["1"]]]);
+  assert.deepEqual(Array.from(profile.profile?.v2Reviews ?? [], review => `${review.version}-${review.causeId}`), ["v2-1", "v3-1"]);
 
   // A cause on the v3 contract whose token is not the USDC one is not this deployment's: it is dropped.
   const wrongToken = harness(1, false, "registered_handle", { pinned: { v3: "v3" }, v3Token: "token" });

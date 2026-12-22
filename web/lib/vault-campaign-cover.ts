@@ -9,7 +9,7 @@ export function vaultCircleCover(circleId: string | undefined): string | null {
   return SEED_CIRCLES.find(circle => circle.id === circleId)?.coverImage ?? null;
 }
 
-type DonationCoverContext = { type: string; circleId?: string; causeVersion?: 1 | 2 | 3; coverSrc?: string } | null | undefined;
+type DonationCoverContext = { type: string; circleId?: string; causeVersion?: 1 | 2 | 3 | 4 | 5; coverSrc?: string } | null | undefined;
 
 /** A cover URL safe to draw: a site path or an https URL with no credentials and nothing that could leave an attribute. */
 function drawableCover(src: unknown): string | null {

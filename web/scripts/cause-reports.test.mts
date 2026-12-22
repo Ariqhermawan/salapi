@@ -31,10 +31,18 @@ test("report reasons and cause IDs stay within the accepted report vocabulary", 
   assert.equal(isCauseReportId("v3-42"), true);
   assert.equal(isCauseV2ReportId("v3-42"), true, "a Cause v2-WASM report, verified against its own deployment");
   assert.equal(causeReportCampaignId("v3-42"), "42");
-  assert.deepEqual(["42", "v2-42", "v3-42"].map(causeReportDeployment), ["v1", "v2", "v3"]);
-  for (const bad of ["v1-42", "v4-42", "v3-0", "v3-042", "v3-18446744073709551616"]) assert.equal(isCauseReportId(bad), false, bad);
+  // K14 causes (route prefix v4) are reported the same way (migration 20261220120000).
+  assert.equal(isCauseV2ReportId("v4-42"), true);
+  assert.deepEqual(["42", "v2-42", "v3-42", "v4-42"].map(causeReportDeployment), ["v1", "v2", "v3", "v4"]);
+  // Cause v5 (migration 20261222100000) is read by its own reader, and an open report stops its proofs (cause-v5-proof.test.mts).
+  assert.equal(isCauseReportId("v5-42"), true);
+  assert.equal(isCauseV2ReportId("v5-42"), false, "not a Cause v2-WASM cause");
+  assert.deepEqual([causeReportCampaignId("v5-42"), causeReportDeployment("v5-42")], ["42", "v5"]);
+  for (const bad of ["v1-42", "v6-42", "v5-0", "v3-0", "v3-042", "v3-18446744073709551616"]) assert.equal(isCauseReportId(bad), false, bad);
   assert.match(readFileSync(new URL("../lib/server/causeReports.ts", import.meta.url), "utf8"),
     /publicCauseV2ReportTarget\(campaignId, causeDeployment\(causeReportDeployment\(causeId\)\)\)/);
+  assert.match(readFileSync(new URL("../lib/server/causeReports.ts", import.meta.url), "utf8"),
+    /=== "v5"\) \{[^}]*readCauseV5\(BigInt\(campaignId\)\)[^}]*"cause_unavailable"[^}]*cause\.campaign\.creator/, "checked on the v5 contract itself");
 });
 
 test("moderation allows only the decided status lifecycle", () => {

@@ -7,7 +7,8 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiFireFill, RiFlag
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
-import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ratingLabel, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { ratingLabel } from "@/components/ui/OrganizerRating";
 import { useQuickDonateOpen } from "@/components/web/WebCauseLinks";
 import { useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import type { WebHighlightKind } from "@/lib/donate-catalog";
@@ -66,13 +67,16 @@ function useOnScreen() {
   return [setNode, seen] as const;
 }
 
-const BADGES = { trending: [RiFireFill, "Trending"], new: [RiSparkling2Fill, "New"], almost: [RiFlag2Fill, "Almost there"], closest: [RiFlag2Fill, "Closest to goal"] } as const;
+/** A highlight's icon (the pills', Home's hero tabs' and Browse's) and its name. */
+export const HIGHLIGHT_ICON = { trending: RiFireFill, new: RiSparkling2Fill, almost: RiFlag2Fill, closest: RiFlag2Fill } as const;
+const HIGHLIGHT_NAME = { trending: "Trending", new: "New", almost: "Almost there" } as const;
+export const highlightName = (locale: Locale, kind: WebHighlightKind) =>
+  kind === "closest" ? webCausesCopy(locale, "Closest to goal") : causesCopy(locale, HIGHLIGHT_NAME[kind]);
 
 export function Badge({ kind }: { kind: WebHighlightKind }) {
   const { locale } = useT();
-  const [Icon, label] = BADGES[kind];
-  return <span className={styles.badge} data-kind={kind}><Icon size={15} aria-hidden="true" />
-    {kind === "closest" ? webCausesCopy(locale, "Closest to goal") : causesCopy(locale, label)}</span>;
+  const Icon = HIGHLIGHT_ICON[kind];
+  return <span className={styles.badge} data-kind={kind}><Icon size={15} aria-hidden="true" />{highlightName(locale, kind)}</span>;
 }
 
 /** The organizer, the same on every card (owner, Galeri v2.4): photo, @handle, then "Organizer · ★ 4.8 (12)". Links to
@@ -145,7 +149,7 @@ function MoneyBox({ cause, foot }: { cause: PrototypeCause; foot: string }) {
   return <div className={styles.money} data-gift={gift ? "" : undefined}>
     <div className={styles.fig}>
       <span className={styles.amt}>
-        <b className={styles.big}><Raised cause={cause} flow dollars /></b>
+        <b className={styles.big}><Raised cause={cause} flow /></b>
         <span className={styles.of}>
           <span className={styles.ofWas}>{raisedLine(locale, cause, target, true)}</span>
           <span className={styles.ofGift} aria-live="polite">{gift ? webCausesCopy(locale, "+{amount} just now", { amount: dollars(gift.cents) }) : ""}</span>
@@ -170,15 +174,21 @@ function Foot({ cause }: { cause: PrototypeCause }) {
   const href = causeHref(cause.id, true);
   const open = cause.status === "Funding";
   return <div className={styles.foot}>
-    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-quick-story prefetch={false}>
-      <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
+    <Link href={href} className={`${styles.btn} ${styles.btnLine}`} data-quick-story prefetch={false} title={webCopy(locale, "Read story")} aria-label={webCopy(locale, "Read story")}>
+      <RiBookOpenLine size={18} aria-hidden="true" /><span className={styles.btnText}>{webCopy(locale, "Read story")}</span></Link>
     <Link href={href} className={open ? styles.btn : `${styles.btn} ${styles.btnSoft}`} prefetch={false}>
       {causesCopy(locale, open ? "Donate" : "View cause")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
   </div>;
 }
 
 /** One cause card (Galeri v2.6): its photo story with the badge, days left and town, then organizer, title, money, actions. */
-export function WebCauseCard({ cause, mark, reason }: { cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason }) {
+export function WebCauseCard({ cause, mark, reason, toGo = false, children }: {
+  cause: PrototypeCause; mark?: CauseMark; reason?: ForYouReason;
+  /** In the Closest to goal (or Almost there) chapter, what it still needs, where For you gives its reason. */
+  toGo?: boolean;
+  /** Drawn over the photo, above its link (Saved causes' bookmark). */
+  children?: ReactNode;
+}) {
   const { locale } = useT();
   const open = cause.status === "Funding";
   const days = daysLine(locale, cause);
@@ -188,11 +198,12 @@ export function WebCauseCard({ cause, mark, reason }: { cause: PrototypeCause; m
         : mark ? <Badge kind={mark} /> : null}</span>
       {open && days ? <span className={styles.chipsEnd}><span className={styles.chip}><RiTimeLine size={14} aria-hidden="true" />{days}</span></span> : null}
       {cause.place ? <span className={styles.chipsBottom}><span className={styles.chip}><RiMapPinLine size={14} aria-hidden="true" />{town(cause.place)}</span></span> : null}
+      {children}
     </StoryFrame>
     <div className={styles.cardBody}>
       <OrganizerRow cause={cause} />
       <h3><Link href={causeHref(cause.id, true)} prefetch={false}>{cause.title}</Link></h3>
-      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : null}
+      {reason ? <ReasonLine reason={reason} organizer={cause.organizer} /> : toGo ? <WhyLine kind="closest" cause={cause} /> : null}
       <MoneyBox cause={cause} foot={startedLine(locale, cause)} />
       <Foot cause={cause} />
     </div>
@@ -217,8 +228,8 @@ function WhyLine({ kind, cause, mark }: { kind: HighlightKind; cause: PrototypeC
 
 /**
  * A highlight (Galeri v2.6): a tinted header with its label and arrows (always there; still at 1 / 1), over one cause
- * the arrows, a swipe or the end of its story swap for the next. Trending, New and Almost there on All causes; a
- * category's Spotlight walks its causes still taking gifts.
+ * the arrows, a swipe or the end of its story swap for the next. Trending on All causes (New when nothing trends this
+ * week); a category's Spotlight walks its causes still taking gifts.
  */
 export function WebHighlight({ kind, causes, head, big = false, markOf }: {
   kind: HighlightKind; causes: PrototypeCause[]; head: ReactNode; big?: boolean; markOf: (cause: PrototypeCause) => CauseMark | undefined;

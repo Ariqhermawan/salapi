@@ -79,6 +79,19 @@ test("cause photos on Home, the peek, the LIVE strip and the cause page are draw
   assert.match(cards, /unoptimized=\{!optimize\}/);
 });
 
+// C50 (tester feedback, 19 Dec 2026): on a phone the first pick's cover is the Donate list's largest paint, and it waited
+// as a lazy image behind the rest. Only that one cover is eager and high priority; every other photo stays lazy.
+test("the Donate list's first pick asks for its cover at once and ahead of the rest, and only that cover", () => {
+  const cards = source("../components/screens/PrototypeCausesScreen.tsx");
+  assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
+  // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
+  assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
+  assert.match(cards, /<CausePhoto cause=\{cause\} large live=\{live\} first=\{first\} \/>/);
+  assert.match(cards, /reason=\{reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
+  assert.equal((cards.match(/first=\{/g) ?? []).length, 3, "no other card is marked first");
+  assert.doesNotMatch(cards, /<Image[^>]*\spriority[\s/>=]/, "Next 16 deprecates priority");
+});
+
 test("no screen downloads a public Storage photo at its upload size (Supabase egress, 3 and 9 Dec 2026)", () => {
   // Cached egress hit 12.71 GB on 3 Dec and 27.14 GB on 9 Dec, almost all of it cause photos fetched whole from
   // Supabase. Every photo that can be in the public bucket goes through the optimizer, with a fallback to the original.
@@ -117,7 +130,7 @@ test("the cause page reads the market quote beside the cause record, not after i
   const quote = page.indexOf("const marketRead = getMarketPrices();");
   const cause = page.indexOf("const result = await readCauseV2(route.routeId);");
   assert.ok(quote > 0 && cause > quote, "the quote starts before the cause read is awaited");
-  assert.match(page, /publicCauseV2Display\(result\.campaign, result\.contractId\), marketRead\]\)/);
+  assert.match(page, /readCauseDisplay\(route\.routeId, result\.campaign, result\.contractId\), marketRead\]\)/);
   const v2 = page.slice(page.indexOf("if (route) {"), page.indexOf('if (id.startsWith("v1-"))'));
   assert.equal((v2.match(/= getMarketPrices\(\)/g) ?? []).length, 1, "one quote read per Cause v2 page");
 });
@@ -152,15 +165,26 @@ test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no st
 test("the page's mesh is the shell's pattern over its mirror image, so its tile repeats down the page without a break", async () => {
   const { default: sharp } = await import("sharp");
   const file = (name: string) => readFileSync(new URL(`../public/illustrations/${name}`, import.meta.url));
-  // A mask reads only the alpha channel; lossless WebP may rewrite the colour of fully transparent pixels.
+  // Lossless WebP may rewrite the colour of fully transparent pixels, so the drawing is compared by its alpha.
   const alpha = (image: ReturnType<typeof sharp>) => image.ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
   const band = await alpha(sharp(file("home-card-pattern.webp")));
   const mirror = await alpha(sharp(file("home-card-pattern.webp")).flip());
   const page = await alpha(sharp(file("page-pattern.webp")));
   assert.deepEqual([page.info.width, page.info.height], [band.info.width, band.info.height * 2]);
   assert.ok(page.data.equals(Buffer.concat([band.data, mirror.data])), "lossless: the band, then the band flipped upside down");
+  // Light and Dark each draw that same mesh already in the source's colour, one colour throughout.
+  for (const [name, colour] of [["page-pattern-light.webp", [0x33, 0x5c, 0xff]], ["page-pattern-dark.webp", [0x9d, 0xb0, 0xff]]] as const) {
+    assert.ok((await alpha(sharp(file(name)))).data.equals(page.data), `${name} is the same drawing`);
+    const { data } = await sharp(file(name)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let off = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] && colour.some((value, channel) => data[i + channel] !== value)) off++;
+    assert.equal(off, 0, `${name} has one colour`);
+  }
   const globals = source("../app/globals.css");
-  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*url\('\/illustrations\/page-pattern\.webp'\) 0 0 \/ 100% 640px repeat-y/);
+  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*background:url\('\/illustrations\/page-pattern-light\.webp'\) 0 0 \/ 100% 640px repeat-y/);
+  assert.match(globals, /\[data-theme="dark"\] \.sl-app-frame::before \{ background-image:url\('\/illustrations\/page-pattern-dark\.webp'\); \}/);
+  // A mask file over a solid colour showed the whole page in that colour until the file arrived (22 Dec 2026).
+  assert.doesNotMatch(globals, /mask:[^;]*url\('\/illustrations\/page-pattern/);
   assert.doesNotMatch(globals, /url\('\/illustrations\/home-card-pattern/);
 });
 
@@ -178,10 +202,12 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   assert.match(screen, /const storyOn = !showcase && Boolean\(media\.cover\) && storyCount > 1;/);
   // It loops both ways, and the next photo is mounted one step ahead, through MediaImg at a low priority.
   assert.match(screen, /const at = \(\(current\.at < storyCount \? current\.at : 0\) \+ step \+ storyCount\) % storyCount;/);
-  assert.match(screen, /index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
-  // The bar's own 5 s animation moves it on; the pause button and the open gallery hold it.
+  // None is asked for before the cover is in, so the three never share a slow line (22 Dec 2026).
+  assert.match(screen, /\{storyOn && loaded\.has\(0\) && media\.photos\.map\(\(src, index\) => index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
+  assert.match(screen, /if \(image\?\.complete\) photoIn\(0\);/, "a cover that loaded before React started counts");
+  // The bar's own 5 s animation moves it on; the pause button, the open gallery and a next photo still on its way hold it.
   assert.match(screen, /onAnimationEnd=\{event => \{ if \(event\.target === event\.currentTarget\) storyGo\(1\); \}\}/);
-  assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| undefined\}/);
+  assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| !loaded\.has\(\(storyAt \+ 1\) % storyCount\) \|\| undefined\}/);
   // A tap opens the gallery on the photo shown, never right after a swipe.
   assert.match(screen, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\s*setPhoto\(storyOn \? storyAt : 0\);/);
   const css = source("../components/cause/CauseSource.module.css");

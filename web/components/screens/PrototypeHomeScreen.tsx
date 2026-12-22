@@ -10,6 +10,8 @@ import {
   RiArrowDownSLine,
   RiArrowUpLine,
   RiErrorWarningLine,
+  RiEyeLine,
+  RiEyeOffLine,
   RiInformationLine,
   RiNotification3Line,
   RiQrCodeLine,
@@ -24,10 +26,8 @@ import { PROTOTYPE_CAUSES, type PrototypeCause } from "@/lib/prototype-causes";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { previewReferralNoticeIsNew, previewUsdcBalanceCents } from "@/lib/local-preview";
 import { useT } from "@/components/I18nProvider";
-import { homeCopy } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
-import { arisanClosed } from "@/lib/arisan-availability";
-import { showToast } from "@/lib/entry-toast";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { homeFit } from "@/lib/home-fit";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -35,16 +35,18 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import HomeDonationTicker from "@/components/HomeDonationTicker";
 import HomeCausePicks from "@/components/HomeCausePicks";
 import HomeAccountButton from "@/components/HomeAccountButton";
+import HomeLanguageMenu from "@/components/HomeLanguageMenu";
+import HomeTour from "@/components/HomeTour";
+import { useGoogleDirect } from "@/components/useGoogleDirect";
 import { Ico } from "@/components/ui/icons";
 import { setThemeChoice, useThemeChoice } from "@/lib/ui/theme-store";
+import { useHideBalance } from "@/lib/ui/hide-balance";
 import { openHomeCauses, type HomeCause, type HomeCauseCatalog, type HomeListedCauses, type HomeRecentDonations } from "@/lib/home-campaigns";
 import { estimateUsdc, formatMarketValue, validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { formatUsdcList, formatUsdcLocal } from "@/lib/usdc-money";
 import type { Locale } from "@/lib/i18n/config";
 import styles from "./PrototypeHomeScreen.module.css";
 
-const BALANCE_KEY = "salapi.prototype-home.hide-balance.v1";
-const LIVE_BALANCE_KEY = "salapi.security.hide-home-balance.v1";
 const DONORS = [
   { handle: "@jamal_r", amount: "$25" },
   { handle: "@ana.reyes", amount: "$5" },
@@ -208,7 +210,35 @@ function WebThemeToggle({ label }: { label: string }) {
   </button>;
 }
 
-export default function PrototypeHomeScreen({ liveData, web }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts }) {
+/**
+ * A guest's way in: always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
+ * `.hc-signin`). Never Google's own button here: for a returning browser it draws a personalised white
+ * "Continue as <name> · <email>" box, broken on the blue card and in Dark, and it names the last account on a shared
+ * device. Home loads no Google script at all. On a computer the pill signs in from Home as the welcome does (Ariq, 20 Dec
+ * 2026: "sign in di home web langsung ke google juga"; components/useGoogleDirect): Chrome's account list over Home,
+ * else Google's page in this tab, then back to /app. Elsewhere (a phone, a tablet, another origin) it opens Sign in,
+ * which starts Google the right way for that browser. Rendered only on the guest card, so a signed-in Home prepares nothing.
+ */
+function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode }) {
+  const { locale } = useT();
+  const direct = useGoogleDirect();
+  const busy = direct.phase !== "idle";
+  return <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={grant ? "true" : undefined}
+    aria-busy={busy || undefined} aria-disabled={busy || undefined}
+    onClick={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // A new tab or window keeps the link.
+      if (busy || direct.start("/app")) event.preventDefault();
+    }}>
+    <RiGoogleFill size={16} aria-hidden="true" />{direct.phase === "signing" ? entryCopy(locale, "Signing you in…")
+      : direct.phase === "opening" ? entryCopy(locale, "Opening Google…") : children}
+  </Link>;
+}
+
+/** An organizer's own causes (components/cause-v5/HomeCauses.tsx) in place of the phone's cause picks, and what the
+ *  wallet card is then called: it leaves the causes' money out, so it is not the "Total balance". Absent for everyone else. */
+export type HomeOrganizerParts = { balanceLabel: string; list: ReactNode };
+
+export default function PrototypeHomeScreen({ liveData, web, organizer }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts; organizer?: HomeOrganizerParts }) {
   const { locale } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(prices);
@@ -217,7 +247,8 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
   const currency = useHomeBalanceCurrency();
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
-  const [hidden, setHidden] = useState(false);
+  // Hide balance, the same choice as You › Security's switch (lib/ui/hide-balance.ts), read before the first paint.
+  const [hidden, setHidden] = useHideBalance();
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [pricesOpen, setPricesOpen] = useState(false);
   const [refreshedAt, setRefreshedAt] = useState("Nov 6, 2026, 8:10:04 PM");
@@ -269,12 +300,6 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
   const quoteTimestamp = quoteUpdatedAt(checkedPrices);
   const quoteTimeText = quoteTimestamp === null ? null : new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "medium" }).format(quoteTimestamp);
 
-  // Before the first paint: a balance kept from the last visit (app/page.tsx) can be drawn on it, never unmasked.
-  useLayoutEffect(() => {
-    try { setHidden(window.localStorage.getItem(isLive ? LIVE_BALANCE_KEY : BALANCE_KEY) === "1"); }
-    catch { setHidden(false); }
-  }, [isLive]);
-
   useEffect(() => {
     if (isLive) return;
     setBalanceCents(previewUsdcBalanceCents());
@@ -293,29 +318,14 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
   const updateReady = !liveData && (pathname === "/" || pathname === "/app") && search.get("update") === "ready";
   const balanceUsd = USD(balanceCents);
   const balanceXlm = ((balanceCents / 100) * XLM_PER_USD).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const toggleHidden = () => setHidden(current => {
-    const next = !current;
-    try { window.localStorage.setItem(isLive ? LIVE_BALANCE_KEY : BALANCE_KEY, next ? "1" : "0"); }
-    catch { /* The visibility control still works for this visit. */ }
-    return next;
-  });
-  // A plain toast, as the source's (`state/toast.tsx`): nothing succeeded, so no success check.
-  const showComingSoon = () => showToast(copy("Social feed is coming soon"));
-  // Arisan is closed to new rooms in production (owner, 3 Dec 2026): the tile reads Coming soon, like Social feed.
-  const showArisanComingSoon = () => showToast(copy("Arisan is coming soon"));
+  const toggleHidden = () => setHidden(!hidden);
   const entry = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const walletHref = (href: string) => liveData?.guest ? `/signin?next=${encodeURIComponent(href)}` : href;
-  // A guest's way in is always Salapi's own white "Sign in with Google" pill, as the prototype draws it (Home08
-  // `.hc-signin`). It leads to Sign in, which starts Google the right way for the browser (Google's button on Android
-  // and desktop, Salapi's own same-tab redirect on iPhone and iPad, the "open in Chrome or Safari" note in app
-  // browsers). Never Google's own button here: for a returning browser it draws a personalised white
-  // "Continue as <name> · <email>" box, broken on the blue card and in Dark, and it names the last account on a shared
-  // device. Home loads no Google script at all.
-  // While USDC is rolling out (the phase is not `off`), the same pill says what signing in brings: 100 Testnet USDC from
-  // Salapi's grant. The card keeps its height; the demo signer's own wallet is never shown ([C25]).
-  const guestSignIn = <Link prefetch={false} href={`/signin?next=${encodeURIComponent("/app")}`} data-usdc-grant={liveData?.usdcSignInGrant ? "true" : undefined}>
-    <RiGoogleFill size={16} aria-hidden="true" />{liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
-  </Link>;
+  // While USDC is rolling out (the phase is not `off`), the guest's pill says what signing in brings: 100 Testnet USDC
+  // from Salapi's grant. The card keeps its height; the demo signer's own wallet is never shown ([C25]).
+  const guestSignIn = <GuestSignIn grant={!!liveData?.usdcSignInGrant}>
+    {liveData?.usdcSignInGrant ? <span>{entry("Sign in to get 100 Testnet USDC")}</span> : copy("Sign in with Google")}
+  </GuestSignIn>;
 
   return <div ref={homeRef} className={`${styles.home} sl-stagger${liveData ? ` ${styles.liveHome}` : ""}`} data-fit="full" data-testid={liveData ? "home-dashboard" : "prototype-home"}>
     <header className={styles.greeting}>
@@ -327,31 +337,42 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       {/* The wordmark (owner pick H-D, 14 Dec 2026): the greeting stays as the page heading for screen readers only. */}
       <span className={styles.wordmark} aria-hidden="true" data-testid="home-wordmark">Salapi</span>
       <h1 className="sr-only">{greeting}</h1>
+      {/* K8 (owner pick, 20 Dec 2026): the language pill, before the web version's theme button and the bell. */}
+      <HomeLanguageMenu />
       {web && <WebThemeToggle label={copy("Dark theme")} />}
       <Link prefetch={false} href="/notifications" className={`${styles.round} ${newNotification ? styles.hasNotification : ""}`} aria-label={copy("Notifications")}>
         <RiNotification3Line size={24} aria-hidden="true" />{newNotification && <span className={styles.notificationDot} aria-hidden="true" />}
       </Link>
       <HomeAccountButton guest={liveData?.guest ?? false} handle={liveData?.handle ?? null} photoUrl={liveData?.photoUrl ?? null} photoLoading={liveData?.photoLoading ?? false} />
     </header>
-    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>
-        <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : copy("Total balance")}</span><span className={styles.testnet}>Testnet</span></span>
+        <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : organizer?.balanceLabel ?? copy("Total balance")}</span>
+          {/* K11 Option A (owner pick, 20 Dec 2026; not in source Home08): the eye right after the label hides or shows the
+              figure, the same choice as Security's Hide balance. A guest has no balance to hide. */}
+          {liveData?.guest ? null : <button type="button" className={styles.eye} aria-label={copy("Hide balance")} aria-pressed={hidden}
+            onClick={toggleHidden} data-testid="home-balance-eye">
+            {hidden ? <RiEyeOffLine size={16} aria-hidden="true" /> : <RiEyeLine size={16} aria-hidden="true" />}
+          </button>}
+          <span className={styles.testnet}>Testnet</span></span>
         <span className={styles.stellar} role="img" aria-label="Powered by Stellar" />
       </div>
       {liveData ? liveData.guest ? <div className={styles.liveGuest}>
         <strong>{copy("Guest account")}</strong>{guestSignIn}
       </div> : <div className={styles.liveBalance}>
         {hidden ? <>
-          {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and the way back to the switch. */}
+          {/* "Hide balance" (Figma 59) is on: no figure, the currency it would be in, and a second line that names no
+              amount: a USDC wallet's plain Testnet line (K11 board), an XLM wallet's way to the switch in Security. */}
           <div className={styles.balanceAmount}>
-            <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>••••••</strong>
+            <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>•••••</strong>
             <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: usdcFirst ? usdcBalanceCurrency(currency) : currency })} onClick={() => setCurrencyOpen(true)}>
               {usdcFirst ? usdcBalanceCurrency(currency) : currency}<RiArrowDownSLine size={18} aria-hidden="true" />
             </button>
           </div>
-          <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>
+          {usdcFirst ? <button type="button" className={styles.priceLine} aria-haspopup="dialog" onClick={() => setPricesOpen(true)}>
+            <span>{entry("Testnet USDC · no real value")}</span><RiInformationLine size={16} aria-hidden="true" />
+          </button> : <Link prefetch={false} href="/you/security" className={styles.priceLine}>{copy("Hidden. Show it in Security")}</Link>}
         </> :
           liveData.walletError ? <div role="status"><button type="button" className={styles.walletRetry} onClick={liveData.onRetryWallet}>{liveData.walletError} {copy("Retry")}</button></div> :
             liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
@@ -384,7 +405,7 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
               </>}
       </div> : <>
         <div className={styles.balanceAmount}>
-          <strong>{hidden ? "••••••" : currency === "USDC" ? balanceUsd : balanceXlm}</strong>
+          <strong>{hidden ? "•••••" : currency === "USDC" ? balanceUsd : balanceXlm}</strong>
           {!hidden && <button type="button" className={styles.currency} aria-label={`Balance shown in ${currency}. Change`} onClick={() => setCurrencyOpen(true)}>
             {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
           </button>}
@@ -396,12 +417,16 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       </>}
     </section>
 
-    <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")}>
+    <nav className={styles.actions} data-locale={locale} aria-label={copy("Wallet actions")} data-tour="wallet-actions">
       <Action href={walletHref("/topup")} label={copy("Top up")}><RiArrowDownLine size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/withdraw")} label={copy("Withdraw")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiArrowUpLine size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/send")} label={copy("Send")} disabled={Boolean(!liveData?.guest && emptyWallet)}><RiSendPlaneLine size={20} aria-hidden="true" /></Action>
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
+
+    {organizer ? <div className={styles.organizer}>{organizer.list}</div> : null}
+    {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
+    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
@@ -418,11 +443,11 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
         </div>
       </section>}
 
-    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {organizer ? null : liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
-        <h2 id="prototype-home-causes">{copy("Causes")}</h2>
-        <Link prefetch={false} href="/causes">{copy("See all")}</Link>
+        <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>
+        <Link prefetch={false} href="/causes" data-tab-link="">{copy("See all")}</Link>
       </div>
       {causesLayout === "b" ? <div className={styles.causeLayoutB} aria-label="Featured cause and more causes">
         {causes.slice(0, 3).map((cause, index) => index === 0 ? <Link prefetch={false} key={cause.id} href={`/cause/${cause.id}`} className={styles.featuredCause}>
@@ -445,23 +470,16 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       </div>}
     </section>}
 
+    {/* Only the Disaster Vault, across the row (owner, 17 Dec 2026: the two Coming soon tiles beside it are gone). */}
     <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      {arisanClosed ? <button type="button" className={styles.tile} data-coming-soon data-testid="arisan-coming-soon" aria-disabled="true" onClick={showArisanComingSoon}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
-        <strong>{copy("Arisan")}</strong><span>{copy("Coming soon")}</span>
-      </button> : <Link prefetch={false} href="/vaults" className={styles.tile}>
-        <Image src="/illustrations/tile-arisan.png" alt="" width={51} height={46} />
-        <strong>{copy("Arisan")}</strong>
-      </Link>}
-      <Link prefetch={false} href="/vault" className={styles.tile}>
+      <Link prefetch={false} href="/vault" className={`${styles.tile} ${styles.vaultTile}`}>
         <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" /></span>
         <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
       </Link>
-      <button type="button" className={styles.tile} data-coming-soon data-testid={liveData ? "social-feed-coming-soon" : undefined} aria-disabled="true" onClick={showComingSoon}>
-        <Image src="/illustrations/tile-feed.png" alt="" width={20} height={37} />
-        <strong>{copy("Social feed")}</strong><span>{copy("Coming soon")}</span>
-      </button>
     </section>
+
+    {/* K12: once per account after sign-in (components/HomeTour.tsx checks the session; never a guest). */}
+    {liveData?.guest ? null : <HomeTour />}
 
     {updateReady ? <div className={styles.update} role="status">
       <span aria-hidden="true">↓</span><strong>Update ready</strong>

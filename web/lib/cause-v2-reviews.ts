@@ -4,16 +4,18 @@
  * network free, so the rating sheet (before anything is sent) and the server (before it stores) check a comment with
  * the same rules, and the public rows are projected with the rules tested on their own (lead decision, 4 Dec 2026):
  * - a public review row exists only for a comment written through this feature: a stored, not hidden review row of a
- *   confirmed `rate` operation of this cause with the same rater account, wallet, cause and stage. A rating without a
- *   comment (and every rating made before comments existed) is never a public row; it is only counted in the totals
- *   ("N more donor ratings");
+ *   confirmed `rate` operation of this cause with the same rater account, wallet, cause and stage. On the cause page a
+ *   rating without a comment (and every rating made before comments existed) is never a review row; it is only counted
+ *   in the totals ("N more donor ratings"). The organizer profile lists every app-confirmed rating, with or without a
+ *   comment (`causeV2RatingRows`, owner request 17 Dec 2026), named by the same rule;
  * - the reviewer's name follows that donor's display choice for that cause: @username only when every confirmed Salapi
  *   donation of that account and wallet to that cause shows their @username (on by default for a donor with a
  *   username, unless they turned it off) and the cached username belongs to the wallet that rated. A donation to that
  *   cause given Anonymously (or by an account without a username), or none the app recorded, makes the review
- *   Anonymous (`by: null`): no name and no photo. A review never carries a photo;
- * - a row's id is the review's own opaque id, never the rating transaction hash, so an Anonymous review cannot be
- *   looked up on Stellar.
+ *   Anonymous (`by: null`): no name and no photo. Only a named rater on the organizer profile shows their public
+ *   account photo;
+ * - a row's id is the review's own opaque id, never the rating transaction hash, and an Anonymous row carries its day,
+ *   not its time, so the row itself does not point to a transaction on Stellar.
  */
 
 export const CAUSE_V2_REVIEW_MAX = 280;
@@ -142,7 +144,7 @@ function rating(row: unknown, campaigns: ReadonlySet<string>): Rating | null {
  * The display choice of each donor for each cause, from their confirmed Salapi donations: true when every one of them
  * shows their @username, false when any was given Anonymously. Keyed "owner|wallet|campaign".
  */
-function donorChoices(donations: unknown, displays: unknown): Map<string, boolean> {
+export function donorChoices(donations: unknown, displays: unknown): Map<string, boolean> {
   const shown = new Map<string, string>();
   for (const row of Array.isArray(displays) ? displays : []) {
     if (record(row) && row.show_username === true && typeof row.transaction_hash === "string" && typeof row.owner_id === "string")
@@ -159,16 +161,22 @@ function donorChoices(donations: unknown, displays: unknown): Map<string, boolea
   return choices;
 }
 
-/** The public review rows of one or more causes, newest first. Rows that do not check out are dropped. */
-export function causeV2ReviewRows(input: {
-  campaignIds: readonly string[]; ratings: unknown; reviews: unknown; donations?: unknown; displays?: unknown; wallets?: unknown;
-}): CauseV2Review[] {
-  const campaigns = new Set(input.campaignIds);
-  const ratings = new Map<string, Rating>();
-  for (const value of Array.isArray(input.ratings) ? input.ratings : []) {
+type RaterInput = { campaignIds: readonly string[]; ratings: unknown; reviews: unknown; donations?: unknown; displays?: unknown; wallets?: unknown };
+
+/** The confirmed ratings of these causes by transaction hash (the first row of a hash wins). */
+function ratingsByHash(values: unknown, campaigns: ReadonlySet<string>): Map<string, Rating & { op: string | null }> {
+  const ratings = new Map<string, Rating & { op: string | null }>();
+  for (const value of Array.isArray(values) ? values : []) {
     const item = rating(value, campaigns);
-    if (item && !ratings.has(item.hash)) ratings.set(item.hash, item);
+    const op = record(value) && typeof value.operation_id === "string" && UUID.test(value.operation_id) ? value.operation_id : null;
+    if (item && !ratings.has(item.hash)) ratings.set(item.hash, { ...item, op });
   }
+  return ratings;
+}
+
+/** The rater's public name for one rating: @username only when the donor's display choice for that cause shows it and
+ *  the cached username belongs to the wallet that rated; null (Anonymous) otherwise. */
+function raterName(input: RaterInput): (item: Rating) => string | null {
   const choices = donorChoices(input.donations, input.displays);
   const names = new Map<string, { wallet: string; username: string }>();
   for (const row of Array.isArray(input.wallets) ? input.wallets : []) {
@@ -176,27 +184,84 @@ export function causeV2ReviewRows(input: {
       && typeof row.username === "string" && USERNAME.test(row.username))
       names.set(row.user_id, { wallet: row.public_key, username: row.username });
   }
+  return item => {
+    const name = choices.get(`${item.owner}|${item.wallet}|${item.campaignId}`) === true ? names.get(item.owner) : undefined;
+    return name && name.wallet === item.wallet ? `@${name.username}` : null;
+  };
+}
+
+/** A stored comment row that belongs to this confirmed rating (same rater account, wallet, cause and stage), not
+ *  hidden, with text that still passes the rules; null otherwise. */
+function commentOf(row: unknown, item: Rating | undefined): { id: string; text: string; createdAt: string } | null {
+  if (!item || !record(row) || typeof row.review_id !== "string" || !UUID.test(row.review_id) || row.transaction_hash !== item.hash
+    || row.hidden_at !== null && row.hidden_at !== undefined || row.owner_id !== item.owner || row.rater_wallet !== item.wallet
+    || row.campaign_id !== item.campaignId || row.stage_index !== item.stage) return null;
+  const text = causeV2ReviewText(row.body);
+  return causeV2ReviewProblem(text) ? null : { id: row.review_id, text, createdAt: isoTime(row.created_at) ?? item.at };
+}
+
+/** Newest first by the real time; an Anonymous row then keeps only its day. */
+function publicOrder<T extends { createdAt: string; by: string | null }>(rows: T[]): T[] {
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(row => row.by === null ? { ...row, createdAt: `${row.createdAt.slice(0, 10)}T12:00:00.000Z` } : row);
+}
+
+/** The public review rows of one or more causes, newest first. Rows that do not check out are dropped. */
+export function causeV2ReviewRows(input: RaterInput): CauseV2Review[] {
+  const ratings = ratingsByHash(input.ratings, new Set(input.campaignIds));
+  const nameOf = raterName(input);
   const seen = new Set<string>();
   const rows: CauseV2Review[] = [];
   for (const row of Array.isArray(input.reviews) ? input.reviews : []) {
-    if (!record(row) || typeof row.review_id !== "string" || !UUID.test(row.review_id) || typeof row.transaction_hash !== "string"
-      || row.hidden_at !== null && row.hidden_at !== undefined) continue;
-    const item = ratings.get(row.transaction_hash);
-    if (!item || row.owner_id !== item.owner || row.rater_wallet !== item.wallet || row.campaign_id !== item.campaignId
-      || row.stage_index !== item.stage) continue;
-    const text = causeV2ReviewText(row.body);
+    const item = record(row) && typeof row.transaction_hash === "string" ? ratings.get(row.transaction_hash) : undefined;
+    const comment = commentOf(row, item);
+    if (!item || !comment) continue;
     const once = `${item.campaignId}|${item.stage}|${item.wallet}`;
-    if (causeV2ReviewProblem(text) || seen.has(once) || seen.has(row.review_id)) continue;
+    if (seen.has(once) || seen.has(comment.id)) continue;
     seen.add(once);
-    seen.add(row.review_id);
-    const name = choices.get(`${item.owner}|${item.wallet}|${item.campaignId}`) === true ? names.get(item.owner) : undefined;
-    rows.push({
-      id: row.review_id, campaignId: item.campaignId, stars: item.stars, stage: item.stage + 1, text,
-      createdAt: isoTime(row.created_at) ?? item.at,
-      by: name && name.wallet === item.wallet ? `@${name.username}` : null,
-    });
+    seen.add(comment.id);
+    rows.push({ id: comment.id, campaignId: item.campaignId, stars: item.stars, stage: item.stage + 1, text: comment.text,
+      createdAt: comment.createdAt, by: nameOf(item) });
   }
-  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return publicOrder(rows);
+}
+
+/** One confirmed rating on the organizer profile: its stars, the comment written on it ("" when there is none or it was
+ *  hidden), and the rater named by the same rule as a comment. */
+export type CauseV2Rating = Omit<CauseV2Review, "text"> & {
+  text: string;
+  /** The named rater's wallet, for their photo; null when Anonymous. Server side only: never sent to a page as is. */
+  wallet: string | null;
+};
+
+/**
+ * Every confirmed rating of these causes, newest rating first (owner request, 17 Dec 2026: the organizer profile shows
+ * who rated, with the stars and the comment). The name follows the same rule as a comment, so a donor who gave to that
+ * cause Anonymously stays Anonymous. A row's id is its comment's id, else the rating operation's own id, never the
+ * transaction hash; a rating row without a valid operation id is dropped.
+ */
+export function causeV2RatingRows(input: RaterInput): CauseV2Rating[] {
+  const ratings = ratingsByHash(input.ratings, new Set(input.campaignIds));
+  const nameOf = raterName(input);
+  const comments = new Map<string, { id: string; text: string }>();
+  for (const row of Array.isArray(input.reviews) ? input.reviews : []) {
+    const item = record(row) && typeof row.transaction_hash === "string" ? ratings.get(row.transaction_hash) : undefined;
+    const comment = commentOf(row, item);
+    if (item && comment && !comments.has(item.hash)) comments.set(item.hash, comment);
+  }
+  const seen = new Set<string>();
+  const rows: CauseV2Rating[] = [];
+  for (const item of ratings.values()) {
+    const once = `${item.campaignId}|${item.stage}|${item.wallet}`;
+    const comment = comments.get(item.hash);
+    const id = comment?.id ?? item.op;
+    if (!id || seen.has(once)) continue;
+    seen.add(once);
+    const by = nameOf(item);
+    rows.push({ id, campaignId: item.campaignId, by, stars: item.stars, text: comment?.text ?? "", stage: item.stage + 1,
+      createdAt: item.at, wallet: by ? item.wallet : null });
+  }
+  return publicOrder(rows);
 }
 
 /** A server read of reviews, checked once more on the client: anything unexpected falls back to the rating totals. */

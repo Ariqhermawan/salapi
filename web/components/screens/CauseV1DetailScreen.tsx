@@ -239,7 +239,7 @@ export function CauseV1ReportSheet({ layer, open, causeId, name, organizerWallet
         <textarea id="cause-v1-report-text" className={styles.reportTextarea} value={text} maxLength={500} placeholder="Tell us what you saw"
           onChange={event => setText(event.target.value)} />
         <label className={styles.fileLabel} htmlFor="cause-v1-report-files">{`Photos · ${files.length} of 5`}</label>
-        <input id="cause-v1-report-files" className={styles.filePicker} type="file" accept="image/*" multiple
+        <input id="cause-v1-report-files" className={styles.filePicker} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple
           disabled={preparing || busy} onChange={event => void pickPhotos(Array.from(event.target.files ?? []))} />
         {!!files.length && <ul className={styles.fileList}>{files.map((file, index) => <li key={`${file.name}-${index}`}>{file.name}</li>)}</ul>}
         {error && <p role="alert">{error}</p>}
@@ -280,7 +280,6 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const [pendingDonationChecked, setPendingDonationChecked] = useState(false);
   const [reportAccessError, setReportAccessError] = useState("");
   const [readMore, setReadMore] = useState(false);
-  const [activitySource, setActivitySource] = useState<"User" | "Organizer">("User");
   const [activityRefreshing, setActivityRefreshing] = useState(false);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [ratingReviews, setRatingReviews] = useState<CauseV1RatingReview[] | null>(null);
@@ -636,17 +635,11 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       </section>}
 
       {tab === "Activity" && <section className={`${styles.card} ${styles.activity}`}>
-        <div className={styles.activityTabs} role="group" aria-label="Activity source">
-          {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={activitySource === item}
-            onClick={() => setActivitySource(item)}>{item}</button>)}
-        </div>
-        {activitySource === "User" ? <>
-          {campaign.donorCount > 0 ? <header className={styles.activityHeader}>
-            <div><h2>Donor activity</h2><p>Confirmed donor count · Stellar Testnet<br />{donationsLabel}</p></div>
-            <button type="button" className={styles.refresh} data-busy={activityRefreshing} aria-label="Refresh activity" onClick={refreshActivity}><ArrowRight size={20} /></button>
-          </header> : <p className={styles.emptyState}>No confirmed donations yet.</p>}
-          {campaign.donorCount > 0 && <p className={styles.activityNote}>Individual donation entries aren’t available in the public cause feed. Confirmed totals and the donor count are read from Stellar.</p>}
-        </> : <p className={styles.emptyState}>Organizer updates aren’t published with this cause yet.</p>}
+        {campaign.donorCount > 0 ? <header className={styles.activityHeader}>
+          <div><h2>Donor activity</h2><p>Confirmed donor count · Stellar Testnet<br />{donationsLabel}</p></div>
+          <button type="button" className={styles.refresh} data-busy={activityRefreshing} aria-label="Refresh activity" onClick={refreshActivity}><ArrowRight size={20} /></button>
+        </header> : <p className={styles.emptyState}>No confirmed donations yet.</p>}
+        {campaign.donorCount > 0 && <p className={styles.activityNote}>Individual donation entries aren’t available in the public cause feed. Confirmed totals and the donor count are read from Stellar.</p>}
       </section>}
 
       {tab === "Proof" && <>

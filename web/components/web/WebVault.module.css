@@ -1,20 +1,27 @@
 /* The web version's Disaster Vault (canvas board C-Vault, owner decision 16 Dec 2026), in the Cause page's language.
    Shown on a computer only (globals.css [data-web-only]); Light and Dark read the app's tokens. No room of its own under
    the page: the shell already keeps 104 px under it for the dock (globals.css [data-web-wide]). */
-.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 27vw, 420px); column-gap: clamp(20px, 2.2vw, 32px); align-items: start;
-  width: min(1400px, 100% - 80px); margin: 0 auto; padding: 16px 0 0; color: var(--sl-ink); font-family: var(--font-sans); }
-/* One screen (owner, 16 Dec 2026): the column ends where the shell's 104 px for the dock starts (16 + 100dvh - 120 + 104),
+.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(372px, 27vw, 420px); column-gap: clamp(20px, 2.2vw, 32px); align-items: start;
+  width: var(--web-col); margin: 0 auto; padding: 24px 0 0; color: var(--sl-ink); font-family: var(--font-sans); }
+/* One screen (owner, 16 Dec 2026): the column ends where the shell's 104 px for the dock starts (24 + 100dvh - 128 + 104),
    and the banner takes what the rows under it leave. A window too short for that scrolls, as before. */
-.main { display: flex; min-width: 0; min-height: calc(100dvh - 120px); flex-direction: column; container-type: inline-size; }
-.title { display: flex; align-items: center; gap: 12px; height: 44px; margin: 0 0 12px; }
-.title h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 36px; letter-spacing: -0.02em; }
+.main { display: flex; min-width: 0; min-height: calc(100dvh - 128px); flex-direction: column; container-type: inline-size; }
+.title { position: relative; display: flex; align-items: center; gap: 12px; height: 56px; margin: 0 0 24px; }
+.title h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -0.02em; }
+/* Back hangs in the gutter, so the title starts where every web page's title does (globals.css --web-col). */
+@media (min-width: 1416px) { .title > .back { position: absolute; top: 8px; left: -52px; } }
 .title > span { color: var(--sl-sub); font-size: 15px; }
 .back { display: grid; width: 40px; height: 40px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); cursor: pointer; }
 .back:focus-visible, .pause:focus-visible, .pills > button:focus-visible, .group:focus-visible, .donate:focus-visible,
   .tabs > button:focus-visible, .sheetBody > header button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
-/* The banner: the shown disaster's clip under its words, one disaster at a time. */
-.banner { position: relative; flex: 1 0 300px; max-height: 660px; overflow: hidden; border-radius: 28px; background: #0b0f1a; box-shadow: var(--sl-card-shadow); color: #fff; outline: none; }
+/* The banner: the shown disaster's clip under its words, one disaster at a time. The words are in the flow, under room
+   for the organizer's row, so the banner grows for a long title instead of printing it over the organizer (22 Dec 2026). With more than one (the pills show),
+   a drag steps it (useSwipe), so the photo grabs and selects no text; one disaster and the skeletons stay plain. */
+.banner { position: relative; display: flex; flex: 1 0 300px; flex-direction: column; justify-content: flex-end; min-height: min-content; max-height: 660px; overflow: hidden; border-radius: 28px; background: #0b0f1a; box-shadow: var(--sl-card-shadow); color: #fff; outline: none; }
+.banner:has(> .pills) { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.banner:has(> .pills):active { cursor: grabbing; }
+.banner :is(a, button) { cursor: pointer; }
 .banner:focus-visible { box-shadow: 0 0 0 3px var(--sl-focus); }
 .video { position: absolute; inset: 0; }
 /* The clip's own sound switch joins the row at the top; its play line along the bottom is the story bars' job here. */
@@ -29,9 +36,12 @@
 .bars i[data-state="done"] { transform: scaleX(1); }
 .bars i[data-state="now"] { animation: storyFill 8s linear both; }
 @keyframes storyFill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* It waits while paused, while the pointer is on it, while you are in it (a pill, the sound, Donate) and while an aid
-   group's sheet is open: so Donate never changes disaster under the click. */
-.banner[data-paused] .bars i, .banner:hover .bars i, .banner:focus-within .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
+/* It waits while paused, while the pointer is on Donate or a button in it (a pill, an arrow, the sound, pause) or presses
+   it, while keyboard focus is in it and while an aid group's sheet is open: so Donate never changes disaster under the
+   click. Not while the pointer only rests on the photo, nor after a click left focus in it (tester #27, 19 Dec 2026:
+   "Cuma satu slide?"). */
+.banner[data-paused] .bars i, .banner:has(:is(a, button):hover) .bars i, .banner:active .bars i, .banner:focus-visible .bars i,
+  .banner:has(:focus-visible) .bars i, .page:has(.sheet[open]) .bars i { animation-play-state: paused; }
 .top { position: absolute; z-index: 2; top: 28px; right: 16px; left: 16px; display: flex; align-items: center; gap: 10px; padding-right: 96px; pointer-events: none; }
 .top > * { pointer-events: auto; }
 /* Room on the right for the clip's sound switch, and the pause button when there is more than one disaster. */
@@ -45,11 +55,14 @@
 .by small { display: flex; align-items: center; gap: 4px; font-size: 13px; opacity: 0.9; }
 .pause { position: absolute; right: 0; display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: #0000004d;
   box-shadow: inset 0 0 0 1px #ffffff40; color: #fff; backdrop-filter: blur(12px); cursor: pointer; }
-.foot { position: absolute; z-index: 1; right: 340px; bottom: 22px; left: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; }
+/* 72 px over it clears the organizer's row (.top, y 28 to 64). */
+.foot { position: relative; z-index: 1; margin: 72px 340px 22px 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; }
 .foot > span:first-child { position: static; }
 .foot h2 { margin: 0; font-size: clamp(28px, 2.4vw, 42px); font-weight: 600; line-height: 1.12; letter-spacing: -0.02em; text-shadow: 0 2px 6px #00000080; }
 .foot p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: #ffffffe6; font-size: 15px; text-shadow: 0 1px 3px #00000080; }
 .foot strong { font-weight: 600; }
+/* A laptop's window: the words take the whole width over the pills, so the title keeps to two lines and the page to one screen. */
+@media (max-height: 860px) { .foot { margin-right: 24px; } }
 .pills { position: absolute; z-index: 2; right: 20px; bottom: 20px; display: flex; gap: 8px; }
 .pills > button { display: inline-flex; height: 40px; align-items: center; gap: 8px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; background: #0000004d;
   box-shadow: inset 0 0 0 1px #ffffff40; color: #fff; font: 500 15px/1 var(--font-sans); backdrop-filter: blur(12px); cursor: pointer; transition: background-color 200ms, color 200ms, scale 150ms; }
@@ -57,6 +70,8 @@
 .pills > button > i { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 50%; background: #ffffff33; font-size: 12px; font-style: normal; font-weight: 600; }
 .pills > button[aria-current="true"] { background: #fff; color: #171717; font-weight: 600; }
 .pills > button[aria-current="true"] > i { background: var(--sl-primary); color: #fff; }
+/* Previous and next, round, either side of the pills: the banner reads as more than one slide. */
+.pills > .arrow { width: 40px; justify-content: center; padding: 0; }
 
 /* Under the banner: the shown disaster's aid groups, then the steps beside In the news. */
 .lead { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 4px 0; }
@@ -83,11 +98,18 @@
 .news { flex: 1; min-width: 0; }
 .news > section { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 10px; margin: 0; }
 .news > section > h2 { grid-column: 1 / -1; font-size: 15px; line-height: 20px; }
+/* An open disaster's cards take In the news' place: the illustrated disasters are in the banner above, and both sections
+   together would not fit the one screen. */
+.news > section + section { display: none; }
 .news article { align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 14px; }
 .news article > img { width: 52px; height: 52px; border-radius: 10px; }
 .news article > div { gap: 2px; }
 .news article > div > a:first-of-type > span { font-size: 14px; line-height: 18px; -webkit-line-clamp: 1; line-clamp: 1; }
 .news article > div > a:last-of-type { margin-top: 0; font-size: 12.5px; }
+/* An open disaster's card (OpenDisasterCard): who and when on one line, the name giving way first, and its own title whole. */
+.news article > div > p { gap: 3px; white-space: nowrap; }
+.news article > div > p > strong { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.news article > div > span > span { font-size: 14px; line-height: 18px; }
 .donate { display: flex; flex: none; height: 48px; align-items: center; gap: 6px; padding: 0 22px; border-radius: 999px; background: var(--sl-primary); color: #fff;
   font-size: 16px; font-weight: 600; text-decoration: none; transition: filter 150ms, transform 150ms; }
 .donate:hover { filter: brightness(1.06); }
@@ -96,7 +118,7 @@
 /* A narrow left column (a window near 1024 px): the pills move under the words, the aid groups go two across under their
    heading, and In the news takes its own line above the steps. */
 @container (max-width: 760px) {
-  .foot { right: 24px; bottom: 76px; }
+  .foot { margin-right: 24px; margin-bottom: 76px; }
   .foot h2 { font-size: 26px; }
   .pills { right: auto; left: 20px; }
   .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -109,12 +131,12 @@
 
 /* The right column: the live pool card, then Activity | Progress (its list scrolls inside). It ends on the left column's
    line above the dock, so the page itself does not scroll; held in place if a short window does. */
-.side { position: sticky; top: 16px; display: flex; height: calc(100dvh - 120px); min-height: 520px; flex-direction: column; gap: 12px; }
+.side { position: sticky; top: 24px; display: flex; height: calc(100dvh - 128px); min-height: 520px; flex-direction: column; gap: 12px; }
 .side > * { flex: none; margin: 0; }
 .feedCard { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 .tabs { display: flex; gap: 2px; height: 40px; margin: 12px 12px 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .tabs > button { flex: 1; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--sl-sub); font: 500 15px/1 var(--font-sans); cursor: pointer; }
-.tabs > button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: 0 6px 10px #0e121b0f, 0 2px 4px #0e121b08; }
+.tabs > button[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: 0 6px 10px #0e121b0f, 0 2px 4px #0e121b08; }
 .feed { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 16px; }
 
 /* An aid group's page as a side sheet. */

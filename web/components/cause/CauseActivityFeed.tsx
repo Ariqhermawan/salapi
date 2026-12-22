@@ -13,6 +13,7 @@ import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
+import { CauseRowComment, useCauseRowComments } from "./CauseDonorComments";
 import { useCauseCopy, useCauseLocale } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
 
@@ -20,14 +21,17 @@ const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
- * The Activity tab of a cause (prototype `ActivityTimeline`): a switch of User and Organizer, then the confirmed
- * donations grouped by day or the organizer's updates, in one card. Donors read "Anonymous" unless that donation showed
+ * One side of a cause's activity (prototype `ActivityTimeline`), in one card: the confirmed donations grouped by day
+ * (the Activity tab) or the organizer's updates (the Proof tab). The prototype's switch between them is gone (owner,
+ * 22 Dec 2026). Donors read "Anonymous" unless that donation showed
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source, outsideUrl }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
+  /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
+  routeId?: string;
   /** The confirmed on-chain donor count, so an empty list never reads as "nobody gave". */
   donorCount: number;
   activity: CauseV2Activity;
@@ -39,17 +43,19 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   /** A USDC viewer on an XLM cause (owner decision, 7 Dec 2026): only the dollar value at the time of the donation, or
    *  "Value unavailable", never its XLM. */
   dollarsOnly?: boolean;
-  /** One side only, without the switch (the web Activity's cause panel puts each in a tab of its own). */
-  only?: "User" | "Organizer";
+  /** Which side: donations or updates. */
+  only: "User" | "Organizer";
+  /** The cause's contract on Stellar, once funding is over: donors with no row here (a gift made outside the app, or
+   *  by an account since deleted) are pointed there instead of to a list that never comes. */
+  outsideUrl?: string;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const ready = useClientReady();
-  const [picked, setSource] = useState<"User" | "Organizer">("User");
-  const source = only ?? picked;
   const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
   const [justDonated, setJustDonated] = useState<CauseV2ActivityDonation | null>(null);
   const router = useRouter();
+  const comments = useCauseRowComments(routeId);
   // After Done or Back from a donation, this page can be the router's copy from before it ("No donations yet"). The
   // donation this tab just confirmed (lib/cause-v2-just-donated) is listed at once, as the donor chose to appear, and
   // the page is read again from the server, whose rows then replace it. Taken once; a frame later, so a remount in
@@ -78,10 +84,6 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
   const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
 
   return <>
-    {only ? null : <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
-      {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={source === item}
-        onClick={() => setSource(item)}>{t(item)}</button>)}
-    </div>}
     <div className={styles.feed} data-testid="cause-activity-feed">
       {source === "User" && donations.length > 0 && <header className={styles.caHead}>
         <div>
@@ -96,10 +98,13 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
 
       {source === "User" && donations.length === 0 && <div className={styles.empty}>
         <h3>{!activity.donationsAvailable && donorCount > 0 ? t("Donations couldn't be loaded right now.")
-          : donorCount > 0 ? t("No donations listed yet") : t("No donations yet")}</h3>
-        {donorCount > 0 && activity.donationsAvailable && <p>{donorCount === 1
+          : donorCount > 0 ? t(outsideUrl ? "Donations aren't listed here" : "No donations listed yet") : t("No donations yet")}</h3>
+        {donorCount > 0 && activity.donationsAvailable && (outsideUrl ? <p>{donorCount === 1
+          ? t("1 donor gave, confirmed on Stellar.")
+          : t("{n} donors gave, confirmed on Stellar.", { n: donorCount.toLocaleString("en-US") })}{" "}
+          <a className={styles.textLink} href={outsideUrl} target="_blank" rel="noreferrer">{t("See on Stellar")}</a></p> : <p>{donorCount === 1
           ? t("1 donor gave, confirmed on Stellar. Each donation will be listed here.")
-          : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>}
+          : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>)}
         {!activity.donationsAvailable && donorCount > 0 && <button type="button" className={`${styles.link} ${styles.mt3}`} disabled={refreshing}
           onClick={onRefresh}>{t("Try again")}</button>}
       </div>}
@@ -120,14 +125,17 @@ export default function CauseActivityFeed({ causeId, donorCount, activity, organ
                 <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(row)}>
                   {t("Details")}<RiArrowRightSLine size={16} aria-hidden="true" /></button>
               </p>
+              {routeId && <CauseRowComment routeId={routeId} transactionHash={row.transactionHash} comment={comments.byHash.get(row.transactionHash)}
+                mine={comments.standing.own.includes(comments.byHash.get(row.transactionHash)?.id ?? "")} free={comments.standing.free.includes(row.transactionHash)}
+                who={{ handle: row.donor?.slice(1) ?? null, photoUrl: row.donorPhotoUrl, anonymous: !row.donor }} onChange={() => void comments.reload()} />}
             </div>
           </article>)}
         </div>
       </section>)}
 
-      {source === "Organizer" && updates.length === 0 && <div className={styles.empty}>
-        <h3>{activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</h3>
-      </div>}
+      {source === "Organizer" && <header className={styles.caHead}><h3 className={styles.labelLg}>{t("Updates from the organizer")}</h3></header>}
+      {source === "Organizer" && updates.length === 0 && <p className={`${styles.paraSm} ${styles.sub}`}>
+        {activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</p>}
       {source === "Organizer" && updates.length > 0 && <div className={styles.caRail}>
         {updates.map(update => <article key={update.id} className={styles.caItem} data-testid="cause-activity-update">
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><RiMegaphoneLine size={18} /></span>

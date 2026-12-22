@@ -118,12 +118,14 @@ export function createAppNavigationTracker(win: Window) {
   }
   // Set only while replaceView changes this screen's own view (a tab): that replace keeps the scroll.
   let keepView = false;
+  let returned = false;
   function rememberScroll() {
     const current = trusted();
     if (current && current === active && !pending) current.scroll = Math.min(1000000, Math.max(0, win.document.getElementById("app-content")?.scrollTop ?? 0));
   }
   function transition(entry: Entry | null, restore: boolean) {
     claimedBack = null;
+    returned = restore;
     active = entry;
     pending = entry ? { entry: entry.id, top: restore ? entry.scroll : 0, restore } : null;
     revision++;
@@ -140,7 +142,10 @@ export function createAppNavigationTracker(win: Window) {
       const initial = trusted() ?? makeEntry(win.location.pathname, null);
       const restored = trusted() !== null;
       if (initial) originalReplace.call(history, merged(history.state, initial), "");
+      // Started again on the same screen (React mounts effects twice in development): not a return.
+      const again = !!initial && initial === active && !returned;
       transition(initial, restored);
+      if (again) returned = false;
       const change = (push: boolean, data: unknown, unused: string, destination?: string | URL | null) => {
         const original = push ? originalPush : originalReplace;
         if (!attached) return original.call(history, data, unused, destination);
@@ -232,6 +237,8 @@ export function createAppNavigationTracker(win: Window) {
       if (!entry || pending?.entry !== entry.id) return null;
       const plan = pending; pending = null; return plan;
     },
+    /** Whether this screen came from Back, Forward or a reload, so the reader's own place wins over a link's target. */
+    isReturn() { return returned; },
     entrySnapshot() { return active ? `${active.id}:${revision}` : ""; },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     viewSnapshot(key: string) { return VIEW_KEYS.has(key) ? trusted()?.views[key] ?? "" : ""; },
@@ -252,6 +259,7 @@ export function appHistoryAncestors(): string[] { return clientTracker()?.ancest
 export function claimAppBack(): AppBackDecision { return clientTracker()?.claimBack() ?? "fallback"; }
 export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }
+export function isReturnNavigation() { return clientTracker()?.isReturn() ?? false; }
 export function getNavigationEntrySnapshot() { return clientTracker()?.entrySnapshot() ?? ""; }
 export function getNavigationViewStateSnapshot(key: string) { return clientTracker()?.viewSnapshot(key) ?? ""; }
 export function subscribeNavigationViewState(listener: () => void) { return clientTracker()?.subscribe(listener) ?? (() => {}); }

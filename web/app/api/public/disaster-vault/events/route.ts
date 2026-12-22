@@ -26,6 +26,6 @@ export async function GET(request: Request) {
     const result = await readDisasterV4Events(vault[0], at.length ? Number(at[0]) : 0);
     return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? edge : headers });
   } catch {
-    return Response.json({ ok: false, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }, { status: 503, headers });
+    return Response.json({ ok: false, error: "The Vault's latest activity could not be loaded. Try again in a moment." }, { status: 503, headers });
   }
 }

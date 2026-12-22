@@ -9,10 +9,9 @@ import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
 import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
-import { deleteAccount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
+import { rememberGrantIdentity } from "@/lib/server/usdcGrants";
+import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
-// "prepared" too: its launch may already be on the network while the row waits for the receipt.
-const LAUNCHED = ["prepared", "submitted", "published"];
 // Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
 const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> => [
   [ACCOUNT_AVATAR_BUCKET, userId],
@@ -22,17 +21,6 @@ const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> =>
 ];
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
-
-async function launchedCauseCount(admin: Admin, userId: string): Promise<number> {
-  let total = 0;
-  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
-    const { count, error } = await admin.from(table).select("draft_id", { count: "exact", head: true })
-      .eq("owner_id", userId).in("status", LAUNCHED);
-    if (error || count == null) throw new Error("Cause lookup failed");
-    total += count;
-  }
-  return total;
-}
 
 async function usdcUnits(publicKey: string): Promise<bigint> {
   const account = await accountData(publicKey);
@@ -44,6 +32,19 @@ async function usdcUnits(publicKey: string): Promise<bigint> {
   return units;
 }
 
+// A grant envelope expires after two minutes: an older submitted row has landed (the balance shows it) or never will.
+const GRANT_LANDS_MS = 15 * 60_000;
+
+/** A grant that may still pay: just submitted, or being prepared under a live lease (20261204120100_usdc_grants.sql). */
+async function grantInFlight(admin: Admin, userId: string): Promise<boolean> {
+  const now = Date.now();
+  const { count, error } = await admin.from("usdc_grants").select("user_id", { count: "exact", head: true }).eq("user_id", userId)
+    .or(`and(status.eq.submitted,submitted_at.gt.${new Date(now - GRANT_LANDS_MS).toISOString()}),`
+      + `and(status.eq.preparing,lease_until.gt.${new Date(now).toISOString()})`);
+  if (error || count == null) throw new Error("Grant lookup failed");
+  return count > 0;
+}
+
 // ponytail: three levels deep covers every folder above (owner/campaign/file); deeper trees would need a real walk.
 async function removeFolder(admin: Admin, bucket: string, prefix: string, depth = 0): Promise<void> {
   const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 });
@@ -51,6 +52,18 @@ async function removeFolder(admin: Admin, bucket: string, prefix: string, depth 
   const files = data.filter(entry => entry.id).map(entry => `${prefix}/${entry.name}`);
   if (files.length) await admin.storage.from(bucket).remove(files);
   if (depth < 2) for (const folder of data.filter(entry => !entry.id)) await removeFolder(admin, bucket, `${prefix}/${folder.name}`, depth + 1);
+}
+
+/** This account's unlaunched drafts and their verified files, which sit under the draft's id, not the owner's. The rows
+ *  go first: when the deletion stops later, no draft is left that could still launch without its files. */
+async function removeDraftFiles(admin: Admin, userId: string): Promise<void> {
+  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
+    const { data } = await admin.from(table).delete().eq("owner_id", userId).in("status", ["draft", "media_uploaded", "failed"]).select("draft_id");
+    for (const { draft_id: draftId } of data ?? []) {
+      await removeFolder(admin, "cause-campaign-v1-media", `public/${draftId}`);
+      await removeFolder(admin, "cause-campaign-v1-beneficiary-proof", `normalized/${draftId}`);
+    }
+  }
 }
 
 /** Deletes the signed-in account. The session decides whose: there is no id to pass in. */
@@ -70,12 +83,17 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
         return stored.reason === "no_wallet" ? null : "invalid";
       },
       usdcUnits,
+      grantInFlight: id => grantInFlight(admin, id),
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
+        await removeDraftFiles(admin, id).catch(() => undefined);
         for (const [bucket, prefix] of OWN_FOLDERS(id))
           await removeFolder(admin, bucket, prefix).catch(() => undefined);
       },
-      deleteUser: async id => !(await admin.auth.admin.deleteUser(id)).error,
+      deleteUser: async id => {
+        await rememberGrantIdentity(admin, id);
+        return !(await admin.auth.admin.deleteUser(id)).error;
+      },
     });
   } catch {
     return { ok: false, code: "unavailable" };

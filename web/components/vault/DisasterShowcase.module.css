@@ -3,6 +3,7 @@
 /* Over a video it is dark glass in both themes, so it reads on any frame. */
 .banner > .chip, .heroChips > .chip { background: rgb(26 18 6 / 0.72); color: #ffc46b; }
 .mark { display: inline-grid; flex: none; place-items: center; border-radius: 5px; color: #fff; font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
+.markLogo { display: block; flex: none; border-radius: 5px; background: #fff; object-fit: contain; }
 .logo { display: block; flex: none; border-radius: 8px; background: #fff; object-fit: contain; outline: 1px solid var(--sl-img-outline); outline-offset: -1px; }
 
 .video { position: relative; overflow: hidden; background: #000; }
@@ -19,10 +20,12 @@
 .newsCard > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 .source { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
 .source strong { color: var(--sl-ink); font-weight: 600; }
-.headline { display: flex; align-items: flex-start; gap: 4px; color: var(--sl-ink); text-decoration: none; }
+/* Above the tap area of the link under it (.more::after), so a tap on the headline still opens the article. */
+.headline { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 4px; color: var(--sl-ink); text-decoration: none; }
 .headline > span { display: -webkit-box; flex: 1; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .headline > svg, .newsLine > svg { flex: none; margin-top: 2px; color: var(--sl-primary); }
-.more { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--sl-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
+.more::after { position: absolute; inset: -13px -8px; content: ""; }
+.more { position: relative; display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--sl-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .headline:hover > span, .more:hover { text-decoration: underline; } }
 
 /* Board I2/I3: the Disasters tab's sub-tabs, full cards side by side and the dots. */
@@ -49,7 +52,9 @@
 .stretch:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 .card .sound { z-index: 3; }
 .face { width: 24px; height: 24px; flex: none; border-radius: 50%; object-fit: cover; background: var(--sl-fill); }
-.newsLine { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--sl-fill); }
+.newsLine { position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--sl-fill); color: inherit; }
+.newsLine:hover > span > span { text-decoration: underline; text-underline-offset: 2px; }
+.newsLine:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 .newsLine > span { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .newsLine small { color: var(--sl-sub); font-size: 11.5px; line-height: 14px; }
 .newsLine > span > span { overflow: hidden; font-size: 13.5px; font-weight: 500; line-height: 17px; text-overflow: ellipsis; white-space: nowrap; }

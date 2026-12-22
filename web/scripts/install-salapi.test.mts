@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { INSTALL_BOOT_SCRIPT, INSTALL_EVENT } from "../lib/install-boot.ts";
 import { installHelp } from "../lib/ui/install.ts";
+import { DICTS } from "../lib/i18n/dictionaries.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const UA = {
@@ -44,4 +45,12 @@ test("You shows Install Salapi outside the installed app, with the browser's dia
   assert.match(screen, /if \(outcome === "unavailable"\) setInstallSteps\(help\);/);
   const copy = source("../lib/i18n/app-shell.ts");
   for (const phrase of ["Install Salapi", "Install from Safari", "Install on this device", "Open in your browser first"]) assert.ok(copy.includes(`"${phrase}": [`), phrase);
+});
+
+// Tester #30 (19 Dec 2026) read "Works offline" as sending money without signal; offline the app only says to reconnect.
+test("the install banner promises faster opens, never offline use, in every language", () => {
+  assert.equal(DICTS.en.install.body, "Add to your home screen for faster opens.");
+  assert.equal(DICTS.id.install.body, "Tambahkan ke layar utama agar lebih cepat dibuka.");
+  for (const dict of Object.values(DICTS)) assert.doesNotMatch(dict.install.body, /offline/i);
+  assert.ok(!("installSub" in DICTS.en.landing), "the unused offline line is gone");
 });

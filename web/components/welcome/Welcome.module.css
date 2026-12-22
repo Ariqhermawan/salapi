@@ -1,0 +1,200 @@
+/* The guest welcome, Welcome A v2 (Welcome.tsx). Every value is the mockup's (https://claude.ai/artifact/BHeCJwZTxE1uCSzSrTWKx8,
+   its <style> block, the end of its cascade): the phone layout first (App 390 x 844, Light, approved), then the web
+   version on a computer (Web 1707 x 960, Silk blue, approved). Story timing and bars as the live app: the phone's as the
+   cause page (CauseSource.module.css: 3 px bars, 400 ms fade), the web's as WebStory (4 px bars, 450 ms slide). */
+
+/* Over the whole app frame: globals.css lets it past Home's scroll box and hides the frame's other layers under it. */
+.root { position:absolute; inset:0; z-index:30; overflow:hidden; color:#fff; background:#0b1640; font-family:inherit; }
+
+/* The story. Its photo ends 150 px above the bottom, so a cause's subject stays above its card and the sheet. */
+/* The mockup's body line-height (1.55; the app's is 1.5) on the story and the sheet, not on the popups over them, which are
+   the live Quick donate's own. */
+.stage { position:absolute; inset:0; isolation:isolate; display:flex; flex-direction:column; overflow:hidden; padding-bottom:166px; background:#0e121b; color:#fff;
+  line-height:1.55; }
+.stage::before { content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg, rgb(0 0 0 / .38), transparent 16%, transparent 28%, rgb(6 12 38 / .72) 50%, rgb(9 18 54 / .94) 64%, #0b1640 72%, #132a86 100%); }
+.stage::after { content:""; position:absolute; right:0; bottom:0; left:0; z-index:-1; height:56%; pointer-events:none;
+  background:url(/illustrations/page-pattern.webp) center bottom / 100% auto repeat-y;
+  -webkit-mask-image:linear-gradient(180deg, transparent, #000 40%); mask-image:linear-gradient(180deg, transparent, #000 40%); }
+.track { position:absolute; inset:0 0 150px; z-index:-2; display:flex; }
+.photo { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transition:opacity 400ms ease-out 400ms; user-select:none; }
+.photo[data-on] { opacity:1; transition-delay:0s; }
+/* Another cause: the old photo slides away smaller and blurred, apart from a step inside one cause. */
+.book { position:absolute; inset:0 0 150px; z-index:1; width:100%; height:calc(100% - 150px); object-fit:cover; pointer-events:none; transform-origin:left center;
+  backface-visibility:hidden; box-shadow:12px 0 40px rgb(0 0 0 / .45); animation:book 650ms cubic-bezier(.32,.72,0,1) forwards; }
+@keyframes book { to { transform:translateX(-38%) scale(.86); opacity:0; filter:blur(8px); } }
+
+.bars { display:flex; gap:4px; min-height:3px; margin:12px 12px 0; }
+.bars > span { flex:1; height:3px; overflow:hidden; border-radius:2px; background:rgb(255 255 255 / .35); }
+.bars i { display:block; height:100%; background:#fff; transform:scaleX(0); transform-origin:left; }
+.bars i.done { transform:none; }
+.bars i.now { animation:fill 5s linear forwards; }
+@keyframes fill { to { transform:scaleX(1); } }
+
+.top { position:relative; z-index:2; display:flex; align-items:center; justify-content:space-between; padding:12px 16px 0; }
+.brand { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:600; }
+.brand img { flex:none; width:28px; height:28px; }
+.play { display:flex; align-items:center; gap:6px; min-height:36px; margin-left:auto; padding:0 14px; border:0; border-radius:999px; background:rgb(14 18 27 / .5);
+  color:#fff; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+
+/* A confirmed gift, for 2.8 s: in from 16 px above, out 8 px up. */
+.toast { position:absolute; top:58px; right:12px; left:12px; z-index:3; display:flex; align-items:center; gap:10px; padding:8px 12px 8px 8px; border-radius:16px;
+  background:rgb(14 18 27 / .62); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); color:#fff; font-size:13px; line-height:1.3;
+  animation:toast 2.8s cubic-bezier(.16,1,.3,1) forwards; }
+@keyframes toast { 0% { transform:translateY(-16px); opacity:0; } 12%, 85% { transform:none; opacity:1; } 100% { transform:translateY(-8px); opacity:0; } }
+.toast b { font-weight:600; }
+.av { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#335cff; color:#fff; font-size:14px; font-weight:700; }
+.toastText { display:grid; flex:1; min-width:0; }
+.toastTo { overflow:hidden; opacity:.8; text-overflow:ellipsis; white-space:nowrap; }
+
+/* UP NEXT: on a cause's last photo, the next cause, with a line that fills over its 5 s. */
+.next { position:absolute; top:40%; right:12px; z-index:3; display:flex; align-items:center; gap:8px; max-width:228px; padding:6px 8px 6px 6px; overflow:hidden;
+  border:1px solid rgb(255 255 255 / .18); border-radius:18px; background:rgb(14 18 27 / .5); -webkit-backdrop-filter:blur(14px) saturate(1.3); backdrop-filter:blur(14px) saturate(1.3);
+  box-shadow:0 14px 32px -12px rgb(0 0 0 / .65); color:#fff; font-family:inherit; font-size:13px; font-weight:600; text-align:left; cursor:pointer;
+  animation:next 400ms cubic-bezier(.16,1,.3,1); transition:transform 220ms cubic-bezier(.16,1,.3,1), background 220ms; }
+@keyframes next { from { transform:translateX(16px); opacity:0; } }
+.next:hover { transform:translateX(-4px); background:rgb(14 18 27 / .68); }
+.next:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.next img { flex:none; width:44px; height:44px; border-radius:10px; object-fit:cover; }
+.nx { display:grid; gap:3px; min-width:0; }
+.nx small { color:#9db8ff; font-size:10.5px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.nx b { display:-webkit-box; overflow:hidden; font-size:12.5px; font-weight:600; line-height:1.25; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.na { flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:50%; background:#fff; color:#171717; transition:transform 220ms cubic-bezier(.16,1,.3,1); }
+.next:hover .na { transform:translateX(3px); }
+.nb { position:absolute; right:0; bottom:0; left:0; height:2px; background:#9db8ff; transform:scaleX(0); transform-origin:left; }
+.nb[data-run] { animation:fill 5s linear forwards; }
+
+.taps { position:relative; z-index:1; display:flex; flex:1; min-height:0; }
+.taps button { flex:1; border:0; background:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.taps button + button { flex:2; }
+.taps button:focus-visible { outline:2px solid #fff; outline-offset:-4px; }
+
+/* The cause on show: a glass card on the phone. Its lines come in as BlurText (react-bits), staggered 60 ms. */
+.cause { position:relative; z-index:2; display:grid; grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"o o" "t t" "f f" "p r"; gap:8px 12px;
+  margin:0 14px 14px; padding:12px 14px; border:1px solid rgb(255 255 255 / .14); border-radius:20px;
+  background:linear-gradient(180deg, rgb(255 255 255 / .1), rgb(255 255 255 / .04)); -webkit-backdrop-filter:blur(16px) saturate(1.2); backdrop-filter:blur(16px) saturate(1.2);
+  box-shadow:inset 0 1px 0 rgb(255 255 255 / .12), 0 12px 28px -12px rgb(0 0 0 / .5); text-shadow:0 1px 3px rgb(0 0 0 / .45); }
+.ctb { all:unset; grid-area:t; display:block; cursor:pointer; }
+.ctb:focus-visible { border-radius:8px; outline:2px solid #fff; outline-offset:4px; }
+/* After .ctb: its all:unset would take the title out of the blur-in, leaving it alone on the card while the rest waits. */
+.cause > * { animation:blurIn 700ms cubic-bezier(.16,1,.3,1) backwards; }
+.cause > :nth-child(2) { animation-delay:60ms; }
+.cause > :nth-child(3) { animation-delay:120ms; }
+.cause > :nth-child(4) { animation-delay:180ms; }
+.cause > :nth-child(5) { animation-delay:240ms; }
+/* Put on screen while the page was hidden (Welcome.tsx calmIfHidden): no frames there, so a blur-in would hold the card empty. */
+.cause[data-calm] > * { animation:none; }
+@keyframes blurIn { from { opacity:0; filter:blur(10px); transform:translateY(10px); } }
+.org { grid-area:o; display:flex; align-items:center; gap:10px; min-width:0; }
+.face { flex:none; display:flex; border-radius:50%; box-shadow:0 0 0 2px rgb(255 255 255 / .9); }
+.orgText { display:grid; gap:2px; min-width:0; }
+.orgText b { overflow:hidden; font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.orgLine { display:flex; align-items:center; gap:4px; font-size:13px; opacity:.88; }
+.orgLine svg { flex:none; }
+.ct { display:-webkit-box; overflow:hidden; margin:0; font-size:17px; font-weight:700; line-height:1.25; letter-spacing:-.015em; text-wrap:balance;
+  -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.fig { grid-area:f; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; color:rgb(255 255 255 / .88); font-size:13px; }
+.big { font-size:20px; font-weight:600; }
+.pg { grid-area:p; display:block; align-self:center; height:4px; overflow:hidden; border-radius:9px; background:rgb(255 255 255 / .3); }
+.pg i { display:block; height:100%; background:#fff; transform-origin:left; transition:transform 900ms cubic-bezier(.16,1,.3,1); }
+.rs { grid-area:r; display:inline-flex; align-items:center; align-self:center; justify-self:end; gap:8px; width:max-content; margin:0; padding:7px 14px; border:0; border-radius:999px;
+  background:rgb(255 255 255 / .16); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); color:#fff; font-family:inherit; font-size:13px; font-weight:600;
+  line-height:normal; cursor:pointer; transition:background 150ms; }
+.rs:hover { background:rgb(255 255 255 / .26); }
+.rs:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.skel { grid-column:1 / -1; height:96px; border-radius:14px; opacity:.25; }
+
+/* The sheet: no card of its own, transparent over the navy the photo fades into. */
+.panel { position:absolute; right:0; bottom:0; left:0; z-index:3; display:flex; flex-direction:column; gap:10px; padding:4px 20px calc(10px + env(safe-area-inset-bottom, 0px)); color:#fff;
+  line-height:1.55; }
+.panelBrand, .tk { display:none; }
+.ttl { margin:0; font-size:24px; font-weight:700; line-height:1.02; letter-spacing:-.045em; text-align:center; }
+.dim { color:rgb(238 242 255 / .55); }
+.btns { display:grid; gap:2px; margin-top:4px; }
+.btn { position:relative; display:flex; align-items:center; justify-content:center; height:42px; border:0; border-radius:999px; font-family:inherit; font-size:15px; font-weight:600;
+  cursor:pointer; transition:transform 150ms ease-out; }
+.btn:active { transform:scale(.98); }
+.btn:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+.pri { background:#335cff; color:#fff; }
+:global([data-theme="dark"]) .pri { background:#4d82ff; }
+.gst { height:34px; background:none; color:#fff; font-size:14px; opacity:.85; }
+.gg { display:inline-grid; place-items:center; width:22px; height:22px; margin-right:10px; border-radius:50%; background:#fff; }
+.pwr { --pl:rgb(255 255 255 / .4); display:flex; align-items:center; justify-content:center; gap:8px; margin:0 0 2px; color:rgb(238 242 255 / .72); font-size:8px; font-weight:600;
+  letter-spacing:.14em; text-transform:uppercase; white-space:nowrap; text-shadow:none; }
+.pwr::before, .pwr::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, transparent, var(--pl)); }
+.pwr::after { background:linear-gradient(90deg, var(--pl), transparent); }
+.pwr img { width:auto; height:12px; filter:brightness(0) invert(1) drop-shadow(0 0 6px rgb(157 184 255 / .6)); }
+
+.silk, .ghosts { display:none; }
+
+/* The web version on a computer: the landing's Silk Drift behind, the story on the left (48%, floating), the words on
+   the right. A popup holds the float, the Silk and the story. */
+@media (min-width:1024px) and (pointer:fine) {
+  .root[data-web] { display:flex; flex-direction:row; align-items:center; gap:80px; padding:64px 80px; background:#0e121b; }
+  /* No open cause to tell (Ariq, 19 Dec 2026): no empty story box, the words in the middle. */
+  .root[data-web][data-empty] { justify-content:center; }
+  .root[data-web][data-empty] .stage { display:none; }
+  .root[data-web] .silk { position:absolute; inset:0; z-index:0; display:block; overflow:hidden;
+    background:radial-gradient(60% 70% at 100% 0%, #3559e9 0%, rgb(31 59 173 / .85) 45%, transparent 75%),
+      radial-gradient(55% 75% at 0% 100%, #4d82ff 0%, #3559e9 30%, rgb(31 59 173 / .85) 55%, transparent 80%), #0e121b; }
+  .root[data-web] .silkCanvas { display:block; width:100%; height:100%; }
+  .root[data-web] .silk > i { position:absolute; inset:0; background:rgb(8 16 46 / .35); }
+  .root[data-web] .ghosts { position:absolute; inset:0; z-index:0; display:block; pointer-events:none; }
+  .root[data-web] .ghosts img { position:absolute; top:64px; bottom:64px; left:80px; width:calc((100% - 160px) * .48); height:calc(100% - 128px); border-radius:28px;
+    object-fit:cover; pointer-events:none; transition:opacity 400ms ease-out; }
+  .root[data-web] .glow { transform:scale(1.18); filter:blur(64px) saturate(1.4); opacity:.55; }
+  .root[data-web] .ghostFar { transform:translate(64px, 18px) rotate(7deg) scale(.9); opacity:.35; box-shadow:0 30px 60px -20px rgb(0 0 0 / .5); }
+  .root[data-web] .ghostNear { transform:translate(36px, 8px) rotate(3.5deg) scale(.95); opacity:.6; box-shadow:0 30px 60px -20px rgb(0 0 0 / .5); }
+
+  .root[data-web] .stage { position:relative; inset:auto; z-index:1; flex:none; width:48%; height:100%; padding-bottom:0; border-radius:28px;
+    box-shadow:0 24px 60px -24px rgb(14 18 27 / .45); animation:float 7s ease-in-out infinite alternate; }
+  .root[data-web][data-paused] .stage { animation-play-state:paused; }
+  @keyframes float { to { transform:translateY(-10px); } }
+  .root[data-web] .stage::before { background:linear-gradient(180deg, rgb(0 0 0 / .38), transparent 20%, transparent 42%, rgb(0 0 0 / .62) 66%, rgb(0 0 0 / .88)); }
+  .root[data-web] .stage::after { display:none; }
+  .root[data-web] .track { inset:0; transform:var(--x, none); transition:transform 450ms cubic-bezier(.25,.8,.25,1); }
+  .root[data-web] .track[data-snap] { transition:none; }
+  .root[data-web] .photo { position:relative; flex:0 0 100%; opacity:1; transition:none; }
+  .root[data-web] .book { inset:0; height:100%; }
+  .root[data-web] .bars > span { height:4px; background:rgb(255 255 255 / .6); box-shadow:0 0 0 1px rgb(14 18 27 / .18), 0 1px 3px rgb(14 18 27 / .4); }
+  .root[data-web] .brand { display:none; }
+  .root[data-web] .toast { right:auto; left:20px; top:64px; max-width:420px; }
+  .root[data-web] .next { gap:10px; max-width:270px; }
+  .root[data-web] .next img { width:54px; height:54px; border-radius:12px; }
+  .root[data-web] .nx b { font-size:13.5px; }
+  .root[data-web] .na { width:32px; height:32px; }
+  .root[data-web] .cause { display:grid; grid-template-columns:minmax(0, 1fr); grid-template-areas:none; gap:10px; margin:0; padding:0 32px 32px; border:0; border-radius:0;
+    background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; }
+  .root[data-web] .cause > * { grid-area:auto; }
+  .root[data-web] .ct { max-width:640px; font-size:32px; line-height:1.12; }
+  .root[data-web] .fig { font-size:14px; }
+  .root[data-web] .big { font-size:46px; }
+  .root[data-web] .rs { align-self:flex-end; justify-self:end; margin-top:12px; padding:10px 18px; font-size:15px; }
+
+  .root[data-web] .panel { position:relative; inset:auto; z-index:3; flex:1; justify-content:center; gap:20px; max-width:560px; padding:0; }
+  .root[data-web] .panelBrand { display:flex; align-items:center; gap:12px; font-size:26px; font-weight:600; }
+  .root[data-web] .panelBrand img { flex:none; width:40px; height:40px; }
+  .root[data-web] .tk { --pl:rgb(255 255 255 / .4); display:flex; align-items:center; gap:10px; margin:0; color:rgb(238 242 255 / .72); font-size:12px; font-weight:600;
+    letter-spacing:.16em; text-transform:uppercase; white-space:nowrap; overflow:hidden; }
+  .root[data-web] .tk::after { content:""; flex:1; max-width:120px; height:1px; background:linear-gradient(90deg, var(--pl), transparent); }
+  .root[data-web] .dot { flex:none; width:8px; height:8px; border-radius:50%; background:#1fc16b; animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  .root[data-web] .ttl { font-size:60px; text-align:left; }
+  .root[data-web] .btns { grid-template-columns:auto auto; justify-content:start; gap:12px; }
+  .root[data-web] .btn { height:56px; padding:0 28px; font-size:17px; }
+  .root[data-web] .gst { background:rgb(255 255 255 / .16); opacity:1; }
+  .root[data-web] .gg { width:26px; height:26px; }
+  .root[data-web] .pwr { grid-column:1 / -1; gap:12px; margin:6px 0 0; font-size:11px; letter-spacing:.16em; }
+  .root[data-web] .pwr::before, .root[data-web] .pwr::after { max-width:120px; }
+  .root[data-web] .pwr img { height:18px; filter:brightness(0) invert(1) drop-shadow(0 0 10px rgb(157 184 255 / .6)); }
+
+  /* Light draws the same deep silk and white words as Dark, as Sign in's web stage does (Ariq, 20 Dec 2026), not the
+     mockup's pale folds. */
+}
+
+/* Reduced motion: the story stands still (a tap steps it), no float, no slide-away, no blur-in, no rolling line or toast. */
+@media (prefers-reduced-motion: reduce) {
+  .photo, .track, .pg i, .btn, .next, .na, .rs { transition:none !important; }
+  .bars i.now, .nb[data-run] { animation:none; transform:none; }
+  .book, .toast, .next, .cause > *, .stage, .dot { animation:none !important; }
+}
