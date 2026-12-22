@@ -26,7 +26,7 @@ const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { min
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only, outsideUrl }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
@@ -44,6 +44,8 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   dollarsOnly?: boolean;
   /** One side only, without the switch (the web Activity's cause panel puts each in a tab of its own). */
   only?: "User" | "Organizer";
+  /** The cause's contract on Stellar, once funding is over: donors with no row here then gave outside the app, for good. */
+  outsideUrl?: string;
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
@@ -100,10 +102,13 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
 
       {source === "User" && donations.length === 0 && <div className={styles.empty}>
         <h3>{!activity.donationsAvailable && donorCount > 0 ? t("Donations couldn't be loaded right now.")
-          : donorCount > 0 ? t("No donations listed yet") : t("No donations yet")}</h3>
-        {donorCount > 0 && activity.donationsAvailable && <p>{donorCount === 1
+          : donorCount > 0 ? t(outsideUrl ? "Donations aren't listed here" : "No donations listed yet") : t("No donations yet")}</h3>
+        {donorCount > 0 && activity.donationsAvailable && (outsideUrl ? <p>{donorCount === 1
+          ? t("1 donor gave, confirmed on Stellar. The gift was made outside the app.")
+          : t("{n} donors gave, confirmed on Stellar. The gifts were made outside the app.", { n: donorCount.toLocaleString("en-US") })}{" "}
+          <a className={styles.textLink} href={outsideUrl} target="_blank" rel="noreferrer">{t("See on Stellar")}</a></p> : <p>{donorCount === 1
           ? t("1 donor gave, confirmed on Stellar. Each donation will be listed here.")
-          : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>}
+          : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>)}
         {!activity.donationsAvailable && donorCount > 0 && <button type="button" className={`${styles.link} ${styles.mt3}`} disabled={refreshing}
           onClick={onRefresh}>{t("Try again")}</button>}
       </div>}

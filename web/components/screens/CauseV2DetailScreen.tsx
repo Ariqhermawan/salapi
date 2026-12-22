@@ -34,6 +34,7 @@ import {
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
+import CausePayoutLink from "@/components/cause/CausePayoutLink";
 import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import CausePartnerCard from "@/components/cause/CausePartner";
@@ -640,7 +641,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
       </div>
 
       {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
-        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden}
+        outsideUrl={campaign.state === "Funding" ? undefined : `https://stellar.expert/explorer/testnet/contract/${contractId}`} />}
 
       {tab === "Proof" && <section className={styles.card}>
         <div className={styles.proofStats}>
@@ -656,7 +658,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
               {t("Organizer fee ({percent}) · {amount}", { percent: `${campaign.config.organizerFeeBps / 100}%`,
                 amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
             {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
-              ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} /></> : t("Organizer fee not claimed yet")}</p>}
+              ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} />
+                <CausePayoutLink activity={activity} action="claim_fee" /></> : t("Organizer fee not claimed yet")}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>
@@ -691,7 +694,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </li>)}</ol>
       </section>}
 
-      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} className={styles.mt3}>
+      {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} activity={activity} className={styles.mt3}>
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}
           onClick={() => setRating(true)}><RiStarFill size={18} aria-hidden="true" /> {t("Rate this cause")}</button></div>}
       </CauseProofOfDelivery>}
