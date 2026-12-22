@@ -20,14 +20,14 @@ const FEE_RECEIVER = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const ATTESTOR = "72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7";
 // K14's split-claims Cause contract (route prefix v4), deployed 20 Dec 2026 (PR #611).
 const SPLIT_CAUSE = "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55";
-// Cause v5 (withdraw anytime + admin freeze), deployed 21 Dec 2026 (PR #624). Registered, and hidden while SALAPI_CAUSE_V5 is off.
-const CAUSE_V5 = "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK";
+// Cause v5 (withdraw anytime + admin freeze), deployed again 23 Dec 2026 with its own attestor key (first: PR #624). Registered, and hidden while SALAPI_CAUSE_V5 is off.
+const CAUSE_V5 = "CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2";
 
 test("Cause v5 is pinned once in CONTRACTS and registered with its own ABI, never as a Cause v2 or current deployment", () => {
   assert.ok(StrKey.isValidContract(CAUSE_V5));
   const stellar = source("../lib/server/stellar.ts");
   assert.equal(stellar.split(CAUSE_V5).length - 1, 1);
-  assert.match(stellar, /causeCampaignV5Usdc: "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK",/);
+  assert.match(stellar, /causeCampaignV5Usdc: "CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2",/);
   const { causes } = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } });
   const v5 = causes.causeDeploymentByContract(CAUSE_V5);
   assert.deepEqual({ ...v5 }, { key: "v5", contractId: CAUSE_V5, wasm: 5, version: 5, asset: "USDC", tokenSac: IDS.usdcSac,

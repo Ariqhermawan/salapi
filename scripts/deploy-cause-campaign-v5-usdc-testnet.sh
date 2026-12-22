@@ -3,9 +3,9 @@
 # a dedicated admin key that can only freeze a reported cause (PR #624; plan-v42 rows "Pencairan Cause: tarik kapan
 # saja" and "Dompet organizer dan tarik ke exchange").
 #
-# Ariq named the authority on 20 Dec 2026: the token, Vault, Salapi receiver and attestor of Cause v3 · USDC (K14), plus
-# the admin account `salapi-cause-v5-admin-20261220`. They are pinned below; the script refuses if the environment names
-# anything else. The constructor runs at deploy and the contract has no setter or upgrade, so a wrong argument is
+# Ariq named the authority on 20 Dec 2026: the token, Vault and Salapi receiver of Cause v3 · USDC (K14), plus the admin
+# account `salapi-cause-v5-admin-20261220`; and on 23 Dec 2026 an attestor key of its own for v5
+# (`salapi-cause-v5-attestor-20261222`). They are pinned below; the script refuses if the environment names anything else. The constructor runs at deploy and the contract has no setter or upgrade, so a wrong argument is
 # permanent: deploy a fresh instance instead. The constructor also extends the instance and the code to the network's
 # maximum TTL, which the deployer pays once (expect several hundred Testnet XLM); the deploy simulation prints it first.
 #
@@ -14,7 +14,7 @@
 #   USDC_VAULT_ID                   must be the pinned Disaster Vault · USDC (CCYTNWES…)
 #   USDC_VAULT_SIGNERS              JSON array of its three guardians; the vault's config().signers must be exactly these
 #   USDC_CAUSE_SALAPI_FEE_RECEIVER  must be the pinned Salapi fee wallet (GBNLHGO5…)
-#   USDC_CAUSE_ATTESTOR_HEX         must be the pinned attestor key (72e5f78c…, i.e. GBZOL54M…OBN5)
+#   USDC_CAUSE_ATTESTOR_HEX         must be the pinned attestor key (e81360ee…, i.e. GDUBGYHO…JLJO)
 #   CAUSE_V5_ADMIN_PUBLIC           must be the pinned admin address (GDAFWOMN…). The public key only, never the secret.
 #
 # Arguments:
@@ -31,7 +31,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOKEN="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" # Circle Testnet USDC SAC
 VAULT="CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75"
 SALAPI="GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT"
-ATTESTOR="72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7"
+ATTESTOR="e81360eef2839ed8616fa1ede63e9ea81bdabcf5fe19f64b3a1aa5d72f532dc4"
 ADMIN="GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI"
 RPC_URL="https://soroban-testnet.stellar.org"
 PASSPHRASE="Test SDF Network ; September 2015"
@@ -109,10 +109,11 @@ deployer_entry="$(stellar ledger entry fetch account --account "$DEPLOYER" "${NE
 [[ "$deployer_entry" != *'"entries":[]'* ]] || { echo "FAIL  the deployer $DEPLOYER is not funded on Testnet." >&2; exit 1; }
 echo "PASS  admin is not the attestor, exists on Testnet; the deployer is funded and holds no role"
 
-# Total fee (inclusion + resources) of a transaction built with --build-only, by simulation. Signs and sends nothing.
+# Resource fee of a transaction built with --build-only, by simulation. Signs and sends nothing. Not the transaction's
+# own "fee": above 429 XLM that field cannot hold it and reads 0 (the CLI then sends the deploy in a fee bump).
 simulated_fee() {
   stellar tx simulate --source-account "$STELLAR_SOURCE" "${NET[@]}" \
-    | stellar tx decode --output json | grep -m 1 -o '"fee":[0-9]*' | cut -d: -f2
+    | stellar tx decode --output json | grep -m 1 -o '"resource_fee":"\?[0-9]*' | grep -o '[0-9]*$'
 }
 xlm() { awk -v s="$1" 'BEGIN { printf "%.7f XLM", s / 10000000 }'; }
 
@@ -120,7 +121,8 @@ ctor=(-- --token "$TOKEN" --vault "$VAULT" --salapi "$SALAPI" --attestor "$ATTES
 upload=(stellar contract upload --wasm "$WASM" --source-account "$STELLAR_SOURCE" "${NET[@]}")
 deploy_base=(stellar contract deploy --wasm-hash "$WASM_HASH" --source-account "$STELLAR_SOURCE" "${NET[@]}")
 deploy=("${deploy_base[@]}" "${ctor[@]}")
-deploy_fee() { "${deploy_base[@]}" --build-only "${ctor[@]}" | simulated_fee; }
+# From the file: CLI 26 and 27 refuse --wasm-hash together with --build-only. The file's hash is checked above.
+deploy_fee() { stellar contract deploy --wasm "$WASM" --source-account "$STELLAR_SOURCE" "${NET[@]}" --build-only "${ctor[@]}" | simulated_fee; }
 
 code_entry="$(stellar ledger entry fetch contract-code --wasm-hash "$WASM_HASH" "${NET[@]}")"
 code_on_chain=1

@@ -37,6 +37,7 @@ const GUARDIANS = [
 ];
 const FEE_RECEIVER = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const ATTESTOR = "72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7";
+const ATTESTOR_V5 = "e81360eef2839ed8616fa1ede63e9ea81bdabcf5fe19f64b3a1aa5d72f532dc4"; // v5 has its own key since 23 Dec 2026
 const NEW_VAULT = contract(41);
 const NEW_CAUSE = contract(42);
 
@@ -605,7 +606,7 @@ test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by 
   assert.equal(syntax.status, 0, syntax.stderr);
   const code = source(path);
   const body = code.split("\n").filter(line => !line.trimStart().startsWith("#")).join("\n");
-  const pinned = { VAULT: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", SALAPI: FEE_RECEIVER, ATTESTOR,
+  const pinned = { VAULT: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", SALAPI: FEE_RECEIVER, ATTESTOR: ATTESTOR_V5,
     ADMIN: "GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI" };
   for (const line of [`TOKEN="${USDC_SAC}"`, ...Object.entries(pinned).map(([name, value]) => `${name}="${value}"`),
     `RPC_URL="${TESTNET_RPC_URL}"`, `PASSPHRASE="${TESTNET_PASSPHRASE}"`]) assert.ok(code.includes(line), line);
@@ -634,7 +635,7 @@ test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by 
     writeFileSync(wasm, "not a real wasm");
     const sha = "0".repeat(64);
     const good = { STELLAR_SOURCE: "salapi-cause-v5-deployer", USDC_VAULT_ID: pinned.VAULT, USDC_VAULT_SIGNERS: JSON.stringify(GUARDIANS),
-      USDC_CAUSE_SALAPI_FEE_RECEIVER: pinned.SALAPI, USDC_CAUSE_ATTESTOR_HEX: ATTESTOR, CAUSE_V5_ADMIN_PUBLIC: pinned.ADMIN };
+      USDC_CAUSE_SALAPI_FEE_RECEIVER: pinned.SALAPI, USDC_CAUSE_ATTESTOR_HEX: pinned.ATTESTOR, CAUSE_V5_ADMIN_PUBLIC: pinned.ADMIN };
     const args = ["--wasm", wasm, "--wasm-sha256", sha];
     const cases: [Record<string, string>, string[], number, RegExp][] = [
       [{ ...good, USDC_VAULT_ID: LEGACY_XLM_VAULT }, args, 2, /not the pinned Disaster Vault/],
