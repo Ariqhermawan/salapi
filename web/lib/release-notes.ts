@@ -19,6 +19,16 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
+    id: 216,
+    date: "2026-12-23",
+    items: {
+      en: ["No username yet? Home now asks you to choose one, so people can send you money by name. Tap Not now to close it. It asks at most once a day."],
+      tl: ["Wala ka pang username? Tatanungin ka na ng Home na pumili, para mapadalhan ka ng pera gamit ang username mo. Pindutin ang Hindi muna para isara. Isang beses lang sa isang araw ito magtatanong."],
+      id: ["Belum punya username? Beranda kini mengajakmu memilihnya, supaya orang lain bisa kirim uang lewat namamu. Ketuk Nanti saja untuk menutup. Ajakan ini muncul paling banyak sekali sehari."],
+      vi: ["Bạn chưa có tên người dùng? Trang chủ nay mời bạn chọn một tên, để mọi người gửi tiền cho bạn bằng tên đó. Nhấn Để sau để đóng, và lời mời chỉ hiện nhiều nhất một lần mỗi ngày."],
+    },
+  },
+  {
     id: 215,
     date: "2026-12-22",
     items: {

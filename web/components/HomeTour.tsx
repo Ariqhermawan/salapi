@@ -3,12 +3,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
-import { homeIsQuiet, MENU_TIP_KEY } from "@/components/HomeAccountButton";
+import { MENU_TIP_KEY } from "@/components/HomeAccountButton";
 import { useT } from "@/components/I18nProvider";
 import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { homeIsQuiet } from "@/lib/ui/home-quiet";
 import { HOME_TOUR_KEY, HOME_TOUR_METADATA_KEY, placeBubble, tourDone, TOUR_LINES, type TourBox, type TourPlace } from "@/lib/ui/home-tour";
 import styles from "./HomeTour.module.css";
 

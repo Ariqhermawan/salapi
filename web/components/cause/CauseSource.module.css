@@ -230,6 +230,9 @@ a.organizer:active { scale: 0.98; }
 .sheetLayer { position: absolute; z-index: 20; inset: 0; display: flex; align-items: flex-end; pointer-events: auto; }
 .sheetOverlay { position: absolute; inset: 0; border: 0; background: var(--sl-overlay); animation: sheet-fade 300ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sheet { position: relative; width: 100%; max-height: 90%; overflow-y: auto; padding: 8px 20px calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--sl-line); border-radius: 24px 24px 0 0; background: var(--sl-surface); color: var(--sl-ink); animation: sheet-up 300ms cubic-bezier(0.32, 0.72, 0, 1); }
+/* The sheet itself takes the focus when it opens; the ring is for its controls. One that opens by itself (Home's username
+   popup, no tap before it) was drawn with a blue line all around. */
+.sheet:focus { outline: none; }
 .sheetHandle { width: 36px; height: 4px; margin: 0 auto 16px; border-radius: 99px; background: var(--sl-fill); }
 .sheetTitle { width: fit-content; max-width: 100%; margin: 0 0 12px; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; font: 500 24px/32px var(--font-sans); -webkit-text-fill-color: transparent; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
