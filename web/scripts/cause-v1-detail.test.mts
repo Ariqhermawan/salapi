@@ -37,7 +37,10 @@ test("Cause v1 donations use the explicit alias and leave legacy numeric donate 
   assert.equal(causeV1DonationPath("21", "success", { tx: "a".repeat(64) }), `/cause/v1-21/donate/success?tx=${"a".repeat(64)}`);
   const screen = readFileSync(new URL("../components/screens/CauseV1DetailScreen.tsx", import.meta.url), "utf8");
   const legacyRoute = readFileSync(new URL("../app/donate/[id]/(amount)/page.tsx", import.meta.url), "utf8");
-  assert.match(screen, /onClick=\{\(\) => router\.push\(causeV1DonationPath\(campaign\.id\)\)\}/);
+  // Cause v1 takes no new donations (2 Dec 2026): its button opens today's causes. A donation still waiting keeps its page.
+  assert.doesNotMatch(screen, /causeV1DonationPath\(campaign\.id\)/);
+  assert.match(screen, /onClick=\{\(\) => router\.push\("\/causes"\)\}/);
+  assert.match(screen, /router\.replace\(causeV1DonationPath\(campaign\.id, "success", \{ tx: result\.pending\.transactionHash \}\)\)/);
   assert.match(legacyRoute, /PrototypeDonationScreen/);
   assert.doesNotMatch(legacyRoute, /CauseV1DonationScreen/);
 });

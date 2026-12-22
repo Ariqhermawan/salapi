@@ -11,7 +11,6 @@ import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, org
 
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
 const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
-const v3 = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
 const runSlugs = pack.causes.filter(cause => Object.hasOwn(USDC_ORGANIZERS, cause.slug)).map(cause => cause.slug);
 
 test("the USDC run is the 12 USDC_ORGANIZERS causes, one per simulation account, each fixed to its v2-55..66 organizer", () => {
@@ -184,35 +183,25 @@ test("preflight labels: the app's photo kinds, and the Circle Testnet USDC issue
   assert.ok(source.includes(`USDC_TESTNET_ISSUER = "${USDC_ISSUER}"`));
 });
 
-test("a v3 dry run goes through the app's own create path: v3 contract, USDC token, exact goal, v3 metadata, catalog accepted", async () => {
+test("the app no longer takes a new v3 cause: the seed's v3 run stops at the draft, in and out of the USDC preview", async () => {
+  // New USDC causes go to the split-claims contract since 20 Dec 2026 (currentCauseDeployment); v3 keeps its causes and gifts.
   const saved = { rollout: process.env.SALAPI_USDC_ROLLOUT, owners: process.env.SALAPI_USDC_ROLLOUT_OWNERS };
   process.env.NEXT_PUBLIC_SITE_URL = "https://salapi.app";
   const address = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey();
   const organizer = { ownerId: "00000000-0000-4000-8000-0000000000a3", address, username: "patriciaaquino" };
   const now = BigInt(Math.floor(Date.now() / 1000));
-  const runtime = (deployment: "v2" | "v3") => createSeedRuntime({ mode: "dry-run", organizer, deployment, supabaseUrl: "https://fixture.supabase.co",
+  const runtime = () => createSeedRuntime({ mode: "dry-run", organizer, deployment: "v3", supabaseUrl: "https://fixture.supabase.co",
     signer: async () => { throw new Error("no signing in tests"); },
-    offlineChain: (_id, method) => ({ version: 2, token: deployment === "v3" ? usdcSac : "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-      clock: now, resolve: address, username_of: organizer.username } as Record<string, unknown>)[method] });
+    offlineChain: (_id, method) => ({ version: 2, token: usdcSac, clock: now, resolve: address, username_of: organizer.username } as Record<string, unknown>)[method] });
   try {
     delete process.env.SALAPI_USDC_ROLLOUT; delete process.env.SALAPI_USDC_ROLLOUT_OWNERS;
     const cause = pack.causes.find(item => item.slug === "hue-physiotherapy")!;
-    // Outside the preview the app refuses a v3 draft for this account: the seed cannot write to v3 by accident.
-    await assert.rejects(planCause(runtime("v3"), organizer, cause, 0), /Save draft: Cause deployment is not configured/);
-    assert.equal(enterUsdcPreview([organizer.ownerId]), "preview");
-    const plan = await planCause(runtime("v3"), organizer, cause, 0);
-    assert.equal(plan.contractId, v3);
-    assert.equal(plan.asset, "USDC");
-    assert.equal(plan.create.config.token, usdcSac);
-    assert.equal(plan.goalExact, true);
-    assert.equal(plan.goalUnits, usdcGoalUnits(cause.goalCents).toString());
-    assert.match(plan.metadataUri, /^https:\/\/salapi\.app\/api\/public\/cause-campaign-v3\/metadata\//);
-    assert.equal(plan.catalogAccepted, true);
-    assert.equal(plan.create.photoCount, 3);
-    assert.deepEqual(plan.uploads.map(file => file.file), [1, 2, 3].map(n => `photos/${cause.slug}-${n}.jpg`));
-    // No "example" label anywhere a donor sees it: the on-chain title and summary are the pack's own text.
-    assert.equal(plan.create.title, cause.title);
-    assert.doesNotMatch(`${plan.create.title} ${plan.create.summary} ${plan.metadataJson}`, /\b(example|contoh|AI concept)\b/i);
+    for (const preview of [false, true]) {
+      if (preview) assert.equal(enterUsdcPreview([organizer.ownerId]), "preview");
+      const seed = runtime();
+      await assert.rejects(planCause(seed, organizer, cause, 0), /Save draft: Cause deployment is not configured/);
+      assert.deepEqual(seed.prepared, [], "Nothing reaches the ledger step");
+    }
   } finally {
     if (saved.rollout === undefined) delete process.env.SALAPI_USDC_ROLLOUT; else process.env.SALAPI_USDC_ROLLOUT = saved.rollout;
     if (saved.owners === undefined) delete process.env.SALAPI_USDC_ROLLOUT_OWNERS; else process.env.SALAPI_USDC_ROLLOUT_OWNERS = saved.owners;

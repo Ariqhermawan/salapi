@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#
+# scan-range <from> <to>: the pre-commit rules over every commit between two
+# points, and over their combined change (which covers what a merge added). CI runs
+# it on each pull request; the same command works on a laptop:
+#
+#   bash .githooks/scan-range origin/main HEAD
+#
+# A secret that a later commit removed is still found: this repository is public,
+# so it leaked when it was pushed. Prints file names and reasons, never the line.
+# Exit 0 = clean, exit 1 = found something or could not look.
+
+hook="$(cd "$(dirname "$0")" && pwd)/pre-commit"
+cd "$(git rev-parse --show-toplevel)" || exit 1
+from=$(git merge-base "$1" "$2") && to=$(git rev-parse --verify "$2^{commit}") \
+	&& commits=$(git rev-list --no-merges "$from..$to") || {
+	echo "scan-range: cannot read the commits between '$1' and '$2', so nothing was scanned." >&2
+	exit 1
+}
+
+failed=0
+total=0
+SECRET_SCAN_RANGE="$from $to" bash "$hook" || failed=1
+for commit in $commits; do
+	total=$((total + 1))
+	SECRET_SCAN_RANGE="$commit^ $commit" bash "$hook" || {
+		echo "  in commit $commit" >&2
+		failed=1
+	}
+done
+
+if [ "$failed" -ne 0 ]; then
+	echo 'Treat a real key as leaked: replace it at its provider first. Then move the work to a' >&2
+	echo 'new branch without that commit, because merging would keep the key in the history of main.' >&2
+	exit 1
+fi
+echo "scan-range: $total commits scanned, no secrets or dotenv files."

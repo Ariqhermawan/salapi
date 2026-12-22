@@ -196,6 +196,10 @@ jobs:
       - name: GA4 and Meta Pixel helper, privacy and CSP
         run: npm run test:analytics
 
+      # A new scripts/*.test.mts runs here without being registered anywhere.
+      - name: Every other test file
+        run: npm run test:rest
+
   web-e2e-local:
     name: web E2E (local) ${{ matrix.shard }}/3
     runs-on: ubuntu-24.04
@@ -300,3 +304,21 @@ jobs:
 
       - name: Exact conversion and conservation tests
         run: npm run test:money
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The laptop hook's own rules, so nothing depends on whose hook is installed. A pull request scans its commits;
+      # main scans the last two days, which also covers what was merged with [skip ci].
+      - name: Scan commits with the pre-commit rules
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            bash .githooks/scan-range HEAD^1 HEAD^2
+          else
+            bash .githooks/scan-range "$(git rev-list -1 --first-parent --before='2 days ago' HEAD)" HEAD
+          fi
