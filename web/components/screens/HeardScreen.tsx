@@ -11,7 +11,7 @@ import { useWebLayoutShown } from "@/components/WebView";
 import WebEntryCard from "@/components/web/WebEntryCard";
 import { signupSourceCopy } from "@/lib/i18n/signup-source";
 import { entryCopy } from "@/lib/i18n/home-entry";
-import { SIGNUP_SOURCE_CHOICES, referralCode, type SignupSourceChoice } from "@/lib/referral";
+import { REFERRAL_HIDDEN, SIGNUP_SOURCE_CHOICES, referralCode, type SignupSourceChoice } from "@/lib/referral";
 import type { readSignupSource } from "@/lib/server/referrals";
 import styles from "./EntryFlow.module.css";
 
@@ -101,7 +101,7 @@ export default function HeardScreen({ signup, destination }: {
           <span className={styles.optionDot} aria-hidden="true" />
         </button>)}
       </div>
-      {choice === "referral" && canAnswer && <div className={styles.card} style={{ marginTop: 12 }}>
+      {choice === "referral" && canAnswer && !REFERRAL_HIDDEN && <div className={styles.card} style={{ marginTop: 12 }}>
         <label htmlFor="referral" className={styles.fieldLabel}>{c.code}</label>
         <input id="referral" className={styles.input} placeholder={e("8 characters")} autoComplete="off" autoCapitalize="characters" spellCheck={false}
           value={grouped(code)} aria-invalid={unknown} disabled={busy} onChange={event => { setText(event.target.value); setError(null); }} />

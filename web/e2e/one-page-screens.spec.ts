@@ -3,6 +3,7 @@ import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
+import { REFERRAL_HIDDEN } from "../lib/referral";
 
 // A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
 // tampil utuh", 10 Dec 2026). Such a screen marks its root `data-one-page`, and its drawings give way first
@@ -22,7 +23,8 @@ const ROUTES: Route[] = [
   { path: "/receive" },
   { path: "/withdraw" },
   { path: "/topup" },
-  { path: "/you/invite" },
+  // "/you/invite" goes to You while inviting is hidden (lib/referral.ts).
+  ...(REFERRAL_HIDDEN ? [] : [{ path: "/you/invite" }]),
   // A guest's Profile: the drawing gives way before the text (22 Dec 2026).
   { path: "/you" },
   { path: "/notifications" },

@@ -30,6 +30,8 @@ The cron jobs use `CRON_SECRET` on Vercel and the `ARISAN_CRON_SECRET` repositor
 
 ## 2. Referral reward
 
+**Hidden since 22 Dec 2026 (owner decision).** `REFERRAL_HIDDEN` in `web/lib/referral.ts` hides the screen and every link to it, and the server starts no new claim. A payout already signed is still reconciled, and saved codes, attributions and paid rewards stay. Setting it to `false` opens everything again.
+
 The referrals screen derives progress from server-verified D4 Testnet donation receipts. A referred account qualifies once its recorded D4 donations are estimated at $5 or more at a fresh XLM/USDC quote. Ten distinct qualified accounts earn one 20 USDC Testnet payment.
 
 Setup:

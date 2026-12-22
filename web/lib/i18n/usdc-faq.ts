@@ -26,7 +26,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Withdraw to a “Stellar wallet” sends USDC to another Stellar address, from $1. Salapi's $0.25 fee comes out of that amount, so $1 delivers $0.75, and the wallet must already accept Circle's Testnet USDC. Enter the address and memo exactly as the recipient gives them. Withdrawals to Indonesian or Philippine bank accounts aren't connected yet. Exchanges don't accept Testnet USDC; taking money out through an exchange only works on Mainnet.",
       ] },
       { title: "Are there fees?", body: [
-        "Salapi pays the network fee for your transactions, up to 100 XLM per transaction, and up to 50 transactions or 200 XLM per wallet every 24 hours. Above that limit, or when Salapi can't cover the fee, the transaction is refused and nothing is sent. The one exception is turning on USDC in the referral screen, which uses a tiny amount of your own XLM.",
+        "Salapi pays the network fee for your transactions, up to 100 XLM per transaction, and up to 50 transactions or 200 XLM per wallet every 24 hours. Above that limit, or when Salapi can't cover the fee, the transaction is refused and nothing is sent.",
         "Sending to an @username has no Salapi fee. Withdraw has a $0.25 Salapi fee. Donations include 1% for the Disaster Vault, 1% for Salapi and the organizer fee of 0–5%. Tips include 1% for the Disaster Vault and 1% for Salapi.",
       ] },
       { title: "What are the risks?", body: [], bullets: [
@@ -62,7 +62,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Ang Mag-withdraw sa “Stellar wallet” ay nagpapadala ng USDC sa ibang Stellar address, simula $1. Kinukuha sa halagang iyon ang $0.25 na fee ng Salapi, kaya $0.75 ang darating sa $1, at dapat tumatanggap na ang wallet ng Testnet USDC ng Circle. Ilagay ang address at memo nang eksakto gaya ng ibinigay ng tatanggap. Hindi pa konektado ang pag-withdraw sa bank account sa Pilipinas o Indonesia. Hindi tumatanggap ng Testnet USDC ang mga exchange; sa Mainnet lang gagana ang paglabas ng pera sa exchange.",
       ] },
       { title: "May bayad ba?", body: [
-        "Binabayaran ng Salapi ang network fee ng mga transaksyon mo, hanggang 100 XLM bawat transaksyon, at hanggang 50 transaksyon o 200 XLM bawat wallet kada 24 oras. Lampas sa limit na iyon, o kapag hindi kayang bayaran ng Salapi ang fee, tatanggihan ang transaksyon at walang maipapadala. Isa lang ang exception: ang pag-enable ng USDC sa referral screen, na gumagamit ng kaunting sarili mong XLM.",
+        "Binabayaran ng Salapi ang network fee ng mga transaksyon mo, hanggang 100 XLM bawat transaksyon, at hanggang 50 transaksyon o 200 XLM bawat wallet kada 24 oras. Lampas sa limit na iyon, o kapag hindi kayang bayaran ng Salapi ang fee, tatanggihan ang transaksyon at walang maipapadala.",
         "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw. Kasama sa donation ang 1% para sa Disaster Vault, 1% para sa Salapi at ang 0–5% na organizer fee. Kasama sa tip ang 1% para sa Disaster Vault at 1% para sa Salapi.",
       ] },
       { title: "Ano ang mga panganib?", body: [], bullets: [
@@ -98,7 +98,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Tarik dana ke “Wallet Stellar” mengirim USDC ke alamat Stellar lain, mulai dari $1. Biaya Salapi $0.25 dipotong dari jumlah itu, jadi $1 sampai sebagai $0.75, dan wallet tujuan harus sudah menerima USDC Testnet dari Circle. Isi alamat dan memo persis seperti yang diberikan penerima. Penarikan ke rekening bank Indonesia atau Filipina belum tersambung. Exchange tidak menerima USDC Testnet; keluar lewat exchange baru berlaku di Mainnet.",
       ] },
       { title: "Apakah ada biayanya?", body: [
-        "Salapi membayar biaya jaringan transaksimu, sampai 100 XLM per transaksi, dan sampai 50 transaksi atau 200 XLM per wallet per 24 jam. Di atas batas itu, atau saat Salapi tidak bisa menanggung biayanya, transaksi ditolak tanpa terkirim. Pengecualiannya hanya mengaktifkan USDC di layar referral, yang memakai sedikit XLM milikmu sendiri.",
+        "Salapi membayar biaya jaringan transaksimu, sampai 100 XLM per transaksi, dan sampai 50 transaksi atau 200 XLM per wallet per 24 jam. Di atas batas itu, atau saat Salapi tidak bisa menanggung biayanya, transaksi ditolak tanpa terkirim.",
         "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana dipotong biaya Salapi $0.25. Donasi dipotong 1% Disaster Vault, 1% Salapi, dan bagian penggalang dana 0–5%. Tip dipotong 1% Disaster Vault dan 1% Salapi.",
       ] },
       { title: "Apa risikonya?", body: [], bullets: [
@@ -134,7 +134,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Rút tiền đến “Ví Stellar” gửi USDC đến một địa chỉ Stellar khác, từ $1. Phí $0,25 của Salapi trừ vào số tiền đó, nên $1 sẽ đến nơi là $0,75, và ví nhận phải chấp nhận USDC Testnet của Circle từ trước. Nhập địa chỉ và memo đúng như người nhận cung cấp. Rút về tài khoản ngân hàng ở Indonesia hoặc Philippines chưa được kết nối. Sàn giao dịch không nhận USDC Testnet; rút tiền qua sàn chỉ hoạt động trên Mainnet.",
       ] },
       { title: "Có mất phí không?", body: [
-        "Salapi trả phí mạng cho các giao dịch của bạn, tối đa 100 XLM mỗi giao dịch, và tối đa 50 giao dịch hoặc 200 XLM mỗi ví trong 24 giờ. Vượt quá giới hạn đó, hoặc khi Salapi không thể trả phí, giao dịch bị từ chối và không có gì được gửi. Ngoại lệ duy nhất là bật USDC ở màn hình giới thiệu bạn bè, dùng một lượng rất nhỏ XLM của chính bạn.",
+        "Salapi trả phí mạng cho các giao dịch của bạn, tối đa 100 XLM mỗi giao dịch, và tối đa 50 giao dịch hoặc 200 XLM mỗi ví trong 24 giờ. Vượt quá giới hạn đó, hoặc khi Salapi không thể trả phí, giao dịch bị từ chối và không có gì được gửi.",
         "Gửi đến @username không mất phí Salapi. Rút tiền mất phí Salapi $0,25. Mỗi khoản quyên góp gồm 1% cho Disaster Vault, 1% cho Salapi và phí người tổ chức 0–5%. Mỗi khoản tip gồm 1% cho Disaster Vault và 1% cho Salapi.",
       ] },
       { title: "Có những rủi ro gì?", body: [], bullets: [
