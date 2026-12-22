@@ -208,6 +208,8 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
         const next = { status: "ready" as const, ...result, listed };
         // The same answer keeps the drawn catalog (and the strip read for it); a changed one replaces both.
         const drawn = lastPublic.catalog;
+        // A warm copy can be older than the causes the page or this device drew: the newer figures stay.
+        if (drawn?.status === "ready" && BigInt(next.now) < BigInt(drawn.now)) return result.now;
         const same = drawn?.status === "ready" && JSON.stringify(drawn) === JSON.stringify(next);
         if (!same) lastPublic.catalog = next;
         setCatalog(current => same && current === drawn ? current : next);
