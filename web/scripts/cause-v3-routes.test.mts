@@ -21,6 +21,7 @@ import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
+import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
@@ -261,10 +262,13 @@ test("[C21] the phase cookie lists the harness causes from the server's own rule
   assert.equal((await quiet.api.causeCatalogGET(get("/x"), "v3")).status, 404);
 });
 
+type SharePreview = { title: string; description: string; openGraph: { title: string; images: Array<{ url: string }> }; twitter: { images: Array<{ url: string }> } };
 const GUIUAN = "Tarps, rice and water for 60 storm-hit families in Guiuan";
 const showcaseModule = load("../lib/disaster-showcase.ts", {});
 const seedContent = load("../lib/i18n/cause-seed-content.ts", { "../disaster-showcase.ts": showcaseModule });
-function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string) {
+const COVER = "https://media.example.test/storage/v1/object/public/causes/cover.jpg";
+function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string,
+  published?: { coverSrc: string; story: string }) {
   const reads: Array<{ key: string; id: string }> = [];
   const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
   const Detail = () => null;
@@ -280,8 +284,9 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
         reads.push({ key: options.deployment.key, id });
         return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: id === "6" ? GUIUAN : `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
       },
-      async publicCauseV2Display() { return undefined; },
+      async publicCauseV2Display() { return published; },
     },
+    "@/lib/ui/optimized-media": { isOptimizableMedia: (src: string) => src.startsWith("https://media.example.test/"), optimizedMediaUrl },
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
@@ -317,9 +322,17 @@ test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and
   const plain = { type: "website", siteName: "Salapi", title: "Cause 5 · Salapi", images: [{ url: "/opengraph-image.png" }] };
   assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi", openGraph: plain,
     twitter: { card: "summary_large_image", title: "Cause 5 · Salapi", images: [{ url: "/twitter-image.png" }] } });
+  // With a verified publication the preview shows the cause's own photo, small enough for a chat, and a cause without a
+  // summary is introduced by its story; the logo above is only for a cause whose photo could not be verified.
+  const photo = await causePage(pinnedRegistry(), {}, undefined, null, undefined, { coverSrc: COVER, story: "First paragraph.\n\nSecond." })
+    .metadata("v3-5") as SharePreview;
+  assert.equal(photo.description, "First paragraph.");
+  for (const card of [photo.openGraph, photo.twitter]) assert.deepEqual(JSON.parse(JSON.stringify(card.images)), [{ url: optimizedMediaUrl(COVER, 1080), alt: "Cause 5" }]);
   // An illustrated disaster (lib/disaster-showcase.ts) names its illustration in the tab and share preview, as its page
-  // does, in the viewer's language; the chain title never shows.
-  const haze = await app.metadata("v3-6") as { title: string; description: string; openGraph: { title: string } };
+  // does, in the viewer's language and with its own cover; the chain title never shows.
+  const haze = await app.metadata("v3-6") as SharePreview;
+  assert.match(haze.openGraph.images[0].url, /^\/disasters\/karhutla-kalbar-2026\//);
+  assert.equal(haze.twitter.images[0].url, haze.openGraph.images[0].url);
   assert.equal(haze.title, "Masks and clean water for families in the West Kalimantan haze · Salapi");
   assert.equal(haze.openGraph.title, haze.title);
   assert.match(haze.description, /West Kalimantan/);

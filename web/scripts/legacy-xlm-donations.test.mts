@@ -791,9 +791,11 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
     const text = d4CampaignStatus(campaign, now);
     assert.equal(d4CardStatus(campaign, now), text === "Ended" || text === "Ready to close" ? "Closed" : text, "the card mapping it replaces");
   }
-  const page = async (settings: Record<string, string>, harness: "default" | null = null, made: boolean | null | "slow" = true, prop = "donationsClosed") => {
-    const exports = {} as { default(props: unknown): Promise<Element> };
+  const load = (settings: Record<string, string>, harness: "default" | null = null, made: boolean | null | "slow" = true, photo = "", registered = true) => {
+    const exports = {} as { default(props: unknown): Promise<Element>; generateMetadata(props: unknown): Promise<unknown> };
     runInNewContext(transpile("../app/organizer/[username]/page.tsx", true), { exports, Error, setTimeout, clearTimeout, require(name: string) {
+      if (name === "react") return { cache: (read: unknown) => read };
+      if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotos: async () => ({ photos: new Map(photo ? [[creator, photo]] : []) }) };
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (name === "next/navigation") return { notFound: forbidden("notFound") };
       if (name === "@stellar/stellar-sdk") return { StrKey };
@@ -801,14 +803,17 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES: [] };
       if (name === "@/components/screens/OrganizerProfileScreen") return { default: "OrganizerProfileScreen" };
       if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { str: (value: string) => value },
-        readContract: async () => creator };
+        readContract: async () => { if (!registered) throw new Error("HostError: Error(Contract, #3)"); return creator; } };
       if (name === "@/lib/server/e2eHarness") return { harnessRolloutPhase: async () => harness };
       if (name === "@/lib/server/causeOrganizer") return { createdAnyCause: () => made === "slow" ? new Promise(() => undefined) : Promise.resolve(made) };
       if (name === "@/lib/server/usdcRollout") return usdcRolloutModule(settings);
       if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule(settings);
       throw new Error(`Unexpected organizer page dependency ${name}`);
     } });
-    const tree = await exports.default({ params: Promise.resolve({ username: "readers_club" }) });
+    return exports;
+  };
+  const page = async (settings: Record<string, string>, harness: "default" | null = null, made: boolean | null | "slow" = true, prop = "donationsClosed") => {
+    const tree = await load(settings, harness, made).default({ params: Promise.resolve({ username: "readers_club" }) });
     return nodes(tree).find(node => node.type === "OrganizerProfileScreen")?.props[prop];
   };
   assert.equal(await page(env("off")), false);
@@ -820,4 +825,17 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
   assert.equal(await page(env("off"), null, true, "donor"), false);
   assert.equal(await page(env("off"), null, null, "donor"), false);
   assert.equal(await page(env("off"), null, "slow", "donor"), false);
+  // The share preview names the person, says what the page shows, and carries their public photo in the small card.
+  const preview = async (made: boolean, photo = "", registered = true) => JSON.parse(JSON.stringify(
+    await load(env("off"), null, made, photo, registered).generateMetadata({ params: Promise.resolve({ username: " Readers_Club" }) }))) as
+    { title: string; description?: string; openGraph?: { images: Array<{ url: string }> }; twitter?: { card: string } };
+  const organizer = await preview(true, "/api/public/account-photo/x?v=1");
+  assert.equal(organizer.title, "@readers_club · Salapi");
+  assert.match(organizer.description ?? "", /^Causes by @readers_club/);
+  assert.equal(organizer.openGraph?.images[0].url, "/api/public/account-photo/x?v=1");
+  assert.equal(organizer.twitter?.card, "summary");
+  const donor = await preview(false);
+  assert.doesNotMatch(donor.description ?? "", /Causes by/, "a donor is not introduced as an organizer");
+  assert.equal(donor.openGraph, undefined, "no photo keeps the logo card of the layout");
+  assert.deepEqual(await preview(true, "", false), { title: "Organizer profile · Salapi" }, "an unregistered name is never confirmed");
 });
