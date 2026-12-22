@@ -128,18 +128,18 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const empty = pool === 0n && withdrawn === 0n;
   const figure = <div className={styles.figure}><small>{t("Still to withdraw")}</small><b>{money(pool)}</b></div>;
 
-  const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(view.steps.withdraw === "open" && !empty) || undefined}>
+  const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(view.steps.withdraw === "open" && !empty) || undefined} data-done={view.steps.withdraw === "done" || undefined}>
     <div className={styles.cardHead}><span className={styles.badge} aria-hidden><RiHeart3Line size={20} /></span>
       <span className={styles.text}><b>{t("This cause's donations")}</b><small>{t("From donors. Kept safe until you withdraw it.")}</small></span></div>
     {standing}
     {empty ? <div className={styles.stackTight}><b className={kit.labelMd}>{t("No donations yet")}</b><p className={styles.small}>{t("When someone donates, the money waits here until you withdraw it.")}</p>
       <ShareCause routeId={view.routeId} title={view.title} label={t("Share your cause")} /></div> : <>
-      <div className={styles.phoneOnly}>{figure}{reaches ? <p className={styles.small}>{reaches}</p> : null}</div>
+      <div className={styles.phoneOnly}>{figure}{reaches ? <p className={cx(styles.small, styles.calm)}>{reaches}</p> : null}</div>
       {!view.recordsAvailable ? <div className={styles.stackTight}><p className={cx(styles.small, styles.warn)} role="alert">{t("Your withdrawals can't be loaded right now. Your money is safe. Try again in a moment.")}</p>
         <WalletButton kind="secondary" busy={busy === "read"} onClick={() => void act("read", () => actions.reconcile(view.routeId))}>{t("Try again")}</WalletButton></div>
         : pool > 0n && !waiting ? <>
           <WalletButton disabled={!canStart || busy !== null} kind={view.steps.proof === "open" || ready ? "secondary" : "primary"} onClick={() => openWithdraw()}>{t("Withdraw to your exchange")}</WalletButton>
-          {blocked("withdraw") ?? <p className={styles.small}>{t("Goes straight to your exchange. It never mixes with your Personal money.")}</p>}
+          {blocked("withdraw") ?? <p className={cx(styles.small, styles.calm)}>{t("Goes straight to your exchange. It never mixes with your Personal money.")}</p>}
         </> : null}
       {reached > 0n ? <button type="button" className={cx(styles.more, styles.phoneOnly)} onClick={() => setSheet("history")}><span>{t("Reached your exchange")} <b>{money(reached)}</b></span><RiArrowRightSLine size={20} aria-hidden /></button> : null}
     </>}

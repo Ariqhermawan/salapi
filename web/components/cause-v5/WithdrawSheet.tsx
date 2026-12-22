@@ -4,7 +4,7 @@
 // scan or photo (Q2, Q7, Q8), the amount (U5, U9) and the check before sending (Q6). Nothing leaves the cause before the
 // last button. A QR fills in the address only: the memo is always typed or pasted by the organizer.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiCameraOffLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
 import { useWebView } from "@/components/WebView";
 import { ListRow, Rows, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, problemText } from "@/lib/cause-v5-form";
@@ -249,13 +249,14 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     </Camera>;
     foot = photoButton(t("Use a photo"), "secondary");
   } else if (step === "camera-off") {
-    body = <p className={kit.paraSm}>{camera === "missing" ? t("Salapi can't find a camera on this device. Use a photo of the QR, or paste the address.")
-      : t("Allow the camera for Salapi in your phone settings, or use a photo of the QR. A photo needs no camera.")}</p>;
+    body = <div className={styles.stack}><span className={styles.cameraOff} aria-hidden><RiCameraOffLine size={28} /></span><p className={kit.paraSm}>{camera === "missing" ? t("Salapi can't find a camera on this device. Use a photo of the QR, or paste the address.")
+      : web ? t("Allow the camera for Salapi in your browser's settings, or use a photo of the QR. A photo needs no camera.")
+        : t("Allow the camera for Salapi in your phone settings, or use a photo of the QR. A photo needs no camera.")}</p></div>;
     foot = <>{photoButton(t("Use a photo"))}
       {camera === "missing" ? <WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton>
         : <WalletButton kind="secondary" onClick={openCamera}>{t("Try the camera again")}</WalletButton>}</>;
   } else if (step === "no-qr") {
-    body = <div className={styles.stack}><p className={kit.paraSm}>{t("We couldn't read a QR from it, so nothing was filled in.")}</p>
+    body = <div className={styles.stack}><p className={styles.small}>{t("We couldn't read a QR from it, so nothing was filled in.")}</p>
       <NumberedList items={[[t("Open the deposit page in {ex}", { ex }), t("Deposit, then USDC, then the Stellar network.")], [t("Take a screenshot"), t("Keep the whole QR and the memo in the picture.")], [t("Choose that screenshot here"), t("We fill in the address. You type the memo.")]]} /></div>;
     foot = <>{photoButton(t("Choose another photo"))}<WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton></>;
   } else if (step === "amount" && range && plan) {
@@ -279,7 +280,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <label className={kit.fieldLabel} style={{ margin: 0 }} htmlFor={limits.onlyAll ? undefined : `${ids}amount`}>{t("How much do you need now?")}</label>
         {limits.onlyAll ? <>
           <p className={styles.bigAmount}>{t("{amount} left", { amount: formatUsdcAvailable(view.poolUnits) })}</p>
-          <Problem tone="warning" quiet>{t("Less than {min} left, so you can withdraw all of it.", { min })}{practice ? "" : ` ${t("It joins your balance there, and you can sell it P2P with other money.")}`}</Problem>
+          <p className={styles.small}>{t("Less than {min} left, so you can withdraw all of it.", { min })}{practice ? "" : ` ${t("It joins your balance there, and you can sell it P2P with other money.")}`}</p>
         </> : <>
           <div className={styles.amount} data-invalid={plan.problem === "too_much" || plan.problem === "too_small" || undefined}><span aria-hidden>$</span>
             <input id={`${ids}amount`} inputMode="decimal" autoComplete="off" placeholder="0.00" value={amount} aria-describedby={`${ids}amount-note`} disabled={busy}
@@ -324,7 +325,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       <Rows label={t("Check before you send")}>
         <ListRow label={t("To")} value={<span className={styles.toRow}><ExchangeMark exchange={draft.exchange} practice={practice} size={24} />{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</span>} />
         <div className={kit.row}>{detail(t("Address"), t("Check the first and last 4"))}<b className={styles.code}><span className="sr-only">{address}</span><span aria-hidden>{ends(address)}</span></b></div>
-        <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={styles.code}>{muxed || !memo ? t("No memo") : memo}</b></div>
+        <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={cx(styles.code, memo.length < 13 && styles.memo)}>{muxed || !memo ? t("No memo") : memo}</b></div>
         {review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
         <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{arrive}</b></div>
         <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>
