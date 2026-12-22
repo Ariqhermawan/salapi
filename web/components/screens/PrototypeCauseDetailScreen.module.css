@@ -43,6 +43,11 @@
 .statusLine { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--sl-line); }
 .statusLine > span:last-child { color: var(--sl-sub); font-size: 10px; line-height: 15px; }
 .status { display: inline-flex; flex: none; align-items: center; min-height: 21px; padding: 0 8px; border-radius: 999px; background: #5c5c5c; color: #fff; font-size: 9px; font-weight: 600; line-height: 15px; white-space: nowrap; }
+.status_funding { background: #335cff; }
+.status_success { background: #1daf61; color: #0e2b18; }
+.status_review { background: #335cff; }
+.status_waiting { background: #e16614; color: #361a0c; }
+.status_paused { background: #5c5c5c; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; min-height: 38px; padding: 3px; border: 1px solid var(--sl-line); border-radius: 11px; background: #f0f0f0; }
 [data-theme="dark"] .tabs { background: #262626; }
 .tabs button { min-width: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sl-sub); font-size: 12px; font-weight: 500; }
