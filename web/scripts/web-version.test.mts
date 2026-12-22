@@ -144,7 +144,7 @@ test("a cause's page in the web version reads in two columns, and only there", (
   assert.match(aside, /<\/section>\}\n\s*<\/WebColumn>\n\s*<\/WebColumn>\n\s*$/);
   // Phones keep one column in the old order: the story block still comes between the funding card and the tabs.
   assert.match(screen, /const storyBlock = <>\n\s*\{showcase && <ShowcaseNews [^]*?<section className=\{`\$\{styles\.card\} \$\{styles\.story\}`\}>[^]*?\{showcase && <ShowcaseAidGroups [^\n]*\n\s*\{\/\* C14 [^]*?\{!web && [^]*? \/>\}\n\s*<\/>;/);
-  assert.match(screen, /scrollIntoView\(\{ block: web \? "nearest" : "start" \}\)/);
+  assert.match(screen, /scrollIntoView\(\{ block: web \? "nearest" : "start", behavior: "instant" \}\)/);
   // A showcase disaster's clip fits the left column, only on that page in the web version.
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /@media \(min-width: 1024px\) and \(pointer: fine\) \{\n  :global\(html\[data-view="web"\] main\[data-web-cause\]\) > \.hero \{/);
 });

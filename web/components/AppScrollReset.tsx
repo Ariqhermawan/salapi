@@ -20,8 +20,6 @@ export default function AppScrollReset() {
     const plan = commitAppNavigation(pathname, query);
     const main = document.getElementById("app-content");
     if (!plan || !main) return;
-    // A cause opened at a tab holds the tabs in place while it loads, but not over a place restored here.
-    main.dataset.scrollRestored = plan.restore && plan.top > 0 ? "1" : "";
     cancelRestore.current?.();
     // A POP can render a loading state before the longer saved screen. Retry
     // only until its height permits restoration, and stop on user interaction.

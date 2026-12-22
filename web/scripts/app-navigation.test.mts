@@ -11,7 +11,7 @@ const ORIGIN = "https://salapi.example";
 const NEXT_STATE = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ["app", "test"] }, custom: "keep" };
 class Surface extends EventTarget {
   scrollTop = 0;
-  scrollHeight = 2000; dataset: Record<string, string> = {};
+  scrollHeight = 2000;
   clientHeight = 700;
   firstElementChild = {};
   campaignListReady = true;
@@ -129,6 +129,24 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   navigate(context, tracker, "/");
   assert.equal(tracker.viewSnapshot("home-circles"), "");
   assert.equal(context.win.history.length, 3, "new push after Back drops the forward branch");
+  stop();
+});
+
+test("only Back, Forward and a reload count as a return; a new screen or a restarted tracker does not", () => {
+  const context = fakeWindow(); const tracker = context.tracker(); let stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "a link opened in a new page");
+  stop(); stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "React mounts the effect twice in development");
+  commit(context, tracker);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false);
+  context.win.history.go(-1);
+  assert.equal(tracker.isReturn(), true);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false, "the next screen is new, also right after a Back");
+  stop();
+  const reloaded = context.tracker(); stop = reloaded.start();
+  assert.equal(reloaded.isReturn(), true, "a reload");
   stop();
 });
 

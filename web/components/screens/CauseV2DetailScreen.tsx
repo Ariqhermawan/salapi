@@ -16,6 +16,7 @@ import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { isReturnNavigation } from "@/lib/ui/app-navigation";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
@@ -156,24 +157,27 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const toTabs = openReviews || !!asked;
   // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
   // A link to a tab stays at the tabs while the comments and photos above them come in, until the reader touches the page
-  // (10 s at most). After Back or a reload the reader's own place wins (AppScrollReset).
+  // (10 s at most). After Back or a reload the reader's own place wins.
   useLayoutEffect(() => {
     const main = document.getElementById("app-content");
     if (!toTabs || !main?.firstElementChild) return;
-    const show = () => tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" });
-    const touches = ["wheel", "touchstart", "pointerdown", "keydown"];
-    const hold = () => { if (main.dataset.scrollRestored) stop(); else show(); };
+    const hold = () => {
+      if (isReturnNavigation()) stop();
+      else tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start", behavior: "instant" });
+    };
+    // AppScrollReset starts every new screen at the top, sometimes a moment after this.
+    const reset = () => { if (main.scrollTop === 0) hold(); };
+    const touches = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"];
     const grown = new ResizeObserver(hold);
     const timer = window.setTimeout(stop, 10_000);
     function stop() {
-      grown.disconnect(); window.clearTimeout(timer); main!.removeEventListener("scroll", hold);
+      grown.disconnect(); window.clearTimeout(timer); main!.removeEventListener("scroll", reset);
       touches.forEach(touch => window.removeEventListener(touch, stop));
     }
-    show();
     grown.observe(main.firstElementChild);
-    // AppScrollReset starts every new screen at the top, sometimes a moment after this.
-    main.addEventListener("scroll", hold, { passive: true });
+    main.addEventListener("scroll", reset, { passive: true });
     touches.forEach(touch => window.addEventListener(touch, stop, { passive: true }));
+    hold();
     return stop;
   }, [toTabs, web]);
 
