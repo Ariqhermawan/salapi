@@ -106,13 +106,13 @@ test("back after a long while: the strip never flashes before the automatic relo
   const g = globalThis as Record<string, unknown>;
   const saved = { window: g.window, document: g.document, fetch: g.fetch, now: Date.now };
   const session = new Map<string, string>();
-  let reloads = 0, now = 1_000_000, build = "e2e-new-1", sheet = false;
+  let reloads = 0, now = 1_000_000, build = "e2e-new-1", sheet = false, reading = false;
   const listeners = new Map<string, () => void>();
   const doc = {
     visibilityState: "visible", activeElement: null,
     addEventListener: (type: string, run: () => void) => { listeners.set(type, run); },
     removeEventListener: () => {},
-    querySelectorAll: (selector: string) => (sheet && selector.includes("role=\"dialog\"") ? [{ getClientRects: () => [1] }] : []),
+    querySelectorAll: (selector: string) => (sheet && selector.includes("role=\"dialog\"") || reading && selector.includes("update-notes") ? [{ getClientRects: () => [1] }] : []),
   };
   g.window = {
     location: { pathname: "/app", search: "", reload: () => { reloads++; } },
@@ -143,6 +143,15 @@ test("back after a long while: the strip never flashes before the automatic relo
     assert.equal(reloads, 1, "no reload over an open sheet");
     assert.equal(appUpdate.state(), "ready");
     assert.equal(states[0], "hidden", "held while deciding");
+
+    // The card's notes are unfolded: the page stays and the card never blinks, until they are folded again.
+    states.length = 0; sheet = false; reading = true;
+    await comeBack();
+    assert.equal(reloads, 1, "no reload while the notes are read");
+    assert.deepEqual(states, [], "the card stays where it is");
+    reading = false;
+    await comeBack();
+    assert.equal(reloads, 2, "folded again, the safe moment works as before");
   } finally {
     stop(); unwatch();
     Object.assign(g, { window: saved.window, document: saved.document, fetch: saved.fetch });
