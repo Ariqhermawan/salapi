@@ -12,10 +12,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 211,
     date: "2026-12-22",
     items: {
-      en: ["Salapi opens sooner on a slow connection: your phone downloads less before Home, Donate and the Disaster Vault are ready."],
-      tl: ["Mas mabilis nang bumukas ang Salapi kapag mabagal ang internet: mas kaunti na ang dina-download ng phone mo bago maging handa ang Home, Donate, at Disaster Vault."],
-      id: ["Salapi kini lebih cepat terbuka di internet lambat: HP kamu mengunduh lebih sedikit sebelum Beranda, Donasi, dan Disaster Vault siap."],
-      vi: ["Salapi nay mở nhanh hơn khi mạng chậm: điện thoại tải ít hơn trước khi Trang chủ, Quyên góp và Disaster Vault sẵn sàng."],
+      en: ["Salapi opens sooner on a slow connection: your phone downloads less before Home and Donate are ready."],
+      tl: ["Mas mabilis nang bumukas ang Salapi kapag mabagal ang internet: mas kaunti na ang dina-download ng phone mo bago maging handa ang Home at Donate."],
+      id: ["Salapi kini lebih cepat terbuka di internet lambat: HP kamu mengunduh lebih sedikit sebelum Beranda dan Donasi siap."],
+      vi: ["Salapi nay mở nhanh hơn khi mạng chậm: điện thoại tải ít hơn trước khi Trang chủ và Quyên góp sẵn sàng."],
     },
   },
   {
