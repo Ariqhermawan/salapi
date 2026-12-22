@@ -3,6 +3,7 @@
 // lands payments late or unseen, the RPC, Horizon and the database go down, and people tap twice and in two tabs.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Networks, scValToNative, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { DONOR, GIVER, key, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
 
@@ -26,24 +27,24 @@ function weather(w: World, rng: Rng): void {
   const { chain } = w;
   chain.step = pick(rng, OUTCOMES); chain.withdraw = pick(rng, OUTCOMES); chain.forward = pick(rng, OUTCOMES);
   // Most troubles are short.
-  if (rng(5) < 2) { Object.assign(chain, { rpcDown: false, horizonDown: false, sponsorRefuses: false, forgets: "none" }); chain.broken.clear(); }
+  if (rng(5) < 2) { Object.assign(chain, { rpcDown: false, horizonDown: false, sponsorRefuses: false }); chain.broken.clear(); }
   switch (rng(12)) {
     case 0: chain.rpcDown = !chain.rpcDown; break;
     case 1: chain.horizonDown = !chain.horizonDown; break;
     case 2: chain.sponsorRefuses = !chain.sponsorRefuses; break;
     // Days later: what was on its way landed or not, the RPC no longer knows it, and Horizon may be away at that moment.
-    case 3: if (rng(2)) while (w.landLate()); chain.forgets = pick(rng, ["payments", "all"]); chain.now += 700_000n; chain.horizonDown = rng(2) === 0; break;
+    case 3: if (rng(2)) while (w.landLate()); chain.now += 700_000n; chain.horizonDown = rng(2) === 0; break;
     case 4: chain.broken.clear(); if (rng(2)) chain.broken.add(`${pick(rng, ["cause_campaign_v2_operations", "cause_v5_withdrawals"])}:${pick(rng, ["insert", "update", "read"])}`); break;
     case 5: case 6: chain.now += BigInt(1 + rng(60)); break;
     case 7: chain.now += BigInt(100 + rng(200)); break;
     default: w.landLate();
   }
 }
-/** Every service answers again, and nothing sent before can land any more. */
-function calm(w: World): void {
-  Object.assign(w.chain, { rpcDown: false, horizonDown: false, sponsorRefuses: false, forgets: "none", step: "ok", withdraw: "ok", forward: "ok", late: [] });
+/** Every service answers again, soon or only after the RPC forgot it all, and nothing sent before can land any more. */
+function calm(w: World, rng: Rng): void {
+  Object.assign(w.chain, { rpcDown: false, horizonDown: false, sponsorRefuses: false, step: "ok", withdraw: "ok", forward: "ok", late: [] });
   w.chain.broken.clear();
-  w.chain.now += 600n;
+  w.chain.now += rng(2) ? 600n : 700_000n;
 }
 
 /** The app's records never say more, or less, than Stellar: `confirmed` landed, and `failed` never did and never will. */
@@ -51,90 +52,135 @@ function recordsAreTrue(w: World, at: string): void {
   for (const row of w.tables.cause_campaign_v2_operations) {
     if (row.status === "confirmed") assert.ok(landed(w, row.transaction_hash), `${at}: ${row.action} recorded, not on Stellar`);
     if (row.status === "failed") assert.ok(!landed(w, row.transaction_hash), `${at}: ${row.action} recorded as failed, and Stellar took it`);
+    if (row.status !== "confirmed" || row.action !== "refund") continue;
+    const { at: when, value } = w.chain.transactions.get(String(row.transaction_hash))!, receipt = row.receipt as Record<string, string>;
+    const paid = scValToNative(value!) as Record<string, bigint>;
+    assert.deepEqual([receipt.shareUnits, receipt.vaultUnits, receipt.salapiUnits, receipt.incomeUnits, receipt.payoutUnits],
+      [paid.share, paid.vault_fee, paid.salapi_fee, paid.income, paid.payout].map(String), `${at}: the receipt is not what the contract paid`);
+    assert.equal(Date.parse(String(row.confirmed_at)), when * 1000, `${at}: the receipt has another time than Stellar`);
   }
 }
 
 // ── A donor ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-type Answer = { ok: true; paid: { state: string; hash: string | null } | null } | { ok: false; code: string };
+type Paid = { state: string; hash: string | null } | null;
+type Answer = { ok: true; paid: Paid } | { ok: false; code: string };
 type Shown = { state: string; hash?: string | null; receipt?: { hash: string } };
-type Donor = { w: World; count: () => number; review: (tab: number) => Promise<{ ok: boolean; code?: string; intentId?: string; gift?: Shown }>;
-  confirm: (intentId: string) => Promise<Answer>; open: () => Promise<Answer> };
+type Donor = { w: World; count: () => number; /** Everything this person wanted is paid: any more would be too much. */ settled: () => boolean;
+  review: (tab: number) => Promise<{ ok: boolean; code?: string; intentId?: string }>;
+  confirm: (intentId: string) => Promise<Answer>; cancel: (intentId: string) => Promise<{ ok: boolean }>; open: () => Promise<Answer>; seen: (hash: string) => Promise<unknown> };
 
-const read = (value: Shown | null) =>
-  value && { state: value.state, hash: value.receipt?.hash ?? value.hash ?? null };
+const read = (value: Shown | null): Paid => value && { state: value.state, hash: value.receipt?.hash ?? value.hash ?? null };
 
 function givingDonor(): Donor {
   const w = world({ owner: GIVER, address: DONOR.publicKey(), phase: "default" });
   const paid = (result: Awaited<ReturnType<typeof w.gifts.causeV5ConfirmGift>> | Awaited<ReturnType<typeof w.gifts.causeV5PendingGift>>): Answer =>
-    result.ok ? { ok: true, paid: read(result.gift) } : { ok: false, code: "code" in result ? result.code : "balance" };
-  return { w, count: () => w.chain.gifts.length,
-    // Every tab has its own amount, so two gifts are never mistaken for one.
+    result.ok ? { ok: true, paid: read(result.gift) } : !("code" in result) ? { ok: false, code: "balance" }
+      : "gift" in result && result.gift ? { ok: true, paid: read(result.gift) } : { ok: false, code: result.code };
+  return { w, count: () => w.chain.gifts.length, settled: () => w.chain.gifts.length > 0,
+    // Two of the three tabs hold the same amount: reviewed in the same second, theirs is the very same transaction.
     review: tab => w.gifts.causeV5PrepareGift({ routeId: "v5-7", amountUsd: String(25 + (tab === 2 ? 0 : tab)), tipUsd: "2.50" }),
-    confirm: async intentId => paid(await w.gifts.causeV5ConfirmGift(intentId, false)), open: async () => paid(await w.gifts.causeV5PendingGift("v5-7")) };
+    confirm: async intentId => paid(await w.gifts.causeV5ConfirmGift(intentId, false)), cancel: w.gifts.causeV5CancelGift,
+    open: async () => paid(await w.gifts.causeV5PendingGift("v5-7")), seen: hash => w.gifts.causeV5CheckGift(hash) };
 }
 
 function refundingDonor(): Donor {
-  const w = world({ owner: GIVER, address: DONOR.publicKey(), phase: "default" });
-  Object.assign(w.chain, { state: "Refunding", now: 1_900_000_000n + 61n * 86_400n, owed: { share: 40n * USD, income: 0n } });
-  return { w, count: () => w.chain.refunds.length, review: () => w.refunds.causeV5PrepareRefund("v5-7"),
+  const w = world({ owner: GIVER, address: DONOR.publicKey(), phase: "default" }), { chain } = w;
+  Object.assign(chain, { state: "Refunding", now: 1_900_000_000n + 61n * 86_400n, owed: { share: 40n * USD, income: 3n * USD } });
+  return { w, count: () => chain.refunds.length, settled: () => chain.taken.share > 0n && (chain.state !== "Frozen" || chain.taken.income > 0n),
+    review: () => w.refunds.causeV5PrepareRefund("v5-7"), cancel: w.refunds.causeV5CancelRefund, seen: async () => null,
     confirm: async intentId => { const result = await w.refunds.causeV5ConfirmRefund(intentId); return result.ok ? { ok: true, paid: read(result.refund) } : { ok: false, code: result.code }; },
     open: async () => { const result = await w.refunds.causeV5RefundStatus("v5-7"); return result.ok ? { ok: true, paid: read(result.last) } : { ok: false, code: result.code }; } };
 }
 
+const numberOf = (xdr: unknown) => BigInt((TransactionBuilder.fromXDR(String(xdr), Networks.TESTNET) as Transaction).sequence);
+
 /**
- * Someone who wants one payment, in three tabs, and does what the app says: tap again after "nothing was sent", look again
- * after "checking", stop once it is confirmed. Whatever Stellar does meanwhile, one payment lands at most.
+ * Someone who wants to be paid, or to pay, once, in three tabs, and does what the app says: tap again after "nothing was
+ * sent", look again after "checking", look at Activity when the app lost the thread, stop once it is confirmed. Answers get
+ * lost on the way to the phone too. Whatever happens, no more lands than was wanted.
  */
 async function onePaymentWanted(donor: Donor, seed: number): Promise<"paid" | "not paid"> {
   const { w } = donor, { chain } = w, rng = generator(seed);
   let reviews: string[] = [];
   /** What "nothing was sent" was said of, and what had landed before the taps of this step. */
   const refused = new Set<string>(), before = new Set<string>();
-  const hashOf = (intentId: string) => sha256(String(w.intents.get(intentId)!.transactionXdr)).toString("hex");
+  const xdrOf = (intentId: string) => String(w.intents.get(intentId)!.transactionXdr), hashOf = (intentId: string) => sha256(xdrOf(intentId)).toString("hex");
+  const rowOf = (hash: unknown) => w.tables.cause_campaign_v2_operations.find(row => row.transaction_hash === hash);
+  const lost = () => rng(8) === 0;
   let done = false;
-  const told = (answer: Answer, intentId: string | null, at: string) => {
-    if (answer.ok && answer.paid?.state === "confirmed") { assert.ok(landed(w, answer.paid.hash), `${at}: called confirmed, not on Stellar`); done = true; }
+  const told = async (answer: Answer, intentId: string | null, at: string) => {
+    if (answer.ok && answer.paid?.state === "confirmed") {
+      const { hash } = answer.paid;
+      assert.ok(landed(w, hash), `${at}: called confirmed, not on Stellar`);
+      if (intentId) assert.ok(numberOf(rowOf(hash)!.transaction_xdr) >= numberOf(xdrOf(intentId)), `${at}: answered with a payment from before this review`);
+      done = donor.settled();
+      if (!lost()) await donor.seen(String(hash));
+    }
     // Any other answer to Confirm than these reads "nothing was sent".
     const open = answer.ok ? answer.paid?.state !== "failed" : /_checking$/.test(answer.code);
     if (!intentId || open) return;
-    if (!before.has(hashOf(intentId))) refused.add(hashOf(intentId));
+    // A review that expired, or was taken back, never sent anything: that is true of this tap, though another tab's identical
+    // payment had landed by then. The next Review shows that one.
+    // And while the app's own records can't be read, no tap is sent, and none can know what another tab sent.
+    const unread = !answer.ok && answer.code === "unavailable" && chain.broken.has("cause_campaign_v2_operations:read");
+    if (!unread && (answer.ok || !/^(expired|unsent)$/.test(answer.code) || !before.has(hashOf(intentId)))) refused.add(hashOf(intentId));
     // Told "nothing was sent", the next tap starts with a new review.
     reviews = reviews.filter(other => other !== intentId);
   };
   for (let step = 0; step < 45 && !done; step++) {
     const at = `seed ${seed}, step ${step}`, doing = rng(10);
     weather(w, rng);
+    // Salapi stops the cause: what is left to take back grows by the held tips and fee, and nothing is cut any more.
+    if (chain.state === "Refunding" && rng(25) === 0) Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
     if (doing < 4) {
       const review = await donor.review(rng(3));
+      if (lost()) continue; // "nothing was sent. Try again."
       if (review.ok) reviews.push(review.intentId!);
-      else if (review.gift) told({ ok: true, paid: read(review.gift) }, null, at);
-      else if (/_checking$|^nothing_to_refund$/.test(review.code ?? "")) told(await donor.open(), null, at);
+      else if (/_checking$|^nothing_to_refund$/.test(review.code ?? "")) { const open = await donor.open(); if (!lost()) await told(open, null, at); }
     } else if (doing < 8 && reviews.length) {
       // One tap, the same tap twice, or two tabs at once.
       const taps = [pick(rng, reviews.slice(-3)), ...(rng(2) ? [pick(rng, reviews.slice(-3))] : [])];
-      // Reviewed in the same second, two tabs hold the very same transaction: a later tap may still send it.
+      // A payment already known to have failed is no news: an old tab says so whatever another tab does meanwhile.
+      const old = new Set(w.tables.cause_campaign_v2_operations.filter(row => row.status === "failed").map(row => row.transaction_hash));
+      // A later tap may still send the same transaction.
       for (const hash of taps.map(hashOf)) { refused.delete(hash); if (landed(w, hash)) before.add(hash); }
       const answers = await Promise.all(taps.map(intentId => donor.confirm(intentId)));
-      answers.forEach((answer, tap) => { told(answer, taps[tap], at); });
-      // An expired review says so at once: the next Review shows the payment that landed.
-      const again = answers.some(answer => answer.ok ? answer.paid?.state === "failed" : !/_checking$|^expired$/.test(answer.code));
-      const reachable = !chain.rpcDown && !chain.horizonDown && !chain.broken.size && chain.forgets === "none";
-      assert.ok(done || !again || !reachable || donor.count() === 0, `${at}: "nothing was sent, try again" to someone whose payment landed`);
-    } else told(await donor.open(), null, at);
-    assert.ok(donor.count() <= 1, `${at}: paid ${donor.count()} times`);
+      for (const [tap, answer] of answers.entries()) {
+        if (!lost()) { await told(answer, taps[tap], at); continue; }
+        // The answer never came. A review that can still be cancelled was never sent; otherwise what is open is shown, or
+        // "it may have gone through, check Activity".
+        if ((await donor.cancel(taps[tap])).ok) { await told({ ok: false, code: "unsent" }, taps[tap], at); continue; }
+        const open = await donor.open();
+        if (open.ok && open.paid) await told(open, null, at); else done = true;
+      }
+      // An expired review says so at once: the next Review shows the payment that landed. So does one on an older number,
+      // when the other tab's payment lands in the very instant of this tap.
+      const alone = new Set(taps.map(tap => numberOf(xdrOf(tap)))).size === 1;
+      const again = alone && answers.some((answer, tap) => answer.ok ? answer.paid?.state === "failed" && !old.has(hashOf(taps[tap])) : !/_checking$|^expired$/.test(answer.code));
+      const reachable = !chain.rpcDown && !chain.horizonDown && !chain.broken.size;
+      assert.ok(done || !again || !reachable || !donor.settled(), `${at}: "nothing was sent, try again" to someone whose payment landed`);
+    } else { const open = await donor.open(); if (!lost()) await told(open, null, at); }
+    tooMuch(at);
     for (const hash of refused) assert.ok(!landed(w, hash), `${at}: "nothing was sent", and Stellar took it`);
     recordsAreTrue(w, at);
   }
+  function tooMuch(at: string) { assert.ok(donor.count() <= (chain.state === "Frozen" ? 2 : 1), `${at}: paid ${donor.count()} times`); }
   while (w.landLate());
-  assert.ok(donor.count() <= 1, `seed ${seed}: paid ${donor.count()} times in the end`);
+  tooMuch(`seed ${seed}, in the end`);
   for (const hash of refused) assert.ok(!landed(w, hash), `seed ${seed}: "nothing was sent", and Stellar took it later`);
-  calm(w);
-  const last = await donor.open();
-  assert.ok(last.ok && last.paid?.state !== "checking", `seed ${seed}: every outcome is known in the end`);
+  calm(w, rng);
+  // The donor opens the cause again until it has nothing new to tell. Then every payment on Stellar is on record, and one that
+  // stays open lost its number to one of them, so it can never land.
+  for (let time = 0; time < 5; time++) {
+    const last = await donor.open();
+    assert.ok(last.ok && last.paid?.state !== "checking", `seed ${seed}: every outcome is known in the end`);
+    if (last.ok && last.paid?.hash) await donor.seen(last.paid.hash);
+  }
+  const rows = w.tables.cause_campaign_v2_operations, confirmed = rows.filter(row => row.status === "confirmed");
+  assert.equal(confirmed.length, donor.count(), `seed ${seed}: every payment on Stellar is on record, once`);
+  for (const row of rows) assert.ok(row.status === "failed" || confirmed.some(other => numberOf(other.transaction_xdr) === numberOf(row.transaction_xdr)), `seed ${seed}: an outcome stays open`);
   recordsAreTrue(w, `seed ${seed}, end`);
-  const rows = w.tables.cause_campaign_v2_operations.filter(row => row.status === "confirmed");
-  assert.equal(rows.length, donor.count(), `seed ${seed}: what Stellar took is recorded once`);
   return donor.count() ? "paid" : "not paid";
 }
 
@@ -176,8 +222,7 @@ function organizerRules(w: World, at: string, frozenForwards: number | null): vo
   assert.ok(rows.filter(row => ["withdrawing", "held", "forwarding"].includes(String(row.status))).length <= 1, `${at}: two withdrawals open`);
   for (const place of PLACES) {
     const theirs = out.filter(row => row.destination === place.address), seen = theirs.some(row => row.seen_at);
-    if (!seen && theirs.length) assert.ok(theirs.length === 1 && theirs[0].gross_units === FIRST.toString()
-      || BigInt(String(theirs[0].gross_units)) === chain.donated, `${at}: more than the first small payment to an address nobody confirmed`);
+    if (!seen && theirs.length) assert.ok(theirs.length === 1 && BigInt(String(theirs[0].gross_units)) <= FIRST, `${at}: more than the first small payment to an address nobody confirmed`);
   }
   if (frozenForwards !== null) assert.equal(chain.forwards.length, frozenForwards, `${at}: a frozen cause's money was sent on`);
   recordsAreTrue(w, at);
@@ -223,7 +268,7 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     }
     while (w.landLate());
     organizerRules(w, `seed ${seed}, landed`, frozenForwards);
-    calm(w);
+    calm(w, rng);
     await actions.causeV5Reconcile("v5-7");
     if (frozenForwards === null && w.rows().at(-1)?.status === "held") await actions.causeV5SendAgain(newest());
     organizerRules(w, `seed ${seed}, end`, frozenForwards);

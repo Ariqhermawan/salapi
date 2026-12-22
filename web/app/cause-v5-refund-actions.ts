@@ -7,7 +7,7 @@ import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
-import { closeRefund, readRefund, refundedSoFar, refundQuote, saveRefund, settleRefund } from "@/lib/server/causeV5Refunds";
+import { closeRefund, earlierRefund, readRefund, refundedSoFar, refundQuote, saveRefund, settleRefund } from "@/lib/server/causeV5Refunds";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -109,19 +109,20 @@ export async function causeV5ConfirmRefund(intentId: string): Promise<CauseV5Ref
     if (typeof review.payoutUnits !== "string" || !/^[1-9]\d{0,18}$/.test(review.payoutUnits)) throw new RefundRefusal("expired");
     const { publicKey, signing } = await getConfirmSigning(intent);
     prewarmSubmission();
-    const { contractId, campaign } = await refundingCause(id);
+    const causeRead = refundingCause(id);
+    causeRead.catch(() => {});
+    const open = await earlierRefund({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr);
+    // One that cannot be asked about right now may still land, or did.
+    const earlier = open && await settleRefund(open).catch((error): CauseV5Refund => { causeV5Failure(error); return { state: "checking", hash: open.hash }; });
+    if (earlier?.state === "checking") throw new RefundRefusal("refund_checking");
+    // The donor's other tab already took it: that refund is the answer, not "nothing was sent".
+    if (earlier?.state === "confirmed") return { ok: true, refund: earlier };
+    const { contractId, campaign } = await causeRead;
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token)
       throw new RefundRefusal("expired");
-    const open = await readRefund({ ownerId: intent.ownerId, address: publicKey }, { campaignId: id });
-    const earlier = open && await settleRefund(open);
-    if (earlier?.state === "checking") throw new RefundRefusal("refund_checking");
     // The contract pays what it owes at that moment. A stopped cause or another donor's rounding can only add to it.
     const [figures, mark] = await Promise.all([refundQuote(contractId, campaign, publicKey), refundedSoFar(contractId, id, publicKey)]);
-    if (BigInt(figures.payoutUnits) < BigInt(review.payoutUnits)) {
-      // The donor's other tab already took it: that refund is the answer, not "nothing was sent".
-      if (earlier?.state === "confirmed") return { ok: true, refund: earlier };
-      throw new RefundRefusal("expired");
-    }
+    if (BigInt(figures.payoutUnits) < BigInt(review.payoutUnits)) throw new RefundRefusal("expired");
     const expected = { source: publicKey, contractId, method: "refund", args: refundArgs(id, publicKey), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
     const refund = await saveRefund({ ownerId: intent.ownerId, address: publicKey, contractId, campaignId: id, figures, mark, hash,

@@ -146,7 +146,7 @@ export function world(setup: Setup = {}) {
       if (inserted && name !== "cause_v5_withdrawals") {
         const incoming: Row = inserted;
         if (ignoreOn && rows.some(other => other[ignoreOn] === incoming[ignoreOn])) return { data: [], error: null };
-        const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), created_at: new Date(Number(chain.now) * 1000).toISOString(), ...inserted };
+        const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), created_at: new Date(Number(chain.now) * 1000 + rows.length).toISOString(), ...inserted };
         if (name === "cause_campaign_v2_operations") {
           if (rows.some(other => other.contract_id === row.contract_id && other.transaction_hash === row.transaction_hash)) return { data: null, error: { code: "23505", message: "duplicate" } };
           assert.match(String(row.campaign_id), /^[1-9]\d{0,19}$/);
@@ -291,7 +291,8 @@ export function world(setup: Setup = {}) {
   function submitStep(xdr: string, { method, args }: { method: string; args: sdk.xdr.ScVal[] }) {
     chain.stepSubmits++;
     const hash = sha256(xdr).toString("hex");
-    assert.ok(tables.cause_campaign_v2_operations.some(row => row.transaction_hash === hash && row.status === "submitting"), "the hash is saved before the step is submitted");
+    // Already failed: its twin from another tab landed in between, so this one no longer can.
+    assert.ok(tables.cause_campaign_v2_operations.some(row => row.transaction_hash === hash && row.status !== "confirmed"), "the hash is saved before the step is submitted");
     if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
     const transaction = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction, sequence = sequenceOf(transaction.source);
     if (chain.step === "late") {
@@ -305,8 +306,10 @@ export function world(setup: Setup = {}) {
     if (chain.step !== "lost" && (BigInt(transaction.sequence) !== sequence + 1n || BigInt(transaction.timeBounds!.maxTime) < wall()))
       return submit("refused", hash, () => {});
     if (chain.step === "ok" || chain.step === "landed-unseen" || chain.step === "failed") chain.sequences.set(transaction.source, sequence + 1n);
-    if (method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
-    if (method === "refund" && refundQuote(transaction.source).payout === 0n) return submit("failed", hash, () => {});
+    // The contract refuses it, once it is in a ledger. One that was lost never gets there.
+    const lands = chain.step === "ok" || chain.step === "landed-unseen";
+    if (lands && method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
+    if (lands && method === "refund" && refundQuote(transaction.source).payout === 0n) return submit("failed", hash, () => {});
     let value: unknown = null;
     const sent = submit(chain.step, hash, () => {
       if (method === "claim_income") { value = chain.claimable; chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
@@ -420,9 +423,10 @@ export function world(setup: Setup = {}) {
     async readTransactionForReceipt(hash: string) {
       if (chain.rpcDown) return null;
       const forgotten = chain.forgets === "all" || chain.forgets === "payments" && chain.forwards.some(transaction => hashOf(transaction) === hash);
-      const found = forgotten ? undefined : chain.transactions.get(hash);
-      return found ? { status: found.status, createdAt: found.at, returnValue: found.value } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now),
-        oldestLedgerCloseTime: forgotten ? Number(chain.now) : 0 };
+      // The RPC keeps a week of ledgers, and never gets an older one back.
+      const oldest = forgotten ? Number(chain.now) : Math.max(0, Number(chain.now) - 604_800), saved = chain.transactions.get(hash);
+      const found = !forgotten && saved && saved.at >= oldest ? saved : undefined;
+      return found ? { status: found.status, createdAt: found.at, returnValue: found.value } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now), oldestLedgerCloseTime: oldest };
     },
     async readAccountSequence(address: string) { assert.equal(address, CAUSE_WALLET.publicKey()); if (chain.rpcDown) throw new Error("RPC down"); return chain.sequence; },
     setupUsdcTrustlineAs: async () => { throw new Error("the wallet is ready"); },
@@ -445,7 +449,7 @@ export function world(setup: Setup = {}) {
     const transaction = /\/transactions\/([a-f0-9]{64})$/.exec(url)?.[1];
     if (transaction) {
       const found = chain.transactions.get(transaction);
-      return found ? json({ hash: transaction, successful: found.status === "SUCCESS" }) : json({}, 404);
+      return found ? json({ hash: transaction, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString() }) : json({}, 404);
     }
     const address = /\/accounts\/(G[A-Z2-7]{55})$/.exec(url)?.[1];
     assert.ok(address, `unexpected request ${url}`);
@@ -567,6 +571,15 @@ export function world(setup: Setup = {}) {
   return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
+
+/** The twin of an earlier review, from another tab in the same instant: saved, sent, and dropped on the way to Stellar. */
+export function lostTwin(w: World, intentId: string): void {
+  const row = w.tables.cause_campaign_v2_operations.at(-1)!, xdr = String(w.intents.get(intentId)!.transactionXdr);
+  w.tables.cause_campaign_v2_operations.push({ ...row, operation_id: randomUUID(), status: "submitting", confirmed_at: null, receipt: null,
+    transaction_xdr: xdr, transaction_hash: sha256(xdr).toString("hex"), created_at: new Date(Number(w.chain.now) * 1000 + w.tables.cause_campaign_v2_operations.length).toISOString() });
+}
+/** Longer than the RPC remembers. */
+export const DAYS_LATER = 700_000n;
 
 export const TO = { exchange: "other" as CauseV5Exchange, address: EXCHANGE.publicKey(), memo: "123456" };
 export const FIRST = { routeId: "v5-7", ...TO, grossUnits: FIRST_GROSS.toString(), note: "anything" };

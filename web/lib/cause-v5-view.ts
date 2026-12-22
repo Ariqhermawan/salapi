@@ -213,7 +213,7 @@ export type CauseV5GiftCode =
   /** An earlier gift to this cause comes first: show it (`gift`, or `pendingGift` without one), do not offer a new one. */
   | "gift_checking" | "expired" | "network_fee";
 /** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
-export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode; /** With `gift_checking`: that earlier gift, still open or just found to have landed. */ gift?: CauseV5Gift }
+export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode; /** With `gift_checking`: that earlier gift, when Confirm met it. */ gift?: CauseV5Gift }
   | UsdcShortfallResult | UsdcBalanceUnavailableResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult;
 export type CauseV5GiftResult = { ok: true; gift: CauseV5Gift } | CauseV5GiftFailure;
 

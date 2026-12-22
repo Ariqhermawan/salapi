@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Gift, CauseV5GiftReceipt, CauseV5GiftResult } from "../lib/cause-v5-view.ts";
-import { CAUSE_WALLET, DONOR, GIVER, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { CAUSE_WALLET, DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const giver = (setup: Setup = {}) => world({ owner: GIVER, address: DONOR.publicKey(), phase: "default", ...setup });
@@ -162,6 +162,42 @@ test("two devices confirming at once give once, and a Confirm sent twice gives o
   const answers = await Promise.all([w.gifts.causeV5ConfirmGift(same.intentId, false), w.gifts.causeV5ConfirmGift(same.intentId, false)]);
   assert.ok(answers.some(answer => answer.ok && answer.gift.state === "confirmed"));
   assert.equal(w.chain.gifts.length, 2);
+});
+
+test("two tabs gave and one was dropped on the way: once the other is known to have landed it holds nothing up, however late", async () => {
+  for (const known of [true, false]) {
+    const w = giver(), [one, two] = [await review(w), await review(w, { amountUsd: "40" })];
+    w.chain.step = known ? "ok" : "landed-unseen";
+    await w.gifts.causeV5ConfirmGift(one.intentId, false);
+    const given = String(w.tables.cause_campaign_v2_operations[0].transaction_hash);
+    lostTwin(w, two.intentId);
+    w.chain.now += DAYS_LATER; w.chain.step = "ok";
+    // Told again and again until the screen has it and asks for it by its hash: an answer can be lost on the way.
+    for (let time = 0; !known && time < 2; time++) {
+      const pending = await w.gifts.causeV5PendingGift("v5-7");
+      assert.ok(pending.ok && pending.gift?.state === "confirmed" && pending.gift.receipt.hash === given, JSON.stringify(pending));
+      assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "gift_checking");
+    }
+    await receiptOf(w.gifts.causeV5CheckGift(given));
+    await receiptOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false));
+    assert.deepEqual([saved(w).toSorted(), w.chain.gifts.length], [["confirmed", "confirmed", "failed"], 2]);
+  }
+});
+
+test("a gift from another tab is the answer to this one's Confirm, also while Stellar can't be read", async () => {
+  const w = giver(), [one, two, three] = [await review(w), await review(w, { amountUsd: "40" }), await review(w, { amountUsd: "50" })];
+  w.chain.step = "landed-unseen";
+  const sent = await giftOf(w.gifts.causeV5ConfirmGift(one.intentId, false));
+  w.chain.step = "ok"; w.chain.broken.add("cause_campaign_v2_operations:update");
+  assert.deepEqual(await w.gifts.causeV5ConfirmGift(three.intentId, false), { ok: false, code: "gift_checking", gift: sent }, "it landed, and that could not be recorded");
+  w.chain.broken.clear();
+  const given = await receiptOf(w.gifts.causeV5CheckGift(String(sent.state === "checking" && sent.hash)));
+  // Longer than the contract's own facts are remembered.
+  w.chain.now += 70n; w.chain.rpcDown = true;
+  assert.deepEqual(await w.gifts.causeV5ConfirmGift(two.intentId, false), { ok: false, code: "gift_checking", gift: { state: "confirmed", receipt: given } });
+  w.chain.rpcDown = false;
+  await receiptOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false));
+  assert.equal(w.chain.gifts.length, 2, "a second gift, reviewed after the first was known, is a second gift");
 });
 
 test("a Confirm that finds the first one still running says so, and says expired only when that one can no longer pay", async () => {

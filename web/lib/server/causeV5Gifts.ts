@@ -1,10 +1,11 @@
 import "server-only";
 
-import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Networks, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { tipSplit } from "@/lib/cause-v5-money";
 import type { CauseV5Gift, CauseV5GiftFigures, CauseV5PublicGift } from "@/lib/cause-v5-view";
-import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeDeployment } from "@/lib/server/causeDeployments";
 import { record } from "@/lib/server/causeV5Request";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { publicCauseV2Donations } from "@/lib/server/causeV2Activity";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
@@ -40,6 +41,9 @@ function text(field: unknown, pattern?: RegExp): string {
   if (typeof field !== "string" || pattern && !pattern.test(field)) throw new Error("A saved donor payment is unreadable.");
   return field;
 }
+
+/** The wallet's number a signed envelope uses. */
+const numberOf = (transactionXdr: string): bigint => BigInt((TransactionBuilder.fromXDR(transactionXdr, Networks.TESTNET) as Transaction).sequence);
 
 /** Digits of USDC units from a saved row. */
 export const savedUnits = (field: unknown): bigint => BigInt(text(field, UNITS));
@@ -105,49 +109,92 @@ function savedReceipt(gift: SavedGift) {
 }
 
 /** Records how a gift ended, and says what the donor's payment became. */
-export async function closeGift(gift: SavedGift, status: "confirmed" | "failed", at: number): Promise<CauseV5Gift> {
+export async function closeGift(gift: SavedGift, status: "confirmed" | "failed", at: number, tell?: "tell"): Promise<CauseV5Gift> {
   await closePayment(gift.id, status, at, savedReceipt(gift));
-  return outcome({ ...gift, status, at });
+  return outcome({ ...gift, status, at }, tell);
 }
 
-async function outcome(gift: SavedGift): Promise<CauseV5Gift> {
+async function outcome(gift: SavedGift, tell?: "tell"): Promise<CauseV5Gift> {
   if (gift.status === "failed") {
     // Two tabs or devices giving at once sign with the same number, so one of them always fails. The donor did give then:
     // answer with the gift that landed, never with "nothing was sent".
     const other = await tookItsNumber(gift, "donate");
-    return other ? settleGift(giftOf(other)) : { state: "failed", hash: gift.hash };
+    // One already recorded is no news.
+    return other && !(tell && other.status === "confirmed") ? settleGift(giftOf(other), tell) : { state: "failed", hash: gift.hash };
   }
   if (gift.status !== "confirmed") return { state: "checking", hash: gift.hash };
   return { state: "confirmed", receipt: { ...giftFigures(`v5-${gift.campaignId}`, gift.title, gift.amount, gift.tip), hash: gift.hash, at: gift.at } };
 }
 
-/** Asks Stellar what became of an open gift and records the answer. It never sends anything. */
-export async function settleGift(gift: SavedGift): Promise<CauseV5Gift> {
-  if (gift.status === "confirmed" || gift.status === "failed") return outcome(gift);
-  const now = await callOutcome(gift.hash, gift.maxTime, async () => await donorTotal(gift.contractId, gift.campaignId, gift.wallet) > gift.mark);
-  return now ? closeGift(gift, now.landed ? "confirmed" : "failed", now.at) : outcome(gift);
+/** `callOutcome` of a donor's payment. Once the RPC forgot one that never landed, nothing tells it from one that did when
+ *  its twin raised the same figure: a twin that landed is the proof that this one did not. */
+export async function paymentOutcome(payment: SavedPayment, action: "donate" | "refund", raised: () => Promise<boolean>): ReturnType<typeof callOutcome> {
+  const now = await callOutcome(payment.hash, payment.maxTime, raised);
+  if (now) return now;
+  for (const twin of await twinsOf(payment, action))
+    if (twin.status === "confirmed" || (await callOutcome(twin.hash, twin.maxTime, raised))?.landed) return { landed: false, at: 0 };
+  return null;
+}
+
+/** Asks Stellar what became of an open gift and records the answer. It never sends anything. `tell`: only a failure is
+ *  recorded. The donor has not heard of one that landed, and an answer can be lost on the way: it stays open, and is told
+ *  again, until their screen asks for it by its hash. */
+export async function settleGift(gift: SavedGift, tell?: "tell"): Promise<CauseV5Gift> {
+  if (gift.status === "confirmed" || gift.status === "failed") return outcome(gift, tell);
+  const now = await paymentOutcome(gift, "donate", async () => await donorTotal(gift.contractId, gift.campaignId, gift.wallet) > gift.mark);
+  if (!now || now.landed && tell) return outcome(now ? { ...gift, status: "confirmed", at: now.at } : gift);
+  return closeGift(gift, now.landed ? "confirmed" : "failed", now.at, tell);
 }
 
 /** `landed`: also the ones known to have landed, not only those still open. */
 type Lookup = { hash: string } | { transactionXdr: string } | { campaignId: bigint; landed?: true };
 
-/** One of this wallet's own payments: by its hash, by its signed review, or the newest on a cause. Null when there is none. */
-export async function readPayment({ ownerId, address }: GiftOwner, action: "donate" | "refund", by: Lookup): Promise<SavedPayment | null> {
-  const { contractId } = await verifiedCauseV5();
+/** This wallet's own payments, newest first: by hash, by signed review, or on one cause. It answers while Stellar can't be read. */
+async function readPayments({ ownerId, address }: GiftOwner, action: "donate" | "refund", by: Lookup, limit: number): Promise<SavedPayment[]> {
+  const contractId = causeV5Phase() === "off" ? null : causeDeployment("v5")?.contractId;
+  if (!contractId) throw new Error("The saved donor payments could not be read.");
   const query = createSupabaseAdmin().from(TABLE).select(COLUMNS).eq("owner_id", ownerId).eq("wallet_address", address).eq("contract_id", contractId)
     .eq("action", action);
   const found = "hash" in by ? query.eq("transaction_hash", by.hash) : "transactionXdr" in by ? query.eq("transaction_xdr", by.transactionXdr)
     : query.eq("campaign_id", by.campaignId.toString()).in("status", by.landed ? ["submitting", "pending", "confirmed"] : ["submitting", "pending"]);
-  const { data, error } = await found.order("created_at", { ascending: false }).limit(1).abortSignal(timeout());
+  const { data, error } = await found.order("created_at", { ascending: false }).limit(limit).abortSignal(timeout());
   if (error || !Array.isArray(data)) throw new Error("The saved donor payments could not be read.");
-  return data.length ? paymentOf(data[0]) : null;
+  return data.map(paymentOf);
 }
 
-/** The payment to the same cause that took a failed one's number, or null. ponytail: only the newest one is looked at, so
- *  an old failed gift opened after a later one still reads failed. */
+/** One of this wallet's own payments, the newest when several match. Null when there is none. */
+export async function readPayment(owner: GiftOwner, action: "donate" | "refund", by: Lookup): Promise<SavedPayment | null> {
+  return (await readPayments(owner, action, by, 1))[0] ?? null;
+}
+
+/** ponytail: how many of a wallet's newest payments to one cause are compared. An open one keeps newer ones out, so only
+ *  tabs that confirmed in the same instant are ever between two that matter. */
+const RECENT = 10;
+
+/** The wallet's other payments to the same cause on this one's number that did not fail: at most one of them ever lands. */
+async function twinsOf(payment: SavedPayment, action: "donate" | "refund"): Promise<SavedPayment[]> {
+  const recent = await readPayments({ ownerId: payment.ownerId, address: payment.wallet }, action, { campaignId: payment.campaignId, landed: true }, RECENT);
+  return recent.filter(other => other.id !== payment.id && other.sequence === payment.sequence);
+}
+
+/** The payment to the same cause that took a failed one's number, or null. */
 export async function tookItsNumber(failed: SavedPayment, action: "donate" | "refund"): Promise<SavedPayment | null> {
-  const newest = await readPayment({ ownerId: failed.ownerId, address: failed.wallet }, action, { campaignId: failed.campaignId, landed: true });
-  return newest?.sequence === failed.sequence ? newest : null;
+  const twins = await twinsOf(failed, action);
+  return twins.find(twin => twin.status === "confirmed") ?? twins[0] ?? null;
+}
+
+/** What comes before a review being confirmed: a payment to the same cause that may still land, or one from another tab that
+ *  landed after this review was made, on its number or a later one. Null when nothing does. */
+export async function earlierPayment(owner: GiftOwner, action: "donate" | "refund", campaignId: bigint, transactionXdr: string): Promise<SavedPayment | null> {
+  const recent = await readPayments(owner, action, { campaignId, landed: true }, RECENT), number = numberOf(transactionXdr);
+  const confirmed = recent.filter(payment => payment.status === "confirmed"), used = new Set(confirmed.map(payment => payment.sequence));
+  return recent.find(payment => payment.status !== "confirmed" && !used.has(payment.sequence)) ?? confirmed.find(payment => payment.sequence >= number) ?? null;
+}
+
+/** As `earlierPayment`, for a gift. */
+export async function earlierGift(owner: GiftOwner, campaignId: bigint, transactionXdr: string): Promise<SavedGift | null> {
+  const saved = await earlierPayment(owner, "donate", campaignId, transactionXdr);
+  return saved && giftOf(saved);
 }
 
 /** One of this wallet's own gifts: by its hash, by its signed review, or the open one on a cause. Null when there is none. */

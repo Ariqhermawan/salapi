@@ -125,14 +125,15 @@ export async function chainAnswer(hash: string): Promise<ChainAnswer> {
   return result.status === "SUCCESS" ? { status: "SUCCESS", at: result.createdAt * 1000, value: result.returnValue && scValToNative(result.returnValue) } : { status: "FAILED" };
 }
 
-/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, failed, or is unknown. */
-async function landedOnHorizon(hash: string): Promise<boolean | null> {
+/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, and when. Null: unknown. */
+async function landedOnHorizon(hash: string): Promise<{ landed: boolean; at: number } | null> {
   try {
     const response = await fetch(`${HORIZON}/transactions/${hash}`, { cache: "no-store", redirect: "error", signal: timeout() });
     if (!response.ok) return null;
-    const value = await response.json() as { hash?: unknown; successful?: unknown; fee_bump_transaction?: { hash?: unknown } };
+    const value = await response.json() as { hash?: unknown; successful?: unknown; created_at?: unknown; fee_bump_transaction?: { hash?: unknown } };
     if (value.hash !== hash && value.fee_bump_transaction?.hash !== hash) return null;
-    return typeof value.successful === "boolean" ? value.successful : null;
+    const at = Date.parse(String(value.created_at));
+    return typeof value.successful === "boolean" && at > 0 ? { landed: value.successful, at } : null;
   } catch { return null; }
 }
 
@@ -149,8 +150,7 @@ export async function callOutcome(hash: string, maxTime: bigint, raised: () => P
   if (!expiredUnseen(answer, maxTime)) return null;
   // Read after the hash, so the figure is at least as new as that answer.
   const higher = await raised().catch(() => null);
-  const landed = higher ? await landedOnHorizon(hash) : higher;
-  return landed === null ? null : { landed, at: Date.now() };
+  return higher ? landedOnHorizon(hash) : higher === null ? null : { landed: false, at: 0 };
 }
 
 async function settleWithdraw(row: CauseV5WithdrawalRow) {
@@ -170,7 +170,7 @@ async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
   if (answer?.status === "NOT_FOUND") {
     const sequence = await readAccountSequence(causeWallet).catch(() => null);
     after = sequence === null ? null
-      : { sequence, landed: sequence >= row.forwardSequence ? await landedOnHorizon(row.forwardHash) : null };
+      : { sequence, landed: sequence >= row.forwardSequence ? (await landedOnHorizon(row.forwardHash))?.landed ?? null : null };
   }
   const outcome = forwardOutcome(answer, { forwardSequence: row.forwardSequence, forwardMaxTime: row.forwardMaxTime }, after);
   if (outcome.status === "checking") return row;

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Refund, CauseV5RefundReceipt, CauseV5RefundResult, CauseV5RefundStatus } from "../lib/cause-v5-view.ts";
-import { DONOR, GIVER, SALAPI, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { DAYS_LATER, DONOR, GIVER, lostTwin, SALAPI, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 /** A cause whose refunds are open: this donor's part of what was never withdrawn is $40.00. */
@@ -92,6 +92,90 @@ test("a cause stopped between Review and Confirm pays more, and the receipt says
   assert.equal(open.state, "checking");
   late.chain.forgets = "none";
   assert.equal((await receiptOf(late.refunds.causeV5CheckRefund((open as { hash: string }).hash))).payoutUnits, "430000000", "the contract's own answer, not the reviewed one");
+});
+
+test("a cause stopped while the refund was on its way, and the RPC forgot what it paid: the receipt still says it", async () => {
+  for (const [stopped, paid] of [["before it landed", ["400000000", "0", "0", "30000000", "430000000"]], ["after it landed", ["400000000", "4000000", "4000000", "0", "392000000"]]] as const) {
+    const w = donor(), { intentId } = await review(w);
+    w.chain.step = "late";
+    assert.equal((await refundOf(w.refunds.causeV5ConfirmRefund(intentId))).state, "checking");
+    const stop = () => { w.chain.now += 10n; w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now; w.chain.now += 10n; };
+    if (stopped === "before it landed") stop();
+    const at = Number(w.chain.now) * 1000;
+    w.landLate();
+    if (stopped === "after it landed") stop();
+    w.chain.now += DAYS_LATER;
+    const { last, offer } = await statusOf(w);
+    assert.ok(last?.state === "confirmed");
+    assert.deepEqual([figures(last.receipt), last.receipt.at], [[...paid], at], stopped);
+    assert.equal(offer?.payoutUnits ?? null, stopped === "after it landed" ? "30000000" : null, "what is left to take");
+  }
+});
+
+test("a refund whose twin from another tab landed holds nothing up, and never answers a later review", async () => {
+  const w = donor(), [one, two] = [await review(w), await review(w)];
+  // Reviewed a second apart, so not the same transaction.
+  const other = w.intents.get(two.intentId)!;
+  w.chain.now += 1n;
+  other.transactionXdr = w.intents.get((await review(w)).intentId)!.transactionXdr;
+  await receiptOf(w.refunds.causeV5ConfirmRefund(one.intentId));
+  lostTwin(w, two.intentId);
+  w.chain.now += DAYS_LATER;
+  w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now;
+  const later = await review(w);
+  assert.equal(later.payoutUnits, "30000000", "the held tips and fee, once the cause is stopped");
+  w.chain.owed.income -= 2n;
+  assert.equal(await codeOf(w.refunds.causeV5ConfirmRefund(later.intentId)), "expired", "less than reviewed: not the old refund's receipt");
+  assert.equal((await receiptOf(w.refunds.causeV5ConfirmRefund((await review(w)).intentId))).incomeUnits, "29999998");
+});
+
+test("the held tips and fee, reviewed after a stop, are not answered with the old refund while its lost twin is still open", async () => {
+  const w = donor(), [one, two] = [await review(w), await review(w)];
+  await receiptOf(w.refunds.causeV5ConfirmRefund(one.intentId));
+  w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now += 60n;
+  const { offer, last } = await statusOf(w);
+  assert.deepEqual([offer?.payoutUnits, last?.state], ["30000000", "confirmed"]);
+  const later = await review(w);
+  lostTwin(w, two.intentId);
+  assert.equal((await receiptOf(w.refunds.causeV5ConfirmRefund(later.intentId))).payoutUnits, "30000000");
+  assert.equal(w.chain.refunds.length, 2);
+});
+
+test("only the held tips and fee, in a refund the RPC forgot", async () => {
+  const w = donor();
+  await receiptOf(w.refunds.causeV5ConfirmRefund((await review(w)).intentId));
+  w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now += 60n;
+  const { intentId } = await review(w);
+  w.chain.step = "landed-unseen";
+  await w.refunds.causeV5ConfirmRefund(intentId);
+  w.chain.now += DAYS_LATER;
+  const { last } = await statusOf(w);
+  assert.deepEqual(last?.state === "confirmed" && figures(last.receipt), ["0", "0", "0", "30000000", "30000000"]);
+});
+
+test("the other tab's refund is the answer also while Stellar can't be read", async () => {
+  const w = donor(), [one, two, three] = [await review(w), await review(w), await review(w)];
+  w.chain.step = "landed-unseen";
+  await w.refunds.causeV5ConfirmRefund(one.intentId);
+  w.chain.step = "ok"; w.chain.broken.add("cause_campaign_v2_operations:update");
+  assert.equal(await codeOf(w.refunds.causeV5ConfirmRefund(three.intentId)), "refund_checking", "it landed, and that could not be recorded");
+  w.chain.broken.clear();
+  const { last } = await statusOf(w), paid = last?.state === "confirmed" && last.receipt;
+  assert.ok(paid);
+  // Longer than the contract's own facts are remembered.
+  w.chain.now += 70n; w.chain.rpcDown = true;
+  assert.deepEqual(await receiptOf(w.refunds.causeV5ConfirmRefund(two.intentId)), paid);
+});
+
+test("stopped in the very second the refund landed: with a part of the held tips and fee, it came after the stop", async () => {
+  const w = donor(), { intentId } = await review(w);
+  w.chain.step = "late";
+  await w.refunds.causeV5ConfirmRefund(intentId);
+  w.chain.now += 10n; w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now;
+  w.landLate();
+  w.chain.now += DAYS_LATER;
+  const { last } = await statusOf(w);
+  assert.deepEqual(last?.state === "confirmed" && figures(last.receipt), ["400000000", "0", "0", "30000000", "430000000"]);
 });
 
 test("a refund that would pay less than reviewed is not sent", async () => {

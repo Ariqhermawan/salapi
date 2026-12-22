@@ -22,6 +22,9 @@ export const CAUSE_V5_GIVE_COPY = {
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
   "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
 
+  // An earlier donation comes first
+  "This is your earlier donation. Nothing new was sent.": ["Ito ang nauna mong donation. Walang bagong naipadala.", "Ini donasimu yang sebelumnya. Tidak ada yang baru dikirim.", "Đây là khoản quyên góp trước của bạn. Chưa gửi thêm gì cả."],
+
   // After a lost answer
   "We lost the connection": ["Naputol ang connection", "Koneksi terputus", "Mất kết nối"],
   "Your donation may have gone through. Check Activity before you donate again.": ["Posibleng natuloy ang donation mo. Tingnan ang Activity bago ka mag-donate ulit.", "Donasimu mungkin sudah terkirim. Cek Aktivitas sebelum berdonasi lagi.", "Khoản quyên góp của bạn có thể đã được gửi. Hãy xem Hoạt động trước khi quyên góp lại."],

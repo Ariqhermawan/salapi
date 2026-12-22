@@ -3138,6 +3138,8 @@ struct Book {
     to_cause: i128,
     /// Organizer fees and the tips' 98%, and what a claim paid of them.
     income: i128,
+    /// The part of it a proof unlocked.
+    unlocked: i128,
     claimed: i128,
     /// Everything this cause paid to anybody, and everything it was paid.
     paid_in: i128,
@@ -3181,6 +3183,7 @@ fn randomized_calls_keep_every_partys_book_to_the_stroop() {
                     withdrawn: 0,
                     to_cause: 0,
                     income: 0,
+                    unlocked: 0,
                     claimed: 0,
                     paid_in: 0,
                     paid_out: 0,
@@ -3192,13 +3195,18 @@ fn randomized_calls_keep_every_partys_book_to_the_stroop() {
             let at = std::format!("seed {seed} step {step}");
             let b = &mut books[rng.below(3) as usize];
             let id = b.id;
+            let now = s.env.ledger().timestamp();
+            let refunds_open = b.refunds_began || now >= b.config.deadline + 60 * DAY;
             match rng.below(20) {
                 0..=6 => {
                     let d = rng.below(n as u64) as usize;
                     let amount = (1 + rng.below(9_999)) as i128 * 10i128.pow(rng.below(7) as u32);
                     let tip = rng.below(3) as i128 * (1 + rng.below(1_000_000)) as i128;
                     if let Ok(Ok(())) = s.client().try_donate(&id, &donors[d], &amount, &tip) {
-                        assert!(!b.refunds_began, "{at}: a gift after refunds began");
+                        assert!(
+                            !refunds_open && now < b.config.deadline,
+                            "{at}: a gift too late"
+                        );
                         purse[d] -= amount + tip;
                         vault += tip / 100;
                         salapi += tip / 100;
@@ -3226,7 +3234,7 @@ fn randomized_calls_keep_every_partys_book_to_the_stroop() {
                     };
                     if let Ok(Ok(())) = take() {
                         assert!(gross > 0 && gross <= left, "{at}: took {gross} of {left}");
-                        assert!(!b.refunds_began, "{at}: a take-out after refunds began");
+                        assert!(!refunds_open, "{at}: a take-out once refunds are open");
                         let organizer = gross * b.config.organizer_fee_bps as i128 / 10_000;
                         vault += gross / 100;
                         salapi += gross / 100;
@@ -3239,13 +3247,19 @@ fn randomized_calls_keep_every_partys_book_to_the_stroop() {
                     }
                 }
                 12 => {
-                    let _ = s.client().try_post_proof(&id, &s.hash(3));
+                    if let Ok(Ok(_)) = s.client().try_post_proof(&id, &s.hash(3)) {
+                        assert!(b.withdrawn > 0, "{at}: a proof of nothing");
+                        b.unlocked = b.income;
+                    }
                 }
                 13 => {
                     if let Ok(Ok(paid)) = s.client().try_claim_income(&id) {
                         b.claimed += paid;
                         b.paid_out += paid;
-                        assert!(paid > 0 && b.claimed <= b.income, "{at}: claimed too much");
+                        assert!(
+                            paid > 0 && b.claimed <= b.unlocked,
+                            "{at}: claimed too much"
+                        );
                         assert!(
                             !matches!(s.client().try_claim_income(&id), Ok(Ok(_))),
                             "{at}: claimed twice"

@@ -1,9 +1,11 @@
 import "server-only";
 
 import type { CauseV5Refund, CauseV5RefundFigures } from "@/lib/cause-v5-view";
-import { closePayment, readPayment, savedUnits, savePayment, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
+import { closePayment, earlierPayment, paymentOutcome, readPayment, savedUnits, savePayment, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
+import { fee, FEE_BPS } from "@/lib/cause-v5-money";
+import { ledgerMs } from "@/lib/ledger-time";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
-import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 
 /*
@@ -30,12 +32,29 @@ export async function refundQuote(contractId: string, campaign: { id: bigint; ti
   return { routeId: `v5-${campaign.id}`, title: campaign.title, ...quoteOf(await readContract(contractId, "refund_quote", [sc.u64(campaign.id), sc.addr(donor)])) };
 }
 
-/** Everything this donor already took back from this cause, before fees. Only a refund raises it. */
-export async function refundedSoFar(contractId: string, campaignId: bigint, donor: string): Promise<bigint> {
+/** What this donor already took back from this cause, before fees: their part of it, and of the held tips and fee. */
+async function takenBack(contractId: string, campaignId: bigint, donor: string): Promise<{ share: bigint; income: bigint }> {
   const value = await readContract(contractId, "donor", [sc.u64(campaignId), sc.addr(donor)]);
   if (!record(value) || typeof value.refunded !== "bigint" || typeof value.income_refunded !== "bigint" || value.refunded < 0n || value.income_refunded < 0n)
     throw new Error("The donor record is unavailable.");
-  return value.refunded + value.income_refunded;
+  return { share: value.refunded, income: value.income_refunded };
+}
+
+/** Both parts together. Only a refund raises it. */
+export async function refundedSoFar(contractId: string, campaignId: bigint, donor: string): Promise<bigint> {
+  const { share, income } = await takenBack(contractId, campaignId, donor);
+  return share + income;
+}
+
+/** What a refund that landed at `at` paid, as the contract worked it out then: the share goes with a donor's first refund, and
+ *  whole from a cause that was stopped by that time. Only a stopped cause pays income, so a refund with some came after the
+ *  stop. ponytail: one without any, in the very second of the stop, is read as one before it. */
+async function paidAt(refund: SavedRefund, at: number): Promise<Quote> {
+  const [taken, cause] = await Promise.all([takenBack(refund.contractId, refund.campaignId, refund.wallet), readCauseV5(refund.campaignId)]);
+  if (!cause) throw new Error("The refund figures are unavailable.");
+  const share = refund.mark === 0n ? taken.share : 0n, income = taken.share + taken.income - refund.mark - share;
+  const { frozenAt } = cause.campaign, stopped = income > 0n || frozenAt !== null && at > ledgerMs(frozenAt), cut = stopped ? 0n : fee(share, FEE_BPS);
+  return quoteOf({ share, vault_fee: cut, salapi_fee: cut, income, payout: share - 2n * cut + income });
 }
 
 function refundOf(saved: SavedPayment): SavedRefund {
@@ -53,10 +72,10 @@ export async function saveRefund(input: GiftOwner & { contractId: string; campai
   return saved && refundOf(saved);
 }
 
-/** Records how a refund ended. `paid` is what the contract returned; without it (the RPC forgets after a few days) the
- *  figures it was signed on stand, which the contract never pays less than. */
+/** Records how a refund ended. `paid` is what the contract returned, which the RPC forgets after a few days. The figures it
+ *  was signed on are never taken for it: the cause may have been stopped in between. */
 export async function closeRefund(refund: SavedRefund, status: "confirmed" | "failed", at: number, paid?: unknown): Promise<CauseV5Refund> {
-  const figures = status === "confirmed" && paid ? { ...refund.figures, ...quoteOf(paid) } : refund.figures;
+  const figures = status === "confirmed" ? { ...refund.figures, ...(paid ? quoteOf(paid) : await paidAt(refund, at)) } : refund.figures;
   await closePayment(refund.id, status, at, { campaignId: refund.campaignId.toString(), action: "refund", asset: "USDC", amountStroops: figures.payoutUnits,
     ...figures, transactionHash: refund.hash, transactionLink: txLink(refund.hash) });
   return outcome({ ...refund, figures, status, at });
@@ -73,8 +92,14 @@ async function outcome(refund: SavedRefund): Promise<CauseV5Refund> {
 /** Asks Stellar what became of an open refund and records the answer. It never sends anything. */
 export async function settleRefund(refund: SavedRefund): Promise<CauseV5Refund> {
   if (refund.status === "confirmed" || refund.status === "failed") return outcome(refund);
-  const now = await callOutcome(refund.hash, refund.maxTime, async () => await refundedSoFar(refund.contractId, refund.campaignId, refund.wallet) > refund.mark);
+  const now = await paymentOutcome(refund, "refund", async () => await refundedSoFar(refund.contractId, refund.campaignId, refund.wallet) > refund.mark);
   return now ? closeRefund(refund, now.landed ? "confirmed" : "failed", now.at, now.value) : outcome(refund);
+}
+
+/** As `earlierPayment`, for a refund. */
+export async function earlierRefund(owner: GiftOwner, campaignId: bigint, transactionXdr: string): Promise<SavedRefund | null> {
+  const saved = await earlierPayment(owner, "refund", campaignId, transactionXdr);
+  return saved && refundOf(saved);
 }
 
 /** One of this wallet's own refunds: by its hash, by its signed review, or the newest on a cause that did not fail. */

@@ -189,16 +189,24 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     void keepActivityAfterWrite(gift.receipt.hash);
   }, [donatePath]);
 
-  /** Reads an open gift again. It never sends anything. */
-  const check = useCallback(async (hash: string | null) => {
+  /** As `show`, for a gift the server looked up. It goes on telling one that landed until this screen, which now has it,
+   *  asks for it by its hash: an answer can be lost on the way. */
+  const found = useCallback((gift: CauseV5Gift) => {
+    show(gift);
+    if (gift.state === "confirmed") void actions.checkGift(gift.receipt.hash).catch(() => undefined);
+  }, [actions, show]);
+
+  /** Reads an open gift again, and says whether there is one. It never sends anything. */
+  const check = useCallback(async (hash: string | null): Promise<boolean> => {
     setBusy(true);
     const unread = () => setAfter({ state: "checking", hash, error: t("Donation status could not be checked.") });
     try {
-      if (hash) { const read = await actions.checkGift(hash); if (read.ok) show(read.gift); else unread(); return; }
+      if (hash) { const read = await actions.checkGift(hash); if (read.ok) show(read.gift); else unread(); return read.ok; }
       const read = await actions.pendingGift(routeId);
-      if (!read.ok) unread(); else if (read.gift) { note.write(sentNote, null); show(read.gift); } else setAfter({ state: "lost" });
+      if (!read.ok) unread(); else if (read.gift) { note.write(sentNote, null); found(read.gift); return true; } else setAfter({ state: "lost" });
     } catch { unread(); } finally { setBusy(false); }
-  }, [actions, routeId, sentNote, show, t]);
+    return false;
+  }, [actions, found, routeId, sentNote, show, t]);
 
   /** What a review handed to Confirm did, when its answer never came. One still unused is cancelled, so it can no longer pay. */
   const whatBecame = useCallback(async (intentId: string): Promise<CauseV5Gift | "unsent" | "lost"> => {
@@ -206,18 +214,18 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     const open = await actions.pendingGift(routeId).catch(() => null);
     return open?.ok && open.gift ? open.gift : "lost";
   }, [actions, routeId]);
-  const settle = useCallback((found: CauseV5Gift | "unsent" | "lost") => {
-    if (found === "lost") { setAfter({ state: "lost" }); return; }
+  const settle = useCallback((became: CauseV5Gift | "unsent" | "lost") => {
+    if (became === "lost") { setAfter({ state: "lost" }); return; }
     note.write(sentNote, null);
-    if (found === "unsent") setError(v("That didn't work, and nothing was sent. Try again in a moment.")); else show(found);
-  }, [sentNote, show, v]);
+    if (became === "unsent") setError(v("That didn't work, and nothing was sent. Try again in a moment.")); else found(became);
+  }, [found, sentNote, v]);
 
   /** A donation still open is shown before a new one is offered. While that can't be read, the button reads it again. */
   const readPending = async (early?: DonateReads["pending"]) => {
     setReady("checking"); setError("");
     const read = await Promise.resolve(early ?? actions.pendingGift(routeId)).catch(() => null);
     if (!open.current) return;
-    if (read?.ok) { if (read.gift) show(read.gift); setReady("ready"); setError(""); return; }
+    if (read?.ok) { if (read.gift) found(read.gift); setReady("ready"); setError(""); return; }
     if (read && "code" in read && read.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(donatePath)}`); return; }
     setReady("blocked"); setError(t("Donation status could not be verified. Try again before donating."));
   };
@@ -227,9 +235,9 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     void (async () => {
       if (startHash) { await check(startHash); return; }
       const sent = note.read(sentNote);
-      const found = sent ? await whatBecame(sent) : null;
+      const became = sent ? await whatBecame(sent) : null;
       if (!open.current) return;
-      if (found && found !== "unsent") { settle(found); return; }
+      if (became && became !== "unsent") { settle(became); return; }
       note.write(sentNote, null);
       await readPending(initialReads?.pending ?? undefined);
     })();
@@ -266,7 +274,12 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       xlmAvailableStroops: failure.xlmAvailableStroops, feeStroops: failure.feeStroops }); spending.refresh(); return; }
     if ("error" in failure) { setError(balanceMessage(locale, failure.error)); return; }
     if (failure.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(`${donatePath}?amount=${amount}`)}`); return; }
-    if (failure.code === "gift_checking") { if (failure.gift) show(failure.gift); else await check(null); return; }
+    if (failure.code === "gift_checking") {
+      // From here or from another tab, and shown as it stands: this tap sent nothing.
+      if (failure.gift) { note.write(sentNote, null); show(failure.gift); } else if (!await check(null)) return;
+      toast.show(v("This is your earlier donation. Nothing new was sent."));
+      return;
+    }
     setError(refusal(failure.code));
   };
 

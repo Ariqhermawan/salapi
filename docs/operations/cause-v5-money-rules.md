@@ -7,7 +7,9 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 
 - **R**: `contracts/cause-campaign-v5/src/test.rs`, run with `cargo test -p cause-campaign-v5`
 - **S**: `web/scripts/cause-v5-rules.test.mts`, run with `npm run test:usdc`. The network lands payments late or unseen, the
-  RPC, Horizon and the database go down, and people tap twice and in several tabs.
+  RPC forgets them after a week, the RPC, Horizon and the database go down, the app's own answers get lost on the way to the
+  phone, a cause is stopped halfway, and people tap twice and in several tabs. The rare cases have an example each in
+  `cause-v5-gift.test.mts` and `cause-v5-refund.test.mts`.
 
 ## In the contract
 
@@ -21,7 +23,7 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 6 | Withdrawn + refunded never passes what was given, for the cause and for each donor | same as 1 |
 | 7 | The organizer's fee and tips are paid once, only after a proof, and never more than was held | same as 1, and `income_waits_for_a_proof_and_is_claimed_once_by_the_creator` |
 | 8 | Each donor's part of the cause, and of the held fee and tips after a freeze, is paid once | same as 1, and `randomized_entry_points_and_freezes_match_the_income_model` |
-| 9 | Nothing is given to or withdrawn from a cause whose refunds began, or that is frozen | same as 1 |
+| 9 | Nothing is given to a cause after its deadline, and nothing withdrawn once its refunds are open or it is frozen | same as 1 |
 | 10 | A refund is the donor's fair part of what is left, whatever came before it | `randomized_gifts_and_take_outs_keep_refunds_at_fair_value` |
 | 11 | What nobody claimed goes to the Vault, once, only after the refund window | same as 1, and `after_one_year_anyone_sweeps_unclaimed_refunds_and_unproven_income_to_the_vault` |
 
@@ -29,10 +31,11 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 
 | # | Rule | Random test (S) |
 |---|---|---|
-| 12 | Someone who wants to give once, and does what the app says, gives at most once, in any number of tabs | `a donor who gives once…` |
-| 13 | The same for taking money back | `a donor who takes their money back once…` |
-| 14 | "Nothing was sent" is only said of a payment Stellar did not take and never will | both |
-| 15 | "Confirmed" is only said, and recorded, of a payment that is on Stellar; in the end every payment on Stellar is on record once | all three |
+| 12 | Someone who wants to give once, and does what the app says, gives at most once, in any number of tabs and also when an answer never reaches the open page | `a donor who gives once…` |
+| 13 | The same for taking money back, where the contract also pays each part only once (8) | `a donor who takes their money back once…` |
+| 14 | "Nothing was sent" is only said of a tap that sent nothing, or whose payment Stellar did not take and never will | both |
+| 15 | "Confirmed" is only said, and recorded, of a payment that is on Stellar, and "failed" only of one that never will be. In the end every payment on Stellar is on record once, and none that may have landed is left open | all three |
+| 15a | A refund's receipt says what the contract paid, and when, also when the cause was stopped in between or the RPC forgot | `a donor who takes their money back once…` |
 | 16 | One withdrawal pays the exchange at most once, exactly what its cause wallet received | `an organizer who taps anything…` |
 | 17 | A withdrawal is offered to be sent again only while no payment for it landed, or still can | same |
 | 18 | One withdrawal at a time per cause, and never more than the cause holds | same |
@@ -44,7 +47,13 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 
 - Two taps on Donate, one after the other has been confirmed, are two gifts. Nothing tells them from someone who wants to
   give twice.
-- A review that expired answers "nothing was sent", which is true of that review, before it looks for an earlier gift. The
-  next Review shows the earlier gift first.
+- Someone whose app is closed while their gift is on its way, and who gives again without a look at Activity, gives twice when
+  the first one had landed and was recorded in between. While it is still open, Donate shows it first.
+- "Nothing was sent" is said of the tap it answers. When another tab's payment is still on its way, the next Review shows
+  that one first.
+- A gift that landed while nobody looked is told, and recorded, when its donor opens Donate for that cause again. Their
+  Activity shows it meanwhile, the cause's list of gifts does not.
+- A gift that never landed stays "confirming" when its wallet number went to another payment, a later gift to the same cause
+  landed too, and neither the RPC nor Horizon knows it: nobody can prove what became of it. The same goes for a refund.
 - The fake network of **S** follows Stellar's rules as `scripts/cause-v5-world.mts` writes them down. It is no proof about
   Stellar itself.
