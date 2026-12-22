@@ -935,7 +935,7 @@
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-rail: 0px; --act-side: 0px; --act-gap: 0px; }
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 320px; --act-gap: 24px; }
   :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); row-gap: 24px; width: var(--web-col); height: 100dvh; margin: 0 auto; padding: 24px 0 20px; overflow: hidden; }
-  :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; display: flex; align-items: center; height: 56px; padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; z-index: auto; display: flex; align-items: center; height: 56px; padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; } /* a grid item keeps its z-index: 4 without a position, and its box covered the tabs (no click) */
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 280px; margin: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
