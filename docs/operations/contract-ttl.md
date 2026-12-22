@@ -13,8 +13,8 @@ Tip failed for every user from about 15 Dec 2026 until the Orchestrator extended
   inside every call. Soroban's instance `extend_ttl` extends the instance **and the WASM code**.
 - Once fewer than 100,000 ledgers (about 6 days) remain, the next caller's transaction pays the rent to push both to
   500,000 ledgers. For a code entry that is 16 to 51 Testnet XLM (table below).
-- The fee sponsor refuses any envelope above `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` (2.5 XLM in Production, 10 XLM at
-  most in `web/lib/server/stellar.ts`). So the write is refused, for every user, until someone extends the contract.
+- The fee sponsor refuses any envelope above `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` (10 XLM in Production, owner
+  decision 22 Dec 2026, 2.5 XLM before; 10 XLM is also the most `web/lib/server/stellar.ts` accepts). So the write is refused, for every user, until someone extends the contract.
 - An archived instance or code is worse: a user's write then auto-restores it (protocol 23), at 14 to 19 XLM.
 
 The keeper keeps every entry a user write can reach far above the 100,000-ledger line, so the contracts' own
@@ -71,7 +71,7 @@ Data entries (same read):
 Restores (protocol 23 auto-restore in the caller's write, or `RestoreFootprint`): a username's `Name` + `Owner`
 0.0145 XLM; a campaign entry about 0.09 XLM; a call on archived Cause v1 or D5 (instance and code) 18.71 / 13.85 XLM.
 
-So the code entries are what break features. Data entries stay under the 2.5 XLM cap even when they lapse; the keeper
+So the code entries are what break features. Data entries stay far under the 10 XLM cap even when they lapse; the keeper
 extends them anyway so the sponsor, not the user's fee, stops paying their rent.
 
 ## Design

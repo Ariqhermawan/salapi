@@ -5,7 +5,7 @@ USDC only and Salapi pays every Stellar network cost. Testnet only; nothing here
 
 Status: built behind `NETWORK_FEE_SPONSOR_MODE`, default `off`. With `off` every path behaves exactly as before.
 **On in Production since 8 Dec 2026, about 17:28 WIB** (owner decision: Testnet only, no real money at stake), with a
-2.5 XLM fee cap (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet, also from a 0 XLM
+2.5 XLM fee cap, raised to 10 XLM on 22 Dec 2026 (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet, also from a 0 XLM
 wallet (section 9).
 
 ## 1. What was rejected
@@ -58,7 +58,7 @@ on a Preview or Development deployment (`VERCEL_ENV` other than `production`) ev
 | `NETWORK_FEE_SPONSOR_MODE` | `on` sponsors. Unset or anything else is `off`. | `off` |
 | `NETWORK_FEE_SPONSOR_SECRET` | The fee-sponsor account's secret. Missing or malformed: sponsorship is unavailable and writes refuse. | unset |
 | `NETWORK_FEE_SPONSOR_PUBLIC` | Optional. When set, the secret must derive it. | unset |
-| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 100,000,000). | `2500000` (0.25 XLM) in code. Production sets `25000000` (2.5 XLM, owner decision 8 Dec 2026; Q2) |
+| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 100,000,000). | `2500000` (0.25 XLM) in code. Production sets `100000000` (10 XLM, owner decision 22 Dec 2026; `25000000`, 2.5 XLM, from 8 Dec; Q2) |
 | `NETWORK_FEE_SPONSOR_DAILY_LIMIT` | Sponsored envelopes per wallet in any 24 h (1 to 10,000). | `50` |
 | `NETWORK_FEE_SPONSOR_MIN_XLM` | Whole XLM the sponsor keeps available above its reserve and liabilities. | `100` |
 
@@ -145,7 +145,7 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   when the account is closed (section 7). 10,000 users ≈ 15,000 XLM locked.
 - **Fees:** classic writes cost 100 stroops per operation (+100 for the bump). Soroban writes cost their resource fee
   (Testnet, 7 days to 8 Dec 2026: Cause v3 USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029; the
-  Production cap is 2.5 XLM each, Q2). At 50 writes per user per day the cap bounds a user at 125 XLM/day; in practice
+  Production cap is 10 XLM each, Q2). At 50 writes per user per day the cap bounds a user at 500 XLM/day; in practice
   far less (the first sponsored Send was charged 0.00074 XLM, the first v3 donation 0.0093 XLM).
 - **Surge pricing:** the outer inclusion fee is the network minimum so the saved hash stays deterministic. Under
   Mainnet surge pricing that may not land. The fix is to read `fee_stats` once at Prepare and bake the inclusion fee
@@ -226,12 +226,16 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   decided** (Ariq, 8 Dec 2026): **2.5 XLM** (25,000,000 stroops) per envelope, set in Production through
   `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS`. This replaces the 0.25 XLM decided earlier that day, which remains the code
   default.
-  - Why it changed: the history of all 806 contract calls signed by Salapi's 109 wallets (declared inner fee) showed
+  - **Raised to 10 XLM** (100,000,000 stroops, the most the code accepts) in Production: owner decision 22 Dec 2026,
+    Testnet only. When a contract's storage rent comes due its caller pays it, and at 2.5 XLM that write was refused
+    for everyone, as tips were on 15 to 16 Dec 2026 ([contract-ttl.md](../operations/contract-ttl.md)). The code
+    default stays 0.25 XLM.
+  - Why it changed on 8 Dec: the history of all 806 contract calls signed by Salapi's 109 wallets (declared inner fee) showed
     username registration above 0.25 XLM in 4 of 102 calls, up to 2.0 XLM, most recently on 2 Dec. A 0 XLM user stuck
     at that point would have no way to pay. On the archived XLM Cause v2, `set_unlisted` (which the archive keeps)
     reached 0.28 to 0.29 XLM on 7 Dec and one donate (now closed) 0.28 XLM. The archive keeps refund, release, proof
     and unlist (DESIGN.md §1); no v2 refund or release has run yet, so their fee is not measured.
-  - Still above the cap, by declared fee: D4 donate 40.38 XLM, legacy-v4 vault contribute 26.70, Cause v2 create
+  - Still above the 2.5 XLM cap of 8 Dec, by declared fee: D4 donate 40.38 XLM, legacy-v4 vault contribute 26.70, Cause v2 create
     22.76, D4 refund 11.84 (charged 10.29) and Smart Savings open_goal 2.76. All but the D4 refund are on paths that
     are now closed. Under `on` a write like that is refused with nothing sent.
   - Unchanged: Cause v3 USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029 (7 days to 8 Dec).
