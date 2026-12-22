@@ -58,6 +58,7 @@ function loadSumsub(processEnv: Record<string, string | undefined> = {}, admin: 
       env?: Record<string, string | undefined>; repository?: Repository;
     }): Promise<{ kind: string }>;
     readApprovedSumsubPassForWallet(wallet: unknown): Promise<{ walletAddress: string; verifiedAt: string } | null>;
+    readApprovedSumsubPassForExternalUserId(externalUserId: unknown): Promise<{ walletAddress: string; verifiedAt: string } | null>;
   };
 }
 
@@ -294,18 +295,21 @@ test("a first GREEN timestamp stays eligible after a later Sumsub retry status",
   const externalUserId = "salapi-sandbox-v1-individual-" + createHash("sha256")
     .update(`${ownerId.toLowerCase()}\0${walletAddress}\0individual`).digest("hex");
   const row = { owner_id: ownerId, wallet_address: walletAddress, applicant_type: "individual",
-    external_user_id: externalUserId, status: "rejected",
+    external_user_id: externalUserId, status: "retry",
     approved_at: "2026-11-30T10:00:00.002Z" };
   const filters = new Map<string, unknown>();
-  const queryState = { notNull: new Set<string>(), limit: 0 };
+  const queryState = { notNull: new Set<string>(), not: new Map<string, unknown>(), limit: 0 };
   const query = {
     select() { return query; },
     eq(key: string, value: unknown) { filters.set(key, value); return query; },
     not(key: string, operator: string, value: unknown) { assert.equal(operator, "is"); assert.equal(value, null); queryState.notNull.add(key); return query; },
     order(key: string, options: { ascending: boolean }) { assert.equal(key, "approved_at"); assert.equal(options.ascending, true); return query; },
+    neq(key: string, value: unknown) { queryState.not.set(key, value); return query; },
     limit(value: number) { queryState.limit = value; return query; },
+    async maybeSingle() { queryState.limit = 1; const result = await (query as unknown as PromiseLike<{ data: unknown[] }>); return { data: result.data[0] ?? null, error: null }; },
     async then(resolve: (value: unknown) => unknown) {
       const data = [row].filter(candidate => [...filters].every(([key, value]) => candidate[key as keyof typeof row] === value)
+        && [...queryState.not].every(([key, value]) => candidate[key as keyof typeof row] !== value)
         && [...queryState.notNull].every(key => candidate[key as keyof typeof row] !== null));
       return resolve({ data: data.slice(0, queryState.limit), error: null });
     },
@@ -315,6 +319,12 @@ test("a first GREEN timestamp stays eligible after a later Sumsub retry status",
   assert.deepEqual(JSON.parse(JSON.stringify(await api.readApprovedSumsubPassForWallet(walletAddress))), {
     walletAddress, verifiedAt: row.approved_at,
   });
+  // A final rejection ends the pass, for the payout check and for the webhook's own lookup.
+  row.status = "rejected";
+  assert.equal(await api.readApprovedSumsubPassForWallet(walletAddress), null);
+  assert.equal(await api.readApprovedSumsubPassForExternalUserId(externalUserId), null);
+  row.status = "approved";
+  assert.equal((await api.readApprovedSumsubPassForExternalUserId(externalUserId))?.verifiedAt, row.approved_at);
 
   const migration = readFileSync(new URL("../supabase/migrations/20261130140000_cause_campaign_v2.sql", import.meta.url), "utf8");
   assert.match(migration, /if p_status = 'approved' then[\s\S]*approved_at = case when approved_at is null or p_event_at < approved_at then p_event_at else approved_at end/);

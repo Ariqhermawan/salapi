@@ -27,6 +27,8 @@ export type TestnetAccount = {
   num_sponsoring: number;
   num_sponsored: number;
   balances: HorizonBalance[];
+  /** The account asks every sender for a memo (SEP-29: data entry config.memo_required = "1", base64 from Horizon). */
+  memoRequired: boolean;
 };
 
 export type TestnetFeeParameters = { baseReserveStroops: bigint; baseFeeStroops: bigint };
@@ -69,6 +71,7 @@ export async function readTestnetAccount(address: string): Promise<TestnetAccoun
     return {
       account_id: address, sequence: value.sequence, subentry_count: value.subentry_count,
       num_sponsoring: value.num_sponsoring, num_sponsored: value.num_sponsored, balances: value.balances,
+      memoRequired: object(value.data) && value.data["config.memo_required"] === "MQ==",
     };
   } finally {
     clearTimeout(timeout);
