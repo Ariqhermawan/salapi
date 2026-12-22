@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import MediaImg from "@/components/ui/MediaImg";
 import AccountAvatar from "@/components/AccountAvatar";
-import OrganizerRating from "@/components/ui/OrganizerRating";
+import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
@@ -137,8 +137,7 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
     return <>
       {wallet ? <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={size} alt="" /> : null}
       {handle ? <span className={styles.rowHandle}>@{handle}</span> : null}
-      {rating === undefined ? null : rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
-        : <em><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</em>}
+      <OrganizerRatingSlot rating={rating} />
     </>;
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {

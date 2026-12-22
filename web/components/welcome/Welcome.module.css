@@ -91,6 +91,9 @@
 .orgText b { overflow:hidden; font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
 .orgLine { display:flex; align-items:center; gap:4px; font-size:13px; opacity:.88; }
 .orgLine svg { flex:none; }
+.orgRated { display:flex; align-items:center; gap:4px; min-width:0; transition:opacity .45s cubic-bezier(.33,1,.68,1); }
+.orgRated[data-rating-unread] { opacity:0; }
+@media (prefers-reduced-motion:reduce) { .orgRated { transition:none; } }
 .ct { display:-webkit-box; overflow:hidden; margin:0; font-size:17px; font-weight:700; line-height:1.25; letter-spacing:-.015em; text-wrap:balance;
   -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 .fig { grid-area:f; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; color:rgb(255 255 255 / .88); font-size:13px; }

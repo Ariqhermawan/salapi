@@ -44,6 +44,8 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   const spot = useRef<HTMLDivElement>(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const [shown, setShown] = useState(!check);
+  const [asking, setAsking] = useState(check);
+  const [used, setUsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +57,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   useEffect(() => {
     if (!check) return;
     void causeDonorCommentState(routeId, transactionHash).catch(() => null).then(read => {
-      if (live.current) setShown(!read?.ok || read.status === "open");
+      if (live.current) { setShown(!read?.ok || read.status === "open"); setUsed(!!read?.ok && read.status === "used"); setAsking(false); }
     });
   }, [check, routeId, transactionHash]);
 
@@ -85,16 +87,19 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
   const privacy = unknown ? t("Your comment is public with your @username and photo, unless you gave to this cause anonymously. Comments can't be edited.")
     : named ? t("Public with your @username · Can't be edited") : t("Shown as Anonymous · Can't be edited");
   const note = posted && preview ? <div className={styles.note} role="status" data-testid="cause-donor-comment-posted">
-    <Face who={who} size={32} /><div><small>{t("Your comment")}</small><p>{posted}</p></div></div> : null;
+    <Face who={who} size={32} /><div><small>{t("Your comment")}</small><p>{posted}</p></div></div>
+    : used && card ? <div className={styles.note} data-testid="cause-donor-comment-used"><Face who={who} size={32} /><p>{t("Comment posted.")}</p></div> : null;
   const start = () => { setOpen(true); setError(""); };
   // Done's card (K4 option B, Ariq 19 Dec 2026: the small button went unnoticed): the donor's photo, the line and a round button.
-  const add = !posted && shown ? card ? <button type="button" className={styles.card} onClick={start} data-testid="cause-donor-comment-add">
-    <Face who={who} size={40} /><span className={styles.cardText}><b>{t("Add a comment")}</b><small>{t("Say something to the organizer")}</small></span>
-    <i aria-hidden="true"><RiChat3Line size={20} /></i></button>
+  const inCard = <><Face who={who} size={40} /><span className={styles.cardText}><b>{t("Add a comment")}</b><small>{t("Say something to the organizer")}</small></span>
+    <i aria-hidden="true"><RiChat3Line size={20} /></i></>;
+  // The card's place is kept while the server is asked and under the posted comment: nothing below it moves either time.
+  const place = card && (asking || note) ? <button type="button" className={styles.card} data-place="" disabled aria-hidden="true">{inCard}</button> : null;
+  const add = !posted && shown ? card ? <button type="button" className={`${styles.card} sl-arrive`} onClick={start} data-testid="cause-donor-comment-add">{inCard}</button>
     : <button type="button" className={styles.add} onClick={start}
     data-testid="cause-donor-comment-add"><RiChat3Line size={18} aria-hidden="true" />{t("Add a comment")}</button> : null;
   return <div ref={spot} className={className}>
-    {note}{add}
+    {place}{note}{add}
     <CauseSheet open={open} onClose={() => { if (!busy) setOpen(false); }} title={t("Add a comment")} closeLabel={t("Close")}>
       <form className={styles.sheet} onSubmit={event => void post(event)} data-testid="cause-donor-comment-form">
         {!unknown && <p className={styles.writer}><Face who={who} size={32} /><b>{named ? `@${who.handle}` : t("Anonymous")}</b></p>}

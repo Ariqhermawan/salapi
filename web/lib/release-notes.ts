@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 206,
+    date: "2026-12-22",
+    items: {
+      en: ["Donate holds still: rows no longer move while your name, tips and ratings load, and amounts roll to their new figure. On a computer, the Donate page shows the cause's photo beside the form."],
+      tl: ["Hindi na gumagalaw ang Donate: nananatili ang mga linya habang nilo-load ang pangalan, tip, at rating mo, at umiikot ang mga halaga papunta sa bagong numero. Sa computer, katabi na ng form ang photo ng fundraiser."],
+      id: ["Donasi kini tenang: baris tidak lagi bergeser saat nama, tip, dan rating dimuat, dan nominal bergulir ke angka barunya. Di komputer, halaman Donasi menampilkan foto galang dana di samping formulir."],
+      vi: ["Màn hình Quyên góp nay đứng yên: các dòng không còn xê dịch khi tên, tiền tip và đánh giá đang tải, và số tiền cuộn đến con số mới. Trên máy tính, trang Quyên góp có ảnh của mục đích bên cạnh biểu mẫu."],
+    },
+  },
+  {
     id: 205,
     date: "2026-12-22",
     items: {

@@ -59,6 +59,18 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
 }
 
 /**
+ * The donor's @username as the donate route knows it before its first paint, while a harness spec sets the
+ * `salapi_e2e_username` cookie ("none" for a donor without one). Undefined in production and without the cookie: the
+ * screen then asks for it as usual.
+ */
+export async function harnessUsername(): Promise<string | null | undefined> {
+  if (!causeV2HarnessEnabled()) return undefined;
+  const { cookies } = await import("next/headers");
+  const name = (await cookies()).get("salapi_e2e_username")?.value;
+  return name === "none" ? null : name && /^[a-z0-9_]{3,32}$/.test(name) ? name : undefined;
+}
+
+/**
  * The guest welcome (lib/welcome.ts) where no sign-in exists (the CI E2E server has no Supabase), only while a harness
  * spec sets the `salapi_e2e_welcome=1` cookie, so every other spec opens Home as before. False in production.
  */

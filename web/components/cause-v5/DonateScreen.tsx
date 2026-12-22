@@ -17,7 +17,8 @@ import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeI
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { replaceInPlace } from "@/components/RouteMotion";
 import AmountTapArea from "@/components/ui/AmountTapArea";
-import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
+import { sparkAt } from "@/components/ui/react-bits/spark";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import { PoweredBy } from "@/components/wallet/WalletKit";
@@ -56,12 +57,15 @@ export type DonateCause = {
   taking: "open" | "paused" | "closed";
 };
 /** Reads the route starts on the server; each stands in for the screen's first call only. */
-export type DonateReads = { spending: Promise<unknown> | null; pending: ReturnType<CauseV5GiftActions["pendingGift"]> | null };
+export type DonateReads = { spending: Promise<unknown> | null; pending: ReturnType<CauseV5GiftActions["pendingGift"]> | null;
+  handle: Promise<string | null> | null };
 /** Local preview only: a wallet that nobody owns. */
 export type DonateSample = { xlm: AvailableBalance; usdc: UsdcSpendingBalance; handle: string | null };
 
 const PRESETS = [200, 500, 1000, 2000];
 const HASH = /^[a-f0-9]{64}$/;
+/** The tip sheet's own closing, so the burst on the tip's button is seen (as on the live Donate). */
+const TIP_SPARK_MS = 260;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdShort = (cents: number) => usd(cents).replace(/\.00$/, "");
 
@@ -75,10 +79,11 @@ const note = {
 const sentKey = (routeId: string, donor: string) => `salapi:testnet:donating:v1:${routeId}:${donor}`;
 const namedKey = (hash: string) => `salapi:testnet:donated-as:v1:${hash}`;
 
-export default function DonateScreen({ cause, actions, initialAmount = "", transactionHash = "", donor = "", initialReads = null, sample = null }: {
+export default function DonateScreen({ cause, actions, initialAmount = "", transactionHash = "", donor = "", donorHandle, initialReads = null, sample = null }: {
   cause: DonateCause; actions: CauseV5GiftActions; initialAmount?: string; transactionHash?: string;
   /** The signed-in wallet, so another account signing in on this tab never reads this one's note. */
-  donor?: string; initialReads?: DonateReads | null; sample?: DonateSample | null;
+  donor?: string; /** Their @username (null: none), when the route knew it in time for the first paint. */ donorHandle?: string | null;
+  initialReads?: DonateReads | null; sample?: DonateSample | null;
 }) {
   usePasskeyCustody();
   const { routeId, title, organizerFeeBps } = cause;
@@ -101,11 +106,16 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   const [startHash] = useState(() => [transactionHash, addressTx].find(tx => HASH.test(tx)) ?? "");
   const [after, setAfter] = useState<AfterDonate | null>(() => startHash ? { state: "checking", hash: startHash } : null);
   const [amount, setAmount] = useState(() => DONATE_AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
+  // While the amount field has focus every figure answers at once; a quick amount or a tip rolls them (as AmountCard).
+  const [typing, setTyping] = useState(false);
   const [tipText, setTipText] = useState("");
+  const tipLine = useRef<HTMLSpanElement>(null);
   const [tipOpen, setTipOpen] = useState(false);
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
-  const [handle, setHandle] = useState<string | null>(sample?.handle ?? null);
-  const [handleChecked, setHandleChecked] = useState(!!sample);
+  const [handle, setHandle] = useState<string | null>(sample?.handle ?? donorHandle ?? null);
+  const [handleChecked, setHandleChecked] = useState(!!sample || donorHandle !== undefined);
+  // Known before the first paint: the organizer giving to their own cause is offered no tip, so no place is kept for one.
+  const [ownCause] = useState(() => !!donor && donor === cause.creator || !!cause.organizer && (sample ? sample.handle : donorHandle) === cause.organizer);
   // Owner decision (7 Dec 2026): the box starts unticked, so a donor with a @username is shown by it.
   const [anonymous, setAnonymous] = useState(false);
   const [named, setNamed] = useState<boolean | null>(null);
@@ -137,7 +147,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
 
   const cents = donateAmountCents(amount);
   const amountUnits = cents ? usdCentsToUsdcUnits(BigInt(cents)) : 0n;
-  const tipOffered = !!cause.organizer && handleChecked && handle !== cause.organizer;
+  const tipOffered = !!cause.organizer && !ownCause && handleChecked && handle !== cause.organizer;
+  // The tip's line is there from the first paint, so no row under it moves when the donor's name is read.
+  const tipSlot = !!cause.organizer && !ownCause;
+  const tipNote = tipSlot && handleChecked && handle === cause.organizer ? t("You run this cause") : null;
   const tipDraft = tipOffered ? donateTipDraft(tipText) : null;
   const tipUnits = tipDraft?.units ?? 0n;
   const tipCents = Number(tipUnits / USDC_UNITS_PER_CENT);
@@ -228,8 +241,11 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     if (sample) return;
     let active = true;
     // A name claimed in the sheet meanwhile is kept if this (earlier) lookup answers without one.
-    void myHandle().catch(() => null).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } });
+    // The page's own answer is final only when it names one: Back can show a page from before a name was claimed.
+    void Promise.resolve(initialReads?.handle ?? null).then(name => name ?? myHandle()).catch(() => null).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } });
     return () => { active = false; };
+    // The route's own read stands in for this one, once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample]);
 
   const refusal = (code: CauseV5GiftCode): string => {
@@ -339,6 +355,12 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   </div>;
 
   const form = !blocked && !low;
+  const money = (value: number) => <MoneyFlow value={usd(value)} animated={!typing} />;
+  /** A tip was chosen: its button takes the amount, with one small burst once the sheet over it is gone. */
+  const addTip = (value: string) => {
+    setTipText(value); setTipOpen(false);
+    window.setTimeout(() => sparkAt(tipLine.current?.firstElementChild ?? null), TIP_SPARK_MS);
+  };
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={styles.slot}><button type="button" className={styles.info}
     aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden="true" /></button></span>;
   const withTip = t("incl. {amount} tip", { amount: "\u0000" }).split("\u0000");
@@ -355,9 +377,13 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       </section> : <>
         <section className={styles.amountCard}>
           <label htmlFor="cause-donation-amount">{t("Amount · USD")}</label>
-          <AmountTapArea className={styles.amountInput}><span>$</span><input id="cause-donation-amount" data-testid="cause-v5-donation-amount"
-            inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }} readOnly={busy}
-            aria-invalid={(amount !== "" && (tooSmall || !!gap)) || undefined} onChange={event => update(event.target.value)} /></AmountTapArea>
+          <AmountTapArea className={styles.amountInput}><span>$</span><div className={styles.field} data-rolling={typing ? undefined : ""}>
+            <input id="cause-donation-amount" data-testid="cause-v5-donation-amount"
+              inputMode="decimal" autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }} readOnly={busy}
+              aria-invalid={(amount !== "" && (tooSmall || !!gap)) || undefined} onChange={event => update(event.target.value)}
+              onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
+            {!typing && <div className={styles.roll} data-empty={amount === "" ? "" : undefined} aria-hidden="true"><MoneyFlow value={amount || "0"} /></div>}
+          </div></AmountTapArea>
           <p />
           {amount !== "" && (tooSmall || gap) && <small className={styles.error} role="status" data-shortfall={gap?.reason}>{!tooSmall && gap
             ? usdcShortfallLine(locale, gap, { balanceLine: balance => t("That is more than your Salapi balance of {balance}.", { balance }) }) : t("Enter $1 or more.")}</small>}
@@ -370,19 +396,20 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
         </section>
 
         <section className={styles.breakdown} data-testid="cause-v5-donate-fees">
-          <div className={styles.row} data-tall={tipOffered ? "" : undefined}>
+          <div className={styles.row} data-tall={tipSlot ? "" : undefined}>
             <span className={styles.person} aria-hidden="true">{organizerPhoto ? <AccountAvatar name={organizerName.replace(/^@/, "")} photoUrl={organizerPhoto} size={40} alt="" />
               : (cause.organizer ?? organizerName).slice(0, 2).toUpperCase()}</span>
             <span className={styles.rowMain}><span className={styles.rowName}><strong>{organizerName}</strong></span>
               <small>{organizerFeeBps > 0 ? t("Organizer fee") : t("No organizer fee")}</small>
-              {tipOffered && <span className={styles.tipLine}>
-                <button type="button" className={styles.tipPill} data-added={tipDraft ? "" : undefined} data-testid="cause-v5-tip-pill" aria-haspopup="dialog" disabled={busy}
+              {tipSlot && <span ref={tipLine} className={styles.tipLine}>
+                {tipNote ? <span className={`${styles.tipPill} sl-arrive`} data-note="" data-testid="cause-v5-tip-note">{tipNote}</span>
+                  : <button type="button" className={styles.tipPill} data-added={tipDraft ? "" : undefined} data-testid="cause-v5-tip-pill" aria-haspopup="dialog" disabled={busy || !tipOffered}
                   onClick={() => setTipOpen(true)}>{tipDraft ? <><RiHeartFill size={16} aria-hidden="true" />{t("Extra tip {amount}", { amount: usdShort(tipCents) })}</>
-                    : <><RiHeartLine size={16} aria-hidden="true" />{t("Add an extra tip")}</>}</button>
+                    : <><RiHeartLine size={16} aria-hidden="true" />{t("Add an extra tip")}</>}</button>}
                 {tipDraft && <button type="button" className={styles.tipEdit} aria-haspopup="dialog" disabled={busy} onClick={() => setTipOpen(true)}>{t("Edit")}</button>}
               </span>}
             </span>
-            <strong className={styles.value}>{usd(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
+            <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
             {infoButton("organizer", t("What is the organizer fee?"))}
           </div>
           {([["vault", styles.vaultIcon, "/prototype-ui/tile-vault.png", t("Disaster Vault"), split?.vault, shares?.vault, t("What is the Disaster Vault?")],
@@ -392,14 +419,14 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
               {/* eslint-disable-next-line @next/next/no-img-element -- the vault's drawing and Salapi's mark */}
               <img src={art} width={28} height={28} alt="" /></span>
             <span className={styles.rowMain}><strong>{name}</strong></span>
-            <strong className={styles.value}>{usd(value ?? 0)}{share && <small>{share}</small>}</strong>
+            <strong className={styles.value}>{money(value ?? 0)}{share && <small>{share}</small>}</strong>
             {infoButton(key, ask)}
           </div>)}
         </section>
         <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
           <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
           <span className={styles.rowMain}><strong>{v("Cause receives")}</strong><small>{v("Fees come off at withdrawal.")}</small></span>
-          <strong className={styles.value}>{usd(split?.campaignReceives ?? 0)}{shares && <small>{shares.cause}</small>}</strong>
+          <strong className={styles.value}>{money(split?.campaignReceives ?? 0)}{shares && <small>{shares.cause}</small>}</strong>
           {infoButton("cause", t("What does the cause receive?"))}
         </div></section>
         <div className={styles.showName}>
@@ -418,7 +445,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     {frame && createPortal(form ? <div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="" data-v5="">
       <div className={styles.payTotal}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
-        <b data-testid="cause-v5-you-pay">{usd((cents ?? 0) + tipCents)}</b>
+        <b data-testid="cause-v5-you-pay">{money((cents ?? 0) + tipCents)}</b>
       </div>
       {/* In the panel, where it is seen: on a phone the panel covers the end of this one-screen page. */}
       {error && <span className={styles.error} role="alert" style={{ margin: 0, padding: "0 10px" }}>{error}</span>}
@@ -434,7 +461,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
       {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""}
         whereItGoes={v("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.")}
-        onAdd={value => { setTipText(value); setTipOpen(false); }} onNoTip={() => { setTipText(""); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
+        onAdd={addTip} onNoTip={() => { setTipText(""); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
     </CauseSheet>
     <CauseSheet open={claiming} onClose={() => { if (!claimBusy.current) endClaim(null); }} title={t("Choose a username")} closeLabel={t("Close")}>
       <UsernameOnboarding sheet={{ onClaimed: name => endClaim(name), onCancel: () => endClaim(null), onBusy: value => { claimBusy.current = value; } }} />
