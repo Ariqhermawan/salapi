@@ -36,7 +36,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
   const lookups: { name: string; result: ReturnType<typeof deferred<Availability>> }[] = [];
   const timers: (() => void)[] = [];
-  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
+  const calls = { asked: 0, replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
@@ -80,6 +80,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
       if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
+      if (name === "@/lib/ui/username-ask") return { noteUsernameAsked() { calls.asked++; } };
       if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
       if (name === "@/components/WebView") return { useWebLayoutShown: () => web };
@@ -127,6 +128,8 @@ test("the claim offered at sign-in lets Back skip on to where the sign-in was go
     ["next=/receive", "/app"], ["", "/app"], ["signin=1", "/app"], ["next=%2Fsend%3Fto%3Dx&signin=1", "/app"]] as const) {
     const h = setup(); h.query(query); h.render();
     assert.equal(h.calls.backFallbacks.at(-1), fallback, query);
+    // Asked at the end of a sign-in: Home's popup waits a day, however this step is left (Ariq, 23 Dec 2026).
+    assert.equal(h.calls.asked, query.includes("signin=1") ? 1 : 0, query);
   }
   // Claiming there still goes on to `next`, with the usual toast.
   const h = setup(); h.query("next=%2Fdonate%2Fv2-5&signin=1"); await load(h); await available(h);
@@ -318,6 +321,25 @@ test("in a sheet, Cancel is disabled while a claim is being written", async () =
   assert.equal(sheetCancel(h).props.disabled, true);
   h.writes[0].result.resolve({ ok: false, code: "taken" }); await promise;
   assert.equal(sheetCancel(h).props.disabled, false);
+});
+test("over Home, the account the registry just named as unnamed gets the field at once, with no second read, and Not now", async () => {
+  const setupFor = (unnamed: string) => { const cancels: boolean[] = []; const handed: string[] = [];
+    return { cancels, handed, h: setup("en", false, true, { sheet: { unnamed, onClaimed: (name: string) => handed.push(name), onCancel: (sent: boolean) => cancels.push(sent) } }) }; };
+  const { h, cancels, handed } = setupFor(ownerId);
+  h.render(); assert.ok(h.input(), "the field, never a checking line first");
+  h.auth(ownerId); await flush(); h.render();
+  assert.equal(h.reads.length, 0); assert.ok(h.input()); assert.equal(h.calls.asked, 0, "the popup notes that itself");
+  assert.equal(h.all().some(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")), false);
+  const later = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Not now")); assert.ok(later);
+  (later.props.onClick as () => void)(); assert.deepEqual(cancels, [false]);
+  await available(h); const promise = h.submit(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
+  assert.deepEqual(handed, ["fixture_user"]);
+  // Signed out in another tab: a guest never keeps the popup.
+  const out = setupFor(ownerId); out.h.render(); out.h.auth(ownerId); await flush(); out.h.render(); assert.deepEqual(out.cancels, []);
+  out.h.auth(null, "SIGNED_OUT"); await flush(); out.h.render(); assert.ok(out.cancels.length > 0); assert.deepEqual(out.h.calls.replacements, []);
+  // Another account signed in meanwhile: its own name is read as anywhere else.
+  const other = setupFor(ownerId); other.h.render(); other.h.auth(otherId); await flush(); other.h.render();
+  assert.deepEqual(other.h.reads.map(read => read.owner), [otherId]);
 });
 test("in a sheet, a guest is not sent to Sign in: the flow underneath stays", async () => {
   const { h, handed } = sheetSetup(); h.render(); h.auth(null); await flush(); h.render();

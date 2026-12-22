@@ -18,6 +18,8 @@ export const ENTRY_COPY = {
   "@{name} is available": ["Available ang @{name}", "@{name} bisa dipakai", "Bạn có thể dùng @{name}"],
   "Checking @{name}…": ["Chine-check ang @{name}…", "Memeriksa @{name}…", "Đang kiểm tra @{name}…"],
   "Claim": ["I-claim", "Klaim", "Đăng ký"],
+  // Home's popup (components/UsernameHomeSheet.tsx)
+  "Not now": ["Hindi muna", "Nanti saja", "Để sau"],
   "@{name} is yours": ["Sa iyo na ang @{name}", "@{name} sekarang milik kamu", "@{name} là của bạn"],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   // Sign in (source `Arrive.tsx`)

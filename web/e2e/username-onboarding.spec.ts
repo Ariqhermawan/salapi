@@ -48,6 +48,7 @@ async function mount(page: Page, width = 390) {
       '@/lib/local-preview': { isLocalPreview: false, PREVIEW_USERNAME_KEY: 'fixture-preview-username' },
       '@/lib/entry-toast': { showToast(text) { fixture.toasts.push(text); } },
       '@/lib/ui/useGoBack': { useGoBack: () => () => { fixture.backs++; } },
+      '@/lib/ui/username-ask': { noteUsernameAsked() { fixture.asked = (fixture.asked ?? 0) + 1; } },
       '@/lib/analytics': { track(event) { fixture.tracked.push(event); } },
       '@/components/I18nProvider': { useT: () => ({ locale: 'en' }) },
       '@/components/WebView': { useWebLayoutShown: () => false },
