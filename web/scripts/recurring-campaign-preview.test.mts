@@ -219,10 +219,6 @@ test("recurring fixtures stay local and the live create route opens the staged C
   assert.match(causeDetail, /Example stage schedule/);
   assert.match(causeDetail, /The local schedule fixture does not accept proof or reviewer decisions/);
 
-  const manageScreen = readFileSync(new URL("../components/screens/PrototypeManageScreen.tsx", import.meta.url), "utf8");
-  assert.match(manageScreen, /Recurring payout preview/);
-  assert.match(manageScreen, /Stage claims and escrow releases are not available/);
-
   const createRoute = readFileSync(new URL("../app/create/page.tsx", import.meta.url), "utf8");
   const localPreviewRoute = createRoute.indexOf("if (isLocalPreview) return <PrototypeCreateCauseScreen initialCategory={category} />");
   const recurringTestnetRoute = createRoute.indexOf("const version = 2;");

@@ -25,7 +25,7 @@ import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from 
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
 import hub from "./CauseV2ManageScreen.module.css";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
-import { causeV1ProgressPercent, causeV1StatusLabel } from "@/lib/cause-v1-detail";
+import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import {

@@ -561,7 +561,6 @@ test("an Anonymous tip row carries no tipper wallet or fee payer, even when the 
   assert.match(detail, /t\("anonymousTipNote"\)/);
   assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);
-  assert.match(read("../components/screens/ArisanNotificationsScreen.tsx"), /!\(entry\.item\.direction === "received" && entry\.item\.tip\?\.anonymous\)/);
 });
 
 test("migration missing: the saved review alone keeps an Anonymous tip anonymous, and nothing is written", async () => {

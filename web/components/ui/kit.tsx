@@ -12,7 +12,6 @@ import { formatParts, formatUsdc } from "@/lib/ui/currency";
 import {
   SalapiLockup,
   PoweredByStellarV2,
-  TestnetPillV2,
 } from "@/components/ui/brand";
 
 export { T, Ico };
@@ -37,11 +36,6 @@ export function Wordmark({ size = 22, c = T.ink, dot = T.action }: { size?: numb
 // "Powered by Stellar", now uses the real Stellar kinship mark, not a sparkle.
 export function PoweredByStellar({ c = T.slate, size = 11 }: { c?: string; size?: number }) {
   return <PoweredByStellarV2 c={c} size={size} />;
-}
-
-// "Testnet version" pill (V4).
-export function TestnetPill() {
-  return <TestnetPillV2 />;
 }
 
 export function IconButton({ children, onClick, size = 40, ariaLabel }: { children: ReactNode; onClick?: () => void; size?: number; ariaLabel?: string }) {
@@ -221,13 +215,5 @@ export function Chip({ children, kind = "neutral", size = "md", leading }: { chi
       {leading}
       <span>{children}</span>
     </span>
-  );
-}
-
-export function SheetHandle() {
-  return (
-    <div style={{ display: "flex", justifyContent: "center", padding: "8px 0 4px" }}>
-      <div style={{ width: 36, height: 4, borderRadius: 99, background: "var(--sl-fill)" }} />
-    </div>
   );
 }

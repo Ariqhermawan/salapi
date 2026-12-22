@@ -66,24 +66,6 @@ export function NavRow({ icon, title, sub, value, onClick, href, disabled, ariaL
   return <div className={classes}>{body}</div>;
 }
 
-export const RowAction = ({ children }: { children: ReactNode }) => <span className={styles.action}>{children}</span>;
-export const RowQuiet = ({ children }: { children: ReactNode }) => <span className={styles.quiet}>{children}</span>;
-
-/** A bordered group of label / value rows. */
-export function Rows({ title, children, label }: { title?: string; children: ReactNode; label?: string }) {
-  return <section className={styles.rows} aria-label={label}>
-    {title ? <h2 className={styles.rowsTitle}>{title}</h2> : null}
-    {children}
-  </section>;
-}
-
-export function ListRow({ label, value, total = false }: { label: ReactNode; value: ReactNode; total?: boolean }) {
-  return <div className={styles.row}>
-    <span className={total ? styles.rowValue : styles.rowLabel} style={total ? { fontSize: 16, lineHeight: "24px" } : undefined}>{label}</span>
-    <span className={styles.rowValue} style={total ? { fontSize: 16, lineHeight: "24px" } : undefined}>{value}</span>
-  </div>;
-}
-
 export type ChipTone = "info" | "success" | "warning" | "faded";
 export function Chip({ tone = "info", children }: { tone?: ChipTone; children: ReactNode }) {
   return <span className={styles.chip} data-tone={tone}>{children}</span>;

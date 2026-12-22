@@ -34,13 +34,6 @@ export const CATEGORY_LABEL: Record<CircleCategory, string> = {
 // Discover-screen filter buckets (mirrors the GoFundMe / Kitabisa cadence).
 export type DiscoverFilter = "all" | "trending" | "closeToGoal" | "justLaunched";
 
-export const DISCOVER_FILTER_LABEL: Record<DiscoverFilter, string> = {
-  all: "All causes",
-  trending: "Trending now",
-  closeToGoal: "Close to goal",
-  justLaunched: "Just launched",
-};
-
 // One preview donation entry in the recent-donations feed.
 export type PreviewDonation = {
   id: string;

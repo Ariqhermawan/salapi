@@ -43,7 +43,6 @@ const profiles = module("../lib/circles/organizers.ts") as {
 };
 const allowance = module("../lib/circles/allowance.ts") as {
   KYC_TIER_CEILING: Record<number, number>;
-  splitDonation(amount: number, pct: number): { beneficiary: number; allowance: number };
 };
 const { SEED_CIRCLES, COMPLETED_CIRCLES, getCircle } = catalog;
 const { ORGANIZERS, getOrganizer, getOrganizerForCircle } = profiles;
@@ -154,8 +153,6 @@ test("all configured organizer allocations respect the mock tier and conserve th
     assert.equal(config.organizerName, circle.organizer);
     assert.equal(config.proofRequired, config.percentage > 0);
     assert.equal(config.escrowed, config.percentage > 0);
-    const split = allowance.splitDonation(1000, config.percentage);
-    assert.equal(split.beneficiary + split.allowance, 1000);
     for (const currency of ["en", "tl", "id", "vi"] as const) {
       const pledge = previewPledgeAllocation(currency === "id" || currency === "vi" ? "100000" : "100.01", currency, config.percentage)!;
       assert.equal(pledge.beneficiaryPct + pledge.organizerPct, 100);

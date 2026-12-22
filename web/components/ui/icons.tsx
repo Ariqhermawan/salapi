@@ -88,5 +88,3 @@ export const Ico = {
     <svg width={size} height={size} viewBox="0 0 20 20" fill={c}><path d="M10 1 L11 9 L19 10 L11 11 L10 19 L9 11 L1 10 L9 9 Z" /></svg>
   ),
 };
-
-export type IcoName = keyof typeof Ico;

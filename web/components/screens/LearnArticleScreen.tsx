@@ -5,7 +5,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { T, Ico, AppBar, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { SalapiMascot, type MascotPose } from "@/components/ui/mascot";
 import { spot, HeroCircle, HeroGrow, DooStars } from "@/components/ui/doodles";
@@ -238,7 +237,6 @@ function DoodleHero({ topic, pose }: { topic: LearnTopicId; pose: MascotPose }) 
 
 export default function LearnArticleScreen({ topic }: { topic: LearnTopicId }) {
   const goBack = useGoBack("/learn");
-  const router = useRouter();
   const { locale } = useT();
   // A viewer whose money is USDC reads the donations guide in USDC, with no XLM (owner decision, 7 Dec 2026).
   const usdcViewer = useXlmDollarsOnly();

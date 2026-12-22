@@ -101,7 +101,6 @@ export default function PrototypeCauseDetailScreen({ id, initialTab = "Story", i
 
   if (!cause) return <div className={styles.missing}><h1>Cause not found</h1><Link href="/causes">Browse causes</Link></div>;
   const days = cause.closedOn ? `Closed ${cause.closedOn}` : cause.daysLeft === undefined ? "" : cause.daysLeft === 0 ? "Last day" : `${cause.daysLeft} days left`;
-  const progress = cause.target ? Math.round((cause.raised / cause.target) * 10000) / 100 : 0;
   const stageCount = cause.stages?.length ?? 0;
   const currentStageIndex = cause.stages?.findIndex(stage => stage.status !== "Paid") ?? -1;
   const reviews = cause.reviews ?? (cause.status === "Released" ? [
