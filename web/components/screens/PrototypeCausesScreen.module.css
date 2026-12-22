@@ -114,7 +114,7 @@
   line-height: 24px;
   white-space: nowrap;
 }
-.pickTabs > button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-shadow-sm); }
+.pickTabs > button[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-shadow-sm); }
 .pickTrack { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .slide { min-width: 0; flex: 0 0 100%; scroll-snap-align: start; }
 .dots { display: flex; min-height: 28px; align-items: center; justify-content: center; padding-bottom: 4px; }

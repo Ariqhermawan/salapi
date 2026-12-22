@@ -353,9 +353,9 @@ for (const locale of LOCALES) {
   });
   test(`${locale}: Activity tabs, empty help and public archive remain localized and separated`, async () => {
     const ui = mount("ActivityScreen", locale); await ui.flush(); ui.find(m("Activity")); ui.find(activityCopyModule.activityCopy(locale)("empty"));
-    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(m("Deploy disaster vault"));
-    // Source Activity55: four plain rows, none tappable.
-    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 0);
+    ui.click(m("Public proof")); await ui.flush(); ui.find(m("Project receipts, not your transactions.")); ui.find(activityCopyModule.activityCopy(locale)("proofCause"));
+    // Owner decision, 22 Dec 2026: each row opens its record on the explorer.
+    assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("stellar.expert/explorer/testnet/tx/")).length, 2);
     assert.equal(ui.calls.serverWrites, 0);
   });
   test(`${locale}: Paluwagan review/confirm labels retain exact browser-only contributions`, async () => {

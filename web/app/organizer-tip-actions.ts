@@ -3,6 +3,7 @@
 import { checkSubmittedTransaction, confirmUsernameSend, myHandle, prepareUsernameSend } from "./actions";
 import { readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { isSavedTransaction, organizerTipsReady, recordOrganizerTip } from "@/lib/server/organizerTips";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { parseSendContext, tipContext, tipHash, tipOrganizerUnits, tipWallet, type TipAsset } from "@/lib/organizer-tip";
 
 /*
@@ -23,7 +24,7 @@ const unavailable = { ok: false as const, code: "tips_unavailable" as const, err
  */
 export async function prepareOrganizerTip(handle: string, amount: unknown, organizerWallet: string, showUsername: unknown) {
   if (typeof handle !== "string" || !tipWallet(organizerWallet) || typeof showUsername !== "boolean") return invalid;
-  if (!await organizerTipsReady()) return unavailable;
+  if (!await organizerTipsReady()) { noteActionFailure("tip.prepare", unavailable.error); return unavailable; }
   const shown = showUsername && typeof await myHandle().catch(() => null) === "string";
   const prepared = await prepareUsernameSend(handle, amount, organizerWallet, tipContext(organizerWallet, shown));
   return prepared.ok ? { ...prepared, showUsername: shown } : prepared;

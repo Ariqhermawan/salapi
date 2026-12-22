@@ -31,6 +31,7 @@ import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
 import { rememberVaultContribution, VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
+import { useScrolled } from "./AccountKit";
 import DisasterPartnersV4 from "@/components/DisasterPartnersV4";
 import { FieldHint, ListRow, PinnedBar, Rows, ScreenHeaderBar, ShortDoodle, VaultContributionReceipt, vaultPartStyles as parts } from "@/components/VaultParts";
 import MediaImg from "@/components/ui/MediaImg";
@@ -252,6 +253,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
    *  before: "Cause v2 #N" fee rows and `/vault?partner=` acceptance links. */
   rollout?: boolean;
 }) {
+  const scrolled = useScrolled();
   const submission = useUnresolvedSubmission("disaster:v4");
   // What this vault is in, and whose causes fund it (lib/vault-key.ts; the server registry agrees, a test checks it).
   const { asset, causeKey } = VAULT_FACTS[vaultKey];
@@ -783,7 +785,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   </>;
   const screen = webLayout && computer ? null : (
     <div className={`${styles.screen} ${styles.disasterScreen} ${styles.prototypeVault}`}>
-      <div className={styles.vaultPageHeader}>
+      <div className={styles.vaultPageHeader} data-top-bar="veil" data-scrolled={scrolled}>
         <button type="button" className={styles.backLink} aria-label={copy("Back")} onClick={goBack}>
           {Ico.back({ size: 18, c: "var(--sl-ink)" })}
         </button>

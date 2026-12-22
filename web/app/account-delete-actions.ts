@@ -9,10 +9,8 @@ import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
 import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
-import { deleteAccount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
+import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
-// "prepared" too: its launch may already be on the network while the row waits for the receipt.
-const LAUNCHED = ["prepared", "submitted", "published"];
 // Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
 const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> => [
   [ACCOUNT_AVATAR_BUCKET, userId],
@@ -22,17 +20,6 @@ const OWN_FOLDERS = (userId: string): Array<[bucket: string, prefix: string]> =>
 ];
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
-
-async function launchedCauseCount(admin: Admin, userId: string): Promise<number> {
-  let total = 0;
-  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
-    const { count, error } = await admin.from(table).select("draft_id", { count: "exact", head: true })
-      .eq("owner_id", userId).in("status", LAUNCHED);
-    if (error || count == null) throw new Error("Cause lookup failed");
-    total += count;
-  }
-  return total;
-}
 
 async function usdcUnits(publicKey: string): Promise<bigint> {
   const account = await accountData(publicKey);

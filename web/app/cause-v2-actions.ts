@@ -9,6 +9,7 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   type CauseV2ManageMethod } from "@/lib/cause-v2-manage";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createConfirmationIntent, consumeConfirmationIntent, getConfirmationWallet, readConsumedConfirmationIntent } from "@/lib/server/confirmationIntent";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
@@ -40,7 +41,9 @@ const TX_HASH = /^[a-f0-9]{64}$/;
 type CauseV2OperationAction = "donate" | "submit_proof" | "rate" | "release" | "claim_fee" | "refund"
   | "set_paused" | "set_unlisted" | "end";
 
-function fail(error: unknown) {
+/** The answer a screen shows. A money action also names itself, so the team sees why it failed (never whose or how much). */
+function fail(error: unknown, action?: string) {
+  if (action) noteActionFailure(action, error);
   return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed." };
 }
 
@@ -278,7 +281,7 @@ export async function causeV2PrepareProof(routeIdValue: unknown, noteValue: unkn
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, stageIndex: index,
       title: campaign.title, proofHash: anchorHash, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "proof.prepare"); }
 }
 
 export async function causeV2ConfirmProof(intentId: string) {
@@ -329,6 +332,7 @@ export async function causeV2ConfirmProof(intentId: string) {
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) await createSupabaseAdmin().from(PROOF_TABLE).update({ status: "failed" }).eq("proof_id", p.proofId);
+      if (!result.pending) noteActionFailure("proof.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const current = await readCauseV2Campaign(deployment, campaign.id);
@@ -346,7 +350,7 @@ export async function causeV2ConfirmProof(intentId: string) {
     if (hash && ownerId && walletAddress && usedContractId) {
       try { await updateOperation(ownerId, walletAddress, usedContractId, hash, "pending"); } catch { /* status check can recover by transaction hash */ }
     }
-    return fail(error);
+    return fail(error, "proof.confirm");
   }
 }
 
@@ -390,7 +394,7 @@ export async function causeV2PrepareRating(routeIdValue: unknown, starsValue: un
         stars: Number(starsValue), snapshot: stateSnapshot(campaign, stageIndex) },
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, stageIndex, stars: Number(starsValue), feeStroops: intent.feeStroops };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "rating.prepare"); }
 }
 
 export async function causeV2ConfirmRating(intentId: string) {
@@ -414,6 +418,7 @@ export async function causeV2ConfirmRating(intentId: string) {
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      if (!result.pending) noteActionFailure("rating.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const rating = await readContract(contractId, "rating", [sc.u64(BigInt(campaign.id)), sc.u32(stageIndex), sc.addr(signer.publicKey)]);
@@ -422,7 +427,7 @@ export async function causeV2ConfirmRating(intentId: string) {
       transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "rating.confirm"); }
 }
 
 export async function causeV2ReadPayout(routeIdValue: unknown) {
@@ -570,7 +575,10 @@ export async function causeV2PrepareDonation(routeIdValue: unknown, amountUsdVal
       amountUsd, amountStroops: split.gross.toString(), netStroops: split.net.toString(),
       vaultFeeStroops: split.vault.toString(), salapiFeeStroops: split.salapi.toString(),
       organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared."); }
+  } catch (error) {
+    noteActionFailure("donate.prepare", error);
+    return stellarFailure(error instanceof Error ? error.message : "The donation could not be prepared.");
+  }
 }
 
 /**
@@ -609,7 +617,10 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
   const balances = await balancesRead;
-  if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
+  if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) {
+    noteActionFailure("donate.prepare", `Wallet balance read failed: ${balances.ok ? "no USDC line" : balances.code}`);
+    return usdcBalanceUnavailableResult();
+  }
   const usdc = balances.usdc;
   // While Salapi pays network fees (FEE-SPONSORSHIP.md) the donor's XLM pays none, so only the USDC amount is checked.
   const donorFee = (fee: bigint) => balances.networkFeeSponsored ? 0n : fee;
@@ -619,6 +630,7 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
   try { prepared = await preparing; }
   catch (error) {
+    noteActionFailure("donate.prepare", error);
     const fresh = await readAccountBalances(wallet.address).catch(() => null);
     return usdcContractSubmitFailure(error instanceof Error ? error.message : "", { amountUnits: amount,
       feeStroops: donorFee(NETWORK_FEE_ESTIMATE_STROOPS), usdc: fresh?.ok ? fresh.usdc ?? null : null, xlm: fresh?.ok ? fresh.balance : null });
@@ -729,6 +741,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (result.pending) return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: result.error };
+      noteActionFailure("donate.confirm", result.error);
       // USDC: both lines are read again (the amount is USDC, the fee XLM), and nested SAC codes are never decoded.
       if (deployment.asset === "USDC") {
         const balances = await readAccountBalances(signer.publicKey).catch(() => null);
@@ -756,7 +769,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: campaign.id, unlisted: campaign.unlisted === true, units: amount } });
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "donate.confirm"); }
 }
 
 export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: unknown = false) {
@@ -810,7 +823,7 @@ export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: 
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, stageIndex: index,
       stageTitle: stage.title, amountStroops: releasedStroops(deployment, stage), beneficiary: campaign.config.beneficiary,
       feeStroops: intent.feeStroops, expiresAt: intent.expiresAt, kycMode };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "release.prepare"); }
 }
 
 export async function causeV2ConfirmRelease(intentId: string) {
@@ -863,6 +876,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      if (!result.pending) noteActionFailure("release.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
@@ -878,7 +892,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
       action: "release", kycMode: p.kycMode, transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "release.confirm"); }
 }
 
 /** What a release moves out of escrow: the stage's gross, less the organizer fee on K14's split-claims contract
@@ -920,7 +934,7 @@ export async function causeV2PrepareClaimFee(routeIdValue: unknown, stageValue: 
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, stageIndex, stageTitle: campaign.stages[stageIndex].title,
       amountStroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "claim_fee.prepare"); }
 }
 
 export async function causeV2ConfirmClaimFee(intentId: string) {
@@ -948,6 +962,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      if (!result.pending) noteActionFailure("claim_fee.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
@@ -959,7 +974,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
       action: "claim_fee", transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "claim_fee.confirm"); }
 }
 
 export async function causeV2PrepareRefund(routeIdValue: unknown) {
@@ -985,7 +1000,7 @@ export async function causeV2PrepareRefund(routeIdValue: unknown) {
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id, amountStroops: amount.toString(),
       feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "refund.prepare"); }
 }
 
 export async function causeV2ConfirmRefund(intentId: string) {
@@ -1017,6 +1032,7 @@ export async function causeV2ConfirmRefund(intentId: string) {
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      if (!result.pending) noteActionFailure("refund.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const after = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)]);
@@ -1026,7 +1042,7 @@ export async function causeV2ConfirmRefund(intentId: string) {
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "refund.confirm"); }
 }
 
 export async function causeV2CheckOperation(transactionHashValue: unknown) {
@@ -1197,7 +1213,7 @@ export async function causeV2PrepareManageAction(routeIdValue: unknown, actionVa
       transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
     return { ok: true as const, intentId: intent.id, campaignId: campaign.id,
       feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "manage.prepare"); }
 }
 
 export async function causeV2ConfirmManageAction(intentId: string, actionValue: unknown) {
@@ -1225,6 +1241,7 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
+      if (!result.pending) noteActionFailure("manage.confirm", result.error);
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
@@ -1236,7 +1253,7 @@ export async function causeV2ConfirmManageAction(intentId: string, actionValue: 
     // Pausing, unlisting or ending a cause changes which causes (and organizers) the landing counts.
     refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, "manage.confirm"); }
 }
 
 /** Reconcile a settings transaction whose response never arrived. Never resubmits. */

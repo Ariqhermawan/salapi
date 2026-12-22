@@ -17,7 +17,7 @@
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .segmented button { min-height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; cursor: pointer; transition: transform 150ms ease-out, background-color 150ms ease; }
 .segmented button:active { transform: scale(0.96); }
-.segmented button[aria-pressed="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.segmented button[aria-pressed="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .roomList { display: grid; gap: 8px; }
 .roomCard { padding: 12px; border: 1px solid var(--sl-line); border-radius: 16px; background: var(--sl-surface); box-shadow: 0 1px 2px rgb(10 13 20 / 0.03); }
 .roomOpen { display: flex; width: 100%; align-items: center; gap: 12px; color: inherit; text-decoration: none; transition: opacity 150ms ease-out; }

@@ -47,13 +47,19 @@ test("route ids: a prefix names the deployment, a bare number is returned as { b
   assert.deepEqual(routeIds.parseCauseRouteId("v2-12"), { key: "v2", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v1-12"), { key: "v1", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v4-12"), { key: "v4", id: 12n }, "K14 split claims");
+  assert.deepEqual(routeIds.parseCauseRouteId("v5-12"), { key: "v5", id: 12n }, "Cause v5, withdraw anytime");
   assert.deepEqual(routeIds.parseCauseRouteId("12"), { bare: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("18446744073709551615"), { bare: 18446744073709551615n });
-  for (const bad of ["0", "012", "v3-0", "v3-012", "v5-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
+  for (const bad of ["0", "012", "v3-0", "v3-012", "v6-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
     assert.equal(routeIds.parseCauseRouteId(bad), null, String(bad));
   assert.deepEqual(routeIds.causeV2RouteId("v3-12"), { key: "v3", id: "12", routeId: "v3-12" });
   assert.equal(routeIds.causeV2RouteId("12"), null, "a bare id is never a Cause v2-WASM route by itself");
   assert.equal(routeIds.causeV2RouteId("v1-12"), null);
+  // Cause v5 has its own ABI: no Cause v2 page, link rule or action takes its id; only causeV5RouteId does.
+  assert.equal(routeIds.causeV2RouteId("v5-12"), null);
+  assert.equal(routeIds.causeActionRouteId("v5-12"), null);
+  assert.deepEqual(routeIds.causeV5RouteId("v5-12"), { id: 12n, routeId: "v5-12" });
+  for (const other of ["12", "v4-12", "v5-0", "v5-012", "v5-18446744073709551616", "", null]) assert.equal(routeIds.causeV5RouteId(other), null, String(other));
   assert.equal(routeIds.causeRouteId("v3", 12n), "v3-12");
   assert.equal(routeIds.causeApiNamespace("v3"), "cause-campaign-v3");
   assert.equal(routeIds.causeApiNamespace("v2"), "cause-campaign-v2");

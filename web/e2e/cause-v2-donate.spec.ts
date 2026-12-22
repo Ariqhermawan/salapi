@@ -127,7 +127,9 @@ test("Cause v2 Activity lists donors as Anonymous unless they opted in, and the 
   await expect(sheet.getByRole("link")).toHaveCount(0);
   await expect(sheet).not.toContainText("bbbbbb");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Organizer", exact: true }).click();
+  // The organizer's updates are in Proof, with no second row of tabs (owner, 22 Dec 2026).
+  await expect(page.getByRole("button", { name: "Donors", exact: true })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Proof" }).click();
   await expect(feed.getByTestId("cause-activity-update")).toContainText("First supplies delivered");
 });
 

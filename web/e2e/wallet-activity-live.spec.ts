@@ -52,6 +52,7 @@ const sources = {
   // Next inlines NEXT_PUBLIC_SUPABASE_URL; this page has none, so no photo here is a public-bucket one to resize.
   "@/lib/ui/optimized-media": `const process={env:{}};\n${compile("lib/ui/optimized-media.ts")}`,
   "@/lib/inbox": compile("lib/inbox.ts"),
+  "./cause-date.ts": compile("lib/cause-date.ts"),
   "@/lib/cause-deployment": compile("lib/cause-deployment.ts"),
   "@/lib/i18n/inbox": compile("lib/i18n/inbox.ts"),
   "./circles/seed": compile("lib/circles/seed.ts"),

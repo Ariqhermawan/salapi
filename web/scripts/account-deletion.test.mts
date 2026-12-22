@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deleteAccount, type AccountDeletionDeps } from "../lib/server/accountDeletion.ts";
+import { deleteAccount, launchedCauseCount, type AccountDeletionDeps } from "../lib/server/accountDeletion.ts";
 import { loadModule } from "./usdc-treasury-fixture.mts";
 
 function deps(overrides: Partial<AccountDeletionDeps> = {}) {
@@ -76,7 +76,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
   const from = (table: string) => {
     let rows = drafts[table] ?? [], removing = false;
     const query: Record<string, unknown> = {
-      select: () => query, or: () => query,
+      select: () => query, or: () => query, limit: () => query,
       delete: () => { removing = true; return query; },
       eq: (key: string, value: string) => { rows = rows.filter(row => row[key] === value); return query; },
       in: (key: string, values: string[]) => { rows = rows.filter(row => values.includes(row[key])); return query; },
@@ -102,7 +102,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     "@/lib/account-photo": { ACCOUNT_AVATAR_BUCKET: "avatars" }, "@/lib/usdc": { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "I" } },
     "@/lib/server/userWallet": { currentUserId: async () => "u1", loadCustodialSigner: async () => ({ ok: false, reason: "no_wallet" }) },
     "@/lib/server/usdcTreasury": { accountData: async () => null, decimalUnits: () => 0n, treasuryConfig: () => null },
-    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount },
+    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },
   });
   assert.deepEqual(await deleteMyAccount(), { ok: false, code: "unavailable" });
   assert.deepEqual(Object.values(drafts).flat().map(row => row.draft_id), ["other"], "no draft is left that could launch without its files");
@@ -128,4 +128,40 @@ test("You offers Delete account beside Sign out, and the page lights the You tab
   const settings = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8").replace(/\r/g, "");
   assert.match(settings, /\{accountRows \? <section[^\n]*\n[^\n]*setLeaving\(true\)[^\n]*\n[^\n]*router\.push\("\/delete-account"\)\}>\{c\.deleteAccount\}<\/button>\n\s*<\/section> : null\}/);
   assert.equal(activeTab("/delete-account"), "/you");
+});
+
+type Answer = { count?: number | null; data?: unknown[] | null; error?: { code: string } | null };
+/** The three lookups of launchedCauseCount, answered per table. */
+function admin(answers: Record<string, Answer>) {
+  const asked: string[] = [];
+  return { asked, client: { from(table: string) {
+    asked.push(table);
+    const query = { select: () => query, eq: () => query, in: () => query, limit: () => query,
+      then: (resolve: (value: Answer) => void) => resolve({ count: null, data: null, error: null, ...answers[table] }) };
+    return query;
+  } } as unknown as Parameters<typeof launchedCauseCount>[0] };
+}
+const NONE = { cause_campaign_v1_drafts: { count: 0 }, cause_campaign_v2_drafts: { count: 0 } };
+
+test("a Cause v5 cause wallet makes its owner an organizer, even when that cause never launched", async () => {
+  const held = admin({ ...NONE, cause_wallets: { data: [{ draft_id: "d1" }] } });
+  assert.equal(await launchedCauseCount(held.client, "u1"), 1);
+  const { calls, deps: d } = deps({ launchedCauseCount: id => launchedCauseCount(held.client, id) });
+  assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "organizer" });
+  assert.deepEqual(calls, [], "refused before any money moves");
+  assert.equal(await launchedCauseCount(admin({ ...NONE, cause_wallets: { data: [] } }).client, "u1"), 0);
+});
+
+test("before the Cause v5 migrations run, account deletion works as it did", async () => {
+  for (const code of ["PGRST205", "42P01"])
+    assert.equal(await launchedCauseCount(admin({ ...NONE, cause_wallets: { error: { code } } }).client, "u1"), 0, code);
+  assert.equal(await launchedCauseCount(admin({ cause_campaign_v1_drafts: { count: 1 }, cause_campaign_v2_drafts: { count: 2 },
+    cause_wallets: { error: { code: "PGRST205" } } }).client, "u1"), 3);
+});
+
+test("a lookup that failed for any other reason stops the deletion instead of reading as zero", async () => {
+  for (const answers of [
+    { ...NONE, cause_wallets: { error: { code: "42501" } } }, { ...NONE, cause_wallets: { data: null } },
+    { ...NONE, cause_campaign_v2_drafts: { count: null }, cause_wallets: { data: [] } },
+  ]) await assert.rejects(launchedCauseCount(admin(answers).client, "u1"), /lookup failed/);
 });

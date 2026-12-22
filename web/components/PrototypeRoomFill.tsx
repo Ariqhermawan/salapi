@@ -121,7 +121,7 @@ export default function PrototypeRoomFill() {
 
   if (!enabled) return null;
   const doodle = ART[kind(pathname)];
-  return <span ref={ref} className={styles.fill} aria-hidden="true" hidden>
+  return <span ref={ref} className={styles.fill} data-room-fill="" aria-hidden="true" hidden>
     <img className={styles.light} src={doodle.light} alt="" />
     <img className={styles.dark} src={doodle.dark} alt="" />
   </span>;

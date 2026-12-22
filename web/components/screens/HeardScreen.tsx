@@ -7,6 +7,8 @@ import { RiArrowRightSLine, RiInformationFill } from "@remixicon/react";
 import { submitSignupSource } from "@/app/referral-actions";
 import { lookupReferralCode } from "@/app/you/heard/actions";
 import { useT } from "@/components/I18nProvider";
+import { useWebLayoutShown } from "@/components/WebView";
+import WebEntryCard from "@/components/web/WebEntryCard";
 import { signupSourceCopy } from "@/lib/i18n/signup-source";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { SIGNUP_SOURCE_CHOICES, referralCode, type SignupSourceChoice } from "@/lib/referral";
@@ -26,6 +28,7 @@ export default function HeardScreen({ signup, destination }: {
 }) {
   const router = useRouter();
   const { locale } = useT();
+  const web = useWebLayoutShown();
   const c = signupSourceCopy[locale];
   const e = (phrase: Parameters<typeof entryCopy>[1], vars?: Record<string, string>) => entryCopy(locale, phrase, vars);
   const source = signup.status === "ready" ? signup.source : null;
@@ -81,7 +84,10 @@ export default function HeardScreen({ signup, destination }: {
     <RiInformationFill size={16} aria-hidden="true" /><span>{words}</span>
   </p>;
 
-  return <section className={styles.screen} data-pinned aria-labelledby="heard-title">
+  const continueButton = <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!ok} aria-busy={busy || undefined} onClick={() => void next()}>
+    {busy ? <span className={styles.spinner} aria-hidden="true" /> : <>{c.continue}<RiArrowRightSLine size={20} aria-hidden="true" /></>}
+  </button>;
+  const screen = <section className={styles.screen} data-pinned data-web-card={web ? "" : undefined} aria-labelledby="heard-title">
     <div className={styles.shortBody}>
       <h1 id="heard-title" className={styles.title}>{c.title}</h1>
       <div className={styles.options} role="radiogroup" aria-labelledby="heard-title" aria-readonly={!canAnswer && !preview || undefined}>
@@ -107,15 +113,14 @@ export default function HeardScreen({ signup, destination }: {
       {preview && <p className={styles.status} style={{ marginTop: 12 }}>{c.preview}</p>}
       {signup.status === "unavailable" && <p className={styles.status} role="status" style={{ marginTop: 12 }}>{e("We couldn't load your answer. You can continue.")}</p>}
       {error === "unavailable" && <p className={styles.status} role="alert" style={{ marginTop: 12 }}>{c.unavailable}</p>}
+      {web && <div className={styles.webActions}>{continueButton}</div>}
       <div className={styles.shortDoodle} aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <div><img src="/prototype-causes/doodle-people.png" alt="" /></div>
       </div>
     </div>
-    {layer && createPortal(<div className={styles.ctaBar} data-dock>
-      <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!ok} aria-busy={busy || undefined} onClick={() => void next()}>
-        {busy ? <span className={styles.spinner} aria-hidden="true" /> : <>{c.continue}<RiArrowRightSLine size={20} aria-hidden="true" /></>}
-      </button>
-    </div>, layer)}
+    {!web && layer && createPortal(<div className={styles.ctaBar} data-dock>{continueButton}</div>, layer)}
   </section>;
+  // The web version on a computer: the same question as a card on Sign in's stage, Continue right under the answers.
+  return web ? <WebEntryCard>{screen}</WebEntryCard> : screen;
 }

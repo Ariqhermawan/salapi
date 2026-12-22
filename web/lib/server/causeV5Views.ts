@@ -1,0 +1,60 @@
+import "server-only";
+
+import { causeV5RouteId } from "@/lib/cause-deployment";
+import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import type { CauseV5OrganizerView, CauseV5PublicView } from "@/lib/cause-v5-view";
+import { causeV5OrganizerView, causeV5PublicView } from "@/lib/cause-v5-view-model";
+import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { practiceExchange } from "@/lib/server/causeV5Destination";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { publicCauseV5Withdrawals, readOrganizerWithdrawals } from "@/lib/server/causeV5Withdrawals";
+import { getConfirmationWallet, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+
+/* A Cause v5 cause with everything a page needs beside the contract record: the saved withdrawals, and who is asking. */
+
+/** The donor-facing view of `v5-<id>`, or null (switch off, no such cause, or Stellar unreadable). */
+export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | null> {
+  try {
+    const read = await readCauseV5(id);
+    // No v5 cause can exist before the create step ships with the published photos.
+    return read && causeV5PublicView(read.campaign, { photoUrl: null, withdrawals: await publicCauseV5Withdrawals(read.contractId, read.campaign) });
+  } catch { return null; }
+}
+
+export type OrganizerCause = {
+  wallet: ConfirmationWallet;
+  contractId: string;
+  campaign: CauseV5Campaign;
+  /** The organizer's saved withdrawals on every cause of theirs, newest first; null when they could not be read. */
+  rows: CauseV5WithdrawalRow[] | null;
+  passkey: boolean;
+};
+
+/** The wallet's key is on the owner's passkey, so the server cannot sign for it. */
+async function passkeyWallet(ownerId: string): Promise<boolean> {
+  const { data, error } = await createSupabaseAdmin().from("wallets").select("custody").eq("user_id", ownerId).maybeSingle();
+  if (error || !data) throw new CauseV5Refusal("unavailable");
+  return data.custody === "turnkey";
+}
+
+/** The signed-in organizer's own cause, read fresh. Throws a CauseV5Refusal for anyone else, and while the switch is off. */
+export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCause> {
+  const route = causeV5RouteId(routeId);
+  if (!route || causeV5Phase() === "off") throw new CauseV5Refusal("not_found");
+  const wallet = await getConfirmationWallet();
+  const read = await readCauseV5(route.id);
+  if (!read) throw new CauseV5Refusal("unavailable");
+  if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
+  const [rows, passkey] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null), passkeyWallet(wallet.ownerId)]);
+  return { wallet, ...read, rows, passkey };
+}
+
+export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
+
+export function organizerCauseV5View({ wallet, campaign, rows, passkey }: OrganizerCause): CauseV5OrganizerView {
+  // The open-report check comes with the proof step; until then a proof is not offered.
+  return causeV5OrganizerView(campaign, { photoUrl: null, rows, passkey, openReport: null,
+    practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() });
+}

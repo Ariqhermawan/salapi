@@ -9,6 +9,46 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 202,
+    date: "2026-12-22",
+    items: {
+      en: ["A cause's page now says when refunds open if no proof is posted.", "Your notifications tell you when your cause's proof is due, and when you can take a donation back.", "Payouts on a cause's page, and the records in Public proof, now open on Stellar."],
+      tl: ["Nakasulat na sa page ng fundraiser kung kailan magbubukas ang refund kapag walang na-post na proof.", "Sasabihin ng notifications mo kung kailan dapat i-post ang proof ng fundraiser mo, at kung kailan puwede mong bawiin ang donation mo.", "Ang mga payout sa page ng fundraiser, at ang mga tala sa Public proof, ay nabubuksan na sa Stellar."],
+      id: ["Halaman galang dana kini menulis kapan refund dibuka bila bukti belum diunggah.", "Notifikasimu memberi tahu batas waktu unggah bukti galang danamu, dan kapan donasimu bisa diambil kembali.", "Pencairan di halaman galang dana dan catatan di Bukti publik kini bisa dibuka di Stellar."],
+      vi: ["Trang gây quỹ nay ghi rõ khi nào mở hoàn tiền nếu không có bằng chứng.", "Thông báo cho bạn biết hạn đăng bằng chứng của mục đích của bạn, và khi nào bạn có thể nhận lại khoản quyên góp.", "Các lần giải ngân trên trang gây quỹ và các mục trong Bằng chứng nay mở được trên Stellar."],
+    },
+  },
+  {
+    id: 201,
+    date: "2026-12-22",
+    items: {
+      en: ["On the phone, cause cards show the amount raised in dollars.", "A cause's page now has one row of tabs: donations and comments in Activity, the organizer's updates in Proof.", "In Dark, the tab you are on is easier to see."],
+      tl: ["Sa phone, nakasulat na sa dolyar ang nalikom sa mga card ng fundraiser.", "Isang hanay na lang ang mga tab sa page ng fundraiser: mga donation at comment sa Activity, mga update ng organizer sa Proof.", "Sa Dark, mas madali nang makita kung nasaang tab ka."],
+      id: ["Di ponsel, kartu galang dana kini menulis dana terkumpul dalam dolar.", "Halaman galang dana kini punya satu baris tab: donasi dan komentar di Aktivitas, kabar dari penggalang dana di Bukti.", "Di tema gelap, tab yang sedang dibuka lebih mudah terlihat."],
+      vi: ["Trên điện thoại, thẻ gây quỹ nay ghi số tiền đã nhận bằng đô la.", "Trang gây quỹ nay chỉ có một hàng tab: các khoản quyên góp và bình luận ở Hoạt động, cập nhật từ người tổ chức ở Bằng chứng.", "Ở chế độ Tối, bạn dễ thấy mình đang ở tab nào hơn."],
+    },
+  },
+  {
+    id: 200,
+    date: "2026-12-22",
+    items: {
+      en: ["On a computer, a link that leads nowhere now opens one clear card in the middle of the window, with the way back in it."],
+      tl: ["Sa computer, ang link na walang pinupuntahan ay nagbubukas na ng isang malinaw na card sa gitna ng window, kasama ang daan pabalik."],
+      id: ["Di komputer, link yang tidak mengarah ke mana pun kini membuka satu kartu yang jelas di tengah jendela, lengkap dengan jalan kembalinya."],
+      vi: ["Trên máy tính, liên kết không dẫn đến đâu giờ mở một thẻ rõ ràng ở giữa cửa sổ, kèm lối quay lại."],
+    },
+  },
+  {
+    id: 199,
+    date: "2026-12-22",
+    items: {
+      en: ["On a computer, choosing your username and saying how you heard about Salapi now stay on the sign-in screen, with the button right under your answer."],
+      tl: ["Sa computer, nananatili na sa sign-in screen ang pagpili ng username at ang tanong kung paano mo nalaman ang Salapi, at nasa ilalim mismo ng sagot mo ang button."],
+      id: ["Di komputer, memilih username dan menjawab dari mana kamu tahu Salapi kini tetap di layar masuk, dengan tombolnya tepat di bawah jawabanmu."],
+      vi: ["Trên máy tính, bước chọn tên người dùng và câu hỏi bạn biết Salapi từ đâu giờ nằm ngay trên màn hình đăng nhập, với nút bấm ngay dưới câu trả lời."],
+    },
+  },
+  {
     id: 198,
     date: "2026-12-22",
     items: {
