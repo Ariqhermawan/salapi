@@ -26,7 +26,7 @@
 .month { display: flex; align-items: center; gap: 4px; padding-left: 4px; }
 .month p { flex: 1; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .month button { display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--sl-primary-ink); cursor: pointer; }
-.month button:disabled { color: var(--sl-disabled); cursor: default; }
+.month button[aria-disabled="true"] { color: var(--sl-disabled); cursor: default; }
 .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 .weekday { padding: 4px 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-align: center; }
 /* A day with notes is dark with a dot under its number; one without is faded and cannot be tapped. */
@@ -36,7 +36,7 @@
 .grid button[aria-current]:not(:disabled) { background: var(--sl-primary-pressed); color: #fff; }
 .grid button[aria-current]:not(:disabled)::after { background: #fff; }
 @media (hover: hover) and (pointer: fine) {
-  .grid button:not(:disabled, [aria-current]):hover, .month button:not(:disabled):hover { background: var(--sl-surface-alt); }
+  .grid button:not(:disabled, [aria-current]):hover, .month button[aria-disabled="false"]:hover { background: var(--sl-surface-alt); }
 }
 
 .days { position: relative; outline-offset: -2px; }
@@ -57,5 +57,5 @@
   .pick { display: none; }
   .calendar { grid-row: 2; height: auto; visibility: visible; }
   .failed { align-self: start; }
-  .days { grid-row: 1 / -1; grid-column: 2; height: auto; }
+  .days, .history[data-picking="true"] .days { grid-row: 1 / -1; grid-column: 2; height: auto; visibility: visible; }
 }

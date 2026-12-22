@@ -120,7 +120,11 @@ test("the history: the calendar jumps to a day over the new year, its date stays
   await expect(sheet(page).getByText("January 2028")).toBeVisible();
   await expect(sheet(page).getByRole("button", { name: "Next month" })).toBeDisabled();
   await expect(dayButton(page, TODAY)).toBeDisabled();
-  await sheet(page).getByRole("button", { name: "Previous month" }).click();
+  // Turned by keyboard to its last month, the arrow keeps the focus: it never falls out of the sheet.
+  await sheet(page).getByRole("button", { name: "Previous month" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet(page).getByText("December 2027")).toBeVisible();
+  await expect(sheet(page).getByRole("button", { name: "Previous month" })).toBeFocused();
   await expect(dayButton(page, addDays(BUSY, 1))).toBeDisabled();
   await expect(dayButton(page, GONE)).toBeDisabled();
 
@@ -166,7 +170,11 @@ test("without the archive the newest notes stay, and Try again reads it", async 
   await sheet(page).getByRole("button", { name: "Try again" }).click();
   await expect(sheet(page).getByText("Could not load older notes.")).toBeVisible();
   online = true;
+  const pick = sheet(page).getByRole("button", { name: "Pick a date" });
+  await pick.click();
   await sheet(page).getByRole("button", { name: "Try again" }).click();
-  await expect(sheet(page).getByRole("heading", { name: long(older) })).toBeAttached();
+  await expect(pick).toBeFocused();
+  await dayButton(page, older).click();
+  await expect(sheet(page).getByRole("heading", { name: long(older) })).toBeFocused();
   await expect(sheet(page).getByText("Could not load older notes.")).toHaveCount(0);
 });

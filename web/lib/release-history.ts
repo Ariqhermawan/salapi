@@ -26,10 +26,12 @@ export function joinNotes(recent: readonly ReleaseNote[], archive: readonly Hist
   ];
 }
 
-/** The first and last date of the history. A note dated after today (a phone clock running behind) still counts. */
+/** The first and last date of the history. When a phone's clock runs behind, the newest note stands in
+ *  for today. */
 export function historyRange(notes: readonly HistoryNote[], now: number): { from: string; to: string } {
   const today = wibToday(now), newest = notes[0]?.date ?? today;
-  return { from: addDays(today, 1 - HISTORY_DAYS), to: newest > today ? newest : today };
+  const to = newest > today ? newest : today;
+  return { from: addDays(to, 1 - HISTORY_DAYS), to };
 }
 
 /** The dates that have notes, newest first, each with all its points. */

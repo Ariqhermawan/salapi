@@ -253,7 +253,8 @@ test("the history is 30 days ending today in Jakarta, across a month and a year"
     { date: "2027-01-10", items: ["n5", "n4"] }, { date: "2026-12-31", items: ["n3"] }, { date: "2026-12-12", items: ["n2"] },
   ], "the 30th day counts, the 31st does not, a day without notes is left out");
   assert.deepEqual(historyDays(notes, Date.parse("2027-03-01T05:00:00Z")), [], "nothing new in 30 days");
-  assert.equal(historyRange(notes, Date.parse("2027-01-08T05:00:00Z")).to, "2027-01-10", "a clock running behind still shows the newest day");
+  for (const slow of ["2027-01-08T05:00:00Z", "2020-01-01T05:00:00Z"])
+    assert.deepEqual(historyRange(notes, Date.parse(slow)), { from: "2026-12-12", to: "2027-01-10" }, "a clock running behind counts from the newest note");
 });
 
 test("a month is laid out from Sunday, with its own number of days", () => {

@@ -59,6 +59,7 @@ function History() {
   const month = turnedTo || reading.slice(0, 7);
   const monthTitle = format({ month: "long", year: "numeric" }).format(at(`${month}-01`));
   const cells = monthCells(month);
+  const atFirstMonth = month <= range.from.slice(0, 7), atLastMonth = month >= range.to.slice(0, 7);
   // One day of the month is a Tab stop; the arrow keys reach the others.
   const tabStop = cells.includes(reading) ? reading : dates.find(date => date.startsWith(month));
 
@@ -79,7 +80,7 @@ function History() {
   const retry = () => {
     setFailed(false);
     setAttempt(current => current + 1);
-    list.current?.focus({ preventScroll: true });
+    (picking ? pickButton : list).current?.focus({ preventScroll: true });
   };
   const followScroll = () => {
     const box = list.current;
@@ -117,8 +118,9 @@ function History() {
     <div id={calendarId} className={styles.calendar}>
       <div className={styles.month}>
         <p aria-live="polite">{monthTitle}</p>
-        <button type="button" aria-label={copy("Previous month")} disabled={month <= range.from.slice(0, 7)} onClick={() => setTurnedTo(addMonths(month, -1))}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-        <button type="button" aria-label={copy("Next month")} disabled={month >= range.to.slice(0, 7)} onClick={() => setTurnedTo(addMonths(month, 1))}><RiArrowRightSLine size={20} aria-hidden="true" /></button>
+        {/* aria-disabled, not disabled: the last turn must not drop the focus out of the sheet. */}
+        <button type="button" aria-label={copy("Previous month")} aria-disabled={atFirstMonth} onClick={() => { if (!atFirstMonth) setTurnedTo(addMonths(month, -1)); }}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
+        <button type="button" aria-label={copy("Next month")} aria-disabled={atLastMonth} onClick={() => { if (!atLastMonth) setTurnedTo(addMonths(month, 1)); }}><RiArrowRightSLine size={20} aria-hidden="true" /></button>
       </div>
       <div className={styles.grid} role="group" aria-label={monthTitle} onKeyDown={moveByKey}>
         {/* 1 Nov 2026 is a Sunday, where the app's calendars start their week. */}
