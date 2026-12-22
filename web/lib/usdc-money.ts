@@ -108,10 +108,11 @@ export function formatUsdcList(value: bigint | string): string {
  */
 export function formatUsdcFees(kept: bigint | string, fees: readonly (bigint | string)[]): string[] {
   const left = units(kept), parts = fees.map(fee => units(fee));
-  const cents = parts.map(part => part / USDC_UNITS_PER_CENT);
-  let over = Number(listCents(parts.reduce((sum, part) => sum + part, left)) - listCents(left) - cents.reduce((sum, part) => sum + part, 0n));
-  const rest = (index: number) => parts[index] % USDC_UNITS_PER_CENT;
-  for (const index of parts.map((_, at) => at).sort((a, b) => Number(rest(b) - rest(a)) || a - b)) if (over-- > 0) cents[index] += 1n;
+  const cents = parts.map(part => part / USDC_UNITS_PER_CENT), rest = parts.map(part => part % USDC_UNITS_PER_CENT);
+  const sum = (values: bigint[]) => values.reduce((total, value) => total + value, 0n);
+  let over = listCents(left + sum(parts)) - listCents(left) - sum(cents);
+  const largestFirst = parts.map((_, index) => index).sort((x, y) => rest[x] === rest[y] ? x - y : rest[x] > rest[y] ? -1 : 1);
+  for (const index of largestFirst) if (over > 0n) { cents[index] += 1n; over -= 1n; }
   return cents.map((value, index) => listText(value, parts[index]));
 }
 
