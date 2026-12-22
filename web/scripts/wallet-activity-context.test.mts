@@ -5,11 +5,12 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import { activityContextHref, causeDonationSplit, filterWalletActivity, normalizeWalletActivity, type WalletActivityItem, type WalletActivityContext } from "../lib/wallet-activity.ts";
+import * as causeV5Money from "../lib/cause-v5-money.ts";
 
 const wallet = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
 const other = sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 8));
 const contract = (n: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, n));
-const causeV1 = contract(23), causeV2 = contract(24), causeV3 = contract(25);
+const causeV1 = contract(23), causeV2 = contract(24), causeV3 = contract(25), causeV5 = contract(26);
 const configured = { campaign: contract(9), recurringCampaign: contract(16), arisan: contract(10), disaster: contract(11), disasterV4: contract(17), paluwagan: contract(12), savings: contract(13) };
 const seed = [{ id: "ate-mei-dialysis", title: "Ate Mei needs dialysis - 12 sessions to stabilize" }];
 const mapping = { circleId: seed[0].id, campaignId: "7", campaignTitle: `QA Circles: ${seed[0].id}`, creatorWallet: wallet, beneficiaryWallet: other,
@@ -22,7 +23,7 @@ const compiled = ts.transpileModule(readFileSync(new URL("../lib/server/walletAc
 }).outputText;
 type CoverRow = { campaignId: string; title: string; coverSrc: string };
 type CoverOptions = { rows?: CoverRow[]; fail?: boolean; verify?(raw: unknown, stored: CoverRow): boolean };
-function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions } = {}) {
+function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<void>; linked?: boolean; wrongConfig?: boolean; cause?: boolean; covers?: CoverOptions; v5?: "preview" } = {}) {
   const calls: { method: string; id: unknown }[] = [];
   const coverReads: { contractId: string; ids: string[] }[] = [];
   let active = 0, maxActive = 0;
@@ -77,7 +78,9 @@ function harness(options: { fail?: boolean; wrongId?: boolean; gate?: Promise<vo
       disasterId: () => configured.disaster, disasterV4Id: () => configured.disasterV4, paluwaganId: () => configured.paluwagan, smartSavingsId: () => configured.savings,
       causeCampaignV1Id: () => causeV1, causeCampaignV2Id: () => causeV2 };
     // The Vault v4 and cause ids come from the registries (lib/server/vaultDeployments.ts, causeDeployments.ts).
-    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : key === "v3" ? { key, contractId: causeV3 } : null };
+    if (name === "./causeDeployments") return { causeDeployment: (key: string) => key === "v1" ? { key, contractId: causeV1 } : key === "v2" ? { key, contractId: causeV2 } : key === "v3" ? { key, contractId: causeV3 } : key === "v5" ? { key, contractId: causeV5 } : null };
+    if (name === "./causeV5Rollout") return { causeV5Phase: () => options.v5 ?? "off" };
+    if (name === "../cause-v5-money") return causeV5Money;
     if (name === "./vaultDeployments") return { vaultDeployment: (key: string) => key === "legacy-v4" ? { key, contractId: configured.disasterV4 } : null };
     throw Error(`Unexpected context dependency: ${name}`);
   } });
@@ -459,4 +462,41 @@ test("only Cause donations read covers: D4 gifts, refunds, payouts and other row
   const titled = await h.readActivityContextTitles(rows, wallet);
   assert.ok(titled.every(row => row.context?.coverSrc === undefined));
   assert.deepEqual(h.coverReads, []);
+});
+
+test("a Cause v5 gift is one row with its tip inside it, and says nothing about fees that are only taken later", async () => {
+  const vault = contract(30), salapi = other;
+  const moved = (method: string, args: sdk.xdr.ScVal[], direction: "sent" | "received", transfers: Array<[string, string]>, source = wallet) => {
+    const { record } = receipt(causeV5, method, args, direction, source);
+    const usdc = { ...record, asset_balance_changes: transfers.map(([party, amount]) => ({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      type: "transfer", from: direction === "sent" ? wallet : party, to: direction === "sent" ? party : wallet, amount })) };
+    return { record: usdc, items: normalizeWalletActivity([usdc], wallet) };
+  };
+  const donate = (gift: bigint, tip: bigint) => [sc(7n, "u64"), addr(), sc(gift, "i128"), sc(tip, "i128")];
+  // $25 and a $2.50 tip: the contract holds $27.45, and $0.025 goes to the Vault and to Salapi.
+  const tipped = moved("donate", donate(250000000n, 25000000n), "sent", [[causeV5, "27.4500000"], [vault, "0.0250000"], [salapi, "0.0250000"]]);
+  const h = harness({ v5: "preview", cause: true, covers: { rows: [{ campaignId: "7", title: "x", coverSrc: "https://salapi.app/cover.jpg" }] } });
+  const rows = h.attachActivityContexts(tipped.items, [tipped.record], wallet);
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].amountStroops, rows[0].context?.type, rows[0].context?.causeVersion, rows[0].context?.tipUnits, activityContextHref(rows[0].context)],
+    ["275000000", "campaign-donation", 5, "25000000", "/cause/v5-7"]);
+  const [titled] = await h.readActivityContextTitles(rows, wallet);
+  assert.deepEqual([titled.context?.title, titled.context?.organizerFeeBps, titled.context?.coverSrc, causeDonationSplit(titled)], ["Clean water for Barangay 7", undefined, "https://salapi.app/cover.jpg", null]);
+
+  const plain = moved("donate", donate(250000000n, 0n), "sent", [[causeV5, "25.0000000"]]);
+  const [gift] = h.attachActivityContexts(plain.items, [plain.record], wallet);
+  assert.deepEqual([gift.amountStroops, gift.context?.type, gift.context?.tipUnits], ["250000000", "campaign-donation", undefined]);
+  // Transfers that are not the tip's own exact fees are never folded away, and a gift of another amount is no gift.
+  const extra = moved("donate", donate(250000000n, 25000000n), "sent", [[causeV5, "27.4500000"], [vault, "0.0250000"], [salapi, "0.0350000"]]);
+  assert.deepEqual(h.attachActivityContexts(extra.items, [extra.record], wallet).map(item => item.amountStroops).toSorted(), ["250000", "274500000", "350000"].toSorted());
+  const wrong = moved("donate", donate(250000000n, 25000000n), "sent", [[causeV5, "27.5000000"]]);
+  assert.equal(h.attachActivityContexts(wrong.items, [wrong.record], wallet)[0].context, undefined);
+
+  const claim = moved("claim_income", [sc(7n, "u64")], "received", [[causeV5, "3.0000000"]]);
+  assert.equal(h.attachActivityContexts(claim.items, [claim.record], wallet)[0].context?.type, "campaign-payout");
+  const refund = moved("refund", [sc(7n, "u64"), addr()], "received", [[causeV5, "25.0000000"]]);
+  assert.equal(h.attachActivityContexts(refund.items, [refund.record], wallet)[0].context?.type, "campaign-refund");
+  // Off, a v5 movement is what it was: a plain transfer, every row as Horizon has it.
+  const off = harness().attachActivityContexts(tipped.items, [tipped.record], wallet);
+  assert.deepEqual([off.length, off[0].context], [3, undefined]);
 });

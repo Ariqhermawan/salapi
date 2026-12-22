@@ -87,7 +87,7 @@ function validActivityContext(value: unknown): value is WalletActivityContext {
     && (referenceId === null || typeof referenceId === "string" && /^(?:[1-9]\d{0,19}|r[1-9]\d{0,19})$/.test(referenceId))
     && (value.title === null || typeof value.title === "string" && value.title.length <= 160)
     && (value.circleId === undefined || typeof value.circleId === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.circleId) && value.circleId.length <= 80)
-    && (value.causeVersion === undefined || value.causeVersion === 1 || value.causeVersion === 2 || value.causeVersion === 3 || value.causeVersion === 4)
+    && (value.causeVersion === undefined || value.causeVersion === 1 || value.causeVersion === 2 || value.causeVersion === 3 || value.causeVersion === 4 || value.causeVersion === 5)
     && (value.organizerFeeBps === undefined || Number.isInteger(value.organizerFeeBps) && Number(value.organizerFeeBps) >= 0 && Number(value.organizerFeeBps) <= 500)
     && (value.category === undefined || typeof value.category === "string" && value.category.length <= 40);
 }
