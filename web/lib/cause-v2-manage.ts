@@ -201,6 +201,17 @@ export function causeV2Claimable(campaign: CauseV2PayoutCampaign) {
     && !stage.released && BigInt(stage.grossFunded) > 0n && !causeV2EscrowEmpty(campaign);
 }
 
+/** A rated stage opens for the claim a day after its third rating, so a donor who sees a problem has time to report it
+ *  (owner decision, 22 Dec 2026). */
+const CLAIM_WAIT_SECONDS = 86_400n;
+
+/** When an approved stage opens for the claim (ledger seconds), or null once it is open. */
+export function causeV2ClaimOpensAt(approvedAt: string | null, now: bigint): string | null {
+  if (approvedAt === null) return null;
+  const opensAt = BigInt(approvedAt) + CLAIM_WAIT_SECONDS;
+  return now < opensAt ? opensAt.toString() : null;
+}
+
 export type CauseV2StageState = "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Waiting" | "Not funded" | "Refunds open";
 export type CauseV2StageView = {
   index: number; state: CauseV2StageState; tone: "success" | "info" | "warning" | "faded"; current: boolean; ratings?: number;

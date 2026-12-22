@@ -9,6 +9,7 @@ import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
 import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
+import { rememberGrantIdentity } from "@/lib/server/usdcGrants";
 import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
 // Folders that hold only this account's own uploads: its photos, its report evidence and its unpublished cause drafts.
@@ -89,7 +90,10 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
         for (const [bucket, prefix] of OWN_FOLDERS(id))
           await removeFolder(admin, bucket, prefix).catch(() => undefined);
       },
-      deleteUser: async id => !(await admin.auth.admin.deleteUser(id)).error,
+      deleteUser: async id => {
+        await rememberGrantIdentity(admin, id);
+        return !(await admin.auth.admin.deleteUser(id)).error;
+      },
     });
   } catch {
     return { ok: false, code: "unavailable" };

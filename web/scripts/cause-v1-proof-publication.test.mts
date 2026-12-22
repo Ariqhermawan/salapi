@@ -225,6 +225,25 @@ function phoneVideo(clean: boolean) {
       box("trak", box("tkhd", Buffer.alloc(84, 2)), about("udta", place), box("mdia", Buffer.alloc(40, 5))))]);
 }
 
+test("checking a draft's files leaves a draft alone that launched meanwhile, and removes what it had written", async () => {
+  const h = harness();
+  const bucket = h.objects.get(publicBucketName)!;
+  const publicImages = await Promise.all(["#f00", "#0f0", "#00f"].map(image));
+  const plans = publicImages.map((bytes, index) => ({ path: stagePath("public", index, "image/png"), type: "image/png", size: bytes.length, kind: "image" }));
+  plans.forEach((plan, index) => bucket.set(plan.path, { bytes: publicImages[index], type: plan.type }));
+  h.row.public_media = plans;
+  const running = h.api.finalizeCauseV1Media(owner, draftId, 0);
+  // The other request finished first and its launch was sent.
+  const launched = { status: "submitted", public_media: [{ path: `public/${draftId}/launched.jpg` }], transaction_hash: "a".repeat(64) };
+  while (!h.calls.uploads.length) await new Promise(resolve => setImmediate(resolve));
+  Object.assign(h.row, launched);
+  assert.equal((await running).ok, false);
+  assert.deepEqual({ status: h.row.status, public_media: h.row.public_media, transaction_hash: h.row.transaction_hash }, launched);
+  assert.deepEqual([...bucket.keys()].filter(path => path.startsWith("public/")), [], "no file is left that no draft names");
+  assert.equal((await h.api.finalizeCauseV1Media(owner, draftId, 0)).ok, false);
+  assert.equal((await h.api.saveCauseV1Draft(owner, draftId, {})).ok, false);
+});
+
 test("a video proof and a cause video keep picture and sound but not the place a phone wrote; the proof stays private, then publishes", async () => {
   const h = harness();
   const publicImages = [...await Promise.all(["#f00", "#0f0", "#00f"].map(image)), phoneVideo(false)];

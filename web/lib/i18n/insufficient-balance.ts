@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // The balance lines every money flow shares (Send, Disaster Vault contribute, Cause v2 donate). The English key is the
 // English output; each row is [Tagalog, Indonesian, Vietnamese]. Each screen keeps its prototype line for "more than
@@ -7,6 +8,7 @@ import type { Locale } from "./config";
 // The USDC lines are the values of USDC_BALANCE_MESSAGES in lib/usdc-spend-check.ts: the amount draws on USDC and the
 // network fee on XLM, so the fee line says to add XLM instead of "try a smaller amount".
 export const INSUFFICIENT_BALANCE_COPY = {
+  ...SPONSOR_REFUSAL_COPY,
   "Stellar keeps {reserve} XLM in your wallet as a minimum reserve, so you can use up to {limit}.": [
     "Nagtatabi ang Stellar ng {reserve} XLM sa wallet mo bilang minimum reserve, kaya hanggang {limit} lang ang magagamit mo.",
     "Stellar menahan {reserve} XLM di wallet kamu sebagai cadangan minimum, jadi yang bisa kamu pakai maksimal {limit}.",

@@ -46,6 +46,8 @@ Recipients need a USDC trustline. The referral screen asks the user to add it wi
 
 Migration `web/supabase/migrations/20261204120100_usdc_grants.sql` (applied) holds one row per user and network epoch.
 
+**Once per Google account** (owner decision, 22 Dec 2026). Delete account in the app writes a keyed fingerprint of the user's Google account (`identity_hmac`, migration `20261222200000_usdc_grants_identity.sql`) on their grant rows, right before the auth user goes. A later sign-up with the same Google account finds that row and is skipped; while the earlier grant is still `submitted`, no row is written and the sweep asks again. The fingerprint uses a key derived from `WALLET_ENC_KEY`, so changing that key stops older ones from matching.
+
 **One transaction per wallet, from the treasury.** For a wallet without a USDC line it is four operations, all or nothing:
 
 1. `beginSponsoringFutureReserves` for the user (the treasury pays the line's 0.5 XLM reserve),
@@ -68,7 +70,7 @@ A wallet whose line is authorized and has 100 USDC of room gets the payment alon
 - **Skipped.** `skipped` rows carry a reason:
   - `trustline_unauthorized`;
   - `line_full`;
-  - `ineligible_user`: anonymous, banned, or the auth user is gone;
+  - `ineligible_user`: anonymous, banned, the auth user is gone, or a deleted account of the same Google account already got this epoch's grant (its row has `identity_hmac`);
   - `wallet_invalid`: the stored wallet is gone, malformed, or no longer the row's wallet.
 
 **Treasury checks, under the lease** [C28]. The treasury's USDC line must be authorized, with 100 USDC plus the referral reserve available (balance less selling liabilities). Its available XLM, whose reserve counts `num_sponsoring`, must cover the floor, a new sponsored reserve and the fee. The daily cap must not be reached. Otherwise the row goes back to `pending` and the answer is `treasury_unfunded` or `daily_cap`. No other key is ever used.

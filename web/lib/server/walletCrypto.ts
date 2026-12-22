@@ -34,6 +34,13 @@ function key(): Buffer {
   return k;
 }
 
+/** A keyed fingerprint of `value` for one `purpose`: it can be compared, never read back or guessed without the key.
+ *  A new WALLET_ENC_KEY gives new fingerprints, so the stored ones stop matching. */
+export function keyedFingerprint(purpose: string, value: string): string {
+  const derived = Buffer.from(crypto.hkdfSync("sha256", key(), Buffer.alloc(0), `salapi:${purpose}`, 32));
+  return crypto.createHmac("sha256", derived).update(value, "utf8").digest("hex");
+}
+
 export function encryptSecret(plain: string, associatedData?: string): string {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);

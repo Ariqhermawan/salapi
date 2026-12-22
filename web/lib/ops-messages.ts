@@ -134,6 +134,8 @@ const KIND_LABEL: Record<string, string> = {
 function attention(stats: DigestStats): string[] {
   const lines: string[] = [];
   if (stats.gas === "missing") lines.push("🔴 Akun sponsor gas tidak ada di Testnet: transaksi pengguna tidak bisa dibayari.");
+  if (stats.gas && typeof stats.gas === "object" && BigInt(stats.gas.availableStroops) < 20_000_000_000n)
+    lines.push("🟠 Saldo sponsor gas di bawah 2.000 XLM. Pendaftaran baru berhenti di 1.000 XLM: isi ulang akunnya.");
   if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
   if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
   return lines;
