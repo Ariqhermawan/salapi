@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 194,
+    date: "2026-12-22",
+    items: {
+      en: ["On a computer, choosing your username and saying how you heard about Salapi now stay on the sign-in screen, with the button right under your answer."],
+      tl: ["Sa computer, nananatili na sa sign-in screen ang pagpili ng username at ang tanong kung paano mo nalaman ang Salapi, at nasa ilalim mismo ng sagot mo ang button."],
+      id: ["Di komputer, memilih username dan menjawab dari mana kamu tahu Salapi kini tetap di layar masuk, dengan tombolnya tepat di bawah jawabanmu."],
+      vi: ["Trên máy tính, bước chọn tên người dùng và câu hỏi bạn biết Salapi từ đâu giờ nằm ngay trên màn hình đăng nhập, với nút bấm ngay dưới câu trả lời."],
+    },
+  },
+  {
     id: 193,
     date: "2026-12-22",
     items: {
