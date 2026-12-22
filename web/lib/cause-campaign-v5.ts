@@ -35,7 +35,7 @@ export type CauseV5Campaign = {
   withdrawalCount: number;
   refunded: bigint;
   forfeited: bigint;
-  /** Never taken out, refunded or forfeited: what can still be withdrawn, gross. */
+  /** Never taken out, refunded, forfeited or swept to the Vault: what is still in the cause, gross. */
   pool: bigint;
   /** Organizer fees and net tips waiting for a proof. */
   incomeHeld: bigint;
@@ -106,8 +106,9 @@ export function parseCauseV5Campaign(value: unknown): CauseV5Campaign {
   if (id === 0n) return invalid("id");
   const money = { donated: big(raw, "donated", MAX_I128), withdrawn: big(raw, "withdrawn", MAX_I128),
     refunded: big(raw, "refunded", MAX_I128), forfeited: big(raw, "forfeited", MAX_I128) };
-  const left = pool(money);
-  if (left < 0n) return invalid("balance");
+  if (pool(money) < 0n) return invalid("balance");
+  // A sweep sends the rest to the Vault and leaves the contract's own counters as they were.
+  const left = time(raw, "swept_at") === null ? pool(money) : 0n;
   return {
     ...money, id, creator, causeWallet, token, organizerFeeBps, pool: left,
     goal: big(config, "goal", MAX_I128), deadline: big(config, "deadline", MAX_U64),

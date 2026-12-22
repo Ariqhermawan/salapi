@@ -41,6 +41,7 @@ test("the reader keeps every amount as bigint and works out what is left in the 
   // A passkey organizer is a contract address; the cause wallet is always a classic account.
   assert.equal(parseCauseV5Campaign(onChain({}, { creator: IDS.v3 })).creator, IDS.v3);
   assert.throws(() => parseCauseV5Campaign(onChain({}, { cause_wallet: IDS.v3 })), /cause wallet/);
+  assert.equal(parseCauseV5Campaign(onChain({ swept_at: 1_900_000_000n, swept: 749_999_895n, state: ["Closed"] })).pool, 0n, "a sweep left nothing in the cause");
   // After a freeze the contract's fee cap may stay above the income still held: read as it is, not refused.
   assert.equal(parseCauseV5Campaign(onChain({ income_held: 1n, fee_held: 7n })).feeHeld, 7n);
 });
