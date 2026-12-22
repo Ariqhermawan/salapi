@@ -334,6 +334,9 @@ export default function NotificationsScreen() {
   const [causeNotices, setCauseNotices] = useState<{ ownerId: string; notices: CauseNotice[] } | null>(null);
   const activityOwner = walletActivity.status === "ready" ? walletActivity.value?.ownerId ?? null : null;
   const noticesRead = useRef<{ owner: string | null } | null>(null);
+  // Set when that read may have missed an open refund: the inbox then says so instead of looking empty.
+  const [causesUnread, setCausesUnread] = useState(false);
+  const [causesTry, setCausesTry] = useState(0);
   useEffect(() => {
     const started = noticesRead.current;
     if (started && (activityOwner === null || started.owner === null || started.owner === activityOwner)) return;
@@ -349,14 +352,15 @@ export default function NotificationsScreen() {
     void readInboxCauseNotices().then(result => {
       if (noticesRead.current !== read) return;
       read.owner = result.ok ? result.ownerId : "";
+      setCausesUnread(!result.complete);
       if (result.ok) {
         const notices = { ownerId: result.ownerId, notices: result.notices };
         // Not kept when a money write or a sign-out (any tab) dropped it while this read ran.
-        writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices, { since });
+        if (result.complete) writeCached(result.ownerId, PRIVATE_KEYS.causeNotices, notices, { since });
         setCauseNotices(notices);
       }
-    }).catch(() => { if (noticesRead.current === read) read.owner = ""; });
-  }, [activityOwner]);
+    }).catch(() => { if (noticesRead.current === read) { read.owner = ""; setCausesUnread(true); } });
+  }, [activityOwner, causesTry]);
   const arisanValue = arisanInbox.value;
   const refreshArisan = arisanInbox.refresh;
   const handledArisanOwner = useRef<string | null>(null);
@@ -370,7 +374,7 @@ export default function NotificationsScreen() {
   const ownerMismatch = new Set(owners).size > 1;
   const settled = statuses.filter(status => status !== "loading");
   const authMismatch = settled.some(status => status === "guest") && !settled.every(status => status === "guest");
-  const unavailable = statuses.includes("unavailable") || ownerMismatch || authMismatch;
+  const unavailable = causesUnread || statuses.includes("unavailable") || ownerMismatch || authMismatch;
   useEffect(() => {
     const inbox = arisanValue;
     if (!inbox || arisanStatus !== "ready" || ownerMismatch || authMismatch) {
@@ -406,7 +410,7 @@ export default function NotificationsScreen() {
   const seenAt = useMemo(() => owner ? readInboxMark(owner).seenAt : null, [owner]);
   const newest = newestNotice(entries.map(entry => entry.createdAt));
   useEffect(() => { if (owner && !pending) markInboxSeen(owner, newest); }, [owner, pending, newest]);
-  const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); };
+  const refresh = () => { walletActivity.refresh(); causeReports.refresh(); refreshArisan(); noticesRead.current = null; setCausesTry(attempt => attempt + 1); };
 
   // With nothing to list (signed out, loading, empty) the screen is one page (data-one-page, app/globals.css).
   const phone = <div className={styles.screen} data-one-page={groups.length ? undefined : ""}>

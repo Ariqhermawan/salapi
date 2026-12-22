@@ -557,6 +557,7 @@ export function world(setup: Setup = {}) {
   const proofs = load<typeof import("../lib/server/causeV5Proofs.ts")>("lib/server/causeV5Proofs.ts");
   const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
   const refunds = load<typeof import("../app/cause-v5-refund-actions.ts")>("app/cause-v5-refund-actions.ts");
+  const { openRefunds } = load<typeof import("../lib/server/causeV5Refunds.ts")>("lib/server/causeV5Refunds.ts");
   const launches = load<typeof import("../app/cause-v5-create-actions.ts")>("app/cause-v5-create-actions.ts");
   const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
   const { hasLaunchedCauseV5: runsCause, homeListsOwnCauses } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
@@ -574,7 +575,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 
