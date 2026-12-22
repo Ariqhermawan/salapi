@@ -466,7 +466,10 @@ test("the web Vault is one screen: In the news beside the steps, both columns en
   assert.equal(web.split("styles.news").length, 2);
   // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
   assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
-  assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
+  // The words sit in the banner's flow under room for the organizer's row, so a long title makes the banner taller; laid
+  // over it (position: absolute, a fixed 300 px) they printed across the organizer on a laptop (22 Dec 2026).
+  assert.match(css, /\.banner \{ position: relative; display: flex; flex: 1 0 300px; flex-direction: column; justify-content: flex-end; min-height: min-content; max-height: 660px;/);
+  assert.match(css, /\.foot \{ position: relative;[^}]*margin: 72px /);
   assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
