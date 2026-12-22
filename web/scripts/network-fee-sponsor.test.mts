@@ -50,6 +50,8 @@ type Api = {
   prepareMasterKeyOff(wallet: string): Promise<{ ok: true; transactionXdr: string } | { ok: false; error: string }>;
   submitMasterKeyOff(transactionXdr: string, signing: Passkey): Promise<Result>;
   setupUsdcTrustlineAs(secret: string, source: string): Promise<Result>;
+  submitSignedPayment(signed: Transaction): Promise<Result>;
+  signedPaymentHash(signed: Transaction): string;
   createSponsoredAccountAs(secret: string): Promise<string>;
   submittedTransactionStatus(hash: string): Promise<Result>;
   invokeAs(secret: string, contractId: string, method: string, args: xdr.ScVal[], options?: unknown, fee?: { sourcePays: true }): Promise<Result>;
@@ -173,6 +175,26 @@ test("on: the user signs the inner transaction, the sponsor's fee-bump pays, and
   // Recorded before submission, with both hashes, against the user's wallet.
   assert.deepEqual(plain(envelopes), [{ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(), outerHash: savedHash,
     innerHash, feeStroops: BigInt(bump.fee), newReserves: 0, kind: "fee_bump" }]);
+});
+
+test("a payment to an exchange reaches the network as one classic payment with its memo, inside the sponsor's fee-bump too", async () => {
+  // Binance credits only a classic payment with a memo in that same transaction, never a contract transfer.
+  for (const env of [{}, ON]) {
+    const { api, sent } = setup(env);
+    const payment = new TransactionBuilder(new sdk.Account(user.publicKey(), "41"), { fee: sdk.BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(sdk.Operation.payment({ destination: recipient.publicKey(), asset: new Asset(USDC.code, USDC.issuer), amount: "15.0000000" }))
+      .addMemo(sdk.Memo.id("123456789")).setTimeout(60).build();
+    payment.sign(user);
+    const savedHash = api.signedPaymentHash(payment);
+    const result = await api.submitSignedPayment(payment);
+    assert.deepEqual([result.ok, result.hash], [true, savedHash]);
+    // Read back from the bytes the network gets, not from the object that was built.
+    const received = TransactionBuilder.fromXDR(sent[0].toXDR(), Networks.TESTNET);
+    const inner = received instanceof FeeBumpTransaction ? received.innerTransaction : received;
+    assert.equal(received instanceof FeeBumpTransaction, env === ON);
+    assert.deepEqual([inner.memo.type, inner.memo.value], ["id", "123456789"]);
+    assert.deepEqual(inner.operations.map(operation => operation.type), ["payment"]);
+  }
 });
 
 test("passkey wallet: the owner's Turnkey key (a signer of the same G account) signs the hash; the server only checks it", async () => {
