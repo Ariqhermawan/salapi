@@ -445,7 +445,10 @@ export async function readCauseV2Campaign(deployment: CauseDeployment | null, id
   const contractId = await verifiedCauseDeployment(deployment);
   const [raw, nowValue, claims] = await Promise.all([
     readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"), readFeeClaims(deployment, id),
-  ]);
+  ]).catch((error: unknown) => {
+    // The contract's Missing: a number no cause has is the caller's, not a network failure (lib/action-errors.ts).
+    throw error instanceof Error && /Error\(Contract, #1\)/.test(error.message) ? new Error("There is no cause with this number.") : error;
+  });
   const campaign = withFeeClaims(parseCauseV2Campaign(raw), claims);
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac
     || typeof nowValue !== "bigint") throw new Error("Cause v2 is unavailable.");

@@ -61,7 +61,8 @@ const api = load<Api>("../lib/server/stellar.ts", {
 test("a withdrawal without a memo to an account that requires one is refused; with a memo, or without the entry, it goes on", async () => {
   const line = (balance: string) => ({ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: walletActivity.USDC_TESTNET_ISSUER,
     balance, selling_liabilities: "0.0000000", buying_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true });
-  const prepareWith = async (data: unknown, memoType: MemoType, memo: string) => {
+  const limit = "You've already reviewed many transactions this hour. Nothing was sent. Try again later.";
+  const prepareWith = async (data: unknown, memoType: MemoType, memo: string, refusal?: string) => {
     let prepared = 0;
     const reads = load<Record<string, unknown>>("../lib/server/usdcWallet.ts", { "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/money": money, "@/lib/usdc": usdc }, {
       AbortController, setTimeout, clearTimeout,
@@ -77,11 +78,12 @@ test("a withdrawal without a memo to an account that requires one is refused; wi
       "@stellar/stellar-sdk": sdk, "@/lib/local-preview": { isLocalPreview: false }, "@/lib/usdc": usdc,
       "@/lib/server/usdcWallet": reads,
       "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: "owner", address: user.publicKey() }),
-        createConfirmationIntent: async () => ({ id: "intent", expiresAt: "2099-01-01T00:00:00.000Z" }) },
+        TOO_MANY_REVIEWS: limit,
+        createConfirmationIntent: async () => { if (refusal) throw new Error(refusal); return { id: "intent", expiresAt: "2099-01-01T00:00:00.000Z" }; } },
       "@/lib/server/stellar": { networkFeeSponsored: () => true, prepareUsdcPaymentAs: async () => { prepared++; return { transactionXdr: "AAAA", feeStroops: "200" }; } },
       "@/lib/server/accountDetails": {}, "@/lib/server/accountWallet": {}, "@/lib/server/userWallet": {}, "@/lib/server/usdcGrants": {},
       "@/lib/server/shortReadCache": {}, "@/lib/server/walletActivityWithdrawal": {},
-    }, { process: { env: {} } });
+    }, { Error, process: { env: {} } });
     const result = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc: "5", memoType, memo });
     return { result, prepared };
   };
@@ -94,6 +96,10 @@ test("a withdrawal without a memo to an account that requires one is refused; wi
     const allowed = await prepareWith(data, memoType, memo);
     assert.equal(allowed.result.ok, true, allowed.result.error); assert.equal(allowed.prepared, 1);
   }
+  // The hourly review limit is told as it is; any other failure to save the review keeps the general sentence.
+  assert.equal((await prepareWith({}, "none", "", limit)).result.error, limit);
+  assert.ok(Object.hasOwn(WALLET_PARITY_COPY, limit));
+  assert.match((await prepareWith({}, "none", "", "connection reset")).result.error!, /^Testnet could not prepare this USDC withdrawal\./);
 });
 
 const MEMOS: Array<[MemoType, string]> = [["text", "104729"], ["text", "Café ☕ tag-7"], ["id", "18446744073709551615"], ["none", ""]];

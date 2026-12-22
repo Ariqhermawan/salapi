@@ -91,6 +91,9 @@ export async function causeV2DiscardUpdatePhotos(routeIdValue: unknown, pathsVal
   } catch (error) { return fail(error); }
 }
 
+/** Followers read these in News, so one organizer posts at most this many a day, over all their causes. */
+const MAX_UPDATES_PER_DAY = 20;
+
 /**
  * Post a new update, or save an edit to one this organizer posted (`updateId`). `photos` lists the update's photo paths
  * in order (kept ones and new uploads, at most 4); left out, as by a page from before photos, an edit keeps the
@@ -126,6 +129,10 @@ export async function causeV2SaveUpdate(routeIdValue: unknown, titleValue: unkno
       if (dropped.length) await photoBucket().remove(dropped).catch(() => undefined);
       return { ok: true as const, updateId: updateIdValue, edited: true };
     }
+    // The organizer's own updates of the last day, removed ones too. Edits are never counted.
+    const { count } = await admin.from(UPDATES).select("update_id", { count: "exact", head: true })
+      .eq("owner_id", wallet.ownerId).gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+    if ((count ?? 0) >= MAX_UPDATES_PER_DAY) throw new Error("You've posted many updates today. Try again tomorrow.");
     if (paths) await checkPhotosStored(paths);
     const { data, error } = await admin.from(UPDATES).insert({
       contract_id: contractId, campaign_id: campaign.id, owner_id: wallet.ownerId, author_wallet: wallet.address,

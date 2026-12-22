@@ -72,16 +72,20 @@ test("the stored URL is built from the path, is kept by the public reader, and m
 });
 
 type State = {
-  creator: string; row: { media: unknown } | null; objects: Map<string, Uint8Array>;
+  creator: string; today: number; filters: unknown[][]; row: { media: unknown } | null; objects: Map<string, Uint8Array>;
   inserts: Record<string, unknown>[]; updates: Record<string, unknown>[]; removed: string[]; downloads: string[]; signed: string[];
 };
 
 function actions(changes: Partial<State> = {}) {
-  const state: State = { creator: WALLET, row: null, objects: new Map(), inserts: [], updates: [], removed: [], downloads: [], signed: [], ...changes };
+  const state: State = { creator: WALLET, today: 0, filters: [], row: null, objects: new Map(), inserts: [], updates: [], removed: [], downloads: [], signed: [], ...changes };
   const query = () => {
     let write: "update" | "insert" | null = null;
     const q = {
-      select: () => q, eq: () => q,
+      select: () => q, eq: (...filter: unknown[]) => { state.filters.push(filter); return q; },
+      async gte(column: string, since: string) {
+        assert.equal(column, "created_at"); assert.ok(Math.abs(Date.now() - Date.parse(since) - 86_400_000) < 5_000);
+        return { count: state.today, error: null };
+      },
       update(payload: Record<string, unknown>) { write = "update"; state.updates.push(plain(payload)); return q; },
       insert(payload: Record<string, unknown>) { write = "insert"; state.inserts.push(plain(payload)); return q; },
       async maybeSingle() { return write === "update" ? { data: { update_id: UPDATE_ID }, error: null } : { data: state.row, error: null }; },
@@ -154,6 +158,15 @@ test("a new update stores the photos only after each one is found in storage as 
   const refused = await stranger.api.causeV2SaveUpdate("v3-5", "Week one", "Books bought.", undefined, [paths[0]]);
   assert.match(String(refused.error), /Only this cause's organizer can post updates\./);
   assert.deepEqual([stranger.state.inserts.length, stranger.state.downloads.length], [0, 0]);
+});
+
+test("an organizer posts 20 updates a day at most, and may always edit one", async () => {
+  const last = actions({ today: 19 }), full = actions({ today: 20 }), edit = actions({ today: 20, row: { media: [] } });
+  assert.equal((await last.api.causeV2SaveUpdate("v3-5", "Week one", "Books bought.")).ok, true);
+  assert.deepEqual(await full.api.causeV2SaveUpdate("v3-5", "Week one", "Books bought."), { ok: false, error: "You've posted many updates today. Try again tomorrow." });
+  assert.equal(full.state.inserts.length, 0);
+  assert.deepEqual(full.state.filters.filter(([column]) => column === "owner_id"), [["owner_id", OWNER]], "their own updates only");
+  assert.equal((await edit.api.causeV2SaveUpdate("v3-5", "Week one", "Books and pens bought.", UPDATE_ID)).ok, true);
 });
 
 test("an edit keeps, adds and removes photos: only new ones are checked, and a removed one leaves storage", async () => {
