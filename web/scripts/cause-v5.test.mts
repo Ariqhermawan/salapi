@@ -229,9 +229,11 @@ test("a deployment or cause that does not match the pinned facts is never shown"
   })) assert.equal((await server("default", contract).get("7")).status, 503, name);
 });
 
-test("no donor page reaches Cause v5 yet, and its organizer page has one door, which asks the switch first", () => {
-  for (const page of ["app/cause/[id]/page.tsx", "app/donate/[id]/(amount)/page.tsx"])
-    assert.doesNotMatch(source(`../${page}`), /causeCampaignV5|causeV5|v\[2345\]/, page);
+test("the cause page and its organizer page each have one door to Cause v5, and the old donate links lead to the new page", () => {
+  const cause = source("../app/cause/[id]/page.tsx");
+  assert.match(cause, /if \(id\.startsWith\("v5-"\)\) \{\s*const \{ default: CauseV5Detail \}/);
+  assert.doesNotMatch(cause, /lib\/server\/causeV5|causeCampaignV5|v\[2345\]/);
+  for (const page of ["page.tsx", "[step]/page.tsx"]) assert.match(source(`../app/cause/[id]/donate/${page}`), /if \(causeV5RouteId\(id\)\) redirect\(`\/donate\/\$\{id\}`\);/);
   assert.match(source("../app/manage/[id]/[[...parts]]/page.tsx"), /if \(id\.startsWith\("v5-"\)\) \{\s*const \[\{ default: CauseV5Manage \}/);
 });
 

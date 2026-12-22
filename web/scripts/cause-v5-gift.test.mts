@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Gift, CauseV5GiftReceipt, CauseV5GiftResult } from "../lib/cause-v5-view.ts";
-import { CAUSE_WALLET, DONOR, GIVER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { CAUSE_WALLET, DONOR, GIVER, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const giver = (setup: Setup = {}) => world({ owner: GIVER, address: DONOR.publicKey(), phase: "default", ...setup });
@@ -220,4 +220,21 @@ test("a gift belongs to its donor alone, and nothing answers while the switch is
   assert.equal(await codeOf(off.gifts.causeV5CheckGift(hash)), "not_found");
   assert.equal(await codeOf(off.gifts.causeV5PendingGift("v5-7")), "not_found");
   assert.deepEqual(off.calls, []);
+});
+
+test("/cause/v5-7 shows donors the cause, tells its own organizer apart, and does not exist while the switch is off", async () => {
+  const w = giver();
+  const own = async (id = "v5-7") => { const page = await w.donorPage(id); return typeof page === "string" ? page : [page.screen, page.props.isOwner, (page.props.view as { routeId: string }).routeId]; };
+  assert.deepEqual(await own(), ["DonorScreen", false, "v5-7"]);
+  w.viewer.address = ORGANIZER.publicKey();
+  assert.deepEqual(await own(), ["DonorScreen", true, "v5-7"]);
+  w.chain.broken.add("wallets:read");
+  assert.deepEqual(await own(), ["DonorScreen", false, "v5-7"], "a viewer who cannot be read is a donor");
+  w.viewer.signedIn = false;
+  assert.deepEqual(await own(), ["DonorScreen", false, "v5-7"]);
+  assert.equal(await w.donorPage("v5-7", true), "/donate/v5-7");
+  assert.deepEqual(await w.card("v5-7"), { title: "Books for Barangay Malaya", description: "New school books for sixty children in Barangay Malaya.", cover: null });
+  for (const id of ["v5-0", "v5-x", "v5-99"]) assert.equal(await own(id), "not found", id);
+  const off = giver({ phase: "off" });
+  assert.deepEqual([await off.donorPage("v5-7"), await off.donorPage("v5-7", true), await off.card("v5-7"), off.calls], ["not found", "not found", null, []], "nothing is read");
 });
