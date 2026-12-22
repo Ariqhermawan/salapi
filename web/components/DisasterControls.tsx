@@ -390,7 +390,7 @@ export default function DisasterControls({
   ].sort((a, b) => b.at - a.at);
   const feeRow = (fee: VaultCauseFee) => {
     const donor = fee.donor ?? copy("Anonymous");
-    const detail = t("{time} · 1% heading to Vault", { time: whenOf({ time: fee.time, ledger: 0 }) });
+    const detail = t("1% heading to Vault · {time}", { time: whenOf({ time: fee.time, ledger: 0 }) });
     // No "+": the money has not reached the vault yet.
     const amount = vaultListAmount(fee.vaultFeeUnits, asset) ?? "";
     // Owner (13 Dec 2026): the donor's face (a named donor's public photo or initials; Anonymous keeps the hand) on the
@@ -485,7 +485,7 @@ export default function DisasterControls({
             const donor = causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
               : tipFee ? copy("A tip") : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
             // Board H4: the row's day and time, and which gifts are a cause's 1% fee.
-            const detail = causeFee ? t("{time} · 1% cause fee", { time: whenOf(event) }) : tipFee ? copy("{time} · 1% of a tip").replace("{time}", () => whenOf(event)) : whenOf(event);
+            const detail = causeFee ? t("1% cause fee · {time}", { time: whenOf(event) }) : tipFee ? copy("1% of a tip · {time}").replace("{time}", () => whenOf(event)) : whenOf(event);
             const amount = (dollarsOnly && event.amount ? vaultDollarRow(valued.figure(event.id), "in", copy("Value unavailable"))
               : vaultRowAmount(event.amount, "in", asset)) ?? `${event.hash.slice(0, 9)}…`;
             // A USDC row is already exact dollars: no market estimate under it. A dollars-only row is its value at
