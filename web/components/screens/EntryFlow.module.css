@@ -127,6 +127,13 @@
 .ctaBar .btn { min-width: 0; padding: 0 10px; }
 .ctaBar[data-pair] { grid-template-columns: minmax(max-content, 1fr) 2fr; }
 
+/* The web version on a computer: the screen inside Sign in's card (components/web/WebEntryCard). Its button follows the
+   field instead of the window's foot, so there is no pinned bar to keep room for and no room left for a doodle. */
+.webActions { position: sticky; bottom: 0; z-index: 2; display: grid; margin-top: 16px; }
+.screen[data-web-card] { flex: 0 0 auto; padding: 28px 32px 32px; }
+.screen[data-web-card] .header { position: static; margin: 0 0 16px; padding: 0; }
+.screen[data-web-card] .shortDoodle { display: none; }
+
 .invited { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 4px 12px 4px 10px; border-radius: 999px; background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font); }
 .status { padding: 0 4px; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 
