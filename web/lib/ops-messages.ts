@@ -164,7 +164,8 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>⚠ LOG ERROR APLIKASI</b>",
     e ? `   Total: ${num(e.total)} · ${num(e.identities)} identitas pengguna/perangkat` : `   ${NA}`,
-    e?.top ? `   Top: ${escapeTelegram(clip(e.top, 160))} ×${num(e.topCount)}` : null,
+    // Browser-supplied text: one line in code style, so Telegram never turns part of it into a link.
+    e?.top ? `   Top: <code>${escapeTelegram(clip(e.top.replace(/\s+/g, " "), 160))}</code> ×${num(e.topCount)}` : null,
     e && e.total ? "   Satu log tidak selalu berarti satu transaksi gagal." : null,
     "",
     "<b>💬 FEEDBACK &amp; LAPORAN</b>",

@@ -134,8 +134,9 @@ Sponsored reserves return to the sponsor when the sponsored entry goes away:
 - merging a sponsored account (`accountMerge`, only possible with no subentries) releases its 1 XLM, and its native
   balance (0) goes to the merge destination.
 
-Keys are custodial, so a user cannot close their account without Salapi. No close flow exists yet. Before Mainnet one is
-needed (Q5): move the user's USDC out to an address they choose, remove the trustline, merge the account into the
+Keys are custodial, so a user cannot close their account without Salapi. The app's Delete account (`/delete-account`)
+returns the wallet's Testnet USDC to the treasury and deletes the account, but does not merge the Stellar account, so its
+reserve stays locked. Before Mainnet a full close is needed (Q5): move the user's USDC out to an address they choose, remove the trustline, merge the account into the
 sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ever hold XLM themselves.
 
 ## 8. Mainnet notes
