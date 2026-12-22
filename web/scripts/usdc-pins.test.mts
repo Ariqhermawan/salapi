@@ -32,7 +32,7 @@ test("Cause v5 is pinned once in CONTRACTS and registered with its own ABI, neve
   const v5 = causes.causeDeploymentByContract(CAUSE_V5);
   assert.deepEqual({ ...v5 }, { key: "v5", contractId: CAUSE_V5, wasm: 5, version: 5, asset: "USDC", tokenSac: IDS.usdcSac,
     apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
-    vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true });
+    vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true });
   assert.ok(!Array.from(causes.pinnedCauseV2ContractIds()).includes(CAUSE_V5));
   assert.equal(causes.causeV2DeploymentByContract(CAUSE_V5), null, "no Cause v2 action ever reaches it");
   assert.equal(causes.causeV2Route("v5-1"), null);

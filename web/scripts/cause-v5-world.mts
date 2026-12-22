@@ -75,7 +75,7 @@ export function world(setup: Setup = {}) {
   };
   const viewer = { ownerId: setup.owner ?? OWNER, address: setup.address ?? ORGANIZER.publicKey(), signedIn: true };
   const env: Record<string, string | undefined> = { SALAPI_CAUSE_V5: setup.phase ?? "preview", WALLET_ENC_KEY: process.env.WALLET_ENC_KEY,
-    CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET: setup.attestorSecret ?? ATTESTOR.secret(),
+    CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET: setup.attestorSecret ?? ATTESTOR.secret(),
     SALAPI_USDC_ROLLOUT_OWNERS: setup.creators ?? OWNER, NEXT_PUBLIC_SITE_URL: "https://salapi.app", ...(setup.practice ? { CAUSE_V5_PRACTICE_EXCHANGE: PRACTICE.publicKey() } : {}) };
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
