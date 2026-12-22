@@ -279,7 +279,8 @@ function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { 
         const href = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id) : `/cause/${route}`;
         const card = causes.find(cause => cause.href === href)?.card;
         const photo = item.media?.find(media => media.type === "image")?.url ?? card?.image;
-        return <li key={item.id}><Link href={href}>
+        // The update itself is in the cause's Proof tab.
+        return <li key={item.id}><Link href={item.cause.version === "v1" ? causeV1DetailPath(item.cause.id, { tab: "proof" }) : `${href}?tab=proof`}>
           {photo ? <MediaImg src={photo} alt="" sizes="72px" maxWidth={256} loading="lazy" />
             : <span className={styles.updateThumb} aria-hidden="true"><ImageSquare size={20} /></span>}
           <span className={styles.updateCopy}>

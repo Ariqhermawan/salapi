@@ -637,7 +637,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {tabs.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}
       </div>
 
-      {tab === "Activity" && <ActivitySection donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
+      {tab === "Activity" && <ActivitySection only="User" donorCount={campaign.donorCount} activity={activity} causeId={causeStorageId(routeId)} routeId={routeId} organizer={organizerName}
         refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} asset={asset} dollarsOnly={xlmHidden} />}
 
       {tab === "Proof" && <section className={styles.card}>
@@ -688,6 +688,9 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
             ? t("{n} of 3", { n: step.state.ratings }) : t(step.state)}</span>
         </li>)}</ol>
       </section>}
+
+      {tab === "Proof" && <div className={styles.proofNews}><ActivitySection only="Organizer" donorCount={campaign.donorCount} activity={activity} organizer={organizerName}
+        refreshing={refreshing} onRefresh={refreshActivity} loadingLabel={t("Loading activity…")} /></div>}
 
       {tab === "Proof" && <CauseProofOfDelivery campaign={campaign} namespace={namespace} className={styles.mt3}>
         {rateable && <div className={styles.mt3}><button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`}

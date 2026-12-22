@@ -985,7 +985,7 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
       throw Error(`Unexpected dependency ${name}`);
     },
   });
-  const props = { causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
+  const props = { only: "User", causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
   function render() {
     cursor = 0;
     const tree = feed.default(props);
@@ -1405,11 +1405,9 @@ test("Thank you for an anonymous gift: Anonymous with the heart, the badge, and 
 });
 
 // The web Activity's cause panel gives each side a tab of its own: `only` shows that side, with no User / Organizer switch.
-test("the cause Activity feed shows one side without the switch when the web panel asks for it", async () => {
+test("the cause Activity feed shows one side: donations for Activity, the organizer's updates for Proof, never a switch", async () => {
   const update = { id: "u1", title: "Lamps up", body: "Four of twelve.", media: [], createdAt: "2026-12-05T02:30:00.000Z" };
   const read = { ...STALE, donations: [donation(3, "@ben_g")], updates: [update] };
-  const page = await causePage(sessionStore(), read, 1).html();
-  assert.match(page, /aria-pressed="true">Donors</, "the cause page keeps its switch");
   const donors = await causePage(sessionStore(), read, 1, "4", OWNER, { only: "User" }).html();
   assert.doesNotMatch(donors, /aria-pressed/);
   assert.match(donors, /data-testid="cause-activity-donation"/);
@@ -1418,6 +1416,10 @@ test("the cause Activity feed shows one side without the switch when the web pan
   assert.doesNotMatch(news, /aria-pressed/);
   assert.match(news, /data-testid="cause-activity-update"[\s\S]*Lamps up/);
   assert.doesNotMatch(news, /cause-activity-donation/);
+  assert.match(news, /Updates from the organizer/);
+  // With no update yet the card says so, and the Proof tab is where the cause page puts it.
+  assert.match(await causePage(sessionStore(), { ...read, updates: [] }, 1, "4", OWNER, { only: "Organizer" }).html(), /No updates yet/);
+  assert.match(readFileSync(new URL("../components/screens/CauseV2DetailScreen.tsx", import.meta.url), "utf8"), /\{tab === "Proof" && <div className=\{styles\.proofNews\}><ActivitySection only="Organizer"/);
 });
 
 // salapi.app, 20 Dec 2026: an answer lost after the gift went through must never leave Donate offering a second gift. The

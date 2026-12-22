@@ -265,7 +265,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
           </div>
           <input ref={photoInput} className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple tabIndex={-1} aria-hidden="true"
             onChange={event => { void addPhotos(event.target.files); event.currentTarget.value = ""; }} />
-          <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Activity tab of your cause page.")}</p>
+          <p className={styles.fieldHint}>{editing ? c("Donors see the edited update on your cause page.") : c("Donors see it in the Proof tab of your cause page.")}</p>
           {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
         </section>
@@ -291,7 +291,7 @@ export default function CauseV2ActivityManageScreen({ routeId: routeIdProp, camp
   if (section === "updates") return <>
     <main className={styles.screen}>
       <CauseScreenHeader title={c("Updates")} onBack={back} backLabel={c("Back")} />
-      <p className={styles.sectionLine}>{c("Updates show on your cause page, in its Activity tab.")}</p>
+      <p className={styles.sectionLine}>{c("Updates show on your cause page, in its Proof tab.")}</p>
       {owner && <button type="button" className={styles.primaryButton} onClick={() => router.push(`${listPath}/new`)}>
         <RiAddLine size={20} aria-hidden="true" />{c("New update")}</button>}
       {!owner && <p className={styles.reason} role="status">{c("Only this cause's organizer can post updates.")}</p>}

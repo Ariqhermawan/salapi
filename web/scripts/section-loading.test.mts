@@ -296,7 +296,7 @@ test("the cause page streams Activity and has a route-level frame; the landing v
   assert.match(page, /const activity = publicCauseV2Activity\(result\.contractId, result\.campaign\)\.catch\(\(\) => CAUSE_V2_ACTIVITY_EMPTY\);/);
   assert.doesNotMatch(page, /await Promise\.all\(\[[^\]]*publicCauseV2Activity/);
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
-  assert.match(detail, /<ActivitySection donorCount=\{campaign\.donorCount\} activity=\{activity\}[\s\S]*loadingLabel=\{t\("Loading activity…"\)\}/);
+  assert.match(detail, /<ActivitySection only="User" donorCount=\{campaign\.donorCount\} activity=\{activity\}[\s\S]*loadingLabel=\{t\("Loading activity…"\)\}/);
   assert.match(detail, /if \(!isPending\(activity\)\) return <CauseActivityFeed activity=\{activity\} \{\.\.\.feed\} \/>;/,
     "a plain value renders without a boundary, as before");
   assert.match(detail, /const ActivitySection = memo\(/);
