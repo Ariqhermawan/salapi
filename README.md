@@ -46,9 +46,9 @@ and places get help. That is the goal. We are at the start of it, on Testnet.
 
 ## Organizers can be paid
 
-A phone, internet access and a Google or email sign-in are enough to start. You
-need no vehicle or property, and Salapi charges nothing upfront. Running a cause
-takes time, a real need, and proof of delivery for each stage.
+A phone, internet access and a Google account are enough to start. You need no
+vehicle or property, and Salapi charges nothing upfront. Running a cause takes
+time, a real need, and proof of delivery for each stage.
 
 <p align="center">
   <img src="docs/readme/what-you-need-to-start.png" width="820" alt="What you need to start. Ride-hailing driver: a car or motorbike. Short-stay host: a place to host guests. Salapi organizer: just a phone.">
@@ -70,8 +70,9 @@ Every donor sees the split before paying. For a $10 donation it looks like this:
 also tempt an organizer to exaggerate, so it is capped at 5%, shown before you
 give, and claimable only after a stage has proof, ratings from at least three
 donors, and a payout. Because proof comes first, an organizer may have to cover
-costs until a stage is paid out. The Cause v5 contract, which lets organizers
-withdraw any time, is built to change that.
+costs until a stage is paid out. Cause v5, which lets organizers withdraw any
+time, is built to change that. It is still a preview: only selected accounts can
+create a v5 cause, and none has been created yet.
 
 ### How other platforms handle it
 
@@ -111,7 +112,7 @@ All contracts run on **Stellar Testnet** and cannot be upgraded.
 | [Tip router](contracts/tip-router) | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | In use, deployed 13 Dec 2026 |
 | [Username registry](contracts/username-registry) | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | In use, deployed 19 May 2026 |
 
-The unfinished Cause v5 contract and the older ones are in
+The Cause v5 contract, still in preview, and the older ones are in
 [`docs/operations/deployments.md`](docs/operations/deployments.md).
 
 **One full cycle on the new Cause contract.** The Salapi team ran this test on
@@ -139,9 +140,9 @@ Jakarta time (UTC+7).
   Look up [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app)
   on StellarExpert with the network set to Testnet.
 - **No XLM to buy.** Salapi pays the Stellar network fee and the reserve that
-  opens a new account, so a new wallet starts with 0 XLM. The limits are 2.5 XLM
-  per transaction and 50 transactions per wallet per 24 hours. One step on the
-  referral screen is [not covered yet](docs/usdc-migration/FEE-SPONSORSHIP.md).
+  opens a new account, so a new wallet starts with 0 XLM. The limits are 100 XLM
+  per transaction, and 50 transactions or 200 XLM per wallet per 24 hours
+  ([details](docs/usdc-migration/FEE-SPONSORSHIP.md)).
 
 ## Built during Full Orbit (14 to 29 December 2026)
 
@@ -149,7 +150,7 @@ Salapi existed before this hackathon. This is the main work merged in the
 submission period:
 
 - Organizer fee claimed separately from the cause money, in a new contract: [#611](https://github.com/Ariqhermawan/salapi/pull/611), [#614](https://github.com/Ariqhermawan/salapi/pull/614), [#615](https://github.com/Ariqhermawan/salapi/pull/615)
-- Cause v5 contract, where organizers withdraw any time (no app screen yet): [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#630](https://github.com/Ariqhermawan/salapi/pull/630)
+- Cause v5, where organizers withdraw any time (contract on Testnet, app screens in preview for selected accounts): [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#630](https://github.com/Ariqhermawan/salapi/pull/630), [#650](https://github.com/Ariqhermawan/salapi/pull/650), [#663](https://github.com/Ariqhermawan/salapi/pull/663), [#664](https://github.com/Ariqhermawan/salapi/pull/664), [#673](https://github.com/Ariqhermawan/salapi/pull/673)
 - Web version for computers, with quick donate and the Disaster Vault: [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463)
 - A short story behind each fee, shown on the donate screen: [#584](https://github.com/Ariqhermawan/salapi/pull/584)
 - Passkey wallet foundation for the Mainnet plan (switched off): [#582](https://github.com/Ariqhermawan/salapi/pull/582)
@@ -162,12 +163,13 @@ To list every merge:
 | Capability | Status |
 |---|---|
 | Start a cause, donate with the full split shown first, tip an organizer | Live on Testnet |
-| Staged payouts: each stage can be paid out after the organizer posts proof and at least three donors to that stage rate it, whatever the stars | Live on Testnet |
+| Staged payouts: each stage can be paid out after the organizer posts proof and at least three donors to that stage rate it, whatever the stars. Salapi's server waits 24 hours after the third rating, and longer while a report about the cause is open | Live on Testnet |
 | Refunds: if a cause misses its deadlines, donors can claim back everything given to stages not yet paid out, fees included | Live on Testnet |
 | Send USDC by `@username`, receive it, or withdraw it to another Stellar wallet | Live on Testnet |
 | Disaster Vault, funded by 1% of each cause payout and tip | Live on Testnet |
+| Web version for computers | Live |
 | App in English, Tagalog, Indonesian and Vietnamese | Live |
-| Organizer cause wallets with withdraw to an exchange (Cause v5) | Contract on Testnet, app screens in progress |
+| Organizer cause wallets with withdraw to an exchange (Cause v5) | Preview on Testnet for selected accounts, no v5 cause created yet |
 | Add money and cash out through GCash, QRIS, bank or card | Shown as "Coming soon", not connected |
 | Wallets users hold themselves, and Mainnet | Planned |
 
@@ -199,9 +201,10 @@ built with [Turnkey](https://www.turnkey.com):
 - We are confirming with lawyers what this means in Indonesia and the
   Philippines.
 
-Next steps, in order: finish the Cause v5 screens; connect local cash in and out
-through a licensed partner or a Stellar anchor sandbox; get an independent
-security review of the contracts; then run a small Mainnet pilot.
+Next steps, in order: finish the Cause v5 preview and open it to everyone;
+connect local cash in and out through a licensed partner or a Stellar anchor
+sandbox; get an independent security review of the contracts; then run a small
+Mainnet pilot.
 
 ## Why Stellar, and how it fits together
 
