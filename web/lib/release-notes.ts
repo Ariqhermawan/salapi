@@ -15,7 +15,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     date: "2026-12-23",
     items: {
       en: ["Salapi's version is now a number you can read, and it goes up with every change listed here. Find yours in Settings, under Check for updates."],
-      tl: ["Madali nang basahin ang version ng Salapi, at tumataas ito sa bawat pagbabagong nakalista rito. Makikita mo ang sa iyo sa Settings, sa ilalim ng I-check kung may update."],
+      tl: ["Madali nang basahin ang version ng Salapi, at tumataas ito sa bawat pagbabagong nakalista rito. Makikita mo ang version mo sa Settings, sa ilalim ng I-check kung may update."],
       id: ["Versi Salapi kini berupa angka yang mudah dibaca, dan naik setiap ada perubahan yang tercatat di sini. Lihat versimu di Pengaturan, di bawah Cek pembaruan."],
       vi: ["Phiên bản Salapi giờ là một con số dễ đọc, tăng lên với mỗi thay đổi được ghi ở đây. Xem phiên bản của bạn trong Cài đặt, bên dưới Kiểm tra cập nhật."],
     },
