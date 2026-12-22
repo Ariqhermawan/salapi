@@ -536,9 +536,7 @@ function walletStateFixture(options: { wallet?: ReturnType<typeof walletFixture>
   const previewWallet = { address: "isolated-preview", pesos: 500, pesoLabel: "₱500", handle: "preview" };
   const calls = { signers: 0, balances: 0, submissions: 0, db: 0, fees: 0, harness: 0 };
   function prohibited() { calls.submissions++; throw new Error("No unrelated action, signer transaction or DB write is authorized"); }
-  const api = load<{ walletState(options?: { networkFee?: boolean }): Promise<WalletState>;
-    topUpSandbox(): Promise<{ nativeStroops: string }>;
-    withdrawSandbox(requested: number): Promise<{ nativeStroops: string }> }>("../app/actions.ts", {
+  const api = load<{ walletState(options?: { networkFee?: boolean }): Promise<WalletState> }>("../app/actions.ts", {
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       getNativeBalance: async (address: string) => {
         calls.balances++; if (options.balanceError) throw options.balanceError;
@@ -598,16 +596,12 @@ test("actual walletState action preserves canonical successful zero balance and 
   assert.equal(wallet.net.calls.length, 1); assert.equal(wallet.net.remaining, 0);
 });
 
-test("wallet reads and sandbox result DTOs preserve bigint precision for market display without changing transaction math", async () => {
+test("wallet reads preserve bigint precision for market display without changing transaction math", async () => {
   const raw = 9_223_372_036_854_775_807n;
   const fixture = walletStateFixture({ balance: raw });
   const wallet = await fixture.api.walletState();
   assert.ok("nativeStroops" in wallet);
   assert.equal(wallet.nativeStroops, raw.toString());
-  // Isolated top-up's fetch is prohibited and caught by its sandbox path.
-  // These assertions cannot fund any account or move a token.
-  assert.equal((await fixture.api.topUpSandbox()).nativeStroops, raw.toString());
-  assert.equal((await fixture.api.withdrawSandbox(50)).nativeStroops, raw.toString());
   assert.equal(fixture.calls.submissions, 0); assert.equal(fixture.calls.db, 0);
 });
 

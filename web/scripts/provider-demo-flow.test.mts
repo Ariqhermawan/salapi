@@ -61,7 +61,7 @@ function setup(options: { locale?: Locale; preview?: boolean; screen: typeof fil
       // Top up keeps `/topup?next=…` through its own steps (src/lib/comeBack.ts); only the path check is used here.
       if (name === "@/lib/ui/come-back") return { comeBackPath: (value: string | null | undefined) => typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : null };
       if (name === "@/lib/wallet-state") return { requireWalletState };
-      if (name === "@/app/actions") return { walletState: options.walletState ? () => { calls.walletReads++; return options.walletState!(); } : forbidden("action"), topUpSandbox: forbidden("action"), withdrawSandbox: forbidden("action") };
+      if (name === "@/app/actions") return { walletState: options.walletState ? () => { calls.walletReads++; return options.walletState!(); } : forbidden("action") };
       if (name.endsWith(".module.css")) return { default: {} };
       throw new Error(`Unexpected dependency ${name}`);
     },
