@@ -87,11 +87,6 @@
       "count": 3
     }
   },
-  "components/I18nProvider.tsx": {
-    "salapi/setting-owner": {
-      "count": 5
-    }
-  },
   "components/InstallBanner.tsx": {
     "salapi/setting-owner": {
       "count": 2
@@ -418,7 +413,7 @@
       "count": 2
     },
     "salapi/setting-owner": {
-      "count": 2
+      "count": 4
     },
     "salapi/untranslated-text": {
       "count": 20

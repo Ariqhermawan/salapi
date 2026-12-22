@@ -68,4 +68,5 @@ test("the same mistakes in their other shapes", async () => {
 test("the team's own pages, product names and single words stay out", async () => {
   assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
   assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault"><input placeholder="https://maps.app.goo.gl/..." />Stellar Testnet <b>USDC</b> →</p>;`), []);
+  assert.deepEqual(await broken("components/I18nProvider.tsx", `localStorage.setItem(CURRENCY_PREF_KEY, choice);`), [], "the owner itself");
 });

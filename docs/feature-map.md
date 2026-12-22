@@ -23,7 +23,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 ## 3. Kartu saldo dan pil saldo
 - **Sebutan:** kartu biru, Total balance, pil saldo (pilihan USDC, PHP, IDR, VND di samping angka), ikon mata. **Buka:** `/app`; di komputer ada di kolom kanan.
 - **Berkas:** `components/screens/PrototypeHomeScreen.tsx`, `components/LiveBalance.tsx` (saldo bergerak sendiri saat uang masuk).
-- **Setelan:** sembunyikan saldo `lib/ui/hide-balance.ts` (sama dengan sakelar di Keamanan), mata uang.
+- **Setelan:** sembunyikan saldo `lib/ui/hide-balance.ts` (sama dengan sakelar di Keamanan). Pil saldo dan Mata uang di Pengaturan adalah satu setelan (`components/I18nProvider.tsx`).
 - **Cek:** angka yang sama di Kirim, Donasi, dan Tarik dana; saldo tersembunyi tidak bocor di layar lain. `scripts/prototype-home-live.test.mts`.
 
 ## 4. Panel pengaturan
