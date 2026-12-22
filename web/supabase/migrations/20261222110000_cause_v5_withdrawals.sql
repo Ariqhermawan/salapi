@@ -8,7 +8,7 @@
 --
 --   *_hash         the hash the network knows the envelope by (the sponsor's fee-bump while fees are sponsored).
 --   *_inner_hash   the organizer's or the cause wallet's own transaction inside it (the same hash without a sponsor).
---   forward_sequence  while `held`: the sequence number a rebuilt payment must reuse, or null for the next free one.
+--   forward_sequence  while `held`: the only sequence number a rebuilt payment may use, or null for the next free one.
 --   destination, memo, exchange  private to the organizer: no public route reads these columns.
 --   seen_at        the organizer said the first small withdrawal arrived: that address and memo are verified for them.
 --
@@ -23,6 +23,13 @@
 --   update public.cause_v5_withdrawals set destination = '<G...>', memo = '<memo>' where id = '<id>' and status = 'held';
 --   alter table public.cause_v5_withdrawals enable trigger cause_v5_withdrawals_guard;
 --   commit;
+--
+-- A payment stays `forwarding` when its sequence number was used and nobody can say by what: the app never sends again on a
+-- guess. Once Horizon answers 404 for BOTH forward_hash and forward_inner_hash, and its newest ledger closed more than 30
+-- seconds after forward_max_time, that payment can never land; the owner may then free it (the trigger allows this step):
+--   update public.cause_v5_withdrawals set status = 'held', forward_sequence = null where id = '<id>' and status = 'forwarding';
+-- A `held` row whose recorded number was used by something else needs the same check, then the trigger disabled as above:
+--   update public.cause_v5_withdrawals set forward_sequence = null where id = '<id>' and status = 'held';
 --
 -- wallet_confirmation_intents gains the Cause v5 actions; its list is otherwise exactly 20261220130000's. Before applying,
 -- compare the live definition (read-only) and stop if it holds any other value:
@@ -121,7 +128,8 @@ begin
   elsif new.forward_attempts <> old.forward_attempts or new.forward_hash is distinct from old.forward_hash
     or new.forward_inner_hash is distinct from old.forward_inner_hash or new.forward_max_time is distinct from old.forward_max_time
     or (new.forward_sequence is distinct from old.forward_sequence
-      and not (old.status = 'forwarding' and new.status = 'held' and new.forward_sequence is null))
+      and not (old.status = 'forwarding' and new.status = 'held'
+        and (new.forward_sequence is null or new.forward_sequence = old.forward_sequence + 1)))
   then
     raise exception 'cause_v5_withdrawals: a sent payment never changes its hash or sequence number';
   end if;

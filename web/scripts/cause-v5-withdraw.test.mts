@@ -29,7 +29,7 @@ const hashOf = (transaction: Transaction) => Buffer.from(transaction.hash()).toS
 type Row = Record<string, unknown>;
 type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused";
 type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
-  practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean }; attestorSecret?: string };
+  practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string };
 
 /** The columns the migration lets service_role change, and the steps its trigger allows. */
 const UPDATABLE = new Set(["status", "withdrawn_at", "forward_attempts", "forward_hash", "forward_inner_hash", "forward_sequence", "forward_max_time",
@@ -46,7 +46,9 @@ function world(setup: Setup = {}) {
     withdraw: "ok" as Outcome, forward: "ok" as Outcome, forwards: [] as Transaction[], withdrawSubmits: 0, rpcDown: false, horizonDown: false,
     /** Hashes the RPC does not know, as after its few days of history: every one, or only the exchange payments. */
     forgets: "none" as "none" | "payments" | "all",
-    exchange: { memoRequired: false, trustline: true, missing: false, ...setup.exchange },
+    exchange: { memoRequired: false, trustline: true, missing: false, limit: "922337203685.4775807", ...setup.exchange },
+    /** Ledgers the RPC node that reads the account is behind. */
+    behind: 0n,
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
   };
@@ -228,7 +230,7 @@ function world(setup: Setup = {}) {
   }
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
-    async getAccount(address: string) { return new Account(address, chain.sequence.toString()); }
+    async getAccount(address: string) { return new Account(address, (chain.sequence - chain.behind).toString()); }
   }
   async function fakeFetch(url: string) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
@@ -245,7 +247,7 @@ function world(setup: Setup = {}) {
     return json({ account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
       data: chain.exchange.memoRequired ? { "config.memo_required": "MQ==" } : {},
       balances: [{ asset_type: "native", balance: "5.0000000" }, ...(chain.exchange.trustline ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
-        asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", limit: "922337203685.4775807", is_authorized: true }] : [])] });
+        asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: true }] : [])] });
   }
 
   // ── Reviews ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -330,7 +332,7 @@ test("when a payment may be made again: one answer per case", () => {
   const missing = (ledgerTime: bigint) => ({ status: "NOT_FOUND" as const, ledgerTime });
   const after = (sequence: bigint, landed: boolean | null = null) => ({ sequence, landed });
   assert.deepEqual(forwardOutcome({ status: "SUCCESS", at: 1 }, row, null), { status: "forwarded" });
-  assert.deepEqual(forwardOutcome({ status: "FAILED" }, row, null), { status: "held", sequence: null }, "failed on chain: its number is used up");
+  assert.deepEqual(forwardOutcome({ status: "FAILED" }, row, null), { status: "held", sequence: 43n }, "failed on chain: its number is used up");
   assert.deepEqual(forwardOutcome(null, row, after(41n)), { status: "checking" }, "Stellar could not be asked");
   for (const time of [900n, 1_000n, 1_030n]) assert.deepEqual(forwardOutcome(missing(time), row, after(41n)), { status: "checking" }, `it may still land at ${time}`);
   assert.deepEqual(forwardOutcome(missing(1_031n), row, null), { status: "checking" }, "the account could not be read");
@@ -338,7 +340,7 @@ test("when a payment may be made again: one answer per case", () => {
   assert.deepEqual(forwardOutcome(missing(1_031n), row, after(40n)), { status: "checking" }, "an account behind the payment proves nothing");
   assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n)), { status: "checking" }, "the number was used and nobody knows by what");
   assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n, true)), { status: "forwarded" });
-  assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n, false)), { status: "held", sequence: null });
+  assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n, false)), { status: "held", sequence: 43n });
   assert.equal(expiredUnseen(null, 1n), false);
 });
 
@@ -483,9 +485,55 @@ test("a payment that failed on Stellar goes again on the next number", async () 
   const view = await withdraw(w);
   assert.equal(state(view), "not_sent");
   w.chain.forward = "ok";
+  w.chain.behind = 1n;
+  assert.equal(await code(w.actions.causeV5SendAgain(view.withdrawals[0].id)), "unavailable", "a node that has not seen the failure still offers the used number");
+  assert.equal(w.chain.forwards.length, 1);
+  w.chain.behind = 0n;
   assert.equal(await code(w.actions.causeV5SendAgain(view.withdrawals[0].id)), "ok");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "43"]);
   assert.equal(paid(w).length, 1);
+});
+
+test("a payment the sponsor refused after it was saved waits for its expiry too, then goes on the same number", async () => {
+  const w = world();
+  w.chain.forward = "refused";
+  const id = (await withdraw(w)).withdrawals[0].id;
+  w.chain.forward = "ok";
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+  w.chain.now += 151n;
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"]);
+  assert.equal(paid(w).length, 1);
+});
+
+test("a payment whose number something else used is never sent again by the app", async () => {
+  const w = world();
+  w.chain.forward = "lost";
+  const id = (await withdraw(w)).withdrawals[0].id;
+  w.chain.sequence += 1n;
+  w.chain.forward = "ok";
+  for (const wait of [151n, 30n * 86_400n]) {
+    w.chain.now += wait;
+    assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+    assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "withdrawal_in_flight");
+  }
+  assert.equal(w.chain.forwards.length, 1);
+  // The owner's repair in the migration's header.
+  Object.assign(w.rows()[0], { status: "held", forward_sequence: null });
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(paid(w).length, 1);
+});
+
+test("an unconfirmed address takes one small first payment, however many causes ask", async () => {
+  for (const forward of ["ok", "lost", "failed"] as const) {
+    const w = world();
+    w.chain.forward = forward;
+    await withdraw(w);
+    w.rows()[0].campaign_id = "8"; // their other cause
+    w.chain.count = 0; w.chain.withdrawn = 0n;
+    assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "arrival_not_confirmed", forward);
+    assert.equal(await code(w.actions.causeV5PrepareWithdraw({ ...FIRST, memo: "654321" })), "ok", "another account at the exchange is another address");
+  }
 });
 
 test("a cause wallet that moved on under a repeated payment sends nothing", async () => {
@@ -598,6 +646,14 @@ test("an address the exchange cannot credit is refused before anything moves", a
   }
 });
 
+test("an exchange account with no room for the money is refused before anything moves", async () => {
+  const w = world({ exchange: { limit: "14.9999999" } });
+  assert.equal(await code(w.actions.causeV5CheckDestination(FIRST)), "ok", "no amount is known yet");
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unauthorized");
+  w.chain.exchange.limit = "15.0000000";
+  assert.equal(state(await withdraw(w)), "sent");
+});
+
 test("an exchange account that changed since the review: nothing leaves the cause, or the money waits in its wallet", async () => {
   for (const [change, expected] of [[{ memoRequired: true }, "memo_required"], [{ trustline: false }, "no_trustline"], [{ missing: true }, "no_account"]] as const) {
     const early = world();
@@ -613,6 +669,7 @@ test("an exchange account that changed since the review: nothing leaves the caus
   const result = await w.actions.causeV5ConfirmWithdraw(ready.intentId);
   assert.ok(result.ok);
   assert.equal(state(result.view), "not_sent");
+  assert.equal((await w.views.publicCauseV5(7n))?.withdrawals?.[0].forwarded, false, "donors are not told it was paid out");
   assert.equal(await code(w.actions.causeV5SendAgain(result.view.withdrawals[0].id)), "memo_required");
   assert.equal(w.chain.forwards.length, 0);
 });

@@ -62,8 +62,9 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
   if (rows.some(row => row.campaignId === campaign.id && withdrawalInFlight(row))) return "withdrawal_in_flight";
   if (campaign.pool <= 0n) return "nothing_to_withdraw";
   const key = destination && destinationKey(destination.address, destination.memo);
-  // On any of their causes: a second small payment to an address nobody has confirmed proves nothing new.
-  return rows.some(row => row.status === "forwarded" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
+  // On any of their causes: a second small payment to an address nobody has confirmed proves nothing new, and a wrong
+  // address then costs one small payment, not one per cause. One still on its way counts too.
+  return rows.some(row => row.status !== "not_withdrawn" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
     && !verifiedDestinations(rows).has(key ?? "") ? "arrival_not_confirmed" : null;
 }
 

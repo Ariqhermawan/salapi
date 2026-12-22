@@ -70,19 +70,21 @@ export function withdrawOutcome(answer: ChainAnswer, row: Pick<CauseV5Withdrawal
  * The exchange payment. `after` is read AFTER `answer`: the cause wallet's sequence number, and what Horizon says of the
  * saved hash (`landed`: true, false for a failed one, null when unknown). `held` answers the sequence number a rebuilt
  * payment must use, so an old and a new envelope can never both land:
- * - failed on chain: its number is used up, so the next free one (null);
+ * - failed on chain: its number is used up, so the one after it. A node that has not seen the failure yet still answers
+ *   the used one, and a payment built on that could never land;
  * - expired with the number unused: that SAME number;
  * - expired with the number used: something landed. Never rebuilt unless Horizon says that very payment failed.
  */
 export function forwardOutcome(answer: ChainAnswer, row: { forwardSequence: bigint; forwardMaxTime: bigint },
   after: { sequence: bigint; landed: boolean | null } | null,
-): { status: "forwarded" | "checking" } | { status: "held"; sequence: bigint | null } {
+): { status: "forwarded" | "checking" } | { status: "held"; sequence: bigint } {
   if (answer?.status === "SUCCESS") return { status: "forwarded" };
-  if (answer?.status === "FAILED") return { status: "held", sequence: null };
+  const next = { status: "held" as const, sequence: row.forwardSequence + 1n };
+  if (answer?.status === "FAILED") return next;
   if (!expiredUnseen(answer, row.forwardMaxTime) || !after || after.sequence < row.forwardSequence - 1n) return { status: "checking" };
   if (after.sequence === row.forwardSequence - 1n) return { status: "held", sequence: row.forwardSequence };
   if (after.landed === null) return { status: "checking" };
-  return after.landed ? { status: "forwarded" } : { status: "held", sequence: null };
+  return after.landed ? { status: "forwarded" } : next;
 }
 
 /** A row whose money or outcome is still open: at most one per cause (unique index in the database). */
