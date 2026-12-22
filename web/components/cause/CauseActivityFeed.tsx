@@ -84,7 +84,7 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   return <>
     {only ? null : <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
       {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={source === item}
-        onClick={() => setSource(item)}>{t(item)}</button>)}
+        onClick={() => setSource(item)}>{t(item === "User" ? "Donors" : item)}</button>)}
     </div>}
     <div className={styles.feed} data-testid="cause-activity-feed">
       {source === "User" && donations.length > 0 && <header className={styles.caHead}>
