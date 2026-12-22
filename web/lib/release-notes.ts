@@ -9,7 +9,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 210,
+    id: 211,
     date: "2026-12-22",
     items: {
       en: ["Salapi opens sooner on a slow connection: your phone downloads less before Home, Donate and the Disaster Vault are ready."],
