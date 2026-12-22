@@ -302,7 +302,7 @@ a.organizer:active { scale: 0.98; }
 
 /* ---- Missing page (prototype CauseMissing / EmptyState) ---- */
 .missingScreen { display: flex; min-height: 100%; flex-direction: column; padding: 0 16px 112px; color: var(--sl-ink); font-family: var(--font-sans); }
-.screenHeader { position: sticky; z-index: 3; top: 0; display: flex; min-height: 48px; align-items: center; gap: 12px; margin: 8px -16px 16px; padding: 0 16px 0 20px; }
+.screenHeader { position: sticky; z-index: 3; top: 0; display: flex; min-height: 48px; align-items: center; gap: 12px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
 .screenHeader h1 { min-width: 0; margin: 0; overflow: hidden; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; font: 500 24px/32px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; -webkit-text-fill-color: transparent; }
 .middle { display: flex; flex: 1; flex-direction: column; justify-content: center; padding: 40px 4px; text-align: center; }
 .emptyArt { display: block; width: 240px; height: 240px; margin: 0 auto 16px; }

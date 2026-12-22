@@ -73,6 +73,8 @@ test("web Causes' highlights: each holds all of its causes as Home's do, and the
 test("cause cards and organizer rows show the confirmed rating count beside the figure", () => {
   assert.deepEqual(organizerRating([{ count: 4, sum: 19 }]), { count: 4, figure: "4.8" });
   assert.match(organizerRatingUi, /ratingCount\.toLocaleString\("en-US"\)/);
+  // Every caller gets the translated screen-reader line without asking for it.
+  assert.match(organizerRatingUi, /srLabel \?\? ratingLabel\(locale,/);
   assert.match(causeCardsUi, /OrganizerRating figure=\{rating\.figure\} count=\{rating\.count\}/);
   assert.match(organizerRowUi, /OrganizerRating figure=\{rating\.figure\} count=\{rating\.count\}/);
 });

@@ -7,7 +7,8 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiFireFill, RiFlag
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
-import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ratingLabel, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { ratingLabel } from "@/components/ui/OrganizerRating";
 import { useQuickDonateOpen } from "@/components/web/WebCauseLinks";
 import { useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import type { WebHighlightKind } from "@/lib/donate-catalog";

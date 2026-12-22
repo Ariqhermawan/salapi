@@ -45,7 +45,7 @@ import { WhatsNewSheet } from "@/components/WhatsNewSheet";
 import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
-import { YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
+import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
@@ -401,6 +401,9 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   // already holds a signed-in account's rows, inert, and what this device kept fills them in place: nothing moves.
   const accountRows = signedIn || (configured && !cookieGuest && profileStatus === "loading");
   const webYou = web && profileView;
+  // Known to be a guest (never while the reads run), so someone signed in never sees it flash by.
+  const guest = profileStatus === "ready" && !signedIn;
+  const guestView = profileView && guest;
   const display = profileStatus === "loading" ? c.profileLoading
     : profileStatus === "error" ? c.profileUnavailable
       : name ? `@${name}` : signedIn ? supaEmail ?? c.profileUnavailable : c.guestAccount;
@@ -423,12 +426,14 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   return (
     // Its blocks follow one another in as You is opened (RouteMotion, owner 10 Dec 2026).
     // The web version (board C, 16 Dec 2026): You's card and giving in a column on the left, its causes beside them.
-    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}>
+    <div className={`${styles.screen} sl-stagger`} data-web-wide={webYou ? "" : undefined} data-web-you={webYou ? "" : undefined}
+      data-guest={guestView ? "" : undefined} data-one-page={guestView && !webLayout ? "" : undefined}>
       {/* No drawn title: the lit Profile tab already names the page (DESIGN.md, "You and the Causes tab show no
           page title"). The heading stays for screen readers. */}
       {profileView ? header : null}
       {inPanel || profileView ? null : <h1 className={styles.srOnly}>{t("nav.profile")}</h1>}
-      {loadError ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
+      {/* A guest has no wallet to load: the line said nothing and pushed the card down when it came. */}
+      {loadError && !guest ? <p role="alert" className={styles.loadError}>{c[loadError]}</p> : null}
 
       {/* The account card (owner pick P1, 10 Dec 2026): Home's blue balance card and its waves, with the receipt card's
           Testnet pill and Stellar mark on top, so it reads as this person's own Salapi account. */}
@@ -474,7 +479,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           </>) : <span className={styles.profileSub}>{c.guestAccountDetails}</span>}
           {profileView && accountRows ? <YouSocials socials={youProfile?.socials ?? null} c={yc} /> : null}
         </span>
-        {profileStatus === "ready" && !signedIn ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
+        {guest ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
         </span>
         {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
           following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
@@ -488,7 +493,8 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
       <WebColumn className={styles.webMain}>
       {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} ownerId={youProfile?.ownerId ?? null}
         shown={youProfile?.shownCauses ?? null} onShown={next => setYouProfile(value => value && { ...value, shownCauses: next })}
-        toast={showToast} locale={locale} c={yc} /> : null}
+        toast={showToast} locale={locale} c={yc} />
+        : guestView ? <GuestGiving c={yc} action={webLayout ? <Btn kind="primary" full={false} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null} /> : null}
       </WebColumn>
 
       {profileView ? null : <>

@@ -263,6 +263,9 @@ test("Claim a username opens the claim form in a sheet over Donate: focus stays 
 for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"] as const)
   test(`Donate rows never overlap at 320-430 px (${locale}, ${theme}, text 100% and 120%)`, async ({ page, baseURL }) => {
     test.skip(!local(baseURL), "The development-only Cause visual harness never targets a live deployment");
+    // Signed in, answered in the browser. A server without Supabase answers "unavailable", which removes the anonymity row, so
+    // the test used to pass only when it looked before that answer arrived.
+    await mockReviewActions(page, "rina_p");
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: new URL(baseURL!).origin },
       { name: "salapi_e2e_balance", value: "100000000000", url: new URL(baseURL!).origin }]);
     await page.addInitScript(({ locale: language, theme: mode }) => {

@@ -8,6 +8,7 @@ import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACTS, aidGroup, aidGroupS
   from "../lib/disaster-showcase.ts";
 import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { formatCauseDate } from "../lib/cause-date.ts";
 import { day, fromIco, outletCandidates } from "./showcase-news-from-url.mts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
@@ -189,14 +190,20 @@ test("only the 2026 fires happen now; the 2004 tsunami's appeal is open", () => 
     assert.notEqual(disasterVaultCopy(locale)(phrase), phrase);
 });
 
+test("news dates are kept as days and read in the viewer's language", () => {
+  for (const showcase of DISASTER_SHOWCASES) for (const news of showcase.news) assert.match(news.date, /^20\d\d-\d\d-\d\d$/, news.url);
+  assert.deepEqual((["en", "id", "tl", "vi"] as const).map(locale => formatCauseDate(Date.parse("2026-08-10") / 1000, locale, { timeZone: "UTC" })),
+    ["10 Aug 2026", "10 Agu 2026", "Ago 10, 2026", "10 thg 8, 2026"]);
+});
+
 test("a pasted news link: the brand-like publisher name first, the date in WIB, the largest icon in a .ico", () => {
   const page = `<meta property="og:site_name" content="nasional"><meta name="twitter:site" content="@CNNIndonesia">`;
   assert.deepEqual(outletCandidates(page, [{ publisher: { name: "cnnindonesia.com" } }], "www.cnnindonesia.com"),
     ["CNNIndonesia", "nasional", "cnnindonesia.com"]);
   assert.equal(outletCandidates(`<meta property="og:site_name" content="detikHealth" />`, [{ publisher: { name: "detikcom" } }], "health.detik.com")[0], "detikHealth");
   // 20:57 WIB on 21 Sep is still 21 Sep; 23:30 UTC on 9 Aug is 10 Aug in WIB.
-  assert.equal(day(new Date("2026-09-21T20:57:00+07:00")), "21 Sep 2026");
-  assert.equal(day(new Date("2026-08-09T23:30:00Z")), "10 Aug 2026");
+  assert.equal(day(new Date("2026-09-21T20:57:00+07:00")), "2026-09-21");
+  assert.equal(day(new Date("2026-08-09T23:30:00Z")), "2026-08-10");
   // A 2 x 2 32-bit bitmap icon: rows bottom-up in BGRA, read back top-down in RGBA.
   const header = Buffer.alloc(40); header.writeUInt32LE(40, 0); header.writeInt32LE(2, 4); header.writeInt32LE(4, 8); header.writeUInt16LE(32, 14);
   const pixels = Buffer.from([0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255]); // bottom row: red, green; top row: blue, white

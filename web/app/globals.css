@@ -173,7 +173,6 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
   --sl-skel-shine: #f2f4f8;
   --sl-focus: #335cff;            /* :focus-visible ring, --primary-base (source index.css) */
   --sl-trust: #0e1730;            /* .og-trust: Salapi's navy block (ariq-review.css) */
-  --sl-pattern: #335cff;          /* the wave mesh at the top of every screen (ariq-review.css .phone::before) */
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -234,7 +233,6 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
   --sl-skel-shine: #333333;
   --sl-focus: #4d82ff;
   --sl-trust: #16224a;
-  --sl-pattern: #9db0ff;          /* the brand blue is too deep to read as lines on the Dark page, so it is drawn lighter */
   /* Tailwind's colour names (@theme above) follow the same tokens. */
   --color-ink: #ffffff;
   --color-slate: #a3a3a3;
@@ -256,7 +254,7 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
 [data-theme="dark"] img[src*="empty-causes.png"] { content: url("/illustrations/empty-causes-dark.png"); }
 [data-theme="dark"] img[src*="empty-donations.png"] { content: url("/illustrations/empty-donations-dark.png"); }
 [data-theme="dark"] img[src*="empty-missing.png"] { content: url("/illustrations/empty-missing-dark.png"); }
-[data-theme="dark"] img[src*="empty-offline.png"] { content: url("/illustrations/empty-offline-dark.png"); }
+[data-theme="dark"] img[src*="empty-offline.webp"] { content: url("/illustrations/empty-offline-dark.webp"); }
 [data-theme="dark"] img[src*="empty-rooms.png"] { content: url("/illustrations/empty-rooms-dark.png"); }
 [data-theme="dark"] img[src*="empty-search.png"] { content: url("/illustrations/empty-search-dark.png"); }
 [data-theme="dark"] img[src*="empty-updates.png"] { content: url("/illustrations/empty-updates-dark.png"); }
@@ -491,17 +489,18 @@ html[data-view="web"] [data-reveal="row"]{--reveal-y:12px;--reveal-scale:.97;--r
    `.phone::before` drew a 320 px band on every screen but Home). Drawn once, here, behind the content. The frame does
    not scroll, so the mesh stays put while a screen scrolls over it (no background-attachment:fixed). The top is the
    source's band at full strength; from 320 px down the mesh holds at 35%, fainter, so body text further down keeps
-   its contrast. page-pattern.webp is the band's home-card-pattern.webp with its mirror image under it, so the
-   640 px tile repeats with no break in the lines.
+   its contrast. page-pattern-light.webp is the band's home-card-pattern.webp with its mirror image under it, so the
+   640 px tile repeats with no break in the lines, already in the source's colour: #335cff, and #9db0ff in Dark, where
+   the brand blue is too deep to read as lines. A picture, never a mask over a solid colour: until the mask's file
+   arrived, the whole page was that solid blue (0.2 s on a fast line, 0.6 s on slow 4G, 22 Dec 2026).
    Screens leave their ground transparent so it shows; cards, photos, sheets and pinned bars keep their own fill. */
 .sl-app-frame::before {
   content:""; position:absolute; z-index:0; inset:0; pointer-events:none;
-  background:var(--sl-pattern);
-  -webkit-mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
-  -webkit-mask-composite:source-in;
-  mask:url('/illustrations/page-pattern.webp') 0 0 / 100% 640px repeat-y,linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
-  mask-composite:intersect;
+  background:url('/illustrations/page-pattern-light.webp') 0 0 / 100% 640px repeat-y;
+  -webkit-mask:linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
+  mask:linear-gradient(180deg,#000 64px,rgb(0 0 0 / .35) 320px);
 }
+[data-theme="dark"] .sl-app-frame::before { background-image:url('/illustrations/page-pattern-dark.webp'); }
 .sl-app-frame > .sl-main { background:transparent; }
 /* Home's ground runs from --page-top down to the page (source; flat in Dark, where both are #171717). It is the
    frame's, under the mesh: on Home's own box it would cover the mesh. */

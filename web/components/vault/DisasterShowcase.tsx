@@ -4,11 +4,18 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import Link from "next/link";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, RiPlayFill, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
+import { useT } from "@/components/I18nProvider";
+import { formatCauseDate } from "@/lib/cause-date";
 import type { FeaturedDisaster } from "@/lib/featured-disaster";
 import MediaImg from "@/components/ui/MediaImg";
 import styles from "./DisasterShowcase.module.css";
 
 type Copy = (phrase: string) => string;
+
+/** The day a news item was published ("2026-08-10"), in the viewer's language: a calendar day, so read in UTC everywhere. */
+export function NewsDay({ day }: { day: string }) {
+  return <>{formatCauseDate(Date.parse(day) / 1000, useT().locale, { timeZone: "UTC" })}</>;
+}
 
 /** "Illustration · Testnet": every place that draws a showcase says it is one (lib/disaster-showcase.ts). */
 export function IllustrationChip({ copy, label = "Illustration · Testnet", className = "" }: { copy: Copy; label?: string; className?: string }) {
@@ -72,7 +79,7 @@ export function ShowcaseNewsCard({ showcase, href, open, copy }: {
     {/* eslint-disable-next-line @next/next/no-img-element -- a 720 px photo from this origin */}
     <img src={showcase.photos[0].src} alt={copy(showcase.photos[0].alt)} />
     <div>
-      <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · {news.date}</p>
+      <p className={styles.source}><NewsMark news={news} size={16} /><strong>{news.outlet}</strong> · <NewsDay day={news.date} /></p>
       <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
         <span>{news.headline}</span><RiArrowRightUpLine size={14} aria-hidden="true" />
       </a>
@@ -107,7 +114,7 @@ export function OpenDisasterCard({ disaster, href, status, copy }: {
 export function NewsLine({ news }: { news: ShowcaseNews }) {
   return <a className={styles.newsLine} href={news.url} target="_blank" rel="noopener noreferrer">
     <NewsMark news={news} size={20} />
-    <span><small>{news.outlet} · {news.date}</small><span>{news.headline}</span></span>
+    <span><small>{news.outlet} · <NewsDay day={news.date} /></small><span>{news.headline}</span></span>
     <RiArrowRightUpLine size={14} aria-hidden="true" />
   </a>;
 }
@@ -264,7 +271,7 @@ export function ShowcaseNews({ showcase, copy, locale, className, titleClassName
     <div className={styles.newsList}>
       {showcase.news.map(news => <a key={news.url} className={styles.newsItem} href={news.url} target="_blank" rel="noopener noreferrer">
         <NewsMark news={news} size={28} />
-        <span><small>{news.outlet} · {news.date}</small><strong>{news.headline}</strong><em>{new URL(news.url).hostname.replace(/^www\./, "")}</em></span>
+        <span><small>{news.outlet} · <NewsDay day={news.date} /></small><strong>{news.headline}</strong><em>{new URL(news.url).hostname.replace(/^www\./, "")}</em></span>
         <RiArrowRightUpLine size={16} aria-hidden="true" />
       </a>)}
     </div>

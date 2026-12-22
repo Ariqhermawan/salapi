@@ -6,7 +6,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { causeMorePhotos } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
-import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
+import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
@@ -392,9 +392,16 @@ export function catalogCauseViews(catalog: { causes: CatalogRow[]; now: string }
     photos.get(cause.creatorWallet), dollarsOnly, locale));
 }
 
-export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam }: { initialSavedOnly?: boolean; categorySlugParam?: string }) {
+export default function CauseV1CausesScreen({ initialSavedOnly = false, categorySlugParam, first = null }: { initialSavedOnly?: boolean; categorySlugParam?: string;
+  /** The list the page itself came with (app/causes/page.tsx); null and the screen starts from its own read. */
+  first?: UsdcCatalogSet[] | null }) {
   const web = useWebView();
-  const [kept] = useState(() => keptBrowseCopy(initialSavedOnly));
+  // The newer of this tab's kept copy and the page's own list; the read below replaces either.
+  const [kept] = useState(() => {
+    const copy = keptBrowseCopy(initialSavedOnly);
+    const page = first ? { catalog: catalogFromSets(first), usdcMain: true } : null;
+    return copy && page ? BigInt(copy.catalog.now) >= BigInt(page.catalog.now) ? copy : page : copy ?? page;
+  });
   const [catalog, setCatalog] = useState<Catalog | null>(kept?.catalog ?? null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -489,12 +496,13 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
         readPastWarmCopies();
         void refresh(signal).catch(() => {}); // A failed re-read keeps the copy drawn.
       }).catch(cause => {
-        if (controller.signal.aborted) return;
+        // A list already drawn (kept, or come with the page) stays when its re-read fails, as after a gift.
+        if (controller.signal.aborted || kept) return;
         setError(cause instanceof Error ? cause.message : "The Causes catalog is unavailable. Refresh and try again.");
       });
     }, 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [attempt, refresh]);
+  }, [attempt, refresh, kept]);
   // Owner (13 Dec 2026): figures are live, as on the landing. A confirmed gift anywhere reads the list again past the warm
   // copies; the cards keep what they show until it answers (a failed read keeps them), and raised totals roll.
   const giftAt = useLiveGiftAt("causes-live");

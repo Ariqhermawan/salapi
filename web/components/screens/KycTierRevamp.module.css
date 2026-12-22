@@ -1,10 +1,11 @@
 .screen { position: relative; isolation: isolate; box-sizing: border-box; width: 100%; height: 100dvh; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px calc(112px + env(safe-area-inset-bottom)); color: var(--sl-ink); font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-rendering: auto; }
 .screen h1, .screen h2, .screen p { margin: 0; }
 .screen button { font: inherit; }
-.top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
+/* Title 24 px down as on the shared ScreenHeader. top matches the margin: a sticky bar counts the scroller's own padding. */
+.top { position: sticky; top: -8px; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: -8px -16px 16px; padding: 0 16px 0 20px; }
 .back { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-glass-fill); color: var(--sl-sub); box-shadow: inset 0 1px 0 var(--sl-glass-rim), inset 0 -2px 6px rgb(14 18 27 / 0.09), inset 0 0 3px rgb(14 18 27 / 0.05), 0 1px 2px rgb(14 18 27 / 0.06), 0 4px 12px -4px rgb(14 18 27 / 0.12); cursor: pointer; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
 .header { min-width: 0; text-align: left; }
-.header h1 { width: fit-content; max-width: 100%; overflow: hidden; color: var(--sl-ink); background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; font: 500 22px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.header h1 { width: fit-content; max-width: 100%; overflow: hidden; color: var(--sl-ink); background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; font: 500 24px/32px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .header p { margin-top: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.006em; }
 .stepBar { margin: 0; padding: 0 4px; }
 .stepBar > div:first-child { display: flex; align-items: center; justify-content: space-between; }
