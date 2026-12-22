@@ -2,7 +2,7 @@ import type { Locale } from "./config";
 
 // Copy only. No conversion, signing, receipt or authorization behavior here.
 const messages = {
-  "1 · Amount": { id: "1 · Nominal", tl: "1 · Halaga", vi: "1 · Số tiền" },
+  "1 · Amount": { id: "1 · Jumlah", tl: "1 · Halaga", vi: "1 · Số tiền" },
   "2 · Review": { id: "2 · Cek", tl: "2 · I-review", vi: "2 · Xem lại" },
   "3 · Receipt": { id: "3 · Bukti transaksi", tl: "3 · Resibo", vi: "3 · Biên nhận" },
   "Privacy and comment (optional)": { id: "Privasi dan komentar (opsional)", tl: "Privacy at comment (optional)", vi: "Quyền riêng tư và bình luận (tùy chọn)" },
@@ -17,7 +17,7 @@ const messages = {
   "Test a donation": { id: "Coba donasi", tl: "Subukang mag-donate", vi: "Thử quyên góp" },
   "Fictional cause, real Testnet transaction": { id: "Galang dana fiktif, transaksi Testnet sungguhan", tl: "Fictional na fundraiser, totoong Testnet transaction", vi: "Mục đích hư cấu, giao dịch Testnet thật" },
   "Testnet demo wallets receive test tokens, not the pictured organizer or NGO. Testnet XLM has no monetary value. This D4 contract does not send USDC.": {
-    id: "Token uji masuk ke dompet demo Testnet, bukan ke penggalang dana atau NGO di gambar. XLM Testnet tidak punya nilai uang. Kontrak D4 ini tidak mengirim USDC.",
+    id: "Token uji masuk ke wallet demo Testnet, bukan ke penggalang dana atau NGO di gambar. XLM Testnet tidak punya nilai uang. Kontrak D4 ini tidak mengirim USDC.",
     tl: "Testnet demo wallets ang tumatanggap ng test tokens, hindi ang organizer o NGO sa photo. Walang totoong value ang Testnet XLM. Hindi nagse-send ng USDC ang D4 contract na ito.",
     vi: "Token thử nghiệm được chuyển vào ví demo Testnet, không phải cho người tổ chức hay NGO trong ảnh. Testnet XLM không có giá trị tiền tệ. Hợp đồng D4 này không gửi USDC." },
   "Sign in with Google": { id: "Masuk dengan Google", tl: "Mag-sign in gamit ang Google", vi: "Đăng nhập bằng Google" },
@@ -35,34 +35,34 @@ const messages = {
   "Review before sending": { id: "Cek dulu sebelum kirim", tl: "I-review bago i-send", vi: "Xem lại trước khi gửi" },
   "Transaction details": { id: "Detail transaksi", tl: "Detalye ng transaction", vi: "Chi tiết giao dịch" },
   "Your wallet also pays a Stellar network fee in XLM. The actual fee is on the receipt.": {
-    id: "Dompetmu juga membayar biaya jaringan Stellar dalam XLM. Biaya sebenarnya tertera di bukti transaksi.",
+    id: "Wallet-mu juga membayar biaya jaringan Stellar dalam XLM. Biaya sebenarnya tertera di bukti transaksi.",
     tl: "Magbabayad din ang wallet mo ng Stellar network fee sa XLM. Nasa receipt ang eksaktong fee.",
     vi: "Ví của bạn cũng trả phí mạng Stellar bằng XLM. Phí thực tế có trên biên nhận." },
   "Test tokens go to a Testnet demo wallet. Fictional cause, no real money.": {
-    id: "Token uji masuk ke dompet demo Testnet. Galang dana fiktif, bukan uang sungguhan.",
+    id: "Token uji masuk ke wallet demo Testnet. Galang dana fiktif, bukan uang sungguhan.",
     tl: "Sa Testnet demo wallet mapupunta ang test tokens. Fictional ang fundraiser at hindi totoong pera.",
     vi: "Token thử nghiệm chuyển vào ví demo Testnet. Mục đích hư cấu, không phải tiền thật." },
   "Native Testnet XLM moves into this cause's escrow. Your wallet also pays the Stellar network fee in XLM; the actual fee is on the receipt.": {
-    id: "XLM Testnet asli masuk ke escrow galang dana ini. Dompetmu juga membayar biaya jaringan Stellar dalam XLM; biaya sebenarnya tertera di bukti transaksi.",
+    id: "XLM Testnet asli masuk ke escrow galang dana ini. Wallet-mu juga membayar biaya jaringan Stellar dalam XLM; biaya sebenarnya tertera di bukti transaksi.",
     tl: "Papasok ang native Testnet XLM sa escrow ng fundraiser na ito. Magbabayad din ang wallet mo ng Stellar network fee sa XLM; nasa receipt ang eksaktong fee.",
     vi: "Testnet XLM gốc chuyển vào escrow của mục đích này. Ví của bạn cũng trả phí mạng Stellar bằng XLM; phí thực tế có trên biên nhận." },
   "Cause": { id: "Galang dana", tl: "Fundraiser", vi: "Mục đích" },
-  "Beneficiary wallet": { id: "Dompet penerima", tl: "Beneficiary wallet", vi: "Ví người nhận" },
+  "Beneficiary wallet": { id: "Wallet penerima", tl: "Beneficiary wallet", vi: "Ví người nhận" },
   "Creator share": { id: "Bagian kreator", tl: "Share ng creator", vi: "Phần của người tạo" },
   "Public display": { id: "Tampilan publik", tl: "Public display", vi: "Hiển thị công khai" },
   "Public: wallet, @username and permitted photo. You can choose anonymous below.": {
-    id: "Publik: dompet, @username, dan foto yang diizinkan. Kamu bisa pilih anonim di bawah.",
+    id: "Publik: wallet, @username, dan foto yang diizinkan. Kamu bisa pilih anonim di bawah.",
     tl: "Public: wallet, @username at photo na pinayagan mo. Puwede kang pumili ng anonymous sa ibaba.",
     vi: "Công khai: ví, @username và ảnh được cho phép. Bạn có thể chọn ẩn danh bên dưới." },
   "Public: wallet and receipt only. Name and photo stay hidden.": {
-    id: "Publik: hanya dompet dan bukti transaksi. Nama dan foto tetap disembunyikan.",
+    id: "Publik: hanya wallet dan bukti transaksi. Nama dan foto tetap disembunyikan.",
     tl: "Public: wallet at receipt lang. Nakatago ang pangalan at photo.",
     vi: "Công khai: chỉ ví và biên nhận. Tên và ảnh vẫn được ẩn." },
   "Anonymous": { id: "Anonim", tl: "Hindi nagpapakilala", vi: "Ẩn danh" },
-  "Wallet, @username and permitted photo": { id: "Dompet, @username, dan foto yang diizinkan", tl: "Wallet, @username at photo na pinayagan", vi: "Ví, @username và ảnh được cho phép" },
-  "Wallet only": { id: "Dompet saja", tl: "Wallet lang", vi: "Chỉ ví" },
+  "Wallet, @username and permitted photo": { id: "Wallet, @username, dan foto yang diizinkan", tl: "Wallet, @username at photo na pinayagan", vi: "Ví, @username và ảnh được cho phép" },
+  "Wallet only": { id: "Wallet saja", tl: "Wallet lang", vi: "Chỉ ví" },
   "Your wallet, available @username and permitted profile photo will be public. Choose anonymous below to hide them from this feed.": {
-    id: "Dompet, @username, dan foto profil yang kamu izinkan akan tampil publik. Pilih anonim di bawah untuk menyembunyikannya dari daftar donatur.",
+    id: "Wallet, @username, dan foto profil yang kamu izinkan akan tampil publik. Pilih anonim di bawah untuk menyembunyikannya dari daftar donatur.",
     tl: "Magiging public ang wallet, @username at profile photo na pinayagan mo. Piliin ang anonymous sa ibaba para itago ang mga ito sa feed na ito.",
     vi: "Ví, @username và ảnh hồ sơ bạn cho phép sẽ hiển thị công khai. Chọn ẩn danh bên dưới để ẩn khỏi danh sách này." },
   "Your donor entry will be anonymous. Stellar transactions remain public.": {
@@ -70,7 +70,7 @@ const messages = {
     tl: "Anonymous ang donor entry mo. Public pa rin ang Stellar transactions.",
     vi: "Bạn sẽ hiện ẩn danh trong danh sách quyên góp. Giao dịch Stellar vẫn công khai." },
   "Only your wallet and receipt link will appear in this feed. Your name and photo will not be published.": {
-    id: "Hanya dompet dan tautan bukti transaksi yang tampil di daftar donatur. Nama dan fotomu tidak ditampilkan.",
+    id: "Hanya wallet dan tautan bukti transaksi yang tampil di daftar donatur. Nama dan fotomu tidak ditampilkan.",
     tl: "Wallet at receipt link mo lang ang makikita sa feed na ito. Hindi ipapakita ang pangalan at photo mo.",
     vi: "Danh sách này chỉ hiện ví và liên kết biên nhận của bạn. Tên và ảnh của bạn sẽ không được công khai." },
   "Two configured reviewers must approve the exact proof before release. No timely approval means the contract's refund rules apply. No real-world delivery is guaranteed.": {
@@ -79,7 +79,7 @@ const messages = {
     vi: "Hai người duyệt được chỉ định phải phê duyệt đúng bằng chứng trước khi giải ngân. Nếu không được duyệt đúng hạn, quy tắc hoàn tiền của hợp đồng sẽ áp dụng. Không đảm bảo việc trao hỗ trợ ngoài đời thực." },
   "Waiting for Testnet…": { id: "Menunggu Testnet…", tl: "Naghihintay sa Testnet…", vi: "Đang chờ Testnet…" },
   "Confirm Testnet donation": { id: "Konfirmasi donasi Testnet", tl: "I-confirm ang Testnet donation", vi: "Xác nhận quyên góp Testnet" },
-  "Change amount": { id: "Ubah nominal", tl: "Palitan ang halaga", vi: "Đổi số tiền" },
+  "Change amount": { id: "Ubah jumlah", tl: "Palitan ang halaga", vi: "Đổi số tiền" },
   "Donation amount in USD": { id: "Jumlah donasi dalam USD", tl: "Halaga ng donation sa USD", vi: "Số tiền quyên góp bằng USD" },
   "Token amount": { id: "Jumlah token", tl: "Halaga ng token", vi: "Số lượng token" },
   "Enter a positive USD amount. The fixed Testnet conversion must produce at least one stroop.": { id: "Masukkan nominal USD lebih dari nol. Hasil konversi tetap Testnet minimal satu stroop.", tl: "Maglagay ng USD amount na higit sa zero. Dapat hindi bababa sa isang stroop ang resulta ng fixed Testnet conversion.", vi: "Nhập số USD lớn hơn 0. Quy đổi Testnet cố định phải ra ít nhất một stroop." },
@@ -87,7 +87,7 @@ const messages = {
   "Beneficiary share": { id: "Bagian penerima", tl: "Share ng beneficiary", vi: "Phần của người nhận" },
   "Display anonymously in the donor feed": { id: "Tampil anonim di daftar donatur", tl: "Ipakita bilang anonymous sa donor feed", vi: "Hiện ẩn danh trong danh sách quyên góp" },
   "Anonymous hides your wallet, name, photo and receipt link here. Transactions remain public on Stellar and timing or amounts can still identify you.": {
-    id: "Mode anonim menyembunyikan dompet, nama, foto, dan tautan bukti di sini. Transaksi di Stellar tetap publik; waktu atau nominal masih bisa mengungkap identitasmu.",
+    id: "Mode anonim menyembunyikan wallet, nama, foto, dan tautan bukti di sini. Transaksi di Stellar tetap publik; waktu atau nominal masih bisa mengungkap identitasmu.",
     tl: "Itinatago ng anonymous ang wallet, pangalan, photo at receipt link mo rito. Public pa rin ang Stellar transactions; puwede ka pa ring makilala sa oras o halaga.",
     vi: "Chế độ ẩn danh che ví, tên, ảnh và liên kết biên nhận tại đây. Giao dịch trên Stellar vẫn công khai; thời điểm hoặc số tiền vẫn có thể giúp người khác nhận ra bạn." },
   "Also publish my available @username and permitted profile photo for this donation": {

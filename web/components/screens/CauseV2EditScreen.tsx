@@ -17,6 +17,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { textBytes } from "@/lib/text-bytes";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
@@ -62,7 +63,6 @@ export function CauseV2EditTabs({ hubPath, active, c }: { hubPath: string; activ
   </div>;
 }
 
-function textBytes(value: string) { return new TextEncoder().encode(value).length; }
 const isAmountDraft = (text: string) => /^\d{0,9}(?:\.\d{0,2})?$/.test(text);
 function parseCents(text: string): number | null {
   if (!/^\d{1,9}(?:\.\d{0,2})?$/.test(text)) return null;
@@ -228,10 +228,11 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   }
 
   const value = text.trim();
+  // Past the field's own maxLength only bytes can be over (lib/text-bytes.ts), so the line names accents and emoji.
   const problem = field === "title" ? value.length === 0 ? c("Add a title.") : value.length < 3 ? c("Use at least 3 characters.")
-    : textBytes(value) > CAUSE_V2_TITLE_MAX ? c("Use 90 characters or fewer.") : null
+    : textBytes(value) > CAUSE_V2_TITLE_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null
     : field === "story" ? value.length < CAUSE_V2_STORY_MIN ? c("Write at least {min} characters.", { min: CAUSE_V2_STORY_MIN })
-      : textBytes(value) > CAUSE_V2_STORY_MAX ? c("Use 1,500 characters or fewer.") : null : null;
+      : textBytes(value) > CAUSE_V2_STORY_MAX ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : null : null;
   const pendingLine = pendingHash && <p className={styles.reason} role="status">{known(pendingNote) || c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>;
 
   if (section === "goal") return <>
