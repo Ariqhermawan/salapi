@@ -60,10 +60,14 @@ test("states and notes", () => {
 
 test("the permit has exactly the contract's fields", () => {
   const rust = source("../../contracts/cause-campaign-v5/src/lib.rs"), signer = source("../lib/server/causeV5Attestation.ts");
-  const fields = [...rust.slice(rust.indexOf("pub struct WithdrawAttestation {")).split("\n}")[0].matchAll(/^\s+pub (\w+):/gm)].map(match => match[1]);
-  const built = signer.slice(signer.indexOf("return causeV2Struct({"), signer.indexOf("});"));
-  assert.deepEqual([...built.matchAll(/(\w+): sc\./g)].map(match => match[1]), fields);
+  const named = (text: string) => [...text.matchAll(/(\w+): (?:\.\.\.)?sc\./g)].map(match => match[1]);
+  const between = (from: string, to: string) => signer.slice(signer.indexOf(from), signer.indexOf(to, signer.indexOf(from)));
+  for (const [struct, own] of [["WithdrawAttestation", "const withdrawMessage"], ["CreateAttestation", "const createMessage"]] as const) {
+    const fields = [...rust.slice(rust.indexOf(`pub struct ${struct} {`)).split("\n}")[0].matchAll(/^\s+pub (\w+):/gm)].map(match => match[1]);
+    assert.deepEqual([...named(between("causeV2Struct({", "});")), ...named(between(own, "});"))].toSorted(), fields.toSorted());
+  }
   assert.match(rust, /WITHDRAW_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:withdraw:1"/);
+  assert.match(rust, /CREATE_ATTESTATION_DOMAIN: &str = "salapi:cause:v5:create:1"/);
   assert.match(rust, /MAX_ATTESTATION_AGE_SECONDS: u64 = 300/);
 });
 

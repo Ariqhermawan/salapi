@@ -21,6 +21,7 @@ export const ORGANIZER = key(1), CAUSE_WALLET = key(2), ATTESTOR = key(3), EXCHA
 export const OWNER = "22222222-2222-4222-8222-222222222222", STRANGER = "33333333-3333-4333-8333-333333333333", GIVER = "44444444-4444-4444-8444-444444444444";
 const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.publicKey(), signer]));
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
+export const USERNAMES = sdk.StrKey.encodeContract(Buffer.alloc(32, 77));
 export const USD = 10_000_000n;
 export const FIRST_GROSS = grossForArrival(MIN_WITHDRAW, 300);
 export const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest();
@@ -29,7 +30,9 @@ export const hashOf = (transaction: Transaction) => Buffer.from(transaction.hash
 export type Row = Record<string, unknown>;
 export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused";
 export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
-  practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string };
+  practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
+  /** Unset: no identity check is connected, as on Production today. */
+  kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
 
 /** The columns the migration lets service_role change, and the steps its trigger allows. */
 const UPDATABLE = new Set(["status", "withdrawn_at", "forward_attempts", "forward_hash", "forward_inner_hash", "forward_sequence", "forward_max_time",
@@ -53,6 +56,12 @@ export function world(setup: Setup = {}) {
     sponsorRefuses: false,
     /** Each signed-in wallet's own sequence number: two payments reviewed at once share one, so one of them can land. */
     sequences: new Map<string, bigint>(),
+    /** Causes launched here, oldest first (cause 7 was there before), what a launch's envelope does, and who holds the organizer's @username. */
+    launched: [] as Row[], launch: "ok" as Outcome, launchSubmits: 0, usernameHolder: ORGANIZER.publicKey(),
+    /** Another cause launched between the review and this one: the envelope was built for an id that is taken. */
+    raced: false,
+    /** The signers Horizon lists for any account beside its own key, and the weight of that key. */
+    otherSigners: [] as Row[], masterWeight: 1,
     gifts: [] as Array<{ donor: string; amount: bigint; tip: bigint }>, vaultTips: 0n, salapiTips: 0n,
     /** The donor's own money, and what the contract answers when it refuses. */
     usdc: 1_000n * USD, giftRefusal: "",
@@ -66,7 +75,8 @@ export function world(setup: Setup = {}) {
   };
   const viewer = { ownerId: setup.owner ?? OWNER, address: setup.address ?? ORGANIZER.publicKey(), signedIn: true };
   const env: Record<string, string | undefined> = { SALAPI_CAUSE_V5: setup.phase ?? "preview", WALLET_ENC_KEY: process.env.WALLET_ENC_KEY,
-    CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET: setup.attestorSecret ?? ATTESTOR.secret(), ...(setup.practice ? { CAUSE_V5_PRACTICE_EXCHANGE: PRACTICE.publicKey() } : {}) };
+    CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET: setup.attestorSecret ?? ATTESTOR.secret(),
+    SALAPI_USDC_ROLLOUT_OWNERS: setup.creators ?? OWNER, NEXT_PUBLIC_SITE_URL: "https://salapi.app", ...(setup.practice ? { CAUSE_V5_PRACTICE_EXCHANGE: PRACTICE.publicKey() } : {}) };
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
@@ -90,7 +100,7 @@ export function world(setup: Setup = {}) {
   /** The photo store: path to bytes. */
   const files = new Map<string, Uint8Array>();
   const storage = { from: (bucket: string) => {
-    assert.equal(bucket, "cause-campaign-v2-proof", "proof photos are kept in the private bucket");
+    assert.ok(["cause-campaign-v2-proof", "cause-campaign-v1-media", "cause-campaign-v1-beneficiary-proof"].includes(bucket), bucket);
     return {
       async upload(path: string, bytes: Uint8Array, options: { upsert?: boolean }) {
         if (files.has(path) && !options.upsert) return { data: null, error: { message: "already there" } };
@@ -105,12 +115,14 @@ export function world(setup: Setup = {}) {
     assert.ok(rows, `unexpected table ${name}`);
     const missing = setup.tableMissing && name === "cause_v5_withdrawals";
     const filters: Array<(row: Row) => boolean> = [];
-    let change: Row | null = null, inserted: Row | null = null, limit = Infinity, newest: string | null = null;
+    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, newest: string | null = null;
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (inserted && name !== "cause_v5_withdrawals") {
+        const incoming: Row = inserted;
+        if (ignoreOn && rows.some(other => other[ignoreOn] === incoming[ignoreOn])) return { data: [], error: null };
         const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), created_at: new Date(Number(chain.now) * 1000).toISOString(), ...inserted };
         if (name === "cause_campaign_v2_operations") {
           if (rows.some(other => other.contract_id === row.contract_id && other.transaction_hash === row.transaction_hash)) return { data: null, error: { code: "23505", message: "duplicate" } };
@@ -145,7 +157,11 @@ export function world(setup: Setup = {}) {
       order(column: string) { newest = column; return query; },
       limit(count: number) { limit = count; return query; },
       insert(row: Row) { inserted = row; return query; },
-      upsert(row: Row) { inserted = row; return query; },
+      upsert(row: Row, options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+        inserted = name === "cause_wallets" ? { contract_id: null, campaign_id: null, state: "pending", ...row } : row;
+        ignoreOn = options?.ignoreDuplicates ? options.onConflict ?? "" : "";
+        return query;
+      },
       update(values: Row) { change = values; return query; },
       async maybeSingle() { const { data, error } = await run(); return { data: data?.[0] ?? null, error }; },
       async single() { const { data, error } = await run(); return { data: data?.[0] ?? null, error }; },
@@ -200,6 +216,42 @@ export function world(setup: Setup = {}) {
     assert.equal(permit.expires_at, chain.now + 300n);
     return { gross: sdk.scValToNative(gross) as bigint, index: chain.count, note: String(sdk.scValToNative(note)) };
   }
+  /** The checks of the contract's `create`, permit signature and byte limits included. The new cause, not saved yet. */
+  function contractCreate(args: sdk.xdr.ScVal[]): Row {
+    const [config, title, category, summary, uri, hash, photos] = args.slice(0, 7).map(arg => sdk.scValToNative(arg)) as [Row, string, string, string, string, Uint8Array, number];
+    const attestation = args[7], permit = sdk.scValToNative(attestation) as Row;
+    assert.equal(args.length, 9);
+    for (const struct of [args[0], attestation]) {
+      const names = (struct as unknown as { map: Array<{ key: sdk.xdr.ScVal }> }).map.map(entry => String(sdk.scValToNative(entry.key)));
+      assert.deepEqual(names, names.toSorted((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))), "a contract struct is read with its fields in byte order");
+    }
+    assert.ok(ATTESTOR.verify(attestation.toXDR(), Buffer.from(sdk.scValToNative(args[8]) as Uint8Array)), "the permit is signed by the pinned key");
+    assert.deepEqual([permit.domain, permit.contract_id, permit.creator, permit.cause_wallet], ["salapi:cause:v5:create:1", IDS.v5, config.creator, config.cause_wallet]);
+    assert.equal(Buffer.from(permit.network_id as Uint8Array).toString("hex"), sha256(Networks.TESTNET).toString("hex"));
+    assert.deepEqual(permit.metadata_hash, hash);
+    assert.ok((permit.issued_at as bigint) <= chain.now && chain.now - (permit.issued_at as bigint) <= 300n && permit.expires_at === (permit.issued_at as bigint) + 300n);
+    const deadline = config.deadline as bigint, goal = config.goal as bigint;
+    assert.ok(deadline >= chain.now + 86_400n && deadline <= chain.now + 365n * 86_400n, "InvalidDeadline");
+    assert.ok(config.token === IDS.usdcSac && Number(config.organizer_fee_bps) <= 500 && Number(config.organizer_fee_bps) % 50 === 0 && config.creator !== config.cause_wallet, "InvalidTerms");
+    assert.ok(goal > 0n && goal < 1n << 63n, "InvalidGoal");
+    for (const [value, min, max] of [[title, 3, 90], [category, 1, 40], [summary, 40, 280], [uri, 1, 512]] as const) {
+      const size = Buffer.byteLength(value);
+      assert.ok(size >= min && size <= max, "InvalidMetadata");
+    }
+    assert.ok(photos >= 3 && photos <= 7, "InvalidMetadata");
+    return { ...campaign(), id: 8n + BigInt(chain.launched.length), config, title, category, summary, metadata_uri: uri, metadata_hash: hash, photo_count: photos, kyc_waived: permit.testnet_waiver,
+      state: ["Open"], donated: 0n, donor_count: 0, withdrawn: 0n, withdrawal_count: 0, income_held: 0n, fee_held: 0n, fee_base: 0n, income_claimable: 0n, income_claimed: 0n,
+      proof_count: 0, last_proof_at: null, frozen_at: null, created_at: chain.now };
+  }
+  function submitCreate(xdr: string, args: sdk.xdr.ScVal[]) {
+    chain.launchSubmits++;
+    const hash = sha256(xdr).toString("hex");
+    assert.ok(tables.cause_campaign_v2_drafts.some(row => row.transaction_hash === hash && row.status === "submitted"), "the hash is saved before the launch is submitted");
+    if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
+    const cause = contractCreate(args);
+    const sent = submit(chain.raced ? "failed" : chain.launch, hash, () => { chain.launched.push(cause); });
+    return sent.ok ? { ...sent, value: cause.id } : sent;
+  }
   /** `post_proof`, `claim_income` and `donate`, as the contract does them. */
   function submitStep(xdr: string, { method, args }: { method: string; args: sdk.xdr.ScVal[] }) {
     chain.stepSubmits++;
@@ -228,19 +280,29 @@ export function world(setup: Setup = {}) {
   const sequenceOf = (address: string) => chain.sequences.get(address) ?? 9n;
   const wall = () => chain.now;
   const stellar = strict("stellar", {
-    CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, causeCampaignV3Usdc: IDS.v3, causeCampaignV4Usdc: IDS.v4, causeCampaignV5Usdc: IDS.v5, disasterV4Usdc: IDS.usdcVault },
+    CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, causeCampaignV3Usdc: IDS.v3, causeCampaignV4Usdc: IDS.v4, causeCampaignV5Usdc: IDS.v5, disasterV4Usdc: IDS.usdcVault, usernameRegistry: USERNAMES },
     causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2, disasterV4Id: () => IDS.legacyVault,
     RPC_URL: "https://isolated.invalid", HORIZON: "https://horizon.isolated.invalid",
     NETWORK_FEE_SPONSOR_UNAVAILABLE: "sponsor down", NETWORK_FEE_SPONSOR_DAILY_LIMIT: "sponsor limit", NETWORK_FEE_SPONSOR_FEE_CAP: "sponsor cap",
-    sc: { u64, i128, u32, str, bytes, addr },
+    sc: { u64, i128, u32, str, bytes, addr, bool: (v: boolean) => sdk.nativeToScVal(v) },
     async readContract(contractId: string, method: string, args: sdk.xdr.ScVal[] = []) {
       calls.push(`read:${method}`);
+      if (contractId === USERNAMES) return method === "resolve" ? chain.usernameHolder : chain.usernameHolder === sdk.scValToNative(args[0]) ? "books_for_malaya" : null;
       assert.equal(contractId, IDS.v5);
       if (chain.rpcDown) throw new Error("RPC down");
       if (method === "version") return 5;
       if (method === "config") return [IDS.usdcSac, IDS.usdcVault, SALAPI.publicKey(), new Uint8Array(ATTESTOR.rawPublicKey())];
       if (method === "clock") return chain.now;
-      if (method === "campaign") return campaign();
+      if (method === "campaign") {
+        const id = sdk.scValToNative(args[0]) as bigint, cause = id === 7n ? campaign() : chain.launched.find(item => item.id === id);
+        if (!cause) throw new Error("HostError: Error(Contract, #1)");
+        return cause;
+      }
+      if (method === "campaigns") {
+        const [before, limit] = args.map(value => sdk.scValToNative(value)) as [bigint, number];
+        assert.ok(limit >= 1 && limit <= 20, "the contract's page limit");
+        return [campaign() as Row, ...chain.launched].filter(cause => before === 0n || (cause.id as bigint) < before).toReversed().slice(0, limit);
+      }
       if (method === "proofs") {
         const [, start, limit] = args.map(value => sdk.scValToNative(value) as number);
         assert.ok(limit >= 1 && limit <= 20, "the contract's page limit");
@@ -256,10 +318,11 @@ export function world(setup: Setup = {}) {
     prewarmSubmission: () => {}, txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
     async prepareContractCallAs(sourceAddress: string, contractId: string, method: string, args: sdk.xdr.ScVal[]) {
       assert.deepEqual([sourceAddress, contractId], [method === "donate" ? viewer.address : ORGANIZER.publicKey(), IDS.v5]);
-      assert.ok(["withdraw", "post_proof", "claim_income", "donate"].includes(method));
+      assert.ok(["withdraw", "post_proof", "claim_income", "donate", "create"].includes(method));
       if (method === "donate" && chain.giftRefusal) throw new Error(chain.giftRefusal);
       const transaction = new TransactionBuilder(new Account(sourceAddress, sequenceOf(sourceAddress).toString()), { fee: "100", networkPassphrase: Networks.TESTNET,
         timebounds: { minTime: 0, maxTime: Number(chain.now) + 120 } }).addOperation(new sdk.Contract(contractId).call(method, ...args)).build();
+      if (method === "create") contractCreate(args);
       if (method === "withdraw") prepared.set(transaction.toXDR(), contractWithdraw(args));
       return { transactionXdr: transaction.toXDR(), feeStroops: "100", maxTime: transaction.timeBounds!.maxTime };
     },
@@ -273,6 +336,7 @@ export function world(setup: Setup = {}) {
       return createHash("sha256").update(xdr).digest("hex");
     },
     async submitPreparedContractCallAs(_signing: string, xdr: string, expected: { method: string; args: sdk.xdr.ScVal[] }) {
+      if (expected.method === "create") return submitCreate(xdr, expected.args);
       if (expected.method !== "withdraw") return submitStep(xdr, expected);
       chain.withdrawSubmits++;
       const saved = tables.cause_v5_withdrawals.at(-1);
@@ -328,6 +392,7 @@ export function world(setup: Setup = {}) {
     assert.ok(address, `unexpected request ${url}`);
     if (chain.exchange.missing) return json({}, 404);
     return json({ account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
+      signers: [...chain.otherSigners, { key: address, weight: chain.masterWeight, type: "ed25519_public_key" }], thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
       data: chain.exchange.memoRequired ? { "config.memo_required": "MQ==" } : {},
       balances: [{ asset_type: "native", balance: "5.0000000" }, ...(chain.exchange.trustline ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
         asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: true }] : [])] });
@@ -377,6 +442,9 @@ export function world(setup: Setup = {}) {
         balance: { nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", availableStroops: "0", checkedAt: "2027-01-15T08:00:00.000Z" },
         usdc: { trustline: true, authorized: true, availableUnits: chain.usdc.toString() } };
     } }),
+    "@/lib/server/causeKyc": strict("causeKyc", { KYC_BEFORE_LAUNCH: "Finish the identity check (KYC) in step 2 before you launch.", kycReady: () => setup.kyc !== undefined,
+      async refuseLaunchWithoutKyc() { if (setup.kyc === "none") throw new Error("Finish the identity check (KYC) in step 2 before you launch."); } }),
+    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { causeV2TestnetKycWaiverEnabled: () => setup.waiver ?? true }),
     "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", {}),
     "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
@@ -408,7 +476,10 @@ export function world(setup: Setup = {}) {
   const views = load<typeof import("../lib/server/causeV5Views.ts")>("lib/server/causeV5Views.ts");
   const proofs = load<typeof import("../lib/server/causeV5Proofs.ts")>("lib/server/causeV5Proofs.ts");
   const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
-  return { actions, gifts, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  const launches = load<typeof import("../app/cause-v5-create-actions.ts")>("app/cause-v5-create-actions.ts");
+  const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
+  const { hasLaunchedCauseV5: runsCause } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
+  return { actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

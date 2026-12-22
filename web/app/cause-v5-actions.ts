@@ -8,7 +8,7 @@ import type {
 import { claimBlock, proofBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
-import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
+import { signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
@@ -79,7 +79,7 @@ function withdrawTerms({ campaign, rows, passkey }: OrganizerCause, destination:
 }
 
 type SavedReview = ExchangeDestination & { routeId: string; contractId: string; index: number; grossUnits: string; note: string; first: boolean;
-  maxTime: string; permit: WithdrawPermit };
+  maxTime: string; permit: CauseV5Permit };
 
 /** The review as Prepare saved it. Its digest was checked when it was consumed; this only gives it its type back. */
 function savedReview(value: unknown): SavedReview {

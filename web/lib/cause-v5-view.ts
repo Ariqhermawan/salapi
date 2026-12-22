@@ -36,6 +36,19 @@ export type CauseV5PublicWithdrawal = {
 /** What the organizer posted after a withdrawal: public paths of its photos, or none when Salapi does not hold them. */
 export type CauseV5PublicProof = { index: number; at: number; photos: string[] };
 
+/** What the organizer wrote and uploaded at launch, held to the hash on Stellar. */
+export type CauseV5Page = {
+  story: string;
+  /** The organizer's @username without the @, as it was at launch. */
+  organizer: string | null;
+  /** Who the cause helps, and where. */
+  helps: string;
+  location: string;
+  /** Cover first. */
+  photos: string[];
+  video: string | null;
+};
+
 /** Public: the cause page, lists and Home. The goal percentage is `donatedUnits` (gross) over `goalUnits`. */
 export type CauseV5PublicView = {
   /** `v5-12`. */
@@ -44,6 +57,8 @@ export type CauseV5PublicView = {
   category: string;
   summary: string;
   photoUrl: string | null;
+  /** Null when it could not be read or does not match Stellar: the title, summary and money still can be shown. */
+  page: CauseV5Page | null;
   network: CauseV5Network;
   state: CauseV5State;
   unlisted: boolean;
