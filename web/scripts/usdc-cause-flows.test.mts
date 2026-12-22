@@ -17,7 +17,7 @@ import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
-import { causeV2ClaimOpensAt } from "../lib/cause-v2-manage.ts";
+import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ReportHoldDays } from "../lib/cause-v2-manage.ts";
 import * as causeBudget from "../lib/cause-budget.ts";
 import * as causePartner from "../lib/cause-partner.ts";
 
@@ -52,10 +52,10 @@ function load(path: string, modules: Record<string, unknown>, env: Record<string
 }
 
 /** A Supabase admin client whose queries resolve with `list` (awaited) or `row` (single/maybeSingle), recording each call. */
-function supabase(options: { list?: unknown[]; row?: unknown } = {}, log: Array<[string, ...unknown[]]> = []) {
+function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolean } = {}, log: Array<[string, ...unknown[]]> = []) {
   const chain: Record<string, unknown> = new Proxy({}, {
     get(_target, key) {
-      if (key === "then") return (resolve: (value: unknown) => void) => resolve({ data: options.list ?? [], error: null });
+      if (key === "then") return (resolve: (value: unknown) => void) => resolve(options.listError ? { data: null, error: { message: "unreachable" } } : { data: options.list ?? [], error: null });
       if (key === "single" || key === "maybeSingle") return async () => ({ data: options.row ?? { operation_id: "op-1" }, error: null });
       return (...args: unknown[]) => { log.push([String(key), ...args]); return chain; };
     },
@@ -86,6 +86,7 @@ type ActionOptions = {
   submit?: () => Promise<Record<string, unknown>>;
   lines?: Record<string, unknown>;
   pending?: unknown[];
+  unreadable?: boolean;
 };
 
 /** app/cause-v2-actions.ts with its edges stubbed: a campaign of the named deployment, scripted balances and lines. */
@@ -98,9 +99,9 @@ function causeV2Actions(options: ActionOptions = {}) {
     "@stellar/stellar-sdk": sdk,
     "@/lib/cause-campaign-v2": { causeV2Struct: (fields: unknown) => fields, parseCauseV2OwnedCampaignPage: () => ({ causes: [], nextBefore: null }) },
     "@/lib/cause-v2-kyc-mode": { selectCauseV2PayoutKycMode: async () => { calls.kyc += 1; return "testnet_waiver"; } },
-    "@/lib/cause-v2-manage": { CAUSE_V2_MANAGE_METHODS: [], CAUSE_V2_MANAGE_OPERATION: {}, causeV2ClaimOpensAt, causeV2ManageApplied: () => true,
-      causeV2ManageSnapshot: () => ({}), checkCauseV2ManageAction: () => ({}), parseCauseV2ManageAction: (value: unknown) => value },
-    "@/lib/supabase/admin": supabase({ list: options.pending ?? [] }, calls.queries),
+    "@/lib/cause-v2-manage": { CAUSE_V2_MANAGE_METHODS: [], CAUSE_V2_MANAGE_OPERATION: {}, causeV2ManageApplied: () => true,
+      causeV2ManageSnapshot: () => ({}), causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, checkCauseV2ManageAction: () => ({}), parseCauseV2ManageAction: (value: unknown) => value },
+    "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable }, calls.queries),
     "@/lib/server/confirmationIntent": {
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { calls.intents.push(input); return { id: "intent-1", feeStroops: input.feeStroops, expiresAt: "2026-12-05T00:00:00.000Z" }; },
@@ -114,7 +115,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       async readAccountSpending() { calls.balances += 1; return balances.length > 1 ? balances.shift() : balances[0] ?? { ok: false }; },
     },
     "@/lib/spend-check": spendCheck, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend,
-    "@/lib/server/causeUsdcLines": { causeReleaseLineRefusal: async () => null, causeRefundLineRefusal: async () => null, ...options.lines },
+    "@/lib/server/causeUsdcLines": { causeReleaseLineRefusal: async () => null, causeRefundLineRefusal: async () => null, causeClaimFeeLineRefusal: async () => null, ...options.lines },
     "@/lib/server/causeV2Activity": { recordCauseV2DonorDisplay: async () => undefined },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
@@ -130,7 +131,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       },
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/actionErrors": { noteActionFailure(action: string, error: unknown) { calls.failures.push([action, error]); } }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+    "@/lib/server/actionErrors": { noteActionFailure(action: string, error: unknown) { calls.failures.push([action, error]); } }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(_contract: string, method: string) {
@@ -300,24 +301,73 @@ test("PR-09 [C1]: confirm checks the token and asset against the deployment the 
 });
 
 /** A stage whose third rating came `days` before the harness's ledger clock. */
-const ratedStage = (days: number) => ({ ...campaignFixture().stages[0], approved: true, ratingsCount: 3,
-  grossFunded: "100000000", funded: "93000000", approvedAt: String(1_800_000_000 - Math.round(days * 86_400)) });
+const ratedStage = (days: number, extra: object = {}) => ({ ...campaignFixture().stages[0], approved: true, ratingsCount: 3,
+  grossFunded: "100000000", funded: "93000000", approvedAt: String(1_800_000_000 - Math.round(days * 86_400)), ...extra });
 
-test("a claim opens 24 hours after the third rating: Review and Confirm both check it", async () => {
-  assert.equal(causeV2ClaimOpensAt("1000", 1_000n + 86_399n), "87400");
-  assert.equal(causeV2ClaimOpensAt("1000", 1_000n + 86_400n), null);
-  assert.equal(causeV2ClaimOpensAt(null, 0n), null, "the stage has no third rating yet: other checks answer");
-  const early = { state: "Approved", stages: [ratedStage(0.5)] };
-  const review = causeV2Actions({ campaign: early });
-  assert.equal((await review.api.causeV2PrepareRelease("v3-5", true)).error, "A payout opens 24 hours after the third rating.");
-  assert.equal(review.calls.kyc, 0); assert.deepEqual(review.calls.prepares, []);
-  const open = causeV2Actions({ campaign: { state: "Approved", stages: [ratedStage(1)] } });
-  assert.equal((await open.api.causeV2PrepareRelease("v3-5", true)).ok, true);
-  // A review saved for this same rating, confirmed too early: only the wait refuses it.
-  const { transactionXdr, feeStroops, payload } = JSON.parse(JSON.stringify(open.calls.intents[0]).replaceAll(ratedStage(1).approvedAt, ratedStage(0.5).approvedAt));
-  const confirm = causeV2Actions({ campaign: early, intent: { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload } });
-  assert.equal((await confirm.api.causeV2ConfirmRelease("intent-1")).error, "A payout opens 24 hours after the third rating.");
-  assert.equal(confirm.calls.submits, 0);
+test("a claim opens 24 hours after the third rating, and an open report holds it until it is closed or day 23", () => {
+  const at = 1_000_000n, day = 86_400n;
+  const hold = (after: bigint, reported: boolean) => causeV2ClaimHold(at.toString(), at + after, reported)?.reason ?? null;
+  assert.deepEqual([hold(0n, false), hold(day - 1n, false), hold(day, false)], ["wait", "wait", null]);
+  assert.deepEqual([hold(0n, true), hold(day, true), hold(23n * day - 1n, true), hold(23n * day, true)], ["report", "report", "report", null]);
+  assert.equal(causeV2ClaimHold(at.toString(), at, true)?.until, (at + 23n * day).toString());
+  // The contract opens refunds 30 days after the third rating: a week is always left to claim.
+  assert.match(source("../../contracts/cause-campaign-v3/src/lib.rs"), /const KYC_RELEASE_WINDOW_SECONDS: u64 = 30 \* 24 \* 60 \* 60;/);
+});
+
+test("the team's digest counts the days an open report still holds a payout or a separate fee", () => {
+  const days = (campaign: object) => causeV2ReportHoldDays({ ...campaignFixture(), currentStage: 0, escrow: "100000000", ...campaign } as never, 1_800_000_000n);
+  const payout = (after: number) => days({ state: "Approved", stages: [ratedStage(after)] });
+  assert.deepEqual([payout(0), payout(2), payout(22.5), payout(23), payout(23.5)], [23, 21, 0, 0, -1]);
+  const fee = { state: "Released", stages: [ratedStage(3, { released: true, organizerFee: "5000000" })] };
+  assert.deepEqual([days({ ...fee, feeClaims: [null] }), days({ ...fee, feeClaims: ["1800000000"] }), days(fee)], [20, null, null]);
+  // A later stage's payout and an earlier stage's fee can both be open: the one that comes free first counts.
+  assert.equal(days({ state: "Approved", currentStage: 1, stages: [ratedStage(9, { released: true, organizerFee: "5000000" }), ratedStage(2)], feeClaims: [null, null] }), 14);
+  assert.equal(days({ state: "Funding", stages: [ratedStage(0, { approved: false, approvedAt: null })] }), null);
+});
+
+test("Review and Confirm of a payout and of the separate organizer fee check the wait and open reports; a closed report frees them", async () => {
+  const early = { state: "Approved", stages: [ratedStage(0.5)] }, rated = { state: "Approved", escrow: "100000000", stages: [ratedStage(2)] };
+  const report = [{ id: "report-1" }];
+  const wait = causeV2Actions({ campaign: early });
+  assert.match(String((await wait.api.causeV2PrepareRelease("v3-5", true)).error), /24 hours after the third rating/);
+  const held = causeV2Actions({ campaign: rated, pending: report });
+  assert.match(String((await held.api.causeV2PrepareRelease("v3-5", true)).error), /checking a report about this cause/);
+  for (const run of [wait, held]) { assert.equal(run.calls.kyc, 0); assert.deepEqual(run.calls.prepares, []); }
+  assert.deepEqual(plain(held.calls.queries), [["from", "cause_reports"], ["select", "id"], ["eq", "cause_id", "v3-5"],
+    ["in", "status", ["received", "under_review"]], ["limit", 1]]);
+  const free = causeV2Actions({ campaign: rated });
+  assert.equal((await free.api.causeV2PrepareRelease("v3-5", true)).ok, true);
+  const { transactionXdr, feeStroops, payload } = free.calls.intents[0];
+  const late = causeV2Actions({ campaign: rated, intent: { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload }, pending: report });
+  assert.match(String((await late.api.causeV2ConfirmRelease("intent-1")).error), /checking a report about this cause/);
+  assert.equal(late.calls.submits, 0);
+  // Reports that cannot be read stop both steps: nothing is prepared or sent.
+  const unread = causeV2Actions({ campaign: rated, unreadable: true, intent: { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload } });
+  assert.match(String((await unread.api.causeV2PrepareRelease("v3-5", true)).error), /could not be checked/);
+  assert.match(String((await unread.api.causeV2ConfirmRelease("intent-1")).error), /could not be checked/);
+  assert.deepEqual([unread.calls.prepares.length, unread.calls.submits], [0, 0]);
+  // A report nobody answered stops holding the payout a week before the contract would open refunds.
+  assert.equal((await causeV2Actions({ campaign: { state: "Approved", stages: [ratedStage(23)] }, pending: report }).api.causeV2PrepareRelease("v3-5", true)).ok, true);
+  // Manage gets the reason and the date for the payout and for the separate fee; a visitor gets neither.
+  const shown = plain(await causeV2Actions({ campaign: rated, pending: report }).api.causeV2ReadPayout("v3-5"));
+  assert.deepEqual([shown.claimHold, shown.feeHold], [{ reason: "report", until: String(1_800_000_000 + 21 * 86_400) }, null]);
+  assert.equal(plain(await causeV2Actions({ campaign: rated }).api.causeV2ReadPayout("v3-5")).claimHold, null);
+  const visited = causeV2Actions({ campaign: { ...rated, config: { ...campaignFixture().config, creator: IDS.usdcVault } }, pending: report });
+  const visitor = plain(await visited.api.causeV2ReadPayout("v3-5"));
+  assert.deepEqual([visitor.owner, visitor.claimHold, visitor.feeHold, visited.calls.queries], [false, null, null, []]);
+  const paid = { state: "Released", currentStage: 0, stages: [ratedStage(2, { released: true, organizerFee: "5000000" })], feeClaims: [null] };
+  const registry = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, usdcVault: IDS.usdcVault } });
+  const fee = causeV2Actions({ registry, campaign: paid, pending: report });
+  assert.deepEqual(plain((await fee.api.causeV2ReadPayout("v4-5")).feeHold), { reason: "report", until: String(1_800_000_000 + 21 * 86_400) });
+  assert.match(String((await fee.api.causeV2PrepareClaimFee("v4-5", 0)).error), /checking a report about this cause/);
+  assert.deepEqual(fee.calls.prepares, []);
+  const open = causeV2Actions({ registry, campaign: paid });
+  assert.equal((await open.api.causeV2PrepareClaimFee("v4-5", 0)).ok, true);
+  const saved = open.calls.intents[0];
+  const feeLate = causeV2Actions({ registry, campaign: paid, intent: { ownerId, walletAddress: wallet, transactionXdr: saved.transactionXdr,
+    feeStroops: saved.feeStroops, payload: saved.payload }, pending: report });
+  assert.match(String((await feeLate.api.causeV2ConfirmClaimFee("intent-1")).error), /checking a report about this cause/);
+  assert.equal(feeLate.calls.submits, 0);
 });
 
 test("PR-09: release and refund on a USDC cause stop at a missing recipient line with typed copy; nothing is written or prepared", async () => {
@@ -345,7 +395,7 @@ function linesModule(accounts: Record<string, unknown | null | "error">, receive
   const rpc = { Server: class { async getLedgerEntries() { calls.instance += 1; return { entries: [{ val: instance }] }; } } };
   const lines = load("../lib/server/causeUsdcLines.ts", {
     "@stellar/stellar-sdk": { ...sdk, rpc },
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
+    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
     "@/lib/server/usdcWallet": {
       async readTestnetAccount(address: string) {
         calls.horizon.push(address);
@@ -472,7 +522,7 @@ function causeV1Actions(options: PublishOptions = {}) {
     },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
       CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
@@ -729,7 +779,7 @@ function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCo
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
-    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
+    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
   });
   return { drafts, rows, log, storage };
 }
@@ -835,7 +885,7 @@ test("PR-08: the catalog projection takes the USDC goal shape only for the USDC 
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/disaster-showcase": { disasterShowcase: () => null }, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV2Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
   });
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {
     const uri = `https://salapi.app/api/public/${namespace}/metadata/${draftId}`;
@@ -879,7 +929,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
     "@/lib/server/causeDeployments": off().causes,
     "@/lib/server/causeV1Drafts": { async readOwnedPublishedCauseV1Metadata() {
       return { ok: true, metadataHash: "f".repeat(64), metadataJson: JSON.stringify(published), media: [] }; } },
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { readApprovedKycPassForWallet: async () => null, async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
       async prepareContractCallsAs() { return { transactionXdr: "AAAA", feeStroops: "100" }; }, txLink: (hash: string) => hash },
   }, off().env);
   const result = await run().causeV2PrepareGoalEdit("v3-5", "30.00");

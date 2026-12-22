@@ -45,7 +45,7 @@ const FULL: DigestStats = {
   errors: { total: 5, identities: 3, top: "TypeError: <x> is undefined", topCount: 3 },
   feedback: { total: 2, byKind: { bug: 1, suggestion: 1 } },
   openFeedback: 5,
-  reports: { received: 0, open: 1 },
+  reports: { received: 0, open: 1, held: [] },
 };
 
 test("the digest states each figure, the change in volume since the last digest, and escapes error text", () => {
@@ -99,6 +99,16 @@ test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadab
   assert.doesNotMatch(zero, /Dari akun/);
   assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia/);
   assert.match(formatDigest({ ...FULL, donations: null }, AT), /Donasi 24 jam: belum tersedia/);
+});
+
+test("an open report that holds a payout is named with the days left until day 23, the most urgent first", () => {
+  const line = (reports: DigestStats["reports"]) => formatDigest({ ...FULL, reports }, AT).split("\n").find(text => text.includes("tertahan laporan"));
+  const held = [{ causeId: "v3-12", days: 19 }, { causeId: "v4-3", days: 0 }, { causeId: "v4-9", days: -2 }, { causeId: "v2-1", days: null }];
+  assert.equal(line({ received: 1, open: 5, held }), "   Pencairan yang tertahan laporan: v2-1 (belum tersedia), v4-9 (lewat hari ke-23, sudah bisa cair), v4-3 (kurang dari 1 hari lagi), v3-12 (19 hari lagi)");
+  assert.equal(line({ received: 0, open: 1, held: [] }), "   Pencairan yang tertahan laporan: tidak ada");
+  assert.equal(line({ received: 0, open: 1, held: null }), "   Pencairan yang tertahan laporan: belum tersedia");
+  assert.equal(line({ received: 0, open: 0, held: [] }), undefined, "no open report, no line");
+  assert.match(line({ received: 0, open: 12, held: Array.from({ length: 12 }, (_, id) => ({ causeId: `v4-${id + 1}`, days: 9 })) })!, /v4-10 \(9 hari lagi\), dan 2 lagi$/);
 });
 
 test("amounts are exact seven-decimal integers, never floats", () => {
