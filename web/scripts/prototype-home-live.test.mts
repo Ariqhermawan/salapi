@@ -79,7 +79,7 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: ssr.locale ?? "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: ssr.locale ?? "en", currency: "en", setCurrency() {} }) };
       if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
@@ -121,6 +121,10 @@ function render(liveData?: HomeLiveData, homeCode = code, ssr: { prices?: Market
   return renderToStaticMarkup(React.createElement(screen.default, { liveData }));
 }
 
+/** What the browser keeps for each balance currency: the app's one Currency (I18nProvider), or the XLM look over it. */
+const kept = (currency: string) => new Map<string, string>(currency === "XLM" ? [["salapi_home_xlm_view.v1", "en"]]
+  : [["salapi_currency", ({ PHP: "tl", IDR: "id", VND: "vi" } as Record<string, string>)[currency] ?? "en"]]);
+
 type ElementNode = { type: unknown; props: Record<string, unknown> };
 type LiveHomeOptions = { prices?: MarketPriceResult; loading?: boolean; hidden?: boolean; storage?: Map<string, string>; locale?: "en" | "tl" | "id" | "vi" };
 
@@ -143,7 +147,7 @@ function liveData(stroops: string | null = "15000000"): HomeLiveData {
 function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, homeCode = code) {
   const screen = {} as { default(props: { liveData?: HomeLiveData }): unknown };
   const hooks: unknown[] = [];
-  const effectIndexes = new Set<number>();
+  const effectDeps = new Map<number, unknown[] | undefined>();
   let cursor = 0;
   let pendingEffects: (() => void)[] = [];
   const refreshedWith: boolean[] = [];
@@ -160,13 +164,15 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
     },
     useMemo<T>(factory: () => T) { cursor++; return factory(); },
     useSyncExternalStore(_subscribe: () => () => void, getSnapshot: () => unknown) { cursor++; return getSnapshot(); },
-    useEffect(effect: () => void | (() => void)) {
+    useEffect(effect: () => void | (() => void), deps?: unknown[]) {
       const index = cursor++;
-      if (!effectIndexes.has(index)) { effectIndexes.add(index); pendingEffects.push(effect); }
+      const last = effectDeps.get(index);
+      if (effectDeps.has(index) && !(deps && last && deps.some((value, i) => !Object.is(value, last[i])))) return;
+      effectDeps.set(index, deps); pendingEffects.push(effect);
     },
     // Run once like useEffect: Hide balance is read in a layout effect (before the first paint); the measuring ones
     // return at once here, with no DOM behind their refs.
-    useLayoutEffect(effect: () => void | (() => void)) { react.useEffect(effect); },
+    useLayoutEffect(effect: () => void | (() => void), deps?: unknown[]) { react.useEffect(effect, deps); },
   };
   const jsx = (type: unknown, props: Record<string, unknown>, key?: string) => ({ type, props, key });
   let refreshCount = 0;
@@ -191,7 +197,8 @@ function renderInteractive(data: HomeLiveData, options: LiveHomeOptions = {}, ho
       if (name === "@remixicon/react") return icons;
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en",
+        currency: storage.get("salapi_currency") ?? "en", setCurrency: (picked: string) => { storage.set("salapi_currency", picked); } }) };
       if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };
@@ -442,7 +449,7 @@ test("K11: the eye after Total balance hides and shows the figure with Security'
 test("K11: a hidden USDC balance names no amount anywhere on the card, in any currency", () => {
   for (const currency of ["USDC", "PHP", "IDR", "VND"]) {
     for (const wallet of [usdcWallet(), usdcWallet("0")]) {
-      const root = renderInteractive(wallet, { hidden: true, prices: quote(), storage: new Map([["salapi_home_balance_currency.v1", currency]]) }).render();
+      const root = renderInteractive(wallet, { hidden: true, prices: quote(), storage: kept(currency) }).render();
       const card = findNode(root, node => node.props.className === "balance");
       const text = nodeText(card);
       assert.doesNotMatch(text, /\d/, `${currency}: ${text}`);
@@ -515,7 +522,10 @@ test("live currency selector offers all five source currencies and changes displ
   }
 });
 
-test("Home balance currency persists across remounts independently of locale", () => {
+// Ariq, 23 Dec 2026: "ketika saya ganti currency di gambar1, di side bar currency nya ga ikut berubah". The pill kept its
+// own currency; now it reads and writes the app's one Currency, so Settings, Send, Donate, tip and Vault always agree.
+test("Home's pill is the app's Currency: a pick writes it, and a change elsewhere shows on the card at once", () => {
+  assert.doesNotMatch(source, /salapi_home_balance_currency|useSyncExternalStore/, "Home keeps no currency of its own");
   const storage = new Map<string, string>();
   const h = renderInteractive(liveData(), { prices: quote(), storage });
   let root = h.render();
@@ -525,12 +535,42 @@ test("Home balance currency persists across remounts independently of locale", (
   const idr = nodes(root).find(node => node.props.role === "radio" && nodeText(node).includes("IDR · Indonesian Rupiah"));
   (idr!.props.onClick as () => void)();
   root = h.render();
-  assert.equal(storage.get("salapi_home_balance_currency.v1"), "IDR");
+  assert.deepEqual([...storage], [["salapi_currency", "id"]], "the pick is the Currency, and nothing else is kept");
 
   const remounted = renderInteractive(liveData(), { prices: quote(), storage }).render();
   const balance = findNode(remounted, node => node.props["data-home-balance"] !== undefined);
   assert.equal(balance?.props["data-balance-currency"], "IDR");
   assert.match(nodeText(balance), /^≈ /);
+  // Settings' Currency changes under a mounted Home (the web version's Settings opens over it): no remount needed.
+  const shown = () => findNode(h.render(), node => node.props["data-home-balance"] !== undefined)?.props["data-balance-currency"];
+  for (const [picked, pill] of [["vi", "VND"], ["tl", "PHP"], ["en", "USDC"], ["id", "IDR"]]) {
+    storage.set("salapi_currency", picked);
+    assert.equal(shown(), pill);
+  }
+});
+
+test("XLM on the pill is only a look of the card: it never changes the Currency, and a new Currency shows over it", () => {
+  const storage = kept("IDR");
+  const h = renderInteractive(liveData(), { prices: quote(), storage });
+  const shown = () => findNode(h.render(), node => node.props["data-home-balance"] !== undefined)?.props["data-balance-currency"];
+  const pick = (from: string, to: string) => {
+    (findNode(h.render(), node => node.type === "button" && node.props["aria-label"] === `Balance shown in ${from}. Change`)!.props.onClick as () => void)();
+    (nodes(h.render()).find(node => node.props.role === "radio" && nodeText(node).includes(`${to} ·`))!.props.onClick as () => void)();
+  };
+  pick("IDR", "XLM");
+  assert.equal(shown(), "XLM");
+  assert.equal(storage.get("salapi_currency"), "id", "Settings, Send and Donate stay in rupiah");
+  // Kept for the next visit, as before.
+  assert.equal(findNode(renderInteractive(liveData(), { prices: quote(), storage }).render(), node => node.props["data-home-balance"] !== undefined)?.props["data-balance-currency"], "XLM");
+  storage.set("salapi_currency", "vi");
+  assert.equal(shown(), "VND");
+  storage.set("salapi_currency", "id");
+  assert.equal(shown(), "IDR", "a new Currency ended the XLM look: it does not come back with the old one");
+  storage.set("salapi_currency", "vi");
+  assert.equal(shown(), "VND");
+  pick("VND", "PHP");
+  assert.equal(shown(), "PHP");
+  assert.deepEqual([...storage], [["salapi_currency", "tl"]]);
 });
 
 // ── USDC on Home (USDC migration PR-12) ────────────────────────────────────────────────────────────────────────────
@@ -579,7 +619,8 @@ function offHomeCases(homeCode: string): Record<string, string> {
     const details = nodes(root).find(node => node.type === "button" && node.props["aria-label"] === "Price details");
     (details!.props.onClick as () => void)();
   };
-  const withCurrency = (currency: string) => new Map([["salapi_home_balance_currency.v1", currency]]);
+  // The old pill's own key too, for HOME_OFF_GOLDEN_FROM's older component.
+  const withCurrency = (currency: string) => kept(currency).set("salapi_home_balance_currency.v1", currency);
   const guest = { ...liveData(null), guest: true, handle: null };
   const cases: Record<string, string> = {
     "ssr signed-in, prices unavailable": card(render(liveData(), homeCode)),
@@ -678,7 +719,7 @@ test("a USDC wallet shows exact USDC first, no XLM anywhere, and the same two ro
 test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, and it is never shown in XLM", () => {
   const prices = quote();
   for (const [currency, locale] of [["PHP", "tl"], ["IDR", "id"], ["VND", "vi"]] as const) {
-    const root = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", currency]]) }).render();
+    const root = renderInteractive(usdcWallet(), { prices, storage: kept(currency) }).render();
     assert.equal(nodeText(findNode(root, node => node.props["data-home-balance"] !== undefined)), usdcMoney.formatUsdcLocal(1_000_000_000n, prices, locale));
     // Out of USDC, the second line is the exact USDC.
     assert.equal(nodeText(findNode(root, node => node.props["data-home-fee-line"] !== undefined)), "100.00 USDC");
@@ -686,7 +727,7 @@ test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, a
   assert.equal(usdcMoney.formatUsdcLocal(1_000_000_000n, prices, "tl"), "≈ ₱5,598.88");
   // Owner decision (7 Dec 2026): for a USDC wallet XLM is only the network fee. A saved XLM choice (from before the
   // wallet was USDC) shows the exact USDC instead, and the picker offers no XLM.
-  const xlmChoice = renderInteractive(usdcWallet(), { prices, storage: new Map([["salapi_home_balance_currency.v1", "XLM"]]) });
+  const xlmChoice = renderInteractive(usdcWallet(), { prices, storage: kept("XLM") });
   const xlm = xlmChoice.render();
   const figure = findNode(xlm, node => node.props["data-home-balance"] !== undefined);
   assert.equal(nodeText(figure), "100.00"); assert.equal(figure?.props["data-balance-currency"], "USDC");
@@ -696,7 +737,7 @@ test("a USDC wallet's figure in PHP, IDR and VND is the USDC quote's estimate, a
   assert.deepEqual(options.map(node => nodeText(node).split(" · ")[0]), ["USDC", "PHP", "IDR", "VND"]);
   assert.equal(options[0].props["aria-checked"], true);
   // No quote: the estimate says so; the exact USDC never waits for a quote.
-  const noQuote = renderInteractive(usdcWallet(), { storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
+  const noQuote = renderInteractive(usdcWallet(), { storage: kept("PHP") }).render();
   assert.equal(nodeText(findNode(noQuote, node => node.props["data-home-balance"] !== undefined)), "Market price unavailable");
   assert.equal(nodeText(findNode(renderInteractive(usdcWallet()).render(), node => node.props["data-home-balance"] !== undefined)), "100.00");
 });
@@ -708,7 +749,7 @@ test("a USDC wallet warns below 1 XLM for network fees with no XLM figure, and i
   assert.equal(nodeText(lowLine), "Network fees are running low. Contact Salapi support."); assert.equal(lowLine?.props["data-fee-low"], true);
   assert.doesNotMatch(nodeText(low), /XLM/);
   // The warning wins over the exact USDC in another currency: it is the one thing to act on.
-  const lowPhp = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote(), storage: new Map([["salapi_home_balance_currency.v1", "PHP"]]) }).render();
+  const lowPhp = renderInteractive(usdcWallet("1000000000", "4200000"), { prices: quote(), storage: kept("PHP") }).render();
   assert.equal(nodeText(findNode(lowPhp, node => node.props["data-home-fee-line"] !== undefined)), "Network fees are running low. Contact Salapi support.");
   const exactlyOne = renderInteractive(usdcWallet("1000000000", "10000000")).render();
   assert.equal(findNode(exactlyOne, node => node.props["data-home-fee-line"] !== undefined)?.props["data-fee-low"], undefined);
