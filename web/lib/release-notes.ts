@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 213,
+    date: "2026-12-22",
+    items: {
+      en: ["Donating and starting a cause work again while the Testnet network fee is high: Salapi now covers more of it."],
+      tl: ["Gumagana na ulit ang pag-donate at pagsisimula ng fundraiser kahit mataas ang network fee sa Testnet: mas malaki na ang sagot ng Salapi."],
+      id: ["Donasi dan membuat galang dana bisa lagi saat biaya jaringan Testnet sedang tinggi: Salapi kini menanggung lebih banyak."],
+      vi: ["Bạn lại có thể quyên góp và tạo mục đích gây quỹ khi phí mạng Testnet đang cao: Salapi nay trả nhiều phí hơn."],
+    },
+  },
+  {
     id: 212,
     date: "2026-12-22",
     items: {

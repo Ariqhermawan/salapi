@@ -141,7 +141,8 @@ test("the switch: unset or anything but `on` is off; on needs a valid sponsor ke
     assert.equal(api.networkFeeSponsor(env).state, "unavailable");
   assert.equal(api.networkFeeSponsored({ ...ON, VERCEL_ENV: "preview" }), true, "the fee is never the user's while the switch is on");
   assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: "250000" }).maxFeeStroops, 250_000n);
-  for (const cap of ["0", "-5", "1.5", "100000001", "abc"])
+  assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: "1000000000" }).maxFeeStroops, 1_000_000_000n, "100 XLM, the most the sponsorship record holds");
+  for (const cap of ["0", "-5", "1.5", "1000000001", "abc"])
     assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: cap }).maxFeeStroops, 2_500_000n);
 });
 
@@ -466,17 +467,17 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   }
 });
 
-test("policy: one wallet's envelopes offer at most 20 XLM in 24 hours, however high the cap for one of them is", async () => {
+test("policy: one wallet's envelopes offer at most 200 XLM in 24 hours, however high the cap for one of them is", async () => {
   const policy = { dailyLimit: 50, minXlmStroops: 1_000_000_000n }, native = "9000.0000000", at = Date.parse("2026-12-22T06:00:00Z");
   const rows = (count: number, fee_stroops: number) => ({ data: Array.from({ length: count }, () => ({ fee_stroops })) });
   // The busiest wallet of 22 Dec 2026: 33 envelopes, 1.726 XLM in 24 hours.
   assert.deepEqual(await policySetup({ native, offered: rows(32, 523_030) }).api.authorizeSponsoredEnvelope(envelope({ feeStroops: 523_030n }), policy), { ok: true });
-  // Two at the 10 XLM cap fit; the next one does not, however small.
-  const day = policySetup({ native, offered: rows(1, 100_000_000) });
-  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 100_000_000n }), policy, () => at), { ok: true }, "10 + 10 XLM");
+  // Two at the 100 XLM cap fit; the next one does not, however small.
+  const day = policySetup({ native, offered: rows(1, 1_000_000_000) });
+  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1_000_000_000n }), policy, () => at), { ok: true }, "100 + 100 XLM");
   assert.deepEqual(plain(day.offeredReads), [["from", "network_fee_sponsorships"], ["select", "fee_stroops"], ["eq", "wallet_address", user.publicKey()],
     ["neq", "outer_hash", "c".repeat(64)], ["gt", "created_at", "2026-12-21T06:00:00.000Z"], ["limit", 50]], "a retry of this envelope is not counted twice");
-  const over = policySetup({ native, offered: rows(2, 100_000_000) });
+  const over = policySetup({ native, offered: rows(2, 1_000_000_000) });
   assert.deepEqual(await over.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1n }), policy), { ok: false, reason: "daily_limit" });
   assert.equal(over.rpcCalls.length, 0, "nothing is recorded");
   // Through the real submit: the user's write is signed, then refused before anything is sent, and the user's own XLM never pays.

@@ -892,7 +892,7 @@ export const NETWORK_FEE_SPONSOR_UNAVAILABLE = "Salapi can't cover the network f
 export const NETWORK_FEE_SPONSOR_DAILY_LIMIT = "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.";
 export const NETWORK_FEE_SPONSOR_FEE_CAP = "The network fee for this transaction is higher than Salapi covers. Nothing was sent.";
 /** The highest outer fee the sponsor offers for one envelope unless NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS says less or more
- *  (at most 10 XLM). 0.25 XLM: owner decision 8 Dec 2026 (FEE-SPONSORSHIP.md Q2); the priciest USDC write on Testnet in the
+ *  (at most 100 XLM, also the most network_fee_sponsorships records). 0.25 XLM: owner decision 8 Dec 2026 (FEE-SPONSORSHIP.md Q2); the priciest USDC write on Testnet in the
  *  7 days before (Cause v3 create) cost 0.082 XLM. */
 export const DEFAULT_SPONSOR_MAX_FEE_STROOPS = 2_500_000n;
 
@@ -918,7 +918,7 @@ export function networkFeeSponsor(env: Record<string, string | undefined> = proc
   const expected = (env.NETWORK_FEE_SPONSOR_PUBLIC ?? "").trim();
   if (!StrKey.isValidEd25519PublicKey(publicKey) || (expected && expected !== publicKey)) return { state: "unavailable" };
   const cap = (env.NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS ?? "").trim();
-  const maxFeeStroops = /^[1-9]\d{0,9}$/.test(cap) && BigInt(cap) <= 100_000_000n ? BigInt(cap) : DEFAULT_SPONSOR_MAX_FEE_STROOPS;
+  const maxFeeStroops = /^[1-9]\d{0,9}$/.test(cap) && BigInt(cap) <= 1_000_000_000n ? BigInt(cap) : DEFAULT_SPONSOR_MAX_FEE_STROOPS;
   return { state: "on", keypair, publicKey, maxFeeStroops };
 }
 
