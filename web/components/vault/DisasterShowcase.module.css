@@ -66,6 +66,11 @@
 
 /* Shorter screens (the Vault's own fit tiers, VaultScreen.module.css): a lower banner. */
 @media (max-height: 830px), (pointer: fine) { .banner { height: 180px; } }
+@media (max-height: 760px) and (max-width: 639px), (max-height: 760px) and (pointer: coarse) {
+  .newsCard { padding: 8px; }
+  .newsCard > img { height: 96px; }
+  .newsCard > div { gap: 2px; }
+}
 @media (max-height: 700px) { .banner { height: 132px; } }
 @media (prefers-reduced-motion: reduce) { .sound, .pills > button, .dots > span { transition: none; } }
 
