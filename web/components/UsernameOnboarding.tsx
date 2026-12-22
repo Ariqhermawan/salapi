@@ -160,6 +160,8 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   }, [sheet, state, handle]);
   // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
   useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
+  // Signed out meanwhile (another tab, a session that ended): Home's popup is never a guest's, so it closes.
+  useEffect(() => { if (sheet?.unnamed && state === "guest") sheet.onCancel(submitted.current); }, [sheet, state]);
 
   const name = cleanHandle(text);
   const valid = normalizedUsername(name);

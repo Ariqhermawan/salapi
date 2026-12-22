@@ -334,6 +334,9 @@ test("over Home, the account the registry just named as unnamed gets the field a
   (later.props.onClick as () => void)(); assert.deepEqual(cancels, [false]);
   await available(h); const promise = h.submit(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
   assert.deepEqual(handed, ["fixture_user"]);
+  // Signed out in another tab: a guest never keeps the popup.
+  const out = setupFor(ownerId); out.h.render(); out.h.auth(ownerId); await flush(); out.h.render(); assert.deepEqual(out.cancels, []);
+  out.h.auth(null, "SIGNED_OUT"); await flush(); out.h.render(); assert.ok(out.cancels.length > 0); assert.deepEqual(out.h.calls.replacements, []);
   // Another account signed in meanwhile: its own name is read as anywhere else.
   const other = setupFor(ownerId); other.h.render(); other.h.auth(otherId); await flush(); other.h.render();
   assert.deepEqual(other.h.reads.map(read => read.owner), [otherId]);

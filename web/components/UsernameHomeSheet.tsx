@@ -12,7 +12,7 @@ import { invalidateCached, PRIVATE_KEYS, writeCached } from "@/lib/ui/private-ca
  *  sheet, from the bottom on a phone and a card in the middle of the web version. */
 export default function UsernameHomeSheet({ open, owner, onClose }: UsernameHomeSheetProps) {
   const { locale } = useT();
-  // A claim being written keeps the sheet open until its answer.
+  // While a claim is being written none of the sheet's own ways out closes it (leaving Home still does).
   const busy = useRef(false);
   const close = () => { if (!busy.current) onClose(); };
   const claimed = (handle: string) => {
