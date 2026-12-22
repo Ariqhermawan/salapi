@@ -1,8 +1,10 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Wallet-area copy for the v4.2 Send, Receive, Top up and Withdraw ports. The English key is the English output;
 // each row is [Tagalog, Indonesian, Vietnamese]. Language is independent of display currency.
 export const WALLET_PARITY_COPY = {
+  ...SPONSOR_REFUSAL_COPY,
   // Shared
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "Done": ["Tapos na", "Selesai", "Xong"],
@@ -199,6 +201,7 @@ export const WALLET_PARITY_COPY = {
   "Salapi is adding 100 Testnet USDC to your wallet. It shows here once Stellar Testnet confirms it.": ["Nagdadagdag ang Salapi ng 100 Testnet USDC sa wallet mo. Lalabas ito rito kapag nakumpirma ng Stellar Testnet.", "Salapi sedang menambahkan 100 USDC Testnet ke wallet kamu. Saldonya akan muncul di sini setelah dikonfirmasi Stellar Testnet.", "Salapi đang thêm 100 USDC Testnet vào ví của bạn. Số dư sẽ hiện ở đây sau khi Stellar Testnet xác nhận."],
   "Salapi added 100 Testnet USDC to your wallet. Testnet USDC has no real-world value.": ["Nagdagdag ang Salapi ng 100 Testnet USDC sa wallet mo. Hindi totoong pera ang Testnet USDC.", "Salapi sudah menambahkan 100 USDC Testnet ke wallet kamu. USDC Testnet bukan uang sungguhan.", "Salapi đã thêm 100 USDC Testnet vào ví của bạn. USDC Testnet không phải tiền thật."],
   "Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.": ["Hindi maidagdag ng Salapi ang 100 Testnet USDC sa wallet na ito. Puwede mo pa ring gamitin ang Circle faucet.", "Salapi tidak bisa menambahkan 100 USDC Testnet ke wallet ini. Kamu tetap bisa memakai faucet Circle.", "Salapi không thể thêm 100 USDC Testnet vào ví này. Bạn vẫn có thể dùng faucet của Circle."],
+  "This account does not get the 100 Testnet USDC from Salapi. It is given once per Google account. You can still use the Circle faucet.": ["Hindi makukuha ng account na ito ang 100 Testnet USDC mula sa Salapi. Isang beses lang ito para sa bawat Google account. Puwede mo pa ring gamitin ang Circle faucet.", "Akun ini tidak mendapat 100 USDC Testnet dari Salapi. USDC itu diberikan sekali per akun Google. Kamu tetap bisa memakai faucet Circle.", "Tài khoản này không nhận 100 USDC Testnet từ Salapi. Số USDC đó chỉ được tặng một lần cho mỗi tài khoản Google. Bạn vẫn có thể dùng faucet của Circle."],
   "Check again": ["I-check ulit", "Cek lagi", "Kiểm tra lại"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 

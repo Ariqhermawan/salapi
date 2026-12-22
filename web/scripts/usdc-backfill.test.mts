@@ -62,6 +62,7 @@ function harness(options: HarnessOptions = {}) {
     "@/lib/available-balance": available,
     "@/lib/server/usdcWallet": usdcWallet,
     "@/lib/server/usdcTreasury": treasuryModule,
+    "@/lib/server/walletCrypto": {},
     "@/lib/server/userWallet": { async loadCustodialSigner(userId: string) {
       calls.signers++;
       const keypair = wallets.get(userId);

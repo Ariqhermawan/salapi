@@ -7,6 +7,10 @@ import * as sdk from "@stellar/stellar-sdk";
 import { Address, Asset, FeeBumpTransaction, Keypair, Networks, Transaction, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as money from "../lib/money.ts";
+import { moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { walletMessage } from "../lib/i18n/wallet-parity.ts";
+import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
+import { balanceMessage } from "../lib/i18n/insufficient-balance.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
 // process, no key below is real, and nothing is ever submitted to a network.
@@ -60,7 +64,7 @@ type Api = {
 };
 
 /** stellar.ts in a sandbox: a fake RPC that records what would have been sent, and a fake policy module. */
-function setup(env: Record<string, string> = {}, options: { policy?: Policy; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
+function setup(env: Record<string, string> = {}, options: { policy?: Policy; authorize?: (envelope: Envelope) => Promise<Policy>; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
   const sent: Array<Transaction | FeeBumpTransaction> = [];
   const envelopes: Envelope[] = [];
   const policyLoads: string[] = [];
@@ -82,7 +86,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; sta
     }
   }
   const policyModule = {
-    authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.policy ?? { ok: true }; },
+    authorizeSponsoredEnvelope: async (envelope: Envelope) => { envelopes.push(envelope); return options.authorize?.(envelope) ?? options.policy ?? { ok: true }; },
     feeBumpHashForInner: async (hash: string) => options.outerFor?.[hash] ?? null,
     warmSponsorBalance: (sponsorPublic: string) => { warms.push(sponsorPublic); },
     warmBaseReserve: () => { warms.push("base reserve"); },
@@ -363,8 +367,9 @@ const accountEntryXdr = (account: Keypair, native: string, numSponsoring: number
     ext: { v: 1, v1: { liabilities: { buying: 0n, selling: sellingStroops },
       ext: { v: 2, v2: { numSponsored: 0, numSponsoring, signerSponsoringIDs: [], ext: { v: 0 } } } } } },
 } as never).toXDR("base64");
-function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
+function policySetup(options: { native?: string; numSponsoring?: number; sellingStroops?: bigint; entryOf?: Keypair; baseReserve?: number; rpc?: { data?: unknown; error?: unknown }; offered?: { data?: unknown; error?: unknown }; readsDown?: boolean; record?: unknown } = {}) {
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const offeredReads: unknown[][] = [];
   const requests: string[] = [];
   const sandboxModule = { exports: {} as PolicyApi };
   runInNewContext(compile("../lib/server/networkFeeSponsor.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortSignal, Buffer,
@@ -389,6 +394,14 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
       if (name === "@/lib/available-balance") return availableBalance;
       if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
         rpcCalls.push({ name: fn, args }); return { data: options.rpc?.data ?? "reserved", error: options.rpc?.error ?? null };
+      }, from(table: string) {
+        const step = (call: string) => (...args: unknown[]) => {
+          offeredReads.push([call, ...args]);
+          return call === "limit" ? Promise.resolve({ data: options.offered?.data ?? [], error: options.offered?.error ?? null }) : query;
+        };
+        const query = { select: step("select"), eq: step("eq"), neq: step("neq"), gt: step("gt"), limit: step("limit") };
+        offeredReads.push(["from", table]);
+        return query;
       } }) };
       throw new Error(`Unexpected dependency: ${name}`);
     },
@@ -397,7 +410,7 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
   const api: PolicyApi = { ...sandboxed,
     sponsorPolicy: env => plain(sandboxed.sponsorPolicy(env)),
     authorizeSponsoredEnvelope: async (value, policy, now) => plain(await sandboxed.authorizeSponsoredEnvelope(value, policy, now)) };
-  return { api, rpcCalls, requests };
+  return { api, rpcCalls, requests, offeredReads };
 }
 const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(),
   outerHash: "c".repeat(64), innerHash: "d".repeat(64), feeStroops: 200n, newReserves: 0, kind: "fee_bump", ...extra });
@@ -424,6 +437,11 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   const low = policySetup({ native: "12.0000000" });
   assert.deepEqual(await low.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
   assert.deepEqual(await low.api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: false, reason: "sponsor_low" });
+  // New accounts stop at 1,000 XLM available, far above that floor: people who already have a wallet keep their fees.
+  const shared = policySetup({ native: "1001.5000000" });
+  assert.deepEqual(await shared.api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: false, reason: "sponsor_low" });
+  assert.deepEqual(await shared.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
+  assert.deepEqual(await policySetup({ native: "1003.0000000" }).api.authorizeSponsoredEnvelope(envelope({ newReserves: 2, kind: "account" }), policy), { ok: true });
   // Reserves the sponsor already carries (num_sponsoring) lower what it has available.
   const carrying = policySetup({ native: "12.0000000", numSponsoring: 4 });
   assert.deepEqual(await carrying.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "sponsor_low" });
@@ -445,6 +463,53 @@ test("policy: the envelope is recorded under the daily limit only when the spons
     const run = policySetup();
     assert.deepEqual(plain(await run.api.authorizeSponsoredEnvelope(bad, policy)), { ok: false, reason: "unavailable" });
     assert.equal(run.requests.length, 0); assert.equal(run.rpcCalls.length, 0);
+  }
+});
+
+test("policy: one wallet's envelopes offer at most 20 XLM in 24 hours, however high the cap for one of them is", async () => {
+  const policy = { dailyLimit: 50, minXlmStroops: 1_000_000_000n }, native = "9000.0000000", at = Date.parse("2026-12-22T06:00:00Z");
+  const rows = (count: number, fee_stroops: number) => ({ data: Array.from({ length: count }, () => ({ fee_stroops })) });
+  // The busiest wallet of 22 Dec 2026: 33 envelopes, 1.726 XLM in 24 hours.
+  assert.deepEqual(await policySetup({ native, offered: rows(32, 523_030) }).api.authorizeSponsoredEnvelope(envelope({ feeStroops: 523_030n }), policy), { ok: true });
+  // Two at the 10 XLM cap fit; the next one does not, however small.
+  const day = policySetup({ native, offered: rows(1, 100_000_000) });
+  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 100_000_000n }), policy, () => at), { ok: true }, "10 + 10 XLM");
+  assert.deepEqual(plain(day.offeredReads), [["from", "network_fee_sponsorships"], ["select", "fee_stroops"], ["eq", "wallet_address", user.publicKey()],
+    ["neq", "outer_hash", "c".repeat(64)], ["gt", "created_at", "2026-12-21T06:00:00.000Z"], ["limit", 50]], "a retry of this envelope is not counted twice");
+  const over = policySetup({ native, offered: rows(2, 100_000_000) });
+  assert.deepEqual(await over.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1n }), policy), { ok: false, reason: "daily_limit" });
+  assert.equal(over.rpcCalls.length, 0, "nothing is recorded");
+  // Through the real submit: the user's write is signed, then refused before anything is sent, and the user's own XLM never pays.
+  const write = setup(ON, { authorize: value => over.api.authorizeSponsoredEnvelope(value as Envelope, policy) });
+  const { intent, expected } = await prepared(write.api);
+  const refused = await write.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+  assert.deepEqual(plain(refused), { ok: false, error: write.api.NETWORK_FEE_SPONSOR_DAILY_LIMIT });
+  assert.equal(write.envelopes.length, 1); assert.equal(write.sent.length, 0);
+  for (const offered of [{ error: { message: "down" } }, { data: "not rows" }]) {
+    const unread = policySetup({ native, offered });
+    assert.deepEqual(await unread.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "unavailable" });
+    assert.equal(unread.rpcCalls.length, 0);
+  }
+});
+
+test("the sponsor's refusals read in four languages wherever a write can be refused", () => {
+  const { api } = setup(ON);
+  for (const refusal of [api.NETWORK_FEE_SPONSOR_DAILY_LIMIT, api.NETWORK_FEE_SPONSOR_UNAVAILABLE, api.NETWORK_FEE_SPONSOR_FEE_CAP])
+    for (const text of [moneyMessage, walletMessage, causeOrganizerText, balanceMessage]) {
+      assert.equal(text("en", refusal), refusal);
+      assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => text(locale, refusal))).size, 4, refusal);
+    }
+});
+
+test("the TTL keeper and the treasury pay for themselves: neither goes through the sponsor or its limits", () => {
+  // From stellar.ts, which holds the sponsored submit, they may take addresses and settings only.
+  const settings = ["CONTRACTS", "disasterV4Id", "FRIENDBOT", "RPC_URL"];
+  for (const file of ["contractTtl.ts", "usdcTreasury.ts", "usdcGrants.ts", "referralPayouts.ts"]) {
+    const source = readFileSync(new URL(`../lib/server/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /networkFeeSponsor"|network_fee_sponsorships|import\(/, file);
+    for (const [, names] of source.matchAll(/import \{([^}]*)\} from "[^"]*\/stellar";/g))
+      for (const name of names.split(",").map(part => part.trim()).filter(Boolean)) assert.ok(settings.includes(name), `${file} takes ${name}`);
+    assert.doesNotMatch(source.replace(/import \{[^}]*\} from "[^"]*\/stellar";/g, ""), /\/stellar"/, file);
   }
 });
 

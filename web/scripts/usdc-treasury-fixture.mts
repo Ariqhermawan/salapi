@@ -104,9 +104,10 @@ function referralRowViolation(row: Row): string | null {
   return ok ? null : "referral_reward_transaction_state";
 }
 
+type MemoryUser = { is_anonymous?: boolean; banned_until?: string | null; identities?: { provider: string; id: string; identity_data: { sub: string } }[] };
 export type MemorySupabase = ReturnType<typeof createMemorySupabase>;
 
-export function createMemorySupabase(options: { users?: Record<string, { is_anonymous?: boolean; banned_until?: string | null }> } = {}) {
+export function createMemorySupabase(options: { users?: Record<string, MemoryUser> } = {}) {
   const tables = new Map<string, Row[]>([["referral_reward_treasury_lock", [{ lock_id: 1, lease_token: null, lease_until: null, updated_at: new Date().toISOString() }]]]);
   const log: string[] = [];
   const reads: string[] = [];
@@ -224,7 +225,7 @@ export function createMemorySupabase(options: { users?: Record<string, { is_anon
       reads.push("auth.users");
       const user = users.get(id);
       if (!user) return { data: { user: null }, error: { message: "User not found", status: 404 } };
-      return { data: { user: { id, is_anonymous: user.is_anonymous ?? false, banned_until: user.banned_until ?? null } }, error: null };
+      return { data: { user: { id, is_anonymous: user.is_anonymous ?? false, banned_until: user.banned_until ?? null, identities: user.identities ?? [] } }, error: null };
     } } },
     memory: {
       rows: (name: string) => table(name),
@@ -232,7 +233,7 @@ export function createMemorySupabase(options: { users?: Record<string, { is_anon
       /** Every table a query was started on, reads and writes alike. */
       queried: () => [...reads],
       onWrite(hook: typeof beforeWrite) { beforeWrite = hook; },
-      addUser(id: string, user: { is_anonymous?: boolean; banned_until?: string | null } = {}) { users.set(id, user); },
+      addUser(id: string, user: MemoryUser = {}) { users.set(id, user); },
     },
   };
 }

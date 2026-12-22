@@ -80,6 +80,8 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(bad, /🔴 2 grant USDC gagal/);
   assert.match(bad, /🔴 Treasury USDC tidak terbaca/);
   assert.match(bad, /Total: \$10,00 · -\$5,00 sejak digest sebelumnya/);
+  assert.match(formatDigest(FULL, AT), /^🟠 Saldo sponsor gas di bawah 2\.000 XLM/, "123,45 XLM left");
+  assert.doesNotMatch(formatDigest({ ...FULL, gas: { availableStroops: "20000000000", paidStroops: "0", paidTx: 0, unlanded: 0 } }, AT), /Saldo sponsor/);
   assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0 } }, AT), /🟢 Tidak ada error/);
 });
 

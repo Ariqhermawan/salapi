@@ -36,6 +36,7 @@ const sources = {
   // The list-shaped skeleton Activity shows while it has no kept page.
   "@/components/ui/LoadingSkeleton": compile("components/ui/LoadingSkeleton.tsx"),
   "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
+  "./sponsor-refusals.ts": compile("lib/i18n/sponsor-refusals.ts"),
   "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
   "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
   "@/lib/activity-receipt": compile("lib/activity-receipt.ts"),

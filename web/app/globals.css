@@ -611,7 +611,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
 /* On a computer the organizer's and Your causes' titles scroll away with the page: no blur over a bar that is not there. */
 @media (min-width:1024px) and (pointer:fine) {
   html[data-view="web"] .sl-app-frame:has([data-web-profile],[data-web-manage]) .sl-top-fade { height:0; }
-  html[data-view="web"] [data-web-profile] > [data-top-bar="veil"]::before { content:none; }
+  html[data-view="web"] :is([data-web-profile],[data-web-missing]) > [data-top-bar="veil"]::before { content:none; }
 }
 /* Figma 17 keeps the status bar and the home indicator over the offline screen. */
 .sl-app-frame:has([data-testid="offline-overlay"]) :is(.sl-prototype-statusbar,.sl-preview-home-indicator) { z-index:111; }
