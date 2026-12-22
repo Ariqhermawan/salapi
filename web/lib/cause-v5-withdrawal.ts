@@ -41,16 +41,24 @@ export type CauseV5WithdrawalRow = {
   at: number;
 };
 
-/** What Stellar said about one saved hash; null when it could not be asked. `ledgerTime` is the close time of the newest
- *  ledger that answer covers. */
-export type ChainAnswer = { status: "SUCCESS"; at: number } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint } | null;
+/** What Stellar said about one saved hash; null when it could not be asked. `ledgerTime` and `oldestTime` are the close
+ *  times of the newest and the oldest ledger that answer covers. */
+export type ChainAnswer = { status: "SUCCESS"; at: number } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
 
 /** Leeway past an envelope's expiry before its absence proves anything. */
 const EXPIRY_MARGIN_SECONDS = 30n;
+/** How long a reviewed payment is valid (lib/server/stellar.ts CONFIRMATION_TTL_SECONDS), and a little more. */
+const ENVELOPE_SECONDS = 150n;
 
 /** Not found in a ledger that closed well after the envelope's last valid second: it can never land any more. */
 export function expiredUnseen(answer: ChainAnswer, maxTime: bigint): boolean {
   return answer?.status === "NOT_FOUND" && answer.ledgerTime > maxTime + EXPIRY_MARGIN_SECONDS;
+}
+
+/** Not found by a node that still holds every ledger this envelope was ever valid in (it is signed at most
+ *  `ENVELOPE_SECONDS` before it expires): it never landed. */
+export function neverLanded(answer: ChainAnswer, maxTime: bigint): boolean {
+  return expiredUnseen(answer, maxTime) && answer?.status === "NOT_FOUND" && answer.oldestTime <= maxTime - ENVELOPE_SECONDS;
 }
 
 /**

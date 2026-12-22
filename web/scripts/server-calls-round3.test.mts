@@ -164,7 +164,7 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.deepEqual(sinces, [0, 1765890000000]);
   assert.equal(ok.headers.get("Cache-Control"), "no-store");
   assert.equal(ok.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
-  answer = { ok: false, error: "Recent event feed is unavailable." };
+  answer = { ok: false, error: "The Vault's latest activity could not be loaded. Try again in a moment." };
   const failed = await route.GET(new Request("https://salapi.invalid/api/public/disaster-vault/events?vault=usdc-v4"));
   assert.equal(failed.status, 503); assert.equal(failed.headers.get("Vercel-CDN-Cache-Control"), null);
   // The shared reader names no viewer: no session, no per-user vault choice [C8].

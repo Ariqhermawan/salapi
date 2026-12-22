@@ -5,6 +5,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import { passkeyLinkMessage } from "@/lib/passkey-wallet";
 import { readAccountWallet } from "@/lib/server/accountWallet";
+import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import {
   addPasskeySignerAs, prepareMasterKeyOff, readPasskeyCustody, submitMasterKeyOff, txLink,
@@ -79,6 +80,7 @@ async function movable(): Promise<{ owner: Owner; setup: SetupRow | null } | { e
   const { wallet, setup } = await readRows(owner);
   if (!wallet) return { error: "Your Salapi wallet could not be read." };
   if (wallet.custody === "turnkey") return { error: "This wallet already signs with your passkey." };
+  if (await hasLaunchedCauseV5(owner.ownerId)) return { error: "This wallet runs a cause, so it can't move to a passkey yet." };
   return { owner, setup };
 }
 

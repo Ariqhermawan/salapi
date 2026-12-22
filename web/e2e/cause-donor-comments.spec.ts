@@ -127,6 +127,37 @@ test("cause page: no Comments tab; a guest reads each comment under its donation
   await expect(page.getByText(/can comment/)).toHaveCount(0);
 });
 
+// A link to a tab used to scroll once: the shared reset put the page back at the top, and the comments card pushed the
+// tabs down when it came in. The tabs now stay in place until the reader scrolls.
+test("cause page: a link to a tab stays at the tabs while the comments come in, and lets go once the reader scrolls", async ({ page, baseURL }) => {
+  // The scroll area glides unless the reader asks for less motion: the link must land at once either way.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
+  await mockActions(page, { causeDonorComments: { ok: true, comments: [comment, anonymousComment], more: false },
+    causeDonorCommentState: { ok: true, status: "guest", own: [] } });
+  await openActivity(page);
+  await expect(page.locator(`[data-testid="cause-donor-comments-preview"]:visible`)).toHaveCount(1);
+  const tabs = page.getByRole("tablist", { name: "Cause details" });
+  const top = async () => Math.round((await tabs.boundingBox())!.y);
+  await expect.poll(top).toBeLessThan(130);
+  // Whatever still comes in above them (a photo, a late card) does not move them, also in Safari, which has no scroll
+  // anchoring of its own.
+  await page.getByTestId("cause-donor-comments-preview").evaluate(async card => {
+    document.getElementById("app-content")!.style.overflowAnchor = "none";
+    card.style.paddingBottom = "300px";
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  });
+  expect(await top()).toBeLessThan(130);
+  await page.mouse.move(195, 400);
+  await page.mouse.wheel(0, -300);
+  await expect.poll(top).toBeGreaterThan(300);
+  // The reader's own place wins after a reload.
+  await page.waitForTimeout(700);
+  const place = await top();
+  await page.reload();
+  await expect.poll(top).toBeGreaterThan(place - 60);
+});
+
 test("cause page: a donor comments from Add a comment on their own uncommented row, and can remove their comment", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
   const posted = { ...comment, id: "00000000-0000-4000-9000-000000000003", by: "@rina_p", text: "Kids can study after dark now.", transactionHash: "e".repeat(64) };

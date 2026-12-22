@@ -25,9 +25,13 @@ export type WalletActivityContext = {
   title: string | null;
   circleId?: string;
   /** The campaign's Cause deployment, from the verified invocation's contract, and its route prefix (`/cause/v3-1`):
-   *  1 and 2 are the XLM deployments (Cause v1, Cause v2), 3 and 4 the USDC ones (route prefixes `v3` and `v4`, K14). */
-  causeVersion?: 1 | 2 | 3 | 4;
-  /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). */
+   *  1 and 2 are the XLM deployments (Cause v1, Cause v2), 3 and 4 the USDC ones (route prefixes `v3` and `v4`, K14),
+   *  5 is Cause v5 (withdraw anytime, USDC). */
+  causeVersion?: 1 | 2 | 3 | 4 | 5;
+  /** Cause v5 only: the tip inside this gift's amount. The row is the whole payment, its two fee transfers included. */
+  tipUnits?: string;
+  /** Immutable organizer fee read from that campaign's on-chain config (0–500 bps). Never set for Cause v5, which takes
+   *  its fees when the organizer withdraws: a v5 gift has no split of its own. */
   organizerFeeBps?: number;
   /** The campaign's on-chain category, for its mark on the card. */
   category?: string;
@@ -45,6 +49,7 @@ export type WalletActivityContext = {
   title: null;
   circleId?: undefined;
   causeVersion?: undefined;
+  tipUnits?: undefined;
   organizerFeeBps?: undefined;
   category?: undefined;
   coverSrc?: undefined;

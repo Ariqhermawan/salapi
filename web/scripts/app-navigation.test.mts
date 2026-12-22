@@ -132,6 +132,24 @@ test("Back/forward restores each entry's scroll and harmless UI selection, new p
   stop();
 });
 
+test("only Back, Forward and a reload count as a return; a new screen or a restarted tracker does not", () => {
+  const context = fakeWindow(); const tracker = context.tracker(); let stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "a link opened in a new page");
+  stop(); stop = tracker.start();
+  assert.equal(tracker.isReturn(), false, "React mounts the effect twice in development");
+  commit(context, tracker);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false);
+  context.win.history.go(-1);
+  assert.equal(tracker.isReturn(), true);
+  navigate(context, tracker, "/circles/cebu");
+  assert.equal(tracker.isReturn(), false, "the next screen is new, also right after a Back");
+  stop();
+  const reloaded = context.tracker(); stop = reloaded.start();
+  assert.equal(reloaded.isReturn(), true, "a reload");
+  stop();
+});
+
 test("Testnet campaign page count is harmless per-entry state and survives Back/forward", () => {
   const context = fakeWindow("/campaigns"); const tracker = context.tracker(); const stop = tracker.start(); commit(context, tracker);
   tracker.writeView("testnet-campaigns", { pages: 2 });

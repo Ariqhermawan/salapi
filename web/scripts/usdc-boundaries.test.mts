@@ -30,9 +30,9 @@ function walk(directory: URL): string[] {
 }
 
 const WEB = new URL("../", import.meta.url);
-const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcurrentVaultKey\b/;
+const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcauseV5CreateFor\b|\bcurrentVaultKey\b/;
 /** Where the per-user choices are defined; every module that could call them is scanned below. */
-const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
+const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeV5Rollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
 
 function resolveImport(specifier: string, from: URL): URL | null {
   const base = specifier.startsWith("@/") ? new URL(specifier.slice(2), WEB) : new URL(specifier, from);
@@ -344,7 +344,7 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.match(String((await api.disasterV4State(IDS.legacyVault)).error), missing, "a contract id is not a vault key");
   assert.match(String((await api.disasterV4Proposals("0")).error), missing);
   assert.match(String((await api.disasterV4PartnerAssignment("storm-2026")).error), missing);
-  assert.match(String((await api.disasterV4Events()).error), /Recent event feed is unavailable/);
+  assert.match(String((await api.disasterV4Events()).error), /latest activity could not be loaded/);
   assert.match(String((await api.disasterV4Approve("1")).error), missing);
   assert.match(String((await api.disasterV4Execute("1")).error), missing);
   assert.match(String((await api.disasterV4Control("Pause")).error), missing);

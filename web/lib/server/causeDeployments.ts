@@ -3,6 +3,7 @@ import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import type { VaultKey } from "@/lib/vault-key";
 import { causeActionRouteId, causeV2RouteId, isUsdcCauseRouteKey, type CauseV2RouteId } from "@/lib/cause-deployment";
+import { causeV5CreateFor } from "@/lib/server/causeV5Rollout";
 import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS } from "@/lib/server/stellar";
 import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
 
@@ -21,7 +22,7 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
  * - `v5`: Cause v5 · USDC CBQENV… (withdraw anytime, 21 Dec 2026), `wasm` 5: its own ABI, read by
  *   lib/server/causeCampaignV5.ts only. Its switch is SALAPI_CAUSE_V5 (lib/server/causeV5Rollout.ts), not the rollout
- *   above, so nothing here ever lists it or sends new causes to it.
+ *   above: that switch alone sends new causes to it, and no list here ever shows it.
  */
 
 export type CauseDeploymentKey = "v1" | "v2" | "v3" | "v4" | "v5";
@@ -116,8 +117,11 @@ export function pinnedCauseV2ContractIds(): string[] {
  * because PR-06 pins only an id that passed its read-back (DESIGN R1). The caller verifies the deployment
  * (verifiedCauseDeployment) before it writes, so a v3 that later fails verification fails closed for that user, in
  * `preview` as in `default`, and never falls back to XLM. PR-08 and PR-09 keep that rule when they start calling this.
+ *
+ * Cause v5 comes first for whoever its own switch lets create there (causeV5CreateFor: nobody while it is off).
  */
 export function currentCauseDeployment(userId: string | null): CauseDeployment {
+  if (causeV5CreateFor(userId)) return requireCauseDeployment("v5");
   if (usdcForUser(userId)) {
     // K14 (20 Dec 2026): new causes go to the split-claims contract (route prefix v4); v3 keeps its causes and gifts.
     const usdc = causeDeployment("v4") ?? causeDeployment("v3");

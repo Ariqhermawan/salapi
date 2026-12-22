@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   causeProgressPercent,
   causeV2DraftIdFromMetadataUri,
@@ -104,4 +105,13 @@ test("funding progress uses integer arithmetic and stays within the progress-bar
   assert.equal(causeProgressPercent("0", "4"), 0);
   assert.equal(causeProgressPercent("-1", "4"), 0);
   assert.equal(causeProgressPercent("bad", "4"), 0);
+});
+
+test("a Vault feed that did not answer says one plain sentence, in the reader's language", () => {
+  const text = "The Vault's latest activity could not be loaded. Try again in a moment.";
+  const files = ["lib/server/disasterV4Events.ts", "app/api/public/disaster-vault/events/route.ts", "app/disaster-actions.ts", "components/DisasterControls.tsx",
+    "components/screens/DisasterRecipientScreen.tsx"];
+  for (const file of files) assert.ok(readFileSync(new URL(`../${file}`, import.meta.url), "utf8").includes(`error: "${text}"`), file);
+  assert.equal(disasterVaultCopy("en")(text), text);
+  for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(disasterVaultCopy(locale)(text), text, locale);
 });
