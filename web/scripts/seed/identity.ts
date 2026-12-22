@@ -66,6 +66,8 @@ export function createSeedIdentity(organizer: SeedOrganizer, signer: () => Promi
       "lib/server/confirmationIntent": confirmationIntent,
       "lib/server/userWallet": userWallet,
       "lib/server/accountWallet": accountWallet,
+      // No cookies here: a module that asks who is signed in some other way stops instead of acting as nobody.
+      "lib/supabase/server": { async createSupabaseServer() { throw new Error("The seed has no browser session; override the module that reads it."); } },
     },
     pendingIntents: () => intents.size,
   };

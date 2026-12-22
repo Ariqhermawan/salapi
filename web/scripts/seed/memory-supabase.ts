@@ -4,8 +4,8 @@
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
-type Filter = { kind: "eq" | "in"; key: string; value: unknown };
-type Result = { data: unknown; error: { message: string } | null };
+type Filter = { kind: "eq" | "in" | "gte"; key: string; value: unknown };
+type Result = { data: unknown; error: { message: string } | null; count?: number };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
   cause_campaign_v2_drafts: () => ({
@@ -31,10 +31,12 @@ export function createMemorySupabase() {
     const filters: Filter[] = [];
     let order: { key: string; ascending: boolean } | null = null;
     let limit: number | null = null;
+    let counting = false;
     let range: [number, number] | null = null;
     const project = (row: Row) => !columns || columns === "*" ? { ...row }
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
+      : filter.kind === "gte" ? String(row[filter.key]) >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
       const rows = table(name);
@@ -58,16 +60,18 @@ export function createMemorySupabase() {
       return selected;
     }
     const finish = (rows: Row[], mode: "many" | "single" | "maybe"): Result => {
+      if (counting) return { data: null, error: null, count: rows.length };
       const data = rows.map(project);
       if (mode === "many") return { data: operation === "select" || columns ? data : null, error: null };
       if (data.length > 1 || mode === "single" && data.length !== 1) return { data: null, error: { message: "Expected one row" } };
       return { data: data[0] ?? null, error: null };
     };
     const builder = {
-      select(value = "*") { columns = value; return builder; },
+      select(value = "*", options?: { count?: "exact"; head?: boolean }) { columns = value; counting = options?.head === true; return builder; },
       insert(value: Row) { operation = "insert"; payload = value; return builder; },
       update(value: Row) { operation = "update"; payload = value; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
+      gte(key: string, value: unknown) { filters.push({ kind: "gte", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },
       order(key: string, options?: { ascending?: boolean }) { order ??= { key, ascending: options?.ascending !== false }; return builder; },
       limit(value: number) { limit = value; return builder; },

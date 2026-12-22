@@ -1,27 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash } from "node:crypto";
-import ts from "typescript";
+import { fileURLToPath } from "node:url";
+import { createAppModuleLoader } from "./seed/app-modules.ts";
+
+const WEB = fileURLToPath(new URL("..", import.meta.url));
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const walletAddress = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 
+/** The real action with every real module it imports. Only its edges are replaced: the ledger, storage, prices, the
+ *  signed-in wallet and who may sign. */
 function loadActions(overrides: Record<string, unknown> = {}) {
-  const path = new URL("../app/cause-v1-actions.ts", import.meta.url);
-  const code = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
-  } }).outputText;
-  const exports = {};
-  const defaults: Record<string, unknown> = {
-    "@stellar/stellar-sdk": { StrKey: {}, xdr: {} },
+  const edges: Record<string, unknown> = {
+    // The ledger stand-in below already answers with parsed campaigns.
     "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh" }) },
-    "@/lib/money": { marketUsdToStroops: () => 1n },
-    "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
-    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
@@ -52,18 +46,10 @@ function loadActions(overrides: Record<string, unknown> = {}) {
       setCauseV1OperationStatus: async () => ({}),
     },
     "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: false }) },
+    "@/lib/supabase/server": { createSupabaseServer: async () => { throw new Error("no browser session here"); } },
   };
-  runInNewContext(code, {
-    exports, Buffer, URL, TextEncoder, AbortSignal, Date, process: { env: {} },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHash };
-      if (Object.hasOwn(overrides, name)) return overrides[name];
-      if (Object.hasOwn(defaults, name)) return defaults[name];
-      throw new Error(`Unexpected import ${name}`);
-    },
-  });
-  return exports as Record<string, (...args: unknown[]) => Promise<TestActionResult>>;
+  const replaced = Object.fromEntries(Object.entries({ ...edges, ...overrides }).map(([name, exports]) => [name.slice(2), exports]));
+  return createAppModuleLoader(WEB, replaced).load<Record<string, (...args: unknown[]) => Promise<TestActionResult>>>("app/cause-v1-actions");
 }
 
 type TestActionResult = { ok: boolean; error?: string; ownerId?: string; causes?: Array<{ id: string }>;

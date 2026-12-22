@@ -29,6 +29,7 @@
     "test:week2-d2": "node --experimental-strip-types --test scripts/stellar-federation.test.mts scripts/wallet-activity-muxed.test.mts",
     "test:market": "node --experimental-strip-types --test scripts/market-prices.test.mts scripts/market-price-ui.test.mts scripts/market-usdc-display.test.mts scripts/brand-attribution.test.mts scripts/market-price-history.test.mts",
     "test:rules": "node --experimental-strip-types --test scripts/lint-rules.test.mts scripts/migrations-access.test.mts scripts/feature-map.test.mts",
+    "test:rest": "node scripts/test-rest.mjs",
     "test:admin": "node --experimental-strip-types --test scripts/admin-panel.test.mts scripts/ops-monitoring.test.mts scripts/action-errors.test.mts scripts/contract-ttl.test.mts",
     "test:organizer": "node --experimental-strip-types --test scripts/organizer-follows.test.mts scripts/cause-v2-reviews.test.mts scripts/organizer-follows-reviews-migrations.test.mts scripts/cause-organizer-lookup.test.mts scripts/organizer-tip.test.mts scripts/organizer-tips-migration.test.mts scripts/organizer-activity.test.mts scripts/live-figures.test.mts",
     "test:cause-reports": "node --experimental-strip-types --test scripts/cause-reports.test.mts scripts/cause-report-routes.test.mts",

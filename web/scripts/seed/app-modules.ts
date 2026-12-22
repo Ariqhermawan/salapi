@@ -20,6 +20,19 @@ const EXTENSIONS = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
 /** Modules that only exist inside a Next.js request. Loading one means an override is missing. */
 const REQUEST_ONLY = new Set(["next/headers", "next/navigation", "next/cache", "@supabase/ssr"]);
 
+/** Compiled once per process: a test that makes a loader per case reads the same files each time. */
+const compiled = new Map<string, string>();
+function compile(file: string): string {
+  const kept = compiled.get(file);
+  if (kept !== undefined) return kept;
+  const output = ts.transpileModule(readFileSync(file, "utf8"), {
+    fileName: file,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  compiled.set(file, output);
+  return output;
+}
+
 /**
  * @param webRoot absolute path of the Next.js app (web/)
  * @param overrides app-relative module path without extension (e.g. "lib/server/confirmationIntent") → exports
@@ -55,11 +68,7 @@ export function createAppModuleLoader(webRoot: string, overrides: Record<string,
     if (cached) return cached.exports;
     const record = { exports: {} as Record<string, unknown> };
     cache.set(file, record);
-    const output = ts.transpileModule(readFileSync(file, "utf8"), {
-      fileName: file,
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
-    }).outputText;
-    const wrapper = runInThisContext(`(function (exports, require, module, __filename, __dirname) {${output}\n})`, { filename: file }) as
+    const wrapper = runInThisContext(`(function (exports, require, module, __filename, __dirname) {${compile(file)}\n})`, { filename: file }) as
       (exports: unknown, require: (spec: string) => unknown, module: unknown, filename: string, dirname: string) => void;
     wrapper(record.exports, spec => requireFrom(file, spec), record, file, dirname(file));
     return record.exports;
