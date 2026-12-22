@@ -7,3 +7,55 @@
 .hint { margin: 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .actions { padding-top: 16px; }
 .actions :global(.sl-btn) { min-height: 52px !important; border-radius: 999px !important; font-weight: 500 !important; }
+
+/* The history (Settings > What's new, Ariq 23 Dec 2026). On a phone the calendar and the list share one place of one height,
+   so picking a date never moves the sheet; whichever is not in use is hidden but keeps its scroll. */
+.history { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; color: var(--sl-ink); }
+.range { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; }
+.range p, .failed p, .month p { margin: 0; }
+.range p { color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.pick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-ink); font: inherit; font-size: 14px; font-weight: 500; line-height: 20px; cursor: pointer; }
+.pick::after { content: ""; position: absolute; inset: -2px 0; }
+.pick[aria-expanded="true"] { background: var(--sl-tint); color: var(--sl-primary-ink); }
+.failed { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 4px 12px; border-radius: 12px; background: var(--sl-surface-alt); font-size: 14px; line-height: 20px; }
+.failed button { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--sl-primary-ink); font: inherit; font-weight: 500; cursor: pointer; }
+.calendar, .days { grid-row: 3; grid-column: 1; height: min(52svh, 440px); overflow-y: auto; overscroll-behavior: contain; }
+.calendar, .history[data-picking="true"] .days { visibility: hidden; }
+.history[data-picking="true"] .calendar { visibility: visible; }
+
+.month { display: flex; align-items: center; gap: 4px; padding-left: 4px; }
+.month p { flex: 1; font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
+.month button { display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--sl-primary-ink); cursor: pointer; }
+.month button:disabled { color: var(--sl-disabled); cursor: default; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.weekday { padding: 4px 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; text-align: center; }
+/* A day with notes is dark with a dot under its number; one without is faded and cannot be tapped. */
+.grid button { position: relative; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--sl-ink); font: inherit; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; }
+.grid button:disabled { color: var(--sl-disabled); font-weight: 400; cursor: default; }
+.grid button:not(:disabled)::after { content: ""; position: absolute; bottom: 6px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 99px; background: var(--sl-primary); }
+.grid button[aria-current]:not(:disabled) { background: var(--sl-primary-pressed); color: #fff; }
+.grid button[aria-current]:not(:disabled)::after { background: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .grid button:not(:disabled, [aria-current]):hover, .month button:not(:disabled):hover { background: var(--sl-surface-alt); }
+}
+
+.days { position: relative; outline-offset: -2px; }
+.day { padding-bottom: 16px; }
+/* The oldest day can reach the top too, so a date picked in the calendar is always the one on top. */
+.day:last-of-type { min-height: 100%; }
+.day h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 0 8px; background: var(--sl-surface); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; outline-offset: -2px; }
+.day h3:focus-visible, .days:focus-visible { outline: 2px solid var(--sl-focus); }
+.more { min-height: 44px; margin-top: 4px; padding: 0 20px 0 0; border: 0; background: none; color: var(--sl-primary-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+
+/* The web version on a computer: a wider card with the calendar beside the list, wherever the card has the room (/settings
+   itself is a phone-wide column there, and keeps the phone's layout). */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global([role="dialog"]):has(> .history) { width: min(840px, 100% - 48px); padding-top: 20px; container: whats-new / inline-size; }
+}
+@container whats-new (min-width: 700px) {
+  .history { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 32px; height: clamp(420px, 56svh, 480px); }
+  .pick { display: none; }
+  .calendar { grid-row: 2; height: auto; visibility: visible; }
+  .failed { align-self: start; }
+  .days { grid-row: 1 / -1; grid-column: 2; height: auto; }
+}

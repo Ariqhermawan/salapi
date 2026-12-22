@@ -13,7 +13,7 @@ import { readGuards } from "@/lib/ui/auto-update";
 import { WHATS_NEW_DELAY_MS, localStore, markRead, startSeen, unreadNotes } from "@/lib/whats-new";
 import styles from "./WhatsNewSheet.module.css";
 
-const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
+export const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
 
 /** The release notes as dated lists in the reader's language, as text, never as HTML; notes of one day share its date. The What's new sheet and the
  *  update card (UpdateStrip) both draw them; the card sets `--sl-notes-size` and `--sl-notes-line` for its smaller text. */

@@ -42,10 +42,10 @@ import { useAccountCounts } from "./useAccountCounts";
 import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
-import { WhatsNewSheet } from "@/components/WhatsNewSheet";
+import { WhatsNewHistory } from "@/components/WhatsNewHistory";
 import { REFERRAL_HIDDEN } from "@/lib/referral";
 import { RELEASE_NOTES } from "@/lib/release-notes";
-import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
+import { localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
@@ -711,7 +711,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           <Btn kind="secondary" onClick={() => setInstallSteps(null)}>{shellCopy(locale, "Done")}</Btn>
         </div>
       </BottomSheet>
-      <WhatsNewSheet open={whatsNewOpen} notes={RELEASE_NOTES.slice(0, HISTORY_AT_MOST)} onClose={() => setWhatsNewOpen(false)} />
+      <WhatsNewHistory open={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
       <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
         <div className={styles.signOutActions}>
           <button type="button" className={styles.signOutConfirm} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>
