@@ -31,9 +31,9 @@ import { formatUsdCents } from "@/lib/ui/cause-amounts";
 import { formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
 import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { shareCauseText } from "@/lib/cause-poster";
-import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
-  causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+  causeV2Claimable, causeV2ClaimMissing, causeV2ClaimOpensAt, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
   readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
   causeV2ConfirmClaimFee, causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PrepareClaimFee, causeV2PendingManageAction, causeV2PrepareManageAction,
@@ -130,7 +130,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const [note, setNote] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [localPhoto, setLocalPhoto] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [rawError, setError] = useState<string | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [testnetWaiverOptIn, setTestnetWaiverOptIn] = useState(false);
@@ -141,7 +141,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
   const [pendingLink, setPendingLink] = useState("");
-  const [pendingError, setPendingError] = useState("");
+  const [rawPendingError, setPendingError] = useState("");
+  // The server answers in English: every sentence a dictionary knows is shown in the reader's language.
+  const say = (text: string) => causeOrganizerText(locale, causeUsdcLineText(locale, text));
+  const error = rawError && say(rawError), pendingError = say(rawPendingError);
   const [kyc, setKyc] = useState<CauseKycView>("loading");
   const [sent, setSent] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -423,7 +426,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       const pending = "pending" in result && result.pending === true;
       setReceipt({ hash, link, pending, message: pending
         ? c("The transaction may still be confirming. Check its on-chain status before trying again.")
-        : causeUsdcLineText(locale, result.error) });
+        : say(result.error) });
       return;
     }
     if (review.kind === "release") setTestnetWaiverOptIn(false);
@@ -436,7 +439,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     const result = await causeV2CheckOperation(receipt.hash);
     setLoading(false);
     if (!result.ok) {
-      setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: result.error });
+      setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: say(result.error) });
       return;
     }
     setReceipt({ hash: result.hash, link: result.link, message: c("Confirmed on Stellar.") });
@@ -469,6 +472,17 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
   // The deadline's clock is the organizer's own, so it is written once the page runs in their browser.
   const ready = useClientReady();
+  // The server checks this wait itself, at Review and at Confirm.
+  const opensAt = view?.owner && claimable && currentStage ? causeV2ClaimOpensAt(currentStage.approvedAt, BigInt(view.now)) : null;
+  const waitText = opensAt && ready ? c("You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
+    { date: formatCauseDate(opensAt, locale, { withYear: false, withTime: true }) }) : "";
+  // The wait can end while the page is open: coming back to it reads the cause again.
+  useEffect(() => {
+    if (!opensAt) return;
+    const reread = () => void causeV2ReadPayout(routeId).then(result => { if (result.ok) setView(result); });
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
+  }, [opensAt, routeId]);
   const missingText = missingLine && proofDue && ready
     ? `${missingLine} ${c("If no proof is posted by {date}, refunds open.", { date: formatCauseDate(proofDue, locale, { withYear: false, withTime: true }) })}` : missingLine;
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);
@@ -599,9 +613,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             {proofState === "review" && <button type="button" className={styles.tintButton} onClick={() => setProofSheet(true)}>{c("View proof")}</button>}
             {proofState === "released" ? <p className={styles.centerNote}>{feeStage >= 0 ? c("Cause funds claimed to {to}. Your benefit is still in escrow.", { to: payTo })
               : c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
-              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen}
+              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen || !!opensAt}
                 onClick={() => router.push(`/manage/${routeId}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : campaign.feeClaims ? c("Claim the cause funds") : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-              {missingText && <p className={styles.centerNote}>{missingText}</p>}
+              {(missingText || waitText) && <p className={styles.centerNote}>{missingText || waitText}</p>}
             </>}
             {feeStage >= 0 && <div className={styles.kycRow}>
               <span className={styles.kycCopy}>
@@ -675,10 +689,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <div className={styles.doodle} aria-hidden="true"><img src="/prototype-ui/doodle-coins.png" alt="" /></div>
         </div>
         {cta(<>
-          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable
+          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable || !!opensAt
             || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))} onClick={() => void prepareRelease()}>
             {loading ? c("Claiming…") : c("Claim {amount}", { amount: amount(toYouStroops).primary })}</button>
-          <p className={styles.ctaHint}>{c("Claimed funds can't be pulled back.")}</p>
+          <p className={styles.ctaHint}>{waitText || c("Claimed funds can't be pulled back.")}</p>
         </>)}
       </>}
 

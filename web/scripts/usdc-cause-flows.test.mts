@@ -17,6 +17,7 @@ import { formatXlmDisplay } from "../lib/format-stroops-display.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
 import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
+import { causeV2ClaimOpensAt } from "../lib/cause-v2-manage.ts";
 import * as causeBudget from "../lib/cause-budget.ts";
 import * as causePartner from "../lib/cause-partner.ts";
 
@@ -97,7 +98,7 @@ function causeV2Actions(options: ActionOptions = {}) {
     "@stellar/stellar-sdk": sdk,
     "@/lib/cause-campaign-v2": { causeV2Struct: (fields: unknown) => fields, parseCauseV2OwnedCampaignPage: () => ({ causes: [], nextBefore: null }) },
     "@/lib/cause-v2-kyc-mode": { selectCauseV2PayoutKycMode: async () => { calls.kyc += 1; return "testnet_waiver"; } },
-    "@/lib/cause-v2-manage": { CAUSE_V2_MANAGE_METHODS: [], CAUSE_V2_MANAGE_OPERATION: {}, causeV2ManageApplied: () => true,
+    "@/lib/cause-v2-manage": { CAUSE_V2_MANAGE_METHODS: [], CAUSE_V2_MANAGE_OPERATION: {}, causeV2ClaimOpensAt, causeV2ManageApplied: () => true,
       causeV2ManageSnapshot: () => ({}), checkCauseV2ManageAction: () => ({}), parseCauseV2ManageAction: (value: unknown) => value },
     "@/lib/supabase/admin": supabase({ list: options.pending ?? [] }, calls.queries),
     "@/lib/server/confirmationIntent": {
@@ -298,10 +299,31 @@ test("PR-09 [C1]: confirm checks the token and asset against the deployment the 
   assert.equal(named.reason, "balance");
 });
 
+/** A stage whose third rating came `days` before the harness's ledger clock. */
+const ratedStage = (days: number) => ({ ...campaignFixture().stages[0], approved: true, ratingsCount: 3,
+  grossFunded: "100000000", funded: "93000000", approvedAt: String(1_800_000_000 - Math.round(days * 86_400)) });
+
+test("a claim opens 24 hours after the third rating: Review and Confirm both check it", async () => {
+  assert.equal(causeV2ClaimOpensAt("1000", 1_000n + 86_399n), "87400");
+  assert.equal(causeV2ClaimOpensAt("1000", 1_000n + 86_400n), null);
+  assert.equal(causeV2ClaimOpensAt(null, 0n), null, "the stage has no third rating yet: other checks answer");
+  const early = { state: "Approved", stages: [ratedStage(0.5)] };
+  const review = causeV2Actions({ campaign: early });
+  assert.equal((await review.api.causeV2PrepareRelease("v3-5", true)).error, "A payout opens 24 hours after the third rating.");
+  assert.equal(review.calls.kyc, 0); assert.deepEqual(review.calls.prepares, []);
+  const open = causeV2Actions({ campaign: { state: "Approved", stages: [ratedStage(1)] } });
+  assert.equal((await open.api.causeV2PrepareRelease("v3-5", true)).ok, true);
+  // A review saved for this same rating, confirmed too early: only the wait refuses it.
+  const { transactionXdr, feeStroops, payload } = JSON.parse(JSON.stringify(open.calls.intents[0]).replaceAll(ratedStage(1).approvedAt, ratedStage(0.5).approvedAt));
+  const confirm = causeV2Actions({ campaign: early, intent: { ownerId, walletAddress: wallet, transactionXdr, feeStroops, payload } });
+  assert.equal((await confirm.api.causeV2ConfirmRelease("intent-1")).error, "A payout opens 24 hours after the third rating.");
+  assert.equal(confirm.calls.submits, 0);
+});
+
 test("PR-09: release and refund on a USDC cause stop at a missing recipient line with typed copy; nothing is written or prepared", async () => {
   const refusal = { ok: false, code: "usdc_recipient", asset: "USDC", who: "beneficiary", reason: "no_trustline",
     error: usdcLines.CAUSE_USDC_LINE_MESSAGES.beneficiary.no_trustline };
-  const ready = { state: "Approved", stages: [{ ...campaignFixture().stages[0], approved: true, ratingsCount: 3, grossFunded: "100000000", funded: "93000000" }] };
+  const ready = { state: "Approved", stages: [ratedStage(2)] };
   const release = causeV2Actions({ campaign: ready, lines: { causeReleaseLineRefusal: async () => refusal } });
   const result = await release.api.causeV2PrepareRelease("v3-5", true);
   assert.deepEqual(plain(result), refusal);
