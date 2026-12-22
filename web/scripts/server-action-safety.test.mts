@@ -104,6 +104,12 @@ function walletSetup(options: { reads?: Read[]; readThrows?: Error; saveError?: 
   return { api, calls };
 }
 
+test("an anonymous Auth session gets no wallet: nothing is read, minted, funded or lent from the demo signer", async () => {
+  const { api, calls } = walletSetup({ user: { id: "isolated-user", is_anonymous: true } });
+  await assert.rejects(api.getSigner(), /Sign in/);
+  await assert.rejects(api.prepareAuthenticatedWallet(), /Sign in/);
+  assert.equal(calls.reads, 0); assert.equal(calls.mints, 0); assert.equal(calls.funding, 0); assert.equal(calls.upserts, 0); assert.equal(calls.demo, 0);
+});
 test("an existing canonical wallet is identity-checked without minting or funding", async () => {
   const { api, calls } = walletSetup();
   assert.equal((await api.getSigner()).publicKey, "saved-public");
@@ -414,7 +420,7 @@ type UsdcLine = { trustline: boolean; authorized: boolean; availableUnits: strin
 type RecipientLine = { trustline: boolean; authorized: boolean; headroomUnits?: string } | null | "unavailable";
 /** The tip router's pinned id (CONTRACTS.tipRouterUsdc). */
 const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
-function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
+function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
   /** The USDC rollout switch's environment, read live by the real lib/server/usdcRollout.ts (mutate it to flip). */
   rollout?: Record<string, string>;
   /** This wallet's USDC line on each balance read (null: the line could not be read, so the field is left out). */
@@ -483,7 +489,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
       submittedTransactionStatus: async () => { calls.status++; return options.result ?? { ok: false, pending: true, hash, error: "Isolated unknown" }; } },
     "@/lib/server/userWallet": {
       getSigner: async () => { calls.signers++; return { publicKey: "sender-public", secret: "isolated-secret", demo: options.demoSigner ?? false }; },
-      getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
+      getAuthenticatedSigner: async (expectedOwnerId?: string) => { if (options.authenticatedSignerFails) throw Error("Sign in to use signer controls"); if (expectedOwnerId !== undefined) assert.equal(expectedOwnerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, secret: "isolated-authenticated-secret", demo: false }; },
       // Confirm's signer for a consumed review: the server-held key here (a passkey wallet's signature is tested apart).
       getConfirmSigning: async (intent: { ownerId: string }) => { assert.equal(intent.ownerId, ownerId); calls.signers++; return { publicKey: options.signerPublicKey ?? arisanSender, signing: "isolated-authenticated-secret" }; },
       currentArisanPublicKey: options.viewerResolver ?? (async () => options.viewer === undefined ? "sender-public" : options.viewer),
@@ -963,6 +969,15 @@ test("Savings, Paluwagan and Arisan wrappers preserve pending hashes without ann
   ] as [string, unknown[]][]) {
     const { api, calls } = actionsSetup(method === "arisanJoin" ? { roomByCode: 1 } : method === "arisanCreate" ? { v42Contract: "isolated-arisan-v42" } : {}); const result = await api[method](...args);
     assert.equal(result.ok, false, method); assert.equal(result.pending, true, method); assert.equal(result.hash, hash, method); assert.equal(calls.sends, 1, method);
+  }
+});
+test("the older Paluwagan payments need the member's own saved wallet, never the shared demo signer", async () => {
+  for (const method of ["paluwaganPayMine", "paluwaganCollect"]) {
+    const guest = actionsSetup({ result: { ok: true, hash }, demoSigner: true, authenticatedSignerFails: true });
+    const refused = await guest.api[method]();
+    assert.equal(refused.ok, false, method); assert.equal(guest.calls.sends, 0, method);
+    const member = actionsSetup({ result: { ok: true, hash } });
+    assert.equal((await member.api[method]()).ok, true, method); assert.equal(member.calls.sends, 1, method);
   }
 });
 test("Arisan creation sends the reviewed prototype terms to its dedicated contract entry point", async () => {
