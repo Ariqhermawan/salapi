@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { RiArrowLeftSLine, RiCheckLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import { DELETE_ACCOUNT_EMAIL } from "@/lib/i18n/account-delete";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
@@ -13,7 +14,7 @@ import styles from "./WebSettings.module.css";
 export { styles as webSettingsStyles };
 
 export type WebSettingsPage = "username" | "account" | "invite" | "causes" | "saved" | "language" | "currency" | "appearance"
-  | "notifications" | "security" | "help" | "privacy" | "terms";
+  | "notifications" | "security" | "help" | "support" | "privacy" | "terms";
 type Item = [page: WebSettingsPage, label: string, href: string, doodle: string];
 
 /** The settings as the Settings drawer groups and names them (components/screens/SettingsScreen.tsx, view "settings"),
@@ -29,7 +30,8 @@ function useGroups(): [string, Item[]][] {
     [t("settings.preferences"), [["language", t("settings.language"), "/settings/language", "language"], ["currency", p.currency, "/settings/currency", "currency"],
       ["appearance", c.appearance, "/settings/appearance", "appearance"], ["notifications", t("settings.notifications"), "/notifications", "notifications"],
       ["security", t("settings.security"), "/settings/security", "security"]]],
-    [c.helpLegal, [["help", c.helpCenter, "/learn", "help-center"], ["privacy", c.privacy, "/privacy", "privacy"], ["terms", c.terms, "/terms", "terms"]]],
+    [c.helpLegal, [["help", c.helpCenter, "/learn", "help-center"], ["support", c.contactSupport, `mailto:${DELETE_ACCOUNT_EMAIL}`, "send-feedback"],
+      ["privacy", c.privacy, "/privacy", "privacy"], ["terms", c.terms, "/terms", "terms"]]],
   ];
 }
 

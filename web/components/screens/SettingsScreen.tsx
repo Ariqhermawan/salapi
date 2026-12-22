@@ -19,6 +19,7 @@ import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { useT } from "@/components/I18nProvider";
 import { LOCALE_META } from "@/lib/i18n/config";
+import { DELETE_ACCOUNT_EMAIL } from "@/lib/i18n/account-delete";
 import { accountCopy, type AccountCopyKey } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { accountPhotoCopy } from "@/lib/i18n/account-photo";
@@ -654,6 +655,14 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
             icon={doodle("help-center")}
             title={c.helpCenter}
             onClick={() => router.push("/learn")}
+            trailing={chevron}
+          />
+          {/* The address Privacy and Delete account already give; written out for a phone with no mail app. */}
+          <SettingRow
+            icon={doodle("send-feedback")}
+            title={c.contactSupport}
+            sub={DELETE_ACCOUNT_EMAIL}
+            onClick={() => { window.location.href = `mailto:${DELETE_ACCOUNT_EMAIL}`; }}
             trailing={chevron}
           />
           <SettingRow

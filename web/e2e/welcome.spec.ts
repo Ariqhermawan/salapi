@@ -213,6 +213,8 @@ test.describe("phone", () => {
     await expect(donate).toBeFocused();
     await donate.click();
     const amount = page.getByTestId("welcome-sheet-amount");
+    // One Donate screen takes the amount and sends it (K2), so two steps, as in the web popup.
+    await expect(amount.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveText(["1Donate", "2Done"]);
     await expect(amount.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
     // C09 (19 Dec 2026): the button reads Donate, as the signed-in Donate's since K2, and any amount can be typed.
     const go = amount.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true });

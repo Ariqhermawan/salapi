@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 208,
+    date: "2026-12-22",
+    items: {
+      en: ["Settings has Contact support, and on Donate the causes still taking gifts come first."],
+      tl: ["May I-contact ang support na sa Settings, at sa Donate, nauuna na ang mga fundraiser na tumatanggap pa ng donasyon."],
+      id: ["Pengaturan kini punya Hubungi support, dan di Donasi, galang dana yang masih menerima donasi tampil lebih dulu."],
+      vi: ["Cài đặt nay có Liên hệ hỗ trợ, và trong Quyên góp, các mục đích còn nhận quyên góp hiện trước."],
+    },
+  },
+  {
     id: 207,
     date: "2026-12-22",
     items: {

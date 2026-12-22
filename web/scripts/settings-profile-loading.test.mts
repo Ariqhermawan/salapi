@@ -17,6 +17,7 @@ import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { themeChoiceName } from "../lib/ui/theme.ts";
 import { useThemeChoice } from "../lib/ui/theme-store.ts";
+import { DELETE_ACCOUNT_EMAIL } from "../lib/i18n/account-delete.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
@@ -117,6 +118,7 @@ function loadScreen({
       if (dependency.startsWith("@phosphor-icons/react/")) return new Proxy({}, { get: () => () => null });
       if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
       if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
+      if (dependency === "@/lib/i18n/account-delete") return { DELETE_ACCOUNT_EMAIL };
       // The sheet and toast are portals into the phone frame; SSR shows the sheet's content only while open.
       if (dependency === "./AccountKit") return {
         BottomSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog", "aria-label": props.title }, props.children) : null,
@@ -813,7 +815,7 @@ test("the web drawer on a computer keeps only the card, All settings, Salapi app
 
   const slim = render(true, { inPanel: true });
   assert.ok(slim.includes(`>${c.allSettings}<`), "the drawer offers All settings");
-  for (const kept of [c.salapiApp, c.fundraising, c.yourCauses, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.privacy, c.terms]) {
+  for (const kept of [c.salapiApp, c.fundraising, c.yourCauses, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.contactSupport, DELETE_ACCOUNT_EMAIL, c.privacy, c.terms]) {
     assert.ok(slim.includes(kept.replaceAll("&", "&amp;")), `the web drawer keeps ${kept}`);
   }
   assert.ok(!slim.includes('id="account-title"'), "Username, Account details and Invite friends live on the Settings page");
