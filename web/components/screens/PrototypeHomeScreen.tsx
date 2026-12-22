@@ -234,7 +234,11 @@ function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode 
   </Link>;
 }
 
-export default function PrototypeHomeScreen({ liveData, web }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts }) {
+/** An organizer's own causes (components/cause-v5/HomeCauses.tsx) in place of the phone's cause picks, and what the
+ *  wallet card is then called: it leaves the causes' money out, so it is not the "Total balance". Absent for everyone else. */
+export type HomeOrganizerParts = { balanceLabel: string; list: ReactNode };
+
+export default function PrototypeHomeScreen({ liveData, web, organizer }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts; organizer?: HomeOrganizerParts }) {
   const { locale } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(prices);
@@ -341,11 +345,10 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       </Link>
       <HomeAccountButton guest={liveData?.guest ?? false} handle={liveData?.handle ?? null} photoUrl={liveData?.photoUrl ?? null} photoLoading={liveData?.photoLoading ?? false} />
     </header>
-    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>
-        <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : copy("Total balance")}</span>
+        <span><span className={styles.balanceLabel}>{liveData?.guest ? copy("Wallet") : organizer?.balanceLabel ?? copy("Total balance")}</span>
           {/* K11 Option A (owner pick, 20 Dec 2026; not in source Home08): the eye right after the label hides or shows the
               figure, the same choice as Security's Hide balance. A guest has no balance to hide. */}
           {liveData?.guest ? null : <button type="button" className={styles.eye} aria-label={copy("Hide balance")} aria-pressed={hidden}
@@ -421,6 +424,10 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
       <Action href={walletHref("/receive")} label={copy("Receive")}><RiQrCodeLine size={20} aria-hidden="true" /></Action>
     </nav>
 
+    {organizer ? <div className={styles.organizer}>{organizer.list}</div> : null}
+    {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
+    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
+
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
@@ -436,7 +443,7 @@ export default function PrototypeHomeScreen({ liveData, web }: { liveData?: Prot
         </div>
       </section>}
 
-    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {organizer ? null : liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>

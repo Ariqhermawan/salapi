@@ -5,7 +5,7 @@
 // Doodle and BottomSheet. Markup and class names follow src/components/*; styles are WalletKit.module.css.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { useWebView } from "@/components/WebView";
 import styles from "./WalletKit.module.css";
@@ -177,14 +177,16 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
 }
 
 /** BottomSheet: slides up inside the phone frame; closes on the overlay and on Escape. A modal dialog keeps focus.
- *  Closed, it stays 200 ms while it slides down, showing what it last held (source BottomSheet), then leaves. */
-export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string }) {
+ *  Closed, it stays 200 ms while it slides down, showing what it last held (source BottomSheet), then leaves.
+ *  `footer` is held at the bottom while the rest scrolls, so a long sheet always shows its button; `closeLabel` adds
+ *  a close button beside the title. Without them the sheet is drawn as before. */
+export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
   const mounted = useExitDelay(open);
-  const [shown, setShown] = useState({ title, children });
-  if (open && (shown.title !== title || shown.children !== children)) setShown({ title, children });
-  const content = open ? { title, children } : shown;
+  const [shown, setShown] = useState({ title, children, footer });
+  if (open && (shown.title !== title || shown.children !== children || shown.footer !== footer)) setShown({ title, children, footer });
+  const content = open ? { title, children, footer } : shown;
   const titleId = labelledBy ?? `wallet-sheet-${content.title.replace(/\W+/g, "-").toLowerCase()}`;
   useEffect(() => {
     const node = dialog.current;
@@ -216,10 +218,17 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
       if (open && backdrop.current && event.target === event.currentTarget && !closeDisabled) onClose();
       backdrop.current = false;
     }}>
-    <div className={styles.sheetBody}>
+    <div className={styles.sheetBody} data-pinned={content.footer ? "" : undefined}>
       <span className={styles.sheetHandle} aria-hidden />
-      <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>
-      {content.children}
+      {closeLabel ? <div className={styles.sheetHead}>
+        <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>
+        <button type="button" className={styles.sheetClose} aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}><RiCloseLine size={20} aria-hidden /></button>
+      </div> : <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>}
+      {content.footer ? <>
+        {/* Another step starts at its top. */}
+        <div key={step ?? content.title} className={styles.sheetScroll}>{content.children}</div>
+        <div className={styles.sheetFoot}>{content.footer}</div>
+      </> : content.children}
     </div>
   </dialog>;
 }

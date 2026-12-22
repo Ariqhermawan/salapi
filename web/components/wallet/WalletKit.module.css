@@ -228,6 +228,22 @@ button.method:active, a.method:active { scale: 0.98; }
 .sheetBody { max-height: min(90dvh, calc(var(--sheet-frame-height, 100dvh) * 0.9)); overflow-y: auto; padding: 8px 20px calc(24px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
 .sheetHandle { display: block; width: 36px; height: 4px; margin: 0 auto 16px; border-radius: 99px; background: var(--sl-fill); }
 .sheetTitle { margin: 0 0 16px; font: 500 20px/28px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+/* A sheet with a pinned button (`footer`): the middle scrolls, the button stays. The scroller reaches the sheet's edges
+   so focus rings are not cut, and a hairline says there is more under it. */
+.sheetBody[data-pinned] { display: flex; flex-direction: column; overflow: hidden; }
+.sheetBody[data-pinned] > * { flex: none; }
+.sheetBody[data-pinned] > .sheetScroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 -20px; padding: 2px 20px 16px; overscroll-behavior: contain; }
+.sheetFoot { display: grid; gap: 8px; margin: 0 -20px; padding: 12px 20px 0; border-top: 1px solid var(--sl-line); }
+/* A long label in a narrow sheet (Vietnamese at 320 px) takes a second line instead of leaving the button. */
+.sheetFoot > .btn { height: auto; padding-block: 8px; white-space: normal; }
+/* The way back or around, beside the main button: blue on tint, so it never reads as switched off. */
+.sheetFoot > .btnSecondary { color: var(--sl-primary-ink); background: var(--sl-tint); border-color: transparent; }
+.sheetHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sheetHead > .sheetTitle { margin: 6px 0; }
+.sheetClose { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-sub); transition: scale 150ms ease-out; }
+.sheetClose::after { content: ''; position: absolute; inset: -4px; }
+.sheetClose:active:not(:disabled) { scale: 0.96; }
+.sheetClose:disabled { opacity: 0.45; }
 @keyframes sheetIn { from { transform: translate(-50%, 100%); } }
 @keyframes fadeIn { from { opacity: 0; } }
 .stepsList { display: grid; gap: 14px; margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; }
