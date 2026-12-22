@@ -35,6 +35,7 @@ import { useExitValue } from "@/lib/ui/useExitDelay";
 import ActivityReceiptSheet from "./ActivityReceiptSheet";
 import TransferActivityDetail from "./TransferActivityDetail";
 import { useWebLayoutShown } from "@/components/WebView";
+import { useScrolled } from "./AccountKit";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import { WebActivityHistory, WebActivityHistoryWaiting, WebActivityRail, WebActivityRailWaiting } from "@/components/web/WebActivity";
 import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
@@ -182,6 +183,7 @@ export default function ActivityScreen() {
   const m = moneyCopy(locale);
   const h = activityCopy(locale);
   const r = receiptCopy(locale);
+  const scrolled = useScrolled();
   const { prices } = useMarketPrices();
   // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the notes under the list name none.
   const usdcViewer = useXlmDollarsOnly();
@@ -467,7 +469,7 @@ export default function ActivityScreen() {
   }
   return (
     <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
-      <header className={styles.header}>
+      <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
         <h1>{m("Activity")}</h1>
       </header>
       <div className={styles.tabs} role="tablist" aria-label={m("Activity source")}>
