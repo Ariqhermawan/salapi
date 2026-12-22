@@ -19,10 +19,11 @@ test("landing matches the prototype's page bar, three languages, four figures, a
   for (const label of ["statOrganizers", "statCauses", "statRaised", "statDonors"]) {
     assert.match(landing, new RegExp(`data-copy="${label}"`));
   }
-  // The app loads into the phone from landing.js: once on the phone page, and on the hero only where the hand shows it.
-  assert.match(landing, /class="live-app" data-src="\/app"/);
-  assert.doesNotMatch(landing, /class="live-app" src=/);
-  assert.match(js, /device\.inert = true/);
+  // The app loads into the phone from landing.js, on the phone page alone. The first page has drawings in the phone's
+  // place (Ariq, 23 Dec 2026), so it never loads the app.
+  assert.match(landing, /class="live-app" title="Interactive Salapi app preview"/);
+  assert.doesNotMatch(landing, /class="live-app"[^>]* (?:data-)?src=/);
+  assert.match(css, /\[data-lp='hero'\] \.stage-lp \.device-slot \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 639px\)/);
   assert.match(css, /@media \(min-width: 1024px\)/);
   assert.match(css, /\.lp-bar \{/);
@@ -47,8 +48,6 @@ test("the bar is 72 tall from 640 wide and the phone and the veil follow it", ()
   assert.match(css, /@media \(min-width: 640px\) \{\s*html\[data-site='lp'\] \{ --lp-bar: 72px; \}\s*\.lp-bar \.lp-tabs \{ align-self: center; height: 48px; \}/);
   assert.match(css, /html\[data-site='lp'\] \{ --lp-bar: 48px; \}/);
   assert.match(css, /\[data-lp='app'\] \.stage \{ padding-top: calc\(var\(--lp-bar\) \+ 16px\)/);
-  assert.match(css, /--device-s: min\(0\.88, \(var\(--vh-n\) - 72 - 32\) \/ 868, \(var\(--vw-n\) - 620\) \/ 700\)/);
-  assert.match(css, /margin-top: max\(0px, calc\(2 \* var\(--lp-bar\) - \(100dvh - 868px \* var\(--device-s\)\)\)\)/);
   assert.match(css, /#lp-veil \{ --s: min\(1, \(var\(--vh-n\) - 112\) \/ 868\); padding-top: 64px; \}/);
 });
 
@@ -148,10 +147,10 @@ test("Docs is the bar's third tab, beside Try the App, in short words that fit a
 });
 
 test("landing links stay on production routes and map prototype documentation to /docs", () => {
-  // The two cards and Docs carry data-leave, so a touch screen opens the app itself (appHref) rather than the phone page.
-  for (const screen of ["causes", "send", "docs"]) assert.match(landing, new RegExp(`href="/landing\\?view=app#/${screen}" data-leave`));
+  // The two panels, "Start a cause" and Docs carry data-leave, so a touch screen opens the app itself (appHref) rather than the phone page.
+  for (const screen of ["causes", "send", "create", "docs"]) assert.match(landing, new RegExp(`href="/landing\\?view=app#/${screen}" data-leave`));
   // Send's page sits in its `(form)` route group (the group is not part of the URL).
-  for (const page of ["app", "causes", "vaults", "send/(form)", "docs"]) {
+  for (const page of ["app", "causes", "vaults", "send/(form)", "create", "docs"]) {
     assert.ok(existsSync(new URL(`../app/${page}/page.tsx`, import.meta.url)), `missing app/${page}/page.tsx`);
   }
   assert.match(landing, /href="\/landing\?view=app#\/causes"/);
@@ -180,10 +179,11 @@ test("phone transitions retain the prototype timing and reduced-motion path", ()
 });
 
 test("the production page uses the prototype's landing artwork and mark", () => {
-  for (const asset of ["assets/salapi-mark.svg", "assets/heart-art-line.png", "assets/hand-blue.webp", "assets/stellar.png", "assets/outfit-latin.woff2"]) {
+  for (const asset of ["assets/salapi-mark.svg", "assets/stellar.png", "assets/outfit-latin.woff2"]) {
     assert.ok(existsSync(new URL(`../public/landing/${asset}`, import.meta.url)), `missing ${asset}`);
   }
-  assert.match(css, /hand-blue\.webp/);
+  // The hand with the phone and the two cards' art left with Ariq's pick of 23 Dec 2026 (two panels and a comic).
+  assert.doesNotMatch(landing + css, /hand-blue|heart-art-line|doodle-send/);
 });
 
 // Owner, 10 Dec 2026 (iPad Safari and Android Chrome): Try the App drew the app inside a phone on an iPad and under the
@@ -194,11 +194,7 @@ test("a phone or tablet opens the app itself, full screen, and only a computer d
   assert.match(js, /const appHref = \(screen = "", web = true\) => \{\n {4}const named = [^\n]*\n {4}if \(handheld\) return withCampaign\(named \|\| "\/app"\);/);
   assert.match(js, /if \(appPage && handheld\) \{ location\.replace\(withCampaign\(appRouteFromHash\(\)\)\); return; \}/);
   assert.match(js, /if \(frame && appPage && !handheld\) \{/);
-  // A tablet (640-1023) has one column and no hand, like a phone (owner, 10 Dec 2026): the hero loads the app and the
-  // hand only from 1024 px, where the phone shows.
-  assert.equal(js.split('window.matchMedia("(min-width: 1024px)")').length - 1, 2);
   assert.doesNotMatch(js, /min-width: 640px/);
-  assert.match(css, /@media \(min-width: 640px\) and \(max-width: 1023px\) \{\n[^}]*\}\n  \[data-lp='hero'\] \.stage-lp \.device-slot \{ display: none; \}/);
   const app = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(app, /@media\(min-width:640px\) and \(pointer:fine\) \{\n {2}\.sl-shell-preview \{/);
   assert.match(app, /@media\(max-width:639px\),\(pointer:coarse\) \{\n {2}\.sl-marketing \{ display:none; \}/);
@@ -250,8 +246,8 @@ test("the figures stay live, come back after Back, and roll with number-flow onl
 });
 
 // Farrel, 18 Dec 2026 (farreledwin/salapi#24, Neet: Try the App on a desktop still opened the phone picture): on a
-// computer (from 1024 px with a mouse or trackpad, the web version's own test) Try the App, the hero's two links, Docs
-// and the hero's phone open the web version at the screen they name; a phone or tablet opens the app itself as before;
+// computer (from 1024 px with a mouse or trackpad, the web version's own test) Try the App, the hero's two panels, the
+// comic's button and Docs open the web version at the screen they name; a phone or tablet opens the app itself as before;
 // a narrower window and the phone page itself ("Phone version", a shared link) keep the phone page.
 test("the hero's links open the web version on a computer, the app on a touch screen, and the phone page elsewhere", () => {
   const start = js.indexOf("  const computer = window.matchMedia");
@@ -277,9 +273,8 @@ test("the hero's links open the web version on a computer, the app on a touch sc
   // Each link keeps the screen its HTML names, and follows the window across 1024 px.
   assert.match(js, /if \(target\.searchParams\.get\("view"\) === "app"\) link\.dataset\.screen = target\.hash\.slice\(1\);/);
   assert.match(js, /computer\?\.addEventListener\?\.\("change", pointAppLinks\);/);
-  assert.match(js, /slot\.addEventListener\("click", \(\) => leaveTo\(appHref\(\), slot\)\);/);
   // /web opens only the screens the landing names; anything else opens Home, never a path from the address.
-  assert.deepEqual([...WEB_VIEW_SCREENS], ["/causes", "/send", "/docs"]);
+  assert.deepEqual([...WEB_VIEW_SCREENS], ["/causes", "/send", "/create", "/docs"]);
   for (const screen of WEB_VIEW_SCREENS) assert.ok(landing.includes(`href="/landing?view=app#${screen}" data-leave`), screen);
   assert.equal(webViewTarget("?screen=/causes&utm_source=x"), "/causes?utm_source=x");
   for (const screen of ["//evil.example", "https://evil.example", "/admin", "/causes/../admin", "causes", "/web"])

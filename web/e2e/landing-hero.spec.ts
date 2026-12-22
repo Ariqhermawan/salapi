@@ -1,7 +1,9 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 
-// The landing hero, variant B "Editorial" (handoff SALAPI-LANDING-REVAMP, 10 Dec 2026): one screen with no scroll at the
-// sizes Ariq checks, in every language the landing offers, with the figures inside their panel. The figures are mocked
+// The landing's first screen: the words and figures of variant B "Editorial" (10 Dec 2026) beside or around two comic
+// panels, with a comic and questions below it (Ariq's pick, 23 Dec 2026). At the sizes Ariq checks and in every language
+// the landing offers, both panels are seen whole before any scroll (an upright tablet sees the top of the first one, under
+// the words and the figures) and the figures stay inside theirs. The figures are mocked
 // at today's real size and at a larger one, so the check does not wait on Production data. Both count the Sends too, so
 // the longer "Donation & send volume" label is the one that has to fit. Sign-ups joined as a fourth count (owner, 10 Dec
 // 2026) and grow first, so a set has them in the thousands; the larger set keeps three counts, as when the sign-ups read
@@ -27,8 +29,8 @@ async function openHero(page: Page, language: string, figures: object) {
   await expect(page.locator(".lp-stats [data-stat='raised'] number-flow")).toBeAttached();
 }
 
-async function expectOneScreen(page: Page) {
-  const fit = await page.evaluate(() => {
+async function expectFirstScreen(page: Page, uprightTablet = false) {
+  const fit = await page.evaluate(uprightTablet => {
     const root = document.documentElement;
     // A computer's figures stay inside their glass panel; a phone has no panel (its amount card is 8 px wider than the
     // column on purpose), so there they stay inside the window.
@@ -37,9 +39,16 @@ async function expectOneScreen(page: Page) {
       const box = element.getBoundingClientRect();
       return box.width > 0 && (box.left < panel.left - 0.5 || box.right > panel.right + 0.5);
     }).length;
-    return { scroll: [root.scrollWidth - innerWidth, root.scrollHeight - innerHeight], outside };
-  });
-  expect(fit).toEqual({ scroll: [0, 0], outside: 0 });
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const whole = (selector: string) => box(selector).top >= 0 && box(selector).bottom <= innerHeight + 0.5;
+    return {
+      across: root.scrollWidth - innerWidth, outside,
+      // Owner, 23 Dec 2026: on a phone too, the panels are seen without scrolling; there the figures follow under them.
+      panels: uprightTablet ? box(".hs").top <= innerHeight - 200 : whole(".hs"), headline: whole("h1"), figures: innerWidth < 640 || whole(".lp-stats"),
+      comicBelow: box("#comic").top >= box(".lp-stats").bottom && box("#comic").top >= box(".hs").bottom,
+    };
+  }, uprightTablet);
+  expect(fit).toEqual({ across: 0, outside: 0, panels: true, headline: true, figures: true, comicBelow: true });
 }
 
 // The tabs and the switch keep 8 px between them and from the window's edge, and Powered by Stellar (in the bar from
@@ -63,10 +72,10 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
       test.describe("phones", () => {
         test.use({ isMobile: true, hasTouch: true });
         for (const [width, height] of PHONES) {
-          test(`${width} x ${height} is one screen`, async ({ page }) => {
+          test(`${width} x ${height} shows both panels before any scroll`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await openHero(page, language, figures);
-            await expectOneScreen(page);
+            await expectFirstScreen(page);
             await expectBarFits(page);
             // Owner, 10 Dec 2026 ("Hapus di HP"): a phone draws the page as it loads, with no veil.
             await expect(page.locator("#lp-veil")).toHaveCount(0);
@@ -83,10 +92,10 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
       test.describe("tablets", () => {
         test.use({ isMobile: false, hasTouch: true });
         for (const [width, height] of TABLETS) {
-          test(`${width} x ${height} is one column on one screen, with no phone`, async ({ page }) => {
+          test(`${width} x ${height} is one column with the panels under the figures, and no phone`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await openHero(page, language, figures);
-            await expectOneScreen(page);
+            await expectFirstScreen(page, true);
             await expectBarFits(page);
             await expect(page.locator(".device-slot")).toBeHidden();
             await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
@@ -96,10 +105,10 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
       test.describe("computers", () => {
         test.use({ isMobile: false, hasTouch: false });
         for (const [width, height] of COMPUTERS) {
-          test(`${width} x ${height} is one screen`, async ({ page }) => {
+          test(`${width} x ${height} shows the words, the figures and both panels before any scroll`, async ({ page }) => {
             await page.setViewportSize({ width, height });
             await openHero(page, language, figures);
-            await expectOneScreen(page);
+            await expectFirstScreen(page);
             await expectBarFits(page);
           });
         }
@@ -111,7 +120,7 @@ for (const [figuresName, figures] of Object.entries(FIGURES)) {
 test.describe("links", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
 
-  test("the award badges open their news in a new tab and the cards open the app's screens", async ({ page }) => {
+  test("the award badges open their news in a new tab and the panels open the app's screens", async ({ page }) => {
     await openHero(page, "en", FIGURES.today);
     const award = page.locator(".lp-chips .lp-award:not(.lp-insta)");
     await expect(award).toHaveAttribute("href", "https://aibc.world/news/aibc-startup-pitch-2026-finalists-announced/");
@@ -129,10 +138,10 @@ test.describe("links", () => {
       document.querySelector(".lp-name")!.getBoundingClientRect().left,
     ]);
     expect(Math.abs(powered[0] - powered[1])).toBeLessThanOrEqual(1);
-    const cards = page.getByRole("navigation", { name: "Try Salapi", exact: true });
-    // On a computer the cards open the web version at their screen (Farrel, 18 Dec 2026, farreledwin/salapi#24).
-    await expect(cards.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/web?screen=/causes");
-    await expect(cards.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/web?screen=/send");
+    const panels = page.getByRole("navigation", { name: "Try Salapi", exact: true });
+    // On a computer the panels open the web version at their screen (Farrel, 18 Dec 2026, farreledwin/salapi#24).
+    await expect(panels.getByRole("link", { name: "Give with clarity", exact: true })).toHaveAttribute("href", "/web?screen=/causes");
+    await expect(panels.getByRole("link", { name: "Send by @username", exact: true })).toHaveAttribute("href", "/web?screen=/send");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Community\s*giving,\s*traced\s*on-chain\./);
     await expect(page.locator(".lp-stats [data-stat='raised'] dt")).toHaveText("Donation & send volume");
     // The figure rolls with number-flow (owner, 10 Dec 2026), which draws its digits in a shadow tree.
@@ -159,6 +168,48 @@ test.describe("links", () => {
     expect(await below()).toBe(true);
     await page.setViewportSize({ width: 1280, height: 760 });
     expect(await below()).toBe(false);
+  });
+});
+
+// Ariq's pick of 23 Dec 2026: under the first screen, a comic in which one coin is followed, then the questions.
+test.describe("the comic and the questions", () => {
+  for (const [name, width, height] of [["a phone", 390, 844], ["a computer", 1440, 900]] as const) {
+    test(`on ${name} every line is in the language picked, and says how many organizers there are`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await openHero(page, "en", FIGURES.today);
+      const comic = page.locator("#comic");
+      await expect(comic.getByRole("heading", { level: 2 }).first()).toHaveText("Follow one coin.");
+      await expect(comic.locator("[data-organizers]")).toHaveText(/^13 organizers have registered on Testnet so far\.$/);
+      for (const [language, first, count] of [["Bahasa Indonesia", "Ikuti satu koin.", /^13 penggalang /], ["Filipino", "Sundan ang coin.", /^13 organizer /],
+        ["English", "Follow one coin.", /^13 organizers /]] as const) {
+        await page.locator(".lp-lang").getByRole("button", { name: language, exact: true }).click();
+        await expect(comic.getByRole("heading", { level: 2 }).first()).toHaveText(first);
+        await expect(comic.locator("[data-organizers]")).toHaveText(count);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      }
+    });
+  }
+
+  test("a question opens on its own and closes the one before it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openHero(page, "en", FIGURES.today);
+    const [money, fee] = ["Is this real money?", "Who pays the network fee?"].map(name => page.locator("details", { has: page.getByText(name, { exact: true }) }));
+    await expect(money).toHaveAttribute("open", "");
+    await fee.locator("summary").click();
+    await expect(fee.getByText("Stellar calls that a fee bump.")).toBeVisible();
+    await expect(money).not.toHaveAttribute("open", "");
+  });
+
+  test("the organizers' line is gone, not wrong, while their number is unknown", async ({ page }) => {
+    await openHero(page, "en", { ...FIGURES.today, organizers: null });
+    await expect(page.locator("[data-organizers]")).toBeHidden();
+  });
+
+  test("with Reduce motion on nothing in the drawings moves", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openHero(page, "en", FIGURES.today);
+    await page.locator("#comic").scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.getAnimations().filter(motion => motion.playState === "running").length)).toBe(0);
   });
 });
 
