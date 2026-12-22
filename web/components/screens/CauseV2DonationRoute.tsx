@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, causeDeploymentRole, causeV2Route } from "@/lib/server/causeDeployments";
 import { causeV2HarnessDetail, harnessRolloutPhase, harnessSpendingBalance, harnessUsdcSpending, harnessUsername } from "@/lib/server/e2eHarness";
+import { inTime } from "@/lib/server/early-read";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -13,11 +14,6 @@ import { myHandle } from "@/app/actions";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
 import CauseV2DonationScreen, { type CauseV2DonateDonor, type CauseV2DonateInitialReads } from "./CauseV2DonationScreen";
-
-/** A read the first paint can use, given a moment more once the cause is here; undefined when it is not back by then. */
-const DONOR_READ_MS = 250;
-const soon = <T,>(read: Promise<T> | null | undefined): Promise<T | undefined> => read
-  ? Promise.race([read, new Promise<undefined>(resolve => { setTimeout(resolve, DONOR_READ_MS, undefined); })]) : Promise.resolve(undefined);
 
 function nowSeconds() {
   return String(Math.floor(Date.now() / 1000));
@@ -64,7 +60,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, tran
   const phase = (await harnessRolloutPhase()) ?? usdcRolloutPhase();
   const archived = !!deployment && causeDeploymentRole(deployment, account.ok ? account.ownerId : null, phase) === "archive";
   // Ariq, 22 Dec 2026: the donor's name and whether a tip can be offered are in the first paint when they are back in time.
-  const [handle, tips] = await Promise.all([harness ? harnessUsername() : soon(initialReads?.handle), soon(initialReads?.tips)]);
+  const [handle, tips] = await Promise.all([harness ? harnessUsername() : inTime(initialReads?.handle), inTime(initialReads?.tips)]);
   const donor: CauseV2DonateDonor = { ownCause: account.ok && account.address === result.campaign.config.creator, handle, tips };
   // A USDC cause (PR-09) is exact: its gift needs no market quote, so none is read for it.
   if (harness ? harness.key !== "v2" : deployment?.asset === "USDC") {

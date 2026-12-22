@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { myHandle } from "@/app/actions";
 import { causeV5CancelGift, causeV5CheckGift, causeV5ConfirmGift, causeV5PendingGift, causeV5PrepareGift } from "@/app/cause-v5-gift-actions";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import { causeV2DonateAmount } from "@/lib/cause-v2-route";
@@ -6,6 +7,7 @@ import type { CauseV5GiftActions, CauseV5PublicView } from "@/lib/cause-v5-view"
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { publicCauseV5 } from "@/lib/server/causeV5Views";
+import { inTime } from "@/lib/server/early-read";
 import DonateScreen, { type DonateCause } from "./DonateScreen";
 
 const ACTIONS: CauseV5GiftActions = { prepareGift: causeV5PrepareGift, confirmGift: causeV5ConfirmGift, checkGift: causeV5CheckGift,
@@ -39,10 +41,13 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
     const back = new URLSearchParams(success ? tx ? { tx } : {} : amount ? { amount } : {});
     redirect(`/signin?${new URLSearchParams({ next: `/donate/${routeId}${success ? "/success" : ""}${back.size ? `?${back}` : ""}` })}`);
   }
-  const initialReads = success ? null : { spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null };
+  const initialReads = success ? null : { spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null,
+    handle: account.ok ? myHandle().catch(() => null) : null };
   initialReads?.pending?.catch(() => {});
   const view = await causeRead;
   if (!view) notFound();
+  // The donor's name is in the first paint when it is back in time (as on the live Donate, Ariq 22 Dec 2026).
+  const donorHandle = await inTime(initialReads?.handle);
   return <DonateScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} transactionHash={tx}
-    donor={account.ok ? account.address : ""} initialReads={initialReads} />;
+    donor={account.ok ? account.address : ""} donorHandle={donorHandle} initialReads={initialReads} />;
 }
