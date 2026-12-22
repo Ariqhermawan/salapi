@@ -158,8 +158,8 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
     const intent = await consumedReview(intentId, "cause_v5_withdraw");
     const review = savedReview(intent.payload);
     routeId = review.routeId;
-    // Refused with the cause as it is now, where the withdrawal it made is listed.
-    if (intent.used) throw new CauseV5Refusal("expired");
+    // Never "nothing was sent": the first Confirm may have sent it. Refused with the cause as it is now, which lists it.
+    if (intent.used) throw new CauseV5Refusal("checking");
     const cause = await readOrganizerCause(routeId);
     const { campaign, contractId, wallet } = cause;
     const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
@@ -262,7 +262,7 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     const { wallet, contractId, campaign } = cause;
     const block = kind === "proof" ? proofBlock(campaign, cause) : claimBlock(campaign, cause);
     if (block) throw new CauseV5Refusal(block);
-    if (intent.used) throw new CauseV5Refusal("expired");
+    if (intent.used) throw new CauseV5Refusal("checking");
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
     const now: Record<string, unknown> = stepReview(routeId, cause, proofHash);
     if (wallet.address !== intent.walletAddress || (kind === "proof") !== (proofHash !== null)

@@ -109,10 +109,10 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
   try {
     const intent = await consumedReview(intentId, "cause_v5_donate");
     if (intent.used) {
-      // Say what that Confirm did. When it cannot be read, never "try again"; when nothing was saved, nothing was sent.
+      // Say what that Confirm did. When it cannot be read, or may still be running, never "try again": it can still pay.
       const earlier = await readGift({ ownerId: intent.ownerId, address: intent.walletAddress }, { transactionXdr: intent.transactionXdr })
         .then(gift => gift && settleGift(gift)).catch((): CauseV5Gift => ({ state: "checking", hash: null }));
-      if (!earlier) throw new GiftRefusal("expired");
+      if (!earlier) throw new GiftRefusal(intent.running ? "gift_checking" : "expired");
       return { ok: true, gift: earlier };
     }
     const review = record(intent.payload) ? intent.payload : {};

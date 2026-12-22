@@ -145,12 +145,19 @@ export async function readLaunch(ownerId: string, draftId: unknown): Promise<Lau
  */
 export async function hasLaunchedCauseV5(ownerId: string): Promise<boolean> {
   const { contractId } = requireCauseDeployment("v5");
-  if (!contractId || causeV5Phase() === "off") return false;
+  // Asked whatever the switch says: a cause launched before it moved back still holds donors' money.
+  if (!contractId) return false;
   // ponytail: a cause that is closed and paid out blocks the move too; ask the contract for its state if that ever matters.
   const { data, error } = await createSupabaseAdmin().from(DRAFTS).select("status,transaction_hash").eq("owner_id", ownerId)
     .eq("contract_id", contractId).abortSignal(AbortSignal.timeout(4_000));
   if (error || !Array.isArray(data)) throw new Error("The organizer's causes could not be read.");
   return data.some(row => typeof row.transaction_hash === "string" && row.status !== "failed");
+}
+
+/** Whether Home lists this account's own causes. Nobody's while the switch is off, and then nothing is read. */
+export async function homeListsOwnCauses(ownerId: string | null): Promise<boolean> {
+  if (!ownerId || causeV5Phase() === "off") return false;
+  return hasLaunchedCauseV5(ownerId).catch(() => false);
 }
 
 const PAGE = 20, MAX_PAGES = 10;

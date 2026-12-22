@@ -50,7 +50,18 @@ async function ownLaunch(wallet: { ownerId: string; address: string }, draftId: 
   return row;
 }
 
-const settle = async (row: LaunchRow): Promise<CauseV5LaunchResult> => settleLaunch(row, (await causeWalletForDraft(row)).publicKey);
+/** Only a launch that was sent has a cause wallet to look for; asking for one here would make it. */
+async function settle(row: LaunchRow, running = false): Promise<CauseV5LaunchResult> {
+  if (!row.hash) throw new LaunchRefusal(running ? LAUNCH_PENDING : "There is no pending cause launch to check.");
+  return settleLaunch(row, (await causeWalletForDraft(row)).publicKey);
+}
+
+/** The server signs this cause's withdrawals, proofs and claims, so the wallet must answer to its own key alone. */
+async function refuseSharedWallet(address: string): Promise<void> {
+  const ownKey = await onlyOwnKey(address);
+  if (ownKey === null) throw new Error("The organizer's account could not be read.");
+  if (!ownKey) throw new LaunchRefusal("This wallet signs with a passkey or another key, so it can't run a cause yet.");
+}
 
 /** The organizer's @username must be this wallet's own: it is the name donors see on the cause. */
 async function refuseForeignName(username: string, address: string): Promise<void> {
@@ -76,10 +87,9 @@ export async function causeV5PrepareCreate(ownerId: unknown, draftId: unknown): 
     }
     const draft = await readCauseV1PublishDraft(wallet.ownerId, row.draftId, contractId);
     if (!draft.ok) throw new LaunchRefusal(draft.error);
-    const [now, { publicKey: causeWallet }, ownKey] = await Promise.all([contractClock(contractId), causeWalletForDraft(row), onlyOwnKey(wallet.address),
-      refuseForeignName(draft.formData.payout, wallet.address)]);
-    if (ownKey === null) throw new Error("The organizer's account could not be read.");
-    if (!ownKey) throw new LaunchRefusal("This wallet signs with a passkey or another key, so it can't run a cause yet.");
+    const [now] = await Promise.all([contractClock(contractId), refuseSharedWallet(wallet.address), refuseForeignName(draft.formData.payout, wallet.address)]);
+    // Made last: an account with a cause wallet cannot be deleted, so a refused launch must not leave one behind.
+    const { publicKey: causeWallet } = await causeWalletForDraft(row);
     const { json, hash } = launchMetadata(draft, causeWallet, now);
     const terms = launchTerms(json, hash, contractId, testnetWaiver);
     const saved = await savePreparedCauseV1Metadata(wallet.ownerId, row.draftId, wallet.address, json, hash, contractId);
@@ -103,7 +113,7 @@ export async function causeV5ConfirmCreate(intentId: string): Promise<CauseV5Lau
     if (intent.used) unknown = UNCHECKED;
     const row = await ownLaunch(owner, review.draftId);
     // Confirm sent again, or its answer lost: say what that launch did.
-    if (intent.used) return await settle(row);
+    if (intent.used) return await settle(row, intent.running);
     const { contractId } = await verifiedCauseV5();
     if (!causeV5CreateFor(intent.ownerId)) throw new LaunchRefusal("This kind of cause is not available for your account yet.");
     const { publicKey, signing } = await getConfirmSigning(intent);
@@ -116,6 +126,7 @@ export async function causeV5ConfirmCreate(intentId: string): Promise<CauseV5Lau
     if (publicKey !== intent.walletAddress || terms.creator !== publicKey || terms.causeWallet !== review.causeWallet) throw new LaunchRefusal(CHANGED);
     const expected = { source: publicKey, contractId, method: "create", args: createArgs(terms, review.permit as CauseV5Permit), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
+    await refuseSharedWallet(publicKey);
     // Only a prepared draft becomes a submitted one, so of two Confirms at once one stops here.
     const marked = await markCauseV1Submitted(intent.ownerId, row.draftId, draft.metadataHash, hash, contractId);
     if (!marked.ok) throw new LaunchRefusal(marked.error);

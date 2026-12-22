@@ -798,6 +798,7 @@ test("[C25] the root layout decides the offer per request and Home reads it from
     "./actions": { walletState: async (options: unknown) => { calls.push(options); return { ok: false, error: "Your wallet balance is unavailable." }; },
       myHandle: async () => null },
     "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => null },
+    "@/lib/server/causeV5Launch": { homeListsOwnCauses: async () => false },
   });
   assert.deepEqual(json(await api.homeWalletOverview()), { wallet: { ok: false, error: "Your wallet balance is unavailable." }, handle: null, ownerId: null });
   assert.deepEqual(json(calls), [{ networkFee: true }]);

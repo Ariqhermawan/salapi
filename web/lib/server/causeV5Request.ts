@@ -29,14 +29,18 @@ export function causeV5Failure(error: unknown): CauseV5Failure {
   return { ok: false, code: "unavailable" };
 }
 
+/** How long after a review expired its payment could still be landing: the two clocks may differ a little. */
+const LANDING_GRACE_MS = 30_000;
+
 /** The saved review. An expired or foreign one is "expired"; a signed-out viewer stays signed out. One this wallet
- *  already confirmed comes back with `used` (Confirm sent again, or its answer lost): only to say what it did. */
-export async function consumedReview(intentId: string, action: ConfirmationIntentAction): Promise<StoredConfirmationIntent & { used: boolean }> {
-  try { return { ...await consumeConfirmationIntent(intentId, action), used: false }; }
+ *  already confirmed comes back with `used` (Confirm sent again, or its answer lost): only to say what it did.
+ *  `running`: that first Confirm may still be on its way to saving and sending, so finding nothing saved proves nothing. */
+export async function consumedReview(intentId: string, action: ConfirmationIntentAction): Promise<StoredConfirmationIntent & { used: boolean; running: boolean }> {
+  try { return { ...await consumeConfirmationIntent(intentId, action), used: false, running: false }; }
   catch (error) {
     if (record(error) && error.code === "guest") throw error;
     const earlier = await readConsumedConfirmationIntent(intentId, action);
     if (!earlier) throw new CauseV5Refusal("expired");
-    return { ...earlier, used: true };
+    return { ...earlier, used: true, running: Date.parse(earlier.expiresAt) + LANDING_GRACE_MS > Date.now() };
   }
 }

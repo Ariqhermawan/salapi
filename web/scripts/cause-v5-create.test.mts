@@ -154,11 +154,34 @@ test("who may launch: the switch's creators, a checked identity or the Testnet w
     const w = wizard(setup);
     change(w);
     assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
-    assert.equal(w.intents.size, 0);
+    // An account with a cause wallet cannot be deleted, so a refused launch leaves none behind (a server without its
+    // attestor key only finds out when it signs).
+    assert.deepEqual([w.intents.size, w.tables.cause_wallets.length], [0, setup.attestorSecret ? 2 : 1]);
   }
   const checked = wizard({ kyc: "approved", phase: "default", creators: "" });
   assert.equal(await errorOf(checked.launches.causeV5ConfirmCreate((await review(checked)).intentId)), "ok");
   assert.equal(checked.chain.launched[0].kyc_waived, false, "a real check is not recorded as a waiver");
+});
+
+test("a wallet that stopped answering to its own key alone after the review launches nothing", async () => {
+  for (const change of [(w: World) => { w.chain.masterWeight = 0; }, (w: World) => { w.chain.horizonDown = true; }]) {
+    const w = wizard();
+    const { intentId } = await review(w);
+    change(w);
+    assert.notEqual(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "ok");
+    assert.deepEqual([w.chain.launched.length, draft(w).status, draft(w).transaction_hash], [0, "prepared", null]);
+  }
+});
+
+test("asking about a launch that was never sent makes nothing, and a first Confirm still running is not called over", async () => {
+  const w = wizard();
+  assert.equal(await errorOf(w.launches.causeV5ReconcileCreate(OWNER, NEW)), "There is no pending cause launch to check.");
+  assert.equal(w.tables.cause_wallets.length, 1);
+  const { intentId } = await review(w);
+  w.intents.get(intentId)!.consumed = true;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING.replace("checking: ", ""));
+  w.chain.now += 150n;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "There is no pending cause launch to check.");
 });
 
 test("the contract's own limits are checked here first, in bytes", async () => {
@@ -222,6 +245,7 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.ok(!w.calls.some(call => call.startsWith("read:")), "no read on Stellar");
   const off = wizard({ phase: "off" });
   off.calls.length = 0;
+  assert.equal(await off.homeListsOwnCauses(OWNER), false);
   assert.deepEqual([await off.actions.causeV5OwnedCauses(), off.calls], [{ ok: true, rows: [] }, []], "off: nothing at all is read");
 });
 

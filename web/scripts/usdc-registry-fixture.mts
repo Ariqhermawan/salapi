@@ -11,8 +11,8 @@ import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 
 export const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (code: string) => ts.transpileModule(code, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+const compile = (code: string, jsx = false) => ts.transpileModule(code, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
 }).outputText;
 
 const contract = (byte: number) => sdk.StrKey.encodeContract(Buffer.alloc(32, byte));
@@ -125,5 +125,5 @@ export function strict<T extends Record<string, unknown>>(name: string, members:
 }
 
 export function transpiled(path: string) {
-  return compile(source(path));
+  return compile(source(path), path.endsWith(".tsx"));
 }

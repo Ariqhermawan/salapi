@@ -331,6 +331,7 @@ test("Home's wallet answer says when Auth could not name the account, and Home n
     runInNewContext(compile("../app/home-read-actions.ts"), { exports, Promise, require(name: string) {
       if (name === "./actions") return { walletState: async () => ({ ok: true }), myHandle: async () => "ariq" };
       if (name === "@/lib/server/userWallet") return { verifiedOwnerOrNull: owner };
+      if (name === "@/lib/server/causeV5Launch") return { homeListsOwnCauses: async () => false };
       if (name === "@/components/HomeAccountButton") return { default: () => null };
       throw new Error(`Unexpected dependency: ${name}`);
     } });
@@ -719,7 +720,7 @@ test("a cold start draws Home's kept card before the first paint, for the sessio
   assert.match(cold, /const owner = sessionCookieOwner\(\);\s*if \(!owner\) return;\s*rememberOwner\(owner\);\s*const kept = keptWallet\(owner\);/);
   // The server answered for no account or another one: what the device kept for the cookie's account goes, from the
   // device and from the screen, and that answer is not shown as the account's either.
-  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
+  assert.match(home, /if \(owner && answer\.ownerId !== owner\) \{[^}]*clearPrivateCache\(\);\s*setOrganizer\(false\); setOwnCauses\(null\);\s*setHandle\(null\); setWallet\(null\); setWalletError\("Your wallet balance is unavailable\."\);\s*return;\s*\}/);
   const screen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   // Home reads Hide balance through Security's one choice (lib/ui/hide-balance.ts, K11), in a layout effect.
   assert.match(screen, /const \[hidden, setHidden\] = useHideBalance\(\);/);
