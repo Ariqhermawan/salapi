@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 195,
+    date: "2026-12-22",
+    items: {
+      en: ["The two disasters in the Disaster Vault take donations again, and each page shows its full spending plan."],
+      tl: ["Tumatanggap na ulit ng donasyon ang dalawang sakuna sa Disaster Vault, at nasa page ng bawat isa ang buong plano sa paggastos."],
+      id: ["Dua bencana di Disaster Vault kembali menerima donasi, dan halamannya menampilkan rencana belanja yang lengkap."],
+      vi: ["Hai thảm họa trong Disaster Vault lại nhận quyên góp, và trang của mỗi thảm họa có kế hoạch chi tiêu đầy đủ."],
+    },
+  },
+  {
     id: 194,
     date: "2026-12-22",
     items: {

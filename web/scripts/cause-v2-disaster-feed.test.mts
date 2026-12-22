@@ -56,6 +56,17 @@ test("the USDC Vault joins its cause contracts' feeds: open disasters first, eac
   assert.deepEqual(joinDisasterFeeds([{ key: "v3", answer: feed() }, { key: "v4", answer: feed() }]), { ok: true, featured: null, disasters: [] });
 });
 
+test("a disaster with an old and a new cause shows once in the USDC Vault, by the new one", () => {
+  const named = (id: string, state: string, title: string) => ({ ...disaster(id, state), title });
+  const joined = joinDisasterFeeds([
+    { key: "v3", answer: feed(named("6", "AwaitingProof", "Tarps, rice and water for 60 storm-hit families in Guiuan"),
+      named("5", "Refundable", "Mud clean-up kits for 40 homes after a flash flood in Garut")) },
+    { key: "v4", answer: feed(named("3", "Funding", "Aceh tsunami, 26 Dec 2004: shelter and clean water for coastal families"),
+      named("2", "Funding", "Masks and clean water for families in the West Kalimantan haze")) }]);
+  assert.deepEqual(joined.ok && joined.disasters.map(item => item.routeId), ["v4-2", "v4-3"]);
+  assert.equal(joined.ok && joined.featured?.routeId, "v4-2");
+});
+
 test("a disaster says where its cause stands, and only an open one offers a donation", () => {
   const status = (item: ReturnType<typeof disaster>, locale: "en" | "tl" | "id" | "vi" = "en") => disasterStatus(item, locale, disasterVaultCopy(locale));
   assert.equal(status(disaster("1", "Funding")), "Closes 21 Dec");
