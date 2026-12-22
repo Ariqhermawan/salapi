@@ -1,11 +1,14 @@
 import "server-only";
 
 import type { CauseV5Refund, CauseV5RefundFigures } from "@/lib/cause-v5-view";
-import { closePayment, earlierPayment, paymentOutcome, readPayment, savedUnits, savePayment, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
+import { causesGivenTo, closePayment, earlierPayment, paymentOutcome, readPayment, savedUnits, savePayment, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
+import { withdrawClosesAt } from "@/lib/cause-campaign-v5";
 import { fee, FEE_BPS } from "@/lib/cause-v5-money";
+import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 
 /*
@@ -30,6 +33,28 @@ function quoteOf(value: unknown): Quote {
 /** What the contract would pay this donor now. It answers an amount before refunds open too: ask only once they are. */
 export async function refundQuote(contractId: string, campaign: { id: bigint; title: string }, donor: string): Promise<CauseV5RefundFigures> {
   return { routeId: `v5-${campaign.id}`, title: campaign.title, ...quoteOf(await readContract(contractId, "refund_quote", [sc.u64(campaign.id), sc.addr(donor)])) };
+}
+
+/** How many of a wallet's causes are asked at the same time. */
+const AT_ONCE = 40;
+
+/** Every refund this wallet can take now, in the figures its refund card shows. `complete`: false when a read failed, so a
+ *  refund may be missing here. */
+export async function openRefunds(donor: GiftOwner): Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }> {
+  if (causeV5Phase() === "off") return { refunds: [], complete: true };
+  const causes = await causesGivenTo(donor).catch(() => null);
+  const ask = async (id: bigint) => {
+    const cause = await readCauseV5(id);
+    if (!cause) throw new Error("The cause is unavailable.");
+    const { contractId, campaign } = cause;
+    if (!withdrawalsOver(campaign)) return [];
+    const { title, payoutUnits } = await refundQuote(contractId, campaign, donor.address);
+    return payoutUnits === "0" ? [] : [{ campaignId: id.toString(), title, payoutUnits, openedAt: withdrawClosesAt(campaign) }];
+  };
+  const read: PromiseSettledResult<Awaited<ReturnType<typeof ask>>>[] = [];
+  for (let from = 0; from < (causes?.length ?? 0); from += AT_ONCE) read.push(...await Promise.allSettled(causes!.slice(from, from + AT_ONCE).map(ask)));
+  return { refunds: read.flatMap(one => one.status === "fulfilled" ? one.value : []),
+    complete: causes !== null && read.every(one => one.status === "fulfilled") };
 }
 
 /** What this donor already took back from this cause, before fees: their part of it, and of the held tips and fee. */
