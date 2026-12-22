@@ -196,7 +196,8 @@ test.describe("v4 local UI and HTTP authorization", () => {
     await expect(vault.getByText("Testnet balance unavailable", { exact: true })).toBeVisible();
     await expect(vault.getByRole("button", { name: "Contribute", exact: true })).toBeDisabled();
     await page.getByRole("tab", { name: "Progress", exact: true }).click();
-    await expect(page.getByText("Configured contract does not match the Disaster Vault v4 Testnet controls")).toBeVisible();
+    await expect(page.getByText("The Vault could not be read right now. Try again in a moment.")).toBeVisible();
+    await expect(page.getByText(/Configured contract does not match/)).toHaveCount(0);
     await expect(page.getByText("On-chain approvals and guardian controls", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Approve #|Execute #|Review payout/ })).toHaveCount(0);
   });
