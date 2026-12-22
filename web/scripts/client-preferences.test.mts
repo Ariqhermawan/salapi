@@ -289,6 +289,74 @@ test("preference subscriptions accept relevant storage events and clean up", () 
   runtime.unmount(); assert.equal(runtime.events.get("storage")?.size, 0);
 });
 
+// 23 Dec 2026: Home's balance pill kept its own currency, so someone who picked IDR there still saw USD in Settings, Send
+// and Donate. The pill is the Currency now, and what it last kept becomes the Currency once.
+const OLD_PILL = "salapi_home_balance_currency.v1";
+function mounted(options: Options) {
+  const runtime = setup("i18n", options);
+  runtime.mount(() => runtime.exports.I18nProvider({ children: null })); runtime.flushEffects(); runtime.render();
+  return runtime;
+}
+
+test("the balance pill's old pick becomes the Currency once, and its old key goes", () => {
+  for (const [pill, locale] of [["PHP", "tl"], ["IDR", "id"], ["VND", "vi"]]) {
+    const runtime = mounted({ storage: { [OLD_PILL]: pill } });
+    assert.equal(preferences(runtime).currency, locale);
+    assert.equal(preferences(runtime).currencyPref, locale);
+    assert.deepEqual([...runtime.storage], [["salapi_currency", locale]]);
+    assert.match(runtime.cookie, new RegExp(`^salapi_currency=${locale};`), "the next page comes from the server in it");
+    assert.equal(runtime.calls.synchronousEffectUpdates, 0);
+    // Only once: a later choice of USD stays USD.
+    preferences(runtime).setCurrency("en"); runtime.render();
+    assert.equal(preferences(mounted({ storage: Object.fromEntries(runtime.storage) })).currency, "en");
+  }
+  // USDC and XLM were never a Currency choice.
+  for (const pill of ["USDC", "XLM", "???"]) {
+    const runtime = mounted({ storage: { [OLD_PILL]: pill } });
+    assert.equal(preferences(runtime).currencyPref, null);
+    assert.equal(runtime.storage.size, 0);
+  }
+});
+
+test("hydration first draws the server's currency, then the pill's old pick, without losing it", () => {
+  const runtime = setup("i18n", { storage: { [OLD_PILL]: "IDR" } });
+  runtime.mount(() => runtime.exports.I18nProvider({ children: null, serverPreferences: "en:" }), "server");
+  runtime.render("hydrate");
+  assert.equal(preferences(runtime).currency, "en");
+  runtime.render("client"); runtime.flushEffects(); runtime.render();
+  assert.equal(preferences(runtime).currency, "id");
+  assert.equal(runtime.storage.get("salapi_currency"), "id");
+});
+
+test("a Currency chosen in Settings wins over the pill's old pick, kept in storage or only in the cookie", () => {
+  for (const options of [{ storage: { salapi_currency: "en", [OLD_PILL]: "IDR" } }, { storage: { [OLD_PILL]: "IDR" }, cookie: "salapi_currency=en" }] as Options[]) {
+    const runtime = mounted(options);
+    assert.equal(preferences(runtime).currency, "en");
+    assert.equal(runtime.storage.has(OLD_PILL), false);
+    assert.equal(runtime.storage.get("salapi_currency"), "en");
+  }
+});
+
+test("blocked storage neither breaks the pill's move nor the choice made in this visit", () => {
+  for (const options of [{ denyStorage: true }, { denyReads: true }, { denyWrites: true, storage: { [OLD_PILL]: "VND" } }] as Options[]) {
+    const runtime = mounted(options);
+    assert.equal(preferences(runtime).currency, options.denyWrites ? "vi" : "en");
+    preferences(runtime).setCurrency("id"); runtime.render(); runtime.flushEffects();
+    assert.equal(preferences(runtime).currency, "id");
+  }
+});
+
+test("another tab's currency or language shows here even after a choice was made in this tab", () => {
+  const runtime = mounted({});
+  preferences(runtime).setCurrency("tl"); preferences(runtime).setLocale("tl"); runtime.render();
+  runtime.storage.set("salapi_currency", "id"); runtime.event("storage", { key: "salapi_currency" }); runtime.render();
+  assert.equal(preferences(runtime).currency, "id");
+  assert.equal(preferences(runtime).locale, "tl");
+  runtime.storage.set("salapi_locale", "vi"); runtime.event("storage", { key: "salapi_locale" }); runtime.render();
+  assert.equal(preferences(runtime).locale, "vi");
+  assert.equal(preferences(runtime).currency, "id");
+});
+
 test("banner stays hidden in SSR/hydration and respects persisted dismissal and hidden routes", () => {
   const runtime = setup("banner");
   runtime.mount(() => runtime.exports.default(), "server"); assert.equal(runtime.tree, null);
