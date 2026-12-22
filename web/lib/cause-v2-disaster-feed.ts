@@ -9,9 +9,11 @@ type CauseCandidate = {
 const ACTIVE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export function isActiveDisasterCause(candidate: CauseCandidate, now: bigint) {
+/** `keepRefundable`: an illustrated disaster (lib/disaster-showcase.ts) stays in the Vault while its donors can still take
+ *  their money back, so its story does not vanish the day refunds open; the screens then say it is closed. */
+export function isActiveDisasterCause(candidate: CauseCandidate, now: bigint, keepRefundable = false) {
   if (candidate.category !== "Disaster relief" || candidate.unlisted || candidate.paused
-    || !ACTIVE_STATES.has(candidate.state)) return false;
+    || !(ACTIVE_STATES.has(candidate.state) || (keepRefundable && candidate.state === "Refundable"))) return false;
   if (candidate.state === "Funding") {
     try { return BigInt(candidate.config.fundingDeadline) > now; }
     catch { return false; }

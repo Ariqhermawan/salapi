@@ -17,6 +17,8 @@ export type AccountDeletionDeps = {
   usdcUnits(publicKey: string): Promise<bigint>;
   /** Sends that balance to the treasury; true only once the network confirmed it. */
   sweepToTreasury(secret: string, units: bigint): Promise<boolean>;
+  /** True while a sign-up grant to this account is being paid: it would land after the key is gone. */
+  grantInFlight(userId: string): Promise<boolean>;
   /** Best effort: files kept under the account's own storage folder. */
   removeFiles(userId: string): Promise<void>;
   /** Deletes the Auth user; every row keyed to it cascades, including the encrypted wallet key. */
@@ -51,18 +53,22 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   if (await deps.launchedCauseCount(userId) > 0) return { ok: false, code: "organizer" };
   const wallet = await deps.wallet(userId);
   if (wallet === "invalid") return { ok: false, code: "unavailable" };
+  // USDC in the wallet or on its way to it (a sign-up grant, a Send) would be stranded once the key is gone.
+  const unsettled = async () => {
+    if (!wallet) return false;
+    try { return await deps.grantInFlight(userId) || await deps.usdcUnits(wallet.publicKey) > 0n; } catch { return true; }
+  };
   if (wallet) {
     let units: bigint;
     try { units = await deps.usdcUnits(wallet.publicKey); } catch { return { ok: false, code: "sweep_failed" }; }
     // Never erase a key while its USDC is still in the wallet: a failed or unconfirmed sweep stops here, and a retry
     // reads the balance again, so a sweep that did land is never sent twice.
     if (units > 0n && !await deps.sweepToTreasury(wallet.secret, units)) return { ok: false, code: "sweep_failed" };
-    // USDC that landed while the sweep ran (a sign-up grant, a Send) would be stranded once the key is gone.
-    if (units > 0n) {
-      try { if (await deps.usdcUnits(wallet.publicKey) > 0n) return { ok: false, code: "sweep_failed" }; }
-      catch { return { ok: false, code: "sweep_failed" }; }
-    }
   }
+  if (await unsettled()) return { ok: false, code: "sweep_failed" };
   await deps.removeFiles(userId);
+  // Removing files takes a while, so the wallet is read once more right before its key goes. Not "sweep_failed", which
+  // tells the user nothing was deleted.
+  if (await unsettled()) return { ok: false, code: "unavailable" };
   return await deps.deleteUser(userId) ? { ok: true } : { ok: false, code: "unavailable" };
 }
