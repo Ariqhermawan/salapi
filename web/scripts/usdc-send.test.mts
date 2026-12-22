@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sendAsset from "../lib/send-asset.ts";
 import { REVAMP_MONEY_COPY, moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { REVIEW_TTL_MS, reviewStale } from "../lib/ui/useReviewRefresh.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -202,4 +203,11 @@ test("K10: a local amount is fixed as exact USDC at Review, at a fresh rate only
   assert.match(screen, /<WebSendPreview amount=\{done\?\.posterAmount \?\? previewAmount\(cardAmount\)\}/);
   // No rate, no local typing: the default is USD until a rate is known.
   assert.match(screen, /typeIn === null \? localRate \? localCurrency : null : frozenLocal/);
+});
+
+test("Send's and Tip's Review run out with the server's intent: no later, and never sent in its last 15 seconds", async () => {
+  const { CONFIRMATION_INTENT_TTL_SECONDS } = await import("../lib/confirmation-intent.ts");
+  assert.equal(REVIEW_TTL_MS, CONFIRMATION_INTENT_TTL_SECONDS * 1000);
+  assert.equal(reviewStale(Date.now() - 100_000), false);
+  assert.equal(reviewStale(Date.now() - 105_000), true);
 });
