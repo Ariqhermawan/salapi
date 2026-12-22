@@ -212,7 +212,7 @@ test("Send with recent people is not marked one page", async ({ page }) => {
 // photo, so the card's photo on Thank you takes its full height.
 const GIFT_PHONES = [...PHONES, { width: 375, height: 667 }, { width: 412, height: 780 }, { width: 412, height: 805 }];
 const GIFT_CASES = [...LOCALES.flatMap(locale => GIFT_PHONES.map(size => ({ locale, size }))),
-  ...(["id", "vi"] as Locale[]).map(locale => ({ locale, size: SHORT }))];
+  ...(["id", "vi"] as Locale[]).flatMap(locale => [SHORT, { width: 360, height: 800 }, { width: 390, height: 844 }, { width: 412, height: 780 }].map(size => ({ locale, size })))];
 const giftHash = "d".repeat(64);
 const giftReceipt = { campaignId: "90001", action: "donate", transactionHash: giftHash, amountUsd: "70.00", asset: "USDC", grossStroops: "700000000",
   vaultFeeStroops: "7000000", salapiFeeStroops: "7000000", organizerFeeStroops: "35000000", netStroops: "651000000" };
@@ -320,6 +320,10 @@ test.describe("a gift in the web version's two sides", () => {
       await page.getByTestId("cause-v2-donation-amount").fill("90");
       await expect(page.locator("[data-shortfall]")).toBeVisible();
       await expect.poll(() => onePage(page), { message: "over the balance", timeout: 10_000 }).toBe("ok");
+      // Under a dollar the card asks for more.
+      await page.getByTestId("cause-v2-donation-amount").fill("0.5");
+      await expect(page.getByText(/\$1/).first()).toBeAttached();
+      await expect.poll(() => onePage(page), { message: "under a dollar", timeout: 10_000 }).toBe("ok");
 
       await page.getByTestId("cause-v2-donation-amount").fill("70");
       await confirm.click();

@@ -32,7 +32,7 @@ async function harness(page: Page, baseURL: string, theme: string, locale = "en"
     ["salapi_e2e_usdc", "150000000"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
   await page.addInitScript(look => localStorage.setItem("salapi-theme", look), theme);
   const answers: Record<string, unknown> = { causeV1SignedInState: { ok: true, available: true, signedIn: true },
-    causeV2ReadPendingOperation: { ok: true, pending: null }, myHandle: "rina_p", ...more };
+    causeV2ReadPendingOperation: { ok: true, pending: null }, myHandle: "rina_p", organizerTipsAvailable: true, ...more };
   await page.route("**/*", route => {
     const request = route.request();
     if (request.method() !== "POST" || !request.headers()["next-action"]) return route.fallback();

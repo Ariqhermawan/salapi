@@ -22,6 +22,8 @@ import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRea
 import styles from "./WebHome.module.css";
 
 const DAY = 86_400;
+/** How long the story waits for Recent donations, so both show in one step. */
+const RECENT_WAIT_MS = 2_000;
 const RECEIVER = { Community: RiGroupLine, Person: RiUserHeartLine, Organization: RiBuilding2Line } as const;
 
 /** Cents of a USDC amount in stroops (7 decimals), toward zero, as dollars: "$312.62". */
@@ -69,7 +71,13 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
   const days = causeDaysLeft(cause.fundingDeadline, String(now));
   const dollars = /^v[34]-/.test(cause.id);
   const goal = `${(Number(BigInt(cause.goal) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
-  const reading = !ready || read?.id !== cause.id;
+  // Gifts that are slow to read hold the story back only a moment; the story then shows without them, and stays so,
+  // because a box that came later would push its text down.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setWaited(true), RECENT_WAIT_MS); return () => window.clearTimeout(timer); }, []);
+  const reading = !(ready || waited) || read?.id !== cause.id;
+  const [withRecent, setWithRecent] = useState<boolean | null>(null);
+  if (!reading && withRecent === null) setWithRecent(ready);
   const parts = [
     shot,
     <h2 key="title">{cause.title}</h2>,
@@ -107,7 +115,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
         <span>{days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day")}</span>
       </div>
     </div>,
-    recent ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
+    recent && withRecent !== false ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
     // A story that could not be read leaves its heading out too; the cause page still has it (Full page).
     story ? <h3 key="head">{webCausesCopy(locale, "Story")}</h3> : null,
     story ? <div key="text" className={styles.storyText}>

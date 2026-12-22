@@ -241,7 +241,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     if (sample) return;
     let active = true;
     // A name claimed in the sheet meanwhile is kept if this (earlier) lookup answers without one.
-    void Promise.resolve(initialReads?.handle ?? myHandle()).catch(() => null).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } });
+    // The page's own answer is final only when it names one: Back can show a page from before a name was claimed.
+    void Promise.resolve(initialReads?.handle ?? null).then(name => name ?? myHandle()).catch(() => null).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } });
     return () => { active = false; };
     // The route's own read stands in for this one, once.
     // eslint-disable-next-line react-hooks/exhaustive-deps

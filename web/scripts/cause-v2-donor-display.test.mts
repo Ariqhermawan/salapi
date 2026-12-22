@@ -602,10 +602,10 @@ test("the Donate box reads \"Donate anonymously\" in all 4 languages", async () 
 test("Arrives instantly is the Cause receives row's own line, not a pill floating over the page", async () => {
   const ui = review({ locale: "id", handle: "rina_p" });
   const all = await ui.settle();
-  const receives = all.find(node => node.props.className === "rowMain" && text(node).startsWith("Diterima galang dana"));
+  const receives = all.find(node => node.props.className === "rowMain" && text(node).startsWith("Untuk galang dana"));
   assert.ok(receives, "the Cause receives label");
   assert.deepEqual(plain(nodes(receives.props.children).map(node => [node.type, text(node)])),
-    [["strong", "Diterima galang dana"], ["small", "Tiba seketika."]]);
+    [["strong", "Untuk galang dana"], ["small", "Tiba seketika."]]);
   const bar = all.find(node => String(node.props.className).startsWith("ctaBar"));
   assert.ok(bar);
   assert.ok(!nodes(bar.props.children).some(node => node.type === "p"), "the bar holds no floating note");

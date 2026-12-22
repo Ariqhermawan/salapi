@@ -398,7 +398,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     const started = firstReads.current?.handle;
     if (firstReads.current) firstReads.current = { ...firstReads.current, handle: null };
     // A name claimed in the sheet meanwhile is kept if this (earlier) lookup answers without one.
-    void (started ? Promise.resolve(started) : myHandle()).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } })
+    // The page's own answer is final only when it names one: Back can show a page from before a name was claimed.
+    void Promise.resolve(started ?? null).then(name => name ?? myHandle()).then(name => { if (active) { setHandle(current => name ?? current); setHandleChecked(true); } })
       .catch(() => { if (active) setHandleChecked(true); });
     void sessionOwnerId().then(ownerId => {
       if (!active) return;
@@ -963,7 +964,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
                 <button type="button" id="cause-v2-claim-username" className={styles.claimLink} data-testid="cause-v2-claim-username" aria-haspopup="dialog"
                   disabled={busy} onClick={openClaim}>{t("Claim a username to show it.")}</button></>}</small>
               {/* On a computer the bar is right under this line: while the name is still read, its longest answer holds the height. */}
-              {webSide && donor?.handle === undefined && <small className={styles.lineRoom} aria-hidden="true">{t("You appear as Anonymous.")} {t("Claim a username to show it.")}</small>}</span>
+              {webSide && donor?.handle === undefined && <small className={styles.lineRoom} data-web-only="" aria-hidden="true">{t("You appear as Anonymous.")} {t("Claim a username to show it.")}</small>}</span>
           </div>}
         </>}
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
