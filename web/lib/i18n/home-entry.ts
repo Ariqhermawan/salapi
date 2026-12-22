@@ -8,7 +8,7 @@ export const ENTRY_COPY = {
   "Choose a username": ["Pumili ng username", "Pilih username", "Chọn tên người dùng"],
   "People send you money by this name.": ["Ito ang name na gagamitin ng iba para padalhan ka ng pera.", "Orang lain kirim uang ke kamu pakai nama ini.", "Mọi người gửi tiền cho bạn bằng tên này."],
   "You need a username to receive money. People send to it by name.": ["Kailangan mo ng username para maka-receive ng pera. Dito ka nila papadalhan.", "Kamu perlu username untuk terima uang. Orang lain kirim ke kamu lewat nama ini.", "Bạn cần tên người dùng để nhận tiền. Mọi người sẽ chuyển cho bạn qua tên này."],
-  "You can't change your username after you claim it.": ["Hindi mo na mapapalitan ang username kapag na-claim mo na.", "Username nggak bisa diganti setelah kamu klaim.", "Sau khi đăng ký, bạn không thể đổi tên người dùng."],
+  "You can't change your username after you claim it.": ["Hindi mo na mapapalitan ang username kapag na-claim mo na.", "Username tidak bisa diganti setelah diklaim.", "Sau khi đăng ký, bạn không thể đổi tên người dùng."],
   "Username": ["Username", "Username", "Tên người dùng"],
   "username": ["username", "username", "tên người dùng"],
   "3 to 32 letters, numbers or underscores.": ["3 hanggang 32 letra, numero o underscore.", "3 sampai 32 huruf, angka, atau garis bawah.", "3 đến 32 chữ cái, chữ số hoặc dấu gạch dưới."],
@@ -31,8 +31,8 @@ export const ENTRY_COPY = {
   "privacy": ["privacy", "privasi", "quyền riêng tư"],
   "information before using an account.": ["bago gumamit ng account.", "sebelum memakai akun.", "trước khi dùng tài khoản."],
   // Sign in with Google on this page (Google Identity Services); the redirect flow stays the fallback
-  "Loading Google sign-in…": ["Nilo-load ang Google sign-in…", "Lagi buka login Google…", "Đang tải đăng nhập Google…"],
-  "Signing you in…": ["Sina-sign in ka na…", "Lagi masukin akun kamu…", "Đang đăng nhập cho bạn…"],
+  "Loading Google sign-in…": ["Nilo-load ang Google sign-in…", "Membuka login Google…", "Đang tải đăng nhập Google…"],
+  "Signing you in…": ["Sina-sign in ka na…", "Sedang masuk…", "Đang đăng nhập cho bạn…"],
   "Other way to sign in with Google": ["Ibang paraan para mag-sign in sa Google", "Cara lain masuk dengan Google", "Cách khác để đăng nhập bằng Google"],
   "Google sign-in doesn't work in this app's browser. Open Salapi in Chrome or Safari.": [
     "Hindi gumagana ang Google sign-in sa in-app browser na ito. Buksan ang Salapi sa Chrome o Safari.",

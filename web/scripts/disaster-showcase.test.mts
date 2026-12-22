@@ -4,18 +4,71 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACT, aidGroup, aidGroupShowcase, disasterShowcase, googleMapsUrl }
+import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACTS, aidGroup, aidGroupShowcase, disasterShowcase, googleMapsUrl, oncePerDisaster }
   from "../lib/disaster-showcase.ts";
 import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { formatCauseDate } from "../lib/cause-date.ts";
 import { day, fromIco, outletCandidates } from "./showcase-news-from-url.mts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
 const GARUT = SEED_CAUSE_CONTENT["garut-flood-cleanup"].en.title;
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 
+// The titles the two Cause v4 causes carry on chain (/api/public/cause-campaign-v4/2 and /3, 22 Dec 2026).
+const HAZE = "Masks and clean water for families in the West Kalimantan haze";
+const TSUNAMI = "Aceh tsunami, 26 Dec 2004: shelter and clean water for coastal families";
+
+test("a disaster's new cause on Cause v4 is illustrated only on its own contract, id and title", () => {
+  const pins = readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8");
+  assert.ok(pins.includes(`causeCampaignV4Usdc: "${SHOWCASE_CONTRACTS.v4}"`));
+  for (const ref of [{ routeId: "v4-2" }, { contractId: SHOWCASE_CONTRACTS.v4, id: "2" }]) assert.equal(disasterShowcase(ref, HAZE)?.routeId, "v4-2");
+  for (const ref of [{ routeId: "v4-3" }, { contractId: SHOWCASE_CONTRACTS.v4, id: "3" }]) assert.equal(disasterShowcase(ref, TSUNAMI)?.routeId, "v4-3");
+  // The same id on another contract, the other cause's title, or a title edited by one character: the cause as written.
+  for (const [ref, title] of [[{ routeId: "v3-2" }, HAZE], [{ routeId: "v3-3" }, TSUNAMI], [{ routeId: "v2-2" }, HAZE],
+    [{ contractId: SHOWCASE_CONTRACTS.v3, id: "2" }, HAZE], [{ contractId: SEED_CAUSE_CONTRACTS.v2, id: "3" }, TSUNAMI],
+    [{ routeId: "v4-2" }, TSUNAMI], [{ routeId: "v4-2" }, `${HAZE}.`], [{ routeId: "v4-3" }, TSUNAMI.replace("26 Dec", "26 December")],
+    [{ routeId: "v4-6" }, GUIUAN], [{ routeId: "v3-6" }, HAZE]] as const)
+    assert.equal(disasterShowcase(ref, title), null, JSON.stringify([ref, title]));
+});
+
+test("a new cause keeps the illustration and tells its own story, whose plan adds up to its Budget", () => {
+  for (const [now, before, unit, families, extra, total] of [["v4-2", "v3-6", 15, 60, 100, "1,000"], ["v4-3", "v3-5", 30, 40, 0, "1,200"]] as const) {
+    const [next, old] = [now, before].map(id => DISASTER_SHOWCASES.find(item => item.routeId === id)!);
+    assert.deepEqual({ ...next, routeId: 0, chainTitle: 0, text: 0 }, { ...old, routeId: 0, chainTitle: 0, text: 0 });
+    assert.equal(next.chainTitle, next.text.en.title);
+    assert.equal((unit * families + extra).toLocaleString("en-US"), total);
+    for (const locale of LOCALES) {
+      const { story, ...rest } = next.text[locale];
+      assert.deepEqual({ ...rest, story: old.text[locale].story }, old.text[locale]);
+      assert.notEqual(story, old.text[locale].story);
+      const paragraphs = story.split("\n\n");
+      assert.equal(paragraphs.length, 4, `${now} ${locale}`);
+      const parts = [...paragraphs[2].matchAll(/\(\$(\d+)\)/g)].map(match => Number(match[1]));
+      assert.equal(parts.reduce((sum, part) => sum + part, 0), unit, `${now} ${locale}: the pack's parts`);
+      for (const figure of [String(families), `$${unit} `, `$${total}`]) assert.ok(paragraphs[2].includes(figure), `${now} ${locale}: ${figure}`);
+    }
+  }
+});
+
+test("the Vault and the web Home show each disaster once, by its new cause; the old ones only when it is missing", () => {
+  const cause = (routeId: string, title: string) => ({ routeId, title });
+  const old = [cause("v3-6", GUIUAN), cause("v3-5", GARUT)];
+  const plain = cause("v4-9", "Flood in Cebu");
+  const ids = (causes: { routeId: string }[]) => causes.map(item => item.routeId);
+  // The feed answers newest first (the tsunami); the disaster of today leads, as the aid group pages number them.
+  assert.deepEqual(ids(oncePerDisaster([...old, cause("v4-3", TSUNAMI), plain, cause("v4-2", HAZE)])), ["v4-9", "v4-2", "v4-3"]);
+  assert.deepEqual(ids(oncePerDisaster([...old, cause("v4-2", HAZE)])), ["v4-2", "v3-5"]);
+  assert.deepEqual(ids(oncePerDisaster(old)), ["v3-6", "v3-5"], "the v4 feed is down");
+  // An edited title is any other cause: it hides nothing.
+  assert.deepEqual(ids(oncePerDisaster([...old, cause("v4-2", "Edited")])), ["v4-2", "v3-6", "v3-5"]);
+  assert.equal(aidGroupShowcase("dompet-dhuafa")?.showcase.routeId, "v4-2");
+  assert.equal(aidGroupShowcase("mdmc")?.showcase.routeId, "v4-3");
+  assert.deepEqual([aidGroupShowcase("pmi-kalbar")?.number, aidGroupShowcase("pmi-aceh")?.number], [1, 2]);
+});
+
 test("only v3-6 and v3-5 with their seeded chain titles are illustrated", () => {
-  assert.equal(SHOWCASE_CONTRACT, SEED_CAUSE_CONTRACTS.v3);
+  assert.equal(SHOWCASE_CONTRACTS.v3, SEED_CAUSE_CONTRACTS.v3);
   assert.equal(disasterShowcase({ routeId: "v3-6" }, GUIUAN)?.routeId, "v3-6");
   assert.equal(disasterShowcase({ routeId: "v3-5" }, GARUT)?.routeId, "v3-5");
   assert.equal(disasterShowcase({ contractId: SEED_CAUSE_CONTRACTS.v3, id: "6" }, GUIUAN)?.routeId, "v3-6");
@@ -101,7 +154,7 @@ test("every file, news link and aid group an illustration names is real and comp
 // v3-6 with its chain title, Guiuan's photo and Guiuan's place while its frame gave to the West Kalimantan haze. The
 // popup localizes the Home row it is given, so it shows what /donate/v3-6 shows, in every language.
 test("Quick donate shows the illustrated disaster, not its chain title, in English and Indonesian", () => {
-  assert.deepEqual(DISASTER_SHOWCASES.map(item => item.routeId), ["v3-6", "v3-5"]);
+  assert.deepEqual(DISASTER_SHOWCASES.map(item => item.routeId), ["v4-2", "v4-3", "v3-6", "v3-5"]);
   for (const disaster of DISASTER_SHOWCASES) {
     const raw = { id: disaster.routeId, title: disaster.chainTitle, coverSrc: "/causes/chain.png",
       organizer: { wallet: "GB7IAQ", handle: null, place: "the chain cause's place" } };
@@ -124,12 +177,23 @@ test("Quick donate shows the illustrated disaster, not its chain title, in Engli
 // Owner, 17 Dec 2026: the web Home's disaster card tells a disaster of today from a past one, and a pasted news link
 // gives the publisher's name, the date and its logo (scripts/showcase-news-from-url.mts).
 test("only the 2026 fires happen now; the 2004 tsunami's appeal is open", () => {
-  assert.deepEqual(DISASTER_SHOWCASES.map(showcase => [showcase.routeId, showcase.past]), [["v3-6", false], ["v3-5", true]]);
+  assert.deepEqual(DISASTER_SHOWCASES.map(showcase => [showcase.routeId, showcase.past]), [["v4-2", false], ["v4-3", true], ["v3-6", false], ["v3-5", true]]);
+  // The Vault puts every illustrated disaster under "In the news", so only a cause with no illustration is "Happening now".
+  const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /const openNow = inTheNews\.length \? disasters\.filter\(disaster => takesDonations\(disaster\) && !showcases\.get\(disaster\.routeId\)\) : \[\];/);
+  const home = readFileSync(new URL("../components/web/WebHome.tsx", import.meta.url), "utf8");
+  assert.match(home, /vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)/);
   const copy = disasterVaultCopy("id");
   assert.equal(copy("Happening now"), "Sedang terjadi");
   assert.equal(copy("Appeal open"), "Donasi dibuka");
   for (const locale of ["tl", "vi"] as const) for (const phrase of ["Happening now", "Appeal open"])
     assert.notEqual(disasterVaultCopy(locale)(phrase), phrase);
+});
+
+test("news dates are kept as days and read in the viewer's language", () => {
+  for (const showcase of DISASTER_SHOWCASES) for (const news of showcase.news) assert.match(news.date, /^20\d\d-\d\d-\d\d$/, news.url);
+  assert.deepEqual((["en", "id", "tl", "vi"] as const).map(locale => formatCauseDate(Date.parse("2026-08-10") / 1000, locale, { timeZone: "UTC" })),
+    ["10 Aug 2026", "10 Agu 2026", "Ago 10, 2026", "10 thg 8, 2026"]);
 });
 
 test("a pasted news link: the brand-like publisher name first, the date in WIB, the largest icon in a .ico", () => {
@@ -138,8 +202,8 @@ test("a pasted news link: the brand-like publisher name first, the date in WIB, 
     ["CNNIndonesia", "nasional", "cnnindonesia.com"]);
   assert.equal(outletCandidates(`<meta property="og:site_name" content="detikHealth" />`, [{ publisher: { name: "detikcom" } }], "health.detik.com")[0], "detikHealth");
   // 20:57 WIB on 21 Sep is still 21 Sep; 23:30 UTC on 9 Aug is 10 Aug in WIB.
-  assert.equal(day(new Date("2026-09-21T20:57:00+07:00")), "21 Sep 2026");
-  assert.equal(day(new Date("2026-08-09T23:30:00Z")), "10 Aug 2026");
+  assert.equal(day(new Date("2026-09-21T20:57:00+07:00")), "2026-09-21");
+  assert.equal(day(new Date("2026-08-09T23:30:00Z")), "2026-08-10");
   // A 2 x 2 32-bit bitmap icon: rows bottom-up in BGRA, read back top-down in RGBA.
   const header = Buffer.alloc(40); header.writeUInt32LE(40, 0); header.writeInt32LE(2, 4); header.writeInt32LE(4, 8); header.writeUInt16LE(32, 14);
   const pixels = Buffer.from([0, 0, 255, 255, 0, 255, 0, 255, 255, 0, 0, 255, 255, 255, 255, 255]); // bottom row: red, green; top row: blue, white

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
 import * as adminHost from "../lib/admin-host.ts";
+import * as i18nConfig from "../lib/i18n/config.ts";
 import { analyticsConfig, campaignQuery, CAMPAIGN_KEYS, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
 
 const ON = { gaId: "G-TEST12345", pixelId: "1234567890", consentMode: "granted" as const };
@@ -282,6 +283,7 @@ async function csp(env: Record<string, string>) {
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      if (name === "@/lib/i18n/config") return i18nConfig;
       throw new Error("Unexpected proxy dependency: " + name);
     },
   });
@@ -327,9 +329,54 @@ test("conversions fire at the confirmed outcome only (source check of the call s
   const layout = read("../app/layout.tsx");
   assert.match(layout, /\{ANALYTICS && <ThirdPartyAnalytics \/>\}/);
   const loader = read("../components/ThirdPartyAnalytics.tsx");
-  // As next/script's lazyOnload: after the load event, in idle time; never inline, never before hydration.
-  assert.match(loader, /document\.readyState === "complete"\) idle\(\);\n\s+else window\.addEventListener\("load", idle, \{ once: true \}\)/);
-  assert.match(loader, /requestIdleCallback\(add/);
   assert.match(loader, /script\.async = true/);
   assert.doesNotMatch(loader, /from "next\/script"|dangerouslySetInnerHTML|innerHTML/);
+});
+
+test("the tags wait for the first screen, at most 8 s; an ad click does not, and Meta's waits for a clean address", () => {
+  const code = ts.transpileModule(readFileSync(new URL("../components/ThirdPartyAnalytics.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  /** A tab: `open(path)` renders the component there, the way a client navigation does. */
+  function tab(search = "", readyState = "loading") {
+    const win = { ...fakeWindow("/", search), timers: [] as [() => void, number][], load: null as null | (() => void) };
+    const added: string[] = [];
+    let settled = () => {};
+    const exports = {} as { default: () => null };
+    const analytics = createAnalytics({ ...ON, xPixelId: "o8z2k" }, () => win);
+    runInNewContext(code, { exports, Boolean,
+      window: Object.assign(win, { setTimeout: (run: () => void, ms: number) => win.timers.push([run, ms]), clearTimeout: () => {},
+        addEventListener: (_name: string, run: () => void) => { win.load = run; } }),
+      document: { readyState, querySelector: (query: string) => added.find(src => query.includes(src)) ?? null, createElement: () => ({}),
+        body: { appendChild: (script: { src: string }) => added.push(script.src) } },
+      require: (name: string) => ({ react: { useEffect: (run: () => void) => run(), useState: (value: unknown) => [value, () => {}] },
+        "next/navigation": { usePathname: () => win.location.pathname },
+        "@/lib/analytics": { analytics, campaignQuery, GA_SCRIPT_SRC: (id: string) => `ga:${id}`, META_SCRIPT_SRC: "meta", X_SCRIPT_SRC: "x" },
+        "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { settled = run; } } })[name] });
+    return { win, added, open: (path: string) => { win.location.pathname = path; exports.default(); }, settle: () => settled() };
+  }
+  const guest = tab();
+  guest.open("/causes");
+  assert.deepEqual(guest.added, [], "nothing while the first screen loads");
+  assert.deepEqual(guest.win.timers.map(([, ms]) => ms), [8_000]);
+  assert.equal(guest.win.load, null);
+  guest.settle();
+  assert.deepEqual(guest.added, ["ga:G-TEST12345", "meta", "x"]);
+  guest.win.timers[0][0](); guest.open("/app");
+  assert.equal(guest.added.length, 3, "each once");
+  // A screen that never settles: the timer adds them.
+  const busy = tab();
+  busy.open("/causes"); busy.win.timers[0][0]();
+  assert.equal(busy.added.length, 3);
+  // The wait ends on a receipt: its address is never there for Meta to read. The next clean page adds it.
+  const receipt = tab();
+  receipt.open("/causes"); receipt.open("/tx/abcdef0123456789"); receipt.settle();
+  assert.deepEqual(receipt.added, ["ga:G-TEST12345", "x"]);
+  receipt.open("/app");
+  assert.deepEqual(receipt.added, ["ga:G-TEST12345", "x", "meta"]);
+  // An ad click: at the load event as before, whatever else the address holds, so its click id is read.
+  const ad = tab("?ref=a&fbclid=AbC123");
+  ad.open("/causes");
+  assert.deepEqual([ad.added.length, ad.win.timers.length], [0, 0]);
+  ad.win.load!();
+  assert.deepEqual(ad.added, ["ga:G-TEST12345", "meta", "x"]);
 });

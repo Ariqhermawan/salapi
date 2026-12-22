@@ -118,9 +118,9 @@ export function Row({ leading, title, sub, trailing, onClick, divider = true, st
 }
 
 export type Tab = { id: string; label: string; icon: (p?: { size?: number; c?: string; active?: boolean }) => ReactNode; fab?: boolean };
-export function TabBar({ active = "home", items, onNav }: { active?: string; items: Tab[]; onNav?: (id: string) => void }) {
+export function TabBar({ active = "home", items, label, onNav }: { active?: string; items: Tab[]; label: string; onNav?: (id: string) => void }) {
   return (
-    <nav aria-label="Main navigation" className="sl-tabbar"
+    <nav aria-label={label} className="sl-tabbar"
       /* The centre (+) column is at least as wide as its one-line word and the other tabs share what is left, as in the
          source (`.tab-campaign` keeps its content width while `.tab:not(.tab-campaign)` may shrink). */
       style={{ gridTemplateColumns: items.map(it => it.fab ? "minmax(max-content,1fr)" : "minmax(0,1fr)").join(" ") }}>

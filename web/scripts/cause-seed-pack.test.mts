@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { CAUSE_CATEGORIES } from "../lib/donate-catalog.ts";
+import { textBytes } from "../lib/text-bytes.ts";
 import { ONE_TIME_STAGE_TITLE, SEED_LIMITS, SEED_PHOTO_MAX_BYTES, byteLength, causeDraftForm, causeImageFiles, causeSummaryText, usd, validateCause, validateCausePack,
   wordCount, type CausePack, type SeedCause } from "./seed/cause-pack.ts";
 
@@ -152,4 +153,16 @@ test("every cause carries three 1500x1000 JPEG Gemini photos (≤ 400 KB) with a
       files.add(hash);
     }
   }
+});
+
+test("Create and Edit measure a title as Stellar does, in bytes", () => {
+  const vietnamese = "Sách truyện và góc đọc sách cho trẻ em vùng cao ở huyện Mù Cang Chải, tỉnh Yên Bái";
+  assert.equal(vietnamese.length, 82);
+  assert.ok(textBytes(vietnamese) > 90, "inside the character count, refused by the contract");
+  assert.equal(textBytes("Solar lamps"), 11);
+  for (const screen of ["PrototypeCreateCauseScreen", "CauseV2EditScreen"])
+    assert.match(readFileSync(new URL(`../components/screens/${screen}.tsx`, import.meta.url), "utf8"), /import \{ textBytes \} from "@\/lib\/text-bytes"/, screen);
+  const create = readFileSync(new URL("../components/screens/PrototypeCreateCauseScreen.tsx", import.meta.url), "utf8");
+  assert.match(create, /step === 1 \? validTitle && !titleTooLong/);
+  assert.match(create, /stagesComplete && !stageTooLong/);
 });

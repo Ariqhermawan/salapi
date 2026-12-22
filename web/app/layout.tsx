@@ -56,22 +56,11 @@ import { harnessWelcome } from "@/lib/server/e2eHarness";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app"),
   title: "Salapi, crypto-invisible fintech for the Philippines and Indonesia",
-  description:
-    "Community money on Stellar Testnet. Give with proof, save together with Arisan, and send by username. No real-money donations.",
+  description: "Community giving, traced on-chain. Fund local causes with proof on Stellar and send USDC by @username.",
   appleWebApp: { capable: true, title: "Salapi", statusBarStyle: "default" },
-  openGraph: {
-    type: "website",
-    siteName: "Salapi",
-    title: "Salapi, crypto-invisible fintech for the Philippines and Indonesia",
-    description:
-      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Salapi, crypto-invisible fintech",
-    description:
-      "Community money on Stellar Testnet. Proof-gated causes, Arisan, and payments by username.",
-  },
+  // No title or description here: Next fills both from each page's own, so a shared link names the page it opens.
+  openGraph: { type: "website", siteName: "Salapi" },
+  twitter: { card: "summary_large_image" },
 };
 
 // The look is the person's choice (You › Appearance, lib/ui/theme.ts), kept in a cookie so the first response already

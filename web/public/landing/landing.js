@@ -12,6 +12,8 @@
   const statsRow = document.querySelector(".lp-stats");
   let stats = null;
   const languages = ["en", "id", "tl"];
+  // The app's languages: Vietnamese has no landing copy, so it reads English here and stays Vietnamese in the app.
+  const appLanguages = [...languages, "vi"];
   const copy = {
     en: {
       heroTitle: "Salapi · Community giving, traced on-chain", appTitle: "Salapi · Try the App", by: "by Catatu", awardBefore: "", awardAfter: "Manila 2026 Finalist",
@@ -59,12 +61,12 @@
     const first = preferred?.[0] || "";
     if (/^(id|in)\b/i.test(first)) return "id";
     if (/^(fil|tl)\b/i.test(first)) return "tl";
-    return "en";
+    return /^vi\b/i.test(first) ? "vi" : "en";
   }
   function setLanguage(value, picked = false) {
     const lang = language(value) ?? "en";
     const words = copy[lang];
-    root.lang = language(value) ? lang : value;
+    root.lang = lang;
     document.title = appPage ? words.appTitle : words.heroTitle;
     document.querySelectorAll("[data-copy]").forEach((element) => {
       const key = element.dataset.copy;
@@ -88,10 +90,8 @@
       try { localStorage.setItem(languageKey, lang); } catch {}
     }
     // The app is same-origin in the handset. Keep its language in step with the landing copy.
-    try { localStorage.setItem(localeKey, language(value) ? lang : value); } catch {}
-    try {
-      document.cookie = `${localeKey}=${encodeURIComponent(language(value) ? lang : value)}; path=/; max-age=31536000; SameSite=Lax`;
-    } catch {}
+    try { localStorage.setItem(localeKey, value); } catch {}
+    try { document.cookie = `${localeKey}=${value}; path=/; max-age=31536000; SameSite=Lax`; } catch {}
   }
 
   function setPageTab() {
@@ -210,8 +210,9 @@
     wide.addEventListener?.("change", show);
   }
 
+  // The language chosen in the app wins: the landing used to write its own guess over it on every visit.
   const savedLanguage = (() => {
-    try { return language(localStorage.getItem(languageKey)); } catch { return null; }
+    try { return [localeKey, languageKey].map((key) => localStorage.getItem(key)).find((value) => appLanguages.includes(value)); } catch { return null; }
   })();
   setLanguage(savedLanguage ?? browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]));
   setPageTab();
@@ -222,7 +223,7 @@
     button.addEventListener("click", () => setLanguage(button.dataset.language, true));
   });
   window.addEventListener("storage", (event) => {
-    if (event.key === localeKey && event.newValue) setLanguage(event.newValue, language(event.newValue) !== null);
+    if (event.key === localeKey && appLanguages.includes(event.newValue)) setLanguage(event.newValue, language(event.newValue) !== null);
   });
   window.addEventListener("hashchange", () => {
     if (frame && appPage) frame.src = withCampaign(appRouteFromHash());

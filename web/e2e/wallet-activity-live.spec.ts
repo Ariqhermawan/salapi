@@ -93,6 +93,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
       './TransferActivityDetail':{__esModule:true,default:()=>null},
       '@/components/WebView':{useWebView:()=>false,useWebLayoutShown:()=>false},
+      './AccountKit':{useScrolled:()=>false},
       '@/components/web/WebActivity':{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null},
       '@/components/SessionCookieHint':{useNoSessionCookie:()=>false},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},

@@ -113,6 +113,7 @@ export default function BottomNav() {
 
   return (
     <TabBar
+      label={t("nav.main")}
       items={items}
       active={active}
       onNav={(id) => {

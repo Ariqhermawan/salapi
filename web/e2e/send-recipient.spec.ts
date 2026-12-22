@@ -353,11 +353,11 @@ for (const [width, height] of [[320, 568], [390, 844], [511, 1000]] as const) {
       await expect(main.getByText("Powered by Stellar", { exact: true })).toBeHidden();
       const framePattern = await page.locator(".sl-app-frame").evaluate(frame => {
         const style = getComputedStyle(frame, "::before");
-        return { content: style.content, mask: style.maskImage };
+        return { content: style.content, drawing: style.backgroundImage };
       });
       expect(framePattern.content).not.toBe("none");
       // The page's mesh, top to bottom: the shell's pattern over its mirror image (lossless WebP, media-performance test).
-      expect(framePattern.mask).toContain("page-pattern.webp");
+      expect(framePattern.drawing).toContain("page-pattern-light.webp");
       await expect(main.locator('img[src="/illustrations/send.png"]')).toHaveCount(0);
       await expect(main.locator('img[src="/prototype-ui/doodle-coins.png"]')).toHaveCount(0);
     }

@@ -154,6 +154,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
+      if (dependency === "./AccountKit") return { useScrolled: () => false };
       if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
       if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
         WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };

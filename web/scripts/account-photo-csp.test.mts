@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
+import { NextRequest, NextResponse } from "next/server.js";
 import * as adminHost from "../lib/admin-host.ts";
+import * as i18nConfig from "../lib/i18n/config.ts";
+import * as passkeyWallet from "../lib/passkey-wallet.ts";
 
 // Run the actual proxy with an explicit local/no-auth fixture. Never contacts a
 // provider or starts a server. Check response and renderer CSP remain identical.
@@ -28,6 +31,7 @@ function loadProxy(url: string, mode = "production", googleClientId = "", auth?:
       if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => googleClientId };
+      if (name === "@/lib/i18n/config") return i18nConfig;
       throw new Error("Unexpected proxy dependency: " + name);
     },
   });
@@ -212,4 +216,87 @@ test("the web version alone may frame the app's own pages (Quick donate); everyo
   assert.match((await proxy(request("/you/kyc-tier", undefined, web))).headers.get("Content-Security-Policy")!, /frame-src 'self' https:\/\/api\.sumsub\.com;/);
   const google = loadProxy("https://project-id.supabase.co", "production", "123.apps.googleusercontent.com");
   assert.equal(directive((await google(request("/signin", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self' https://accounts.google.com/gsi/");
+});
+
+// 22 Dec 2026: a shared cause link opened in English on every phone. The proxy gives a visitor who never chose a language
+// their phone's: in the request the page renders from (the first HTML), and as a cookie the browser keeps.
+test("a first visit gets the phone's language; a choice, another host and a file never change", async () => {
+  const exported = {} as { proxy(request: NextRequest): Promise<NextResponse> };
+  runInNewContext(code, {
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: "production" } },
+    require(name: string) {
+      if (name === "next/server") return { NextResponse };
+      if (name === "@supabase/ssr") return {};
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://project-id.supabase.co", SUPABASE_ANON: "", supabaseConfigured: () => false };
+      if (name === "@/lib/local-preview") return { isLocalPreview: true };
+      if (name === "@/lib/passkey-wallet") return passkeyWallet;
+      if (name === "@/lib/admin-host") return adminHost;
+      if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      if (name === "@/lib/i18n/config") return i18nConfig;
+      throw new Error("Unexpected proxy dependency: " + name);
+    },
+  });
+  const visit = async (acceptLanguage: string | null, cookie = "", url = "https://salapi.app/cause/v3-14") => {
+    const headers = new Headers({ host: new URL(url).host });
+    if (acceptLanguage !== null) headers.set("accept-language", acceptLanguage);
+    if (cookie) headers.set("cookie", cookie);
+    const response = await exported.proxy(new NextRequest(url, { headers }));
+    return { page: response.headers.get("x-middleware-request-cookie") ?? "", kept: response.cookies.get("salapi_locale") };
+  };
+  for (const [header, locale] of [["id-ID,id;q=0.9,en;q=0.8", "id"], ["in-ID", "id"], ["fil-PH,fil;q=0.9", "tl"], ["tl", "tl"], ["vi-VN,vi;q=0.9", "vi"], ["ID", "id"]]) {
+    const first = await visit(header, "salapi_theme=dark");
+    assert.match(first.page, new RegExp(`(?:^|; )salapi_locale=${locale}(?:;|$)`), header);
+    assert.match(first.page, /salapi_theme=dark/, "the other cookies stay");
+    assert.equal(first.kept?.value, locale, header);
+    assert.equal(first.kept?.path, "/");
+    assert.equal(first.kept?.maxAge, 31536000);
+    assert.ok(!first.kept?.httpOnly, "I18nProvider reads it in the browser");
+  }
+  // English first (many Filipino phones), a language the app does not have, or no header: English as before, no cookie.
+  for (const header of ["en-PH,fil;q=0.9", "en-US,en;q=0.9", "ja-JP", "idx", "*", "", null]) assert.equal((await visit(header)).kept, undefined, String(header));
+  // The language someone chose always wins, whatever the phone says; an unknown value is no choice.
+  for (const chosen of ["en", "id", "tl", "vi"]) {
+    const again = await visit("vi-VN", `salapi_locale=${chosen}`);
+    assert.equal(again.kept, undefined);
+    assert.equal(again.page, `salapi_locale=${chosen}`);
+  }
+  assert.equal((await visit("id-ID", "salapi_locale=xx")).kept?.value, "id");
+  for (const url of ["https://admin.salapi.app/", "https://admin.salapi.app/signin", "https://wallet.salapi.app/", "https://wallet.salapi.app/sign",
+    "https://salapi.app/landing", "https://salapi.app/api/market-prices", "https://salapi.app/icon-512.png"])
+    assert.equal((await visit("id-ID", "", url)).kept, undefined, url);
+});
+
+// A signed-in person whose session is refreshed on this request: the proxy rebuilds the response for the new tokens, and the
+// language has to survive that rebuild, in the page's request and in the browser.
+test("a signed-in first visit keeps both the refreshed session and the phone's language", async () => {
+  const exported = {} as { proxy(request: NextRequest): Promise<NextResponse> };
+  type Jar = { cookies: { getAll(): unknown[]; setAll(cookies: { name: string; value: string; options: object }[], headers: Record<string, string>): void } };
+  runInNewContext(code, {
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: "production" } },
+    require(name: string) {
+      if (name === "next/server") return { NextResponse };
+      if (name === "@supabase/ssr") return { createServerClient: (_url: string, _key: string, { cookies }: Jar) => ({ auth: { async getClaims() {
+        cookies.setAll([{ name: "sb-project-id-auth-token", value: "fresh", options: { path: "/" } }], { "Cache-Control": "private, no-store" });
+      } } }) };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://project-id.supabase.co", SUPABASE_ANON: "", supabaseConfigured: () => true };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/passkey-wallet") return passkeyWallet;
+      if (name === "@/lib/admin-host") return adminHost;
+      if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      if (name === "@/lib/i18n/config") return i18nConfig;
+      throw new Error("Unexpected proxy dependency: " + name);
+    },
+  });
+  const visit = async (cookie: string) => {
+    const response = await exported.proxy(new NextRequest("https://salapi.app/cause/v3-14", { headers: new Headers({ host: "salapi.app", "accept-language": "id-ID,id;q=0.9", cookie }) }));
+    return { page: response.headers.get("x-middleware-request-cookie") ?? "", cookies: response.cookies };
+  };
+  const first = await visit("sb-project-id-auth-token=old");
+  assert.match(first.page, /sb-project-id-auth-token=fresh/);
+  assert.match(first.page, /salapi_locale=id/);
+  assert.equal(first.cookies.get("sb-project-id-auth-token")?.value, "fresh");
+  assert.equal(first.cookies.get("salapi_locale")?.value, "id");
+  const chosen = await visit("sb-project-id-auth-token=old; salapi_locale=en");
+  assert.match(chosen.page, /salapi_locale=en/);
+  assert.equal(chosen.cookies.get("salapi_locale"), undefined, "the language they chose is not touched");
 });

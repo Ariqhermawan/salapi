@@ -615,7 +615,7 @@ test("web Home: the held LIVE row takes the strip's place, and the lead's place 
   assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) > :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
   assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold="">\{tag\}<\/div>/);
   const web = read("../components/web/WebHome.tsx");
-  assert.match(web, /<\/section> : waiting \? <section className=\{styles\.lead\} data-web-only aria-hidden="true" \/> : null\}/);
+  assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only aria-hidden="true" \/> : null\}/);
   assert.match(read("../app/page.tsx"), /waiting=\{catalog\.status === "loading"\} \/> : undefined;/);
 });
 

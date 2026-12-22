@@ -133,9 +133,8 @@ async function tone(png: Buffer): Promise<string> {
 }
 
 const initials = (name: string) => (name.match(/[A-Z]/g)?.join("") || name.slice(0, 2)).slice(0, 3).toUpperCase();
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "21 Sep 2026" in WIB, as the showcase writes dates (en-GB would say "Sept"). */
-export const day = (date: Date) => { const wib = new Date(date.getTime() + 7 * 3_600_000); return `${wib.getUTCDate()} ${MONTHS[wib.getUTCMonth()]} ${wib.getUTCFullYear()}`; };
+/** "2026-09-21" in WIB, as the showcase keeps dates (the app draws them in the viewer's language). */
+export const day = (date: Date) => new Date(date.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
 
 async function main() {
   const args = process.argv.slice(2);

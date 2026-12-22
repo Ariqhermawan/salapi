@@ -128,6 +128,14 @@ export function causeV2HarnessCatalogPage(key: CauseV2RouteKey, harnessPhase: Us
   return { contractId: detail.contractId, now: "1796079400", nextOffset: null, causes: [cause] };
 }
 
+/** Whether a harness spec wants `/causes` to draw the harness list in its HTML (`salapi_e2e_first_list=1`); the other specs
+ *  start from the waiting screen and answer the catalog themselves. False in production. */
+export async function harnessDrawsFirstList(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_first_list")?.value === "1";
+}
+
 /**
  * The spendable balance a harness test sets with the `salapi_e2e_balance` cookie, as the spending read returns it:
  * "<available>" (no reserve) or "<native>:<reserve>" in stroops, so a reserve-only shortfall can be driven too.

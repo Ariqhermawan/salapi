@@ -212,14 +212,14 @@ test("the Profile tab: /profile opens /you, and the dock and title name it in th
   await expect(nav.getByRole("button", { name: "You", exact: true })).toHaveCount(0);
   await expect(page).toHaveTitle(/^Profile · Salapi$/);
   const origin = new URL(baseURL ?? "http://localhost:4747").origin;
-  for (const [locale, word] of [["id", "Profil"], ["vi", "Hồ sơ"], ["tl", "Profile"]] as const) {
+  for (const [locale, word, bar] of [["id", "Profil", "Navigasi utama"], ["vi", "Hồ sơ", "Điều hướng chính"], ["tl", "Profile", "Pangunahing navigation"]] as const) {
     // A fresh phone per language: the app keeps the language it last read in the page's own storage.
     const context = await browser.newContext({ baseURL: origin, viewport: { width: 430, height: 900 }, isMobile: true, hasTouch: true });
     await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: origin }]);
     const phone = await context.newPage();
     await phone.goto("/you", { waitUntil: "domcontentloaded", timeout: 45000 });
     await expect(phone.getByRole("heading", { name: word, level: 1, exact: true }), locale).toBeVisible({ timeout: 20000 });
-    await expect(phone.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: word, exact: true }), locale).toBeVisible();
+    await expect(phone.getByRole("navigation", { name: bar, exact: true }).getByRole("button", { name: word, exact: true }), locale).toBeVisible();
     await context.close();
   }
 });

@@ -1,3 +1,4 @@
+import { oncePerDisaster } from "./disaster-showcase.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 /** One of the Disaster Vault's disasters as a public feed returns it (`/api/public/cause-campaign-v{2,3,4}/featured-disaster`). */
 type FeedDisaster = {
@@ -132,10 +133,10 @@ export function validFeaturedDisaster(value: unknown): FeedAnswer<FeedDisaster> 
   return { ok: true, featured, disasters };
 }
 
-/** One vault's list from its feeds' answers: open disasters first. A feed that failed drops only its own disasters; the
+/** One vault's list from its feeds' answers: open disasters first, and a disaster that has two causes once. A feed that failed drops only its own disasters; the
  *  list is unavailable only when nothing was read and a feed failed. */
 export function joinDisasterFeeds(answers: ReadonlyArray<{ key: string; answer: FeedAnswer<FeedDisaster> }>): FeaturedDisasterResult {
-  const read = answers.flatMap(({ key, answer }) => answer.ok ? answer.disasters.map(item => ({ ...item, routeId: `${key}-${item.id}` })) : []);
+  const read = oncePerDisaster(answers.flatMap(({ key, answer }) => answer.ok ? answer.disasters.map(item => ({ ...item, routeId: `${key}-${item.id}` })) : []));
   const failed = answers.flatMap(({ answer }) => answer.ok ? [] : [answer]);
   if (!read.length && failed.length) return failed[0];
   const disasters = [...read.filter(takesDonations), ...read.filter(item => !takesDonations(item))];

@@ -14,10 +14,11 @@ test.beforeEach(({ baseURL }) => {
 const web = (page: Page, baseURL: string, locale = "en") => page.context().addCookies(
   [["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
 
-const disasters = DISASTER_SHOWCASES.map(showcase => ({
+// Each disaster has a closed cause (v3) and the one that takes donations now (v4): the banner shows a slide per disaster.
+const feedOf = (key: "v3" | "v4") => DISASTER_SHOWCASES.filter(showcase => showcase.routeId.startsWith(`${key}-`)).map(showcase => ({
   id: showcase.routeId.slice(3), title: showcase.chainTitle, summary: "Fixture", story: "Fixture", location: "Guiuan, Eastern Samar, Philippines",
   coverSrc: "https://example.com/cover.jpg", media: [{ url: "https://example.com/cover.jpg", cover: true }], goal: "15000000000", raised: "1200000000",
-  createdAt: "1796000000", state: "Funding", fundingDeadline: "1799000000", organizer: "organizer_name", organizerPhoto: null, donors: 12,
+  createdAt: "1796000000", state: key === "v4" ? "Funding" : "AwaitingProof", fundingDeadline: "1799000000", organizer: "organizer_name", organizerPhoto: null, donors: 12,
 }));
 
 for (const [width, height] of [[1536, 709], [1100, 750], [1440, 900]]) {
@@ -26,12 +27,12 @@ for (const [width, height] of [[1536, 709], [1100, 750], [1440, 900]]) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ reducedMotion: "reduce" });
       await web(page, baseURL!, locale);
-      await page.route("**/api/public/cause-campaign-v3/featured-disaster", route => route.fulfill({ json: { ok: true, featured: disasters[0], disasters } }));
+      for (const key of ["v3", "v4"] as const)
+        await page.route(`**/api/public/cause-campaign-${key}/featured-disaster`, route => route.fulfill({ json: { ok: true, featured: feedOf(key)[0], disasters: feedOf(key) } }));
       await page.goto("/vault");
       const banner = page.locator('[data-web-vault] [aria-roledescription="carousel"]');
       await expect(banner.locator("h2")).toBeVisible({ timeout: 30_000 });
-      const pills = banner.locator("button[aria-pressed], [class*=pills] button");
-      for (let slide = 0; slide < disasters.length; slide++) {
+      for (let slide = 0; slide < 2; slide++) {
         if (slide) await banner.press("ArrowRight");
         const boxes = await banner.evaluate(node => {
           const box = (el: Element) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -46,7 +47,7 @@ for (const [width, height] of [[1536, 709], [1100, 750], [1440, 900]]) {
           expect(apart, "the words clear the pills").toBe(true);
         }
       }
-      expect(await pills.count()).toBeGreaterThan(1);
+      expect(await banner.locator("[class*=pills] button[aria-current]").count(), "one pill per disaster").toBe(2);
     });
   }
 }

@@ -17,22 +17,26 @@ const CIANJUR = "Morning porridge and eggs for 45 toddlers in Cianjur";
 /** Every run of digits, separators dropped ("$1,450" → "1450"), sorted: the numbers a text states. */
 const digits = (text: string) => (text.match(/\d[\d,.]*\d|\d/g) ?? []).map(run => run.replace(/[,.]/g, "")).sort();
 
-test("the seed contracts are the pinned Cause v2 (XLM) and Cause v3 (USDC) deployments", () => {
+test("the seed contracts are the pinned Cause v2 (XLM), v3 and v4 (USDC) deployments", () => {
   const stellar = readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8");
   assert.match(stellar, new RegExp(`causeCampaignV2: "${SEED_CAUSE_CONTRACTS.v2}"`));
   assert.match(stellar, new RegExp(`causeCampaignV3Usdc: "${SEED_CAUSE_CONTRACTS.v3}"`));
+  assert.match(stellar, new RegExp(`causeCampaignV4Usdc: "${SEED_CAUSE_CONTRACTS.v4}"`));
 });
+
+// Cause v4's first cause was written in the app, not in the pack; its English here is what the chain and its page hold.
+const OFF_PACK = "garut-school-garden";
 
 test("every seeded cause has all four languages, and its English is the pack's text exactly", () => {
   const slugs = Object.keys(SEED_CAUSE_CONTENT);
-  assert.equal(slugs.length, 13);
+  assert.equal(slugs.length, 14);
   for (const slug of slugs) {
-    const source = pack.causes.find(cause => cause.slug === slug);
+    const source = slug === OFF_PACK ? SEED_CAUSE_CONTENT[OFF_PACK].en : pack.causes.find(cause => cause.slug === slug);
     assert.ok(source, `${slug} is in scripts/seed/causes.json`);
     const content = SEED_CAUSE_CONTENT[slug as keyof typeof SEED_CAUSE_CONTENT];
     assert.deepEqual(Object.keys(content).sort(), [...LOCALES].sort(), slug);
     assert.deepEqual({ ...content.en, stages: [...content.en.stages] }, { title: source.title, summary: source.summary, story: source.story,
-      location: source.location, stages: (source.stages ?? []).map(stage => stage.title) }, slug);
+      location: source.location, stages: ((source as SeedCause).stages ?? []).map(stage => stage.title) }, slug);
     for (const locale of TRANSLATED) {
       const text = content[locale];
       for (const field of ["title", "summary", "story", "location"] as const) assert.ok(text[field].trim(), `${slug} ${locale} ${field}`);
@@ -62,6 +66,11 @@ test("a seeded cause reads in the viewer's language by route id or by contract a
   assert.equal(seedCauseTitle({ routeId: "v2-61" }, CIANJUR, "vi"), SEED_CAUSE_CONTENT["cianjur-toddler-breakfast"].vi.title);
   assert.equal(seedCauseTitle({ routeId: "v3-1" }, "Solar lamps for a dark village lane in Central Lombok", "tl"),
     SEED_CAUSE_CONTENT["lombok-solar-lamps"].tl.title);
+  // The two that read in English until 22 Dec 2026: the clean-up's second copy, and the first Cause v4 cause.
+  assert.equal(seedCauseTitle({ routeId: "v3-16" }, "Gloves, nets and a boat for our Saturday river clean-up", "id"),
+    SEED_CAUSE_CONTENT["surabaya-river-cleanup"].id.title);
+  for (const ref of [{ routeId: "v4-1" }, { contractId: SEED_CAUSE_CONTRACTS.v4, id: "1" }])
+    assert.equal(seedCauseTitle(ref, "Seed packets for a school garden in Garut", "id"), "Benih sayur untuk kebun sekolah di Garut");
   for (const locale of ["en", undefined, "fr"]) assert.equal(seedCauseText({ routeId: "v3-12" }, CIANJUR, locale), null);
   // A stage title translates by its English text; anything else stays.
   const hue = seedCauseText({ routeId: "v3-4" }, "Physiotherapy for Minh to walk again after a road accident", "id")!;
@@ -72,7 +81,8 @@ test("a seeded cause reads in the viewer's language by route id or by contract a
 test("id reuse: a cause whose title is not the seeded one keeps its own text, as does any id or contract not seeded", () => {
   assert.equal(seedCauseTitle({ routeId: "v3-12" }, "Clean water for Sumba", "id"), "Clean water for Sumba");
   assert.equal(seedCauseText({ routeId: "v3-12" }, `${CIANJUR} `, "id"), null, "an exact match only");
-  assert.equal(seedCauseTitle({ routeId: "v3-16" }, CIANJUR, "id"), CIANJUR, "an id no seed run created");
+  assert.equal(seedCauseTitle({ routeId: "v3-17" }, CIANJUR, "id"), CIANJUR, "an id no seed run created");
+  assert.equal(seedCauseTitle({ routeId: "v4-2" }, SEED_CAUSE_CONTENT[OFF_PACK].en.title, "id"), SEED_CAUSE_CONTENT[OFF_PACK].en.title);
   assert.equal(seedCauseTitle({ routeId: "v2-18" }, "Sterilise and vaccinate 40 village dogs in Gianyar", "id"),
     "Sterilise and vaccinate 40 village dogs in Gianyar", "a seeded story without a translation yet");
   assert.equal(seedCauseTitle({ routeId: "v1-12" }, CIANJUR, "id"), CIANJUR, "Cause v1 holds no seeded cause");

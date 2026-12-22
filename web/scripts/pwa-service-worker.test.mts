@@ -85,7 +85,7 @@ function setup(options: { offline?: boolean; status?: number; cacheFailure?: boo
 test("v4 precaches only the three public install assets and the offline drawing (Light and Dark), and takes over the worker", async () => {
   const sw = setup();
   await sw.runLifecycle("install");
-  assert.deepEqual(sw.precaches, [{ cache: "salapi-v4", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"] }]);
+  assert.deepEqual(sw.precaches, [{ cache: "salapi-v5", urls: ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"] }]);
   assert.deepEqual(sw.lifecycle, ["skipWaiting"]);
 });
 
@@ -94,28 +94,28 @@ test("activation retires old Salapi cache versions and keeps v4", async () => {
   sw.seed("salapi-v1", "/manifest.webmanifest", "old v1");
   sw.seed("salapi-v2", "/manifest.webmanifest", "old v2");
   sw.seed("salapi-v3", "/manifest.webmanifest", "old v3");
-  sw.seed("salapi-v4", "/icon.svg", "current icon");
+  sw.seed("salapi-v5", "/icon.svg", "current icon");
   await sw.runLifecycle("activate");
   assert.deepEqual(sw.deleted, ["salapi-v1", "salapi-v2", "salapi-v3"]);
-  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v4"]);
+  assert.deepEqual(Array.from(sw.stores.keys()), ["salapi-v5"]);
   assert.deepEqual(sw.lifecycle, ["claim"]);
 });
 
 test("a cached manifest cannot mask fresh install metadata", async () => {
   const sw = setup();
-  sw.seed("salapi-v4", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v5", "/manifest.webmanifest", "older description");
   const response = await sw.fetchEvent("/manifest.webmanifest");
   assert.ok(response);
   assert.equal(await response.text(), "fresh public response");
   assert.deepEqual(sw.fetches, [{ url: ORIGIN + "/manifest.webmanifest", cache: "no-store" }]);
-  assert.deepEqual(sw.writes, [{ cache: "salapi-v4", url: ORIGIN + "/manifest.webmanifest" }]);
+  assert.deepEqual(sw.writes, [{ cache: "salapi-v5", url: ORIGIN + "/manifest.webmanifest" }]);
   sw.setOffline(true);
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "fresh public response");
 });
 
 test("offline manifest fallback uses only the cached public response", async () => {
   const sw = setup({ offline: true });
-  sw.seed("salapi-v4", "/manifest.webmanifest", "cached public metadata");
+  sw.seed("salapi-v5", "/manifest.webmanifest", "cached public metadata");
   assert.equal(await (await sw.fetchEvent("/manifest.webmanifest"))!.text(), "cached public metadata");
   assert.deepEqual(sw.writes, []);
 });
@@ -128,7 +128,7 @@ test("a manifest without a cached fallback honestly rejects when offline", async
 
 test("server errors do not become successful cached manifests", async () => {
   const sw = setup({ status: 503 });
-  sw.seed("salapi-v4", "/manifest.webmanifest", "older description");
+  sw.seed("salapi-v5", "/manifest.webmanifest", "older description");
   assert.equal((await sw.fetchEvent("/manifest.webmanifest"))!.status, 503);
   assert.deepEqual(sw.writes, []);
 });
@@ -173,7 +173,7 @@ test("offline navigation is a truthful reconnect shell, not a cached account or 
 
 test("the remaining static icons retain cache-first behavior", async () => {
   const sw = setup();
-  sw.seed("salapi-v4", "/icon.svg", "cached public icon");
+  sw.seed("salapi-v5", "/icon.svg", "cached public icon");
   assert.equal(await (await sw.fetchEvent("/icon.svg"))!.text(), "cached public icon");
   assert.deepEqual(sw.fetches, []);
   assert.deepEqual(sw.writes, []);
@@ -217,7 +217,7 @@ test("the offline page carries Dark colours and the Dark drawing, keyed on data-
   assert.match(body, /<meta name=theme-color content='#f7f7f7'>/, "Light is the page's own default");
   assert.match(body, /html\[data-theme=dark\] body\{background:#171717;color:#fff\}/);
   assert.match(body, /html\[data-theme=dark\] p\{color:#a3a3a3\}/);
-  assert.match(body, /html\[data-theme=dark\] img\{content:url\('\/illustrations\/empty-offline-dark\.png'\)\}/);
+  assert.match(body, /html\[data-theme=dark\] img\{content:url\('\/illustrations\/empty-offline-dark\.webp'\)\}/);
   assert.ok(body.indexOf("<script>") < body.indexOf("<style>") && body.indexOf("<script>") < body.indexOf("<main>"), "the theme is set before anything paints");
   assert.doesNotMatch(body, /<script[^>]*\bsrc=/, "no network");
 });
