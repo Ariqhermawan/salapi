@@ -44,6 +44,7 @@
 /* The oldest day can reach the top too, so a date picked in the calendar is always the one on top. */
 .day:last-of-type { min-height: 100%; }
 .day h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 0 8px; background: var(--sl-surface); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; outline-offset: -2px; }
+.day h3 span { color: var(--sl-sub); font-weight: 400; }
 .day h3:focus-visible, .days:focus-visible { outline: 2px solid var(--sl-focus); }
 .more { min-height: 44px; margin-top: 4px; padding: 0 20px 0 0; border: 0; background: none; color: var(--sl-primary-ink); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
 

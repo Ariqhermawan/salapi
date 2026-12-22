@@ -136,7 +136,7 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const update = () => {
     if (!preview) return appUpdate.apply();
     setPreviewDone(true);
-    showToast(shellCopy(locale, "Updated to version {version}", { version: stamp.version }));
+    showToast(shellCopy(locale, "Updated to {version}", { version: stamp.version }));
   };
   const toggleNotes = (open: boolean) => { if (open) markRead(localStore(), notes); setOpenedNotes(open ? notes : null); };
   return <section className={styles.strip} aria-labelledby={titleId} data-testid="update-strip"
@@ -169,7 +169,7 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
           <ReleaseNoteList notes={notes} />
           <p className={styles.cardHint}>{shellCopy(locale, "You can read this again in Profile > What's new.")}</p>
         </div>
-      </> : <p className={styles.cardNone}>{shellCopy(locale, "No release notes for this update.")}</p>}
+      </> : <p className={styles.cardNone}>{shellCopy(locale, "Small improvements behind the scenes.")}</p>}
     </div>
     <div className={styles.cardFoot}>
       <p className={styles.cardSafe}>{shellCopy(locale, "Your money stays safe on-chain.")}</p>
