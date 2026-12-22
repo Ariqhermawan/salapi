@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { ARISAN_CLOSED_HOME, arisanAvailability, closedArisanRoute } from "../lib/arisan-availability.ts";
+import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
 
 // Owner decision, 3 Dec 2026: Arisan is closed to new rooms in production
 // ("close new, keep existing rooms"). Local preview keeps everything.
@@ -95,4 +97,17 @@ test("existing rooms drop links to the closed list and to new rooms, and other e
   assert.match(read("../lib/i18n/docs.ts"), /Arisan is closed to new rooms/);
   const dictionaries = read("../lib/i18n/dictionaries.ts");
   assert.equal((dictionaries.match(/    closedNotice: "/g) ?? []).length, 4, "EN/TL/ID/VI closed notice");
+});
+
+test("Learn and Terms never offer Arisan as something to join, in any language", () => {
+  // 22 Dec 2026: Learn still had "How does Arisan work?" with a link that goes Home, and Terms opened with joining a pool.
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const { guides } = learnGuidesCopy(locale);
+    assert.equal(guides.length, learnGuidesCopy("en").guides.length, locale);
+    assert.doesNotMatch(JSON.stringify(guides), /arisan/i, locale);
+    for (const { href } of guides) assert.equal(href ? closedArisanRoute(href) : false, false, `${locale} ${href}`);
+    const terms = legalPage(locale, "terms").sections;
+    assert.doesNotMatch(terms[0].paragraphs[0], /arisan/i, locale);
+    assert.equal(terms.flatMap(section => section.paragraphs).filter(line => /arisan/i.test(line)).length, 1, `${locale}: one line, that it is closed`);
+  }
 });

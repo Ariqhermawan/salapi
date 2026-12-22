@@ -27,11 +27,13 @@ const RULE_LINKS = ["/causes", "/vault"];
 
 function evidenceLinks(ref: string): [DocsEvidenceKey, string, ReactNode][] {
   return [
-    ["payout", `${REPO}/blob/${ref}/docs/evidence/cause-v2-testnet-payout-20261201.md`, <RiReceiptLine key="i" size={20} />],
-    ["release", `${TX}2140538af5b88b4a8f5d6b87409af6407d7e0fe9fbbf86ed90c8f11178e7faba`, <RiReceiptLine key="i" size={20} />],
+    // The first cause paid out on the contract new causes use (/cause/v4-1): its amounts were read from Horizon, 22 Dec 2026.
+    ["release", `${TX}3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546`, <RiReceiptLine key="i" size={20} />],
+    ["fee", `${TX}37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba`, <RiReceiptLine key="i" size={20} />],
     ["paths", `${REPO}/blob/${ref}/docs/operations/cause-campaign-v2-attestation.md`, <RiShieldCheckLine key="i" size={20} />],
     ["log", `${REPO}/blob/${ref}/docs/operations/deployments.md`, <RiGithubLine key="i" size={20} />],
     ["security", `${REPO}/blob/${ref}/SECURITY.md`, <RiShieldCheckLine key="i" size={20} />],
+    ["payout", `${REPO}/blob/${ref}/docs/evidence/cause-v2-testnet-payout-20261201.md`, <RiReceiptLine key="i" size={20} />],
   ];
 }
 
