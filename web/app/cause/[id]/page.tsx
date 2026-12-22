@@ -55,19 +55,26 @@ const readCauseDisplay = cache(async (routeId: string, campaign: CauseV2Campaign
  */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }, parent?: ResolvingMetadata): Promise<Metadata> {
   const { id } = await params;
+  if (id.startsWith("v5-")) {
+    const card = await (await import("@/app/cause/_lib/cause-v5-detail")).causeV5Card(id);
+    return card ? shareCard(card, parent) : {};
+  }
   const route = causeV2RouteId(id);
   if (!route) return {};
   const result = await readCauseV2(route.routeId).catch(() => null);
   if (!result?.ok) return {};
   const locale = (await cookies()).get(LOCALE_COOKIE)?.value;
   const text = seedCauseText({ routeId: causeV2LinkId(route.routeId) }, result.campaign.title, locale);
-  const title = `${text?.title ?? result.campaign.title} · Salapi`;
   const display = text?.cover ? undefined : await readCauseDisplay(route.routeId, result.campaign, result.contractId).catch(() => undefined);
   // A cause published without a summary is introduced by its story's first paragraph.
   const description = (text?.summary ?? result.campaign.summary) || display?.story?.split("\n")[0] || undefined;
-  const cover = text?.cover ?? display?.coverSrc;
+  return shareCard({ title: text?.title ?? result.campaign.title, description, cover: text?.cover ?? display?.coverSrc }, parent);
+}
+
+async function shareCard({ title: name, description, cover }: { title: string; description?: string; cover?: string | null }, parent?: ResolvingMetadata): Promise<Metadata> {
+  const title = `${name} · Salapi`;
   const shared = cover ? null : await parent;
-  const photo = cover ? [{ url: isOptimizableMedia(cover) ? optimizedMediaUrl(cover, 1080) : cover, alt: text?.title ?? result.campaign.title }] : null;
+  const photo = cover ? [{ url: isOptimizableMedia(cover) ? optimizedMediaUrl(cover, 1080) : cover, alt: name }] : null;
   return { title, description, openGraph: { type: "website", siteName: "Salapi", title, description, images: photo ?? shared?.openGraph?.images },
     twitter: { card: "summary_large_image", title, description, images: photo ?? shared?.twitter?.images } };
 }
@@ -83,6 +90,11 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
   // Sample causes are a local-preview fixture: production shows no illustrative figures, rating or report as fact.
   if (isLocalPreview && (PROTOTYPE_CAUSES.some(cause => cause.id === id) || /^local-[0-9a-z-]+$/.test(id)))
     return <PrototypeCauseDetailScreen id={id} initialTab={tab === "proof" ? "Proof" : "Story"} />;
+  // Cause v5 has a page of its own (_lib/cause-v5-detail.tsx).
+  if (id.startsWith("v5-")) {
+    const { default: CauseV5Detail } = await import("@/app/cause/_lib/cause-v5-detail");
+    return <CauseV5Detail id={id} donate={donate === "1"} />;
+  }
   const route = causeV2RouteId(id);
   if (route) {
     // Donate is its own route (Amount → Review → Success); the old deep link keeps working for Home and profiles.

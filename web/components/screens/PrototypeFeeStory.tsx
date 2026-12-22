@@ -25,9 +25,10 @@ const ORGANIZER_SLIDES = [
 export const organizerStoryStart = { story: 0, cause: 1, organizer: 2, platform: 4 } as const;
 const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
 
-/** The organizer story in the reader's language. */
-export function organizerFeeStory(c: CauseOrganizerCopy): FeeStorySlide[] {
-  return ORGANIZER_SLIDES.map(slide => ({ title: c(slide.title), body: c(slide.body), art: art(slide.art) }));
+/** The organizer story in the reader's language. On Cause v5 the fee opens with proof photos, not with a donor rating. */
+export function organizerFeeStory(c: CauseOrganizerCopy, v5 = false): FeeStorySlide[] {
+  return ORGANIZER_SLIDES.map(slide => ({ title: c(slide.title), art: art(slide.art), body: c(v5 && slide.art === "share"
+    ? "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and it opens after you add photos of what the money bought." : slide.body) }));
 }
 
 const DONOR_START = { organizer: 0, platform: 3, cause: 5 } as const;

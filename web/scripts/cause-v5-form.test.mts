@@ -1,10 +1,13 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
 import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
+import { GIVE_NOW, giveView } from "../lib/cause-v5-give-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
+import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
 
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
 const range = (min: bigint, max: bigint) => ({ kind: "range" as const, minUnits: String(min), maxUnits: String(max) });
@@ -142,12 +145,32 @@ test("the page points at one next step, and never at one a stopped cause has clo
 
 test("every sentence is there in four languages, with the same figures and no dash or test wording", () => {
   const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
-  for (const [english, words] of Object.entries(CAUSE_V5_COPY)) {
+  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY)]) {
     assert.equal(words.length, 3, english);
     for (const text of [english, ...words]) {
       assert.ok(text.trim(), english);
       assert.equal([...new Set(slots(text).split(","))].join(), [...new Set(slots(english).split(","))].join(), `${english} → ${text}`);
       assert.doesNotMatch(text, /[–—]|\bQA\b/, text);
+    }
+  }
+});
+
+test("donors are never promised a refund, and every sentence written for them is on a screen", () => {
+  const screens = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen", "cause-v5/DonorScreen"]
+    .map(name => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8")).join("\n");
+  for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
+    assert.doesNotMatch(english, /refund|money back/i);
+    assert.ok(screens.includes(JSON.stringify(english)), `unused: ${english}`);
+  }
+});
+
+test("the sample donor page adds up: what was given is what left plus what is still there", () => {
+  for (const name of ["", "new", "goal", "way", "many", "closed", "frozen"]) {
+    const view = giveView(name);
+    assert.equal(BigInt(view.donatedUnits), BigInt(view.withdrawnUnits) + BigInt(view.poolUnits), name);
+    for (const row of view.withdrawals ?? []) {
+      assert.equal(BigInt(row.grossUnits), [row.arriveUnits, row.vaultUnits, row.salapiUnits, row.organizerUnits].reduce((sum, part) => sum + BigInt(part), 0n), name);
+      assert.ok(row.at < GIVE_NOW);
     }
   }
 });

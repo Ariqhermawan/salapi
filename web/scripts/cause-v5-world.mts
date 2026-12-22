@@ -404,7 +404,8 @@ export function world(setup: Setup = {}) {
   /** Where a page sends the viewer instead of drawing. */
   class Gone extends Error {}
   const stubs: Record<string, unknown> = {
-    "next/navigation": { notFound: () => { throw new Gone("not found"); } },
+    "next/navigation": { notFound: () => { throw new Gone("not found"); }, redirect: (to: string) => { throw new Gone(to); } },
+    "@/components/cause-v5/DonorScreen": { default: "DonorScreen" },
     "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
     "./organizer-server": { requireOrganizerSession: async (next: string) => { if (!viewer.signedIn) throw new Gone(`sign in, then ${next}`); return { ok: true }; } },
     "@/lib/local-preview": { isLocalPreview: false },
@@ -412,7 +413,10 @@ export function world(setup: Setup = {}) {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage }) },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true, SUPABASE_URL: "https://storage.isolated.invalid" },
     "@/lib/server/walletCrypto": walletCrypto,
-    "@/lib/server/userWallet": strict("userWallet", { async getConfirmSigning(intent: { walletAddress: string }) {
+    "@/lib/server/userWallet": strict("userWallet", { currentWalletPublicKey: async () => {
+      if (chain.broken.has("wallets:read")) throw new Error("timeout");
+      return viewer.signedIn ? viewer.address : null;
+    }, async getConfirmSigning(intent: { walletAddress: string }) {
       const signer = SIGNERS.get(viewer.address);
       assert.ok(signer && intent.walletAddress === viewer.address);
       return { publicKey: signer.publicKey(), signing: signer.secret() };
@@ -450,7 +454,8 @@ export function world(setup: Setup = {}) {
     "@/lib/server/causeKyc": strict("causeKyc", { KYC_BEFORE_LAUNCH: "Finish the identity check (KYC) in step 2 before you launch.", kycReady: () => setup.kyc !== undefined,
       async refuseLaunchWithoutKyc() { if (setup.kyc === "none") throw new Error("Finish the identity check (KYC) in step 2 before you launch."); } }),
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { causeV2TestnetKycWaiverEnabled: () => setup.waiver ?? true }),
-    "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", {}),
+    "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", { readPublicAccountPhotosByHandle: async (named: ReadonlyMap<string, string>) =>
+      new Map([...named.keys()].map(name => [name, `https://salapi.app/photo/${name}`])) }),
     "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
     "next/cache": { unstable_cache: (read: unknown) => read },
@@ -486,15 +491,20 @@ export function world(setup: Setup = {}) {
   const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
   const { hasLaunchedCauseV5: runsCause, homeListsOwnCauses } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
   const lists = load<typeof import("../app/api/public/cause-campaign-v5/catalog/route.ts")>("app/api/public/cause-campaign-v5/catalog/route.ts");
-  /** `/manage/<id>`: what the page draws, or where it sends the viewer. */
-  const manage = async (id: string, parts: string[] = [], scan = false): Promise<{ screen: string; props: Record<string, unknown> } | string> => {
-    const page = load<typeof import("../app/manage/_lib/cause-v5-manage.tsx")>("app/manage/_lib/cause-v5-manage.tsx");
+  /** What a page draws, or where it sends the viewer. */
+  const drawn = async (page: Promise<unknown>): Promise<{ screen: string; props: Record<string, unknown> } | string> => {
     try {
-      const { type, props } = await page.default({ id, parts, scan }) as unknown as { type: string; props: Record<string, unknown> };
+      const { type, props } = await page as { type: string; props: Record<string, unknown> };
       return { screen: type, props };
     } catch (error) { if (error instanceof Gone) return error.message; throw error; }
   };
-  return { manage, homeListsOwnCauses, lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  /** `/manage/<id>`. */
+  const manage = (id: string, parts: string[] = [], scan = false) =>
+    drawn(load<typeof import("../app/manage/_lib/cause-v5-manage.tsx")>("app/manage/_lib/cause-v5-manage.tsx").default({ id, parts, scan }));
+  /** `/cause/<id>`, and what a shared link of it says. */
+  const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
+  const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
+  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

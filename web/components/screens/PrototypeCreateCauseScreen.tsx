@@ -22,6 +22,7 @@ import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
   causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft, causeV2UploadPartnerLogo } from "@/app/cause-v1-actions";
 import type { causeV1ReadDraft } from "@/app/cause-v1-actions";
+import { causeV5CancelCreate, causeV5ConfirmCreate, causeV5PrepareCreate, causeV5ReconcileCreate } from "@/app/cause-v5-create-actions";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
 import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
 import { CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
@@ -397,8 +398,9 @@ async function previewCoverDataUrl(file: File) {
 }
 
 /** The launched screen, the source's `/create/live/:id`, under the deployment the cause launched on (`v2-N`, `v3-N`). */
-/** The Cause v2-WASM deployment a cause is created on: v2 (XLM), v3 (USDC) or v4 (USDC, K14 split claims). */
-type CreateRouteKey = "v2" | "v3" | "v4";
+/** The deployment a cause is created on: Cause v2's v2 (XLM), v3 (USDC) or v4 (USDC, K14 split claims), or Cause v5
+ *  (USDC, withdrawn by the organizer: no stages, no rating, no escrow release). */
+type CreateRouteKey = "v2" | "v3" | "v4" | "v5";
 const causeV2LivePath = (id: string, key: CreateRouteKey = "v2") => `/create/live/${key}-${encodeURIComponent(id)}`;
 /** useSyncExternalStore for a DOM node that is there for the page's life: nothing to subscribe to. */
 const noStore = () => () => {};
@@ -411,7 +413,8 @@ const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up be
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
   deploymentKey = "v2", initialDraft = null, initialKyc = null, kycRequired = false }: { live?: boolean; initialRecurring?: boolean; contractId?: string | null; version?: 1 | 2; initialCategory?: string | null;
-  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM), `v3` or `v4` (USDC; v4 = K14 split claims). Every action names its contract. */
+  /** Where this account creates (the page's currentCauseDeployment): `v2` (XLM), `v3`, `v4` (USDC; v4 = K14 split claims) or `v5`
+   *  (SALAPI_CAUSE_V5 names the account). Every action names its contract. */
   deploymentKey?: CreateRouteKey;
   /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
    *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
@@ -433,6 +436,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // Cause v2-WASM actions name the deployment the page resolved (`contractId`); confirm and reconcile find theirs on the
   // saved review and draft row [C1], so they take no contract.
   const v2Contract = contractId ?? undefined;
+  // Cause v5 shares the wizard, the draft and the uploads; its launch has its own actions, and its words its own terms:
+  // one time only, nothing held for a rating, the fee counted when the organizer withdraws.
+  const v5 = deploymentKey === "v5";
   const createActions = useMemo(() => ({
     saveDraft: version === 2 ? (ownerId: unknown, draftId: unknown, form: unknown) => causeV2SaveDraft(ownerId, draftId, form, v2Contract)
       : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
@@ -446,7 +452,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     confirmPublish: version === 2 ? causeV2ConfirmPublish : (intentId: string) => causeV1ConfirmPublish(intentId, contractId),
     reconcilePublish: version === 2 ? causeV2ReconcilePublish : (ownerId: unknown, draftId: unknown) => causeV1ReconcilePublish(ownerId, draftId, contractId),
     cancelPublish: version === 2 ? causeV2CancelPublish : (intentId: string) => causeV1CancelPublish(intentId, contractId),
-  }), [contractId, v2Contract, version]);
+    ...(v5 ? { preparePublish: causeV5PrepareCreate, confirmPublish: causeV5ConfirmCreate, reconcilePublish: causeV5ReconcileCreate, cancelPublish: causeV5CancelCreate } : {}),
+  }), [contractId, v2Contract, version, v5]);
   const previewQuery = live ? "" : searchParams.toString();
   const [recurringSetup] = useState(() => recurringCampaignPreviewSetup(previewQuery));
   const requestedDraftId = searchParams.get("draft") ?? searchParams.get("draftId") ?? "";
@@ -488,7 +495,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // A draft drawn from the server read gets its own end and stage days here too.
   const [endDate, setEndDate] = useState("");
   const [endTime, setEndTime] = useState("18:00");
-  const [recurring, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
+  const [recurringPicked, setRecurring] = useState(restored?.recurring ?? (recurringSetup !== null || initialRecurring));
+  const recurring = recurringPicked && !v5;
   const [stages, setStages] = useState<StageDraft[]>(restored?.stages ?? recurringSetup?.stages ?? (initialRecurring ? blankStages() : []));
   const [budget, setBudget] = useState<BudgetDraft[]>(restored?.budget ?? []);
   const [partner, setPartner] = useState<CausePartner>(restored?.partner ?? NO_PARTNER);
@@ -883,7 +891,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       // A USDC launch is exact: its goal is the typed USD, in USDC, with no quote. Worded in the reader's language, with
       // no XLM network fee (owner decision, 7 Dec 2026: a USDC organizer sees no XLM).
       const { launch } = prepared;
-      setLaunchSummary(c("Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}.", {
+      setLaunchSummary(c(v5 ? "Launch “{title}” for @{payout}. Goal: {goal} in USDC. Organizer fee: {fee}."
+        : "Launch “{title}” for @{payout}. Goal: {goal} net to the cause, in USDC. Organizer fee: {fee}.", {
         title: launch.title, payout: launch.payout, goal: money(launch.goalCents), fee: `${launch.organizerFeeBps / 100}%` }));
       setLaunchNote(launch.payoutNote ? causeUsdcLineText(locale, launch.payoutNote) : "");
     } else {
@@ -1004,7 +1013,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   const feeBps = Math.round(fee * 100);
-  const projection = validGoal ? live && version === 2 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
+  const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
   const feeLabel = `${fee.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const finishLocalPreview = async () => {
     if (saving) return;
@@ -1033,7 +1042,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     [c("Receives"), payout ? `@${payout}` : c("Not set"), 2],
     [c("Photos"), c(photos.length === 1 ? "{count} file" : "{count} files", { count: photos.length }), 3],
     [c("Target"), validGoal ? money(targetCents) : c("Not set"), 4],
-    [c("Cause type"), recurring ? c("Recurring · {count} stages", { count: stages.length }) : c("One time"), 4],
+    ...(v5 ? [] : [[c("Cause type"), recurring ? c("Recurring · {count} stages", { count: stages.length }) : c("One time"), 4] as [string, string, number]]),
     [c("Ends"), endsLabel, 4],
     [c("Organizer fee"), feeLabel, 4],
   ];
@@ -1051,6 +1060,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }
 
   const signInRequired = live && sessionReady && !ownerId;
+  const stepName = c(v5 && step === 4 ? "Goal & fee" : STEP_NAMES[step - 1]);
   // While the session is read, the (disabled) action says so in its own fixed-height bar.
   const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
   // The account's started draft is offered while the new form is still empty, so nothing typed here is left behind.
@@ -1088,10 +1098,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           title={unfinished.title ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.")}
           onClick={() => window.location.assign(draftPath(unfinished.draftId, 1))}>{c("Continue draft")}</button>}
       </header>
-      <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${c(STEP_NAMES[step - 1])}`}>
+      <div className={styles.stepHeader} role="group" aria-label={`${c("Step {step} / {count}", { step, count: STEP_COUNT })}: ${stepName}`}>
         <div key={step} className={styles.stepCopy} data-enter={enter}>
           <span>{c("Step {step} / {count}", { step, count: STEP_COUNT })}</span>
-          <strong>{c(STEP_NAMES[step - 1])}</strong>
+          <strong>{stepName}</strong>
         </div>
         <div className={styles.progress} aria-hidden="true">
           {STEP_NAMES.map((name, index) => <span key={name} data-active={step > index || undefined} />)}
@@ -1144,7 +1154,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           <span><strong>{payout ? `@${payout}` : c("No account yet")}</strong><small>{payout ? location.trim() || `@${payout}` : c("Set a Salapi username in your account.")}</small></span>
           {payout && <span className={styles.recipientChip}>{kycChip}</span>}
         </div>
-        <FieldHint>{c("Released funds go to your own Salapi account.")}</FieldHint>
+        <FieldHint>{v5 ? c("Donations go to your own exchange when you withdraw. Your share goes to this Salapi account.") : c("Released funds go to your own Salapi account.")}</FieldHint>
         {live && sessionReady && ownerId && !payout && <p className={styles.hint}>{c("Set a Salapi username before launching.")} <button type="button" className={styles.inlineLink} onClick={() => router.push("/you")}>{c("Open your account")}</button></p>}
         <KycRow kyc={kyc} c={c} busy={live && saving} onAction={() => void verifyIdentity()}
           gate={!live ? undefined : kycRequired ? "required" : "soon"} />
@@ -1222,11 +1232,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       </section>}
 
       {step === 4 && <section className={styles.card} data-step="4">
-        <h1>{c("Set the goal and the payout.")}</h1>
+        <h1>{v5 ? c("Set the goal and your fee.") : c("Set the goal and the payout.")}</h1>
         <label htmlFor="cause-goal">{c("Goal amount · USD")}</label>
         <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
           aria-invalid={goal !== "" && !validGoal || undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
-        <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
+        <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : v5 ? c("Donations stay open after the goal is reached.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
         {/* K13 (Ariq, 20 Dec 2026, board k13-phone-create): an optional budget whose lines add up to the goal. */}
         <div className={styles.budgetHead}><p className={styles.fieldLabel} id="cause-budget">{c("Budget")}</p><span>{c("Optional")}</span></div>
         {budget.length > 0 && <div className={styles.budgetTable} role="group" aria-labelledby="cause-budget">
@@ -1257,12 +1267,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
               : budgetTotal > targetCents ? c("{over} over the {goal} goal", { over: money(budgetTotal - targetCents), goal: money(targetCents) })
                 : c("{left} short of the {goal} goal", { left: money(targetCents - budgetTotal), goal: money(targetCents) })}</span>
             <strong>{money(budgetTotal)}</strong></p> : null}
-        {budget.length > 0 && <FieldHint>{c("Donors see this table above your story. Receipts in Proof should match these lines.")}</FieldHint>}
-        <p className={styles.fieldLabel} id="cause-kind">{c("Cause type")}</p>
+        {budget.length > 0 && <FieldHint>{v5 ? c("Donors see this table above your story. Fees come out of the goal, so give them a line.")
+          : c("Donors see this table above your story. Receipts in Proof should match these lines.")}</FieldHint>}
+        {!v5 && <><p className={styles.fieldLabel} id="cause-kind">{c("Cause type")}</p>
         <div className={styles.causeTypes} role="radiogroup" aria-labelledby="cause-kind">
           <button type="button" role="radio" aria-checked={!recurring} className={styles.causeType} onClick={() => setRecurring(false)}><span><strong>{c("One time")}</strong><small>{c("A single need, like a surgery.")}</small></span><i /></button>
           <button type="button" role="radio" aria-checked={recurring} className={styles.causeType} onClick={() => { setRecurring(true); setStages(current => current.length ? current : blankStages()); }}><span><strong>{c("Recurring")}</strong><small>{c("A need that comes back, like dialysis.")}</small></span><i /></button>
-        </div>
+        </div></>}
         {recurring && <div className={styles.stages}>
           <p className={styles.fieldLabel} id="cause-stages">{live ? c("Payout stages") : "Planned payout stages · local preview"}</p>
           {!live && <p className={styles.recurringNotice} role="note">{RECURRING_CAMPAIGN_PREVIEW_NOTICE}</p>}
@@ -1320,9 +1331,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
         </div>
-        <FieldHint>{c("You set the fee, from 0 to 5%. It comes out of each donation and donors see it before they give.")}</FieldHint>
+        <FieldHint>{v5 ? c("You set the fee, from 0 to 5%. It comes out each time you withdraw, and donors see it before they give.")
+          : c("You set the fee, from 0 to 5%. It comes out of each donation and donors see it before they give.")}</FieldHint>
         {recurring && !live && <p className={styles.recurringNotice} role="note">{RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE}</p>}
-        <p className={styles.soft}>{live || !recurring
+        <p className={styles.soft}>{v5 ? c("You can withdraw at any time. Your fee and tips open after you add photos of what the money bought.") : live || !recurring
           ? recurring ? c("Funds stay in escrow and leave it one stage at a time, each after donors rate your proof for that stage.") : c("Funds stay in escrow until donors rate your proof of delivery.")
           : "The schedule stays in this browser preview; no Testnet or production payout is created."}</p>
       </section>}
@@ -1380,7 +1392,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")}
       place={location.trim()} />}
     <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
-      vaultLabel={c("If the goal is reached")} vaultLink={false} />
+      vaultLabel={c("If the goal is reached")} vaultLink={false} escrow={!v5} />
     {portalHost && (reviewOpen || feeStory) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">
@@ -1398,7 +1410,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     {feeStory && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeInfo(null); }}>
       <section className={`${styles.sheet} ${styles.storySheet}`} role="dialog" aria-modal="true" aria-label={c("Organizer fee")}>
         <div className={styles.handle} />
-        <PrototypeFeeStory slides={organizerFeeStory(c)} start={organizerStoryStart[feeStory]} ariaLabel={c("Organizer fee")} onDone={() => setFeeInfo(null)} />
+        <PrototypeFeeStory slides={organizerFeeStory(c, v5)} start={organizerStoryStart[feeStory]} ariaLabel={c("Organizer fee")} onDone={() => setFeeInfo(null)} />
       </section>
     </div>}
     </>, portalHost)}
