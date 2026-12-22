@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QRCodeSVG } from "qrcode.react";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import { Keypair } from "@stellar/stellar-sdk";
 import { addressFromQr, otherNetwork, qrInPixels } from "../lib/qr-read.ts";
 import { classifyExchangeAddress } from "../lib/cause-v5-money.ts";
@@ -15,7 +15,7 @@ const TRON = "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC";
 
 const svg = (value: string, size = 480) => Buffer.from(renderToStaticMarkup(createElement(QRCodeSVG, { value, size, level: "M", marginSize: 4 })));
 
-async function pixels(image: sharp.Sharp) {
+async function pixels(image: Sharp) {
   const { data, info } = await image.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data) };
 }
