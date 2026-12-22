@@ -244,6 +244,17 @@ p.updatesEmpty { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 
   .partnerCol { min-height: 28px; }
   h2.sectionTitle { margin-top: 14px; }
 }
+/* 360 x 740: a little closer still, so the longer languages (Indonesian, Tagalog, Vietnamese) reach the 80% that fits too.
+   The news cards take the same tier (DisasterShowcase.module.css). */
+@media (max-height: 760px) and (max-width: 639px), (max-height: 760px) and (pointer: coarse) {
+  .segmented { margin-bottom: 8px; }
+  .bankCard .bankTop { padding-block: 4px; }
+  .facts { gap: 4px; padding-bottom: 8px; }
+  .flows > p { padding-block: 6px; }
+  .keeps > li { padding-block: 4px; }
+  .now:not(.list) { margin-top: 8px; }
+  .newsPendingCard > span { height: 96px; }
+}
 /* Short phones (375 x 667): a lower cover and a closer card, so two running disasters still fit. */
 @media (max-height: 700px) {
   .now.list { gap: 8px; }

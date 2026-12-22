@@ -156,7 +156,7 @@ test("the Category dropdown keeps clear of the tab bar and scrolls its grid in t
 
 test("a pick card keeps its bar and figures inside the card: the title takes the room left, in whole lines", () => {
   const html = render(live);
-  const cards = [...html.matchAll(/<button type="button" class="tile"[^>]*data-testid="home-cause-pick"[^>]*>(.*?)<\/button>/g)].map(match => match[1]);
+  const cards = [...html.matchAll(/<button type="submit"[^>]* class="tile"[^>]*data-testid="home-cause-pick"[^>]*>(.*?)<\/button>/g)].map(match => match[1]);
   assert.equal(cards.length, 3);
   for (const card of cards) {
     assert.match(card, /<span class="top"><span class="tag">.*?<\/span><\/span><span class="body"><span class="titleBox"><span class="title">[^<]+<\/span><\/span><span class="foot"><span class="progress" role="img" aria-label="[^"]+ of goal">/);
@@ -222,7 +222,7 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
     cause("v3-15", "Morning porridge and eggs for 45 toddlers in Cianjur", { goal: "6600000000", netTotal: "5280000000" }),
   ];
   const html = render(usdc, { photos: new Map([[wallet("A"), "https://media.example/a.jpg"]]) });
-  const cards = Object.fromEntries([...html.matchAll(/<button type="button" class="tile"[^>]*data-cause-href="\/cause\/(v3-\d+)"[^>]*>(.*?)<\/button>/g)]
+  const cards = Object.fromEntries([...html.matchAll(/<button type="submit"[^>]* class="tile"[^>]*data-cause-href="\/cause\/(v3-\d+)"[^>]*>(.*?)<\/button>/g)]
     .map(([, id, inner]) => [id, inner]));
   assert.deepEqual(Object.keys(cards).sort(), ["v3-14", "v3-15", "v3-17"]);
   // The organizer: photo (one this tab already read; Home's first load never asks for one), @username and place.
@@ -252,7 +252,7 @@ test("in vi the All pill drops its label in the 104-114px gap; a chosen category
 test("every pick, Trending, New and Almost there, hands its cover and the cause's next photos to the photo frame", () => {
   const photos = (id: string) => ({ coverSrc: `https://media.example/${id}-0.jpg`, morePhotos: [`https://media.example/${id}-1.jpg`, `https://media.example/${id}-2.jpg`] });
   const html = render(live.map(item => item.id === "3" ? { ...item, coverSrc: "https://media.example/3-0.jpg" } : { ...item, ...photos(item.id) }));
-  const cards = [...html.matchAll(/<button type="button" class="tile" data-pick="(\w+)"[^>]*>(.*?)<\/button>/g)]
+  const cards = [...html.matchAll(/<button type="submit"[^>]* class="tile" data-pick="(\w+)"[^>]*>(.*?)<\/button>/g)]
     .map(([, pick, inner]) => ({ pick, inner, id: /media\.example\/(\d+)-0\.jpg/.exec(inner)?.[1] ?? "" }));
   assert.deepEqual(cards.map(card => card.pick), ["trending", "new", "almost"]);
   const single = cards.find(card => card.id === "3");

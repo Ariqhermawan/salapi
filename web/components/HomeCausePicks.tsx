@@ -142,9 +142,10 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = `${progress}%`;
-        return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
+        // Before the app's code is in, a tap submits the empty form below: the browser itself opens the cause's page.
+        return <button key={cause.id} type="submit" form="home-picks" formAction={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
-          onClick={() => openPeek(kind, cause.id)}>
+          onClick={event => { event.preventDefault(); openPeek(kind, cause.id); }}>
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
             {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
@@ -186,6 +187,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         </div>}
       </div>
     </section>}
+    <form id="home-picks" hidden />
     <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
 }
@@ -272,7 +274,8 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
     <div className={styles.categorySlot} data-look={look}>
       <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
         <Popover.Trigger ref={mount} className={styles.categoryButton} data-all={value === "All" || undefined} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
-          {value === "All" ? <RiSearchLine size={look === "chip" ? 20 : 16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
+          {/* Causes has its own search field, so the chip there wears the All categories mark instead of a second magnifier. */}
+          {value === "All" && look === "pill" ? <RiSearchLine size={16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
           <span>{value === "All" ? copy("Category") : label(value)}</span><RiArrowDownSLine size={16} aria-hidden="true" />
         </Popover.Trigger>
         <Popover.Portal container={trigger?.closest<HTMLElement>(".sl-app-frame") ?? undefined}>

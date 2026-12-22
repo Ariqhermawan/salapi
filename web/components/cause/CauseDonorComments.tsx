@@ -17,6 +17,11 @@ import source from "./CauseSource.module.css";
 import styles from "./CauseDonorComments.module.css";
 
 /** Save outcomes after which this donor's standing has changed: the caller reads it again (Add a comment may go). */
+// The comments last read for each cause, for the next visit: after Back they are in from the first paint, so the page has
+// its height and the reader lands where they left. Every visit still reads them again. Written in the browser only.
+const kept = new Map<string, readonly CauseDonorComment[]>();
+const byDonation = (comments: readonly CauseDonorComment[]) => new Map(comments.map(comment => [comment.transactionHash, comment]));
+
 const RESTATE = new Set(["guest", "not_donor", "organizer", "small", "used"]);
 
 /** Who writes: their @username (without the @) and photo, or Anonymous when that donation was given anonymously.
@@ -122,7 +127,7 @@ export function CauseDonorCommentButton({ routeId, transactionHash, who, check =
  * was written on, the viewer's own comments (to remove) and their donations that can still take one (to comment on).
  */
 export function useCauseRowComments(routeId?: string) {
-  const [byHash, setByHash] = useState<ReadonlyMap<string, CauseDonorComment>>(new Map());
+  const [byHash, setByHash] = useState<ReadonlyMap<string, CauseDonorComment>>(() => byDonation(kept.get(routeId ?? "") ?? []));
   const [standing, setStanding] = useState<{ own: string[]; free: string[] }>({ own: [], free: [] });
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -135,10 +140,12 @@ export function useCauseRowComments(routeId?: string) {
       const read = parseCauseDonorCommentsRead(await causeDonorComments(routeId, before).catch(() => null));
       if (!read.ok) break;
       all.push(...read.comments);
+      kept.set(routeId, all);
       if (!read.more || !read.comments.length) break;
       before = read.comments[read.comments.length - 1].createdAt;
     }
-    if (live.current) setByHash(new Map(all.map(comment => [comment.transactionHash, comment])));
+    // A read that failed keeps the comments already shown.
+    if (live.current) setByHash(byDonation(kept.get(routeId) ?? []));
     const read = await causeDonorCommentState(routeId).catch(() => null);
     if (live.current) setStanding(read?.ok ? { own: read.own, free: read.free ?? [] } : { own: [], free: [] });
   }, [routeId]);
@@ -158,7 +165,8 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     setBusy(true); setError("");
     const result = await causeDonorCommentRemove(id).catch(() => null);
     setBusy(false); setConfirming(false);
-    if (result?.ok) onChange(); else setError(t("Your comment could not be removed right now. Try again."));
+    // Forgotten here too, so a failed read after this cannot bring the removed comment back.
+    if (result?.ok) { kept.delete(routeId); onChange(); } else setError(t("Your comment could not be removed right now. Try again."));
   }
   if (comment) return <div className={styles.row} data-testid="cause-donor-comment">
     <p className={styles.bubble}>{comment.text}</p>
@@ -180,12 +188,15 @@ export default function CauseDonorComments({ routeId, preview = 3, className, on
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
-  const [rows, setRows] = useState<CauseDonorComment[]>([]);
+  const [rows, setRows] = useState<readonly CauseDonorComment[]>(() => kept.get(routeId)?.slice(0, preview) ?? []);
   useEffect(() => {
     let live = true;
     void causeDonorComments(routeId).catch(() => null).then(value => {
       const read = parseCauseDonorCommentsRead(value);
-      if (live && read.ok) setRows(read.comments.slice(0, preview));
+      if (!read.ok) return;
+      // One page: it never replaces the longer list Donor activity read.
+      if (!read.more || !kept.has(routeId)) kept.set(routeId, read.comments);
+      if (live) setRows(read.comments.slice(0, preview));
     });
     return () => { live = false; };
   }, [routeId, preview]);

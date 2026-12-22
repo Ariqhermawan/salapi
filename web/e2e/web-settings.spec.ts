@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 test.use({ isMobile: false, hasTouch: false });
 
 const RAIL = ["Username", "Account details", "Invite friends", "Your causes", "Saved causes", "Language", "Currency", "Appearance",
-  "Notifications", "Security", "Help center", "Privacy", "Terms"];
+  "Notifications", "Security", "Help center", "Contact support", "Privacy", "Terms"];
 
 async function webVersion(page: Page, baseURL: string | undefined, width = 1440, height = 900) {
   await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
