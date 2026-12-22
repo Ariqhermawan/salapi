@@ -2,6 +2,7 @@
 // permit, forward payment, cause wallet, records, proofs and views modules. The fake network keeps Stellar's own rules (one
 // sequence number, one payment; nothing after its expiry) and can lose any answer, so a double payment would show up as
 // money. Nothing leaves the process and every key is made here.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -51,6 +52,9 @@ function compiledModule(path: string) {
   compiled.set(path, run);
   return run;
 }
+
+/** The very sentence lib/server/confirmationIntent.ts refuses the 61st review of an hour with. */
+export const TOO_MANY_REVIEWS = /TOO_MANY_REVIEWS = "([^"]+)"/.exec(readFileSync(new URL("../lib/server/confirmationIntent.ts", import.meta.url), "utf8"))![1];
 
 export function world(setup: Setup = {}) {
   const calls: string[] = [];
@@ -486,8 +490,10 @@ export function world(setup: Setup = {}) {
       return { publicKey: signer.publicKey(), signing: signer.secret() };
     } }),
     "@/lib/server/confirmationIntent": strict("confirmationIntent", {
+      TOO_MANY_REVIEWS,
       getConfirmationWallet: async () => wallet(),
       async createConfirmationIntent(input: Record<string, unknown>) {
+        if (chain.broken.has("reviews:limit")) throw new Error(TOO_MANY_REVIEWS);
         const id = randomUUID();
         const saved = { id, ownerId: viewer.ownerId, walletAddress: viewer.address, ...input, payload: JSON.parse(JSON.stringify(input.payload)) as unknown, expiresAt: new Date(Number(chain.now + 120n) * 1000).toISOString() };
         intents.set(id, saved);

@@ -89,6 +89,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
     : problem === "no_trustline" || problem === "unauthorized" ? causeUsdcLineText(locale, CAUSE_USDC_LINE_MESSAGES.donor[problem])
       : problem === "expired" ? r("Nothing was sent: the amount changed, or this took too long. Review it again.")
         : problem === "network_fee" ? v("Salapi can't cover the network fee right now. Nothing was sent. Try again later.")
+          : problem === "too_many_reviews" ? v("You've already reviewed many transactions this hour. Nothing was sent. Try again later.")
           : problem === "no_wallet" ? v("Your wallet could not be opened, and nothing was sent.")
             : v("That didn't work, and nothing was sent. Try again in a moment.");
   const trouble = message && <p className={styles.problem} role="alert"><span>{message}{problem === "no_trustline" && <> <Link className={styles.linkText} href={ENABLE_USDC_HREF}>
