@@ -192,6 +192,19 @@ test("new causes go to v5 only for whoever the switch names; everyone else keeps
   assert.deepEqual([where("default", "", "other"), where("default", "", null)], ["v5", "v4"]);
 });
 
+test("Learn and Terms tell only a viewer who sees Cause v5 about it, and ask who that is only in preview", async () => {
+  const shown = async (setting: string | undefined, user: string | null | Error) => {
+    let asked = 0;
+    const { causeV5Rollout } = loadRegistry({ pin: { v5: IDS.v5, usdcVault: IDS.usdcVault },
+      env: { SALAPI_CAUSE_V5: setting, SALAPI_USDC_ROLLOUT: "default", SALAPI_USDC_ROLLOUT_OWNERS: "owner" } });
+    const answer = await causeV5Rollout.causeV5ShownTo(async () => { asked += 1; if (user instanceof Error) throw user; return user; });
+    return [answer, asked];
+  };
+  assert.deepEqual([await shown(undefined, "owner"), await shown("off", "owner"), await shown("default", null)], [[false, 0], [false, 0], [true, 0]]);
+  assert.deepEqual([await shown("preview", "owner"), await shown("preview", "other"), await shown("preview", null), await shown("preview", new Error("Auth is down"))],
+    [[true, 1], [false, 1], [false, 1], [false, 1]]);
+});
+
 test("Create opens the v5 wizard only for whoever the switch names; everyone else gets today's wizard and its actions", async () => {
   const open = async (setting: string | undefined, user: string, kind?: string) => {
     const { causes } = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault },

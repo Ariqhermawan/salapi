@@ -71,6 +71,8 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   const here = "https://salapi.app/causes";
   assert.equal(quickDonateCauseId("/cause/v3-11", here), "v3-11");
   assert.equal(quickDonateCauseId("https://salapi.app/cause/v2-4?from=home", here), "v2-4");
+  assert.equal(quickDonateCauseId("/cause/v5-7", here), "v5-7");
+  assert.equal(quickDonateCauseId("/donate/v5-7", "https://salapi.app/cause/v5-7", true), "v5-7");
   for (const href of ["/cause/v3-11/donate", "/cause-v1/7", "/cause/abc", "https://evil.example/cause/v3-11", "/donate/v3-11", "/organizer/lara", "javascript:alert(1)"])
     assert.equal(quickDonateCauseId(href, here), null, href);
   assert.equal(quickDonateCauseId("/cause/v3-11", "https://salapi.app/cause/v3-11"), null);
@@ -918,6 +920,11 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
   // replaces it, so a confirm already on its way before Sending draws still keeps the popup open; so does a tip being sent.
   assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
   assert.match(FRAME_SENDING, /(^|, )\[data-tip-sending\](,|$)/);
+  // Cause v5 sends the gift and its tip in one payment, with the same two states under its own ids.
+  assert.match(FRAME_SENDING, /\[data-testid="cause-v5-donate-sending"\], \[data-testid="cause-v5-confirm-donation"\]\[aria-busy="true"\]/);
+  const v5 = read("../components/cause-v5/DonateScreen.tsx");
+  assert.match(v5, /if \(sending\) return <div [^>]*data-testid="cause-v5-donate-sending"/);
+  assert.match(v5, /data-testid="cause-v5-confirm-donation" disabled=\{!canDonate\} aria-busy=\{busy \|\| undefined\}/);
   assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-confirm"\]\[aria-busy="true"\]/);
   // Owner's QA, 16 Dec 2026 (22:42 WIB): the Vault's Confirm sits in PinnedBar's portal, outside its Review screen, so
   // the first rule ("[data-testid=vault-contribute-review] [aria-busy]") never matched and a contribution closed mid-send.
@@ -970,7 +977,7 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
 
   // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
   // vault-loading) are not.
-  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]');
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"]');
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
   for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);

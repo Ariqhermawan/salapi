@@ -9,7 +9,8 @@ import { causeMorePhotos } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
-import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeRouteId, causeV5RouteId, isUsdcCauseRouteKey, type CauseV2RouteKey } from "@/lib/cause-deployment";
+import { causeV5CatalogCause, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
@@ -25,7 +26,7 @@ import { useWebView } from "@/components/WebView";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import { forYouPicks, type ForYouPick } from "@/lib/for-you";
 import { useForYouSignals } from "@/lib/ui/useForYouSignals";
-import { earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
+import { MAX_EARLIER_SAVED_PER_DEPLOYMENT, earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
 
 /** The computer's Causes, loaded only for the web version, as Home's is. */
 const WebCauses = dynamic(() => orReload(import("@/components/web/WebCauses")));
@@ -34,7 +35,7 @@ const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
 const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved", "Refundable", "Released", "Closed"]);
 /** One row of one namespace: rows are keyed `${source}-${id}`, never merged into one id space (v2-5 is not v3-5). */
-type CatalogRow = { source: "v1" | CauseV2RouteKey; role: CauseCatalogListing["role"]; cause: CauseV2CatalogCause };
+type CatalogRow = { source: "v1" | CauseV2RouteKey | "v5"; role: CauseCatalogListing["role"]; cause: CauseV2CatalogCause };
 type NamespaceCatalog<T> = { causes: T[]; now: string; listing: CauseCatalogListing };
 type Catalog = { causes: CatalogRow[]; now: string };
 
@@ -308,6 +309,17 @@ async function readEarlierCauses(signal: AbortSignal, ids: ReturnType<typeof ear
   });
 }
 
+/** The saved Cause v5 ids, newest saved first. */
+const savedV5Ids = (ids: readonly string[]) => ids.filter(id => causeV5RouteId(id)).slice(0, MAX_EARLIER_SAVED_PER_DEPLOYMENT);
+
+/** The saved Cause v5 causes, each by its id, as no catalog lists one yet (SALAPI_CAUSE_V5 `preview`). One that cannot be
+ *  read, or drawn as a card, is left out here, and Saved lists it by its title. */
+async function readSavedV5(signal: AbortSignal, ids: readonly string[]): Promise<CatalogSet> {
+  const views = await Promise.all(savedV5Ids(ids).map(id => fetchCauseV5(id, signal)));
+  const causes = views.flatMap(view => { const cause = view && causeV5CatalogCause(view); return catalogCause(cause, true) ? [cause] : []; });
+  return { source: "v5", causes, now: "0", listing: { role: "current", listed: true } };
+}
+
 /**
  * Saved in `default` (owner request, 7 Dec 2026): the USDC catalog, then only the earlier causes this account saved,
  * read by id in one request. With none saved, Cause v1 and v2 are not requested at all. A saved earlier cause keeps its
@@ -319,15 +331,23 @@ async function readSavedInUsdcPhase(signal: AbortSignal, options: CatalogReadOpt
   if ("error" in v3 || !usdcMain(v3, "v3")) return readCatalogWithArchive(signal, options, v3);
   options.onUsdcMain?.(true);
   const main = v3.sets;
-  const ids = earlierSavedCauseIds(await untilAborted(options.savedIds!(), signal) ?? []);
-  if (!ids.v1.length && !ids.v2.length) return catalogFromSets(main);
+  const saved = await untilAborted(options.savedIds!(), signal) ?? [];
+  const ids = earlierSavedCauseIds(saved);
+  const v5Read = readSavedV5(signal, saved); // never rejects
+  if (!ids.v1.length && !ids.v2.length) return catalogFromSets([...main, await v5Read]);
   let earlier: CatalogSet[];
   try { earlier = await readEarlierCauses(signal, ids); }
   catch (error) {
     if (signal.aborted) throw error;
     return readCatalogWithArchive(signal, options, v3);
   }
-  return catalogFromSets([...main, ...earlier]);
+  return catalogFromSets([...main, ...earlier, await v5Read]);
+}
+
+/** The saved ids Saved reads by id: the earlier causes and the Cause v5 ones. */
+function savedReadById(ids: readonly string[]): string[] {
+  const { v1, v2 } = earlierSavedCauseIds(ids);
+  return [...v1, ...v2.map(id => `v2-${id}`), ...savedV5Ids(ids)];
 }
 
 function shortWallet(wallet: string) { return `${wallet.slice(0, 6)}…${wallet.slice(-4)}`; }
@@ -338,7 +358,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   // A seeded example cause reads in the viewer's language (title, summary, place); any other cause as written.
   const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location, coverSrc: cause.coverSrc }, locale);
   // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
-  const amounts = causeCardAmounts(source === "v3" || source === "v4" ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
+  const amounts = causeCardAmounts(isUsdcCauseRouteKey(source) ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
   const progress = causeUnitsPercent(cause.netTotal, cause.goal);
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
@@ -428,7 +448,7 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // A USDC (v3) card reads exact USDC and never uses the quote, so it is drawn at once; a card in XLM (or in dollars
   // from XLM) still waits for the quote's first answer, so its figure never switches unit under the reader.
   const shown = useMemo(() => !catalog || quoteSettled ? catalog
-    : { ...catalog, causes: catalog.causes.filter(row => row.source === "v3" || row.source === "v4") }, [catalog, quoteSettled]);
+    : { ...catalog, causes: catalog.causes.filter(row => isUsdcCauseRouteKey(row.source)) }, [catalog, quoteSettled]);
   const { locale } = useT();
   const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly, locale) : [], [shown, prices, photos, dollarsOnly, locale]);
   const loading = !error && (catalog === null || !shown?.causes.length && catalog.causes.length > 0);
@@ -449,23 +469,21 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   // screen's own saved list): `savedIds` holds them once known; a read started before then waits for them.
   const savedIds = useRef<{ ids: readonly string[] | null } | null>(null);
   const savedIdsWaiting = useRef<Array<(ids: readonly string[] | null) => void>>([]);
-  // The earlier ids the last read asked for (null: none asked yet). A later list with an earlier id outside them (a
+  // The ids the last read asked for by id (null: none asked yet). A later list with such an id outside them (a
   // retried or newly read saved list) reads again, so that cause gets its card.
-  const earlierAsked = useRef<Set<string> | null>(null);
+  const askedById = useRef<Set<string> | null>(null);
   const waitSavedIds = useCallback(async () => {
     const ids = savedIds.current ? savedIds.current.ids
       : await new Promise<readonly string[] | null>(resolve => { savedIdsWaiting.current.push(resolve); });
-    const earlier = earlierSavedCauseIds(ids ?? []);
-    earlierAsked.current = new Set([...earlier.v1, ...earlier.v2.map(id => `v2-${id}`)]);
+    askedById.current = new Set(savedReadById(ids ?? []));
     return ids;
   }, []);
   const onSavedIds = useCallback((ids: readonly string[] | null) => {
     savedIds.current = { ids };
     for (const resolve of savedIdsWaiting.current.splice(0)) resolve(ids);
-    const asked = earlierAsked.current;
-    const earlier = earlierSavedCauseIds(ids ?? []);
-    if (asked && [...earlier.v1, ...earlier.v2.map(id => `v2-${id}`)].some(id => !asked.has(id))) {
-      earlierAsked.current = null;
+    const asked = askedById.current;
+    if (asked && savedReadById(ids ?? []).some(id => !asked.has(id))) {
+      askedById.current = null;
       setAttempt(value => value + 1);
     }
   }, []);

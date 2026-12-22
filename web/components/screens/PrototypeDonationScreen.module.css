@@ -175,6 +175,7 @@
 .giftBrand > img { display: block; }
 /* Without a cover the band is 56 px: the brand sits on its right, so the donor's photo on the band's edge never covers it. */
 .giftPhoto[data-bare] > .giftBrand { top: 16px; right: 12px; left: auto; }
+.giftPhoto[data-short]:not([data-bare]) > .giftBrand { top: 8px; right: 12px; left: auto; }
 .giftAvatar { position: absolute; bottom: -23px; left: 10px; display: flex; padding: 3px; border-radius: 999px; background: #2f55f0; }
 /* K15 (Ariq, 20 Dec 2026): Anonymous wears the comment sheet's heart (CauseDonorComments .face) at the avatar's 40 px. */
 .giftHeart { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: #f2f2f2; color: #5c5c5c; }
@@ -386,6 +387,12 @@
      give it back here, where the photo is already at its 40 px floor. */
   .successScreen[data-donate] .badge { width: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); height: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); }
   .successScreen[data-donate] .successComment > button { padding-block: 4px; }
+}
+/* A v5 gift's tip goes in the same payment, so in a frame too short for both, its line takes the thanks line's place. */
+@media (max-height: 679.98px) and (max-width: 639px) and (pointer: fine) {
+  .successScreen[data-donate] > .success[data-tip] > p, .success[data-tip] .tipText small { display: none; }
+  .success[data-tip] > .tipStatus { justify-content: center; margin-top: 4px; padding: 0; border: 0; background: none; }
+  .success[data-tip] .tipText { flex: none; }
 }
 /* The same frame under 480 px (tester's feedback, 19 Dec 2026, C34: a 1366 x 768 laptop leaves a 580-630 px window, and
    at 1366 x 600 Review's rows and "Donate anonymously" sat under Confirm): the padding, the line heights and the chips
@@ -632,8 +639,8 @@
   :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel > button { height: calc(44px + 8 * var(--k)); min-height: calc(44px + 8 * var(--k)); }
   :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar], :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar] > * { width: calc(32px + 8 * var(--k)) !important; height: calc(32px + 8 * var(--k)) !important; }
 }
-/* A Cause v5 is given to on this page on a computer too (it has no Quick donate popup), so a short laptop window takes
-   the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
+/* A Cause v5's own donate link keeps this page on a computer too (the web version's popup is the tier above), so a short
+   laptop window takes the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
 @media (max-height: 789px) and (min-width: 640px) and (pointer: fine) {
   .screen.donate[data-v5][data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
   .donate[data-v5] .header { min-height: 40px; }

@@ -12,6 +12,7 @@ import { RiArrowRightSLine, RiArrowRightUpLine, RiBookmarkFill, RiBookmarkLine, 
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseBudget from "@/components/cause/CauseBudget";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import CausePartnerCard from "@/components/cause/CausePartner";
@@ -31,7 +32,6 @@ import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
-import { savedCauseId } from "@/lib/saved-causes";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -62,15 +62,15 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const [file, setFile] = useState<number | null>(null);
   // Board Y4: once money has left the cause, where it went comes first, before the story on a phone.
   const moved = view.withdrawnUnits !== "0";
-  const [tab, setTab] = useState<(typeof TABS)[number]>(moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(search?.get("tab") !== "activity" && moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [refreshing, startRefresh] = useTransition();
   const [options, setOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState("");
-  const canSave = savedCauseId(routeId) !== null;
-  const savedCauses = useSavedCauses(canSave);
+  const savedCauses = useSavedCauses(true);
   const saved = savedCauses.ids.includes(routeId);
 
   const photos = page?.photos.length ? page.photos : view.photoUrl ? [view.photoUrl] : [];
@@ -149,13 +149,12 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   </Link>;
   const donate = <>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></>, primary = `${styles.btn} ${styles.btnPrimary}`;
   const paused = state === "Paused";
-  const ctaBar = <div className={styles.ctaBar} data-cause={canSave ? "" : undefined} data-closed={(canSave && !taking && !paused) || undefined}
-    data-solo={!canSave && !taking && !paused ? "" : undefined}>
-    {canSave && <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!taking && !paused) || undefined}>
+    <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-busy={savedCauses.pending === routeId || undefined} onClick={() => void toggleSaved()}>
-      {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>}
+      {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
-    {taking ? <Link className={primary} href={`/donate/${routeId}`} data-testid="cause-v5-donate">{donate}</Link>
+    {taking ? <Link className={primary} href={`/donate/${routeId}`} data-testid="cause-v5-donate" data-quick-donate="">{donate}</Link>
       : paused && <button type="button" className={primary} disabled>{donate}</button>}
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
@@ -177,6 +176,9 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           preload="metadata" aria-label={t("Proof video")} />)}
       </div>}
     </section>
+    {/* The newest donor comments on a phone, as on every other cause (C14); See all opens Activity, where each sits under its donation. */}
+    {!web && <CauseDonorComments routeId={routeId} preview={3} className={`${styles.card} ${styles.mt3} ${styles.comments}`}
+      onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
   const gifts = { donations: (view.gifts ?? []).map(gift => ({ id: gift.hash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? undefined, grossStroops: gift.amountUnits,
     amountUsd: null, confirmedAt: new Date(gift.at).toISOString(), transactionHash: gift.hash })), donationsAvailable: view.gifts !== null, updates: [], updatesAvailable: true };
@@ -234,9 +236,9 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
         {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left} status={refund.status} actions={refund.actions} onToast={toast.show} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
-          <div className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
+          <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
             {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
-          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC"
+          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" routeId={routeId}
             refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} />}
         </WebColumn>
         {!web && moved && storyBlock}
@@ -258,9 +260,9 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
         {isOwner && manage(() => setOptions(false))}
         <button type="button" className={styles.navRow} onClick={() => { setOptions(false); setSharing(true); }}>
           <span className={styles.methodBadge} aria-hidden="true"><RiShareLine size={20} /></span><span className={styles.labelSm}>{t("Share")}</span></button>
-        {canSave && <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
+        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
           <span className={styles.methodBadge} aria-hidden="true">{saved ? <RiBookmarkFill size={20} /> : <RiBookmarkLine size={20} />}</span>
-          <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span></button>}
+          <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span></button>
         {!isOwner && <button type="button" className={styles.navRow} aria-busy={reportBusy || undefined} disabled={reportBusy} onClick={() => void openReport(false)}>
           <span className={styles.methodBadge} aria-hidden="true"><RiFlagLine size={20} /></span><span className={styles.labelSm}>{t("Report this cause")}</span></button>}
       </section>

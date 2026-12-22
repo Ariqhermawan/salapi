@@ -9,6 +9,8 @@ import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.t
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
 import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
 import { CAUSE_V5_REFUND_COPY } from "../lib/i18n/cause-v5-refund.ts";
+import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
 
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
 const range = (min: bigint, max: bigint) => ({ kind: "range" as const, minUnits: String(min), maxUnits: String(max) });
@@ -166,6 +168,39 @@ test("Donate never promises a refund: those words are only on a cause whose refu
     assert.doesNotMatch(english, /refund|money back/i);
     assert.ok(screens.includes(JSON.stringify(english)), `unused: ${english}`);
   }
+});
+
+test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the contract's own numbers, in every language", () => {
+  const contract = readFileSync(new URL("../../contracts/cause-campaign-v5/src/lib.rs", import.meta.url), "utf8");
+  // The rules these texts state. One of them changed in the contract means the texts change too.
+  for (const rule of ["REFUND_DELAY_SECONDS: u64 = 60 * DAY", "REFUND_WINDOW_SECONDS: u64 = 365 * DAY", "FEE_BPS: u32 = 100", "MAX_ORGANIZER_FEE_BPS: u32 = 500"])
+    assert.ok(contract.includes(`const ${rule};`), rule);
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const learn = learnGuidesCopy(locale, true), guides = learn.guides, usual = learnGuidesCopy(locale).guides;
+    const terms = legalPage(locale, "terms", true).sections, usualTerms = legalPage(locale, "terms").sections;
+    assert.equal(guides.length, usual.length + 3, locale);
+    assert.equal(new Set(guides.map(guide => guide.title)).size, guides.length, "no two answers share a title");
+    // The older answers stay word for word; the two that spoke for every cause say which causes they are about.
+    assert.deepEqual(guides.slice(3).map(guide => guide.body[0]), usual.map(guide => guide.body[0]));
+    assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.title === usual[index].title ? [] : [index]), [0, 6]);
+    assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.body.length === usual[index].body.length ? [] : [index]), [1]);
+    assert.equal(terms.length, usualTerms.length + 1, locale);
+    const [before, after] = [usualTerms[1].paragraphs, terms[2].paragraphs];
+    assert.deepEqual(after.slice(1), before.slice(1));
+    // Only the first sentence changes: "New causes run on…" is no longer about these.
+    const kept = before[0].slice(before[0].indexOf(". ") + 1);
+    assert.ok(kept.includes("0–5%") && after[0].endsWith(kept) && !after[0].startsWith(before[0].slice(0, before[0].indexOf(". "))), locale);
+    for (const text of [JSON.stringify(guides.slice(0, 3)), JSON.stringify(terms[1])]) {
+      for (const number of ["60", "1%", "0–5%", "Disaster Vault"]) assert.ok(text.includes(number), `${locale}: ${number}`);
+      assert.doesNotMatch(text.replaceAll("0–5%", ""), /[–—]|\bQA\b|Binance|v5/i, locale);
+    }
+    // Nobody else reads a word of it, and Privacy is the same for everyone.
+    assert.ok(!JSON.stringify([usual, usualTerms]).includes(guides[0].body[0]) && !JSON.stringify(usualTerms).includes(terms[1].heading), locale);
+    assert.equal(legalPage(locale, "privacy", true), legalPage(locale, "privacy"));
+  }
+  const page = (path: string) => readFileSync(new URL(`../app/${path}/page.tsx`, import.meta.url), "utf8");
+  for (const path of ["learn", "terms"]) assert.match(page(path), /causeV5=\{await causeV5ShownTo\(currentUserId\)\}/, path);
+  for (const path of ["privacy", "learn/usdc"]) assert.doesNotMatch(page(path), /causeV5/, path);
 });
 
 test("the sample donor page adds up: what was given is what left plus what is still there", () => {

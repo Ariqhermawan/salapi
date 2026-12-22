@@ -16,12 +16,12 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 // Results built inside the VM sandbox have its own Object prototype.
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
-test("saved cause ids accept only Cause v1, v2, v3 and v4 catalog ids, newest first, without duplicates", () => {
+test("saved cause ids accept only Cause v1 to v5 ids, newest first, without duplicates", () => {
   // A bare id stays Cause v1 [C18]; v2-N is the XLM contract, v3-N the USDC one (migration 20261204120000) and v4-N the
-  // K14 USDC one (migration 20261220120000).
-  for (const id of ["1", "12", "v2-4", "v2-18446744073709551615", "18446744073709551615", "v3-4", "v3-18446744073709551615", "v4-4"])
+  // K14 USDC one (migration 20261220120000), v5-N the withdraw-anytime one (migration 20261222100000).
+  for (const id of ["1", "12", "v2-4", "v2-18446744073709551615", "18446744073709551615", "v3-4", "v3-18446744073709551615", "v4-4", "v5-4"])
     assert.equal(savedCauses.savedCauseId(id), id);
-  for (const id of ["0", "01", "v2-0", "v3-0", "v1-4", "v5-4", "v3-04", "v2-18446744073709551616", "v3-18446744073709551616", "mei",
+  for (const id of ["0", "01", "v2-0", "v3-0", "v1-4", "v6-4", "v5-04", "v3-04", "v2-18446744073709551616", "v3-18446744073709551616", "mei",
     "https://evil.test", "1&x=2", "", 7, null])
     assert.equal(savedCauses.savedCauseId(id), null, String(id));
   assert.deepEqual(savedCauses.savedCauseIds(["v3-5", "v2-5", "5", "v3-5"]), ["v3-5", "v2-5", "5"], "v3-5, v2-5 and 5 are three causes");

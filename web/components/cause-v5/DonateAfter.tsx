@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { createPortal } from "react-dom";
 import { RiCheckboxCircleFill, RiCloseCircleFill, RiHeart3Fill, RiLoader4Line, RiLockLine, RiShareLine, RiTimeLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
+import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { useAppFrame } from "@/components/cause/CauseParts";
 import ThanksBadge from "@/components/cause/ThanksBadge";
@@ -31,6 +32,8 @@ function withChip(text: string, amount: string) {
   return at < 0 ? text : <>{text.slice(0, at)}<span className={styles.giftChip}>{amount}</span>{text.slice(at + amount.length)}</>;
 }
 
+/** Under this height the donor's photo, on the cover's edge, would cover Salapi's name in its corner: the name moves right. */
+const SHORT_PHOTO = 60;
 /** Thank you never scrolls: the cover photo gives back the room a tip line or a longer language takes, down to 40 px. */
 function useThanksFit(ref: RefObject<HTMLElement | null>, shown: boolean) {
   useEffect(() => {
@@ -44,6 +47,7 @@ function useThanksFit(ref: RefObject<HTMLElement | null>, shown: boolean) {
       photo.style.removeProperty("height");
       const over = px(route, "height") + px(main, "paddingBottom") - px(room, "height") + 8 - main.clientHeight;
       if (over > 0) photo.style.height = `${Math.max(40, photo.offsetHeight - Math.ceil(over))}px`;
+      photo.toggleAttribute("data-short", photo.offsetHeight < SHORT_PHOTO);
     };
     const observer = new ResizeObserver(() => { frame ||= requestAnimationFrame(fit); });
     for (const part of [main, ...section.children]) observer.observe(part);
@@ -115,7 +119,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
     organizer: { label: t("Organized by"), name: organizerName, photoUrl: organizerPhoto },
     vault: { label: t("Disaster Vault"), line: v("Gets 1% at withdrawal"), art: VAULT_PIG },
   }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t, v]);
-  return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed">
+  return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed" data-tip={tip ? "" : undefined}>
     <ThanksBadge />
     <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
     <p>{t("Your gift is on its way. Share it and bring one more person along.")}</p>
@@ -140,6 +144,8 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
         </div>
       </figcaption>
     </figure>
+    <CauseDonorCommentButton routeId={receipt.routeId} transactionHash={receipt.hash} check preview card className={styles.successComment}
+      who={{ handle, photoUrl: ownPhoto, anonymous: named === null ? undefined : anonymous }} />
     <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${receipt.hash}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
     {tip && <div className={styles.tipStatus} data-testid="cause-v5-tip-status">
       <span className={styles.tipIcon} data-tone="done" aria-hidden="true"><RiCheckboxCircleFill size={20} /></span>

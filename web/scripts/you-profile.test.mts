@@ -266,7 +266,8 @@ type YouCausesExports = { readYouCauses(supported: string[], saved: string[]): P
 /** lib/server/youCauses.ts with Stellar, Supabase and the shared snapshot replaced. `campaign` answers per cause id;
  *  `username` per wallet (a throw is the registry not answering); `releases`: confirmed payout rows News finds. */
 function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = () => "GORG", username = async () => "organizer",
-  releases = [] }: { creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>> } = {}) {
+  releases = [], phase = "off" }: { creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
+  phase?: string } = {}) {
   const calls: string[] = [];
   const snapshots: Array<{ key: string[]; args: unknown[]; answer: unknown }> = [];
   const feeds: unknown[] = [];
@@ -285,6 +286,10 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
       projectCauseV2CatalogCause: (_campaign: unknown, row: { campaignId: string }) => ({ id: row.campaignId, title: `Cause ${row.campaignId}`,
         coverSrc: null, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) };
     if (name === "@/lib/server/causeDeployments") return { causeDeployment: (key: string) => ({ key, contractId: `C${key.toUpperCase()}`, asset: key === "v3" ? "USDC" : "XLM" }) };
+    if (name === "@/lib/server/causeV5Rollout") return { causeV5Phase: () => phase };
+    if (name === "@/lib/server/causeCampaignV5") return { readCauseV5: async (id: bigint) => { calls.push(`v5 ${id}`); return await campaign(`v5-${id}`)
+      ? { contractId: "CV5", campaign: { id, title: `Cause v5 ${id}`, creator: "GORG", state: "Open" } } : null; } };
+    if (name === "@/lib/server/causeV5Pages") return { causeV5Pages: async (_contract: string, [{ id }]: Array<{ id: bigint }>) => new Map([[id, { photos: ["/cover.webp"] }]]) };
     if (name === "@/lib/server/causeV1Drafts") return { readPublishedCausesByCampaign: async (contractId: string, ids: string[]) => {
       calls.push(`rows ${contractId} ${ids.join(",")}`);
       return ids.map(id => ({ campaignId: id, metadataJson: JSON.stringify({ organizer: { wallet: "GORG" } }) }));
@@ -350,6 +355,17 @@ test("a cause that could not be read is left out; when none could, the tab says 
   assert.deepEqual(plain((await some.exports.readYouCauses(["v3-1", "v3-2"], [])).causes?.map(cause => cause.route)), ["v3-2"]);
   const none = youCausesWith(async () => { throw new Error("down"); });
   assert.deepEqual(plain(await none.exports.readYouCauses(["v3-1", "v3-2"], [])), { ok: false });
+});
+
+test("a Cause v5 cause someone gave to or saved is listed beside the others, and is not read while the switch is off", async () => {
+  const answers = async (id: string) => { if (id === "v5-9") throw new Error("down"); return { ok: true, contractId: "CV3", campaign: { stages: [] } }; };
+  const on = youCausesWith(answers, { phase: "preview" });
+  assert.deepEqual(plain((await on.exports.readYouCauses(["v3-1", "v5-7", "v5-9"], ["v5-7"])).causes), [
+    { route: "v3-1", title: "Cause 1", coverSrc: null, organizer: { wallet: "GORG", handle: "organizer" }, done: false },
+    { route: "v5-7", title: "Cause v5 7", coverSrc: "/cover.webp", organizer: { wallet: "GORG", handle: "organizer" }, done: false }]);
+  const off = youCausesWith(answers);
+  assert.deepEqual(plain((await off.exports.readYouCauses(["v3-1", "v5-7"], [])).causes?.map(cause => cause.route)), ["v3-1"]);
+  assert.equal(off.calls.some(call => call.startsWith("v5 ")), false);
 });
 
 test("News reads a payout's amount on Stellar when it shows it, never from a kept card", async () => {

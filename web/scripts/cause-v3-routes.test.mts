@@ -22,6 +22,8 @@ import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
+import * as causeV5Card from "../lib/cause-v5-card.ts";
+import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
@@ -67,6 +69,7 @@ test("route ids: a prefix names the deployment, a bare number is returned as { b
   assert.equal(routeIds.causeApiNamespace("v4"), "cause-campaign-v4");
   // Link builders: a full id as given, a bare id as Cause v2 (what it always meant to them), malformed ids encoded.
   assert.equal(routeIds.causeV2LinkId("v3-4"), "v3-4");
+  assert.equal(routeIds.causeV2LinkId("v5-4"), "v5-4");
   assert.equal(routeIds.causeV2LinkId("4"), "v2-4");
   assert.equal(routeIds.causeV2LinkId("v2-0 7"), "v2-0%207");
 });
@@ -606,7 +609,7 @@ test("the Causes catalog reads v1, v2, v3 and v4 and orders them by each page's 
   assert.match(screen, /if \("error" in v3 && usdcMain\(v2, "v2"\)\) throw v3\.error;/);
   assert.match(screen, /return key === "v3" \? set\.listing\.listed && set\.listing\.role === "current" : set\.listing\.role === "archive";/);
   // Only XLM-priced cards wait for the quote; USDC cards are drawn at once.
-  assert.match(screen, /catalog\.causes\.filter\(row => row\.source === "v3" \|\| row\.source === "v4"\)/);
+  assert.match(screen, /catalog\.causes\.filter\(row => isUsdcCauseRouteKey\(row\.source\)\)/);
   // An empty archive page ends that archive's paging (v1 and v2 both).
   assert.match(screen, /if \(page\.nextOffset === null \|\| catalogBrowseDone\(page, page\.nextOffset, listing\)\) return/);
   assert.match(screen, /if \(page\.nextBefore === null \|\| catalogBrowseDone\(page, page\.nextBefore, listing\)\) return/);
@@ -614,7 +617,7 @@ test("the Causes catalog reads v1, v2, v3 and v4 and orders them by each page's 
   assert.match(screen, /causes\.sort\(\(a, b\) => rank\(a\) - rank\(b\) \|\|/);
   assert.match(screen, /id: source === "v1" \? cause\.id : causeRouteId\(source, cause\.id\)/);
   const browse = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(browse, /return !live \|\| causeV2RouteId\(id\) \? `\/cause\/\$\{id\}` : causeV1DetailPath\(id\);/);
+  assert.match(browse, /return !live \|\| causeV2RouteId\(id\) \|\| causeV5RouteId\(id\) \? `\/cause\/\$\{id\}` : causeV1DetailPath\(id\);/);
   assert.match(browse, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(route\?\.key \?\? "v1"\)\}\/\$\{route \? route\.id : id\}`/);
 });
 
@@ -637,7 +640,7 @@ function causesCatalogReader(answer: (url: string) => Response) {
     "@/lib/cause-deployment": routeIds, "@/lib/donate-catalog": donateCatalog, "@/lib/ui/cause-amounts": causeAmounts,
     "@/lib/cause-trending": causeTrending, "@/lib/organizer-rating": organizerRating, "@/lib/ui/usePublicAccountPhotos": {},
     "@/components/XlmDisplayProvider": {}, "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": causeSeedContent,
-    "@/lib/saved-causes": savedCauses, "@/lib/catalog-fresh": catalogFresh, "@/lib/ui/useLiveGiftAt": { useLiveGiftAt: () => "" },
+    "@/lib/saved-causes": savedCauses, "@/lib/cause-v5-card": causeV5Card, "@/lib/catalog-fresh": catalogFresh, "@/lib/ui/useLiveGiftAt": { useLiveGiftAt: () => "" },
     "@/lib/for-you": {}, "@/lib/ui/useForYouSignals": {}, "@/lib/cause-collage": causeCollage,
     "@/components/WebView": { useWebView: () => false }, "next/dynamic": { default: () => () => null }, "@/lib/ui/or-reload": { orReload: () => {} },
   };
@@ -769,6 +772,19 @@ test("Saved in `default` reads just the saved earlier causes by id, in one reque
   const kept = await down.read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => ["1"] });
   assert.equal(down.seen.filter(url => url.includes("cause-campaign-v3")).length, 1);
   assert.deepEqual([...kept.causes].map(row => `${row.source}-${row.cause.id}`), ["v3-3", "v2-2", "v1-1"]);
+});
+
+test("Saved draws a saved Cause v5 by its id, as no catalog lists one; one that is not there is left out", async t => {
+  const sample = giveView("open"), photos = sample.page!.photos.map(path => `https://media.example${path}`);
+  const answer = (id: string) => Response.json({ ok: true, cause: { ...sample, routeId: `v5-${id}`, page: { ...sample.page, photos } } });
+  const { seen, read, views } = causesCatalogReader(savedAnswer("default"));
+  // lib/cause-v5-card.ts runs outside the harness's VM, so its fetch is this realm's.
+  t.mock.method(globalThis, "fetch", async (url: string) => { seen.push(url); return url.endsWith("/7") ? answer("7") : new Response("{}", { status: 404 }); });
+  const result = await read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => ["v5-7", "v5-8", "v3-3"] });
+  assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG, "/api/public/cause-campaign-v5/7", "/api/public/cause-campaign-v5/8"]);
+  const card = [...views(result, null)].find(item => item.id === "v5-7");
+  assert.deepEqual([card?.title, card?.status], [sample.title, "Funding"]);
+  assert.deepEqual([...views(result, null)].map(item => item.id).toSorted(), ["v3-3", "v5-7"]);
 });
 
 test("Saved with the rollout off (or the phase not `default`) reads every catalog exactly as before", async () => {

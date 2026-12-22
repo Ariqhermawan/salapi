@@ -1,5 +1,6 @@
 import "server-only";
 
+import { causeV5RouteId } from "@/lib/cause-deployment";
 import {
   CAUSE_DONOR_COMMENT_ERRORS, CAUSE_DONOR_COMMENTS_PAGE, causeDonorCommentCheck,
   causeDonorCommentRows, type CauseDonorCommentSave, type CauseDonorCommentSaveCode, type CauseDonorCommentsRead,
@@ -11,7 +12,9 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
-import { causeDeploymentByContract, causeV2Route } from "@/lib/server/causeDeployments";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeDeployment, causeDeploymentByContract, causeV2Route } from "@/lib/server/causeDeployments";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readPublicAccountPhotosByHandle } from "@/lib/server/publicAccountPhoto";
 
 /*
@@ -43,11 +46,24 @@ type Cause = { contractId: string; campaignId: string; deployment: NonNullable<R
 type Account = { ownerId: string; address: string };
 type Admin = ReturnType<typeof createSupabaseAdmin>;
 
-/** A pinned Cause v2-WASM cause by its full route id (`v2-5`, `v3-5`), or null. */
+/** A pinned cause by its full route id (`v2-5`, `v3-5`, and `v5-5` unless SALAPI_CAUSE_V5 is `off`), or null. Cause v5
+ *  gifts are rows of the same operations table, so everything below reads them alike. */
 function causeOf(routeIdValue: unknown): Cause | null {
-  const route = causeV2Route(routeIdValue);
-  const contractId = route?.deployment.contractId;
-  return route && contractId ? { contractId, campaignId: route.id, deployment: route.deployment } : null;
+  const v5 = causeV5RouteId(routeIdValue);
+  if (v5 && causeV5Phase() === "off") return null;
+  const route = v5 ? { id: v5.id.toString(), deployment: causeDeployment("v5") } : causeV2Route(routeIdValue);
+  const contractId = route?.deployment?.contractId;
+  return route?.deployment && contractId ? { contractId, campaignId: route.id, deployment: route.deployment } : null;
+}
+
+/** The cause's organizer as Stellar has it, or null when that could not be read. */
+async function creatorOf({ contractId, campaignId, deployment }: Cause): Promise<string | null> {
+  if (deployment.key === "v5") {
+    const read = await readCauseV5(BigInt(campaignId));
+    return read?.contractId === contractId ? read.campaign.creator : null;
+  }
+  const detail = await publicCauseV2Detail(campaignId, { allowUnlisted: true, deployment });
+  return detail.ok && detail.contractId === contractId ? detail.campaign.config.creator : null;
 }
 
 /**
@@ -140,13 +156,15 @@ async function standing(admin: Admin, cause: Cause, account: Account)
   const own = strings(written.map(row => record(row) && row.removed_at == null && row.hidden_at == null ? row.comment_id : null));
   const rows = (donations.data as unknown[]).filter((row): row is Record<string, unknown> => record(row) && row.action === "donate"
     && row.status === "confirmed" && row.wallet_address === account.address && row.campaign_id === cause.campaignId
-    && typeof row.transaction_hash === "string" && HASH.test(row.transaction_hash) && record(row.payload) && row.payload.donor === account.address);
+    && typeof row.transaction_hash === "string" && HASH.test(row.transaction_hash) && record(row.payload)
+    // A Cause v5 payload names no donor: the wallet that signed it is the row's own wallet_address.
+    && (row.payload.donor === account.address || cause.deployment.key === "v5" && row.payload.kind === "cause_v5_donate"));
   const mine = strings(rows.map(row => row.transaction_hash));
   if (!mine.length) return { status: "not_donor", given: [], free: [], small: [], own };
   // The cause's organizer never comments as a donor on it (read on Stellar only for someone who gave).
-  const detail = await publicCauseV2Detail(cause.campaignId, { allowUnlisted: true, deployment: cause.deployment });
-  if (!detail.ok || detail.contractId !== cause.contractId) return null;
-  if (detail.campaign.config.creator === account.address) return { status: "organizer", given: mine, free: [], small: [], own };
+  const creator = await creatorOf(cause);
+  if (!creator) return null;
+  if (creator === account.address) return { status: "organizer", given: mine, free: [], small: [], own };
   const given = strings(rows.filter(row => largeEnough(row, cause.deployment.asset)).map(row => row.transaction_hash));
   const small = mine.filter(hash => !given.includes(hash));
   const free = given.filter(hash => !used.has(hash));

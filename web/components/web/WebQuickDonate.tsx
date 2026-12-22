@@ -9,7 +9,9 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { noteLiveGift } from "@/lib/catalog-fresh";
 import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
+import { causeV5RouteId } from "@/lib/cause-deployment";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
+import { readWebCauseV5 } from "@/lib/web-cause-v5";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
@@ -60,10 +62,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (!giftAt) return;
     noteLiveGift(giftAt);
     const request = new AbortController();
-    readPublicHomeCauses(request.signal).then(result => {
-      const next = result.causes.find(item => item.id === given.id);
-      if (next) setFresh(next);
-    }).catch(() => {});
+    const read = causeV5RouteId(given.id) ? readWebCauseV5(given.id, giftAt)
+      : readPublicHomeCauses(request.signal).then(result => result.causes.find(item => item.id === given.id));
+    read.then(next => { if (next && !request.signal.aborted) setFresh(next); }).catch(() => {});
     return () => request.abort();
   }, [giftAt, given.id]);
   const cause = localizeHomeCause(fresh ?? given, locale);
@@ -187,9 +188,10 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (guest) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; photoUrl?: unknown } | null;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; photoUrl?: unknown; whereItGoes?: unknown } | null;
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
-      setTipAsk({ handle: data.handle, initial: data.initial, photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null });
+      setTipAsk({ handle: data.handle, initial: data.initial, photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null,
+        ...(typeof data.whereItGoes === "string" ? { whereItGoes: data.whereItGoes } : {}) });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -279,7 +281,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   </>;
 }
 
-type TipAsk = { handle: string; initial: string; photoUrl: string | null };
+type TipAsk = { handle: string; initial: string; photoUrl: string | null; /** A Cause v5's own words, sent by its frame. */ whereItGoes?: string };
 
 /** The tip's dialog over the Donate popup (opened later, so it sits above it in the top layer). Esc, X or a click
  *  outside keeps the tip as it was; "No tip" clears it. */
@@ -293,7 +295,7 @@ function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: 
   }, []);
   return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
     onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
-    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial}
+    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial} whereItGoes={ask.whereItGoes}
       onAdd={usd => onAnswer(usd)} onNoTip={() => onAnswer("")} onClose={() => node.current?.close()} />
   </dialog>;
 }
