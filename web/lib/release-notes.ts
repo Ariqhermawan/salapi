@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 193,
+    date: "2026-12-22",
+    items: {
+      en: ["The first time you open Salapi, even from a shared link, it is in your phone's language, and the language you pick stays when you go back to the front page.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
+      tl: ["Sa unang bukas mo ng Salapi, kahit mula sa shared link, nasa wika na ito ng phone mo, at nananatili ang pinili mong wika kapag bumalik ka sa front page.", "Ipinapakita na ng Salapi link na shine-share mo sa chat kung ano ang bubuksan nito: ang photo at pamagat ng fundraiser, ang Disaster Vault, o ang pangalan at photo ng organizer.", "Sa paggawa ng fundraiser, sasabihin na agad kung masyadong mahaba ang pamagat, bago ka pa umabot sa huling step."],
+      id: ["Saat pertama kali dibuka, termasuk dari tautan yang dibagikan, Salapi langsung memakai bahasa ponselmu, dan bahasa yang kamu pilih tetap dipakai saat kamu kembali ke halaman depan.", "Tautan Salapi yang kamu bagikan di chat kini menunjukkan isinya: foto dan judul galang dana, Disaster Vault, atau nama dan foto penggalang dana.", "Saat membuat galang dana, Salapi kini langsung memberi tahu kalau judulnya terlalu panjang, sebelum kamu sampai di langkah terakhir."],
+      vi: ["Lần đầu bạn mở Salapi, kể cả từ liên kết được chia sẻ, ứng dụng dùng ngay ngôn ngữ của điện thoại, và ngôn ngữ bạn chọn được giữ nguyên khi bạn quay lại trang đầu.", "Liên kết Salapi bạn chia sẻ trong tin nhắn nay cho thấy nội dung sẽ mở: ảnh và tiêu đề của mục đích, Disaster Vault, hoặc tên và ảnh của người tổ chức.", "Khi tạo mục đích, Salapi nay báo ngay nếu tiêu đề quá dài, trước khi bạn đến bước cuối."],
+    },
+  },
+  {
     id: 192,
     date: "2026-12-22",
     items: {
-      en: ["The first time you open Salapi, even from a shared link, it is in your phone's language: Indonesian, Filipino, Vietnamese or English.", "The language you pick now stays when you go back to the front page."],
-      tl: ["Sa unang bukas mo ng Salapi, kahit mula sa shared link, nasa wika na ito ng phone mo: Filipino, Indonesian, Vietnamese, o English.", "Nananatili na ang pinili mong wika kapag bumalik ka sa front page."],
-      id: ["Saat pertama kali dibuka, termasuk dari tautan yang dibagikan, Salapi langsung memakai bahasa ponselmu: Indonesia, Filipino, Vietnam, atau Inggris.", "Bahasa yang kamu pilih kini tetap dipakai saat kamu kembali ke halaman depan."],
-      vi: ["Lần đầu bạn mở Salapi, kể cả từ liên kết được chia sẻ, ứng dụng dùng ngay ngôn ngữ của điện thoại: tiếng Việt, Indonesia, Filipino hoặc Anh.", "Ngôn ngữ bạn chọn nay được giữ nguyên khi bạn quay lại trang đầu."],
+      en: ["When you are not signed in, Profile now has a drawing and one clear Sign in, instead of an empty screen.", "On a phone, titles sit at the same height from screen to screen."],
+      tl: ["Kapag hindi ka naka-sign in, may drawing at isang malinaw na Sign in na ang Profile, hindi na bakanteng screen.", "Sa phone, magkakapantay na ang taas ng mga pamagat sa bawat screen."],
+      id: ["Saat kamu belum masuk, Profil kini berisi gambar dan satu tombol masuk yang jelas, bukan lagi layar kosong.", "Di HP, judul kini berada di ketinggian yang sama di setiap layar."],
+      vi: ["Khi bạn chưa đăng nhập, Hồ sơ nay có hình vẽ và một nút đăng nhập rõ ràng, không còn là màn hình trống.", "Trên điện thoại, tiêu đề nay nằm ở cùng một độ cao trên mọi màn hình."],
     },
   },
   {
