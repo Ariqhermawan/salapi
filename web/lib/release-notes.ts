@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 196,
+    id: 197,
     date: "2026-12-22",
     items: {
       en: ["Open a cause from a shared link and it is in your phone's language right away. Visiting the front page no longer changes the language you picked.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
@@ -18,13 +18,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 195,
+    id: 196,
     date: "2026-12-22",
     items: {
       en: ["Before you sign in, Profile now shows what you will find there: the causes you support and the ones you save."],
       tl: ["Bago ka mag-sign in, makikita na sa Profile kung ano ang lalabas doon: ang mga fundraiser na sinusuportahan mo at ang mga na-save mo."],
       id: ["Sebelum masuk, Profil kini menunjukkan apa yang akan ada di sana: galang dana yang kamu dukung dan yang kamu simpan."],
       vi: ["Trước khi bạn đăng nhập, Hồ sơ nay cho biết ở đó sẽ có gì: các mục bạn đã ủng hộ và đã lưu."],
+    },
+  },
+  {
+    id: 195,
+    date: "2026-12-22",
+    items: {
+      en: ["The two disasters in the Disaster Vault take donations again, and each page shows its full spending plan."],
+      tl: ["Tumatanggap na ulit ng donasyon ang dalawang sakuna sa Disaster Vault, at nasa page ng bawat isa ang buong plano sa paggastos."],
+      id: ["Dua bencana di Disaster Vault kembali menerima donasi, dan halamannya menampilkan rencana belanja yang lengkap."],
+      vi: ["Hai thảm họa trong Disaster Vault lại nhận quyên góp, và trang của mỗi thảm họa có kế hoạch chi tiêu đầy đủ."],
     },
   },
   {
