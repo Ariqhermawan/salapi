@@ -156,8 +156,8 @@ async function onePaymentWanted(donor: Donor, seed: number): Promise<"paid" | "n
       }
       // An expired review says so at once: the next Review shows the payment that landed. So does one on an older number,
       // when the other tab's payment lands in the very instant of this tap.
-      const alone = new Set(taps.map(tap => numberOf(xdrOf(tap)))).size === 1;
-      const again = alone && answers.some((answer, tap) => answer.ok ? answer.paid?.state === "failed" && !old.has(hashOf(taps[tap])) : !/_checking$|^expired$/.test(answer.code));
+      const older = (tap: number) => taps.some(other => numberOf(xdrOf(other)) > numberOf(xdrOf(taps[tap])));
+      const again = answers.some((answer, tap) => !older(tap) && (answer.ok ? answer.paid?.state === "failed" && !old.has(hashOf(taps[tap])) : !/_checking$|^expired$/.test(answer.code)));
       const reachable = !chain.rpcDown && !chain.horizonDown && !chain.broken.size;
       assert.ok(done || !again || !reachable || !donor.settled(), `${at}: "nothing was sent, try again" to someone whose payment landed`);
     } else { const open = await donor.open(); if (!lost()) await told(open, null, at); }
