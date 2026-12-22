@@ -23,6 +23,8 @@ const ROUTES: Route[] = [
   { path: "/withdraw" },
   { path: "/topup" },
   { path: "/you/invite" },
+  // A guest's Profile: the drawing gives way before the text (22 Dec 2026).
+  { path: "/you" },
   { path: "/notifications" },
   { path: "/signin?next=%2Fcreate" },
   { path: "/donate/v2-90001" },
