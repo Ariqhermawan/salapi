@@ -96,7 +96,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   // An M address carries its memo inside, and its memo field is not shown.
   const memo = muxed ? "" : draft.memo.trim();
   // Binance never takes USDC on Stellar without a memo. Another exchange may, but the organizer has to say so.
-  const memoOptional = practice ? !view.practiceDestination : draft.exchange === "other";
+  // The practice exchange asks for its memo as a real one does; the organizer's own Testnet account may need none.
+  const memoOptional = practice ? address !== view.practiceDestination?.address : draft.exchange === "other";
   const memoDone = muxed || memo !== "" || (memoOptional && draft.noMemo);
   const addressIssue = problem && !isMemoCode(problem) ? problem : addressProblem(address, touched);
   const memoIssue = problem && isMemoCode(problem) ? problem : memoProblem(memo, address);
@@ -218,7 +219,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <div className={styles.labelRow}><label htmlFor={`${ids}address`}>{practice ? t("Address") : t("Address from {ex}", { ex })}</label>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <span className={styles.coin}><img src="/prototype-money/usdc.svg" alt="" width={18} height={18} />{t("USDC on Stellar")}</span></div>
-        {practice ? <p className={styles.mainnetLine}><ExchangeMark exchange="binance" practice={false} size={20} /><span>{t("On Mainnet you paste your own address, for example from Binance.")}</span></p>
+        {practice ? <p className={styles.small}>{t("On Mainnet you paste your own address, for example from Binance.")}</p>
           : <p className={styles.small}>{t("In {ex}, choose the Stellar network first.", { ex })}</p>}
         <div className={styles.sources}>
           <button type="button" className={styles.source} disabled={reading || busy} onClick={() => openCamera("address")}><RiQrScan2Line size={20} aria-hidden /><span><b>{t("Scan QR")}</b><small>{t("It is on another screen")}</small></span></button>
@@ -274,9 +275,12 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       <p className={cx(kit.paraSm, kit.sub)}>{t("You use your own account there. Salapi is not a partner of Binance or any other exchange.")}</p></div>;
     foot = backToAddress;
   } else if (step === "memo-guide") {
-    body = <div className={styles.stack}><MemoPicture /><p className={kit.paraSm}>{t("In {ex}: Deposit, then USDC, then the Stellar network. The memo is the number right under the address.", { ex })}</p>
+    const given = practice ? view.practiceDestination : null;
+    body = given ? <div className={styles.stack}><MemoPicture address={given.address} memo={given.memo} /><p className={kit.paraSm}>{t("The practice exchange gave you this address and memo, as a real exchange does.")}</p></div>
+      : <div className={styles.stack}><MemoPicture /><p className={kit.paraSm}>{t("In {ex}: Deposit, then USDC, then the Stellar network. The memo is the number right under the address.", { ex })}</p>
       {practice ? null : <p className={styles.small}>{t("If a reminder covers it, slide to confirm first. The small QR icon beside the memo opens a QR you can scan here.")}</p>}</div>;
-    foot = backToAddress;
+    foot = given ? <><WalletButton onClick={() => { setProblem(null); setDraft(now => ({ ...now, ...given, noMemo: false })); setFromQr(false); setStep("address"); }}>{t("Use this address and memo")}</WalletButton>
+      <WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Got it")}</WalletButton></> : backToAddress;
   } else if (step === "camera") {
     body = <Camera steps={target === "memo" ? t("In {ex}, tap the small QR icon beside Memo.", { ex }) : t("In {ex}: Deposit, then USDC, then the Stellar network.", { ex })} waiting={t("Starting the camera…")} onText={scanned}
       onProblem={found => { setCamera(found); setStep("camera-off"); }}>
@@ -436,14 +440,14 @@ function Camera({ steps, waiting, onText, onProblem, children }: { steps: string
 }
 
 /** The deposit page of an exchange app, drawn: where the memo sits, with an example number (U2). */
-function MemoPicture() {
+function MemoPicture({ address = "GD7Q…K4ZP", memo = "48217730" }: { address?: string; memo?: string }) {
   const { t } = useCauseV5();
   return <div className={styles.phone} aria-hidden>
     <div><span>{t("Your exchange app")}</span><b>{t("Deposit")} USDC</b></div>
     <div><span>{t("Network")}</span><b className={styles.pick}>Stellar</b></div>
     <div data-qr><RiQrCodeLine size={44} /></div>
-    <div><span>{t("Deposit address")}</span><b>GD7Q…K4ZP</b></div>
-    <div data-hit><span>{t("Memo")}</span><b>48217730<RiQrCodeLine size={20} /></b></div>
+    <div><span>{t("Deposit address")}</span><b>{ends(address)}</b></div>
+    <div data-hit><span>{t("Memo")}</span><b>{memo}<RiQrCodeLine size={20} /></b></div>
     <p>{t("Tap this QR icon, or copy the number")}</p>
   </div>;
 }

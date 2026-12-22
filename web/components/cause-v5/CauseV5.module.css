@@ -48,8 +48,8 @@
 .cardHead { display: flex; align-items: center; gap: 12px; }
 .badge { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary-ink); }
 .stepTitle { font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
-.card button[data-kind="secondary"] { color: var(--sl-primary-ink); background: var(--sl-tint); border-color: transparent; }
-.card .standing button[data-kind="secondary"] { background: var(--sl-surface); }
+.card [data-kind="secondary"] { color: var(--sl-primary-ink); background: var(--sl-tint); border-color: transparent; }
+.card .standing [data-kind="secondary"] { background: var(--sl-surface); }
 /* A short phone: once step 1 is done its reassurance gives its room to the next step's button. */
 @media (max-height: 800px) { .card[data-done] .calm, .card[data-done] .cardHead small { display: none; } }
 @media (max-height: 700px) and (max-width: 1023px) { .card[data-done] > .cardHead { display: none; } }
@@ -99,7 +99,6 @@
 .labelRow > label { font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .coin { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 5px; border-radius: 999px; background: var(--sl-tint); color: var(--sl-info-ink); font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; white-space: nowrap; }
 .coin > img { display: block; }
-.mainnetLine { display: flex; align-items: flex-start; gap: 8px; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .cameraOff { display: grid; place-items: center; justify-self: center; width: 72px; height: 72px; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-sub); }
 .sources { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .source { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 8px 12px; border: 1px solid transparent; border-radius: 14px; background: var(--sl-tint); color: var(--sl-ink); text-align: left; cursor: pointer; transition: scale 150ms ease-out, background-color 150ms ease-out; }
@@ -219,7 +218,7 @@
   :global(html[data-view="web"]) .aside { grid-column: 2; grid-row: 2 / span 2; position: sticky; top: 24px; display: grid; gap: 16px; }
   :global(html[data-view="web"]) .phoneOnly { display: none; }
   :global(html[data-view="web"]) .card { padding: 20px; }
-  :global(html[data-view="web"]) .step .card > button, :global(html[data-view="web"]) .standing > button { width: fit-content; min-width: 260px; }
+  :global(html[data-view="web"]) .step .card > button, :global(html[data-view="web"]) .standing > :is(button, .linkButton) { width: fit-content; min-width: 260px; }
   :global(html[data-view="web"]) .pair { width: min(420px, 100%); }
   :global(html[data-view="web"]) .figure > b { font-size: 40px; line-height: 48px; }
 }

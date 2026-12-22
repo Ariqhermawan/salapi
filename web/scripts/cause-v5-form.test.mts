@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
-import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
+import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
@@ -121,6 +121,23 @@ test("the preview adds up: donated is what is left, what was withdrawn and nothi
     assert.equal(BigInt(view.poolUnits) + out, BigInt(view.donatedUnits), `${state} ${network}`);
     assert.ok(previewActions(state, network));
   }
+});
+
+test("the page points at one next step, and never at one a stopped cause has closed", () => {
+  const steps = (state: (typeof PREVIEW_STATES)[number]) => Object.values(shownSteps(previewView(state, "testnet"))).join();
+  assert.equal(steps("f0"), "open,locked,locked");
+  assert.equal(steps("checking"), "open,locked,locked");
+  assert.equal(steps("not-sent"), "open,locked,locked", "photos wait until the money reached the exchange");
+  assert.equal(steps("sent"), "open,open,locked");
+  assert.equal(steps("f1"), "done,open,locked", "more is left to withdraw, and the photos come first");
+  assert.equal(steps("f2"), "done,done,open");
+  assert.equal(steps("moved"), "done,done,done");
+  assert.equal(steps("again"), "done,open,locked");
+  assert.equal(steps("frozen"), "locked,locked,locked");
+  assert.equal(steps("frozen-held"), "locked,locked,locked");
+  assert.equal(previewView("frozen-held", "testnet").withdrawals[0].state, "not_sent");
+  // Unread rows are not "nothing arrived": the server's own step stands.
+  assert.equal(shownSteps({ ...previewView("f1", "testnet"), withdrawals: [], recordsAvailable: false }).proof, "open");
 });
 
 test("every sentence is there in four languages, with the same figures and no dash or test wording", () => {

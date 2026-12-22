@@ -10,7 +10,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText, readBack, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
@@ -57,6 +57,10 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const percent = view.organizerFeeBps / 100;
   const money = formatUsdcAvailable;
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
+  const steps = shownSteps(view);
+  // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
+  // It reads as closed a year later, and then only the server's answer tells.
+  const frozen = view.state === "Frozen" || problem === "frozen", over = steps.withdraw === "locked";
   const checking = last?.state === "checking" || unanswered;
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
 
@@ -108,6 +112,11 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const standing = checking ? <Standing tone="wait" icon={<RiTimeLine size={20} aria-hidden />} title={t("Checking with Stellar")}>
       <p role="status">{unanswered ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
     </Standing>
+    : last?.state === "not_sent" && frozen ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
+      <p>{t("It is not lost. It is still in this cause's own wallet.")}</p>
+      <p>{t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex })}</p>
+      <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
+    </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
       <WalletButton busy={busy === "send"} onClick={() => void act("send", () => actions.sendAgain(last.id))}>{t("Send again")}</WalletButton>
@@ -133,15 +142,15 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const ready = claimable > 0n;
   // On Mainnet a sent withdrawal has not "reached" the exchange until the organizer sees it there.
   const reached = arrivedSince(practice ? view.withdrawals : view.withdrawals.filter(row => row.state !== "sent"), null);
-  const all = pool > 0n ? withdrawSplit(pool, view.organizerFeeBps) : null;
+  const all = pool > 0n && !over ? withdrawSplit(pool, view.organizerFeeBps) : null;
   // The big figure is what reaches the exchange (Ariq, 22 December 2026); the line under it says what donors gave.
   const reaches = all ? percent > 0
     ? t("From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi), share: formatUsdcList(all.organizer), percent })
     : t("From {donations} in donations. {fees} is fees.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi) }) : null;
   const empty = pool === 0n && withdrawn === 0n;
-  const figure = <div className={styles.figure}><small>{t("Still to withdraw")}</small><b>{money(all?.toCause ?? 0n)}</b></div>;
+  const figure = <div className={styles.figure}><small>{over ? t("Donations left") : t("Still to withdraw")}</small><b>{money(over ? pool : all?.toCause ?? 0n)}</b></div>;
 
-  const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(view.steps.withdraw === "open" && !empty) || undefined} data-done={view.steps.withdraw === "done" || undefined}>
+  const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(steps.withdraw === "open" && !empty) || undefined} data-done={steps.withdraw === "done" || undefined}>
     <div className={styles.cardHead}><span className={styles.badge} aria-hidden><RiHeart3Line size={20} /></span>
       <span className={styles.text}><b>{t("This cause's donations")}</b><small>{t("From donors. Kept safe until you withdraw it.")}</small></span></div>
     {standing}
@@ -151,7 +160,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       {!view.recordsAvailable ? <div className={styles.stackTight}><p className={cx(styles.small, styles.warn)} role="alert">{t("Your withdrawals can't be loaded right now. Your money is safe. Try again in a moment.")}</p>
         <WalletButton kind="secondary" busy={busy === "read"} onClick={() => void act("read", () => actions.reconcile(view.routeId))}>{t("Try again")}</WalletButton></div>
         : pool > 0n && !waiting ? <>
-          <WalletButton disabled={!canStart || busy !== null} kind={view.steps.proof === "open" || ready ? "secondary" : "primary"} onClick={() => openWithdraw()}>{t("Withdraw to your exchange")}</WalletButton>
+          {over ? null : <WalletButton disabled={!canStart || busy !== null} kind={steps.proof === "open" || ready ? "secondary" : "primary"} onClick={() => openWithdraw()}>{t("Withdraw to your exchange")}</WalletButton>}
           {blocked("withdraw") ?? <p className={cx(styles.small, styles.calm)}>{t("Goes straight to your exchange. It never mixes with your Personal money.")}</p>}
         </> : null}
       {reached > 0n ? <button type="button" className={cx(styles.more, styles.phoneOnly)} onClick={() => setSheet("history")}><span>{t("Reached your exchange")} <b>{money(reached)}</b></span><RiArrowRightSLine size={20} aria-hidden /></button> : null}
@@ -159,14 +168,14 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   </section>;
 
   const since = arrivedSince(view.withdrawals, view.lastProofAt);
-  const again = view.proofCount > 0 && view.steps.proof === "open";
+  const again = view.proofCount > 0 && steps.proof === "open";
   const proofTitle = practice ? t("Add photos of what you bought") : t("Add your P2P receipt and photos of what you bought");
-  const proofNext = view.steps.proof === "open" && !waiting && view.can.proof.allowed;
-  const step2 = <section className={styles.card} data-next={proofNext || undefined} data-locked={view.steps.proof === "locked" || undefined}>
+  const proofNext = steps.proof === "open" && !waiting && view.can.proof.allowed;
+  const step2 = <section className={styles.card} data-next={proofNext || undefined} data-locked={steps.proof === "locked" || undefined}>
     {proofNext ? <Chip>{t("Do this next")}</Chip> : null}
     <b className={styles.stepTitle}>2 · {proofTitle}</b>
-    {view.steps.proof === "locked" ? <Lock>{t("Opens after step 1")}</Lock>
-      : view.steps.proof === "done" ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{practice ? t("Photos added") : t("Receipt and photos added")} <Link className={styles.link} href={`/cause/${view.routeId}`}>{t("See")}</Link></p>
+    {steps.proof === "locked" ? <Lock>{over ? t("No longer open for this cause") : t("Opens after step 1")}</Lock>
+      : steps.proof === "done" ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{practice ? t("Photos added") : t("Receipt and photos added")} <Link className={styles.link} href={`/cause/${view.routeId}`}>{t("See")}</Link></p>
         : <>
           <p className={styles.small}>{again && held > 0n ? t("You withdrew {amount} more. Add its photos to open {share}.", { amount: money(since), share: money(held) }) : t("Show donors what their {amount} bought.", { amount: money(since) })}</p>
           <WalletButton kind={waiting ? "secondary" : "primary"} disabled={!view.can.proof.allowed || busy !== null} onClick={() => setSheet("proof")}>
@@ -176,17 +185,18 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   </section>;
 
   const tips = held - BigInt(view.share.feeHeldUnits);
-  const shareLine = ready ? held > 0n ? t("Another {amount} opens after your next photos.", { amount: money(held) }) : null
-    : view.steps.share === "done" && held === 0n ? null
+  const mine = ready ? claimable : frozen ? 0n : held;
+  const shareLine = frozen && !ready ? held > 0n ? t("What was still locked goes back to donors.") : null : ready ? held > 0n ? frozen ? t("What was still locked goes back to donors.") : t("Another {amount} opens after your next photos.", { amount: money(held) }) : null
+    : steps.share === "done" && held === 0n ? null
       : percent > 0 && withdrawn > 0n ? t("Your fee {fee} + tips from donors {tips}", { fee: money(view.share.feeHeldUnits), tips: money(tips) })
         : percent > 0 ? t("Your {percent}% fee is added each time you withdraw.", { percent })
           : tips > 0n ? t("Tips from donors {tips}", { tips: money(tips) }) : t("Tips from donors collect here.");
   const moved = BigInt(view.share.claimedUnits);
   // "So far" only while it is still growing: open or already moved, it is simply your share.
-  const shareName = ready || held === 0n ? t("Your share") : t("Your share so far");
-  const step3 = <section className={styles.card} data-next={ready || undefined} data-locked={(!ready && view.steps.share === "locked") || undefined} aria-label={t("Your share")}>
+  const shareName = ready || mine === 0n ? t("Your share") : t("Your share so far");
+  const step3 = <section className={styles.card} data-next={ready || undefined} data-locked={(!ready && steps.share === "locked") || undefined} aria-label={t("Your share")}>
     <div className={styles.cardHead}>
-      <span className={styles.text}><b>{shareName}{ready || held > 0n ? ` · ${money(ready ? claimable : held)}` : ""}</b></span>
+      <span className={styles.text}><b>{shareName}{mine > 0n ? ` · ${money(mine)}` : ""}</b></span>
       {ready ? <Chip tone="success">{t("Open now")}</Chip> : null}
       <button type="button" className={styles.round} aria-label={t("How your share opens")} onClick={() => setSheet("how")}><RiInformationLine size={20} aria-hidden /></button>
     </div>
@@ -195,7 +205,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     {ready ? <>
       <WalletButton disabled={!view.can.claim.allowed || busy !== null} onClick={() => setSheet("share")}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>
       {blocked("claim") ?? <p className={styles.small}>{t("This is your own money, not the cause's. Withdraw it from Home like your other money.")}</p>}
-    </> : view.steps.share === "done" && held === 0n ? null : <Lock>{t("Opens after step 2")}</Lock>}
+    </> : steps.share === "done" && held === 0n ? null : <Lock>{over && steps.proof === "locked" ? t("No longer open for this cause") : t("Opens after step 2")}</Lock>}
   </section>;
 
   const history = view.withdrawals.length ? <ul className={styles.history}>{view.withdrawals.map(row => <li key={row.id}>
@@ -220,15 +230,15 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <h1>{view.title}</h1>
     </header>
     <ol className={styles.rail} aria-label={t("Steps")}>
-      <Step n={1} state={view.steps.withdraw} busy={waiting} done={t("Done")} locked={t("Locked")}>{step1}</Step>
-      <Step n={2} state={view.steps.proof} done={t("Done")} locked={t("Locked")}>{step2}</Step>
-      <Step n={3} state={ready ? "open" : view.steps.share} done={t("Done")} locked={t("Locked")}>{step3}</Step>
+      <Step n={1} state={steps.withdraw} busy={waiting} done={t("Done")} locked={t("Locked")}>{step1}</Step>
+      <Step n={2} state={steps.proof} done={t("Done")} locked={t("Locked")}>{step2}</Step>
+      <Step n={3} state={ready ? "open" : steps.share} done={t("Done")} locked={t("Locked")}>{step3}</Step>
     </ol>
     {problem && sheet === null ? <p className={cx(styles.small, styles.warn, styles.pageProblem)} role="alert">{problemText(t, problem, ex)}</p> : null}
     {web ? <aside className={styles.aside} data-web-only="">
       <section className={styles.card}>{figure}{reaches ? <p className={styles.small}>{reaches}</p> : null}
         <div className={styles.asideRow}><span>{t("Reached your exchange")}</span><b>{money(reached)}</b></div>
-        <div className={styles.asideRow}><span>{shareName}</span><b>{money(ready ? claimable : held)}</b></div></section>
+        <div className={styles.asideRow}><span>{shareName}</span><b>{money(mine)}</b></div></section>
       <section className={styles.card}><b className={styles.stepTitle}>{t("Withdrawn so far")}</b>{history}</section>
     </aside> : null}
 

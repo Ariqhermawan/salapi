@@ -98,7 +98,7 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "nothing_to_withdraw": return t("There is nothing to withdraw right now.");
     case "not_owner": return t("Only this cause's organizer can do this.");
     case "passkey_wallet": return t("This is for wallets that sign in with Google or email for now.");
-    case "frozen": return t("This cause is stopped. What you already earned can still be moved.");
+    case "frozen": return t("Salapi stopped this cause. Donors can take back what is left. What you already earned can still be moved.");
     case "under_review": return t("Salapi is checking a report. Withdrawals wait until this is done.");
     case "open_report": return t("Salapi is checking a report. You can't add photos until this is done.");
     default: return t("That didn't work, and nothing was sent. Try again in a moment.");
@@ -140,6 +140,18 @@ export function amountPlan(text: string, rule: Extract<CauseV5WithdrawRule, { ki
 /** What reached the exchange, or is on its way there, after `since` (the last proof). Never a withdrawal that failed. */
 export function arrivedSince(withdrawals: CauseV5Withdrawal[], since: number | null): bigint {
   return withdrawals.reduce((sum, row) => (row.state === "sent" || row.state === "arrived") && row.at > (since ?? 0) ? sum + BigInt(row.arriveUnits) : sum, 0n);
+}
+
+/**
+ * The server answers what the contract allows; the page points at what to do next. A withdrawal that arrived ticks step 1
+ * although more may be left, and photos wait until money really reached the exchange.
+ */
+export function shownSteps(view: CauseV5OrganizerView): CauseV5OrganizerView["steps"] {
+  const newest = view.withdrawals[0]?.state;
+  const moving = newest === "checking" || newest === "not_sent" || newest === "sent";
+  const nothingOut = view.recordsAvailable && arrivedSince(view.withdrawals, null) === 0n;
+  const proof = view.steps.proof === "open" && nothingOut ? "locked" : view.steps.proof;
+  return { ...view.steps, proof, withdraw: view.steps.withdraw === "open" && proof !== "locked" && !moving ? "done" : view.steps.withdraw };
 }
 
 /** The first withdrawal that already went to another address than `address`: a new address starts over with $15.00. */
