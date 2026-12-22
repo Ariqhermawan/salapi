@@ -108,7 +108,7 @@
   flex: 1 1 0;
   padding: 0 4px;
   border-radius: 6px;
-  color: var(--sl-soft);
+  color: var(--sl-sub);
   font-size: 16px;
   font-weight: 500;
   line-height: 24px;
@@ -227,7 +227,8 @@
 .rows { display: grid; min-width: 0; gap: 20px; }
 .categoryRow { min-width: 0; }
 .rowHeading { display: flex; min-height: 32px; align-items: center; gap: 8px; margin-bottom: 8px; padding-left: 4px; }
-.rowHeading h3 { flex: 1; }
+/* A long category name (id, vi) takes a second line on a narrow phone instead of being cut. */
+.rowHeading h3 { flex: 1; white-space: normal; }
 .categoryArt { display: grid; width: 32px; height: 32px; flex: none; place-items: center; color: var(--sl-primary); }
 .seeAll { position: relative; display: flex; min-height: 32px; flex: none; align-items: center; color: var(--sl-primary); font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; }
 .seeAll::after { position: absolute; inset: -12px -8px; content: ""; }
@@ -274,21 +275,24 @@
 .smallBody { display: flex; min-width: 0; flex: 1; flex-direction: column; padding: 10px 12px 12px; }
 .smallBody > strong {
   display: -webkit-box;
-  min-height: 40px;
+  min-height: 60px;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 20px;
   letter-spacing: -.011em;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
-.smallBody :is(.progress, .smallByline, .smallRaised) { margin-top: 8px; }
-/* Prototype .cc-small-by: photo and handle on line 1, the rating at the right of line 2. Both lines keep their
-   20px when an organizer has no rating, so every card of a row or a grid stays level (as the prototype does). */
-.smallByline { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 20px 20px; align-items: center; column-gap: 4px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; white-space: nowrap; }
+/* The bar and the figures sit at the card's foot, so they line up across a row where only one organizer has a rating. */
+.smallBody > .progress { margin-top: auto; }
+.smallBody > :is(strong, .smallByline) { margin-bottom: 8px; }
+.smallBody .smallRaised { margin-top: 8px; }
+/* Prototype .cc-small-by: photo and handle on line 1, the rating at the right of line 2. Unlike the prototype, line 2
+   takes no room without a rating: that room goes to the title's third line, which was cut on every card (22 Dec 2026). */
+.smallByline { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 20px auto; align-items: center; column-gap: 4px; row-gap: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; white-space: nowrap; }
 .smallByline > :global(.sl-organizer-rating) { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
 .smallRaised, .smallSub { overflow: hidden; font-size: 14px; line-height: 20px; letter-spacing: -.006em; text-overflow: ellipsis; white-space: nowrap; }
 .smallRaised { font-weight: 500; }
@@ -355,6 +359,7 @@
 .smallCard[data-list] .smallImage { height: 100%; min-height: 90px; }
 .smallCard[data-list] .smallBody { justify-content: center; }
 .smallCard[data-list] .smallBody > strong { min-height: 0; }
+.smallCard[data-list] .smallBody > .progress { margin-top: 0; }
 
 /* Loading: the catalog's own card shapes shimmer (globals .sl-skel, still under reduced motion) while its Testnet read
    runs; the search bar and headings around them are already drawn. */
