@@ -5,7 +5,7 @@ import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5Gift, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftInput, CauseV5GiftResult, CauseV5GiftReview } from "@/lib/cause-v5-view";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
-import { closeGift, donorTotal, giftFigures, readGift, saveGift, settleGift } from "@/lib/server/causeV5Gifts";
+import { closeGift, donorTotal, earlierGift, giftFigures, readGift, saveGift, settleGift } from "@/lib/server/causeV5Gifts";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { nowSeconds } from "@/lib/server/causeV5Views";
@@ -85,8 +85,10 @@ export async function causeV5PrepareGift(input: CauseV5GiftInput): Promise<Cause
     const cause = await causeRead;
     if (!cause) throw new GiftRefusal("unavailable");
     refuseClosed(cause.campaign, wallet.address);
+    // Also when it landed after all: the donor has not heard of it yet, and a new review would ask someone who wanted to give
+    // once for a second gift. The screen then shows it (`causeV5PendingGift`).
     const open = await openRead;
-    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
+    if (open && (await settleGift(open, "tell")).state !== "failed") throw new GiftRefusal("gift_checking");
     const balances = await balancesRead;
     if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
     const { usdc, balance: xlm, networkFeeSponsored } = balances;
@@ -123,19 +125,25 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     const amount = BigInt(review.amountUnits), tip = BigInt(review.tipUnits);
     const { publicKey, signing } = await getConfirmSigning(intent);
     prewarmSubmission();
-    const [cause, open] = await Promise.all([readCauseV5(id), readGift({ ownerId: intent.ownerId, address: publicKey }, { campaignId: id })]);
+    const [cause, open] = await Promise.all([readCauseV5(id).catch(error => { causeV5Failure(error); return null; }),
+      earlierGift({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr)]);
+    // A gift from another tab is the answer: "try again" would ask for a second one.
+    // Read, then save: two confirms in the same instant can both pass. They hold the same sequence number, so one lands.
+    // One that cannot be asked about right now may still land, or did.
+    const earlier = open && await settleGift(open).catch((error): CauseV5Gift => { causeV5Failure(error); return { state: "checking", hash: open.hash }; });
+    if (earlier && earlier.state !== "failed") return { ok: false, code: "gift_checking", gift: earlier };
     if (!cause) throw new GiftRefusal("unavailable");
     const { campaign, contractId } = cause;
     refuseClosed(campaign, publicKey);
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
-    // ponytail: read, then save. Two confirms in the same instant can still both pass; each is a gift the donor reviewed.
-    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
     const mark = await donorTotal(contractId, id, publicKey);
     const expected = { source: publicKey, contractId, method: "donate", args: giftArgs(id, publicKey, amount, tip), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
     const gift = await saveGift({ ownerId: intent.ownerId, address: publicKey, contractId, campaignId: id, title: campaign.title,
       organizerFeeBps: campaign.organizerFeeBps, amount, tip, mark, hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops });
+    if (!gift) return { ok: true, gift: await readGift({ ownerId: intent.ownerId, address: publicKey }, { hash }).then(same => same && settleGift(same)).catch(() => null)
+      ?? { state: "checking", hash } };
     // From here the money may move, so a gift is always the answer. A name that cannot be saved leaves the donor Anonymous.
     try {
       if (showUsername === true)
@@ -143,8 +151,10 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       if (sent.ok) return { ok: true, gift: await closeGift(gift, "confirmed", Date.now()) };
       if (!sent.pending) {
-        // Refused before it was sent, or failed on Stellar: nothing moved, and the balances say why.
-        await closeGift(gift, "failed", 0);
+        // Refused before it was sent, or failed on Stellar: this one moved nothing, and the balances say why. When it lost
+        // its number to the donor's other tab, that gift is the answer: "try again" would ask for a second donation.
+        const became = await closeGift(gift, "failed", 0);
+        if (became.state !== "failed") return { ok: false, code: "gift_checking", gift: became };
         return await notTaken(sent.error, publicKey, amount + tip, BigInt(intent.feeStroops));
       }
     } catch (error) { causeV5Failure(error); }
@@ -161,11 +171,12 @@ export async function causeV5CheckGift(hash: string): Promise<CauseV5GiftResult>
   } catch (error) { return giftFailure(error); }
 }
 
+/** The gift to this cause the donor has not heard the end of. One that landed is told again until `causeV5CheckGift` asks for it. */
 export async function causeV5PendingGift(routeId: string): Promise<{ ok: true; gift: CauseV5Gift | null } | CauseV5GiftFailure> {
   try {
     const { id } = routeOf(routeId);
     const open = await readGift(await getConfirmationWallet(), { campaignId: id });
-    const gift = open && await settleGift(open);
+    const gift = open && await settleGift(open, "tell");
     return { ok: true, gift: gift?.state === "failed" ? null : gift };
   } catch (error) { return giftFailure(error); }
 }

@@ -4,7 +4,8 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // Copy for donors of a Cause v5: the donate screen, Thank you and the cause page. Only what the live donate flow does
 // not already say (lib/i18n/cause-v42.ts); the organizer's words are in cause-v5.ts, so they never reach a donor's bundle.
 // English is the key; each row is [Tagalog, Indonesian, Vietnamese]. Rules (owner, Dec 2026): never the exchange's name,
-// address or memo, never "paid out" for money still on its way, and no refund button is promised: there is none yet.
+// address or memo, never "paid out" for money still on its way, and no refund is promised here: those words are in
+// cause-v5-refund.ts, for a cause whose refunds are open.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
   "Gets 1% at withdrawal": ["1% kapag na-withdraw", "Dapat 1% saat ditarik", "Nhận 1% khi rút tiền"],
@@ -20,6 +21,9 @@ export const CAUSE_V5_GIVE_COPY = {
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
   "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
+
+  // An earlier donation comes first
+  "This is your earlier donation. Nothing new was sent.": ["Ito ang nauna mong donation. Walang bagong naipadala.", "Ini donasimu yang sebelumnya. Tidak ada yang baru dikirim.", "Đây là khoản quyên góp trước của bạn. Chưa gửi thêm gì cả."],
 
   // After a lost answer
   "We lost the connection": ["Naputol ang connection", "Koneksi terputus", "Mất kết nối"],

@@ -4,7 +4,7 @@
 // outside NEXT_PUBLIC_LOCAL_PREVIEW=1, and nothing is sent anywhere.
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { GIVE_NOW, giveActions, giveSample, giveView } from "@/lib/cause-v5-give-preview";
+import { GIVE_NOW, giveActions, giveSample, giveView, refundActions, refundStatus } from "@/lib/cause-v5-give-preview";
 import DonateScreen from "./DonateScreen";
 import DonorScreen from "./DonorScreen";
 
@@ -18,7 +18,9 @@ export default function GivePreview({ donate }: { donate?: Donate }) {
 function Sample({ name, donate }: { name: string; donate?: Donate }) {
   const [view] = useState(() => giveView(name));
   const [actions] = useState(() => giveActions(name));
-  if (!donate) return <DonorScreen view={view} isOwner={name === "own"} now={GIVE_NOW} />;
+  const [refunds] = useState(() => refundActions(name));
+  if (!donate) return <DonorScreen view={view} isOwner={name === "own"} now={GIVE_NOW}
+    refund={view.state === "Refunding" || view.state === "Frozen" ? { status: refundStatus(name), actions: refunds } : undefined} />;
   return <DonateScreen actions={actions} initialAmount={donate.amount} transactionHash={donate.tx} sample={giveSample(name)}
     cause={{ routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page?.organizer ?? null,
       organizerFeeBps: view.organizerFeeBps, taking: view.state === "Paused" ? "paused" : view.state === "Open" ? "open" : "closed" }} />;

@@ -17,6 +17,8 @@ export type VerifiedCauseV5 = {
   contractId: string;
   /** The key the contract checks create and withdraw permits against, 32 raw bytes in hex. */
   attestor: string;
+  /** The account that receives Salapi's 1%. */
+  salapi: string;
 };
 
 const UNAVAILABLE = "Cause v5 is not available.";
@@ -33,7 +35,7 @@ const verifiedRead = memoizeSuccessByKey(async (contractId: string): Promise<Ver
     || typeof salapi !== "string" || !StrKey.isValidEd25519PublicKey(salapi)
     || !(attestor instanceof Uint8Array) || attestor.length !== 32 || attestor.every(byte => byte === 0))
     throw new Error("Cause v5 deployment is invalid.");
-  return { contractId, attestor: Buffer.from(attestor).toString("hex") };
+  return { contractId, attestor: Buffer.from(attestor).toString("hex"), salapi };
 }, 60_000);
 
 /** The pinned deployment once its facts match the registry; throws while the switch is off or when it cannot be read. */
