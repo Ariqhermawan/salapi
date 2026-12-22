@@ -165,7 +165,8 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     setBusy(true); setError("");
     const result = await causeDonorCommentRemove(id).catch(() => null);
     setBusy(false); setConfirming(false);
-    if (result?.ok) onChange(); else setError(t("Your comment could not be removed right now. Try again."));
+    // Forgotten here too, so a failed read after this cannot bring the removed comment back.
+    if (result?.ok) { kept.delete(routeId); onChange(); } else setError(t("Your comment could not be removed right now. Try again."));
   }
   if (comment) return <div className={styles.row} data-testid="cause-donor-comment">
     <p className={styles.bubble}>{comment.text}</p>
@@ -193,7 +194,8 @@ export default function CauseDonorComments({ routeId, preview = 3, className, on
     void causeDonorComments(routeId).catch(() => null).then(value => {
       const read = parseCauseDonorCommentsRead(value);
       if (!read.ok) return;
-      kept.set(routeId, read.comments);
+      // One page: it never replaces the longer list Donor activity read.
+      if (!read.more || !kept.has(routeId)) kept.set(routeId, read.comments);
       if (live) setRows(read.comments.slice(0, preview));
     });
     return () => { live = false; };
