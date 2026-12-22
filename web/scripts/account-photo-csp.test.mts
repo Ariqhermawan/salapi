@@ -71,6 +71,14 @@ test("Sumsub camera and iframe access is limited to the KYC route and provider o
   assert.equal(kyc.request.headers.get("Content-Security-Policy"), csp);
 });
 
+test("the camera opens for Salapi itself on a Cause v5 withdraw page only", async () => {
+  const proxy = loadProxy("https://project-id.supabase.co");
+  const policy = async (path: string) => (await proxy(request(path))).headers.get("Permissions-Policy");
+  assert.equal(await policy("/manage/v5-12/withdraw"), "camera=(self), microphone=(), geolocation=()");
+  for (const path of ["/manage/v5-12", "/manage/v5-12/withdraw/more", "/manage/v3-12/withdraw", "/manage/v5-x/withdraw", "/cause/v5-12"])
+    assert.equal(await policy(path), "camera=(), microphone=(), geolocation=()", path);
+});
+
 for (const url of ["", "not a URL", "http://project.supabase.co", "http://127.0.0.1:55421", "data:text/html,test", "https://user:pass@project.supabase.co"]) {
   test("avatar CSP excludes invalid or insecure storage configuration " + JSON.stringify(url), async () => {
     const response = await loadProxy(url)(request());

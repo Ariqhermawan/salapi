@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
@@ -28,8 +30,15 @@ import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import WebHome from "@/components/web/WebHome";
 import { useWebView } from "@/components/WebView";
 
+/** Local preview only: `/app?organizer=3` draws an organizer's Home from sample data. */
+const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/PreviewHome"));
+function PreviewHome() {
+  const organizer = useSearchParams().get("organizer");
+  return organizer ? <PreviewOrganizerHome organizer={organizer} /> : <PrototypeHomeScreen />;
+}
+
 export default function Home() {
-  if (isLocalPreview) return <PrototypeHomeScreen />;
+  if (isLocalPreview) return <PreviewHome />;
   return <LiveHome />;
 }
 

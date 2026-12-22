@@ -222,7 +222,9 @@ export async function proxy(request: NextRequest) {
       res.headers.set("Content-Security-Policy", csp);
       res.headers.set("Permissions-Policy", request.nextUrl.pathname === "/you/kyc-tier"
         ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
-        : "camera=(), microphone=(), geolocation=()");
+        // A Cause v5 organizer may scan their exchange's QR here, and only here (components/cause-v5/WithdrawSheet.tsx).
+        : /^\/manage\/v5-\d+\/withdraw$/.test(request.nextUrl.pathname) ? "camera=(self), microphone=(), geolocation=()"
+          : "camera=(), microphone=(), geolocation=()");
     }
     // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
     // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a
