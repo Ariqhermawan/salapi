@@ -887,80 +887,11 @@ current D2 deployment above.
 
 ---
 
-## Visual evidence — live testnet app, captured 2026-05-30
+## Screenshot pass of 30 May 2026
 
-Reviewers don't have to take our word for the on-chain trail — they can also
-see the running UI. The screenshots below were captured directly against the
-live production deploy at `https://salapi-blond.vercel.app` using
-[vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)
-(a native Rust CDP CLI). Each flow is captured at two viewports so
-mobile-first behavior and desktop layout are both visible.
-
-**Reproduce locally:**
-
-```bash
-npm install -g agent-browser   # one-time, native Rust binary
-agent-browser install          # auto-detects existing Chrome
-node scripts/capture-evidence.mjs   # writes evidence/*.png
-```
-
-The script visits 7 routes × 2 viewports = 14 PNGs in `evidence/`, no auth
-required for any of them (all flows render the unauthenticated state of
-each screen).
-
-<table>
-<thead>
-<tr><th>#</th><th>Flow</th><th>Route</th><th>Mobile · 375×812</th><th>Desktop · 1440×900</th></tr>
-</thead>
-<tbody>
-<tr><td>1</td><td>Home / V7 dashboard</td><td><code>/</code></td>
-<td><img src="evidence/01-home-mobile.png" width="180"></td>
-<td><img src="evidence/01-home-desktop.png" width="360"></td></tr>
-<tr><td>2</td><td>Disaster Vault — public ledger</td><td><code>/transparency</code></td>
-<td><img src="evidence/02-disaster-public-mobile.png" width="180"></td>
-<td><img src="evidence/02-disaster-public-desktop.png" width="360"></td></tr>
-<tr><td>3</td><td>Vaults overview</td><td><code>/vaults</code></td>
-<td><img src="evidence/03-vaults-mobile.png" width="180"></td>
-<td><img src="evidence/03-vaults-desktop.png" width="360"></td></tr>
-<tr><td>4</td><td>Paluwagan — rotating savings</td><td><code>/paluwagan</code></td>
-<td><img src="evidence/04-paluwagan-mobile.png" width="180"></td>
-<td><img src="evidence/04-paluwagan-desktop.png" width="360"></td></tr>
-<tr><td>5</td><td>Smart Savings vault</td><td><code>/savings</code></td>
-<td><img src="evidence/05-savings-mobile.png" width="180"></td>
-<td><img src="evidence/05-savings-desktop.png" width="360"></td></tr>
-<tr><td>6</td><td>Send by @username</td><td><code>/send</code></td>
-<td><img src="evidence/06-send-mobile.png" width="180"></td>
-<td><img src="evidence/06-send-desktop.png" width="360"></td></tr>
-<tr><td>7</td><td>Salapi Circles (Build-Award preview)</td><td><code>/circles</code></td>
-<td><img src="evidence/07-circles-mobile.png" width="180"></td>
-<td><img src="evidence/07-circles-desktop.png" width="360"></td></tr>
-</tbody>
-</table>
-
-### What the screenshots prove
-
-- **Day-30 SOW scope is shipped, not just compiled.** All 5 day-30 flows
-  (Disaster public ledger, Vaults overview, Paluwagan, Smart Savings, Send
-  by @username) render the real UI on the live production URL — not a
-  staging or local instance.
-- **Mobile-first is honest.** The mobile column is captured at iPhone X
-  dimensions (375×812). No screen relies on desktop hover or breakpoint
-  tricks to be usable.
-- **Brand consistency.** Every screen ships the same nav shell (Home /
-  Vaults / center action / Activity / You) and "Powered by Stellar"
-  attribution — the crypto-invisible thesis isn't just on the home page.
-- **Build-Award vision is in the codebase.** `/circles` exists and renders
-  (row 7), labelled as the Build-Award expansion of the Disaster Vault
-  primitive.
-
-### Post-deploy smoke test (operational)
-
-The same browser primitive backs a post-deploy smoke test that runs at the
-end of `scripts/sync-vercel-env.mjs`. After Vercel reports `READY`,
-`scripts/vercel-check.mjs` invokes `scripts/post-deploy-smoke.mjs` against
-the production alias, asserts the hero text renders, and exits non-zero on
-`Application error` / `500` / `404` / missing brand. This closes the
-silent failure mode where a build is green but the page is broken.
+Seven screens were captured on the live app on 30 May 2026. The 14 pictures were never committed to this repository, so
+this page no longer links them, and most of those screens have been replaced since. The README shows the app as it is
+today.
 
 ---
 

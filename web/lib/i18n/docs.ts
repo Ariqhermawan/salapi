@@ -6,11 +6,11 @@ import type { Locale } from "./config";
 // bytecode as Cause v2 and Vault v4), the XLM deployments kept as archives (docs/operations/deployments.md).
 
 export type DocsContractKey =
-  | "causesSplit" | "causesUsdc" | "vaultUsdc" | "usernames" | "usdc"
+  | "causesSplit" | "causesUsdc" | "vaultUsdc" | "tips" | "usernames" | "usdc"
   | "causesXlm" | "vaultXlm" | "causesV1" | "vaultD3" | "d4" | "d5"
   | "arisanRooms" | "arisanScheduled" | "arisanDemo" | "arisanLong" | "paluwagan" | "savings"
   | "disasterHero" | "baseVaultFixed" | "baseVaultPreFix";
-export type DocsEvidenceKey = "payout" | "release" | "paths" | "log" | "security";
+export type DocsEvidenceKey = "release" | "fee" | "paths" | "log" | "security" | "payout";
 export type DocsMilestoneKey =
   | "d1Report" | "d1Pr" | "d1Tx" | "d2Report" | "d2Normal" | "d2Timeout" | "d2Fallback"
   | "d3Report" | "d3Pr" | "d4Report" | "d4Pr" | "d4Browser" | "d4Payout" | "d4Causes" | "d5Causes";
@@ -45,8 +45,8 @@ const COPY: Record<Locale, DocsCopy> = {
     rules: [
       { title: "How causes pay out", link: "Browse causes", body: [
         "Each cause holds its gifts in its own escrow, in Testnet USDC: the exact amount you enter, from $1. Every gift sets aside 1% for Salapi, 1% for the Disaster Vault and the organizer fee of 0–5% fixed at launch; the rest counts toward the goal.",
-        "Funding ends at the goal, the deadline or an early close. The organizer then has 7 days to post proof, and three different donors rate it within 7 days; the third rating approves the stage. A staged cause repeats this for each stage in order; a stage opens at its due date or after the previous one is released, whichever is later.",
-        "Only the organizer can claim an approved stage, with a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity. One claim pays the beneficiary, the organizer fee, Salapi and the Disaster Vault together.",
+        "Funding ends at the goal, the deadline or an early close. The organizer then has 7 days to post proof, and three different donors rate it within 7 days; the third rating approves the stage. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause. A staged cause repeats this for each stage in order; a stage opens at its due date or after the previous one is released, whichever is later.",
+        "Only the organizer can claim an approved stage, with a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity. On new causes, one claim pays the beneficiary, Salapi and the Disaster Vault, and the organizer claims the fee in a second transaction. On earlier causes, the fee is paid in the same claim.",
         "If proof or the third rating is late, or a stage has neither a KYC pass nor a waiver within 30 days of approval, donors claim back their full share of unreleased stages, fees included. After the first refund the cause can no longer release; released stages stay paid.",
         "The contract stores a SHA-256 hash of each proof record. A matching hash shows the record has not changed since it was published. It does not prove aid was delivered, and donor ratings are not an audit.",
       ] },
@@ -71,6 +71,7 @@ const COPY: Record<Locale, DocsCopy> = {
       causesUsdc: ["Causes · USDC · earlier", "Earlier causes and their gifts"],
       causesSplit: ["Causes · USDC", "New causes, organizer fee claimed apart"],
       vaultUsdc: ["Disaster Vault · USDC", "Gets 1% at each stage release"],
+      tips: ["Tips · USDC", "98% organizer, 1% Vault, 1% Salapi"],
       usernames: ["Usernames", "Links an @name to a wallet"],
       usdc: ["Testnet USDC", "Circle's token contract"],
       causesXlm: ["Causes · XLM", "Refunds, payouts and history"],
@@ -91,8 +92,9 @@ const COPY: Record<Locale, DocsCopy> = {
     },
     evidenceLabel: "Evidence",
     evidence: {
-      payout: ["Cause v2 payout, end to end", "Three donors, proof, ratings, release"],
-      release: ["Cause v2 stage release", "Beneficiary and fee shares in one transaction"],
+      release: ["Cause release, 20 Dec 2026", "$50.22 recipient, $0.54 Vault, $0.54 Salapi"],
+      fee: ["Organizer fee claim, 20 Dec 2026", "$2.70, in its own transaction"],
+      payout: ["Archive: XLM payout, 1 Dec 2026", "Three donors, proof, ratings, release"],
       paths: ["Payout paths and refund rules", "Cause v2 attestation notes"],
       log: ["Deployment evidence log", "Every deploy, setup and flow hash"],
       security: ["Security policy", "Custody trade-offs and the Mainnet checklist"],
@@ -128,8 +130,8 @@ const COPY: Record<Locale, DocsCopy> = {
     rules: [
       { title: "Paano nagbabayad ang mga cause", link: "Tingnan ang mga cause", body: [
         "May sariling escrow ang bawat cause para sa donations nito, sa Testnet USDC: eksaktong halagang inilagay mo, simula $1. Bawat donation ay may 1% para sa Salapi, 1% para sa Disaster Vault at ang 0–5% na organizer fee na naka-set pag-launch; ang natitira ay para sa goal.",
-        "Natatapos ang funding kapag naabot ang goal, lumipas ang deadline o maagang isinara. May 7 araw ang organizer para mag-post ng proof, at ire-rate ito ng tatlong magkakaibang donor sa loob ng 7 araw; ang ikatlong rating ang nag-a-approve sa stage. Inuulit ito ng staged cause sa bawat stage nang sunod-sunod; nagbubukas ang isang stage sa due date nito o pagka-release ng naunang stage, alinman ang mas huli.",
-        "Organizer lang ang puwedeng mag-claim ng approved stage, gamit ang KYC pass na pinirmahan ng attestation key na naka-fix sa contract, o ang Testnet-only waiver na walang vine-verify na identity. Isang claim lang ang nagbabayad sa beneficiary, organizer fee, Salapi at Disaster Vault.",
+        "Natatapos ang funding kapag naabot ang goal, lumipas ang deadline o maagang isinara. May 7 araw ang organizer para mag-post ng proof, at ire-rate ito ng tatlong magkakaibang donor sa loob ng 7 araw; ang ikatlong rating ang nag-a-approve sa stage. Binibilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagbubukas sa pera. Kung mukhang mali ang proof, huwag itong i-rate. I-report ang cause. Inuulit ito ng staged cause sa bawat stage nang sunod-sunod; nagbubukas ang isang stage sa due date nito o pagka-release ng naunang stage, alinman ang mas huli.",
+        "Organizer lang ang puwedeng mag-claim ng approved stage, gamit ang KYC pass na pinirmahan ng attestation key na naka-fix sa contract, o ang Testnet-only waiver na walang vine-verify na identity. Sa mga bagong cause, isang claim ang nagbabayad sa beneficiary, Salapi at Disaster Vault, at kine-claim ng organizer ang fee sa pangalawang transaction. Sa mga naunang cause, kasama ang fee sa parehong claim.",
         "Kapag na-late ang proof o ang ikatlong rating, o walang KYC pass o waiver ang stage sa loob ng 30 araw mula approval, puwedeng i-claim pabalik ng donors ang buong share nila sa mga stage na hindi pa nare-release, kasama ang fees. Pagkatapos ng unang refund, hindi na makakapag-release ang cause; bayad na ang mga stage na na-release na.",
         "Nag-iimbak ang contract ng SHA-256 hash ng bawat proof record. Kapag tugma ang hash, hindi nabago ang record mula nang i-publish. Hindi nito pinapatunayan na nakarating ang tulong, at hindi audit ang ratings ng donors.",
       ] },
@@ -154,6 +156,7 @@ const COPY: Record<Locale, DocsCopy> = {
       causesUsdc: ["Mga cause · USDC · nauna", "Mga naunang cause at ang mga donation nila"],
       causesSplit: ["Mga cause · USDC", "Mga bagong cause, hiwalay na kinukuha ang organizer fee"],
       vaultUsdc: ["Disaster Vault · USDC", "Tumatanggap ng 1% sa bawat release"],
+      tips: ["Mga tip · USDC", "98% organizer, 1% Vault, 1% Salapi"],
       usernames: ["Usernames", "Ikinokonekta ang @name sa wallet"],
       usdc: ["Testnet USDC", "Token contract ng Circle"],
       causesXlm: ["Mga cause · XLM", "Refunds, payouts at history"],
@@ -174,8 +177,9 @@ const COPY: Record<Locale, DocsCopy> = {
     },
     evidenceLabel: "Ebidensya",
     evidence: {
-      payout: ["Cause v2 payout, mula umpisa hanggang dulo", "Tatlong donor, proof, ratings, release"],
-      release: ["Cause v2 stage release", "Beneficiary at fee shares sa isang transaction"],
+      release: ["Cause release, 20 Dis 2026", "$50.22 recipient, $0.54 Vault, $0.54 Salapi"],
+      fee: ["Claim ng organizer fee, 20 Dis 2026", "$2.70, sa sarili nitong transaction"],
+      payout: ["Archive: XLM payout, 1 Dis 2026", "Tatlong donor, proof, ratings, release"],
       paths: ["Payout paths at refund rules", "Cause v2 attestation notes"],
       log: ["Deployment evidence log", "Bawat deploy, setup at flow hash"],
       security: ["Security policy", "Custody trade-offs at Mainnet checklist"],
@@ -211,8 +215,8 @@ const COPY: Record<Locale, DocsCopy> = {
     rules: [
       { title: "Cara galang dana dicairkan", link: "Lihat galang dana", body: [
         "Setiap galang dana menyimpan donasinya di escrow sendiri, dalam USDC Testnet: persis jumlah yang kamu masukkan, mulai dari $1. Setiap donasi menyisihkan 1% untuk Salapi, 1% untuk Disaster Vault, dan biaya penggalang 0–5% yang ditetapkan saat peluncuran; sisanya dihitung ke target.",
-        "Pendanaan berakhir saat target tercapai, tenggat lewat, atau ditutup lebih awal. Penggalang lalu punya 7 hari untuk mengunggah bukti, dan tiga donatur berbeda menilainya dalam 7 hari; nilai ketiga menyetujui tahap itu. Galang dana bertahap mengulanginya untuk tiap tahap secara berurutan; sebuah tahap dibuka pada tanggal jatuh temponya atau setelah tahap sebelumnya cair, mana yang lebih lambat.",
-        "Hanya penggalang yang bisa mengklaim tahap yang disetujui, dengan KYC lulus yang ditandatangani kunci atestasi yang terpasang di kontrak, atau waiver khusus Testnet yang tidak memverifikasi identitas. Satu klaim membayar penerima, biaya penggalang, Salapi, dan Disaster Vault sekaligus.",
+        "Pendanaan berakhir saat target tercapai, tenggat lewat, atau ditutup lebih awal. Penggalang lalu punya 7 hari untuk mengunggah bukti, dan tiga donatur berbeda menilainya dalam 7 hari; nilai ketiga menyetujui tahap itu. Semua penilaian dihitung, bintang 1 pun, dan penilaian ketiga membuka dananya. Kalau buktinya terlihat salah, jangan beri nilai. Laporkan galang dananya. Galang dana bertahap mengulanginya untuk tiap tahap secara berurutan; sebuah tahap dibuka pada tanggal jatuh temponya atau setelah tahap sebelumnya cair, mana yang lebih lambat.",
+        "Hanya penggalang yang bisa mengklaim tahap yang disetujui, dengan KYC lulus yang ditandatangani kunci atestasi yang terpasang di kontrak, atau waiver khusus Testnet yang tidak memverifikasi identitas. Di galang dana baru, satu klaim membayar penerima, Salapi, dan Disaster Vault, lalu penggalang mengklaim biayanya di transaksi kedua. Di galang dana sebelumnya, biaya itu dibayar dalam klaim yang sama.",
         "Jika bukti atau nilai ketiga terlambat, atau sebuah tahap belum punya KYC lulus maupun waiver dalam 30 hari setelah disetujui, donatur dapat mengklaim kembali seluruh bagiannya dari tahap yang belum cair, termasuk biaya. Setelah refund pertama, galang dana itu tidak bisa mencairkan dana lagi; tahap yang sudah cair tetap dibayar.",
         "Kontrak menyimpan hash SHA-256 dari setiap catatan bukti. Hash yang cocok menunjukkan catatannya tidak berubah sejak diterbitkan. Ini tidak membuktikan bantuan sudah sampai, dan nilai dari donatur bukan audit.",
       ] },
@@ -237,6 +241,7 @@ const COPY: Record<Locale, DocsCopy> = {
       causesUsdc: ["Galang dana · USDC · sebelumnya", "Galang dana sebelumnya dan donasinya"],
       causesSplit: ["Galang dana · USDC", "Galang dana baru, bagian penggalang diklaim terpisah"],
       vaultUsdc: ["Disaster Vault · USDC", "Menerima 1% di tiap pencairan"],
+      tips: ["Tip · USDC", "98% penggalang, 1% Vault, 1% Salapi"],
       usernames: ["Username", "Menghubungkan @nama ke wallet"],
       usdc: ["USDC Testnet", "Kontrak token Circle"],
       causesXlm: ["Galang dana · XLM", "Refund, payout, dan riwayat"],
@@ -257,8 +262,9 @@ const COPY: Record<Locale, DocsCopy> = {
     },
     evidenceLabel: "Bukti",
     evidence: {
-      payout: ["Payout Cause v2, dari awal sampai akhir", "Tiga donatur, bukti, nilai, pencairan"],
-      release: ["Pencairan tahap Cause v2", "Penerima dan bagian biaya dalam satu transaksi"],
+      release: ["Pencairan galang dana, 20 Des 2026", "$50.22 penerima, $0.54 Vault, $0.54 Salapi"],
+      fee: ["Klaim biaya penggalang, 20 Des 2026", "$2.70, di transaksinya sendiri"],
+      payout: ["Arsip: pencairan XLM, 1 Des 2026", "Tiga donatur, bukti, nilai, pencairan"],
       paths: ["Jalur payout dan aturan refund", "Catatan atestasi Cause v2"],
       log: ["Log bukti deployment", "Setiap hash deploy, setup, dan alur"],
       security: ["Kebijakan keamanan", "Trade-off custody dan daftar cek Mainnet"],
@@ -294,8 +300,8 @@ const COPY: Record<Locale, DocsCopy> = {
     rules: [
       { title: "Mục đích gây quỹ chi trả thế nào", link: "Xem các mục đích gây quỹ", body: [
         "Mỗi mục đích gây quỹ giữ tiền quyên góp trong escrow riêng, bằng USDC Testnet: đúng số tiền bạn nhập, từ $1. Mỗi khoản quyên góp trích 1% cho Salapi, 1% cho Disaster Vault và phí người tổ chức 0–5% được đặt khi ra mắt; phần còn lại được tính vào mục tiêu.",
-        "Gây quỹ kết thúc khi đạt mục tiêu, hết hạn hoặc đóng sớm. Người tổ chức có 7 ngày để đăng bằng chứng, và ba người quyên góp khác nhau đánh giá trong 7 ngày; lượt đánh giá thứ ba duyệt giai đoạn đó. Mục đích gây quỹ nhiều giai đoạn lặp lại quy trình này theo thứ tự; một giai đoạn mở vào ngày đến hạn hoặc sau khi giai đoạn trước được giải ngân, tùy mốc nào muộn hơn.",
-        "Chỉ người tổ chức mới nhận được giai đoạn đã duyệt, với KYC đạt được ký bởi khóa chứng thực cố định trong hợp đồng, hoặc miễn trừ chỉ dành cho Testnet, vốn không xác minh danh tính. Một lần nhận trả cho người thụ hưởng, phí người tổ chức, Salapi và Disaster Vault cùng lúc.",
+        "Gây quỹ kết thúc khi đạt mục tiêu, hết hạn hoặc đóng sớm. Người tổ chức có 7 ngày để đăng bằng chứng, và ba người quyên góp khác nhau đánh giá trong 7 ngày; lượt đánh giá thứ ba duyệt giai đoạn đó. Đánh giá nào cũng được tính, kể cả 1 sao, và đánh giá thứ ba sẽ mở khóa số tiền. Nếu bằng chứng có vẻ sai, đừng đánh giá. Hãy báo cáo mục đích gây quỹ đó. Mục đích gây quỹ nhiều giai đoạn lặp lại quy trình này theo thứ tự; một giai đoạn mở vào ngày đến hạn hoặc sau khi giai đoạn trước được giải ngân, tùy mốc nào muộn hơn.",
+        "Chỉ người tổ chức mới nhận được giai đoạn đã duyệt, với KYC đạt được ký bởi khóa chứng thực cố định trong hợp đồng, hoặc miễn trừ chỉ dành cho Testnet, vốn không xác minh danh tính. Với mục đích gây quỹ mới, một lần nhận trả cho người thụ hưởng, Salapi và Disaster Vault, còn người tổ chức nhận phí trong giao dịch thứ hai. Với các mục đích trước đó, phí được trả trong cùng lần nhận đó.",
         "Nếu bằng chứng hoặc lượt đánh giá thứ ba đến muộn, hoặc một giai đoạn không có KYC đạt hay miễn trừ trong 30 ngày sau khi được duyệt, người quyên góp nhận lại toàn bộ phần của mình ở các giai đoạn chưa giải ngân, kể cả phí. Sau lần hoàn tiền đầu tiên, mục đích gây quỹ đó không thể giải ngân nữa; các giai đoạn đã giải ngân vẫn giữ nguyên.",
         "Hợp đồng lưu hash SHA-256 của mỗi hồ sơ bằng chứng. Hash khớp cho thấy hồ sơ không đổi kể từ khi đăng. Điều đó không chứng minh hỗ trợ đã đến nơi, và đánh giá của người quyên góp không phải là kiểm toán.",
       ] },
@@ -320,6 +326,7 @@ const COPY: Record<Locale, DocsCopy> = {
       causesUsdc: ["Gây quỹ · USDC · trước đây", "Mục đích trước đây và quyên góp của chúng"],
       causesSplit: ["Gây quỹ · USDC", "Mục đích mới, phí người tổ chức được nhận riêng"],
       vaultUsdc: ["Disaster Vault · USDC", "Nhận 1% mỗi lần giải ngân"],
+      tips: ["Tiền tip · USDC", "98% người tổ chức, 1% Vault, 1% Salapi"],
       usernames: ["Tên người dùng", "Liên kết @tên với ví"],
       usdc: ["USDC Testnet", "Hợp đồng token của Circle"],
       causesXlm: ["Gây quỹ · XLM", "Hoàn tiền, chi trả và lịch sử"],
@@ -340,8 +347,9 @@ const COPY: Record<Locale, DocsCopy> = {
     },
     evidenceLabel: "Bằng chứng",
     evidence: {
-      payout: ["Chi trả Cause v2 trọn vẹn", "Ba người quyên góp, bằng chứng, đánh giá, giải ngân"],
-      release: ["Giải ngân một giai đoạn Cause v2", "Người thụ hưởng và các khoản phí trong một giao dịch"],
+      release: ["Giải ngân, 20/12/2026", "$50.22 người nhận, $0.54 Vault, $0.54 Salapi"],
+      fee: ["Người tổ chức nhận phí, 20/12/2026", "$2.70, trong giao dịch riêng"],
+      payout: ["Lưu trữ: chi trả XLM, 1/12/2026", "Ba người quyên góp, bằng chứng, đánh giá, giải ngân"],
       paths: ["Luồng chi trả và quy tắc hoàn tiền", "Ghi chú chứng thực Cause v2"],
       log: ["Nhật ký bằng chứng triển khai", "Mọi hash triển khai, thiết lập và luồng"],
       security: ["Chính sách bảo mật", "Đánh đổi về lưu ký và danh sách kiểm tra Mainnet"],
