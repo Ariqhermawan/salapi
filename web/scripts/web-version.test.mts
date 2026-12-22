@@ -466,7 +466,10 @@ test("the web Vault is one screen: In the news beside the steps, both columns en
   assert.equal(web.split("styles.news").length, 2);
   // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
   assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
-  assert.match(css, /\.banner \{ position: relative; flex: 1 0 300px; max-height: 660px;/);
+  // The words sit in the banner's flow under room for the organizer's row, so a long title makes the banner taller; laid
+  // over it (position: absolute, a fixed 300 px) they printed across the organizer on a laptop (22 Dec 2026).
+  assert.match(css, /\.banner \{ position: relative; display: flex; flex: 1 0 300px; flex-direction: column; justify-content: flex-end; min-height: min-content; max-height: 660px;/);
+  assert.match(css, /\.foot \{ position: relative;[^}]*margin: 72px /);
   assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
@@ -1068,8 +1071,8 @@ test("web pages bring their blocks in as Donate's cards do: as a moved-to page d
   // Further down: tied to the scroll and settled 160 px in, only where scroll timelines exist; a moved-to page keeps both.
   const scroll = globals.slice(globals.indexOf("@supports (animation-timeline:view()) {"), globals.indexOf("} }", globals.indexOf("@supports (animation-timeline:view()) {")));
   assert.match(scroll, /@media \(min-width:1024px\) and \(pointer:fine\)/);
-  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view();animation-range:entry 0px entry 160px}'));
-  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view();animation-range:normal,entry 0px entry 160px}`));
+  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view(0px);animation-range:entry 0px entry 160px}'));
+  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view(0px);animation-range:normal,entry 0px entry 160px}`));
   // AnimatedContent for a card, AnimatedList for a row; transform, opacity and blur only, never a fill that outlives it.
   const frames = globals.match(/@keyframes sl-reveal\{from\{([^}]+)\}\}/)?.[1];
   assert.equal(frames, "opacity:0;translate:0 var(--reveal-y,28px);scale:var(--reveal-scale,1);filter:blur(var(--reveal-blur,8px))");

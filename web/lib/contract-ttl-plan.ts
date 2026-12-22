@@ -29,6 +29,24 @@ export function contractTtlKeeperMode(env: Record<string, string | undefined>): 
   return env.VERCEL_ENV === "production" && env.CONTRACT_TTL_KEEPER_MODE?.trim().toLowerCase() === "extend" ? "extend" : "report";
 }
 
+/** Ledger keys per transaction, and transactions per run. */
+const KEYS_PER_TX = 50;
+/** ponytail: 150 keys per run; a run that needs more continues the next day. Raise it if the tracked set grows. */
+const MAX_TRANSACTIONS = 3;
+export type TtlStep = { entries: TtlEntry[]; restore: boolean };
+
+/** One run's transactions. Instances and code come first, so campaign entries, which anyone can add, never use up the
+ *  run before them; both share a transaction when they fit. */
+export function contractTtlSteps(plan: TtlPlan): TtlStep[] {
+  const batches = (entries: TtlEntry[], restore: boolean): TtlStep[] => Array.from({ length: Math.ceil(entries.length / KEYS_PER_TX) },
+    (_, i) => ({ entries: entries.slice(i * KEYS_PER_TX, (i + 1) * KEYS_PER_TX), restore }));
+  const all = [...batches(plan.restore, true), ...batches(plan.extend, false)];
+  if (all.length <= MAX_TRANSACTIONS) return all;
+  const pick = (required: boolean) => [...batches(plan.restore.filter(entry => entry.required === required), true),
+    ...batches(plan.extend.filter(entry => entry.required === required), false)];
+  return [...pick(true), ...pick(false)].slice(0, MAX_TRANSACTIONS);
+}
+
 export const ttlDays = (ledgers: number) => `${Math.max(0, Math.floor(ledgers / LEDGERS_PER_DAY))} d`;
 
 export function planContractTtl(entries: readonly TtlEntry[], latestLedger: number): TtlPlan {

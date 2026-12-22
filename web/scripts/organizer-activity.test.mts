@@ -85,5 +85,8 @@ test("the web organizer page lists the organizer's updates in its own tab and le
   // Rows open the cause page, not Quick donate.
   assert.match(screen, /className=\{styles\.updates\} data-full-story=""/);
   // The shell already keeps 104 px for the dock; the screen adds none, so a page that fits never scrolls.
-  assert.match(css, /\.screen\[data-web-profile\] \{[^}]*padding: 20px 0 0; \}/);
+  assert.match(css, /\.screen\[data-web-profile\] \{[^}]*padding: 24px 0 0; \}/);
+  // Its title is in the shared web header (option A): one column, one 48 px title, Back in the gutter from 1416 px.
+  assert.match(css, /\.screen\[data-web-profile\] \{[^}]*width: var\(--web-col\)/);
+  assert.match(css, /@media \(min-width: 1416px\) and \(pointer: fine\) \{[\s\S]*?> header > button \{ position: absolute; top: 8px; left: -52px; \}/);
 });

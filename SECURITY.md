@@ -203,8 +203,8 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   58 days) left. User calls still extend the data entries they read or write
   (Campaign, Donor, Proof, Rating) below 150,000 ledgers to 500,000, which
   is above Testnet's 120,960-ledger minimum, so a new entry is extended at
-  birth. The review's estimate for the costliest user transaction (`rate`)
-  is about 1 XLM, under the 2.5 XLM cap.
+  birth. The crate's cost test puts the costliest user transaction
+  (`rate`) at about 1.4 XLM, under the 2.5 XLM cap.
 
 ## Contract upgradeability
 
@@ -213,9 +213,9 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 
 ## Web application security
 
-- Per-request **nonce-based CSP** with `strict-dynamic` (no `script-src 'unsafe-inline'`), plus HSTS, `X-Frame-Options: DENY`, `nosniff`, a strict `Referrer-Policy`, and a locked-down `Permissions-Policy`. The static `/landing` route keeps its own scoped CSP.
+- Per-request **nonce-based CSP** with `strict-dynamic` (no `script-src 'unsafe-inline'`), plus HSTS, `X-Frame-Options: SAMEORIGIN` with CSP `frame-ancestors 'self'` (`'none'` on the wallet host and `/landing`), `nosniff`, a strict `Referrer-Policy`, and a locked-down `Permissions-Policy`. The static `/landing` route keeps its own scoped CSP.
 - Every server action **re-validates input** on the server (amounts, usernames, codes) because server actions are reachable by direct POST; the client gate is never trusted.
-- No `dangerouslySetInnerHTML`; all `target="_blank"` links carry `rel="noopener noreferrer"`; the OAuth callback has an open-redirect guard.
+- `dangerouslySetInnerHTML` is used only for the constant, nonce-stamped boot scripts in `web/app/layout.tsx`, never for user or API text; `target="_blank"` links carry `rel="noreferrer"` (which implies `noopener`) or `rel="noopener noreferrer"`; the OAuth callback has an open-redirect guard.
 
 ## Before mainnet / real value (hardening checklist)
 

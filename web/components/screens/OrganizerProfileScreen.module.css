@@ -205,11 +205,13 @@
    its own under the page (owner, 16 Dec 2026: a page that fit could still be scrolled): the shell already keeps 104 px under
    it for the dock (globals.css), and Powered by ends at its text, so a page that fits above the dock does not scroll. */
 @media (min-width: 1024px) and (pointer: fine) {
-  :global(html[data-view="web"]) .screen[data-web-profile] { grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); row-gap: 16px; width: min(1320px, 100% - 80px); margin: 0 auto; padding: 20px 0 0; }
+  :global(html[data-view="web"]) .screen[data-web-profile] { grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); row-gap: 16px; width: var(--web-col); margin: 0 auto; padding: 24px 0 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] > .powered { padding-bottom: 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] > * { grid-column: 1 / -1; }
-  :global(html[data-view="web"]) .screen[data-web-profile] > header { margin: 0; padding: 0; }
-  :global(html[data-view="web"]) .screen[data-web-profile] > header h1 { font-size: 28px; line-height: 36px; }
+  /* The header every web page has (globals.css --web-col): the 48 px title in a 56 px row, 24 px over the page with the
+     row gap, with no fill of its own; it scrolls away with the page. */
+  :global(html[data-view="web"]) .screen[data-web-profile] > header { position: relative; height: 56px; margin: 0 0 8px; padding: 0; background: none; }
+  :global(html[data-view="web"]) .screen[data-web-profile] > header h1 { font-size: 48px; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-profile] > .publicNote { margin: 0; padding: 12px 16px; }
   :global(html[data-view="web"]) .screen[data-web-profile] > :is(.webSide, .webMain) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] > .webSide { position: sticky; top: 20px; grid-column: 1; }
@@ -219,4 +221,8 @@
   :global(html[data-view="web"]) .screen[data-web-profile] .rail { margin: 0 0 -10px; padding: 0 0 12px; scroll-padding-inline: 0; }
   :global(html[data-view="web"]) .screen[data-web-profile] .slide { flex-basis: min(560px, 88%); }
   :global(html[data-view="web"]) .screen[data-web-profile] .supports { margin-top: 0; }
+}
+/* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */
+@media (min-width: 1416px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-profile] > header > button { position: absolute; top: 8px; left: -52px; }
 }
