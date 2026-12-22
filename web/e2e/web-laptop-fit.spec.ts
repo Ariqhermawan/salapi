@@ -107,6 +107,7 @@ test("a link to nothing is one card in the middle of a computer's window, and th
     expect(box.y, path).toBeGreaterThanOrEqual(24);
     // Clear of the dock, whose + starts 96 px above the window's edge.
     expect(box.y + box.height, path).toBeLessThanOrEqual(720 - 96);
+    expect(await page.locator(".sl-main").evaluate(main => main.scrollHeight - main.clientHeight), `${path} does not scroll`).toBe(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect((await card.boundingBox())!.width, path).toBe(390);
   }
