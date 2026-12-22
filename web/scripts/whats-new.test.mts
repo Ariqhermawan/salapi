@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { RELEASE_NOTES, type ReleaseNote } from "../lib/release-notes.ts";
 import { addDays, addMonths, historyDays, historyRange, joinNotes, monthCells, readArchive, wibToday, type HistoryNote } from "../lib/release-history.ts";
-import { SEEN_KEY, markRead, servedNotes, startSeen, unreadNotes } from "../lib/whats-new.ts";
+import { APP_VERSION, SEEN_KEY, markRead, servedNotes, startSeen, unreadNotes } from "../lib/whats-new.ts";
 import { SHELL_COPY } from "../lib/i18n/app-shell.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -72,7 +72,7 @@ test("unread is newest first and at most five; reading marks the newest", () => 
 });
 
 test("every new phrase has three non-empty translations, and the hint names each language's Profile tab and row", () => {
-  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in Profile > What's new.", "Got it", "Close", "No release notes for this update.", "Hide details", "A new version of Salapi", "Later", "Your money stays safe on-chain.",
+  const phrases = ["What's new in Salapi", "What's new", "See what changed in recent updates", "You can read this again in Profile > What's new.", "Got it", "Close", "Small improvements behind the scenes.", "Hide details", "A new version of Salapi", "Later", "Your money stays safe on-chain.",
     "Last 30 days", "Loading older notes…", "Could not load older notes.", "No updates in the last 30 days.", "Pick a date", "Previous month", "Next month", "Show all {n}", "Try again"] as const;
   for (const phrase of phrases) {
     const row = SHELL_COPY[phrase];
@@ -163,22 +163,40 @@ test("a newer build's notes reach the running app with its stamp, above this bui
   g.document = { visibilityState: "visible", addEventListener: () => {} };
   g.fetch = async (url: string) => {
     asked.push(url);
-    return { ok: true, json: async () => ({ version: "4.2.1 · test", build: "dpl_newer_1", notes: [note(newest + 1), note(newest)] }) };
+    return { ok: true, json: async () => ({ version: "4.2.0 · abc1234", build: "dpl_newer_1", notes: [note(newest + 1), note(newest)] }) };
   };
   try {
     const { appUpdate } = await import("../lib/app-update.ts");
-    appUpdate.init({ version: "4.2.0 · test", build: "dpl_running" });
+    appUpdate.init({ version: APP_VERSION, build: "dpl_running" });
     assert.equal(await appUpdate.check(), "ready");
     assert.match(asked[0], new RegExp(`^/version\\.json\\?since=${newest}&t=\\d+$`));
     assert.deepEqual(appUpdate.notes().map(n => n.id), [newest + 1], "this build's own newest note is never what the update brings");
+    assert.equal(appUpdate.next(), "4.2.0", "a commit code in an older deployment's version is never shown");
   } finally { Object.assign(g, saved); }
 });
 
 test("the stamp route sends this deployment's notes above ?since, and none without it", () => {
   const route = read("../app/version.json/route.ts");
   assert.match(route, /const notes = since && \/\^\\d\{1,6\}\$\/\.test\(since\) \? unreadNotes\(Number\(since\)\) : \[\];/);
-  assert.match(route, /Response\.json\(\{ version: appVersion\(\), build: appBuild\(\), notes \}/);
+  assert.match(route, /Response\.json\(\{ version: APP_VERSION, commit: appCommit\(\), build: appBuild\(\), notes \}/);
   assert.deepEqual(unreadNotes(RELEASE_NOTES[0].id), [], "an app on this build gets no notes back");
+});
+
+test("people see v4.2.<newest note>; the commit is for the team and never drawn", () => {
+  assert.equal(APP_VERSION, `v4.2.${RELEASE_NOTES[0].id}`, "a change people notice raises the number by itself");
+  // One source: no screen writes a version of its own, and the commit goes only to /version.json and the feedback page.
+  const files = ["app", "components", "lib"].flatMap(dir => (readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }) as string[])
+    .filter(file => /\.tsx?$/.test(file)).map(file => `${dir}/${file.replaceAll("\\", "/")}`));
+  const using = (pattern: RegExp) => files.filter(file => pattern.test(read(`../${file}`))).sort();
+  assert.deepEqual(using(/["'`]v?4\.2\.\d/), []);
+  assert.deepEqual(using(/appCommit\(/), ["app/version.json/route.ts", "app/you/feedback/page.tsx", "lib/app-version.ts"]);
+  const feedback = read("../components/screens/YouFeedbackScreen.tsx");
+  assert.match(feedback, /\[p\.techVersion, APP_VERSION\]/);
+  assert.deepEqual(feedback.match(/^.*\bcommit\b.*$/gm)?.map(line => line.trim()), [
+    "export default function YouFeedbackScreen({ commit, about }: {", "/** The deployed commit, sent with the note for the team and never drawn: people see the version. */", "commit?: string;",
+    '// "Technical info is sent along": the same four facts the sheet shows travel with the note, then the commit and what it is about.',
+    "if (commit) facts.push(`Commit: ${commit}`);",
+  ], "sent with the note, on no line that draws");
 });
 
 test("the update card is Catatu's: versions, What's new folded open in the card, Later and Update; opened notes are read", () => {
@@ -195,7 +213,7 @@ test("the update card is Catatu's: versions, What's new folded open in the card,
   assert.match(card, /"Installed \{version\}", \{ version: stamp\.version \}/);
   assert.match(card, /<button type="button" className=\{styles\.cardLater\}[\s\S]{0,120}>\{shellCopy\(locale, "Later"\)\}<\/button>\s*<button type="button" className=\{styles\.cardGo\} onClick=\{update\}>/,
     "Later then Update, in the card's foot");
-  assert.match(card, /No release notes for this update\./, "no notes is said, never filled with this build's own");
+  assert.match(card, /Small improvements behind the scenes\./, "no notes is said, never filled with this build's own");
   assert.match(card, /notes\.length \? "What's new in Salapi" : "A new version of Salapi"/, "with no notes the title promises none");
   assert.doesNotMatch(card, /RELEASE_NOTES/, "the card never shows the running build's notes");
   assert.doesNotMatch(shell + read("../components/WhatsNewSheet.tsx"), /dangerouslySetInnerHTML/);
@@ -250,8 +268,8 @@ test("the history is 30 days ending today in Jakarta, across a month and a year"
   const now = Date.parse("2027-01-10T05:00:00Z");
   assert.deepEqual(historyRange(notes, now), { from: "2026-12-12", to: "2027-01-10" });
   assert.deepEqual(historyDays(notes, now), [
-    { date: "2027-01-10", items: ["n5", "n4"] }, { date: "2026-12-31", items: ["n3"] }, { date: "2026-12-12", items: ["n2"] },
-  ], "the 30th day counts, the 31st does not, a day without notes is left out");
+    { date: "2027-01-10", id: 5, items: ["n5", "n4"] }, { date: "2026-12-31", id: 3, items: ["n3"] }, { date: "2026-12-12", id: 2, items: ["n2"] },
+  ], "the 30th day counts, the 31st does not, a day without notes is left out; a day carries its newest note's number");
   assert.deepEqual(historyDays(notes, Date.parse("2027-03-01T05:00:00Z")), [], "nothing new in 30 days");
   for (const slow of ["2027-01-08T05:00:00Z", "2020-01-01T05:00:00Z"])
     assert.deepEqual(historyRange(notes, Date.parse(slow)), { from: "2026-12-12", to: "2027-01-10" }, "a clock running behind counts from the newest note");

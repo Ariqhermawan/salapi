@@ -146,9 +146,14 @@ test("screen changes slide forward into deeper screens, back out of them, and fa
 });
 
 test("the update check compares this build's stamp with the deployment's /version.json", () => {
-  const running = { version: "4.2.0 · abc1234", build: "dpl_old123" };
-  assert.equal(compareStamp(running, { version: "4.2.0 · abc1234", build: "dpl_old123" }), "none");
-  assert.equal(compareStamp(running, { version: "4.2.0 · def5678", build: "dpl_new456" }), "ready");
+  const running = { version: "v4.2.217", build: "dpl_old123" };
+  assert.equal(compareStamp(running, { version: "v4.2.217", build: "dpl_old123" }), "none");
+  assert.equal(compareStamp(running, { version: "v4.2.218", build: "dpl_new456" }), "ready");
+  // A deployment with no release note keeps the number, and is still a newer build.
+  assert.equal(compareStamp(running, { version: "v4.2.217", build: "dpl_new456" }), "ready");
+  // A page and a deployment from either side of 23 Dec 2026, when the commit left the version, understand each other.
+  assert.equal(compareStamp({ version: "4.2.0 · abc1234", build: "dpl_old123" }, { version: "v4.2.219", commit: "def5678", build: "dpl_new456", notes: [] }), "ready");
+  assert.equal(compareStamp(running, { version: "4.2.0 · abc1234", build: "dpl_rolled_back" }), "ready");
   for (const bad of [null, "", {}, { build: 1, version: "4.2.0" }, { build: "<script>", version: "4.2.0" }, { build: "x".repeat(65), version: "4" }])
     assert.equal(compareStamp(running, bad), "offline", JSON.stringify(bad));
   const route = read("../app/version.json/route.ts");
@@ -168,7 +173,7 @@ test("offline, update and not-found lines exist in all four languages", () => {
     for (const text of row) { assert.ok(text.trim().length > 0, en); assert.equal(holes(text), holes(en), `${en} → ${text}`); }
   }
   assert.equal(shellCopy("tl", "You're offline"), "Offline ka");
-  assert.equal(shellCopy("id", "Updated to version {version}", { version: "4.2.0" }), "Sudah update ke versi 4.2.0");
+  assert.equal(shellCopy("id", "Updated to {version}", { version: "v4.2.217" }), "Sudah update ke v4.2.217");
   assert.match(read("../app/not-found.tsx"), /NotFoundScreen/, "an unknown path gets the translated page, not Next's English default");
 });
 

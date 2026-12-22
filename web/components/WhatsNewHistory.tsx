@@ -10,6 +10,7 @@ import { Btn } from "@/components/ui/kit";
 import { shellCopy, type ShellPhrase } from "@/lib/i18n/app-shell";
 import { addDays, addMonths, historyDays, historyRange, joinNotes, monthCells, readArchive, type HistoryNote } from "@/lib/release-history";
 import { RELEASE_NOTES } from "@/lib/release-notes";
+import { releaseVersion } from "@/lib/whats-new";
 import styles from "./WhatsNewSheet.module.css";
 
 const SHOWN_PER_DAY = 5;
@@ -132,10 +133,10 @@ function History() {
       </div>
     </div>
     <div ref={list} className={styles.days} role="region" aria-label={copy("What's new")} tabIndex={0} onScroll={followScroll}>
-      {days.map(({ date, items }) => {
+      {days.map(({ date, id, items }) => {
         const shown = expanded.includes(date) ? items : items.slice(0, SHOWN_PER_DAY);
         return <section key={date} className={styles.day} data-date={date}>
-          <h3 tabIndex={-1}>{format({ day: "numeric", month: "long", year: "numeric" }).format(at(date))}</h3>
+          <h3 tabIndex={-1}>{format({ day: "numeric", month: "long", year: "numeric" }).format(at(date))} <span>· {releaseVersion(id)}</span></h3>
           <ul className={styles.items}>{shown.map((item, i) => <li key={i}>{item}</li>)}</ul>
           {shown.length < items.length ? <button type="button" className={styles.more} onClick={() => showAll(date)}>{copy("Show all {n}", { n: items.length })}</button> : null}
         </section>;

@@ -113,7 +113,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: true };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
-      if (dependency === "@/lib/whats-new") return { localStore: () => null, markRead: forbidden };
+      if (dependency === "@/lib/whats-new") return { APP_VERSION: "v4.2.1", localStore: () => null, markRead: forbidden };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };

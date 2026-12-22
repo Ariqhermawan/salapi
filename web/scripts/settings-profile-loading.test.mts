@@ -137,7 +137,7 @@ function loadScreen({
       if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: referralHidden };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
-      if (dependency === "@/lib/whats-new") return { localStore: () => null, markRead: forbidden };
+      if (dependency === "@/lib/whats-new") return { APP_VERSION: "v4.2.1", localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };
