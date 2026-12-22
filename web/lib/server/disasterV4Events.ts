@@ -28,5 +28,5 @@ export async function readDisasterV4Events(vaultKey: unknown, since = 0) {
     const [named, titled] = await Promise.all([withVaultContributorIdentities(activity.events), withVaultCauseTitles(activity.events, vault.causeKey)]);
     const events = named.map((event, index) => ({ ...titled[index], ...event }));
     return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };
-  } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
+  } catch { return { ok: false as const, error: "The Vault's latest activity could not be loaded. Try again in a moment." }; }
 }

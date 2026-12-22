@@ -344,7 +344,7 @@ test("[C3] a vault action without a vault key is refused; the key resolves to a 
   assert.match(String((await api.disasterV4State(IDS.legacyVault)).error), missing, "a contract id is not a vault key");
   assert.match(String((await api.disasterV4Proposals("0")).error), missing);
   assert.match(String((await api.disasterV4PartnerAssignment("storm-2026")).error), missing);
-  assert.match(String((await api.disasterV4Events()).error), /Recent event feed is unavailable/);
+  assert.match(String((await api.disasterV4Events()).error), /latest activity could not be loaded/);
   assert.match(String((await api.disasterV4Approve("1")).error), missing);
   assert.match(String((await api.disasterV4Execute("1")).error), missing);
   assert.match(String((await api.disasterV4Control("Pause")).error), missing);
