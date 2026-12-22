@@ -51,6 +51,10 @@ export function planFlowExit(ancestors: readonly string[], exit: FlowExit): Flow
 }
 
 export const FLOW_EXITS = {
+  /** Cause v5 donate: its one screen and Thank you (and the sign-in or Top up detour) end on the cause (`v5-4`). */
+  donateV5(routeId: string): FlowExit {
+    return { dest: `/cause/${routeId}`, inFlow: pathname => under(pathname, [`/donate/${routeId}`, ...SIGN_IN_DETOUR, ...TOP_UP_DETOUR]) };
+  },
   /** Cause v2/v3 donate: Amount → Review → Success (and the sign-in or Top up detour) end on the cause. `causeId` is
    *  its route id (`v2-4`, `v3-4`); a bare id is Cause v2. */
   donate(causeId: string): FlowExit {

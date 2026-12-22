@@ -56,6 +56,7 @@ test("a finished draft becomes one cause with its own wallet, and its page is he
     [`https://salapi.app/api/public/cause-campaign-v5/metadata/${NEW}`, { asset: "USDC", units: "5000000000", usdCents: 50_000 }, wallet.public_key, false, false]);
   const view = await w.views.publicCauseV5(8n);
   assert.deepEqual([view?.page?.story, view?.page?.organizer, view?.page?.helps, view?.page?.location, view?.page?.photos.length], [STORY, "books_for_malaya", "Malaya Elementary", "Quezon City", 3]);
+  assert.deepEqual([view?.page?.budget, view?.page?.partner, view?.page?.helpsProofs], [[], null, []]);
   assert.equal(view?.photoUrl, (draft(w).public_media as Row[])[1].url, "the photo the organizer picked as cover");
   assert.equal(await w.pages.causeV5Metadata(NEW), draft(w).metadata_json);
   w.chain.launched[0].metadata_hash = new Uint8Array(32).fill(1);
@@ -182,6 +183,21 @@ test("asking about a launch that was never sent makes nothing, and a first Confi
   assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING.replace("checking: ", ""));
   w.chain.now += 150n;
   assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "There is no pending cause launch to check.");
+});
+
+test("the page carries the organizer's budget, the NGO they named and the public files, and leaves out what is not one", async () => {
+  const budget = [{ item: "Storybooks", qty: 100, unitCents: 500 }], partner = { name: "Malaya Reads", line: "", website: "https://malayareads.org", logo: "" };
+  const w = wizard({}, { budget, partner });
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate((await review(w)).intentId)), "ok");
+  const page = (await w.views.publicCauseV5(8n))?.page;
+  assert.deepEqual([page?.budget, page?.partner, page?.helpsProofs], [budget, partner, []]);
+  const campaign = parseCauseV5Campaign(w.chain.launched[0]);
+  const pageOf = (change: Row) => w.pages.causeV5PageOf(campaign, { draftId: NEW, campaignId: "8", metadataHash: campaign.metadataHash, media: [],
+    metadataJson: JSON.stringify({ ...JSON.parse(String(draft(w).metadata_json)), ...change }) } as unknown as Parameters<typeof w.pages.causeV5PageOf>[1]);
+  const file = { url: "https://storage.isolated.invalid/letter.pdf", mimeType: "application/pdf", sizeBytes: 10, sha256: "ab" };
+  assert.deepEqual(pageOf({ beneficiaryProofs: [file, { ...file, url: "javascript:alert(1)" }, { mimeType: "image/png" }, null, "x"] })?.helpsProofs, [{ url: file.url, mimeType: file.mimeType }]);
+  const odd = pageOf({ budget: [{ item: "Books", qty: 1.5, unitCents: 500 }], partner: { ...partner, website: "http://malayareads.org" }, beneficiaryProofs: "none" });
+  assert.deepEqual([odd?.budget, odd?.partner, odd?.helpsProofs, odd?.story], [[], null, [], STORY], "the rest of the page still shows");
 });
 
 test("the contract's own limits are checked here first, in bytes", async () => {

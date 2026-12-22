@@ -620,3 +620,28 @@
   :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel > button { height: calc(44px + 8 * var(--k)); min-height: calc(44px + 8 * var(--k)); }
   :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar], :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar] > * { width: calc(32px + 8 * var(--k)) !important; height: calc(32px + 8 * var(--k)) !important; }
 }
+/* A Cause v5 is given to on this page on a computer too (it has no Quick donate popup), so a short laptop window takes
+   the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
+@media (max-height: 789px) and (min-width: 640px) and (pointer: fine) {
+  .screen.donate[data-v5][data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
+  .donate[data-v5] .header { min-height: 40px; }
+  .donate[data-v5] .header h1 { font-size: 20px; line-height: 28px; }
+  .donate[data-v5] .amountCard { padding: 6px 16px; }
+  .donate[data-v5] .amountCard label { line-height: 18px; }
+  .donate[data-v5] .amountInput { min-height: 44px; }
+  .donate[data-v5] .amountInput :is(input, .roll) { font-size: 38px; line-height: 44px; }
+  .donate[data-v5] .presets { margin-top: 4px; }
+  .donate[data-v5] .presets button { height: 32px; }
+  .donate[data-v5] .amountCard > .balanceLine { margin-top: 4px; }
+  .donate[data-v5] .breakdown { padding-block: 0; }
+  .donate[data-v5] .row { min-height: 0; padding-block: 3px; }
+  .donate[data-v5] :is(.rowIcon, .person) { width: 32px; height: 32px; }
+  .donate[data-v5] :is(.rowMain strong, .value, .showName strong) { font-size: 15px; line-height: 20px; }
+  .donate[data-v5] :is(.rowMain small, .showName small) { font-size: 13px; line-height: 16px; }
+  .donate[data-v5] .value small { font-size: 11px; line-height: 14px; }
+  .donate[data-v5] .tipLine { margin-top: 2px; }
+  .donate[data-v5] .tipPill { height: 26px; font-size: 13px; }
+  .donate[data-v5] .showName { padding: 4px 12px; }
+  .payPanel[data-v5][data-pay][data-solo] { gap: 4px; padding-top: 6px; bottom: 8px; }
+  .payPanel[data-v5] > button { height: 44px; min-height: 44px; }
+}

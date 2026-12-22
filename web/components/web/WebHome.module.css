@@ -140,7 +140,7 @@
    cause (22 Dec 2026), so it closes the page instead, in the middle under the week's causes: row 8, or
    it took the LIVE strip's row while that is empty. */
 @media (max-width:1720px) {
-  .phoneSwitch { position:static; grid-area:8 / 1 / auto / -1; justify-self:center; margin-top:12px; }
+  .phoneSwitch { position:static; z-index:auto; grid-area:8 / 1 / auto / -1; justify-self:center; margin-top:12px; }
   /* Not shown while the causes are read: their list would push it down the page. */
   .lead[aria-hidden] ~ .phoneSwitch { visibility:hidden; }
 }

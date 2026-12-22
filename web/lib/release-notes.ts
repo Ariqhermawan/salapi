@@ -9,13 +9,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 206,
+    date: "2026-12-22",
+    items: {
+      en: ["Donate holds still: rows no longer move while your name, tips and ratings load, and amounts roll to their new figure. On a computer, the Donate page shows the cause's photo beside the form."],
+      tl: ["Hindi na gumagalaw ang Donate: nananatili ang mga linya habang nilo-load ang pangalan, tip, at rating mo, at umiikot ang mga halaga papunta sa bagong numero. Sa computer, katabi na ng form ang photo ng fundraiser."],
+      id: ["Donasi kini tenang: baris tidak lagi bergeser saat nama, tip, dan rating dimuat, dan nominal bergulir ke angka barunya. Di komputer, halaman Donasi menampilkan foto galang dana di samping formulir."],
+      vi: ["Màn hình Quyên góp nay đứng yên: các dòng không còn xê dịch khi tên, tiền tip và đánh giá đang tải, và số tiền cuộn đến con số mới. Trên máy tính, trang Quyên góp có ảnh của mục đích bên cạnh biểu mẫu."],
+    },
+  },
+  {
     id: 205,
     date: "2026-12-22",
     items: {
-      en: ["On a computer, the Donate page now shows the cause's photo and progress on the left and the form on the right."],
-      tl: ["Sa computer, nasa kaliwa na ng Donate page ang photo at progress ng fundraiser, at nasa kanan ang form."],
-      id: ["Di komputer, halaman Donasi kini menampilkan foto dan capaian galang dana di kiri, dan formulirnya di kanan."],
-      vi: ["Trên máy tính, trang Quyên góp nay hiển thị ảnh và tiến độ của mục đích ở bên trái, biểu mẫu ở bên phải."],
+      en: ["When an update is ready, Home shows an update card: the version you have, the new one, and What's new, which opens what the update brings before you tap Update."],
+      tl: ["Kapag may update, may update card sa Home: ang version mo, ang bago, at Ano'ng bago, na nagbubukas ng dala ng update bago mo pindutin ang I-update."],
+      id: ["Saat ada update, Beranda menampilkan kartu update: versi yang terpasang, versi barunya, dan Yang baru, yang membuka isi update sebelum kamu menekan Update."],
+      vi: ["Khi có bản cập nhật, Trang chủ hiện thẻ cập nhật: phiên bản đang dùng, phiên bản mới và Có gì mới, mở ra những gì bản cập nhật mang lại trước khi bạn nhấn Cập nhật."],
     },
   },
   {
