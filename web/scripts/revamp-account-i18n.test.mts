@@ -17,9 +17,6 @@ import { LOCALES, LOCALE_META, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { CURRENCY, localAmount, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
 import { PREVIEW_RECIPIENT, PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { demoAmountMinor, nextDemoPaymentStatus } from "../lib/provider-demo.ts";
-import * as paymentChannels from "../lib/payment-channels.ts";
-import { paymentChannelText } from "../lib/i18n/payment-channels.ts";
 import { requireWalletState } from "../lib/wallet-state.ts";
 import { THEME_CHOICES, themeChoiceName } from "../lib/ui/theme.ts";
 import { setThemeChoice, useThemeChoice } from "../lib/ui/theme-store.ts";
@@ -29,7 +26,7 @@ import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
-const files = ["PaymentProviderDemo", "TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
+const files = ["TopUpScreen", "WithdrawScreen", "KycTierScreen", "SettingsScreen", "LanguagePickerScreen", "CurrencyPickerScreen", "AppearancePickerScreen"] as const;
 type ScreenName = typeof files[number] | "UsdcWithdrawScreen";
 const runtimeFiles: readonly ScreenName[] = [...files, "UsdcWithdrawScreen"];
 const sources = Object.fromEntries(runtimeFiles.map(name => [name, readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8")])) as Record<ScreenName, string>;
@@ -117,25 +114,18 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/components/ui/kit") return kit;
-      if (dependency === "@/components/ui/flags") return { Flag: () => null };
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };
-      if (dependency === "./PaymentProviderDemo") return { default: () => React.createElement("span", null, accountCopy(locale).providersDisconnected) };
-      if (dependency === "./PaymentChannelOptions") return { default: () => React.createElement("span", null, paymentChannelText(locale, "notMoney")) };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
       if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };
       if (dependency === "@/lib/money") return {};
       if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "issuer", network: "Stellar Testnet" }, usdcToUnitsExact: () => 0n, usdcUnitsToAmount: () => "0" };
-      if (dependency === "@/lib/provider-demo") return { demoAmountMinor, nextDemoPaymentStatus };
-      if (dependency === "@/lib/payment-channels") return paymentChannels;
-      if (dependency === "@/lib/i18n/payment-channels") return { paymentChannelText };
       if (dependency === "@/lib/circles/allowance") return { KYC_TIER_CEILING };
-      if (dependency === "@/components/ui/OperationalAllowanceExplainer") return { Stage2Pill: () => null, WhyExistsLink: box };
       if (dependency === "@/components/ui/OrganizerVerification") return { default: () => null };
       if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => false };
       // Supabase is off here, so no page load is ever a guest's by its cookies (components/SessionCookieHint.tsx).
       if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => false };
       if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: forbidden };
-      if (dependency === "@/app/actions") return { walletState: mounted?.walletState ?? forbidden, myHandle: forbidden, topUpSandbox: forbidden, withdrawSandbox: forbidden, renameUsername: forbidden, registerUsername: forbidden };
+      if (dependency === "@/app/actions") return { walletState: mounted?.walletState ?? forbidden, myHandle: forbidden, renameUsername: forbidden, registerUsername: forbidden };
       if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: mounted?.walletState ?? forbidden, enableWalletUsdc: forbidden, prepareWalletUsdcWithdrawal: forbidden, confirmWalletUsdcWithdrawal: forbidden, cancelWalletUsdcWithdrawal: forbidden };
       if (dependency === "@/app/account-actions") return { settingsHandle: forbidden };
       if (dependency === "@/app/you-read-actions") return { youOverview: forbidden };
@@ -149,7 +139,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
 
 test("all account copy keys exist in all four locales with identical interpolation placeholders", () => {
   const keys = Object.keys(ACCOUNT_COPY.en) as AccountCopyKey[];
-  assert.ok(keys.length > 150);
+  assert.ok(keys.length > 100);
   for (const locale of LOCALES) {
     assert.deepEqual(Object.keys(ACCOUNT_COPY[locale]), keys);
     for (const key of keys) {
@@ -201,20 +191,6 @@ for (const locale of LOCALES) {
     assert.ok(currencies.includes(c.currencyWarning));
     for (const currency of LOCALES) assert.ok(currencies.includes(accountCurrencyName(locale, currency)));
     if (locale !== "en") assert.ok(!currencies.includes(accountCopy("en").currencyWarning));
-  });
-  test(`${locale}: actual provider UI retains not-connected, Mayar restriction and no-money meaning`, () => {
-    const topup = render("PaymentProviderDemo", locale);
-    assert.ok(topup.includes(c.providersDisconnected));
-    assert.ok(topup.includes(c.exploreCheckout));
-    assert.ok(topup.includes(c.localOnly));
-    const payout = render("PaymentProviderDemo", locale, true, { payout: true });
-    for (const key of ["notCash", "rehearsePayout", "noAccountDetails"] as const) assert.ok(payout.includes(c[key]), key);
-    assert.ok(payout.includes(paymentChannelText(locale, "mayarPayout")));
-    const mayarInput = payout.match(/<input\b[^>]*\bvalue="mayar"[^>]*>/)?.[0];
-    assert.ok(mayarInput);
-    assert.match(mayarInput, /\bdisabled=""/);
-    assert.match(payout, /name="provider"/);
-    assert.doesNotMatch(payout, /type="(?:file|email|password)"/);
   });
   test(`${locale}: real non-preview Add money and withdrawal surfaces use USDC without native-XLM labels`, () => {
     assert.ok(render("TopUpScreen", locale, false).includes("PrototypeTopUpScreen"));

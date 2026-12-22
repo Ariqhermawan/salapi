@@ -3,8 +3,6 @@
 // a single-weight geometric coin-being. Used in Learn pages, empty/success
 // states, never on money screens. Server-safe pure SVG.
 
-const GRAD = "linear-gradient(160deg, #2563EB 0%, #1D4ED8 55%, #0B1220 100%)";
-
 export type MascotPose = "wave" | "point" | "cheer" | "think";
 
 export function SalapiMascot({
@@ -62,31 +60,5 @@ export function SalapiMascot({
       <circle cx="17.2" cy={eyeY} r={eyeDot} fill={c} />
       <circle cx="22.8" cy={eyeY} r={eyeDot} fill={c} />
     </svg>
-  );
-}
-
-// Mascot inside the locked app-icon gradient, for Learn launcher icons.
-export function MascotTile({
-  size = 96,
-  pose = "wave",
-}: {
-  size?: number;
-  pose?: MascotPose;
-}) {
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size * 0.22,
-        background: GRAD,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        boxShadow: "0 8px 24px -8px rgba(37,99,235,.45)",
-      }}
-    >
-      <SalapiMascot size={size * 0.66} c="#fff" pose={pose} />
-    </div>
   );
 }

@@ -263,11 +263,6 @@ export function takeOrganizerTip(storage: SessionStore, organizerWallet: string,
   } catch { return null; }
 }
 
-/** Signing out forgets it (SettingsScreen). */
-export function forgetOrganizerTip(storage: Pick<Storage, "removeItem">) {
-  try { storage.removeItem(JUST_TIPPED_KEY); } catch { /* Nothing to forget. */ }
-}
-
 /** The first page with the just-confirmed tip on top and in the totals, unless the server's rows already have it: matched
  *  by id (the server writes a tip under its review's id, which this row carries even when Confirm's write failed), or by
  *  hash for a named tip. An Anonymous server row has no hash, so the id is what keeps it from being counted twice. */

@@ -21,66 +21,6 @@
   line-height: 1.5;
   margin-top: 5px;
 }
-.walletRow {
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 15px 16px;
-  border-radius: 17px;
-  margin: 18px 0 17px;
-  color: white;
-  background: linear-gradient(130deg, #071329, #11254a);
-  box-shadow: 0 10px 20px -18px #0c244c;
-}
-.walletIcon {
-  width: 38px;
-  height: 41px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #ffffff24;
-  background: #ffffff12;
-  border-radius: 10px;
-}
-.walletIdentity {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-.walletIdentity strong {
-  font-size: 12px;
-  font-weight: 640;
-  letter-spacing: 0.1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.walletIdentity span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  color: #d2dced;
-}
-.walletIdentity i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #39d8b3;
-  flex-shrink: 0;
-}
-.walletExplorer {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 10px 0 10px 12px;
-  border-left: 1px solid #ffffff20;
-  font-size: 10px;
-  color: #bdd8ff;
-  text-decoration: none;
-  white-space: nowrap;
-}
 .tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -117,13 +57,6 @@
   align-items: center;
   text-align: center;
 }
-.doodle {
-  width: 142px;
-  height: 118px;
-  object-fit: contain;
-  mix-blend-mode: multiply;
-  margin: 1px 0 11px;
-}
 .emptyState h2 {
   font-size: 20px;
   font-weight: 690;
@@ -154,55 +87,6 @@
   font-weight: 650;
   margin-top: 18px;
   box-shadow: 0 5px 14px -10px #1b53d1;
-}
-.proofTeaser {
-  display: grid;
-  grid-template-columns: 29px 1fr 16px;
-  align-items: start;
-  gap: 13px;
-  width: 100%;
-  padding: 18px 0 0;
-  margin-top: 21px;
-  border: none;
-  border-top: 1px solid #d6dce8;
-  background: transparent;
-  color: #14213c;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-}
-.proofTeaser > span {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.proofTeaser strong {
-  font-size: 12px;
-  font-weight: 660;
-  letter-spacing: -0.1px;
-}
-.proofTeaser small {
-  color: #73849b;
-  font-size: 10px;
-  line-height: 1.5;
-}
-.proofTeaser b {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  color: #2563eb;
-  font-weight: 550;
-  margin-top: 6px;
-}
-.proofTeaser > svg:last-child {
-  margin-top: 7px;
-}
-.footer {
-  display: flex;
-  justify-content: center;
-  margin-top: 22px;
-  padding: 3px 0;
 }
 .sectionHeading {
   display: flex;
@@ -236,9 +120,6 @@
 .loadMore:disabled { opacity: .6; cursor: wait; }
 .personalTimeline .receiptButton { min-height: 66px; }
 .personalTimeline .receiptButton time { color: #61758e; font-size: 11px; }
-.incomingIcon { background: #e0f4eb; border-color: #b6dfd1; }
-.incomingAmount strong { color: #00866a; }
-.transactionLink { display: inline-flex; align-items: center; min-height: 44px; color: #1553d6; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
 .loadMore { width: 100%; min-height: 44px; border: 1px solid #d0ddee; background: var(--sl-surface); border-radius: 11px; font: inherit; font-size: 12px; font-weight: 650; color: #1553d6; cursor: pointer; }
 .error button { min-height: 44px; }
 .timeline {
@@ -260,22 +141,6 @@
   bottom: -1px;
   left: 17px;
   border-left: 1px dashed #becde3;
-}
-.timelineIcon {
-  position: relative;
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  color: #2563eb;
-  background: #f4f8ff;
-  border: 1px solid #d5e3f7;
-  border-radius: 50%;
-  box-sizing: border-box;
-}
-.atSymbol {
-  font-size: 21px;
-  font-weight: 470;
 }
 .receiptBody {
   min-width: 0;
@@ -362,127 +227,6 @@
 .proofPanel {
   padding-top: 21px;
 }
-.proofHeader {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 0 0 18px;
-  border-bottom: 1px solid #d6dce8;
-}
-.proofHeader h2 {
-  font-size: 17px;
-  letter-spacing: -0.5px;
-  font-weight: 680;
-}
-.proofHeader p {
-  font-size: 10px;
-  color: #7285a0;
-  line-height: 1.6;
-  margin-top: 5px;
-}
-.archiveTimeline {
-  margin-top: 19px;
-}
-.archiveTimeline .timelineItem {
-  padding-bottom: 21px;
-}
-.archiveRow {
-  display: block;
-  text-decoration: none;
-  color: inherit;
-  padding-top: 3px;
-}
-.archiveRow strong {
-  font-size: 13px;
-  font-weight: 660;
-  letter-spacing: -0.2px;
-}
-.archiveRow p {
-  font-size: 10px;
-  color: #73869f;
-  line-height: 1.65;
-  margin-top: 5px;
-}
-.archiveRow > span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 9px;
-  color: #8c9ab0;
-  margin-top: 6px;
-}
-.archiveNote {
-  display: flex;
-  align-items: start;
-  gap: 12px;
-  padding: 13px 12px;
-  background: #e8effa;
-  border: 1px solid #d6e2f3;
-  border-radius: 13px;
-}
-.archiveNote > svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-.archiveNote p {
-  color: #6a809e;
-  font-size: 10px;
-  line-height: 1.65;
-}
-.technicalDetails {
-  margin-top: 15px;
-}
-.technicalDetails summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10px;
-  font-weight: 550;
-  color: #6a809f;
-  cursor: pointer;
-  list-style: none;
-  padding: 10px 0;
-}
-.technicalDetails summary::-webkit-details-marker {
-  display: none;
-}
-.technicalDetails[open] summary > svg {
-  transform: rotate(90deg);
-}
-.technicalDetails ol {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.technicalDetails li {
-  border-top: 1px solid #d8dfeb;
-}
-.technicalDetails a {
-  display: flex;
-  flex-direction: column;
-  padding: 13px 0;
-  color: inherit;
-  text-decoration: none;
-  gap: 7px;
-}
-.technicalDetails strong {
-  font-size: 11px;
-  font-weight: 550;
-}
-.technicalDetails code {
-  word-break: break-all;
-  font-family: var(--font-geist-mono), monospace;
-  font-size: 9px;
-  color: #8794a8;
-  line-height: 1.7;
-}
-.technicalDetails span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 9px;
-  color: #2563eb;
-}
 .projectDocs {
   display: flex;
   align-items: center;
@@ -526,24 +270,6 @@
     padding-left: 14px;
     padding-right: 14px;
   }
-  .walletRow {
-    gap: 9px;
-    padding: 13px;
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-  }
-  .walletIcon {
-    width: 34px;
-  }
-  .walletExplorer {
-    padding-left: 9px;
-    font-size: 9px;
-  }
-  .walletIdentity strong {
-    font-size: 11px;
-  }
-  .walletIdentity span {
-    font-size: 9px;
-  }
   .creamPanel {
     padding-left: 14px;
     padding-right: 14px;
@@ -586,8 +312,6 @@
 }
 .counterparty strong { font-size: 12px; color: #334b6d; }
 .counterparty { margin: 0; }
-.purposeIcon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: #e6ecfa; flex: 0 0 32px; overflow: hidden; }
-.purposeCover { width: 100%; height: 100%; object-fit: cover; }
 .counterparty > span:last-child > span {
   font-family: var(--font-geist-mono), monospace;
   font-size: 10px;
@@ -602,7 +326,6 @@
   background: var(--sl-surface);
   box-shadow: 0 2px 5px #1118270d,0 5px 10px -8px #11182722;
 }
-.liveStatus { color: #61758e; font-size: 10px; line-height: 1.5; margin: 8px 0; }
 .activityFilters {
   display: flex;
   gap: 8px;
@@ -653,27 +376,9 @@
 }
 .personalTimeline .timelineItem:not(:last-child)::before { display: none; }
 .personalTimeline .timelineItem:last-child { border-bottom: 0; }
-.personalTimeline .campaignCover {
-  border-radius: inherit;
-  object-fit: cover;
-  object-position: right center;
-}
-.personalTimeline .withCampaignCover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #fffdf8 20%, #fffdf8ed 58%, #fffdf8c4);
-  pointer-events: none;
-}
-.personalTimeline .timelineIcon,
 .personalTimeline .receiptBody {
   position: relative;
   z-index: 1;
-}
-.personalTimeline .incomingIcon {
-  border-color: #e1f0e9;
-  background: #e1f0e9;
 }
 .personalTimeline .transferButton {
   display: grid;
@@ -704,39 +409,6 @@
   margin-top: 0;
   text-align: right;
 }
-.nativeLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; min-width: 0; width: 100%; }
-.personalTimeline .nativeLine {
-  font-size: clamp(16px, 4.5cqi, 20px);
-  font-weight: 700;
-  letter-spacing: -.35px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-.personalTimeline .incomingAmount .nativeLine { color: #15664f; }
-.personalTimeline .nativeLine > strong,
-.personalTimeline .nativeLine > small {
-  color: inherit;
-  font: inherit;
-}
-.personalTimeline .nativeLine > strong {
-  min-width: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow-wrap: normal;
-  overflow-x: auto;
-}
-.personalTimeline .nativeLine > small { padding: 0; background: transparent; }
-.personalTimeline .equivalent {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 6px;
-  color: #4d6280;
-  font-size: 12px;
-  line-height: 1.5;
-}
-.personalTimeline .equivalent > span { color: inherit; font-size: inherit; }
-.personalTimeline .equivalent .staleQuote { color: #805323; font-size: 10px; }
 .personalTimeline .receiptToggle {
   grid-column: 1;
   grid-row: 3;
@@ -758,14 +430,14 @@
 /* The shared top bar (AccountKit ScreenHeader): its title sits 24 px down, and the blur comes only once it scrolls. */
 .header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; min-height: 48px; margin: 0 -16px 8px; padding: 0 16px 0 20px; }
 .header h1 { margin: 0; color: var(--sl-ink); font-size: 28px; font-weight: 550; letter-spacing: -.02em; line-height: 36px; }
-.header p, .walletRow { display: none; }
+.header p { display: none; }
 .tabs { gap: 4px; padding: 4px; margin: 0 0 14px; border: 0; border-radius: 10px; background: var(--sl-surface-alt); }
 .tab { min-height: 36px; padding: 6px 10px; border-radius: 7px; color: var(--sl-sub); font-size: 14px; font-weight: 500; }
 .tab[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: 0 1px 3px #10182820; }
 .creamPanel { padding: 0; border-radius: 0; background: transparent; }
 .sectionHeading { margin: 0 2px 10px; }
 .sectionHeading h2 { color: var(--sl-ink); font-size: 18px; font-weight: 550; }
-.sectionHeading p, .historyNotes, .proofTeaser, .footer { display: none; }
+.sectionHeading p, .historyNotes { display: none; }
 .activityFilters { margin: 0 -16px 12px; padding-inline: 16px; }
 .activityFilters button { border-radius: 8px; background: var(--sl-surface-alt); }
 .activityFilters button[aria-pressed="true"] { background: var(--sl-surface); color: var(--sl-primary); }
@@ -836,16 +508,13 @@
 .activityCards .activityCard[data-cover] .activityMeta, .activityCards .activityCard[data-cover] .activityWho, .activityCards .activityCard[data-cover] .activityNativeSecondary { color: rgb(255 255 255 / .86); }
 .activityCards .activityCard[data-cover] .activityWho { margin-top: 4px; line-height: 20px; }
 .activityCards .activityCard[data-cover] .activityWhoText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
-.activityCard .receiptToggle, .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+.activityCard .receiptToggle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .emptyState { min-height: 360px; justify-content: center; padding: 24px 16px; }
 .emptyArt { display: block; width: 96px; height: 96px; margin: 0 auto 8px; object-fit: contain; }
 .emptyState h2 { max-width: 320px; color: var(--sl-ink); font-size: 18px; font-weight: 550; letter-spacing: -.01em; }
 .emptyState p { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .emptyState .sendButton { width: auto; min-width: 112px; margin-top: 12px; padding: 0 18px; border-radius: 999px; }
 .proofIntro { margin: 0 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.proofHeader { display: none; }
-.archiveNote { margin: 10px 2px; color: var(--sl-sub); font-size: 12px; line-height: 18px; }
-.technicalDetails { display: none; }
 
 /* v4.2 parity (Activity55, ActivityCard, EmptyState; index.css, activity-receipts.css and the type
    step-up in ariq-review.css). No headline or refresh button over the list; one small card a
@@ -891,30 +560,15 @@
 :global([data-theme="dark"]) .header p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .tabs { border-color: var(--sl-line); }
 :global([data-theme="dark"]) .emptyState p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .proofTeaser { border-top-color: var(--sl-line); color: var(--sl-ink); }
-:global([data-theme="dark"]) .proofTeaser small { color: var(--sl-sub); }
-:global([data-theme="dark"]) .proofTeaser b { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .sectionHeading p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .personalTimeline .receiptButton time { color: var(--sl-sub); }
-:global([data-theme="dark"]) .incomingIcon { background-color: var(--sl-surface-alt); border-color: var(--sl-line); }
-:global([data-theme="dark"]) .transactionLink { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .loadMore { border-color: var(--sl-line); color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .timelineItem:not(:last-child):before { border-left-color: var(--sl-line); }
-:global([data-theme="dark"]) .timelineIcon { color: var(--sl-primary-ink); background-color: var(--sl-tint); border-color: var(--sl-line); }
 :global([data-theme="dark"]) .receiptButton span { color: var(--sl-sub); }
 :global([data-theme="dark"]) .receiptAmount small { color: var(--sl-sub); background-color: var(--sl-tint); }
 :global([data-theme="dark"]) .receiptDetails p { color: var(--sl-sub); }
 :global([data-theme="dark"]) .receiptDetails dt { color: var(--sl-sub); }
 :global([data-theme="dark"]) .receiptDetails dd { color: var(--sl-sub); }
-:global([data-theme="dark"]) .proofHeader { border-bottom-color: var(--sl-line); }
-:global([data-theme="dark"]) .proofHeader p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .archiveRow p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .archiveNote { background-color: var(--sl-tint); border-color: var(--sl-line); }
-:global([data-theme="dark"]) .archiveNote p { color: var(--sl-sub); }
-:global([data-theme="dark"]) .technicalDetails summary { color: var(--sl-sub); }
-:global([data-theme="dark"]) .technicalDetails li { border-top-color: var(--sl-line); }
-:global([data-theme="dark"]) .technicalDetails code { color: var(--sl-sub); }
-:global([data-theme="dark"]) .technicalDetails span { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .projectDocs { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .error { color: var(--sl-sub); background-color: var(--sl-warning-tint); }
 :global([data-theme="dark"]) .error button { color: var(--sl-primary-ink); }
@@ -922,10 +576,6 @@
 :global([data-theme="dark"]) .historyNotes summary::before { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .historyNotes a { color: var(--sl-primary-ink); }
 :global([data-theme="dark"]) .counterparty strong { color: var(--sl-sub); }
-:global([data-theme="dark"]) .purposeIcon { background-color: var(--sl-tint); }
-:global([data-theme="dark"]) .liveStatus { color: var(--sl-sub); }
-:global([data-theme="dark"]) .personalTimeline .incomingIcon { border-color: var(--sl-line); background-color: var(--sl-surface-alt); }
-:global([data-theme="dark"]) .personalTimeline .equivalent { color: var(--sl-sub); }
 :global([data-theme="dark"]) .personalTimeline .receiptToggle { color: var(--sl-primary-ink); }
 
 /* The web version on a computer (owner, 16 Dec 2026; design board C): the page fills the window and never scrolls.

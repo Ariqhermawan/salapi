@@ -56,7 +56,6 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 .btnSmall { height: 36px; min-height: 36px; padding: 0 16px; font: 500 14px/20px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -.006em; }
 .btnPrimary { color: #fff; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
 .btnSecondary { color: var(--sl-sub); background: var(--sl-surface); border-color: var(--sl-line); }
-.btnDanger { color: var(--sl-warning-base); background: var(--sl-surface); border-color: var(--sl-warning-base); }
 @media (hover: hover) and (pointer: fine) {
   .btnSecondary:hover:not(:disabled) { background: var(--sl-surface-alt); }
 }
@@ -117,4 +116,3 @@ button.navRow:disabled { cursor: default; opacity: .5; }
 
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .screen :is(button, a, summary, select):focus-visible, .sheet :is(button, a):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 3px; }
-

@@ -605,7 +605,6 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/UsdcWithdrawScreen.tsx": [/confirmWalletUsdcWithdrawal\(prepared\.intentId\)\.finally\(invalidateMoneyReads\)/, /await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/TipScreen.tsx": [/confirmOrganizerTip\([^)]*\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/UsdcFaucetScreen.tsx": [/claimUsdcGrant\(\)\.finally\(invalidateMoneyReads\)/, /enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
-    "../components/Wallet.tsx": [/topUpSandbox\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/ReceiveScreen.tsx": [/await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
     // Every write behind the shared submission guard (Arisan, Vault, D4 and Circle donations, campaigns).

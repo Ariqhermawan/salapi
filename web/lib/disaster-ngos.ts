@@ -66,10 +66,6 @@ export const DISASTER_NGOS: DisasterNgo[] = [
   },
 ];
 
-export function disasterNgosIn(category: DisasterNgoCategoryId | null): DisasterNgo[] {
-  return category ? DISASTER_NGOS.filter((ngo) => ngo.category === category) : DISASTER_NGOS;
-}
-
 export function findDisasterNgo(id: string | undefined): DisasterNgo | undefined {
   return DISASTER_NGOS.find((ngo) => ngo.id === id);
 }

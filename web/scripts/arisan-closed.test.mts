@@ -89,7 +89,6 @@ test("existing rooms drop links to the closed list and to new rooms, and other e
   assert.match(room, /\{arisanClosed \? null : <><Link href="\/arisan\/new">\{roomCopy\.newCycle\}<\/Link><Link href="\/arisan">\{roomCopy\.allRooms\}<\/Link><\/>\}<Link href="\/app">/);
   assert.match(read("../components/screens/ArisanFundingScreen.tsx"), /useGoBack\(arisanHref\(roomId \? basePath : "\/arisan"\)\)/);
   assert.match(read("../components/MarketingAside.tsx"), /\{arisanClosed \? null : <Link href="\/arisan">Save together/);
-  assert.match(read("../components/Wallet.tsx"), /href=\{arisanHref\("\/vaults"\)\}/);
   assert.match(read("../components/screens/PrototypeLearnScreen.tsx"), /guide\.href && guide\.link && !closedArisanRoute\(guide\.href\)/);
   assert.match(read("../components/screens/LearnArticleScreen.tsx"), /\{closedArisanRoute\(CTA_ROUTE\[topic\]\) \? null : <LearnCTA/);
   // /docs (10 Dec 2026) states the closure and links no Arisan list.

@@ -64,13 +64,10 @@ test("cause labels match the prototype's wording across all home locales", () =>
 });
 test("Smart Savings uses the Testnet contract for signed-in wallets and keeps preview funds local", () => {
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /href="\/savings"/);
   const homeScreen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   // Owner, 17 Dec 2026: Home has no Social feed or Arisan tile, Coming soon or otherwise.
   assert.doesNotMatch(homeScreen, /social-feed-coming-soon|arisan-coming-soon|data-coming-soon|copy\("Social feed"\)/);
-  assert.match(vaults, /<Link href="\/savings"/);
-  assert.doesNotMatch(vaults, /aria-disabled="true" data-testid="vault-savings-coming-soon"/);
   const route = readFileSync(new URL("../app/savings/page.tsx", import.meta.url), "utf8");
   assert.match(route, /import SavingsScreen/);
   assert.match(route, /return <SavingsScreen \/>/);

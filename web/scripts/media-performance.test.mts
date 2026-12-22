@@ -198,7 +198,7 @@ test("the shell's pattern is the PNG's drawing in a light WebP, and no styleshee
     assert.ok(size < kb * 1024, `${name}: ${size} bytes`);
   }
   // Sign in and KYC draw no copy of the mesh: the frame's one (globals.css `.sl-app-frame::before`) shows through them.
-  for (const css of ["../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
+  for (const css of ["../components/screens/PrototypeHomeScreen.module.css",
     "../components/screens/PrototypeArisanListScreen.module.css", "../components/screens/PrototypeArisanRoomScreen.module.css",
     "../components/screens/TransferActivityDetail.module.css"]) {
     const text = source(css);

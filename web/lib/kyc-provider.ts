@@ -11,8 +11,3 @@ function configuredProvider(): string | undefined {
 export function kycProvider(value: string | undefined = configuredProvider()): KycProvider {
   return value === "didit" ? "didit" : "sumsub";
 }
-
-/** The status route the screens read for one applicant type. */
-export function kycStatusPath(applicantType: "individual" | "company", provider: KycProvider = kycProvider()): string {
-  return `/api/verification/${provider}/status?applicantType=${applicantType}`;
-}

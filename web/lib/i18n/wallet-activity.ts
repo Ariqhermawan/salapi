@@ -3,7 +3,6 @@ import type { Locale } from "./config";
 const copy = {
   today: ["Today", "Ngayong araw", "Hari ini", "Hôm nay"],
   yesterday: ["Yesterday", "Kahapon", "Kemarin", "Hôm qua"],
-  autoUpdates: ["Updates automatically while this page is open.", "Kusang nag-a-update habang bukas ang page na ito.", "Diperbarui otomatis saat halaman ini terbuka.", "Tự động cập nhật khi trang này đang mở."],
   updating: ["Checking for new transfers…", "Tinitingnan kung may bagong transfer…", "Mengecek transfer baru…", "Đang kiểm tra giao dịch mới…"],
   checking: ["Checking your latest activity…", "Tinitingnan ang latest na aktibidad mo…", "Mengecek aktivitas terbaru kamu…", "Đang kiểm tra hoạt động mới nhất…"],
   signedOut: ["Confirmed XLM and verified USDC transfers appear here for your saved Testnet wallet.", "Dito lalabas ang confirmed na XLM at verified na USDC transfer ng naka-save mong Testnet wallet.", "Transfer XLM yang terkonfirmasi dan USDC yang terverifikasi di wallet Testnet kamu akan muncul di sini.", "Giao dịch XLM đã xác nhận và USDC đã xác minh của ví Testnet đã lưu sẽ hiện ở đây."],
@@ -11,10 +10,8 @@ const copy = {
   // A viewer whose money is USDC sees no XLM (owner decision, 7 Dec 2026): the same notes without naming XLM.
   confirmedUsdc: ["Circle-issued Testnet USDC and your earlier Testnet transfers. Testnet tokens have no monetary value.", "Testnet USDC na galing sa Circle at ang mga nauna mong Testnet transfer. Hindi totoong pera ang Testnet tokens.", "USDC Testnet dari Circle dan transfer Testnet kamu sebelumnya. Token Testnet bukan uang sungguhan.", "USDC Testnet do Circle phát hành và các giao dịch Testnet trước đây của bạn. Token Testnet không phải tiền thật."],
   empty: ["No activity yet", "Wala pang aktibidad", "Belum ada aktivitas", "Chưa có hoạt động"],
-  activityTitle: ["Your activity", "Iyong aktibidad", "Aktivitas kamu", "Hoạt động của bạn"],
   moneyAppears: ["Money you add, send or give shows up here.", "Dito lalabas ang perang ita-top up, ise-send o ido-donate mo.", "Uang yang kamu isi, kirim, atau donasikan akan muncul di sini.", "Tiền bạn nạp, gửi hoặc quyên góp sẽ hiện ở đây."],
   addMoney: ["Add money", "Mag-top up", "Isi saldo", "Nạp tiền"],
-  archiveDisclosure: ["These receipts are from an earlier deployment, not the current contract state.", "Galing sa lumang deployment ang mga receipt na ito, hindi sa kasalukuyang contract.", "Bukti transaksi ini dari deployment sebelumnya, bukan dari status kontrak sekarang.", "Các biên nhận này thuộc phiên bản triển khai trước, không phản ánh trạng thái hợp đồng hiện tại."],
   // Public proof: the four records the team picks (owner decision, 22 Dec 2026). Amounts read from Horizon that day.
   proofRelease: ["Cause paid out: $50.22 to the recipient", "Na-release sa cause: $50.22 para sa recipient", "Galang dana cair: $50.22 untuk penerima", "Đã giải ngân: $50.22 cho người nhận"],
   proofReleaseNote: ["20 Dec 2026 · $0.54 to the Vault, $0.54 to Salapi", "20 Dis 2026 · $0.54 sa Vault, $0.54 sa Salapi", "20 Des 2026 · $0.54 untuk Vault, $0.54 untuk Salapi", "20/12/2026 · $0.54 cho Vault, $0.54 cho Salapi"],
@@ -47,7 +44,6 @@ const copy = {
   recurringCampaignName: ["Recurring cause #{id}", "Recurring na fundraiser #{id}", "Galang dana berulang #{id}", "Mục đích gây quỹ định kỳ #{id}"],
   arisanName: ["Room #{id} · Arisan / Paluwagan", "Room #{id} · Arisan / Paluwagan", "Room #{id} · Arisan / Paluwagan", "Phòng #{id} · Arisan / Paluwagan"],
   arisanPool: ["Arisan / Paluwagan", "Arisan / Paluwagan", "Arisan / Paluwagan", "Arisan / Paluwagan"],
-  disasterPool: ["Shared disaster relief pool", "Shared pool para sa disaster relief", "Pool bersama untuk bantuan bencana", "Quỹ chung cứu trợ thiên tai"],
   savingsPool: ["Smart Savings", "Smart Savings", "Smart Savings", "Smart Savings"],
   contractWallet: ["Stellar contract", "Stellar contract", "Kontrak Stellar", "Hợp đồng Stellar"],
   purpose: ["Purpose", "Layunin", "Tujuan", "Mục đích"],
@@ -97,8 +93,6 @@ const copy = {
   hashCopied: ["Transaction hash copied", "Nakopya na ang transaction hash", "Hash transaksi berhasil disalin", "Đã sao chép mã băm giao dịch"],
   hashCopyFailed: ["Could not copy transaction hash", "Hindi makopya ang transaction hash", "Gagal menyalin hash transaksi", "Không thể sao chép mã băm giao dịch"],
   testnetDisclaimer: ["Testnet tokens have no monetary value.", "Hindi totoong pera ang Testnet tokens.", "Token Testnet bukan uang sungguhan.", "Token Testnet không phải tiền thật."],
-  hideDetails: ["Hide details", "Itago ang detalye", "Tutup detail", "Ẩn chi tiết"],
-  quoteStaleShort: ["Older price", "Lumang presyo", "Harga sebelumnya", "Giá cũ"],
   identityScope: ["Handles are verified on Stellar. A Salapi account shows its profile photo; other wallets use initials or a wallet icon.", "Verified sa Stellar ang mga handle. May profile photo ang Salapi account; initials o wallet icon naman ang sa ibang wallet.", "Handle diverifikasi di Stellar. Akun Salapi tampil dengan foto profilnya, sedangkan wallet lain pakai inisial atau ikon wallet.", "Tên người dùng được xác minh trên Stellar. Tài khoản Salapi hiện ảnh đại diện; ví khác hiện chữ cái đầu hoặc biểu tượng ví."],
   activityFilters: ["Filter activity", "I-filter ang activity", "Filter aktivitas", "Lọc hoạt động"],
   filterAll: ["All", "Lahat", "Semua", "Tất cả"],

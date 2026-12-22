@@ -32,12 +32,6 @@ export function markReturn(key: string, path: string) {
   marks.set(key, { path, at: Date.now() });
 }
 
-/** True when "Done" has a marked screen of its own to return to. */
-export function hasReturn(key: string, path?: string | null): boolean {
-  const mark = marks.get(key);
-  return !!mark && fresh(mark.at) && (path === undefined || mark.path === path);
-}
-
 /**
  * Leave a detour for the screen it started from. `next` is where the detour was asked to return; it wins
  * over the fallback. When the marked screen is the entry behind this one, history is popped; otherwise the
@@ -70,10 +64,4 @@ export function takeKept(pathname: string): Record<string, string> | undefined {
   const entry = kept.get(pathname);
   kept.delete(pathname);
   return entry && fresh(entry.at) ? entry.values : undefined;
-}
-
-/** Test seam: forget every mark and kept form. */
-export function resetComeBack() {
-  marks.clear();
-  kept.clear();
 }

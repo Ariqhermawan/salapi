@@ -1,19 +1,10 @@
-import type { Circle, CircleCategory, DiscoverFilter } from "./circles/types";
-import type { Campaign } from "./campaign";
+import type { CircleCategory, DiscoverFilter } from "./circles/types";
 
 // Fictional stories remain separate from their explicitly linked QA ledger data.
 export const HOME_CAUSE_CATEGORIES = ["all", "disaster", "medical", "education", "community", "family", "creator", "animals", "care", "volunteer"] as const;
 export type HomeCauseCategory = CircleCategory | "all";
 export function isHomeCauseCategory(value: string): value is HomeCauseCategory {
   return HOME_CAUSE_CATEGORIES.some(category => category === value);
-}
-export function homeCircleExamples(circles: readonly Circle[], category: HomeCauseCategory): Circle[] {
-  return circles.filter(circle => circle.status !== "completed" && (category === "all" || circle.category === category));
-}
-
-export function homeStandaloneCampaigns(circles: readonly Circle[], campaigns: readonly Omit<Campaign, "contribution">[], links: Readonly<Record<string, string>>): Omit<Campaign, "contribution">[] {
-  const represented = new Set(circles.filter(circle => circle.status !== "completed").map(circle => circle.id));
-  return campaigns.filter(campaign => !represented.has(links[campaign.id]));
 }
 
 // Treat browser history UI state as untrusted. Only category, card index and

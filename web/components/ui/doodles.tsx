@@ -301,54 +301,6 @@ export function spot(
 // ── Hero doodles, composed scenes (the "Patient Line" direction) ────────────
 // viewBox 0 0 300 186; rendered at width≈260 (article banner) and 78 (thumb).
 
-export function HeroFund({ width = 300, c = T.ink, accent = T.action }: { width?: number; c?: string; accent?: string }) {
-  return (
-    <svg width={width} height={Math.round(width * 0.62)} viewBox="0 0 300 186" style={{ display: "block" }} aria-hidden>
-      {/* faded "old opaque way", crossed-out tangle + ? */}
-      <g {...g(c, 2.6)} opacity={0.16}>
-        <path d="M30 40 q14 -16 27 3 q-18 10 -6 25 q16 8 4 23" />
-        <path d="M22 30 l34 40 M56 30 l-34 40" />
-      </g>
-      <text x="40" y="34" fontSize="20" fontWeight="700" fill={c} fillOpacity={0.2}>?</text>
-
-      {/* giving hand */}
-      <g {...g(c, 3.2)}>
-        <path d="M16 132 H78 L100 120 H128 a6 6 0 0 1 0 12 H104" />
-        <path d="M16 124 V140" />
-      </g>
-
-      {/* coin on a clear single rail (accent) into the jar */}
-      <g {...g(accent, 3.2)}>
-        <path d="M128 116 C 162 70, 200 50, 244 46" />
-        <circle cx="150" cy="84" r="10" />
-        <path d="M180 64 l4 -8 M210 52 l3 -7" />
-      </g>
-
-      {/* public glass jar (transparent, coins visible) */}
-      <g {...g(c, 3.2)}>
-        <path d="M214 44 H266 a8 8 0 0 1 8 8 V128 a8 8 0 0 1 -8 8 H214 a8 8 0 0 1 -8 -8 V52 a8 8 0 0 1 8 -8 Z" />
-        <path d="M200 44 Q200 28 224 28 H256 Q280 28 280 44" />
-      </g>
-      <g {...g(c, 2.6)}>
-        <circle cx="228" cy="118" r="9" />
-        <circle cx="256" cy="122" r="9" />
-        <circle cx="244" cy="100" r="9" />
-        <path d="M225 113 V123 M225 113 H230 a2.6 2.6 0 0 1 0 5 H225" />
-      </g>
-
-      {/* watching eyes, accountability */}
-      <g {...g(c, 2.6)}>
-        <path d="M218 160 Q234 147 250 160 Q234 173 218 160 Z" />
-        <path d="M256 160 Q272 147 288 160 Q272 173 256 160 Z" />
-      </g>
-      <circle cx="234" cy="160" r="3" fill={c} />
-      <circle cx="272" cy="160" r="3" fill={c} />
-
-      <Mascot x={70} y={138} s={1.05} pose="point" c={c} />
-    </svg>
-  );
-}
-
 export function HeroCircle({ width = 300, c = T.ink, accent = T.action }: { width?: number; c?: string; accent?: string }) {
   const ppl = [
     { x: 150, y: 30 },

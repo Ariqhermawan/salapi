@@ -52,5 +52,4 @@ test("the install banner promises faster opens, never offline use, in every lang
   assert.equal(DICTS.en.install.body, "Add to your home screen for faster opens.");
   assert.equal(DICTS.id.install.body, "Tambahkan ke layar utama agar lebih cepat dibuka.");
   for (const dict of Object.values(DICTS)) assert.doesNotMatch(dict.install.body, /offline/i);
-  assert.ok(!("installSub" in DICTS.en.landing), "the unused offline line is gone");
 });

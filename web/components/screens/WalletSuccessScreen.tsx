@@ -18,7 +18,7 @@ import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { transferShareAmount } from "@/lib/transfer-share";
 import WalletReceipt, { ReceiptRoute, type ReceiptEnd } from "@/components/wallet/WalletReceipt";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
-import { CopyRow, CtaBar, EmptyState, ListRow, WalletButton, WalletHeader, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { CopyRow, EmptyState, ListRow, WalletButton, WalletHeader, shortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
 import type { WalletSuccessKind } from "@/lib/server/walletSuccessReceipt";
 
 type Props =

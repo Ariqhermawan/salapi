@@ -29,7 +29,6 @@ export const ORGANIZER_PROFILE_COPY = {
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
   // Tip the organizer (owner request, 5 Dec 2026): straight to the organizer's own wallet, with a public history.
   "Tip": ["Tip", "Beri tip", "Tặng tip"],
-  "Tip @{handle}": ["Mag-tip kay @{handle}", "Beri tip ke @{handle}", "Tặng tip cho @{handle}"],
   "Tips": ["Mga tip", "Tip", "Tip"],
   "Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.": ["Napupunta ang mga tip sa sariling wallet ni @{handle}, hindi sa fundraiser: 98% sa kanila, 1% sa Disaster Vault at 1% sa Salapi. Naka-record sa Stellar Testnet ang bawat tip.", "Tip masuk ke wallet pribadi @{handle}, bukan ke galang dana: 98% untuknya, 1% ke Disaster Vault, dan 1% ke Salapi. Setiap tip tercatat di Stellar Testnet.", "Tip vào ví riêng của @{handle}, không vào mục đích nào: 98% cho họ, 1% vào Disaster Vault và 1% cho Salapi. Mọi lượt tip đều được ghi trên Stellar Testnet."],
   "Organizer received": ["Natanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],

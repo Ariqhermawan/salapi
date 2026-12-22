@@ -83,11 +83,6 @@ export function takeCauseV2Donation(storage: SessionStore, campaignId: string, o
   } catch { return null; }
 }
 
-/** Signing out forgets it (SettingsScreen). */
-export function forgetCauseV2Donation(storage: SessionStore) {
-  try { storage.removeItem(JUST_DONATED_KEY); } catch { /* Nothing to forget. */ }
-}
-
 /** The page's Activity with the just-confirmed donation on top, unless the server's rows already have it. */
 export function withJustDonated(activity: CauseV2Activity, row: CauseV2ActivityDonation | null): CauseV2Activity {
   if (!row || activity.donations.some(donation => donation.transactionHash === row.transactionHash)) return activity;

@@ -82,11 +82,9 @@ test("migrates only the exact legacy seeded proof while preserving all stored mo
   assert.equal(loadPreview(false).normalizePreviewCampaigns(input), input, "Nonpreview never migrates example data");
 });
 
-test("all preview session readers apply the exact seeded evidence migration", () => {
-  for (const path of ["../components/screens/VaultsScreen.tsx", "../components/screens/CampaignScreen.tsx"]) {
-    const source = readFileSync(new URL(path, import.meta.url), "utf8");
-    assert.match(source, /normalizePreviewCampaigns\(saved\)/, path);
-  }
+test("the preview session reader applies the exact seeded evidence migration", () => {
+  const source = readFileSync(new URL("../components/screens/CampaignScreen.tsx", import.meta.url), "utf8");
+  assert.match(source, /normalizePreviewCampaigns\(saved\)/);
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /sessionStorage|PREVIEW_CAMPAIGNS/, "Home no longer renders or reads local D4 samples");
 });

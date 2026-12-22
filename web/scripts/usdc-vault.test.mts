@@ -604,8 +604,6 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
   assert.match(screen, /\{!usdc && amountStroops !== null \?/);
   assert.match(screen, /try \{ return usdcSpendCheck\(\{ amountUnits, usdc: usdcLine, xlm: spendable, feeStroops: usdcFee \}\); \} catch \{ return null; \}/);
   assert.match(source("../lib/featured-disaster.ts"), /fetch\(`\/api\/public\/cause-campaign-\$\{causeKey\}\/featured-disaster`/);
-  // The /vaults hub reads the same vault as /vault.
-  assert.match(source("../app/vault-read-actions.ts"), /viewerVaultKey\(\)\.then\(disasterV4State\)/);
 });
 
 test("every new Disaster Vault line ships in tl, id and vi", () => {

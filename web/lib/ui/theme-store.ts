@@ -125,7 +125,6 @@ export function subscribeTheme(listener: () => void): () => void {
 }
 
 export const themeSnapshot = (): Snapshot => current();
-export const serverThemeSnapshot = (choice: ThemeChoice = DEFAULT_THEME_CHOICE): Snapshot => SERVER_SNAPSHOTS[choice];
 
 /** The choice the request's cookie carried (app/layout.tsx reads it), so the server's HTML and hydration already show
  *  the person's pick in You › Appearance and on the You row, not Light then a jump. */
