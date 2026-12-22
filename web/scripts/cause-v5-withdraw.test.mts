@@ -47,6 +47,8 @@ function world(setup: Setup = {}) {
     /** Hashes the RPC does not know, as after its few days of history: every one, or only the exchange payments. */
     forgets: "none" as "none" | "payments" | "all",
     exchange: { memoRequired: false, trustline: true, missing: false, ...setup.exchange },
+    /** Something that happens between the withdrawal and the payment to the exchange. */
+    afterWithdraw: () => {},
   };
   const viewer = { ownerId: setup.owner ?? OWNER, address: setup.address ?? ORGANIZER.publicKey(), signedIn: true };
   const env: Record<string, string | undefined> = { SALAPI_CAUSE_V5: setup.phase ?? "preview", WALLET_ENC_KEY: process.env.WALLET_ENC_KEY,
@@ -199,7 +201,7 @@ function world(setup: Setup = {}) {
       const call = prepared.get(xdr)!;
       const landing = chain.withdraw === "ok" || chain.withdraw === "landed-unseen";
       if (landing && call.index !== chain.count) return submit("failed", hash, () => {});
-      return submit(chain.withdraw, hash, () => { chain.withdrawn += call.gross; chain.count += 1; });
+      return submit(chain.withdraw, hash, () => { chain.withdrawn += call.gross; chain.count += 1; chain.afterWithdraw(); });
     },
     signedPaymentHash: (transaction: Transaction) => { assert.equal(transaction.signatures.length, 1); return hashOf(transaction); },
     async submitSignedPayment(transaction: Transaction) {
@@ -565,6 +567,11 @@ test("held money of a frozen cause is not sent on", async () => {
   w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now; w.chain.forward = "ok";
   assert.equal(await code(w.actions.causeV5SendAgain(id)), "frozen");
   assert.equal(w.chain.forwards.length, 1);
+  // Frozen in the seconds between the two payments of one Confirm.
+  const between = world();
+  between.chain.afterWithdraw = () => { between.chain.state = "Frozen"; between.chain.frozenAt = between.chain.now; };
+  assert.equal(state(await withdraw(between)), "not_sent");
+  assert.equal(between.chain.forwards.length, 0);
 });
 
 test("an address the exchange cannot credit is refused before anything moves", async () => {
@@ -591,10 +598,18 @@ test("an address the exchange cannot credit is refused before anything moves", a
   }
 });
 
-test("an exchange that starts to ask for a memo after the review is not paid without one", async () => {
+test("an exchange account that changed since the review: nothing leaves the cause, or the money waits in its wallet", async () => {
+  for (const [change, expected] of [[{ memoRequired: true }, "memo_required"], [{ trustline: false }, "no_trustline"], [{ missing: true }, "no_account"]] as const) {
+    const early = world();
+    const ready = await review(early, { memo: "" });
+    Object.assign(early.chain.exchange, change);
+    assert.equal(await code(early.actions.causeV5ConfirmWithdraw(ready.intentId)), expected);
+    assert.equal(early.chain.withdrawSubmits, 0);
+    assert.equal(early.rows().length, 0);
+  }
   const w = world();
   const ready = await review(w, { memo: "" });
-  w.chain.exchange.memoRequired = true;
+  w.chain.afterWithdraw = () => { w.chain.exchange.memoRequired = true; };
   const result = await w.actions.causeV5ConfirmWithdraw(ready.intentId);
   assert.ok(result.ok);
   assert.equal(state(result.view), "not_sent");

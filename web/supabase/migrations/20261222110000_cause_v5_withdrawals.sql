@@ -15,6 +15,15 @@
 -- owner_id has no foreign key on purpose: this is the record of where donation money went, and an account with a cause
 -- wallet cannot be deleted from the app.
 --
+-- Money held in a cause wallet is only ever paid to the address the organizer reviewed. If that account can no longer be
+-- paid (merged, its USDC line gone, or it now asks for a memo), "Send again" keeps refusing and the cause takes no other
+-- withdrawal. Only the owner can then name another address, by hand, as the table's owner and on a `held` row alone:
+--   begin;
+--   alter table public.cause_v5_withdrawals disable trigger cause_v5_withdrawals_guard;
+--   update public.cause_v5_withdrawals set destination = '<G...>', memo = '<memo>' where id = '<id>' and status = 'held';
+--   alter table public.cause_v5_withdrawals enable trigger cause_v5_withdrawals_guard;
+--   commit;
+--
 -- wallet_confirmation_intents gains the Cause v5 actions; its list is otherwise exactly 20261220130000's. Before applying,
 -- compare the live definition (read-only) and stop if it holds any other value:
 --   select pg_get_constraintdef(oid) from pg_constraint where conname = 'wallet_confirmation_intents_action_check';

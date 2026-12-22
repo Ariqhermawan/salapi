@@ -7,7 +7,7 @@ import type {
 } from "@/lib/cause-v5-view";
 import { verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
-import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
 import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
@@ -141,8 +141,12 @@ async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: b
   }
 }
 
-/** Pays the exchange once from a `held` row and records the outcome. */
+/** Pays the exchange once from a `held` row and records the outcome. The cause is read again first: held money of a
+ *  frozen cause stays in its cause wallet until the owner decides where it goes. */
 async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<CauseV5WithdrawalRow> {
+  const cause = await readCauseV5(row.campaignId);
+  if (!cause) throw new CauseV5Refusal("unavailable");
+  if (cause.campaign.frozenAt !== null) throw new CauseV5Refusal("frozen");
   const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId });
   const now = await readWithdrawal(row.id, row.ownerId);
   return now?.status === "forwarding" ? settled(now, causeWallet, landed) : now ?? row;
@@ -161,6 +165,9 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
     const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
     if (wallet.address !== intent.walletAddress || contractId !== review.contractId || campaign.withdrawalCount !== review.index
       || terms.first !== review.first || terms.note !== review.note) throw new CauseV5Refusal("expired");
+    // The exchange account may have changed since the review: money it cannot take must not leave the cause.
+    const refusal = await destinationRefusal(review, ownWallets(cause));
+    if (refusal) throw new CauseV5Refusal(refusal);
     const { signing } = await getConfirmSigning(intent);
     const expected = { source: wallet.address, contractId, method: "withdraw", feeStroops: intent.feeStroops,
       args: withdrawArgs({ contractId, campaignId: campaign.id, gross: terms.gross, index: review.index, note: terms.note }, review.permit) };
@@ -197,8 +204,6 @@ export async function causeV5SendAgain(withdrawalId: string): Promise<CauseV5Vie
   try {
     const own = await ownWithdrawal(withdrawalId);
     routeId = own.routeId;
-    // Held money of a frozen cause stays in its cause wallet until the owner decides where it goes.
-    if (own.cause.campaign.frozenAt !== null) throw new CauseV5Refusal("frozen");
     const { causeWallet } = own.cause.campaign;
     const row = await settled(own.row, causeWallet, false);
     const now = row.status === "held" ? await forward(row, causeWallet) : row;
