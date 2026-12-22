@@ -11,20 +11,20 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 193,
     date: "2026-12-22",
     items: {
-      en: ["The first time you open Salapi, even from a shared link, it is in your phone's language, and the language you pick stays when you go back to the front page.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
-      tl: ["Sa unang bukas mo ng Salapi, kahit mula sa shared link, nasa wika na ito ng phone mo, at nananatili ang pinili mong wika kapag bumalik ka sa front page.", "Ipinapakita na ng Salapi link na shine-share mo sa chat kung ano ang bubuksan nito: ang photo at pamagat ng fundraiser, ang Disaster Vault, o ang pangalan at photo ng organizer.", "Sa paggawa ng fundraiser, sasabihin na agad kung masyadong mahaba ang pamagat, bago ka pa umabot sa huling step."],
-      id: ["Saat pertama kali dibuka, termasuk dari tautan yang dibagikan, Salapi langsung memakai bahasa ponselmu, dan bahasa yang kamu pilih tetap dipakai saat kamu kembali ke halaman depan.", "Tautan Salapi yang kamu bagikan di chat kini menunjukkan isinya: foto dan judul galang dana, Disaster Vault, atau nama dan foto penggalang dana.", "Saat membuat galang dana, Salapi kini langsung memberi tahu kalau judulnya terlalu panjang, sebelum kamu sampai di langkah terakhir."],
-      vi: ["Lần đầu bạn mở Salapi, kể cả từ liên kết được chia sẻ, ứng dụng dùng ngay ngôn ngữ của điện thoại, và ngôn ngữ bạn chọn được giữ nguyên khi bạn quay lại trang đầu.", "Liên kết Salapi bạn chia sẻ trong tin nhắn nay cho thấy nội dung sẽ mở: ảnh và tiêu đề của mục đích, Disaster Vault, hoặc tên và ảnh của người tổ chức.", "Khi tạo mục đích, Salapi nay báo ngay nếu tiêu đề quá dài, trước khi bạn đến bước cuối."],
+      en: ["Open a cause from a shared link and it is in your phone's language right away. Visiting the front page no longer changes the language you picked.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
+      tl: ["Kapag binuksan mo ang fundraiser mula sa shared link, nasa wika na agad ito ng phone mo. Hindi na rin nababago ang pinili mong wika kapag pumunta ka sa front page.", "Ipinapakita na ng Salapi link na shine-share mo sa chat kung ano ang bubuksan nito: ang photo at pamagat ng fundraiser, ang Disaster Vault, o ang pangalan at photo ng organizer.", "Sa paggawa ng fundraiser, sasabihin na agad kung masyadong mahaba ang pamagat, bago ka pa umabot sa huling step."],
+      id: ["Galang dana yang kamu buka dari tautan kini langsung memakai bahasa ponselmu. Membuka halaman depan juga tidak lagi mengganti bahasa yang kamu pilih.", "Tautan Salapi yang kamu bagikan di chat kini menunjukkan isinya: foto dan judul galang dana, Disaster Vault, atau nama dan foto penggalang dana.", "Saat membuat galang dana, Salapi kini langsung memberi tahu kalau judulnya terlalu panjang, sebelum kamu sampai di langkah terakhir."],
+      vi: ["Mục đích bạn mở từ liên kết được chia sẻ nay hiện ngay bằng ngôn ngữ của điện thoại. Vào trang đầu cũng không còn làm đổi ngôn ngữ bạn đã chọn.", "Liên kết Salapi bạn chia sẻ trong tin nhắn nay cho thấy nội dung sẽ mở: ảnh và tiêu đề của mục đích, Disaster Vault, hoặc tên và ảnh của người tổ chức.", "Khi tạo mục đích, Salapi nay báo ngay nếu tiêu đề quá dài, trước khi bạn đến bước cuối."],
     },
   },
   {
     id: 192,
     date: "2026-12-22",
     items: {
-      en: ["When you are not signed in, Profile now has a drawing and one clear Sign in, instead of an empty screen.", "On a phone, titles sit at the same height from screen to screen."],
-      tl: ["Kapag hindi ka naka-sign in, may drawing at isang malinaw na Sign in na ang Profile, hindi na bakanteng screen.", "Sa phone, magkakapantay na ang taas ng mga pamagat sa bawat screen."],
-      id: ["Saat kamu belum masuk, Profil kini berisi gambar dan satu tombol masuk yang jelas, bukan lagi layar kosong.", "Di HP, judul kini berada di ketinggian yang sama di setiap layar."],
-      vi: ["Khi bạn chưa đăng nhập, Hồ sơ nay có hình vẽ và một nút đăng nhập rõ ràng, không còn là màn hình trống.", "Trên điện thoại, tiêu đề nay nằm ở cùng một độ cao trên mọi màn hình."],
+      en: ["Before you sign in, Profile now shows what you will find there: the causes you support and the ones you save."],
+      tl: ["Bago ka mag-sign in, makikita na sa Profile kung ano ang lalabas doon: ang mga fundraiser na sinusuportahan mo at ang mga na-save mo."],
+      id: ["Sebelum masuk, Profil kini menunjukkan apa yang akan ada di sana: galang dana yang kamu dukung dan yang kamu simpan."],
+      vi: ["Trước khi bạn đăng nhập, Hồ sơ nay cho biết ở đó sẽ có gì: các mục bạn đã ủng hộ và đã lưu."],
     },
   },
   {
