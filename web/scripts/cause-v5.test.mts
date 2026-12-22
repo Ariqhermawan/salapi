@@ -46,6 +46,45 @@ test("the reader keeps every amount as bigint and works out what is left in the 
   assert.equal(parseCauseV5Campaign(onChain({ income_held: 1n, fee_held: 7n })).feeHeld, 7n);
 });
 
+test("every field is read from its own place, and the donor view keeps each figure apart", () => {
+  const campaign = parseCauseV5Campaign(onChain({ donated: 9_000n, withdrawn: 2_000n, refunded: 300n, forfeited: 40n, tips: 51n, income_held: 62n,
+    fee_held: 13n, fee_base: 84n, income_claimable: 95n, income_claimed: 106n, donor_count: 4, withdrawal_count: 2, proof_count: 3, photo_count: 5,
+    created_at: 1_700_000_001n, last_proof_at: 1_700_000_002n, frozen_at: 1_700_000_003n, state: ["Frozen"], unlisted: true }, { goal: 117n, deadline: 1_700_000_004n }));
+  assert.deepEqual(campaign, {
+    id: 7n, creator: CREATOR, causeWallet: CAUSE_WALLET, token: IDS.usdcSac, organizerFeeBps: 300, goal: 117n, deadline: 1_700_000_004n,
+    title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
+    metadataUri: "https://salapi.app/api/public/cause-campaign-v5/metadata/x", metadataHash: "09".repeat(32), photoCount: 5,
+    createdAt: 1_700_000_001n, kycWaived: true, state: "Frozen", donated: 9_000n, donorCount: 4, tips: 51n, withdrawn: 2_000n, withdrawalCount: 2,
+    refunded: 300n, forfeited: 40n, pool: 6_660n, incomeHeld: 62n, feeHeld: 13n, feeBase: 84n, incomeClaimable: 95n, incomeClaimed: 106n,
+    proofCount: 3, lastProofAt: 1_700_000_002n, frozenAt: 1_700_000_003n, unlisted: true,
+  });
+  assert.deepEqual(viewModel.causeV5PublicView(campaign, { photoUrl: "https://salapi.app/p.jpg", withdrawals: null }), {
+    routeId: "v5-7", title: campaign.title, category: "Education", summary: campaign.summary, photoUrl: "https://salapi.app/p.jpg", network: "testnet",
+    state: "Frozen", unlisted: true, kycWaived: true, creator: CREATOR, createdAt: 1_700_000_001_000, deadlineAt: 1_700_000_004_000,
+    goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
+    lastProofAt: 1_700_000_002_000, withdrawals: null,
+  });
+});
+
+test("text is limited by bytes as in the contract, and text that is not UTF-8 never hides a cause", () => {
+  const titled = (title: unknown) => parseCauseV5Campaign(onChain({ title })).title;
+  assert.equal(titled("é".repeat(45)), "é".repeat(45), "90 bytes");
+  assert.throws(() => titled("é".repeat(46)), /title/, "92 bytes in 46 characters");
+  const summary = "s".repeat(280);
+  assert.equal(parseCauseV5Campaign(onChain({ summary })).summary, summary);
+  assert.throws(() => parseCauseV5Campaign(onChain({ summary: `${summary}s` })), /summary/);
+  for (const [bps, ok] of [[0, true], [500, true], [550, false]] as const) {
+    const read = () => parseCauseV5Campaign(onChain({}, { organizer_fee_bps: bps }));
+    if (ok) assert.equal(read().organizerFeeBps, bps); else assert.throws(read, /organizer fee/);
+  }
+  // As the SDK really returns it: a contract string that is not UTF-8 comes back as bytes.
+  const raw = sdk.scValToNative(sdk.xdr.ScVal.scvString(Buffer.from([0x41, 0x42, 0x43, 0xff])));
+  assert.ok(raw instanceof Uint8Array);
+  assert.equal(titled(raw), "ABC\ufffd");
+  assert.throws(() => titled(new Uint8Array(91).fill(0x41)), /title/);
+  assert.throws(() => titled(new Uint8Array(2).fill(0x41)), /title/);
+});
+
 test("a record that breaks the contract's own rules is refused, never repaired", () => {
   const bad: Array<[Record<string, unknown>, Record<string, unknown>?]> = [
     [{ donated: 1_000_000_000 }], [{ donated: "1000000000" }], [{ donated: -1n }], [{ withdrawn: 1_000_000_000n }], [{ id: 0n }],
