@@ -9,14 +9,14 @@ import type { Locale } from "./i18n/config.ts";
 /** One round icon per kind of notice (source `FeedIcon`). */
 export type InboxKind = "report" | "arisan" | "sent" | "received" | "donated" | "vault" | "room" | "topup" | "withdraw" | "payout" | "rate" | "live" | "proof" | "refund";
 
-/** A Cause v2-WASM notice read from the chain for this wallet (`app/inbox-actions.ts`), as a { deployment, id } pair. */
+/** A cause notice read from the chain for this wallet (`app/inbox-actions.ts`), as a { deployment, id } pair. Cause v5 has only "refund". */
 export type CauseNotice =
   | { kind: "live"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string }
   | { kind: "rate"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; stages: number }
   | { kind: "proof"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; due: string }
-  | { kind: "refund"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; amountUnits: string | null };
+  | { kind: "refund"; deployment: CauseV2RouteKey | "v5"; campaignId: string; title: string; at: string; amountUnits: string | null };
 
-/** Its row: "Post your proof by" opens the organizer's proof form, "Refund open" the donor's refund review, "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
+/** Its row: "Post your proof by" opens the organizer's proof form, "Refund open" the donor's refund review (on a Cause v5, the cause's own page), "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
  *  the cause (source `<title> is live` → `/cause/<id>`). */
 export function causeNoticeRow(notice: CauseNotice, locale: string): { title: string; subtitle: string; href: string; kind: InboxKind } {
   const routeId = causeRouteId(notice.deployment, notice.campaignId);
@@ -34,7 +34,7 @@ export function causeNoticeRow(notice: CauseNotice, locale: string): { title: st
   if (notice.kind === "refund") return {
     title: notice.amountUnits ? inboxCopy(locale, "Refund open: you can take back {amount}", { amount: formatUsdcList(notice.amountUnits) })
       : inboxCopy(locale, "Refund open: you can take back your gift"),
-    subtitle: title, href: `/manage/${routeId}/refund`, kind: "refund",
+    subtitle: title, href: notice.deployment === "v5" ? `/cause/${routeId}` : `/manage/${routeId}/refund`, kind: "refund",
   };
   return { title: inboxCopy(locale, "{title} is live", { title }), subtitle: inboxCopy(locale, "Your cause is open for donations"),
     href: `/cause/${routeId}`, kind: "live" };
@@ -46,13 +46,13 @@ export function causeNoticeEntryId(notice: CauseNotice): string {
   return `cause:${notice.kind}:${cause}:${notice.kind === "rate" || notice.kind === "proof" ? notice.stage : 0}`;
 }
 
-/** The Cause v2-WASM route ids (`v2-5`, `v3-7`) this account gave to, from its confirmed donations, newest first.
- *  Activity names a gift by its route generation: `causeVersion` 2 (XLM), 3 or 4 (the USDC deployments). */
-export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
+/** The cause route ids (`v2-5`, `v3-7`, `v5-1`) this account gave to, from its confirmed donations, newest first. Activity
+ *  names a gift by its route generation: `causeVersion` 2 (XLM), 3, 4 or 5 (the USDC deployments). Cause v1 has no notices. */
+export function donatedCauseIds(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
   const ids: string[] = [];
   for (const item of items) {
     const context = item.context;
-    if (item.direction !== "sent" || context?.type !== "campaign-donation" || (context.causeVersion !== 2 && context.causeVersion !== 3 && context.causeVersion !== 4)
+    if (item.direction !== "sent" || context?.type !== "campaign-donation" || !context.causeVersion || context.causeVersion === 1
       || !context.referenceId || !/^[1-9]\d{0,19}$/.test(context.referenceId)) continue;
     const routeId = causeRouteId(`v${context.causeVersion}`, context.referenceId);
     if (!ids.includes(routeId)) ids.push(routeId);
