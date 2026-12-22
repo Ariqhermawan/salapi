@@ -129,6 +129,9 @@ test("a gift that never landed says so after it expired, and one the RPC forgot 
 
 test("a gift Stellar refused moved nothing and can be reviewed again at once", async () => {
   const w = giver();
+  w.chain.broken.add("reviews:limit");
+  assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "too_many_reviews");
+  w.chain.broken.clear();
   w.chain.sponsorRefuses = true;
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false)), "network_fee");
   w.chain.sponsorRefuses = false; w.chain.step = "failed"; w.chain.now += 1n;

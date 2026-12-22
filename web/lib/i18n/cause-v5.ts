@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for the organizer's side of a Cause v5 (canvas boards X1, F0-F2, U2-U9, Q1-Q8): Home's list, the cause page's
 // three steps and the withdraw sheets. English is the key; each row is [Tagalog, Indonesian, Vietnamese].
@@ -296,6 +297,7 @@ export const CAUSE_V5_COPY = {
   "This took too long, so nothing was sent. Check it and try again.": ["Masyadong natagalan, kaya walang naipadala. I-check at subukan ulit.", "Terlalu lama, jadi tidak ada yang dikirim. Cek lagi lalu coba ulang.", "Đã quá lâu nên chưa gửi gì. Hãy kiểm tra và thử lại."],
   "Sign in again to continue.": ["Mag-sign in ulit para magpatuloy.", "Masuk lagi untuk lanjut.", "Đăng nhập lại để tiếp tục."],
   "The network fee is too high right now. Nothing was sent. Try again later.": ["Masyadong mataas ang network fee ngayon. Walang naipadala. Subukan ulit mamaya.", "Biaya jaringan sedang terlalu tinggi. Tidak ada yang dikirim. Coba lagi nanti.", "Phí mạng hiện quá cao. Chưa gửi gì cả. Hãy thử lại sau."],
+  "You've already reviewed many transactions this hour. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["You've already reviewed many transactions this hour. Nothing was sent. Try again later."],
   "These photos could not be used. Choose other ones.": ["Hindi magamit ang mga photo na ito. Pumili ng iba.", "Foto ini tidak bisa dipakai. Pilih yang lain.", "Không dùng được các ảnh này. Hãy chọn ảnh khác."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì. Hãy thử lại sau giây lát."],
   "We lost the connection, so we don't know yet if this worked. Wait a moment, then check this page again.": ["Naputol ang connection, kaya hindi pa alam kung natuloy ito. Maghintay sandali, tapos i-check ulit ang page na ito.", "Koneksi terputus, jadi hasilnya belum diketahui. Tunggu sebentar, lalu cek halaman ini lagi.", "Mất kết nối nên chưa biết kết quả. Hãy đợi một chút rồi xem lại trang này."],
