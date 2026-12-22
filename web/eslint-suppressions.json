@@ -1,0 +1,532 @@
+{
+  "app/actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 2
+    }
+  },
+  "app/cause-v1-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 3
+    }
+  },
+  "app/cause-v2-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 2
+    }
+  },
+  "app/cause-v2-edit-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 3
+    }
+  },
+  "app/cause-v2-updates-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "app/disaster-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 5
+    }
+  },
+  "app/disaster-v4-actions.ts": {
+    "salapi/raw-error-text": {
+      "count": 4
+    }
+  },
+  "components/CampaignDonorActivity.tsx": {
+    "salapi/date-time-zone": {
+      "count": 2
+    }
+  },
+  "components/CampaignOrganizerUpdates.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/CircleTestnetDonate.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/CirclesSignupEmail.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/DisasterControls.tsx": {
+    "salapi/date-time-zone": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/DisasterPartnersV4.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/HomeAccountButton.tsx": {
+    "salapi/setting-owner": {
+      "count": 2
+    }
+  },
+  "components/HomeTour.tsx": {
+    "salapi/setting-owner": {
+      "count": 3
+    }
+  },
+  "components/I18nProvider.tsx": {
+    "salapi/setting-owner": {
+      "count": 5
+    }
+  },
+  "components/InstallBanner.tsx": {
+    "salapi/setting-owner": {
+      "count": 2
+    }
+  },
+  "components/MarketValue.tsx": {
+    "salapi/date-time-zone": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 3
+    }
+  },
+  "components/MarketingAside.tsx": {
+    "salapi/untranslated-text": {
+      "count": 10
+    }
+  },
+  "components/OrganizerProfileLink.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/PrototypePreviewAside.tsx": {
+    "salapi/setting-owner": {
+      "count": 5
+    },
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/PrototypeSampleNotice.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/SuccessFeedback.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/UsernameOnboarding.tsx": {
+    "salapi/setting-owner": {
+      "count": 3
+    }
+  },
+  "components/YouProfile.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/cause-v5/DonorScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "components/cause/CauseActivityFeed.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/cause/CausePartner.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/organizer/OrganizerTipsSection.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/passkey-wallet/PasskeyWallet.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/raw-error-text": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 24
+    }
+  },
+  "components/screens/ActivityReceiptSheet.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/screens/ActivityScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 3
+    }
+  },
+  "components/screens/ArisanCreateScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 2
+    }
+  },
+  "components/screens/ArisanFundingReminder.tsx": {
+    "salapi/setting-owner": {
+      "count": 1
+    }
+  },
+  "components/screens/ArisanFundingScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 3
+    },
+    "salapi/untranslated-text": {
+      "count": 92
+    }
+  },
+  "components/screens/ArisanGatheringPanel.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/ArisanJoinScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/ArisanListScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/ArisanPreviewFixturesScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/screens/ArisanRoomScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 3
+    },
+    "salapi/untranslated-text": {
+      "count": 59
+    }
+  },
+  "components/screens/CampaignCausesScreen.tsx": {
+    "salapi/setting-owner": {
+      "count": 5
+    }
+  },
+  "components/screens/CampaignReportSheet.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 11
+    }
+  },
+  "components/screens/CampaignReviews.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/CampaignScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 4
+    },
+    "salapi/setting-owner": {
+      "count": 5
+    },
+    "salapi/untranslated-text": {
+      "count": 126
+    }
+  },
+  "components/screens/CauseV1CausesScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "components/screens/CauseV1DetailScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 63
+    }
+  },
+  "components/screens/CauseV1DonationScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 4
+    },
+    "salapi/untranslated-text": {
+      "count": 34
+    }
+  },
+  "components/screens/CauseV1ManageScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 19
+    }
+  },
+  "components/screens/CauseV2ActivityManageScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/screens/CauseV2DetailScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "components/screens/CauseV2DonationScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 2
+    }
+  },
+  "components/screens/CirclesCreateScreen.tsx": {
+    "salapi/setting-owner": {
+      "count": 6
+    }
+  },
+  "components/screens/CirclesOrganizerScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 21
+    }
+  },
+  "components/screens/DisasterRecipientScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 10
+    }
+  },
+  "components/screens/LearnArticleScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/OrganizerProfileScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/setting-owner": {
+      "count": 1
+    }
+  },
+  "components/screens/PrototypeActivityDetailScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 3
+    }
+  },
+  "components/screens/PrototypeArisanListScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 8
+    }
+  },
+  "components/screens/PrototypeArisanRoomScreen.tsx": {
+    "salapi/setting-owner": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 37
+    }
+  },
+  "components/screens/PrototypeArisanStateScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 20
+    }
+  },
+  "components/screens/PrototypeCauseDetailScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/setting-owner": {
+      "count": 3
+    },
+    "salapi/untranslated-text": {
+      "count": 52
+    }
+  },
+  "components/screens/PrototypeCreateCauseScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 5
+    },
+    "salapi/raw-error-text": {
+      "count": 1
+    }
+  },
+  "components/screens/PrototypeDisasterVaultScreen.tsx": {
+    "salapi/setting-owner": {
+      "count": 4
+    },
+    "salapi/untranslated-text": {
+      "count": 12
+    }
+  },
+  "components/screens/PrototypeDonationScreen.tsx": {
+    "salapi/setting-owner": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 49
+    }
+  },
+  "components/screens/PrototypeHomeScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/setting-owner": {
+      "count": 2
+    },
+    "salapi/untranslated-text": {
+      "count": 12
+    }
+  },
+  "components/screens/PrototypeKycScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 32
+    }
+  },
+  "components/screens/PrototypeReferralsScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 23
+    }
+  },
+  "components/screens/PrototypeTopUpFlowScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 17
+    }
+  },
+  "components/screens/PrototypeWithdrawScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 33
+    }
+  },
+  "components/screens/SavingsScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/SecurityScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/screens/SendScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/screens/SettingsScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/screens/SignInScreen.tsx": {
+    "salapi/raw-error-text": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/screens/SupportedCirclesScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    },
+    "salapi/untranslated-text": {
+      "count": 21
+    }
+  },
+  "components/screens/TransparencyScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/screens/UsdcWithdrawScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/screens/WalletSuccessScreen.tsx": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "components/ui/SubmissionStatusPanel.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/ui/brand.tsx": {
+    "salapi/untranslated-text": {
+      "count": 2
+    }
+  },
+  "components/vault/AidGroupScreen.tsx": {
+    "salapi/untranslated-text": {
+      "count": 1
+    }
+  },
+  "components/web/WebActivity.tsx": {
+    "salapi/date-time-zone": {
+      "count": 2
+    }
+  },
+  "lib/featured-disaster.ts": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "lib/i18n/organizer-tip.ts": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  },
+  "lib/server/causeCampaignV2.ts": {
+    "salapi/raw-error-text": {
+      "count": 2
+    }
+  },
+  "lib/server/causeV1Drafts.ts": {
+    "salapi/raw-error-text": {
+      "count": 20
+    }
+  },
+  "lib/server/stellar.ts": {
+    "salapi/raw-error-text": {
+      "count": 8
+    }
+  },
+  "lib/transfer-share.ts": {
+    "salapi/date-time-zone": {
+      "count": 1
+    }
+  }
+}

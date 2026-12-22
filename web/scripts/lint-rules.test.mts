@@ -1,0 +1,59 @@
+// Salapi's own lint rules (eslint-rules.mjs), each run on the real code it is about: the old line must fail and the line
+// that replaced it must pass. The checks go through eslint.config.mjs, so a path the config stopped covering fails too.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { ESLint } from "eslint";
+
+const eslint = new ESLint({ cwd: fileURLToPath(new URL("..", import.meta.url)) });
+/** The salapi rules a piece of code breaks, one entry per place. */
+async function broken(filePath: string, code: string): Promise<string[]> {
+  const [result] = await eslint.lintText(code, { filePath });
+  assert.equal(result.fatalErrorCount, 0, result.messages[0]?.message);
+  return result.messages.map(message => message.ruleId ?? "").filter(rule => rule.startsWith("salapi/"));
+}
+
+const CASES: { rule: string; file: string; what: string; old: string; now: string }[] = [
+  { rule: "setting-owner", file: "components/screens/PrototypeHomeScreen.tsx", what: "the balance pill kept its own currency (Dec 2026)",
+    old: `function save(currency: string) { try { window.localStorage.setItem("salapi_home_balance_currency.v1", currency); } catch { /* memory only */ } }`,
+    now: `function save(currency: string) { setDisplayCurrency(currency); }` },
+  { rule: "setting-owner", file: "components/screens/CauseV2DetailScreen.tsx", what: "bookmarks lived in one browser only (30b78801)",
+    old: `const raw: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");`, now: `const saved = useSavedCauses();` },
+  { rule: "setting-owner", file: "components/screens/SecurityScreen.tsx", what: "Hide balance had a key per screen (0e1328cd)",
+    old: `try { setHideBalance(localStorage.getItem(HIDE_BALANCE_KEY) === "1"); } catch { /* shown */ }`, now: `const hidden = useHideBalance();` },
+
+  { rule: "raw-error-text", file: "app/actions.ts", what: "Send answered with the chain's words (779893e5)",
+    old: `export async function send() { try { await pay(); } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Your transfer could not be confirmed." }; } }`,
+    now: `export async function send() { try { await pay(); } catch (error) { return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed."); } }` },
+  { rule: "raw-error-text", file: "app/disaster-v4-actions.ts", what: "the Vault contribution did too (779893e5)",
+    old: `export async function give() { try { await pay(); } catch (error) { return { ok: false as const, error: error instanceof Error ? error.message : "Contribution failed" }; } }`,
+    now: `export async function give() { try { await pay(); } catch (error) { return { ok: false as const, error: stellarFailure(error instanceof Error ? error.message : "Contribution failed").error }; } }` },
+  { rule: "raw-error-text", file: "components/screens/OrganizerProfileScreen.tsx", what: "and so did a screen (6d15f343)",
+    old: `load().catch(reason => setError(reason instanceof Error ? reason.message : "Organizer causes could not be loaded."));`,
+    now: `load().catch(() => setError(c("Organizer causes could not be loaded.")));` },
+
+  { rule: "untranslated-text", file: "components/DisasterPartnersV4.tsx", what: "the whole Disaster Vault stayed English (68e1250a)",
+    old: `export const Panel = () => <p>Partner assignments appear when the v4 Testnet contract is configured.</p>;`,
+    now: `export const Panel = () => <p>{copy("Partner assignments appear when the v4 Testnet contract is configured.")}</p>;` },
+  { rule: "untranslated-text", file: "app/vault/legacy-d3/page.tsx", what: "so did the D3 archive (6e265d2c)",
+    old: `export const Title = () => <h2>Original pool balance</h2>;`, now: `export const Title = () => <h2>{copy("Original pool balance")}</h2>;` },
+  { rule: "untranslated-text", file: "components/vault/VaultPoolPending.tsx", what: "and the words a screen reader says (0d7e54b7)",
+    old: `export const Pool = () => <section aria-label="Shared pool balance" />;`, now: `export const Pool = () => <section aria-label={copy("Shared pool balance")} />;` },
+
+  { rule: "date-time-zone", file: "lib/i18n/activity-receipts.ts", what: "a receipt showed the server's day (3b23f8f0)",
+    old: `export const day = (date: Date) => new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(date);`,
+    now: `export const day = (date: Date, timeZone?: string) => new Intl.DateTimeFormat("en", { timeZone, day: "numeric", month: "short", year: "numeric" }).format(date);` },
+  { rule: "date-time-zone", file: "components/screens/PrototypeCreateCauseScreen.tsx", what: "Create cause's end date broke hydration (771614ea)",
+    old: "export const ends = (endDate: string, tag: string) => new Date(`${endDate}T12:00:00`).toLocaleDateString(tag, { day: \"numeric\", month: \"short\", year: \"numeric\" });",
+    now: "export const ends = (endDate: string, tag: string) => new Date(`${endDate}T12:00:00Z`).toLocaleDateString(tag, { timeZone: \"UTC\", day: \"numeric\", month: \"short\", year: \"numeric\" });" },
+];
+
+for (const { rule, file, what, old, now } of CASES) test(`${rule}: ${what}`, async () => {
+  assert.deepEqual(await broken(file, old), [`salapi/${rule}`], "the old line must fail");
+  assert.deepEqual(await broken(file, now), [], "the line that replaced it must pass");
+});
+
+test("the team's own pages, product names and single words stay out", async () => {
+  assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
+  assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault">Stellar Testnet <b>USDC</b> →</p>;`), []);
+});

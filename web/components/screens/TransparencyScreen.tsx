@@ -794,7 +794,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       }) : null} />
     <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
     <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
-    {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
+    {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{copy("The Vault could not be read right now. Try again in a moment.")}</p> : null}
     {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
       <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
         initialReference={partnerLink ?? (featured ? partnerReference(featured) : null)} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />

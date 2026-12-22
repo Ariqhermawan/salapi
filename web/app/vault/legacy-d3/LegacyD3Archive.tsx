@@ -53,7 +53,7 @@ export default function LegacyD3Archive({ archive, dollarsOnly, nowValues, event
           ? t("Payouts paused · {spent} paid in the last 24 hours · {allowance} remaining allowance.", { spent: money(pool.status.spent_24h), allowance: money(pool.status.allowance) })
           : t("Payouts active · {spent} paid in the last 24 hours · {allowance} remaining allowance.", { spent: money(pool.status.spent_24h), allowance: money(pool.status.allowance) })}</p>
         <a className={styles.link} href={`https://stellar.expert/explorer/testnet/contract/${pool.contractId}`} target="_blank" rel="noopener noreferrer"><span>{t("Open D3 contract on Stellar Expert ↗")}<span className={`${styles.exact} ${styles.mono}`}>{pool.contractId}</span></span></a>
-      </> : <p role="status" className={styles.muted}>{pool.error}</p>}
+      </> : <p role="status" className={styles.muted}>{copy("The Vault could not be read right now. Try again in a moment.")}</p>}
     </section>
 
     <section className={styles.card} aria-labelledby="d3-open-title">
