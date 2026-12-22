@@ -601,6 +601,8 @@ export const CAUSE_ORGANIZER_COPY = {
   "Donors see it in the Proof tab of your cause page.": ["Makikita ito ng mga donor sa Proof tab ng page ng fundraiser mo.", "Donatur bisa melihatnya di tab Bukti halaman galang danamu.", "Người quyên góp sẽ thấy trong thẻ Bằng chứng của trang mục đích."],
   "Post update": ["I-post ang update", "Kirim kabar", "Đăng cập nhật"],
   "Save update": ["I-save ang update", "Simpan kabar", "Lưu cập nhật"],
+  "You've posted many updates today. Try again tomorrow.": ["Marami ka nang na-post na update ngayong araw. Subukan ulit bukas.", "Kamu sudah mengirim banyak kabar hari ini. Coba lagi besok.", "Bạn đã đăng nhiều cập nhật hôm nay. Vui lòng thử lại vào ngày mai."],
+  "You've started many new causes today. Continue a saved draft, or try again tomorrow.": ["Marami ka nang nasimulang bagong cause ngayong araw. Ituloy ang naka-save na draft, o subukan ulit bukas.", "Kamu sudah memulai banyak galang dana baru hari ini. Lanjutkan draf yang tersimpan, atau coba lagi besok.", "Bạn đã bắt đầu nhiều mục đích mới hôm nay. Hãy tiếp tục bản nháp đã lưu hoặc thử lại vào ngày mai."],
   "Update posted": ["Na-post ang update", "Kabar terkirim", "Đã đăng cập nhật"],
   "Update saved": ["Na-save ang update", "Kabar tersimpan", "Đã lưu cập nhật"],
   "Update deleted": ["Na-delete ang update", "Kabar dihapus", "Đã xóa cập nhật"],

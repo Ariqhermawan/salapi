@@ -213,6 +213,8 @@ test.describe("phone", () => {
     await expect(donate).toBeFocused();
     await donate.click();
     const amount = page.getByTestId("welcome-sheet-amount");
+    // One Donate screen takes the amount and sends it (K2), so two steps, as in the web popup.
+    await expect(amount.getByRole("list", { name: "Steps" }).getByRole("listitem")).toHaveText(["1Donate", "2Done"]);
     await expect(amount.getByTestId("guest-donate")).toContainText("Salapi balance · after sign-in");
     // C09 (19 Dec 2026): the button reads Donate, as the signed-in Donate's since K2, and any amount can be typed.
     const go = amount.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true });
@@ -472,6 +474,34 @@ test.describe("computer", () => {
     await page.goto("/you");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("welcome")).toBeVisible();
+  });
+
+  test("when the welcome's own file cannot be fetched, Home loads again and Sign in works, never the error page", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!, { web: true });
+    const scripts = async () => {
+      const html = await (await page.context().request.get("/app", { headers: { accept: "text/html" } })).text();
+      return [...html.matchAll(/\/_next\/static\/[^"?\\]+\.js/g)].map(match => match[0]);
+    };
+    const withWelcome = await scripts();
+    // A guest who chose Continue as guest: Home without the welcome's file, which a newer version has since replaced.
+    await page.context().clearCookies({ name: "salapi_e2e_welcome" });
+    const home = new Set(await scripts());
+    const welcomeOnly = new Set(withWelcome.filter(path => !home.has(path)));
+    expect(welcomeOnly.size, "the welcome comes in its own file").toBeGreaterThan(0);
+    let gone = true;
+    await page.route("**/_next/static/**/*.js*", route => gone && welcomeOnly.has(new URL(route.request().url()).pathname) ? route.abort() : route.continue());
+    await page.goto("/app");
+    const signIn = async () => {
+      await page.getByRole("button", { name: "Profile and settings" }).click();
+      await page.getByTestId("settings-panel").getByRole("button", { name: "Sign in", exact: true }).click();
+    };
+    const again = page.waitForEvent("load");
+    await signIn();
+    await again;
+    gone = false;
+    await signIn();
     await expect(page.getByTestId("welcome")).toBeVisible();
   });
 });

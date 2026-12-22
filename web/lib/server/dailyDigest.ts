@@ -88,13 +88,19 @@ async function gas(since: number): Promise<DigestStats["gas"]> {
 }
 
 async function errors(since: string): Promise<DigestStats["errors"]> {
-  const { data, error } = await createSupabaseAdmin().from("app_error_logs").select("message, user_id, user_agent")
-    .gte("created_at", since).order("created_at", { ascending: false }).limit(ROWS);
-  if (error || !data) return null;
-  const byMessage = new Map<string, number>();
-  for (const row of data) byMessage.set(String(row.message), (byMessage.get(String(row.message)) ?? 0) + 1);
-  const [top, topCount] = [...byMessage.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-  return { total: data.length, identities: new Set(data.map(row => row.user_id ?? row.user_agent ?? "?")).size, top, topCount };
+  // Pages and money actions ("[server]", lib/action-errors.ts) are read apart, so many of one never crowd out the other.
+  const rows = () => createSupabaseAdmin().from("app_error_logs").select("message, user_id, user_agent").gte("created_at", since);
+  const [pages, actions] = await Promise.all([rows().not("message", "like", "[server] %"), rows().like("message", "[server] %")]
+    .map(query => query.order("created_at", { ascending: false }).limit(ROWS)));
+  if (pages.error || actions.error || !pages.data || !actions.data) return null;
+  const data = [...pages.data, ...actions.data];
+  const figures = (logged: typeof data) => {
+    const byMessage = new Map<string, number>();
+    for (const row of logged) byMessage.set(String(row.message), (byMessage.get(String(row.message)) ?? 0) + 1);
+    const [top, topCount] = [...byMessage.entries()].sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
+    return { total: logged.length, top, topCount };
+  };
+  return { ...figures(data), identities: new Set(data.map(row => row.user_id ?? row.user_agent ?? "?")).size, money: figures(actions.data) };
 }
 
 async function feedback(since: string): Promise<DigestStats["feedback"]> {

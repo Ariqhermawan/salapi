@@ -768,7 +768,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   async function saveProgress() {
     if (!live) return true;
-    if (!ownerId || !draftId) { setLiveError(c("Sign in with your Salapi account to save this cause.")); return false; }
+    if (!ownerId) { setLiveError(c("Sign in with your Salapi account to save this cause.")); return false; }
+    // Signed in, but no draft could be opened: why is already on the screen, so it stays there.
+    if (!draftId) return false;
     const saved = await createActions.saveDraft(ownerId, draftId, formForSave());
     if (!saved.ok) { setLiveError(saved.error); return false; }
     setDraftId(saved.draftId);

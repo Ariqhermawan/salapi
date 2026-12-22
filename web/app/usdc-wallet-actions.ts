@@ -16,6 +16,7 @@ import {
   consumeConfirmationIntent,
   createConfirmationIntent,
   getConfirmationWallet,
+  TOO_MANY_REVIEWS,
 } from "@/lib/server/confirmationIntent";
 
 const MAX_USDC_UNITS = 9_223_372_036_854_775_807n;
@@ -268,7 +269,8 @@ export async function prepareWalletUsdcWithdrawal(input: {
       receiveUsdc: usdcUnitsToAmount(amountUnits - WITHDRAWAL_FEE_UNITS),
       expiresAt: intent.expiresAt,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === TOO_MANY_REVIEWS) return { ok: false as const, error: error.message };
     return { ok: false as const, error: "Testnet could not prepare this USDC withdrawal. Nothing was sent; check both wallets and try again." };
   }
 }

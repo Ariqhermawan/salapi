@@ -250,7 +250,7 @@ test("memoizeSuccessByKey: one shared read per key, kept per key, a failure neve
 const UNAVAILABLE = JSON.stringify({ ok: false, error: "Cause v2 is not available." });
 
 /** causeCampaignV2.ts with the real registry, real memoizer and a stubbed Stellar read. */
-function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string }) {
+function causeV2Module(registry: Registry, chain: { token?: string; version?: number; attestor?: Uint8Array; campaignToken?: string; campaignError?: string }) {
   const rpc: Array<{ contractId: string; method: string }> = [];
   const exports = {} as typeof import("../lib/server/causeCampaignV2.ts");
   const modules: Record<string, unknown> = {
@@ -277,12 +277,13 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
         if (method === "token") return chain.token ?? IDS.xlmSac;
         if (method === "payout_attestation_key") return chain.attestor ?? new Uint8Array(32).fill(7);
         if (method === "clock") return 1_800_000_000n;
+        if (method === "campaign" && chain.campaignError) throw new Error(chain.campaignError);
         if (method === "campaign") return { id: String(args[0]), unlisted: false, config: { token: chain.campaignToken ?? IDS.xlmSac } };
         throw new Error(`Unexpected read ${method}`);
       },
     }),
   };
-  runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Buffer, URL, Uint8Array, process: { env: registry.env },
+  runInNewContext(transpiled("../lib/server/causeCampaignV2.ts"), { exports, Error, Buffer, URL, Uint8Array, process: { env: registry.env },
     require: (name: string) => { if (name === "@/lib/cause-budget") return causeBudget;
       if (name === "@/lib/cause-partner") return causePartner;
       if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
@@ -313,6 +314,9 @@ test("the keyed deployment check verifies version, token and attestor per contra
   const wrongToken = causeV2Module(registry, { campaignToken: IDS.usdcSac });
   await assert.rejects(wrongToken.api.readCauseV2Campaign(v2, "5"), /Cause v2 is unavailable\./);
   assert.equal(JSON.stringify(await wrongToken.api.publicCauseV2Detail("5")), UNAVAILABLE);
+  // A number no cause has is the caller's; any other contract error passes through as it is.
+  for (const [campaignError, told] of [["HostError: Error(Contract, #1)", /^Error: There is no cause with this number\.$/], ["HostError: Error(Contract, #13)", /^Error: HostError: Error\(Contract, #13\)$/]] as const)
+    await assert.rejects(causeV2Module(registry, { campaignError }).api.readCauseV2Campaign(v2, "5"), told);
   const detail = await ok.api.publicCauseV2Detail("5");
   assert.equal(detail.ok && detail.contractId, IDS.v2, "the cause-campaign-v2 namespace reads Cause v2");
   await assert.rejects(ok.api.readCauseV2Campaign(null, "5"), /Cause v2 is not configured\./, "no deployment, no read");

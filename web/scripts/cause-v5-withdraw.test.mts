@@ -415,7 +415,7 @@ test("only the cause's organizer, signed in, with a wallet the server can sign f
 });
 
 test("a permit key that is not the contract's own signs nothing", async () => {
-  for (const attestorSecret of [SALAPI.secret(), "", `${ATTESTOR.secret()} `]) {
+  for (const attestorSecret of [SALAPI.secret(), "", `${ATTESTOR.secret()}X`]) {
     const w = world({ attestorSecret });
     assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable");
     assert.equal(w.intents.size, 0);

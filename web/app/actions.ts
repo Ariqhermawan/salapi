@@ -2313,6 +2313,8 @@ export async function joinCirclesWaitlist(input: {
   notifyOk: boolean;
   marketingOk: boolean;
 }) {
+  // The catalog closed on 2 December 2026 (app/circles/closed.ts): only the preview still shows these screens.
+  if (!isLocalPreview) return { ok: false as const, error: "Launch notifications are unavailable. Nothing was saved." };
   const { saveCirclesLaunchSubscription } = await import("@/lib/server/circlesSignup");
   return saveCirclesLaunchSubscription(input);
 }

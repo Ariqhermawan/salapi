@@ -376,6 +376,9 @@ function publishedContractId(value?: unknown) {
   return contractId;
 }
 
+/** New drafts one account may start in a day. Saving a draft that exists is never counted. */
+const MAX_NEW_DRAFTS_PER_DAY = 30;
+
 export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: unknown, value: unknown, contractIdValue?: unknown) {
   try {
     const wallet = await walletFor(expectedOwnerId);
@@ -384,6 +387,10 @@ export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: u
     const { admin } = adminOrThrow();
     let draftId: string;
     if (draftIdValue === null || draftIdValue === undefined || draftIdValue === "") {
+      const { count } = await admin.from(tableFor(contractId)).select("draft_id", { count: "exact", head: true })
+        .eq("owner_id", wallet.ownerId).gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+      if ((count ?? 0) >= MAX_NEW_DRAFTS_PER_DAY)
+        throw new Error("You've started many new causes today. Continue a saved draft, or try again tomorrow.");
       const { data, error } = await admin.from(tableFor(contractId)).insert({ owner_id: wallet.ownerId, contract_id: contractId,
         creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
       if (error || typeof data?.draft_id !== "string" || !UUID.test(data.draft_id)) throw new Error("The cause draft could not be saved.");
