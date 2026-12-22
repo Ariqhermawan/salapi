@@ -1,38 +1,33 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pageModules } from "../scripts/app-require.ts";
+import { screenModules } from "./screen-modules";
 
 // Actual React components + private-read hook. Auth and HTTP are controlled
 // fixtures, not proof of a real login, wallet balance or on-chain donation.
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
-// The page's own scope has `f` (the fixture) and `auths`. Everything not named here is the real module, the
-// stale-while-revalidate cache included: an account swap and a sign-out must clear it (asserted below).
-const modules = pageModules(["@/components/AvailableWalletBalance", "@/components/CampaignDonationBadge", "@/lib/ui/useOwnedAccountRead",
-  "@/lib/campaign-support", "@/lib/ui/private-cache", "react", "react-dom", "react-dom/client"], {
-  "@/lib/supabase/env": `{supabaseConfigured:()=>true}`,
-  "@/lib/local-preview": `{isLocalPreview:false}`,
-  "@/components/I18nProvider": `{useT:()=>({locale:'en'})}`,
-  // A viewer still on XLM (the rollout off): the balance card reads as before (lib/server/xlmDisplay.ts).
-  "@/components/XlmDisplayProvider": `{useXlmDollarsOnly:()=>false}`,
-  "@/lib/supabase/client": `{createSupabaseBrowser:()=>({auth:{onAuthStateChange(cb){
+/** Everything else these components import is the real module (screen-modules.ts). */
+const modules = screenModules(["components/AvailableWalletBalance", "components/CampaignDonationBadge", "lib/ui/useOwnedAccountRead",
+  "lib/campaign-support", "lib/ui/private-cache"], {
+  "lib/supabase/env": "{supabaseConfigured:()=>true}",
+  "lib/supabase/client": `{hasAuthCookie:()=>Boolean(f.owner),createSupabaseBrowser:()=>({auth:{onAuthStateChange(cb){
     auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
     return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
   }}})}`,
+  "components/I18nProvider": "{useT:()=>({locale:'en'})}",
   // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its element and text, with
   // the mark a balance being checked carries (components/ui/MoneyFlow.tsx).
-  "@/components/ui/MoneyFlow": `{default:p=>require('react').createElement('number-flow-react',{'data-checking':p.checking?'':undefined},p.value)}`,
+  "components/ui/MoneyFlow": "{__esModule:true,default:p=>require('react').createElement('number-flow-react',{'data-checking':p.checking?'':undefined},p.value)}",
 });
 const css = ["AvailableWalletBalance", "CampaignDonationBadge"].map(name => readFileSync(join(process.cwd(), `components/${name}.module.css`), "utf8")).join("\n");
 
 async function mount(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px Arial;background:#f4f7fb;margin:0;padding:16px}main{max-width:430px;margin:auto}button{border:0;background:transparent}article{padding:12px;border:1px solid #ddd;border-radius:14px;background:white;margin:8px 0}${css}</style><main><h1>Before sending</h1><div id="fixture-root"></div></main>`);
-  await page.addScriptTag({ content: `
+  await page.addScriptTag({ content: `${modules}
     const f = window.fixture = {owner:'${owner}', reads:[], path:'/api/account/campaign-support?ids=1,2', amount:2000000000n};
     const auths = new Set();
-    ${modules}
     window.fetch=(url,options)=>new Promise(resolve=>{const read={url,options,owner:f.owner};
       read.resolve=value=>{read.done=true;resolve({ok:true,json:async()=>value})};f.reads.push(read);});
     const React=require('react'), Balance=require('@/components/AvailableWalletBalance').default, Badge=require('@/components/CampaignDonationBadge').default;

@@ -40,7 +40,6 @@ test("start-gate fixtures show roster, funding, and ready states without submitt
 test("fixture route is Local Preview-only and the screen has no write or network boundary", () => {
   const route = readFileSync(new URL("../app/arisan/preview/page.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/ArisanPreviewFixturesScreen.tsx", import.meta.url), "utf8");
-  // Home, not /arisan: Arisan is closed in production (414bf8aa, 3 Dec 2026).
   assert.match(route, /if \(!isLocalPreview\) redirect\("\/app"\)/);
   assert.doesNotMatch(screen, /@\/app\/actions|sessionStorage|localStorage|fetch\s*\(|onClick|<button/);
   assert.match(screen, /read-only|READ ONLY|HANYA BACA/i);

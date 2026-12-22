@@ -12,7 +12,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as sdk from "@stellar/stellar-sdk";
 import { UserIcon } from "@phosphor-icons/react/dist/csr/User";
-import { appRequire, pageModules } from "./app-require.ts";
+import { appRequire } from "./app-require.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), WEB = join(HERE, "..");
 const made: string[] = [];
@@ -151,37 +151,14 @@ test("forbid proves a module is not imported, however deep and however it is spe
   return assert.rejects(later() as Promise<unknown>, /clean must not import @\/lib\/usdc-money/);
 });
 
-test("the page table runs the same graph with the same rules, packages included", () => {
-  const at = app({ "Screen.tsx": `import { useState } from "react"; import Link from "next/link"; import { useRouter } from "next/navigation"; import { tip } from "./new"; import { save } from "./actions";
-      import styles from "./Screen.module.css"; import { rate } from "./rate"; export const go = () => useRouter(); export const send = () => save();
-      export default function Screen() { const [n] = useState(2); return <Link className={styles.row} href="/">{tip()}{rate()}{n}</Link>; }`,
-  "new.ts": `import { formatUsdcList } from "@/lib/usdc-money"; export const tip = () => formatUsdcList("20000000");`, "rate.ts": `export const rate = () => " real ";`,
-  "Screen.module.css": "", "actions.ts": `"use server"; export async function save() {}` });
-  const name = (file: string) => `@/${relative(WEB, join(HERE, at(file))).replaceAll("\\", "/")}`, screen = name("Screen.tsx").replace(".tsx", "");
-  const table = pageModules([screen, "react", "react-dom/server.browser"], { "next/link": `{ default: props => require("react").createElement("a", { ...props, title: here }) }`,
-    [name("rate.ts")]: `{ rate: () => " mine " }` });
-  const errors: string[] = [];
-  const browser = { console: { error: (text: string) => errors.push(text) }, URL, TextEncoder, setTimeout, queueMicrotask,
-    MessageChannel: class { port1 = {}; port2 = { postMessage() {} }; } }; // a real channel would keep this process open
-  const page = runInNewContext(`const here = "page scope";\n${table}\n({ require })`, browser) as { require(name: string): Record<string, unknown> };
-  const { renderToStaticMarkup: draw } = page.require("react-dom/server.browser") as { renderToStaticMarkup(element: unknown): string };
-  const { createElement } = page.require("react") as { createElement(type: unknown): unknown };
-  const real = page.require(screen) as Any;
-  assert.equal(draw(createElement(real.default)), `<a class="row" href="/" title="page scope">$2.00 mine 2</a>`);
-  assert.throws(real.go, /next\/navigation: useRouter\(\) was called without a stand-in/);
-  assert.throws(real.send, /actions: save\(\) was called without a stand-in/);
-  assert.equal(errors.length, 2);
-  assert.throws(() => page.require("@/lib/money"), /add it to the entries of pageModules/);
-  assert.throws(() => pageModules([screen], { "@/lib/no-such-file": "{}" }), /Cannot resolve app module/);
-});
-
 // A file that compiles app code by hand, or refuses a dependency it does not know, keeps its own list of imports: the
 // next import breaks it.
 const OWN_MAP = /transpileModule|\btranspiled\(|compileFunction|stripTypeScriptTypes|\b(?:Unexpected|Unreviewed|Unstubbed|Forbidden|Unknown) [\w -]*(?:dependency|import|module|require)\b/;
 /** Files that stay as they are, each with the reason. */
 const ALLOWED: Record<string, string> = {
   "scripts/app-require.test.mts": "this check's own words",
-  "scripts/seed/app-modules.ts": "the compiler every loader here shares",
+  "scripts/seed/app-modules.ts": "the compiler the Node loaders share",
+  "e2e/screen-modules.ts": "the loader of the browser specs",
   "scripts/qa-circles-provision.mts": "no test: run by hand, it talks to Testnet, which the tests' loader refuses",
   "scripts/verify-account-photo-provider.mts": "no test: run by hand, it talks to the storage provider, which the tests' loader refuses",
   "scripts/verify-arisan-funding-abi.mts": "no test: run by hand with the Rust toolchain",
@@ -193,7 +170,7 @@ test("no test or browser fixture keeps its own map of imports", () => {
   const own = files.filter(name => !(name in ALLOWED) && OWN_MAP.test(readFileSync(join(WEB, name), "utf8")));
   // Files not converted yet, one a line. It only gets shorter: a converted file must leave it, and none may join.
   const toConvert = readFileSync(join(HERE, "app-require-to-convert.txt"), "utf8").split(/\s+/).filter(Boolean);
-  assert.deepEqual(own.filter(name => !toConvert.includes(name)), [], "these keep their own import map: load the module with appRequire or pageModules (scripts/app-require.ts)");
+  assert.deepEqual(own.filter(name => !toConvert.includes(name)), [], "these keep their own import map: load the module with scripts/app-require.ts, or e2e/screen-modules.ts in a browser spec");
   assert.deepEqual(toConvert.filter(name => !own.includes(name)), [], "these are converted, or gone: take them out of scripts/app-require-to-convert.txt");
   assert.deepEqual(Object.keys(ALLOWED).filter(name => !files.includes(name)), [], "an allowed file that is gone");
 });

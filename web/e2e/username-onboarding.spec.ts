@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pageModules } from "../scripts/app-require.ts";
+import { screenModules } from "./screen-modules";
 
 // The actual optional `/username` screen (source `Username06.tsx`) + React effects in an isolated browser.
 // Auth/server boundaries are fixtures, not Gmail signup or on-chain evidence.
@@ -9,38 +9,36 @@ import { pageModules } from "../scripts/app-require.ts";
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
 const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
-// The page's own scope has `fixture` and `auth`. Everything not named here is the real module.
-const modules = pageModules(["@/components/UsernameOnboarding", "react", "react-dom", "react-dom/client"], {
-  "next/navigation": `{ usePathname: () => fixture.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace(path) { fixture.replacements.push(path); } }) }`,
-  "@remixicon/react": `new Proxy({}, {get: () => () => null})`,
-  "@/app/username-onboarding-actions": `{ completeUsername() { throw Error('No registration in a read-only fixture'); } }`,
-  "@/app/username/actions": `{ async checkUsernameAvailability() { return 'available'; } }`,
-  "@/app/actions": `{ checkSubmittedTransaction() { throw Error('No transaction in this fixture'); } }`,
-  "@/lib/supabase/env": `{ supabaseConfigured: () => true }`,
-  "@/lib/local-preview": `{ isLocalPreview: false, PREVIEW_USERNAME_KEY: 'fixture-preview-username' }`,
-  "@/lib/entry-toast": `{ showToast(text) { fixture.toasts.push(text); } }`,
-  "@/lib/ui/useGoBack": `{ useGoBack: () => () => { fixture.backs++; } }`,
-  "@/lib/ui/username-ask": `{ noteUsernameAsked() { fixture.asked = (fixture.asked ?? 0) + 1; } }`,
-  "@/lib/analytics": `{ track(event) { fixture.tracked.push(event); } }`,
-  "@/components/I18nProvider": `{ useT: () => ({ locale: 'en' }) }`,
-  "@/components/WebView": `{ useWebLayoutShown: () => false }`,
-  "@/components/web/WebEntryCard": `{ default: () => null }`,
-  "@/lib/supabase/client": `{ createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
+/** Everything else the screen imports is the real module (screen-modules.ts). */
+const modules = screenModules(["components/UsernameOnboarding"], {
+  "next/navigation": "{ usePathname: () => fixture.path, useSearchParams: () => new URLSearchParams(), useRouter: () => ({ replace(path) { fixture.replacements.push(path); } }) }",
+  "app/username-onboarding-actions": "{ completeUsername() { throw Error('No registration in a read-only fixture'); } }",
+  "app/username/actions": "{ async checkUsernameAvailability() { return 'available'; } }",
+  "app/actions": "{ checkSubmittedTransaction() { throw Error('No transaction in this fixture'); } }",
+  "lib/supabase/env": "{ supabaseConfigured: () => true }",
+  "lib/supabase/client": `{ createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
     fixture.mounts++;
     auth = cb;
     queueMicrotask(() => cb('INITIAL_SESSION', {user: {id: fixture.owner, is_anonymous: false}}));
     return {data: {subscription: {unsubscribe() {}}}};
   } }}) }`,
+  "lib/entry-toast": "{ showToast(text) { fixture.toasts.push(text); } }",
+  "lib/ui/useGoBack": "{ useGoBack: () => () => { fixture.backs++; } }",
+  "lib/ui/username-ask": "{ noteUsernameAsked() { fixture.asked = (fixture.asked ?? 0) + 1; } }",
+  "lib/analytics": "{ track(event) { fixture.tracked.push(event); } }",
+  "components/I18nProvider": "{ useT: () => ({ locale: 'en' }) }",
+  // The web version (only with its cookie on a computer) is never drawn here.
+  "components/WebView": "{ useWebLayoutShown: () => false }",
+  "components/web/WebEntryCard": "{ __esModule: true, default: () => null }",
 });
 const styles = readFileSync(join(process.cwd(), "components/screens/EntryFlow.module.css"), "utf8");
 
 async function mount(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
   await page.setContent(`<style>${styles}</style><main><h1>Salapi account</h1><p>Home and Vaults remain visible while verifying.</p></main><div id="fixture-root"></div><div id="phone-layer"></div>`);
-  await page.addScriptTag({ content: `
+  await page.addScriptTag({ content: `${modules}
     const fixture = window.fixture = { path: '/username', owner: '${owner}', reads: [], flashes: 0, mounts: 0, replacements: [], toasts: [], backs: 0, tracked: [] };
     let auth;
-    ${modules}
     window.fetch = (url, options) => new Promise(resolve => fixture.reads.push({
       owner: options.headers['X-Salapi-Owner'],
       resolve: value => resolve({ok: true, json: async () => value}),

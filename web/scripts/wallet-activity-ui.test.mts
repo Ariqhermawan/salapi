@@ -12,6 +12,9 @@ import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-act
 import { appRequire } from "./app-require.ts";
 import { instantTapStub, moneyFlowStub } from "./instant-taps-stubs.mts";
 
+// The app adds the year to a date from another year, so these 2026 dates read longer from 2027 on.
+const YEAR = new Date().getFullYear() === 2026 ? "" : " 2026,";
+
 // The real donation-cover rule, with an empty Circles catalog like the vaultCircleCover fixture.
 const emptyCatalog = { "@/lib/circles/seed": { SEED_CIRCLES: [] } };
 const coverRule = appRequire({ stubs: emptyCatalog })<{ donationRowCover(context: unknown): string | null }>("@/lib/vault-campaign-cover");
@@ -939,7 +942,7 @@ test("a confirmed Cause v2 donation reads Donated, matches its filter and opens 
   assert.equal(row.props.href, `/activity/${donation.hash}.25791987282128897.sac-0`);
   assert.equal(row.props["aria-haspopup"], undefined);
   // Layout B (owner, 10 Dec 2026): kind and time, the amount, then "for" and the cause.
-  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
+  assert.match(text(row), new RegExp(String.raw`^DonatedOct 6,${YEAR} \d\d:\d\d−5 XLMforClean water for Barangay 7`));
   assert.match(String(row.props["aria-label"]), /^Donated\. for Clean water for Barangay 7\. /);
   assert.doesNotMatch(text(row), /Sent|Stellar contract/);
   h.click("Donated");
@@ -1004,7 +1007,7 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const grant: WalletActivityItem = { ...item("101:payment"), kind: "payment", asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", grant: true };
   h.historyRequests[0].deferred.resolve(pageResult([grant])); await h.flush();
   const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
-  assert.match(text(card(grant.id)), /^Welcome USDCOct 6, \d\d:\d\d\+\$100\.00fromSalapi/);
+  assert.match(text(card(grant.id)), new RegExp(String.raw`^Welcome USDCOct 6,${YEAR} \d\d:\d\d\+\$100\.00fromSalapi`));
   assert.equal(card(grant.id).props["data-art"], "grant");
   assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
   assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
@@ -1030,7 +1033,7 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const before = mount(); before.emitAuth("owner-a"); await before.flush();
   before.historyRequests[0].deferred.resolve(pageResult([funding])); await before.flush();
   const fundingCard = nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)!;
-  assert.match(text(fundingCard), /^Top upOct 6, \d\d:\d\d\+10000 XLMfromStellar wallet/);
+  assert.match(text(fundingCard), new RegExp(String.raw`^Top upOct 6,${YEAR} \d\d:\d\d\+10000 XLMfromStellar wallet`));
   assert.equal(fundingCard.props["data-art"], undefined);
   before.unmount();
 
@@ -1100,7 +1103,7 @@ test("a donation with a verified cover sits on it: a lazy photo under a dark sha
   const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
   assert.ok(nodes(row).some(node => node.props.className === "activityCoverWash"));
   assert.equal(row.props["data-art"], undefined);
-  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
+  assert.match(text(row), new RegExp(String.raw`^DonatedOct 6,${YEAR} \d\d:\d\d−5 XLMforClean water for Barangay 7`));
   h.unmount();
 });
 

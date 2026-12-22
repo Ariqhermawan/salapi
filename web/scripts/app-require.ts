@@ -1,5 +1,6 @@
-// Runs a real app module (app/, components/, lib/) in a unit test or a browser fixture. A test names only what it replaces
-// on purpose; every other import is the real module, compiled the same way, so a new import needs no change here:
+// Runs a real app module (app/, components/, lib/) in a unit test. A test names only what it replaces on purpose; every
+// other import is the real module, compiled the same way, so a new import needs no change here (a browser spec uses
+// e2e/screen-modules.ts):
 //
 //   const load = appRequire({ stubs: { "@/lib/supabase/env": { supabaseConfigured: () => true } }, globals: { window } });
 //   const { default: Screen } = load<typeof import("../components/X.tsx")>("@/components/X");
@@ -12,7 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import net from "node:net";
-import { isAbsolute, resolve } from "node:path";
+import { resolve } from "node:path";
 import { appPath, compileAppFile, resolveAppFile, runAppFile, type AppModule } from "./seed/app-modules.ts";
 
 type Exports = Record<string | symbol, unknown>;
@@ -31,7 +32,6 @@ if (!WEB) throw new Error("Run the tests from web/ (or the repository root).");
 const nodeRequire = createRequire(resolve(WEB, "package.json"));
 const BOUNDARY = /^(?:next\/(?:headers|navigation|cache)$|@supabase\/)/;
 const STATIC_IMPORT = /^(?:(?:const|var) \w+ = )?(?:__\w+\()?require\("([^"]+)"\)/gm;
-const ANY_IMPORT = /\brequire\(["']([^"']+)["']\)/g;
 
 /** The file an import names (null for a package) and its one name: "@/lib/x" however it is spelled. */
 function target(spec: string, from: string): { file: string | null; name: string } {
@@ -63,7 +63,6 @@ function refusal(message: string): Error {
   return new Error(message);
 }
 
-// The next two are also printed into a page by pageModules, so they use nothing from this file.
 /** What an importer sees: `own` (a test's stand-in) first, then `rest`, which is not asked for before it is needed. */
 function moduleView(own: object | null | undefined, rest: () => object, isPackage: boolean): object {
   const mine = own as Exports | null | undefined;
@@ -90,10 +89,10 @@ function moduleView(own: object | null | undefined, rest: () => object, isPackag
   return view;
 }
 /** A module that only works inside Next.js or against a server: importing it is fine, calling it is not. */
-function boundaryModule(name: string, from: string, refuse: (message: string) => Error): object {
+function boundaryModule(name: string, from: string): object {
   const members: Record<string, unknown> = {};
   const refused = (member: string) => function () {
-    throw refuse(`${name}: ${member}() was called without a stand-in (imported by ${from}). Add it to this test's stubs: { "${name}": { ${member}: … } }`);
+    throw refusal(`${name}: ${member}() was called without a stand-in (imported by ${from}). Add it to this test's stubs: { "${name}": { ${member}: … } }`);
   };
   return new Proxy(members, { get(_, key) {
     if (key === "__esModule") return true;
@@ -191,7 +190,7 @@ export function appRequire({ stubs = {}, globals = {}, forbid = [] }: AppRequire
     const real = (): object => {
       if (/^(?:server|client)-only$/.test(name)) return {};
       // A server action file the test loaded itself is the real one for its importers too.
-      if (file ? !cache.has(file) && isServerAction(file) : BOUNDARY.test(name)) return boundaryModule(name, importer, refusal);
+      if (file ? !cache.has(file) && isServerAction(file) : BOUNDARY.test(name)) return boundaryModule(name, importer);
       return asset(file ?? name) ?? (file ? evaluate(file) : loadPackage(spec));
     };
     const key = stubbed.get(name);
@@ -205,63 +204,4 @@ export function appRequire({ stubs = {}, globals = {}, forbid = [] }: AppRequire
     if (forbidden.length) walkForbidden(file, [`@/${appPath(WEB, file)}`]);
     return evaluate(file) as T;
   };
-}
-
-/**
- * The same loader for a page without a server: a script text that defines `require(name)` over the real import graph of
- * `entries` ("@/components/X", "react-dom/client"), app modules and packages. `stubs` gives each stand-in as the source of a
- * JavaScript expression, read at its first import in the scope this text is put in. The fixture decides what CSS the page has.
- */
-export function pageModules(entries: string[], stubs: Record<string, string> = {}): string {
-  const stubbed = stubNames(stubs);
-  const table = new Map<string, string>(), alias: Record<string, string> = {};
-  /** Adds what `spec` names, with everything it imports, and gives its id: one per file. */
-  function add(spec: string, from: string): string | null {
-    const inPackage = from.includes("node_modules");
-    const { file, name } = inPackage ? { file: null, name: spec.replace(/^node:/, "") } : target(spec, from);
-    let source = file, id = name;
-    if (!file && !stubbed.has(name) && !BOUNDARY.test(name) && !/^(?:server|client)-only$/.test(name)) {
-      try { source = (inPackage ? createRequire(from) : nodeRequire).resolve(spec); } catch { return null; } // an optional dependency
-      if (isAbsolute(source)) id = appPath(WEB, source); else source = null;
-      if (!inPackage) alias[name] = id;
-    }
-    if (table.has(id)) return id;
-    if (/^(?:server|client)-only$/.test(name)) { table.set(id, "{ run() {} }"); return id; }
-    if (source?.endsWith(".css")) { table.set(id, "{ css: true }"); return id; }
-    let code = source && !(file && isServerAction(file)) ? file ? compileAppFile(file) : readFileSync(source, "utf8") : null;
-    // Only CommonJS runs here; anything else can be imported but not called.
-    if (code === null || !file && /^(?:import|export)\b/m.test(code)) { table.set(id, "{}"); return id; }
-    table.set(id, ""); // before its imports, for a cycle
-    if (source!.endsWith(".json")) code = `module.exports = ${code}`;
-    // A package's entry picks its build by NODE_ENV: only the production one goes to the page.
-    code = code.replace(/if \(process\.env\.NODE_ENV === ['"]production['"]\) \{([^{}]*)\} else \{[^{}]*\}/g, "$1");
-    const names = Object.fromEntries([...code.matchAll(ANY_IMPORT)].map(([, next]) => [next, add(next, source!)]).filter(([, next]) => next));
-    table.set(id, `{ names: ${JSON.stringify(names)}, run(module, exports, require, process, global) {${code}\n} }`);
-    return id;
-  }
-  for (const entry of [...entries, ...Object.keys(stubs)]) if (!add(entry, resolve(WEB, "page"))) throw new Error(`"${entry}" is neither an app module nor an installed package.`);
-  return `const require = (() => {
-    const moduleView = ${moduleView.toString()};
-    const boundaryModule = ${boundaryModule.toString()};
-    const refuse = message => { console.error(message); return Error(message); };
-    const alias = ${JSON.stringify(alias)};
-    const table = {${[...table].map(([id, entry]) => `${JSON.stringify(id)}: ${entry}`).join(",\n")}};
-    const stubs = {${[...stubbed].map(([id, key]) => `${JSON.stringify(id)}: () => (${stubs[key]})`).join(",\n")}};
-    const ran = {}, views = {};
-    const real = (id, from) => {
-      if (ran[id]) return ran[id].exports;
-      const { css, names, run } = table[id];
-      if (css) return { __esModule: true, default: new Proxy({}, { get: (_, name) => typeof name === "string" ? name : undefined }) };
-      if (!run) return boundaryModule(id, from, refuse);
-      const module = ran[id] = { exports: {} };
-      run(module, module.exports, spec => load(names[spec], spec, id), { env: { NODE_ENV: "production" } }, globalThis);
-      return module.exports;
-    };
-    const load = (id, spec, from) => {
-      if (!id || !table[id]) throw Error(spec + " is not in this page (asked by " + from + "): add it to the entries of pageModules.");
-      if (id in stubs) return views[id] ??= moduleView(stubs[id](), () => real(id, from), !id.startsWith("@/"));
-      return id.startsWith("@/") ? views[id] ??= moduleView(null, () => real(id, from), false) : real(id, from);
-    };
-    return name => load(alias[name] ?? name, name, "the page");
-  })();`;
 }

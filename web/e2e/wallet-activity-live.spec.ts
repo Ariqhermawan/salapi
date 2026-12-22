@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pageModules } from "../scripts/app-require.ts";
+import { screenModules } from "./screen-modules";
 
 // Real Activity component, refresh transport and ledger watcher. Auth, ledger
 // signals and confirmed pages are isolated fixtures, not actual transactions.
@@ -11,51 +11,36 @@ const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const coverPath = "/circles/generated/tino-relief.png";
 const campaignTitle = "Tino survivors, Cebu - rebuild a fishing barangay";
 const explorerReceipt = `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`;
-// The page's own scope has `f` (the fixture), `auths`, `priceSnapshot` and `React()`. Everything not named here is the real module.
-const modules = pageModules(["@/components/screens/ActivityScreen", "@/lib/wallet-activity", "react", "react-dom/client"], {
-  "@remixicon/react": `new Proxy({},{get:()=>()=>null})`,
-  "next/link": `{default:p=>React().createElement('a',p,p.children)}`,
-  "next/image": `{default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})}`,
-  "next/navigation": `{useRouter:()=>({replace(){},push(){},prefetch(){}}),useSearchParams:()=>new URLSearchParams()}`,
-  "@/components/ui/VaultGift": `{VaultGiftShareSheet:()=>null}`,
-  // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
-  "@/components/screens/TransferActivityDetail": `{default:()=>null}`,
-  "@/components/WebView": `{useWebView:()=>false,useWebLayoutShown:()=>false}`,
-  "@/components/screens/AccountKit": `{useScrolled:()=>false}`,
-  "@/components/web/WebActivity": `{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null}`,
-  "@/components/SessionCookieHint": `{useNoSessionCookie:()=>false}`,
-  "@/components/AccountAvatar": `{default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))}`,
-  "@/components/MarketPricesProvider": `{useMarketPrices:()=>({prices:priceSnapshot})}`,
-  "@/components/XlmDisplayProvider": `{useXlmDollarsOnly:()=>false}`,
-  "@/components/I18nProvider": `{useT:()=>({currency:'en',locale:'en'})}`,
-  "@/lib/ui/useGoBack": `{useGoBack:()=>()=>{}}`,
-  "@/lib/ui/currency": `{formatLocal:String}`,
-  "@/lib/local-preview": `{isLocalPreview:false,PREVIEW_WALLET:{}}`,
-  "@/lib/local-preview-history": `{listPreviewTransfers:()=>{throw Error('No preview records')}}`,
-  "@/lib/supabase/env": `{supabaseConfigured:()=>true}`,
-  "@/lib/supabase/client": `{createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})}`,
-  "@/components/ui/kit": `{Ico:new Proxy({},{get:()=>()=>null}),T:{action:'#4666e5'},IconButton:p=>React().createElement('button',{'aria-label':p.ariaLabel,onClick:p.onClick},p.children),PoweredByStellar:()=>React().createElement('p',null,'Powered by Stellar')}`,
-  "@/components/ui/icons": `{Ico:new Proxy({},{get:()=>()=>null})}`,
-  // Both sheets are on this page as plain CSS, so the receipt's class names carry a prefix.
-  "@/components/screens/ActivityReceiptSheet.module.css": `{default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})}`,
+/** Everything else Activity imports is the real module (screen-modules.ts). */
+const modules = screenModules(["components/screens/ActivityScreen", "lib/wallet-activity"], {
+  "lib/supabase/env": "{supabaseConfigured:()=>true}",
+  "lib/supabase/client": `{hasAuthCookie:()=>Boolean(f.owner),createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),
+    onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})}`,
+  "app/referral-actions": "{}",
+  "components/MarketPricesProvider": "{useMarketPrices:()=>({prices:priceSnapshot})}",
+  "components/I18nProvider": "{useT:()=>({currency:'en',locale:'en'})}",
+  // The web version (only with its cookie on a computer) is never drawn here.
+  "components/WebView": "{useWebView:()=>false,useWebLayoutShown:()=>false}",
+  "components/web/WebActivity": "{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null}",
+  "components/screens/ActivityReceiptSheet.module.css": "{__esModule:true,default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})}",
 });
 const readCss = (name: string) => readFileSync(join(process.cwd(), `components/screens/${name}.module.css`), "utf8");
 const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}`;
 async function mount(page: Page, width = 390, stream = true, withQuote = false) {
   await page.setViewportSize({ width, height: 844 });
   await page.clock.install();
-  await page.route(`https://activity-fixture.test${coverPath}`, route => route.fulfill({
-    path: join(process.cwd(), "public", coverPath),
-  }));
+  await page.route("https://activity-fixture.test/**", route => {
+    const path = join(process.cwd(), "public", new URL(route.request().url()).pathname);
+    return existsSync(path) ? route.fulfill({ path }) : route.abort();
+  });
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><base href="https://activity-fixture.test/"><title>Activity live update QA</title><style>body{font:16px Arial;background:#f4f7fb;margin:0}*{box-sizing:border-box}button{font:inherit;cursor:pointer}#app-content{height:844px;overflow:auto;max-width:660px;margin:auto}${css}</style><main id="app-content"><div id="fixture-root"></div></main>`);
-  await page.addScriptTag({ content: `
+  await page.addScriptTag({ content: `${modules}
     const f=window.fixture={owner:'${owner}',streams:[],reads:[],hold:false,pending:[],items:[],online:true,visibility:'visible',clipboard:null};
     const quoteTime=Math.floor(Date.now()/1000);
     const priceSnapshot=${withQuote}
       ? {status:'fresh',source:'CoinGecko',fetchedAt:quoteTime,assets:{xlm:{prices:{usd:0.2},updatedAt:quoteTime},usdc:{prices:{usd:1},updatedAt:quoteTime}}}
       : {status:'unavailable',source:'CoinGecko'};
     const auths=new Set(),React=()=>require('react');
-    ${modules}
     f.item=(id,amount='10000000')=>({id:id+':payment',hash:'a'.repeat(64),createdAt:'2026-10-08T09:00:00Z',direction:'received',amountStroops:amount,counterparty:'${counterparty}',kind:'payment',asset:require('@/lib/wallet-activity').XLM_ACTIVITY_ASSET,fee:{status:'unavailable'}});
     f.items=Array.from({length:12},(_,i)=>f.item(String(200-i)));
     f.items[2].fee={status:'available',amountStroops:'321',payer:'${wallet}',paidByWallet:true,transactionHash:'a'.repeat(64),feeBump:false};

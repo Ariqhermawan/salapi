@@ -218,6 +218,10 @@ export const DISASTER_VAULT_COPY = {
   "Checking contributions…": ["Chine-check ang mga ambag…", "Mengecek kontribusi…", "Đang kiểm tra khoản đóng góp…"],
   // The Vault's event feed did not answer: Latest gifts, the Activity tab and an aid group's payouts say this.
   "The Vault's latest activity could not be loaded. Try again in a moment.": ["Hindi ma-load ang pinakabagong activity ng Vault. Subukan ulit mamaya.", "Aktivitas terbaru Vault belum bisa dimuat. Coba lagi sebentar.", "Chưa tải được hoạt động mới nhất của Vault. Vui lòng thử lại sau ít phút."],
+  // The pool or its payout requests did not answer. The screens say this, never the error's own text ("fetch failed", a
+  // contract code), which is English and helps nobody.
+  "The Vault could not be read right now. Try again in a moment.": ["Hindi mabasa ang Vault ngayon. Subukan ulit mamaya.", "Vault belum bisa dibaca sekarang. Coba lagi sebentar.", "Hiện chưa đọc được Vault. Vui lòng thử lại sau ít phút."],
+  "The payout requests could not be loaded. Refresh before you approve or pay anything.": ["Hindi ma-load ang mga payout request. I-refresh muna bago mag-approve o magbayad.", "Permintaan penyaluran belum bisa dimuat. Muat ulang sebelum menyetujui atau membayar apa pun.", "Chưa tải được các yêu cầu chi trả. Hãy làm mới trước khi duyệt hoặc chi trả."],
   "Contribution history unavailable": ["Hindi ma-load ang history ng ambag", "Riwayat kontribusi belum tersedia", "Chưa tải được lịch sử đóng góp"],
   "Nothing has come in yet": ["Wala pang pumapasok", "Belum ada yang masuk", "Chưa có khoản nào"],
   "Unfortunately, the vault is empty right now.": ["Sa ngayon, wala pang laman ang vault.", "Yah, vault-nya lagi kosong.", "Rất tiếc, quỹ hiện đang trống."],

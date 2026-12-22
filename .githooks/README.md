@@ -14,10 +14,16 @@ git config core.hooksPath .githooks
 
 Blocks a commit (exit 1) if it stages:
 
-- any **dotenv** file — `.env`, `.env.local`, `web/.env.local`, `.env.local.bak`, `prod.env`, etc. Templates (`.env.example`, `.env.sample`, `.env.template`) are allowed.
+- any **dotenv** file — `.env`, `.env.local`, `web/.env.local`, `.env.local.bak`, `prod.env`, etc. Templates (`.env.example`, `.env.sample`, `.env.template`) are allowed, and code such as `env.ts` is read line by line instead.
 - any **added line** containing an obvious secret: a Stellar secret key (`S…` 56-char base32), a JWT / Supabase service-role token (`eyJ…`), or a `WALLET_ENC_KEY=<base64>` assignment.
 
 A bare `process.env.WALLET_ENC_KEY` reference in code, or base64 in a test, does **not** trigger it. It's a safety net on top of `.gitignore`.
+
+## The same rules in CI
+
+The `secret-scan` job runs the same script over every commit of a pull request, commit messages and file names included, so a hook that is missing, outdated or bypassed does not let a secret through. The same command works on a laptop: `bash .githooks/pre-commit origin/main HEAD` (exit 0 clean, 1 found, 2 could not scan).
+
+A finding that was checked by hand and is certainly made up goes into `is_known` in the script, by commit and file.
 
 **Emergency bypass** (discouraged): `git commit --no-verify`.
 
