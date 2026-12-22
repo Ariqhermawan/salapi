@@ -114,7 +114,6 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/components/ui/kit") return kit;
-      if (dependency === "@/components/ui/flags") return { Flag: () => null };
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
       if (dependency === "@/lib/cause-v1-route") return { causeV1DraftReturnPath: () => null };

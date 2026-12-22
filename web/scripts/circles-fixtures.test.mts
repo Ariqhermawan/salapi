@@ -7,6 +7,7 @@ import { previewPledgeAllocation } from "../lib/circles/pledge-allocation.ts";
 import type { Circle, CircleCategory } from "../lib/circles/types.ts";
 import type { CircleOrganizer } from "../lib/circles/organizers.ts";
 import { CAUSES_CATALOG_PATH } from "../lib/campaign-discovery.ts";
+import { parseCauseViewState } from "../lib/home-circles.ts";
 
 // Evaluate only known pure fixture/helper modules. Normal Next imports are
 // extensionless, so transpiling avoids changing production import conventions
@@ -384,4 +385,14 @@ test("local preview keeps every Circles example screen and its 404 for unknown s
     assert.equal(lookups[0], "tino-relief");
     assert.equal(lookups.at(-1), "not-a-real-cause");
   }
+});
+
+test("saved list state accepts only bounded discovery fields and ignores corrupt or financial values", () => {
+  const neutral = { category: "all", index: 0, sort: "all" };
+  for (const snapshot of ["", "{", "null", "[]", JSON.stringify("animals"), " ".repeat(2049)]) assert.deepEqual(parseCauseViewState(snapshot), neutral);
+  assert.deepEqual(parseCauseViewState(JSON.stringify({ category: "animals", index: 1, sort: "closeToGoal", balance: 999, kyc: true })), { category: "animals", index: 1, sort: "closeToGoal" });
+  assert.deepEqual(parseCauseViewState(JSON.stringify({ category: "__proto__", index: -1, sort: "<script>" })), neutral);
+  assert.deepEqual(parseCauseViewState(JSON.stringify({ category: "medical", index: 1.5 })), { category: "medical", index: 0, sort: "all" });
+  assert.deepEqual(parseCauseViewState(JSON.stringify({ category: "all", index: 1026 })), { category: "all", index: 1026, sort: "all" });
+  for (const index of [1027, Number.MAX_SAFE_INTEGER, -1, "29", null]) assert.deepEqual(parseCauseViewState(JSON.stringify({ category: "all", index })), neutral);
 });
