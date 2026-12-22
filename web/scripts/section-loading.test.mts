@@ -288,9 +288,11 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
     const code = source(page);
     assert.doesNotMatch(code, /\bawait\b|cookies\(|headers\(|createSupabaseServer|readContract/, `${tab}'s server part must carry no data to be kept in a prefetch`);
   }
-  // Donate's page carries its first list only when it is opened as a document; the warm-up and a tab tap ask for no HTML.
+  // Donate's page carries its first list only when a guest opens it as a document (cause-v3-routes.test.mts runs it); the
+  // warm-up and a tab tap ask for no HTML.
   const causes = source("../app/causes/page.tsx");
-  assert.match(causes, /const opened = \(await headers\(\)\)\.get\("accept"\)\?\.includes\("text\/html"\);\n\s+return <CauseV1CausesScreen first=\{opened \? await firstCausesList\(\) : null\} \/>;/);
+  assert.match(causes, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
+  assert.match(causes, /<CauseV1CausesScreen first=\{draw \? await firstCausesList\(\) : null\} \/>/);
   assert.equal(causes.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
   assert.match(source("../app/app/page.tsx"), /^"use client";/);
 });
