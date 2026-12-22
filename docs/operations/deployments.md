@@ -258,10 +258,10 @@ fresh deployment. Every transfer to a `G…` account needs an authorized Circle
 USDC trustline with enough limit headroom, or the whole invocation reverts with
 SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
-## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (not pinned yet)
+## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026
 
-**Status: deployed and read back on Stellar Testnet on 20 Dec 2026. Not pinned in code yet:** the app's `v4` route
-generation pins it in a later PR. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+**Status: deployed, read back and pinned in code (`CONTRACTS.causeCampaignV4Usdc`, route prefix `v4`) on 20 Dec 2026.** New
+causes use it since that day. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
 money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
 release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
 (outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
@@ -283,6 +283,8 @@ event's organizer value is 0. Ariq named the constructor arguments on 20 Dec 202
 | Read-back | 27 PASS · 0 FAIL · 0 WARN, after the TTL extension (instance runs this WASM, `version()` 3, `token()`, `payout_attestation_key()`, storage Token / Vault / Salapi / Attestor, `NextId` 1, vault pairing) |
 | TTL | code and instance extended by 3,000,000 ledgers ([`d6040dd6…a7d`](https://stellar.expert/explorer/testnet/tx/d6040dd676e36b7e1017cccc1bf7d020132142661ef22567f38e2fd9dc6bda7d), [`4d2b4da6…a90`](https://stellar.expert/explorer/testnet/tx/4d2b4da60e5f6f37c8e4c8493d9494996757219a22f6d949059f2536fdc53a90)): live until ledger about 9,343,060 (about 173 days). Add it to the daily keeper ([contract-ttl.md](contract-ttl.md)) when it is pinned |
 | Script | `scripts/deploy-cause-campaign-v3-usdc-testnet.sh` (dry run unless `--execute`) |
+| First release | [`3b5f8b54…0546`](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) (2026-12-20T06:24:46Z, cause `v4-1`): 50.22 USDC to the recipient, 0.54 to the Vault, 0.54 to Salapi |
+| First fee claim | [`37cd650f…52ba`](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) (2026-12-20T06:25:51Z): 2.70 USDC to the organizer, in its own transaction |
 
 Read-back command (from `web/`):
 
@@ -344,7 +346,7 @@ setter or upgrade, so the arguments below are permanent; any change is a new dep
 | Script | `scripts/deploy-tip-router-testnet.sh` (dry run unless `--execute`) |
 
 Refusals, as contract errors (never the SAC's #10, #11 or #13): #1 not a positive amount or nothing left for the
-organizer, #2 arithmetic, #3 tipper is the organizer, #4 either side is a fee receiver, the token or the router, #5 not
+organizer, #2 tipper is the organizer, #3 either side is a fee receiver, the token or the router, #4 arithmetic, #5 not
 configured. TTL: each tip extends the instance to 500,000 ledgers (about 29 days) once fewer than 100,000 remain. After
 about four weeks with no tip, the instance or its code may need `stellar contract extend` (or a restore) before the next
 tip; the app then answers with the simulation's error and nothing moves. That happened on 15-16 Dec 2026 (the rent was above the fee
