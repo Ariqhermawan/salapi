@@ -1,6 +1,5 @@
 // Sample donors' data for local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1), beside the organizer's (cause-v5-preview.ts):
 // the same made-up cause, $120.00 given and two withdrawals, with every sum from lib/cause-v5-money.ts.
-import type { CauseBudgetLine } from "./cause-budget.ts";
 import { grossForArrival, tipSplit, withdrawSplit } from "./cause-v5-money.ts";
 import { PREVIEW_ADDRESS } from "./cause-v5-preview.ts";
 import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftReview, CauseV5Page, CauseV5PublicView, CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
@@ -23,11 +22,12 @@ export function giveView(name: string): CauseV5PublicView {
   const more = name === "many" ? [taken(3, 12, "Cables", GIVE_NOW - DAY), taken(2, 20, "Poles", GIVE_NOW - DAY - 3_600_000)] : [];
   const withdrawals = [...more, ...outs], donated = name === "new" ? 0n : name === "goal" ? usd(312) : usd(120);
   const withdrawn = withdrawals.reduce((sum, row) => sum + BigInt(row.grossUnits), 0n);
-  const page: CauseV5Page & { budget: CauseBudgetLine[] } = {
+  const page: CauseV5Page = {
     story: "Sitio Malinis has had no power since the storm took the line down in September. Children do their homework by kerosene lamp, and the health worker visits with a phone torch.\n\nWe are buying forty solar lamp heads with poles and cables, and putting them up with the neighbours: one on each house, two at the chapel and two at the water pump. Every lamp charges in the day and lasts the night.\n\nI will post the receipts and photos of every batch here.",
     organizer: "miraluz", helps: "Forty families in Sitio Malinis", location: "Cebu, Philippines",
     photos: ["/circles/generated/cebu-community-water.png", "/circles/generated/barangay-library.png", "/circles/generated/tarlac-school-kits.png"], video: null,
     budget: [{ item: "Solar lamp heads", qty: 40, unitCents: 600 }, { item: "Poles and cables", qty: 40, unitCents: 150 }],
+    partner: null, helpsProofs: [{ url: "/circles/generated/barangay-library.png", mimeType: "image/png" }],
   };
   return {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", category: "Community", summary: "Solar lamps for forty homes with no power since the storm.",
@@ -39,6 +39,8 @@ export function giveView(name: string): CauseV5PublicView {
     proofCount: outs.length ? 1 : 0, lastProofAt: outs.length ? GIVE_NOW - DAY - 7_200_000 : null,
     withdrawals: name === "unread" ? null : withdrawals,
     proofs: name === "unread" ? null : outs.length ? [{ index: 0, at: GIVE_NOW - DAY - 7_200_000, photos: ["/circles/generated/tarlac-school-kits.png", "/circles/generated/barangay-library.png"] }] : [],
+    gifts: name === "unread" ? null : name === "new" ? [] : [["@anaruiz", 20, 1], [null, 50, 5], ["@bagussaputra", 50, 8]].map(([donor, amount, days], index) => ({
+      hash: HASH.slice(0, -1) + index, donor: donor as string | null, donorPhotoUrl: null, amountUnits: String(usd(Number(amount))), at: GIVE_NOW - Number(days) * DAY })),
   };
 }
 

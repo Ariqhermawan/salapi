@@ -7,7 +7,7 @@ import type { Locale } from "./config";
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
   "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
-  "Fees come off at withdrawal.": ["Bawas ang fees sa withdrawal.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
+  "Fees come off at withdrawal.": ["Bawas na ang fees.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
     "Kasama ang tip mo sa iisang bayad ng donation. Makukuha ito ng organizer pagka-post nila ng photos ng nabili ng pera.",
     "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",
@@ -15,8 +15,8 @@ export const CAUSE_V5_GIVE_COPY = {
   "That took too long, and nothing was sent. Tap Donate again.": ["Masyadong natagalan, at walang naipadala. I-tap ulit ang Donate.", "Terlalu lama, dan tidak ada yang dikirim. Ketuk Donasi lagi.", "Đã quá lâu và chưa gửi gì cả. Hãy chạm Quyên góp lần nữa."],
   "Salapi can't pay the network fee right now, and nothing was sent. Try again later.": ["Hindi mabayaran ng Salapi ang network fee ngayon, at walang naipadala. Subukan ulit mamaya.", "Salapi belum bisa membayar biaya jaringan sekarang, dan tidak ada yang dikirim. Coba lagi nanti.", "Salapi chưa trả được phí mạng lúc này và chưa gửi gì cả. Hãy thử lại sau."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
-  "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Dompetmu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
-  "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Dompet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
+  "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
+  "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
 
   // After a lost answer
   "We lost the connection": ["Naputol ang connection", "Koneksi terputus", "Mất kết nối"],

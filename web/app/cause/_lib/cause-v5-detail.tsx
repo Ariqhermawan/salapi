@@ -25,6 +25,10 @@ export async function causeV5Card(id: string): Promise<{ title: string; descript
 
 /** `/cause/v5-<id>`: the cause as donors see it. Its own organizer is offered the way to manage it. */
 export default async function CauseV5Detail({ id, donate }: { id: string; donate: boolean }) {
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && causeV5RouteId(id)) {
+    const { default: Preview } = await import("@/components/cause-v5/GivePreview");
+    return <Preview />;
+  }
   const view = await readCause(id);
   if (!view) notFound();
   if (donate) redirect(`/donate/${view.routeId}`);

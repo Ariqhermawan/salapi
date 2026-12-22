@@ -30,7 +30,7 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   const tx = typeof query.tx === "string" ? query.tx : "";
   if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") {
     const { default: Preview } = await import("./GivePreview");
-    return <Preview key={String(query.state)} name={typeof query.state === "string" ? query.state : ""} donate={{ amount, tx }} />;
+    return <Preview donate={{ amount, tx }} />;
   }
   const causeRead = publicCauseV5(route.id);
   const account = await readAccountWallet();

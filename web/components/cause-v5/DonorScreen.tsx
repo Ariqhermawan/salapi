@@ -1,15 +1,16 @@
 "use client";
 
 // The page donors read for a Cause v5 (/cause/v5-<n>): the live cause page's parts and layout (components/screens/
-// CauseV2DetailScreen.tsx) with "Where the money went" (board Y4) in place of its escrow, proof and rating tabs. It never
+// CauseV2DetailScreen.tsx) with "Where the money went" (board Y4) as its Proof tab and no escrow or ratings. It never
 // names the exchange, its address or a memo (they are not in the view), never calls money on its way paid out, and
 // promises no refund button: there is none yet.
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiBookmarkFill, RiBookmarkLine, RiFlagLine, RiMoreFill, RiPlayFill, RiSettings3Line, RiShareLine } from "@remixicon/react";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
+import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseBudget from "@/components/cause/CauseBudget";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
@@ -24,10 +25,8 @@ import MoneyFlow from "@/components/ui/MoneyFlow";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
-import type { CauseBudgetLine } from "@/lib/cause-budget";
-import type { CausePartner } from "@/lib/cause-partner";
 import { drawCausePoster } from "@/lib/cause-poster";
-import type { CauseV5Page, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
+import type { CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
@@ -38,15 +37,13 @@ import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import own from "./CauseV5.module.css";
 
-/** What the organizer wrote at launch beside the story, once the server passes it on. */
-type Page = CauseV5Page & { budget?: CauseBudgetLine[] | null; partner?: Omit<CausePartner, "cause"> | null };
+const TABS = ["Activity", "Proof"] as const;
 const SHOWN = 4;
 const usdc = (units: string) => formatUsdcList(units).replace("$", "");
 
 /** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it. */
 export default function DonorScreen({ view, isOwner, now }: { view: CauseV5PublicView; isOwner: boolean; now: number }) {
-  const { routeId, title, state } = view;
-  const page: Page | null = view.page;
+  const { routeId, title, state, page } = view;
   const router = useRouter();
   const search = useSearchParams();
   const t = useCauseCopy();
@@ -58,6 +55,11 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   const back = useGoBack("/causes");
   const [more, setMore] = useState(false);
   const [photo, setPhoto] = useState<number | null>(null);
+  const [file, setFile] = useState<number | null>(null);
+  // Board Y4: once money has left the cause, where it went comes first, before the story on a phone.
+  const moved = view.withdrawnUnits !== "0";
+  const [tab, setTab] = useState<(typeof TABS)[number]>(moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const [refreshing, startRefresh] = useTransition();
   const [options, setOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -139,8 +141,6 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   </Link>;
   const donate = <>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></>, primary = `${styles.btn} ${styles.btnPrimary}`;
   const paused = state === "Paused";
-  // Board Y4: once money has left the cause, a phone shows where it went before the story.
-  const moved = view.withdrawnUnits !== "0";
   const ctaBar = <div className={styles.ctaBar} data-cause={canSave ? "" : undefined} data-closed={(canSave && !taking && !paused) || undefined}
     data-solo={!canSave && !taking && !paused ? "" : undefined}>
     {canSave && <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
@@ -152,16 +152,26 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
 
+  const files = page?.helpsProofs ?? [], filePhotos = files.filter(item => item.mimeType.startsWith("image/")).map(item => item.url);
   const storyBlock = <>
-    {page?.budget && <CauseBudget lines={page.budget} goalCents={goalCents === null ? null : Number(goalCents)} web={web} />}
+    {!!page?.budget.length && <CauseBudget lines={page.budget} goalCents={goalCents === null ? null : Number(goalCents)} web={web} />}
     <section className={`${styles.card} ${styles.story}`}>
       <h2 className={styles.cardTitle}>{t("Story")}</h2>
       <p className={styles.storyBody}>{!more && long ? `${story.slice(0, 360).trimEnd()}…` : story}</p>
       {long && <button type="button" className={`${styles.link} ${styles.mt3}`} onClick={() => setMore(value => !value)}>{more ? t("Read less") : t("Read more")}</button>}
       {!page && <p className={styles.storyMeta} role="status">{v("The full story can't be read right now.")}</p>}
       <p className={styles.storyMeta}>{t("Created")} <LocalDate seconds={Math.floor(view.createdAt / 1000)} locale={locale} /></p>
+      {files.length > 0 && <div className={styles.needProof}>
+        <h3>{t("Proof for the beneficiary")}</h3>
+        {filePhotos.length > 0 && <div className={styles.thumbs}>{filePhotos.map((src, index) => <button key={src} type="button" onClick={() => setFile(index)}
+          aria-label={t("Open proof photo {n} of {total}", { n: index + 1, total: filePhotos.length })}><MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} /></button>)}</div>}
+        {files.filter(item => item.mimeType.startsWith("video/")).map(item => <video key={item.url} className={styles.needProofVideo} src={item.url} controls playsInline
+          preload="metadata" aria-label={t("Proof video")} />)}
+      </div>}
     </section>
   </>;
+  const gifts = { donations: (view.gifts ?? []).map(gift => ({ id: gift.hash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? undefined, grossStroops: gift.amountUnits,
+    amountUsd: null, confirmedAt: new Date(gift.at).toISOString(), transactionHash: gift.hash })), donationsAvailable: view.gifts !== null, updates: [], updatesAvailable: true };
 
   return <>
     <main className={styles.screen} data-testid="cause-v5-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
@@ -203,8 +213,8 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
           {goal > 0n && <div className={styles.progress} role="img" aria-label={t("{n}% of goal", { n: progress })}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></div>}
           <p className={styles.reach}>
             {lastDay !== null ? <LastDayClock seconds={lastDay} label={(hours, minutes, left) => ({ text: t("{clock} left", { clock: left }), aria: t("{hours} hours {minutes} minutes left", { hours, minutes }) })} />
-              : <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
-            <span aria-hidden="true">·</span><span>{donors}</span>
+              : standing?.tone !== "warning" && <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
+            {standing?.tone !== "warning" && <span aria-hidden="true">·</span>}<span>{donors}</span>
           </p>
           {taking && goal > 0n && donated >= goal && <p className={styles.reach}>{v("The goal is reached, and you can still give.")}</p>}
           {standing && <div className={styles.standing} role="status">
@@ -214,7 +224,12 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
           {barInCard && ctaBar}
         </section>
         {!web && !moved && storyBlock}
-        <WebColumn className={styles.webFeed}><MoneyWent view={view} /></WebColumn>
+        <WebColumn className={styles.webFeed}>
+          <div className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
+            {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
+          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC"
+            refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} />}
+        </WebColumn>
         {!web && moved && storyBlock}
       </WebColumn>
       {web && storyBlock}
@@ -224,6 +239,7 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
     {frame && !barInCard && createPortal(ctaBar, frame)}
     <CauseGallery photos={photos} video={page?.video ?? undefined} at={photo} onClose={() => setPhoto(null)}
       labels={galleryLabels(t, page?.video ? t("Photos and video") : t("Photos"), t("Cause video"))} />
+    <CauseGallery photos={filePhotos} at={file} onClose={() => setFile(null)} labels={galleryLabels(t, t("Proof for the beneficiary"))} />
     <CausePosterSheet open={sharing} onClose={() => setSharing(false)} draw={drawPoster} fileName={`salapi-${routeId}.png`}
       text={typeof window === "undefined" ? path : `${window.location.origin}${path}`} onToast={toast.show} />
     <CauseV1ReportSheet layer={frame} open={reporting && !isOwner} causeId={routeId} name={title}
@@ -263,7 +279,7 @@ function MoneyWent({ view }: { view: CauseV5PublicView }) {
   ].sort((a, b) => b.at - a.at);
   const explorer = `https://stellar.expert/explorer/${view.network === "mainnet" ? "public" : "testnet"}/tx/`;
   const day = (at: number) => <LocalDate seconds={Math.floor(at / 1000)} locale={locale} withYear={false} />;
-  return <section className={`${styles.card} ${styles.mt3}`} aria-labelledby="cause-v5-money" data-testid="cause-v5-money">
+  return <section className={styles.card} aria-labelledby="cause-v5-money" data-testid="cause-v5-money">
     <h2 id="cause-v5-money" className={styles.cardTitle}>{v("Where the money went")}</h2>
     <p className={`${styles.paraSm} ${styles.sub}`}>{v("The organizer withdraws to an exchange to get local money, then posts photos of what it bought.")}</p>
     <div className={`${styles.proofStats} ${styles.mt3}`}>
