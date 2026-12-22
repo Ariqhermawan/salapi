@@ -59,11 +59,11 @@ test("every field is read from its own place, and the donor view keeps each figu
     refunded: 300n, forfeited: 40n, pool: 6_660n, incomeHeld: 62n, feeHeld: 13n, feeBase: 84n, incomeClaimable: 95n, incomeClaimed: 106n,
     proofCount: 3, lastProofAt: 1_700_000_002n, frozenAt: 1_700_000_003n, unlisted: true,
   });
-  assert.deepEqual(viewModel.causeV5PublicView(campaign, { photoUrl: "https://salapi.app/p.jpg", withdrawals: null }), {
+  assert.deepEqual(viewModel.causeV5PublicView(campaign, { photoUrl: "https://salapi.app/p.jpg", withdrawals: null, proofs: null }), {
     routeId: "v5-7", title: campaign.title, category: "Education", summary: campaign.summary, photoUrl: "https://salapi.app/p.jpg", network: "testnet",
     state: "Frozen", unlisted: true, kycWaived: true, creator: CREATOR, createdAt: 1_700_000_001_000, deadlineAt: 1_700_000_004_000,
     goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
-    lastProofAt: 1_700_000_002_000, withdrawals: null,
+    lastProofAt: 1_700_000_002_000, withdrawals: null, proofs: null,
   });
 });
 
@@ -108,7 +108,7 @@ test("the parser reads every field the contract still writes", () => {
 });
 
 test("the donor view is digit strings and milliseconds; an unread withdrawal list is null, an empty one is empty", () => {
-  const view = viewModel.causeV5PublicView(parseCauseV5Campaign(onChain()), { photoUrl: null, withdrawals: null });
+  const view = viewModel.causeV5PublicView(parseCauseV5Campaign(onChain()), { photoUrl: null, withdrawals: null, proofs: null });
   assert.equal(view.routeId, "v5-7");
   assert.equal(view.donatedUnits, "1000000000");
   assert.equal(view.withdrawnUnits, "250000000");
@@ -118,7 +118,7 @@ test("the donor view is digit strings and milliseconds; an unread withdrawal lis
   assert.equal(view.network, "testnet");
   assert.ok(!JSON.stringify(view).includes(CAUSE_WALLET), "the cause wallet is not part of the donor view");
   const fresh = parseCauseV5Campaign(onChain({ withdrawn: 0n, withdrawal_count: 0 }));
-  assert.deepEqual(viewModel.causeV5PublicView(fresh, { photoUrl: null, withdrawals: null }).withdrawals, []);
+  assert.deepEqual(viewModel.causeV5PublicView(fresh, { photoUrl: null, withdrawals: null, proofs: null }).withdrawals, []);
 });
 
 /** lib/server/causeCampaignV5.ts and its public route over the real registry, with Stellar stubbed. */
@@ -152,6 +152,7 @@ function server(setting: string | undefined, contract: Partial<Record<string, un
     "@/lib/cause-deployment": routeIds, "@/lib/cause-v5-view-model": viewModel, "@/lib/cause-v5-withdrawal": withdrawal, "@/lib/server/causeCampaignV5": reader,
     "@/lib/server/causeV5Rollout": rollout, "@/lib/server/causeV5Destination": strict("destination", {}), "@/lib/server/confirmationIntent": strict("intent", {}),
     "@/lib/server/causeV5Withdrawals": strict("withdrawals", { publicCauseV5Withdrawals: async () => { reads.push("withdrawals"); return null; } }),
+    "@/lib/server/causeV5Proofs": strict("proofs", { publicCauseV5Proofs: async () => { reads.push("proofs"); return []; } }),
     "@/lib/supabase/admin": strict("admin", {}),
   });
   const route = load<typeof import("../app/api/public/cause-campaign-v5/[id]/route.ts")>("../app/api/public/cause-campaign-v5/[id]/route.ts", {
@@ -189,9 +190,9 @@ test("switched on, the route answers the donor view of a verified deployment, ne
   assert.equal(answer.status, 200);
   assert.equal(answer.cache, "no-store");
   assert.equal((answer.body.cause as { routeId: string }).routeId, "v5-7");
-  assert.deepEqual(reads, ["version", "config", "campaign", "withdrawals"]);
+  assert.deepEqual(reads, ["version", "config", "campaign", "withdrawals", "proofs"]);
   await get("7");
-  assert.deepEqual(reads.slice(4), ["campaign", "withdrawals"], "the deployment facts are kept for a minute, the cause is not");
+  assert.deepEqual(reads.slice(5), ["campaign", "withdrawals", "proofs"], "the deployment facts are kept for a minute, the cause is not");
   for (const id of ["0", "x", "v5-7", "007", "18446744073709551616"]) assert.equal((await get(id)).status, 400, id);
   assert.equal((await get("7", "?a=1")).status, 400);
 });

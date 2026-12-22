@@ -1,11 +1,12 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import sharp from "sharp";
+import { campaignMediaSignatureAllowed } from "@/lib/campaign-media";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5PublicProof } from "@/lib/cause-v5-view";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
-import { normalizedEvidence } from "@/lib/server/causeReports";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -21,6 +22,8 @@ const TABLE = "cause_campaign_v2_proofs";
 const BUCKET = "cause-campaign-v2-proof";
 const SCHEMA = "salapi:cause:v5:proof:1";
 const MAX_PHOTOS = 5;
+const MAX_PIXELS = 16_777_216;
+const MAX_EDGE = 2048;
 /** The contract's page limit. ponytail: the page shows the newest 20 proofs; a "more" button when a cause has more. */
 const PAGE = 20;
 const HASH = /^[a-f0-9]{64}$/;
@@ -28,12 +31,22 @@ const timeout = () => AbortSignal.timeout(4_000);
 const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const photoPath = (campaignId: bigint, hash: string) => `v5/${campaignId}/${hash}.jpg`;
 
-/** The photos of the form as clean JPEGs, the receipt first; null when any of them is not a photo we take. */
+/** The photos of the form as clean JPEGs, the receipt first; null when any of them is not a photo we take. Encoding them
+ *  again removes the location and other metadata, and anything appended to the file. */
 export async function proofPhotos(form: FormData): Promise<Buffer[] | null> {
   const photos = form.getAll("photos"), receipt = form.getAll("receipt");
   if (photos.length < 1 || photos.length > MAX_PHOTOS || receipt.length > 1) return null;
-  const files = [...receipt, ...photos];
-  return files.every(file => file instanceof File && file.size > 0) ? normalizedEvidence(files as File[]) : null;
+  const clean: Buffer[] = [];
+  try {
+    for (const file of [...receipt, ...photos]) {
+      const bytes = file instanceof File ? Buffer.from(await file.arrayBuffer()) : null;
+      if (!bytes || !campaignMediaSignatureAllowed(bytes)) return null;
+      const image = sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: "warning", animated: false });
+      if (((await image.metadata()).pages ?? 1) !== 1) return null;
+      clean.push(await image.rotate().resize(MAX_EDGE, MAX_EDGE, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 84 }).toBuffer());
+    }
+    return clean;
+  } catch { return null; }
 }
 
 /** Saves the photos privately and answers the hash to post. The same photos sent twice are two different proofs. */
