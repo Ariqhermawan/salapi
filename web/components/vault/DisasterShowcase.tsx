@@ -6,6 +6,8 @@ import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, 
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
 import { useT } from "@/components/I18nProvider";
 import { formatCauseDate } from "@/lib/cause-date";
+import type { FeaturedDisaster } from "@/lib/featured-disaster";
+import MediaImg from "@/components/ui/MediaImg";
 import styles from "./DisasterShowcase.module.css";
 
 type Copy = (phrase: string) => string;
@@ -67,9 +69,10 @@ export function ShowcaseVideo({ showcase, copy, className }: { showcase: Disaste
 
 /** Board I1: one disaster on the Vault tab, told by its first news item, and a way to donate straight to it (owner, 13 Dec
  *  2026: "Disaster 1 · Forest fires" read as a label; it now says what it does and opens that disaster's cause page,
- *  where Donate is, rather than skipping it for the amount step). */
-export function ShowcaseNewsCard({ showcase, href, copy }: {
-  showcase: DisasterShowcase; href: string; copy: Copy;
+ *  where Donate is, rather than skipping it for the amount step). Once the cause takes no more donations its page has no
+ *  Donate, so the link says "See this disaster" (22 Dec 2026). */
+export function ShowcaseNewsCard({ showcase, href, open, copy }: {
+  showcase: DisasterShowcase; href: string; open: boolean; copy: Copy;
 }) {
   const news = showcase.news[0];
   return <article className={styles.newsCard}>
@@ -80,6 +83,24 @@ export function ShowcaseNewsCard({ showcase, href, copy }: {
       <a className={styles.headline} href={news.url} target="_blank" rel="noopener noreferrer">
         <span>{news.headline}</span><RiArrowRightUpLine size={14} aria-hidden="true" />
       </a>
+      <Link className={styles.more} href={href}>
+        {copy(open ? "Donate straight to this disaster" : "See this disaster")}
+        <RiArrowRightSLine size={16} aria-hidden="true" />
+      </Link>
+    </div>
+  </article>;
+}
+
+/** The same card for a disaster that takes donations and has no illustration: its own photo, organizer and title. */
+export function OpenDisasterCard({ disaster, href, status, copy }: {
+  disaster: FeaturedDisaster; href: string; status: string | null; copy: Copy;
+}) {
+  const by = disaster.organizer ? copy("By {name}").replace("{name}", `@${disaster.organizer}`) : disaster.location;
+  return <article className={styles.newsCard}>
+    <MediaImg src={disaster.coverSrc} alt="" sizes="96px" minWidth={128} maxWidth={384} />
+    <div>
+      <p className={styles.source}><strong>{by}</strong>{status ? <> · {status}</> : null}</p>
+      <span className={styles.headline}><span>{disaster.title}</span></span>
       <Link className={styles.more} href={href}>
         {copy("Donate straight to this disaster")}
         <RiArrowRightSLine size={16} aria-hidden="true" />

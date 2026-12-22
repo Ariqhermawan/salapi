@@ -4,7 +4,8 @@
 
 /* Segmented control (.segmented): 28 px buttons, 14 px label. */
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin: 0 0 12px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
-.segmented button { min-height: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -0.006em; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 150ms ease-out; }
+.segmented button::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
+.segmented button { position: relative; min-height: 28px; padding: 0 4px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; letter-spacing: -0.006em; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 150ms ease-out; }
 .segmented button:active { transform: scale(0.96); }
 .segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }

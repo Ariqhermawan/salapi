@@ -6,7 +6,7 @@ import styles from "@/components/screens/VaultsRevamp.module.css";
 import vault from "@/components/screens/VaultScreen.module.css";
 import show from "@/components/vault/DisasterShowcase.module.css";
 import { DISASTER_SHOWCASES, disasterShowcase } from "@/lib/disaster-showcase";
-import { lastFeaturedDisaster } from "@/lib/featured-disaster";
+import { lastFeaturedDisaster, takesDonations } from "@/lib/featured-disaster";
 
 type Copy = (phrase: string) => string;
 
@@ -42,7 +42,7 @@ export function VaultFacts({ copy }: { copy: Copy }) {
  *  ponytail: an illustrated disaster that stopped running still counts until its first read; drop it from the registry. */
 export function vaultNewsSlots(causeKey: "v2" | "v3") {
   const last = lastFeaturedDisaster(causeKey);
-  return last ? last.disasters.filter(item => disasterShowcase({ routeId: `${causeKey}-${item.id}` }, item.title)).length
+  return last ? last.disasters.filter(item => takesDonations(item) || disasterShowcase({ routeId: item.routeId }, item.title)).length
     : DISASTER_SHOWCASES.filter(item => item.routeId.startsWith(`${causeKey}-`)).length;
 }
 

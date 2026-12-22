@@ -21,7 +21,7 @@ import { validateMarketPrices } from "@/lib/market-prices";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { closingDay, lastFeaturedDisaster, readFeaturedDisaster, type FeaturedDisaster } from "@/lib/featured-disaster";
+import { closingDay, disasterStatus, lastFeaturedDisaster, readFeaturedDisaster, takesDonations, type FeaturedDisaster } from "@/lib/featured-disaster";
 import { disasterShowcase, showcaseLocale } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { homeCopy } from "@/lib/i18n/revamp-home";
@@ -54,8 +54,8 @@ export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCau
     tabs: HERO_TABS.filter(kind => hero[kind].length > 0).map(kind => ({ kind, causes: hero[kind] })) };
 }
 
-/** The running disaster with news (lib/disaster-showcase.ts) for the card under the Vault, one happening now before a past
- *  one (owner pick, 17 Dec 2026): undefined while the vault's cause line or the disasters are read, null when none is
+/** The disaster with news (lib/disaster-showcase.ts) for the card under the Vault: one that takes donations first, then
+ *  one happening now before a past one (owner pick, 17 Dec 2026): undefined while the vault's cause line or the disasters are read, null when none is
  *  illustrated or the read failed. */
 function useDisasterNews(causeKey: "v2" | "v3" | null) {
   const [answer, setAnswer] = useState(() => causeKey ? lastFeaturedDisaster(causeKey) : null);
@@ -72,10 +72,12 @@ function useDisasterNews(causeKey: "v2" | "v3" | null) {
   }, [causeKey]);
   if (!causeKey || (!answer && !failed)) return undefined;
   const shown = (answer?.disasters ?? []).flatMap(disaster => {
-    const showcase = disasterShowcase({ routeId: `${causeKey}-${disaster.id}` }, disaster.title);
-    return showcase ? [{ disaster, showcase, href: `/cause/${causeKey}-${disaster.id}` }] : [];
+    const showcase = disasterShowcase({ routeId: disaster.routeId }, disaster.title);
+    return showcase ? [{ disaster, showcase, href: `/cause/${disaster.routeId}` }] : [];
   });
-  return shown.find(item => !item.showcase.past) ?? shown[0] ?? null;
+  const open = shown.filter(item => takesDonations(item.disaster));
+  const first = open.length ? open : shown;
+  return first.find(item => !item.showcase.past) ?? first[0] ?? null;
 }
 
 /** "10 donors · Closes 21 Dec" under the disaster card's title; nothing from an answer without either. */
@@ -83,6 +85,10 @@ function newsTitle(showcase: NonNullable<ReturnType<typeof disasterShowcase>>, l
   const text = showcase.text[showcaseLocale(locale)];
   return `${text.short} · ${text.location.split(",")[0]}`;
 }
+
+/** What the card opens: the cause page has a Donate only while the cause takes donations. */
+const newsAction = (disaster: FeaturedDisaster, copy: (phrase: string) => string) =>
+  copy(takesDonations(disaster) ? "Donate" : "See this disaster");
 
 function newsMeta(disaster: FeaturedDisaster, locale: Locale | undefined, copy: (phrase: string) => string) {
   const closes = closingDay(disaster, showcaseLocale(locale));
@@ -222,8 +228,9 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={news.showcase.banner.src} alt="" width={440} height={158} loading="lazy" style={{ objectPosition: news.showcase.banner.position }} />
       <span className={styles.newsTop}>
-        <b className={styles.newsStatus} data-past={news.showcase.past || undefined}><i aria-hidden="true" />
-          {vaultCopy(news.showcase.past ? "Appeal open" : "Happening now")}</b>
+        <b className={styles.newsStatus} data-past={news.showcase.past || !takesDonations(news.disaster) || undefined}><i aria-hidden="true" />
+          {takesDonations(news.disaster) ? vaultCopy(news.showcase.past ? "Appeal open" : "Happening now")
+            : disasterStatus(news.disaster, showcaseLocale(locale), vaultCopy)}</b>
         <IllustrationChip copy={vaultCopy} />
       </span>
       <span className={styles.newsFoot}>
@@ -235,9 +242,9 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
           <b className={styles.newsTitle}>{newsTitle(news.showcase, locale)}</b>
           {newsMeta(news.disaster, locale, vaultCopy)}
         </span>
-        <span className={styles.newsDonate}>{vaultCopy("Donate")}<RiArrowRightSLine size={18} aria-hidden="true" /></span>
+        <span className={styles.newsDonate}>{newsAction(news.disaster, vaultCopy)}<RiArrowRightSLine size={18} aria-hidden="true" /></span>
       </span>
-      <Link className={styles.newsGo} href={news.href} aria-label={`${newsTitle(news.showcase, locale)}, ${vaultCopy("Donate")}`} />
+      <Link className={styles.newsGo} href={news.href} aria-label={`${newsTitle(news.showcase, locale)}, ${newsAction(news.disaster, vaultCopy)}`} />
     </article> : news === undefined ? <span className={`${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
