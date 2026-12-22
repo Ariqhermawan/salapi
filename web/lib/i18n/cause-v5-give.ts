@@ -1,0 +1,80 @@
+import type { Locale } from "./config";
+
+// Copy for donors of a Cause v5: the donate screen, Thank you and the cause page. Only what the live donate flow does
+// not already say (lib/i18n/cause-v42.ts); the organizer's words are in cause-v5.ts, so they never reach a donor's bundle.
+// English is the key; each row is [Tagalog, Indonesian, Vietnamese]. Rules (owner, Dec 2026): never the exchange's name,
+// address or memo, never "paid out" for money still on its way, and no refund button is promised: there is none yet.
+export const CAUSE_V5_GIVE_COPY = {
+  // Donate
+  "Fees come off when the organizer withdraws.": ["Ibinabawas ang fees kapag nag-withdraw ang organizer.", "Biaya dipotong saat penggalang dana menarik uangnya.", "Phí được trừ khi người tổ chức rút tiền."],
+  "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
+    "Kasama ang tip mo sa iisang bayad ng donation. Makukuha ito ng organizer pagka-post nila ng photos ng nabili ng pera.",
+    "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",
+    "Tip của bạn đi cùng một lần thanh toán với khoản quyên góp. Người tổ chức nhận được sau khi đăng ảnh những gì đã mua."],
+  "That took too long, and nothing was sent. Tap Donate again.": ["Masyadong natagalan, at walang naipadala. I-tap ulit ang Donate.", "Terlalu lama, dan tidak ada yang dikirim. Ketuk Donasi lagi.", "Đã quá lâu và chưa gửi gì cả. Hãy chạm Quyên góp lần nữa."],
+  "Salapi can't pay the network fee right now, and nothing was sent. Try again later.": ["Hindi mabayaran ng Salapi ang network fee ngayon, at walang naipadala. Subukan ulit mamaya.", "Salapi belum bisa membayar biaya jaringan sekarang, dan tidak ada yang dikirim. Coba lagi nanti.", "Salapi chưa trả được phí mạng lúc này và chưa gửi gì cả. Hãy thử lại sau."],
+  "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
+  "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Dompetmu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
+  "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Dompet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
+
+  // After a lost answer
+  "We lost the connection": ["Naputol ang connection", "Koneksi terputus", "Mất kết nối"],
+  "Your donation may have gone through. Check Activity before you donate again.": ["Posibleng natuloy ang donation mo. Tingnan ang Activity bago ka mag-donate ulit.", "Donasimu mungkin sudah terkirim. Cek Aktivitas sebelum berdonasi lagi.", "Khoản quyên góp của bạn có thể đã được gửi. Hãy xem Hoạt động trước khi quyên góp lại."],
+  "Open Activity": ["Buksan ang Activity", "Buka Aktivitas", "Mở Hoạt động"],
+
+  // Thank you
+  "Your {amount} tip went with it": ["Kasama ang {amount} na tip mo", "Tip {amount} kamu ikut terkirim", "Tip {amount} của bạn đã đi cùng"],
+  "@{name} gets it after posting photos of what the money bought.": ["Makukuha ito ni @{name} pagka-post ng photos ng nabili ng pera.", "@{name} menerimanya setelah mengunggah foto hasil belanjanya.", "@{name} nhận được sau khi đăng ảnh những gì đã mua."],
+
+  // The fee stories (components/cause/DonorFeeInfo.tsx)
+  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 1% goes to the Disaster Vault, 1% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [
+    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at kasama sa iisang bayad: 1% sa Disaster Vault, 1% para tumakbo ang Salapi, at makukuha ng organizer ang natitirang 98% pagka-post ng photos ng nabili ng pera.",
+    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan ikut dalam pembayaran yang sama: 1% ke Disaster Vault, 1% untuk menjalankan Salapi, dan penggalang dana menerima 98% sisanya setelah mengunggah foto hasil belanjanya.",
+    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và đi cùng một lần thanh toán: 1% vào Disaster Vault, 1% để Salapi hoạt động, và người tổ chức nhận 98% còn lại sau khi đăng ảnh những gì đã mua."],
+  "The organizer set their share, at most 5%, before this cause opened, and it can never go up. It stays locked until they post photos of what the money bought.": [
+    "Itinakda ng organizer ang share nila, hanggang 5%, bago nagbukas ang fundraiser na ito, at hindi na ito tataas. Naka-lock ito hanggang mag-post sila ng photos ng nabili ng pera.",
+    "Penggalang dana menetapkan bagiannya, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan. Bagian itu terkunci sampai mereka mengunggah foto hasil belanjanya.",
+    "Người tổ chức đặt phần của mình, tối đa 5%, trước khi mục đích này mở, và không bao giờ tăng được. Phần đó bị khóa đến khi họ đăng ảnh những gì đã mua."],
+  "Every withdrawal is public": ["Public ang bawat withdrawal", "Setiap penarikan terbuka", "Mọi lần rút đều công khai"],
+  "Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.": [
+    "Naghihintay ang donation mo sa fundraiser hanggang i-withdraw ito ng organizer. Nasa Stellar ang bawat withdrawal, may note kung para saan ito.",
+    "Donasimu tersimpan di galang dana ini sampai penggalang dana menariknya. Setiap penarikan tercatat di Stellar, dengan catatan untuk apa uangnya.",
+    "Khoản quyên góp của bạn nằm trong mục đích này đến khi người tổ chức rút. Mỗi lần rút đều có trên Stellar, kèm ghi chú dùng để làm gì."],
+
+  // The cause page
+  "Where the money went": ["Saan napunta ang pera", "Ke mana uangnya", "Tiền đã đi đâu"],
+  "The organizer withdraws to an exchange to get local money, then posts photos of what it bought.": [
+    "Wini-withdraw ito ng organizer sa isang exchange para maging lokal na pera, tapos nagpo-post ng photos ng nabili.",
+    "Penggalang dana menarik uangnya ke exchange untuk jadi uang lokal, lalu mengunggah foto hasil belanjanya.",
+    "Người tổ chức rút về sàn giao dịch để đổi sang tiền địa phương, rồi đăng ảnh những gì đã mua."],
+  "In the cause now": ["Nasa fundraiser ngayon", "Masih di galang dana ini", "Đang ở trong mục đích"],
+  "Withdrawn so far": ["Na-withdraw na", "Sudah ditarik", "Đã rút đến nay"],
+  "{amount} withdrawn": ["{amount} na-withdraw", "{amount} ditarik", "Đã rút {amount}"],
+  "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "Not with the organizer yet": ["Wala pa sa organizer", "Belum sampai ke penggalang dana", "Chưa đến tay người tổ chức"],
+  "Photos of what it bought": ["Photos ng nabili", "Foto hasil belanjanya", "Ảnh những gì đã mua"],
+  "These photos can't be shown right now.": ["Hindi maipakita ang photos na ito ngayon.", "Foto ini belum bisa ditampilkan.", "Hiện chưa hiển thị được các ảnh này."],
+  "Open photo {n} of {total}": ["Buksan ang photo {n} ng {total}", "Buka foto {n} dari {total}", "Mở ảnh {n} trên {total}"],
+  "Nothing has been withdrawn yet.": ["Wala pang na-withdraw.", "Belum ada yang ditarik.", "Chưa rút lần nào."],
+  "The withdrawals could not be read. Refresh the page in a moment.": ["Hindi mabasa ang mga withdrawal. I-refresh ang page mamaya.", "Daftar penarikan belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các lần rút. Hãy tải lại trang sau giây lát."],
+  "The photos could not be read. Refresh the page in a moment.": ["Hindi mabasa ang photos. I-refresh ang page mamaya.", "Foto-fotonya belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các ảnh. Hãy tải lại trang sau giây lát."],
+  "Show all {n}": ["Ipakita lahat ({n})", "Tampilkan semua ({n})", "Hiện tất cả ({n})"],
+  "See on Stellar": ["Tingnan sa Stellar", "Lihat di Stellar", "Xem trên Stellar"],
+  "Stopped": ["Itinigil", "Dihentikan", "Đã dừng"],
+  "Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.": ["Itinigil ng Salapi ang fundraiser na ito. Hindi na ito tumatanggap ng donation, at hindi makakapag-withdraw ang organizer.", "Salapi menghentikan galang dana ini. Donasi ditutup, dan penggalang dana tidak bisa menarik uangnya.", "Salapi đã dừng mục đích này. Không nhận quyên góp nữa và người tổ chức không thể rút tiền."],
+  "Donations are closed. The organizer can still withdraw what was raised.": ["Sarado na ang donations. Puwede pa ring i-withdraw ng organizer ang nalikom.", "Donasi sudah ditutup. Penggalang dana masih bisa menarik uang yang terkumpul.", "Đã ngừng nhận quyên góp. Người tổ chức vẫn có thể rút số tiền đã quyên được."],
+  "Donations and withdrawals are closed.": ["Sarado na ang donations at withdrawals.", "Donasi dan penarikan sudah ditutup.", "Đã đóng quyên góp và rút tiền."],
+  "The goal is reached, and you can still give.": ["Naabot na ang goal, at puwede ka pa ring magbigay.", "Targetnya sudah tercapai, dan kamu masih bisa berdonasi.", "Đã đạt mục tiêu và bạn vẫn có thể quyên góp."],
+  "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
+} as const satisfies Record<string, readonly [string, string, string]>;
+
+export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY;
+export type CauseV5GiveCopy = (phrase: CauseV5GivePhrase, vars?: Record<string, string | number>) => string;
+
+export function causeV5GiveCopy(locale: Locale | undefined): CauseV5GiveCopy {
+  const index = locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
+  return (phrase, vars) => {
+    const text: string = index === -1 ? phrase : CAUSE_V5_GIVE_COPY[phrase][index];
+    return vars ? text.replace(/\{(\w+)\}/g, (match, name: string) => name in vars ? String(vars[name]) : match) : text;
+  };
+}
