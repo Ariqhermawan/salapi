@@ -293,8 +293,8 @@ test("a tip's Review read for longer than its 2 minutes is prepared again, and a
   let issued = 0, failing = false;
   const { calls, main, c } = await openTip(page, { usdc: true, locale: "id",
     prepareId: () => failing ? null : `11111111-1111-4111-8111-${String(++issued).padStart(12, "0")}` });
-  await main.getByRole("button", { name: "$5", exact: true }).click();
-  await main.getByRole("button", { name: c("Review tip"), exact: true }).click();
+  await main.locator("#tip-amount").fill("5");
+  await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
   const review = page.getByTestId("tip-review");
   const confirm = page.getByRole("button", { name: c("Confirm tip"), exact: true });
   await expect(review).toBeVisible();

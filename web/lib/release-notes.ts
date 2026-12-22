@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 212,
+    date: "2026-12-22",
+    items: {
+      en: ["Take your time on Review: Send and Tip no longer send you back to the start after 2 minutes."],
+      tl: ["Huwag magmadali sa Review: hindi ka na ibabalik sa simula ng Send at Tip pagkalipas ng 2 minuto."],
+      id: ["Santai saja saat mengecek ringkasan: Kirim dan Tip tidak lagi mengembalikanmu ke awal setelah 2 menit."],
+      vi: ["Cứ thong thả xem lại: Gửi tiền và Tip không còn đưa bạn về lại từ đầu sau 2 phút."],
+    },
+  },
+  {
     id: 211,
     date: "2026-12-22",
     items: {
