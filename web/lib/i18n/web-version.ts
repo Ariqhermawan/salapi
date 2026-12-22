@@ -9,7 +9,7 @@ export const WEB_COPY = {
   "Quick donate": ["Mabilis na donasyon", "Donasi cepat", "Quyên góp nhanh"],
   "Quick donate: {name}": ["Mabilis na donasyon: {name}", "Donasi cepat: {name}", "Quyên góp nhanh: {name}"],
   "Steps": ["Mga hakbang", "Langkah", "Các bước"],
-  "Amount": ["Halaga", "Nominal", "Số tiền"],
+  "Amount": ["Halaga", "Jumlah", "Số tiền"],
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
   "Review": ["Suriin", "Cek", "Xem lại"],
   "Done": ["Tapos", "Selesai", "Xong"],
@@ -21,7 +21,7 @@ export const WEB_COPY = {
   "Sign in to donate": ["Mag-sign in para mag-donate", "Masuk untuk berdonasi", "Đăng nhập để quyên góp"],
   "Your wallet is created when you sign in, with no seed phrase to write down. Then choose your amount.": [
     "Gagawin ang iyong wallet pagka-sign in mo, walang seed phrase na kailangang isulat. Pagkatapos, piliin ang halaga.",
-    "Dompetmu dibuat saat kamu masuk, tanpa seed phrase yang perlu dicatat. Setelah itu, pilih nominalnya.",
+    "Wallet-mu dibuat saat kamu masuk, tanpa seed phrase yang perlu dicatat. Setelah itu, pilih nominalnya.",
     "Ví của bạn được tạo khi bạn đăng nhập, không cần ghi lại cụm từ khôi phục. Sau đó chọn số tiền.",
   ],
   "Donate to {name}": ["Mag-donate sa {name}", "Donasi ke {name}", "Quyên góp cho {name}"],

@@ -41,6 +41,7 @@ import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_MAX, parseCausePartner, type CausePartner } from "@/lib/cause-partner";
 import { trackOnce } from "@/lib/analytics";
+import { textBytes } from "@/lib/text-bytes";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
 import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
@@ -693,6 +694,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   }, [feeStory]);
 
   const validTitle = title.trim().length >= 3;
+  // The limits are bytes on Stellar (lib/text-bytes.ts), so a title inside the character count can still be too long.
+  const titleTooLong = textBytes(title.trim()) > TITLE_LIMIT;
+  const stageTitleTooLong = (stage: StageDraft) => textBytes(stage.title.trim()) > STAGE_TITLE_MAX;
+  const stageTooLong = recurring && stages.some(stageTitleTooLong);
   const validStory = story.trim().length >= STORY_MIN;
   const targetCents = parseCents(goal) ?? 0;
   const validGoal = targetCents >= 100;
@@ -731,10 +736,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const partnerLinkBad = !!partner.website.trim() && !httpsLink(partner.website.trim());
   const validPartner = partnerValue !== undefined && !partnerNameMissing;
   const validBeneficiary = validKind && validName && validPlace && validLink && validPartner && (!live || !!payout);
-  const canContinue = step === 1 ? validTitle && validStory && !!category
+  const canContinue = step === 1 ? validTitle && !titleTooLong && validStory && !!category
     : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
       : step === 3 ? photoCount >= MEDIA_MIN
-        : validGoal && validBudget && (!recurring || stagesComplete);
+        : validGoal && validBudget && (!recurring || stagesComplete && !stageTooLong);
   const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && validBudget && (!recurring || stagesComplete);
 
   function go(target: number) {
@@ -861,6 +866,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const editStep = (at: number) => { setFromReview(true); go(at); };
 
   async function prepareLaunch() {
+    // A draft saved before this check opens on the step that says what to shorten, not on a refused launch.
+    if (titleTooLong || stageTooLong) { go(titleTooLong ? 1 : 4); return; }
     if (!live) { setReviewOpen(true); return; }
     if (saving || !ownerId || !draftId) return;
     if (!payout) { setLiveError(c("Set a Salapi username for your wallet before launching this cause.")); return; }
@@ -1114,7 +1121,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <h1>{c("Tell us what matters.")}</h1>
         <label htmlFor="create-title">{c("Cause title")}</label>
         <input id="create-title" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => { setTitle(event.target.value); setTyped(true); }} />
-        <FieldHint tone={title.trim().length > 0 && !validTitle ? "error" : undefined}>{c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
+        <FieldHint tone={titleTooLong || title.trim().length > 0 && !validTitle ? "error" : undefined}>{titleTooLong ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")
+          : c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
         <label htmlFor="create-story">{c("The story")}</label>
         <textarea className={styles.story} id="create-story" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => { setStory(event.target.value); setTyped(true); }} />
         <FieldHint tone={story.trim().length > 0 && !validStory ? "error" : undefined}>{c("{count} / {max} characters. Use at least {min}.", { count: story.length, max: STORY_LIMIT.toLocaleString("en-US"), min: STORY_MIN })}</FieldHint>
@@ -1281,7 +1289,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                   }} /></div>
                   <div><label htmlFor={`stage-due-${index}`}>{c("Due date")}</label><DatePicker id={`stage-due-${index}`} min={minDue} max={dateInDays(730)} value={stage.dueDate} onChange={dueDate => updateStage(index, { dueDate })} c={c} tag={tag} /></div>
                 </div>
-                {small ? <FieldHint tone="error">{c("Enter $1 or more.")}</FieldHint>
+                {stageTitleTooLong(stage) ? <FieldHint tone="error">{c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")}</FieldHint>
+                  : small ? <FieldHint tone="error">{c("Enter $1 or more.")}</FieldHint>
                   : early ? <FieldHint tone="error">{c("Stage {n} is due before stage {previous}. Pick a later day.", { n: index + 1, previous: index })}</FieldHint>
                     : past ? <FieldHint tone="error">{c("Pick a day after today.")}</FieldHint> : null}
               </fieldset>;

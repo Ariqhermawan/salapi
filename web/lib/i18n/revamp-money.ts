@@ -29,7 +29,7 @@ export const REVAMP_MONEY_COPY = {
   "Network and recipient details": ["Mga detalye ng network at tatanggap", "Detail jaringan dan penerima", "Chi tiết mạng và người nhận"],
   "Date": ["Petsa", "Tanggal", "Ngày"],
   "Just now": ["Ngayon lang", "Baru saja", "Vừa xong"],
-  "Amount": ["Halaga", "Nominal", "Số tiền"],
+  "Amount": ["Halaga", "Jumlah", "Số tiền"],
   "Your wallet": ["Wallet mo", "Wallet kamu", "Ví của bạn"],
   "Show full wallet address": ["Ipakita ang buong wallet address", "Lihat alamat wallet lengkap", "Hiện đầy đủ địa chỉ ví"],
   "Receipt ID": ["Receipt ID", "ID bukti transaksi", "Mã biên nhận"],
