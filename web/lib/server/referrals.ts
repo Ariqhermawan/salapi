@@ -4,7 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview } from "@/lib/local-preview";
 import { estimateUsdc } from "@/lib/market-prices";
-import { isSignupSourceChoice, referralCode, referralCodeFromNext, referralSignupEligible, signupReturnPath, type SignupSource } from "@/lib/referral";
+import { isSignupSourceChoice, REFERRAL_HIDDEN, referralCode, referralCodeFromNext, referralSignupEligible, signupReturnPath, type SignupSource } from "@/lib/referral";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { CONTRACTS, donationCampaignId, readContract, sc } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -306,10 +306,10 @@ async function ownerUsername(admin: Admin, ownerId: unknown): Promise<string | n
 }
 
 /** Who owns a referral code, for "@name invited you" (source `Arrive.tsx` 01b, `Referral.tsx` 02b). Read only:
- *  `found` with a null username is a real code whose owner has not claimed a name yet. */
+ *  `found` with a null username is a real code whose owner has not claimed a name yet. Nobody while inviting is hidden. */
 export async function readReferralInviter(raw: unknown): Promise<{ status: "found"; username: string | null } | { status: "unknown" | "unavailable" }> {
   const code = typeof raw === "string" ? referralCode(raw) : null;
-  if (!code) return { status: "unknown" };
+  if (!code || REFERRAL_HIDDEN) return { status: "unknown" };
   if (!configured()) return { status: "unavailable" };
   try {
     const admin = createSupabaseAdmin();

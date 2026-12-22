@@ -8,6 +8,7 @@ import { DELETE_ACCOUNT_EMAIL } from "@/lib/i18n/account-delete";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { campaignDiscoveryCopy } from "@/lib/i18n/revamp-campaign-discovery";
+import { REFERRAL_HIDDEN } from "@/lib/referral";
 import type { Theme } from "@/lib/ui/theme";
 import styles from "./WebSettings.module.css";
 
@@ -25,7 +26,7 @@ function useGroups(): [string, Item[]][] {
   const p = accountParityCopy(locale);
   return [
     [p.account, [["username", t("settings.username"), "/username", "username"], ["account", c.accountDetails, "/settings/account", "account-details"],
-      ["invite", c.inviteFriends, "/you/invite", "invite-friends"]]],
+      ...(REFERRAL_HIDDEN ? [] : [["invite", c.inviteFriends, "/you/invite", "invite-friends"] satisfies Item])]],
     [c.fundraising, [["causes", c.yourCauses, "/manage", "your-causes"], ["saved", campaignDiscoveryCopy(locale)("Saved causes"), "/saved", "saved-causes"]]],
     [t("settings.preferences"), [["language", t("settings.language"), "/settings/language", "language"], ["currency", p.currency, "/settings/currency", "currency"],
       ["appearance", c.appearance, "/settings/appearance", "appearance"], ["notifications", t("settings.notifications"), "/notifications", "notifications"],

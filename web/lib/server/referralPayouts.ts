@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { Account, Asset, Horizon, Keypair, Networks, Operation, StrKey, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { REFERRAL_HIDDEN } from "@/lib/referral";
 import { readOwnReferral } from "@/lib/server/referrals";
 import {
   acquireTreasuryLease, accountData, releaseTreasuryLease, transactionStatus, treasuryConfig, validTreasuryEnvelope, verifyTestnet,
@@ -113,6 +114,7 @@ async function reconcileOrSubmit(
 export async function setupReferralUsdcTrustline(): Promise<ReferralRewardActionResult> {
   const ownerId = await currentUserId();
   if (!ownerId) return { status: "unauthenticated" };
+  if (REFERRAL_HIDDEN) return { status: "unavailable" };
   try {
     const referral = await readOwnReferral();
     if (referral.status !== "ready" || referral.progressStatus !== "ready") return { status: "unavailable" };
@@ -150,6 +152,8 @@ export async function claimReferralReward(): Promise<ReferralRewardActionResult>
     if (row?.status === "paid") return { status: "paid", hash: row.transaction_hash };
     if (row?.status === "failed") return { status: "failed", hash: row.transaction_hash };
     if (row?.status === "submitted") return reconcileOrSubmit(admin, row);
+    // A payout already signed is settled above; while inviting is hidden no new one starts.
+    if (REFERRAL_HIDDEN) return { status: "unavailable" };
 
     if (referral.progressStatus !== "ready") return { status: "unavailable" };
     if (referral.qualifiedCount < 10) return { status: "not_eligible" };

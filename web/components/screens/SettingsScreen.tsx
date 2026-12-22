@@ -43,6 +43,7 @@ import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
 import { WhatsNewSheet } from "@/components/WhatsNewSheet";
+import { REFERRAL_HIDDEN } from "@/lib/referral";
 import { RELEASE_NOTES } from "@/lib/release-notes";
 import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
@@ -580,12 +581,12 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
               onClick={signedIn ? () => router.push("/you/account") : undefined}
               trailing={chevron}
             />
-            <SettingRow
+            {REFERRAL_HIDDEN ? null : <SettingRow
               icon={doodle("invite-friends")}
               title={c.inviteFriends}
               onClick={signedIn ? () => router.push("/you/invite") : undefined}
               trailing={chevron}
-            />
+            />}
           </> : null}
         </div>
       </section>

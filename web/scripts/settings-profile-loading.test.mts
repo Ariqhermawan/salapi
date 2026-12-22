@@ -19,6 +19,7 @@ import { themeChoiceName } from "../lib/ui/theme.ts";
 import { useThemeChoice } from "../lib/ui/theme-store.ts";
 import { DELETE_ACCOUNT_EMAIL } from "../lib/i18n/account-delete.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { REFERRAL_HIDDEN } from "../lib/referral.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
@@ -74,7 +75,7 @@ function loadScreen({
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
   webLayout = false,
   // The computer version's cookie; a narrow window has it without the layout.
-  webCookie = webLayout,
+  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -92,6 +93,7 @@ function loadScreen({
   /** The web version's layout is on screen (a computer). */
   webLayout?: boolean;
   webCookie?: boolean;
+  referralHidden?: boolean;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
@@ -133,6 +135,7 @@ function loadScreen({
       if (dependency === "@/components/WebView") return { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
       if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
+      if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: referralHidden };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
@@ -765,7 +768,7 @@ test("a guest never reads that a wallet failed to load, and nothing pushes the c
   assert.doesNotMatch(html, /role="alert"/);
 });
 test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
-  const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
+  const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false, referralHidden: false })));
   profileState(held, "loading");
   // A session cookie: a signed-in account's rows are held, inert, so the kept account fills them without moving.
   for (const title of [accountCopy("en").accountDetails, accountCopy("en").inviteFriends]) {
@@ -801,6 +804,18 @@ test("any Supabase session cookie, whole or in chunks, keeps You neutral until i
   const unconfigured = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie: "", configured: false })));
   // Without Supabase the cookie decides nothing: You stays as it was.
   profileState(unconfigured, "loading");
+});
+
+// Owner, 22 Dec 2026: inviting friends is hidden for now (lib/referral.ts). One switch brings the row back.
+test("no settings screen offers Invite friends while referral is hidden", () => {
+  const { inviteFriends, accountDetails } = accountCopy("en");
+  type Props = { inPanel?: boolean };
+  const render = (options: Parameters<typeof loadScreen>[0], props: Props) =>
+    renderToStaticMarkup(React.createElement(loadScreen(options) as React.ComponentType<Props>, props));
+  for (const webLayout of [false, true]) for (const inPanel of [false, true])
+    assert.ok(!render({ webLayout }, { inPanel }).includes(inviteFriends), `web ${webLayout}, panel ${inPanel}`);
+  const reopened = render({ referralHidden: false }, {});
+  for (const row of [accountDetails, inviteFriends]) assert.ok(reopened.includes(`>${row}<`), row);
 });
 
 // Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the

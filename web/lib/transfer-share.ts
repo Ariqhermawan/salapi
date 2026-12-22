@@ -3,7 +3,7 @@
 //
 // Privacy: the picture, the message and the link carry only the amount, an @username and the date. A wallet
 // address or a transaction hash never reaches them, and the link is never a receipt page; it is the sender's
-// own invite link (/r/<CODE>) when they have one, and the app's address otherwise.
+// own invite link (/r/<CODE>) when they have one, and the app's address otherwise (always, while REFERRAL_HIDDEN).
 import type { Locale } from "./i18n/config";
 import { receiptCopy } from "./i18n/activity-receipts.ts";
 import { referralCode } from "./referral.ts";
