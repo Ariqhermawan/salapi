@@ -3,7 +3,7 @@
 // The page donors read for a Cause v5 (/cause/v5-<n>): the live cause page's parts and layout (components/screens/
 // CauseV2DetailScreen.tsx) with "Where the money went" (board Y4) as its Proof tab and no escrow or ratings. It never
 // names the exchange, its address or a memo (they are not in the view), never calls money on its way paid out, and
-// promises no refund button: there is none yet.
+// speaks of refunds only once they are open (RefundCard.tsx).
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -26,29 +26,33 @@ import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
-import type { CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
+import type { CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
+import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
 import { savedCauseId } from "@/lib/saved-causes";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import own from "./CauseV5.module.css";
+import RefundCard, { type RefundStatus } from "./RefundCard";
 
 const TABS = ["Activity", "Proof"] as const;
 const SHOWN = 4;
 const usdc = (units: string) => formatUsdcList(units).replace("$", "");
 
-/** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it. */
-export default function DonorScreen({ view, isOwner, now }: { view: CauseV5PublicView; isOwner: boolean; now: number }) {
+/** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it.
+ *  `refund`: what this reader can take back, once refunds are open. */
+export default function DonorScreen({ view, isOwner, now, refund }: { view: CauseV5PublicView; isOwner: boolean; now: number;
+  refund?: { status: RefundStatus; actions: CauseV5RefundActions } }) {
   const { routeId, title, state, page } = view;
   const router = useRouter();
   const search = useSearchParams();
   const t = useCauseCopy();
   const locale = useCauseLocale();
-  const v = causeV5GiveCopy(locale);
+  const v = causeV5GiveCopy(locale), r = causeV5RefundCopy(locale);
   const web = useWebView(), barInCard = useWebLayoutShown();
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -85,8 +89,12 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
-  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
-    : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: v("Donations and withdrawals are closed.") }
+  const left = view.poolUnits !== "0";
+  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: left
+      ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
+      : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
+    : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: left && state === "Refunding"
+      ? r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") : v("Donations and withdrawals are closed.") }
       : state !== "Paused" && !taking ? { chip: t("Closed"), tone: "faded", line: v("Donations are closed. The organizer can still withdraw what was raised.") } : null;
 
   const path = `/cause/${routeId}`;
@@ -223,6 +231,7 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
           </div>}
           {barInCard && ctaBar}
         </section>
+        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left} status={refund.status} actions={refund.actions} onToast={toast.show} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
           <div className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>

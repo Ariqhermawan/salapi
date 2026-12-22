@@ -1,5 +1,6 @@
 import "server-only";
 
+import { scValToNative } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawOutcome, type CauseV5WithdrawalRow, type CauseV5WithdrawalStatus, type ChainAnswer } from "@/lib/cause-v5-withdrawal";
@@ -121,17 +122,18 @@ export async function chainAnswer(hash: string): Promise<ChainAnswer> {
   const result = await readTransactionForReceipt(hash);
   if (!result) return null;
   if (result.status === "NOT_FOUND") return { status: "NOT_FOUND", ledgerTime: BigInt(result.latestLedgerCloseTime), oldestTime: BigInt(result.oldestLedgerCloseTime) };
-  return result.status === "SUCCESS" ? { status: "SUCCESS", at: result.createdAt * 1000 } : { status: "FAILED" };
+  return result.status === "SUCCESS" ? { status: "SUCCESS", at: result.createdAt * 1000, value: result.returnValue && scValToNative(result.returnValue) } : { status: "FAILED" };
 }
 
-/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, failed, or is unknown. */
-async function landedOnHorizon(hash: string): Promise<boolean | null> {
+/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, and when. Null: unknown. */
+async function landedOnHorizon(hash: string): Promise<{ landed: boolean; at: number } | null> {
   try {
     const response = await fetch(`${HORIZON}/transactions/${hash}`, { cache: "no-store", redirect: "error", signal: timeout() });
     if (!response.ok) return null;
-    const value = await response.json() as { hash?: unknown; successful?: unknown; fee_bump_transaction?: { hash?: unknown } };
+    const value = await response.json() as { hash?: unknown; successful?: unknown; created_at?: unknown; fee_bump_transaction?: { hash?: unknown } };
     if (value.hash !== hash && value.fee_bump_transaction?.hash !== hash) return null;
-    return typeof value.successful === "boolean" ? value.successful : null;
+    const at = Date.parse(String(value.created_at));
+    return typeof value.successful === "boolean" && at > 0 ? { landed: value.successful, at } : null;
   } catch { return null; }
 }
 
@@ -139,16 +141,16 @@ async function landedOnHorizon(hash: string): Promise<boolean | null> {
  * How a saved proof, claim or gift ended, or null while nobody can say. `raised` reads whether the contract's own figure
  * that only such a call raises is higher than just before it. The RPC forgets a hash after a few days and the contract never
  * forgets the call, but another call may have raised that figure, so then only Horizon's record of this hash counts.
+ * `value` is what the contract returned, while the RPC still knows it.
  */
-export async function callOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>): Promise<{ landed: boolean; at: number } | null> {
+export async function callOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>): Promise<{ landed: boolean; at: number; value?: unknown } | null> {
   const answer = await chainAnswer(hash);
-  if (answer?.status === "SUCCESS") return { landed: true, at: answer.at };
+  if (answer?.status === "SUCCESS") return { landed: true, at: answer.at, value: answer.value };
   if (answer?.status === "FAILED" || neverLanded(answer, maxTime)) return { landed: false, at: 0 };
   if (!expiredUnseen(answer, maxTime)) return null;
   // Read after the hash, so the figure is at least as new as that answer.
   const higher = await raised().catch(() => null);
-  const landed = higher ? await landedOnHorizon(hash) : higher;
-  return landed === null ? null : { landed, at: Date.now() };
+  return higher ? landedOnHorizon(hash) : higher === null ? null : { landed: false, at: 0 };
 }
 
 async function settleWithdraw(row: CauseV5WithdrawalRow) {
@@ -168,7 +170,7 @@ async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
   if (answer?.status === "NOT_FOUND") {
     const sequence = await readAccountSequence(causeWallet).catch(() => null);
     after = sequence === null ? null
-      : { sequence, landed: sequence >= row.forwardSequence ? await landedOnHorizon(row.forwardHash) : null };
+      : { sequence, landed: sequence >= row.forwardSequence ? (await landedOnHorizon(row.forwardHash))?.landed ?? null : null };
   }
   const outcome = forwardOutcome(answer, { forwardSequence: row.forwardSequence, forwardMaxTime: row.forwardMaxTime }, after);
   if (outcome.status === "checking") return row;

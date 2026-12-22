@@ -134,3 +134,11 @@ const REFUND_DELAY_SECONDS = 5_184_000n;
 export function withdrawClosesAt(campaign: Pick<CauseV5Campaign, "deadline" | "frozenAt">): bigint {
   return campaign.frozenAt ?? campaign.deadline + REFUND_DELAY_SECONDS;
 }
+
+/** The contract's `REFUND_WINDOW_SECONDS`: donors have 365 days, then anyone may sweep the rest to the Vault. */
+const REFUND_WINDOW_SECONDS = 31_536_000n;
+
+/** The second refunds close (contract `refund_close`). They open the moment withdrawals close. */
+export function refundClosesAt(campaign: Pick<CauseV5Campaign, "deadline" | "frozenAt">): bigint {
+  return withdrawClosesAt(campaign) + REFUND_WINDOW_SECONDS;
+}

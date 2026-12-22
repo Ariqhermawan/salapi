@@ -41,9 +41,9 @@ export type CauseV5WithdrawalRow = {
   at: number;
 };
 
-/** What Stellar said about one saved hash; null when it could not be asked. `ledgerTime` and `oldestTime` are the close
- *  times of the newest and the oldest ledger that answer covers. */
-export type ChainAnswer = { status: "SUCCESS"; at: number } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
+/** What Stellar said about one saved hash; null when it could not be asked. `value` is what the contract returned.
+ *  `ledgerTime` and `oldestTime` are the close times of the newest and the oldest ledger that answer covers. */
+export type ChainAnswer = { status: "SUCCESS"; at: number; value?: unknown } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
 
 /** Leeway past an envelope's expiry before its absence proves anything. */
 const EXPIRY_MARGIN_SECONDS = 30n;

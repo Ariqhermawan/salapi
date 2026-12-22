@@ -99,6 +99,8 @@ rule("a donation's fees and what the cause receives add up to the gift, on every
   const gross = draw.amount(18), feeBps = draw.int(0, 10) * 50;
   const nearestFee = (fee: bigint, bps: number) => assert.ok(nearest(fee, gross * BigInt(bps), 10_000n), `${fee} is not ${bps} bps of ${gross}`);
   const split = (() => { try { return causeV1DonationSplit(gross, feeBps); } catch { return null; } })();
+  // Only a gift too small to split is refused: from one cent up there is always a split.
+  assert.ok(split || gross < 100_000n, `${gross} was refused`);
   if (split) {
     assert.equal(sum([split.net, split.vault, split.salapi, split.organizer]), gross);
     assert.ok(split.net > 0n);
@@ -250,7 +252,8 @@ rule("a list or an available balance never shows more than there is, nor a cent 
 });
 
 /** A price as the feed sends it: up to seventeen decimals, as a number. */
-const price = (draw: Draws, whole: number) => Number(`${draw.int(0, whole)}.${draw.amount(17)}`);
+/** A quote as the feed sends it, some of them far under 10 cents ($0.00001 and up). */
+const price = (draw: Draws, whole: number) => Number(`${draw.int(0, whole)}.${draw.chance(30) ? "0".repeat(draw.int(1, 4)) : ""}${draw.amount(17)}`);
 
 rule("the dollar limit of an XLM balance can always be paid, and one cent more cannot", 4_000, draw => {
   const balance = draw.amount(17), usdPerXlm = price(draw, 2), limit = usdCentsFloor(balance, usdPerXlm)!;
