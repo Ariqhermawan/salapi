@@ -494,7 +494,7 @@ test.describe("v4 local UI and HTTP authorization", () => {
     const panel = page.getByRole("tabpanel", { name: "Activity", exact: true });
     const row = panel.getByRole("link", { name: /Cause v2 #42/ });
     await expect(row).toHaveAttribute("href", "/cause/v2-42");
-    await expect(row).toContainText(/2[67] Nov, \d{2}:\d{2} · 1% cause fee/);
+    await expect(row).toContainText(/1% cause fee · 2[67] Nov, \d{2}:\d{2}/);
     await expect(row).toContainText("+0.01 XLM");
   });
 
