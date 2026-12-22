@@ -7,7 +7,7 @@ import type { CauseCopy } from "@/lib/i18n/cause-v42";
 import { donateTipDraft } from "@/lib/send-asset";
 import styles from "./DonateTipSheet.module.css";
 
-/** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, photoUrl })
+/** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, photoUrl, whereItGoes? })
  *  and the popup answers with DONATE_TIP_RESULT ({ usd }, "" for no tip). Same origin only, checked on both sides. */
 export const DONATE_TIP_OPEN = "salapi:donate-tip";
 /** The tip's quick amounts (Ariq, 19 Dec 2026: from $1, Send's own floor), as typed USD text: chips only, the field still goes through donateTipDraft.

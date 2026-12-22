@@ -180,7 +180,7 @@ export function causeTickerAmount(stroops: string, prices: MarketPriceResult | n
  */
 export function causePeekAmounts(cause: { id: string; netTotal: string; goal: string }, prices: MarketPriceResult | null,
   dollarsOnly = false): { unit: "XLM"; raised: string; goal: string } | { unit: "USD"; raised: string | null; goal: string | null } {
-  if (/^v[34]-/.test(cause.id)) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
+  if (/^v[345]-/.test(cause.id)) return { unit: "USD", raised: formatUsdcList(usdcUnits(cause.netTotal)), goal: formatUsdcList(usdcUnits(cause.goal)) };
   if (!dollarsOnly) return { unit: "XLM", raised: formatXlmDisplay(cause.netTotal, 2), goal: formatXlmDisplay(cause.goal, 2) };
   const estimate = (stroops: string) => {
     if (!UNITS.test(stroops)) return null;

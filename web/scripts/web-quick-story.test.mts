@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { GIVE_NOW, giveView } from "../lib/cause-v5-give-preview.ts";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { localizeSeedCampaign, SEED_CAUSE_CONTENT } from "../lib/i18n/cause-seed-content.ts";
 import { localizeQuickStory, quickStoryFeeBps, quickStoryFrom, readQuickStory, storyParagraphs } from "../lib/web-quick-story.ts";
+import { readWebCauseV5, readWebCauseV5Gifts } from "../lib/web-cause-v5.ts";
 
 // Quick donate's story mode (Galeri v2.6): the story and recipient come from the metadata a cause committed on Stellar.
 test("the story and its recipient are read as plain text; a recipient without a name is left out", () => {
@@ -79,4 +81,30 @@ test("Read full story shows the cause page's own story in every language; an org
   // Every popup (Home hero, This week, Causes web and the welcome) reads its story through this one component.
   assert.match(readFileSync(new URL("../components/web/WebQuickStory.tsx", import.meta.url), "utf8"),
     /read\.story \? localizeQuickStory\(cause\.id, read\.story, locale\) : null;/);
+});
+
+test("the popup reads a Cause v5 by its id: the open cause, its newest gifts and its story from one answer", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: GIVE_NOW });
+  let asked = 0;
+  t.mock.method(globalThis, "fetch", async (path: string) => {
+    asked += 1;
+    const view = giveView({ 2: "goal", 3: "paused", 4: "ended", 5: "unread" }[path.at(-1)!] ?? "open");
+    return path.endsWith("/9") ? new Response("{}", { status: 404 }) : Response.json({ ok: true, cause: { ...view, routeId: `v5-${path.at(-1)}` } });
+  });
+  const cause = await readWebCauseV5("v5-1");
+  assert.deepEqual([cause?.id, cause?.goal, cause?.netTotal, cause?.organizer?.handle, cause?.donorCount], ["v5-1", "3000000000", "1200000000", "miraluz", 9]);
+  assert.equal(cause?.morePhotos?.length, 2);
+  // Two gifts at most, newest first; a donor who did not choose to be named is Anonymous.
+  const gifts = await readWebCauseV5Gifts("v5-1");
+  assert.deepEqual(gifts.map(gift => [gift.display.kind === "public_handle" ? gift.display.handle : null, gift.amountStroops]), [["anaruiz", "200000000"], [null, "500000000"]]);
+  const story = await readQuickStory("v5-1");
+  assert.deepEqual([story?.title, story?.organizerFeeBps, story?.beneficiary], ["Solar lamps for Sitio Malinis", 500, null]);
+  assert.equal(asked, 1);
+  assert.equal((await readWebCauseV5("v5-1", "1766379600000"))?.id, "v5-1");
+  assert.equal(asked, 2, "a gift confirmed anywhere reads it again");
+  // Reaching the goal does not close a Cause v5; a pause and its last day do. The link then opens its page.
+  assert.equal((await readWebCauseV5("v5-2"))?.id, "v5-2");
+  for (const id of ["v5-3", "v5-4", "v5-5", "v5-9"]) assert.equal(await readWebCauseV5(id), null, id);
+  await assert.rejects(readWebCauseV5Gifts("v5-9"), "an unread cause never reads as one without gifts");
+  await assert.rejects(readWebCauseV5Gifts("v5-5"));
 });

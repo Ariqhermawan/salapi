@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { causeV5Rules } from "./cause-v5-rules.ts";
 
 // "How Salapi works", after the prototype's Learn13 (src/screens/Learn13.tsx): one question per
 // pool, the rules in plain words, then the way in. The cause answer states Cause v2, the rules new
@@ -8,7 +9,7 @@ import type { Locale } from "./config";
 // verified NGO registry exists yet. Smart Savings is "Coming soon" in the source, so it has no link.
 // The last four answer tester questions of 19 Dec 2026 (C38, C41) from the deployed Cause v2/v3 contract
 // (contracts/cause-campaign-v2: RATINGS_REQUIRED 3, REVIEW_WINDOW_SECONDS 7 days, refund signed by each donor) and
-// Circle Testnet USDC (docs/operations/deployments.md). Rewrite them when a new Cause contract ships. "What is USDC?" links to the
+// Circle Testnet USDC (docs/operations/deployments.md). Cause v5's own answers are in cause-v5-rules.ts. "What is USDC?" links to the
 // USDC FAQ (/learn/usdc, lib/i18n/usdc-faq.ts).
 
 export type LearnGuide = { title: string; body: string[]; bullets?: string[]; link?: string; href?: string };
@@ -137,6 +138,12 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
   },
 };
 
-export function learnGuidesCopy(locale: Locale): LearnGuidesCopy {
-  return COPY[locale] ?? COPY.en;
+/** `causeV5`: this viewer sees Cause v5 (causeV5ShownTo). Its three answers come first, and the ones about causes that need
+ *  three ratings say so. */
+export function learnGuidesCopy(locale: Locale, causeV5 = false): LearnGuidesCopy {
+  const copy = COPY[locale] ?? COPY.en;
+  if (!causeV5) return copy;
+  const rules = causeV5Rules(locale), [causes, vault, savings, receipts, usdc, ratings, refunds, ...rest] = copy.guides;
+  return { ...copy, guides: [...rules.guides, { ...causes, title: rules.olderTitles[0] }, { ...vault, body: [...vault.body, rules.vault] },
+    savings, receipts, usdc, ratings, { ...refunds, title: rules.olderTitles[1] }, ...rest] };
 }

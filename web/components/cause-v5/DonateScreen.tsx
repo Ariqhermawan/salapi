@@ -6,13 +6,13 @@
 // tip travels in the same payment. One tap prepares and confirms; the prepared figures must be the ones on screen. An
 // outcome that is not known is looked up (DonateAfter.tsx), never sent again.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiHandHeartLine, RiHeartFill, RiHeartLine, RiInformationFill, RiLoader4Line, RiWallet3Line } from "@remixicon/react";
 import { myHandle } from "@/app/actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import { CauseSheet, CauseToast, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
-import DonateTipBody from "@/components/cause/DonateTipSheet";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT } from "@/components/cause/DonateTipSheet";
 import DonorFeeInfo, { type DonorFeeInfoKey } from "@/components/cause/DonorFeeInfo";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { replaceInPlace } from "@/components/RouteMotion";
@@ -76,6 +76,10 @@ const note = {
     try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); } catch { /* Storage blocked: the server still knows an open gift. */ }
   },
 };
+/** The web version's Donate popup runs this screen in a frame named `data-web-popup="donate"` (WebQuickDonate). */
+const noSubscribe = () => () => {};
+const inDonatePopup = () => { try { return window.frameElement?.getAttribute("data-web-popup") === "donate"; } catch { return false; } };
+
 const sentKey = (routeId: string, donor: string) => `salapi:testnet:donating:v1:${routeId}:${donor}`;
 const namedKey = (hash: string) => `salapi:testnet:donated-as:v1:${hash}`;
 
@@ -111,6 +115,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   const [tipText, setTipText] = useState("");
   const tipLine = useRef<HTMLSpanElement>(null);
   const [tipOpen, setTipOpen] = useState(false);
+  const inPopup = useSyncExternalStore(noSubscribe, inDonatePopup, () => false);
   const [info, setInfo] = useState<DonorFeeInfoKey | null>(null);
   const [handle, setHandle] = useState<string | null>(sample?.handle ?? donorHandle ?? null);
   const [handleChecked, setHandleChecked] = useState(!!sample || donorHandle !== undefined);
@@ -256,6 +261,31 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sample]);
 
+  /** A tip was chosen: its button takes the amount, with one small burst once the sheet over it is gone. */
+  const addTip = useCallback((value: string) => {
+    setTipText(value); setTipOpen(false);
+    window.setTimeout(() => sparkAt(tipLine.current?.firstElementChild ?? null), TIP_SPARK_MS);
+  }, []);
+  const tipNoteText = v("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.");
+  /** The tip's amount: a sheet on the phone, a dialog over the web version's Donate popup, which answers in a message ("" for none). */
+  const openTip = () => {
+    if (!inPopup || !cause.organizer) { setTipOpen(true); return; }
+    window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: cause.organizer, initial: tipDraft?.usd ?? "", photoUrl: organizerPhoto, whereItGoes: tipNoteText },
+      window.location.origin);
+  };
+  useEffect(() => {
+    if (!inPopup) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent || event.origin !== window.location.origin) return;
+      const data = event.data as { type?: unknown; usd?: unknown } | null;
+      if (data?.type !== DONATE_TIP_RESULT || typeof data.usd !== "string") return;
+      const draft = donateTipDraft(data.usd);
+      if (draft) addTip(draft.usd); else if (data.usd === "") setTipText("");
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [addTip, inPopup]);
+
   const refusal = (code: CauseV5GiftCode): string => {
     switch (code) {
       case "invalid_amount": case "invalid_tip": return t("Enter $1 or more.");
@@ -370,11 +400,6 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
 
   const form = !blocked && !low;
   const money = (value: number) => <MoneyFlow value={usd(value)} animated={!typing} />;
-  /** A tip was chosen: its button takes the amount, with one small burst once the sheet over it is gone. */
-  const addTip = (value: string) => {
-    setTipText(value); setTipOpen(false);
-    window.setTimeout(() => sparkAt(tipLine.current?.firstElementChild ?? null), TIP_SPARK_MS);
-  };
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={styles.slot}><button type="button" className={styles.info}
     aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden="true" /></button></span>;
   const withTip = t("incl. {amount} tip", { amount: "\u0000" }).split("\u0000");
@@ -418,9 +443,9 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
               {tipSlot && <span ref={tipLine} className={styles.tipLine}>
                 {tipNote ? <span className={`${styles.tipPill} sl-arrive`} data-note="" data-testid="cause-v5-tip-note">{tipNote}</span>
                   : <button type="button" className={styles.tipPill} data-added={tipDraft ? "" : undefined} data-testid="cause-v5-tip-pill" aria-haspopup="dialog" disabled={busy || !tipOffered}
-                  onClick={() => setTipOpen(true)}>{tipDraft ? <><RiHeartFill size={16} aria-hidden="true" />{t("Extra tip {amount}", { amount: usdShort(tipCents) })}</>
+                  onClick={openTip}>{tipDraft ? <><RiHeartFill size={16} aria-hidden="true" />{t("Extra tip {amount}", { amount: usdShort(tipCents) })}</>
                     : <><RiHeartLine size={16} aria-hidden="true" />{t("Add an extra tip")}</>}</button>}
-                {tipDraft && <button type="button" className={styles.tipEdit} aria-haspopup="dialog" disabled={busy} onClick={() => setTipOpen(true)}>{t("Edit")}</button>}
+                {tipDraft && <button type="button" className={styles.tipEdit} aria-haspopup="dialog" disabled={busy} onClick={openTip}>{t("Edit")}</button>}
               </span>}
             </span>
             <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
@@ -447,7 +472,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
           <input id="cause-v5-anonymous" type="checkbox" checked={anonymous} disabled={!handle || busy} aria-describedby="cause-v5-anonymous-state"
             onChange={event => setAnonymous(event.target.checked)} />
           <span><label htmlFor="cause-v5-anonymous"><strong>{t("Donate anonymously")}</strong></label>
-            <small id="cause-v5-anonymous-state" role="status">{handle ? t("Hide my name and photo.") : !handleChecked ? t("Checking your username…")
+            <small id="cause-v5-anonymous-state" role="status">{handle ? inPopup ? `· ${t("hide my name and photo")}` : t("Hide my name and photo.") : !handleChecked ? t("Checking your username…")
               : <>{t("You appear as Anonymous.")}{" "}<button type="button" className={styles.claimLink} aria-haspopup="dialog" disabled={busy}
                 onClick={() => { claimBusy.current = false; setClaiming(true); }}>{t("Claim a username to show it.")}</button></>}</small></span>
         </div>
@@ -474,8 +499,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
     <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"} escrow={false} v5={v} />
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
       {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""}
-        whereItGoes={v("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.")}
-        onAdd={addTip} onNoTip={() => { setTipText(""); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
+        whereItGoes={tipNoteText} onAdd={addTip} onNoTip={() => { setTipText(""); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
     </CauseSheet>
     <CauseSheet open={claiming} onClose={() => { if (!claimBusy.current) endClaim(null); }} title={t("Choose a username")} closeLabel={t("Close")}>
       <UsernameOnboarding sheet={{ onClaimed: name => endClaim(name), onCancel: () => endClaim(null), onBusy: value => { claimBusy.current = value; } }} />

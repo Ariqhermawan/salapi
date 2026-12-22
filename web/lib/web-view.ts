@@ -42,11 +42,11 @@ export function quickDonateStep(path: string, donatePath: string): QuickDonateSt
  *  nothing has been sent, so the popup closes from Donate like from any step (owner, 16 Dec 2026, 21:30 WIB: "saya klik
  *  back tapi gabisa saya klik X").
  *  - Cause: Donate is busy while it prepares (K2, one tap prepares and confirms), then gives way to the Sending screen
- *    (CauseV2DonationScreen `showSending`), which stays until Thank you or an error (owner's QA, 16 Dec 2026, 23:49 WIB: a
+ *    (CauseV2DonationScreen `showSending`, and Cause v5's own, whose tip is in the same payment), which stays until Thank you or an error (owner's QA, 16 Dec 2026, 23:49 WIB: a
  *    $2 Quick donate closed mid-send). The extra tip that follows (K1) is its own send, marked on Thank you's tip line.
  *  - Vault: its Confirm stays on screen, busy while the contribution is sent, in PinnedBar's portal outside its Review
  *    screen, so the rule names the button itself (owner's QA, 16 Dec 2026, 22:42 WIB). */
-export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
+export const FRAME_SENDING = '[data-testid="cause-v2-donate-sending"], [data-testid="cause-v2-confirm-donation"][aria-busy="true"], [data-tip-sending], [data-testid="cause-v5-donate-sending"], [data-testid="cause-v5-confirm-donation"][aria-busy="true"], [data-testid="vault-contribute-confirm"][aria-busy="true"]';
 
 /** Read at the moment of a close, so a click on Confirm a moment ago counts; a frame this page cannot read is not sending. */
 export function frameSending(frame: { contentDocument: { querySelector(selector: string): unknown } | null } | null | undefined): boolean {
@@ -57,7 +57,7 @@ export function frameSending(frame: { contentDocument: { querySelector(selector:
  *  Review or Thank you. Until then the popup draws the form's shape where the frame goes (owner, 17 Dec 2026: "buka
  *  donasi itu ada jeda yg terlihat seperti website murahan"), so neither the frame's own blank start nor its route
  *  skeleton ever shows. */
-export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]';
+export const FRAME_READY = '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"]';
 
 /** How long a popup waits for its frame's form (FRAME_READY) before it shows the frame as it is: an error page, or a
  *  state the rule does not name, is never kept behind the form's shape. */
@@ -89,12 +89,12 @@ export function forwardFrameEscape(
   });
 }
 
-/** The Cause v2/v3 a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`
+/** The cause a link opens (`/cause/v3-11`), when it is another page of this site; otherwise null. With `donate`
  *  (a link marked data-quick-donate: the cause page's own Donate) its Donate route (`/donate/v3-11`) counts too. */
 export function quickDonateCauseId(href: string, here: string, donate = false): string | null {
   let url: URL;
   try { url = new URL(href, here); } catch { return null; }
   const at = new URL(here);
   if (url.origin !== at.origin || url.pathname === at.pathname) return null;
-  return (donate ? /^\/(?:cause|donate)\/(v[234]-[^/]+)\/?$/ : /^\/cause\/(v[234]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
+  return (donate ? /^\/(?:cause|donate)\/(v[2-5]-[^/]+)\/?$/ : /^\/cause\/(v[2-5]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
 }

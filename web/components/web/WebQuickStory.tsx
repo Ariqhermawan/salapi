@@ -18,6 +18,8 @@ import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { causeTickerAmount } from "@/lib/ui/cause-amounts";
+import { causeV5RouteId } from "@/lib/cause-deployment";
+import { readWebCauseV5Gifts } from "@/lib/web-cause-v5";
 import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRead } from "@/lib/web-quick-story";
 import styles from "./WebHome.module.css";
 
@@ -69,7 +71,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
   const started = Math.floor((now - Number(cause.createdAt)) / DAY);
   const share = homeCauseProgress(cause);
   const days = causeDaysLeft(cause.fundingDeadline, String(now));
-  const dollars = /^v[34]-/.test(cause.id);
+  const dollars = /^v[345]-/.test(cause.id);
   const goal = `${(Number(BigInt(cause.goal) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
   // Gifts that are slow to read hold the story back only a moment; the story then shows without them, and stays so,
   // because a box that came later would push its text down.
@@ -128,7 +130,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
   return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={reading && index > 2 ? "reading" : index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
     {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
         (or still loading) leaves no empty row in the grid; read at once, shown after the story they sit under. */}
-    {/^v[234]-\d+$/.test(cause.id) && <div className={styles.storyComments} hidden={reading}><CauseDonorComments key={cause.id} routeId={cause.id} preview={3} /></div>}</div>;
+    {/^v[2-5]-\d+$/.test(cause.id) && <div className={styles.storyComments} hidden={reading}><CauseDonorComments key={cause.id} routeId={cause.id} preview={3} /></div>}</div>;
 }
 
 type RecentFeed = { rows: HomePublicDonation[]; fresh: ReadonlySet<string> } | "failed" | null;
@@ -139,8 +141,9 @@ export function useQuickRecent(causeId: string, at: string): RecentFeed {
   const [feed, setFeed] = useState<RecentFeed>(null);
   useEffect(() => {
     const request = new AbortController();
-    readHomeRecentDonations([{ id: causeId }], request.signal, at).then(found => {
-      const rows = found.get(causeId) ?? [];
+    const read = causeV5RouteId(causeId) ? readWebCauseV5Gifts(causeId, at) : readHomeRecentDonations([{ id: causeId }], request.signal, at).then(found => found.get(causeId) ?? []);
+    read.then(rows => {
+      if (request.signal.aborted) return;
       // A gift that arrives while the box is open rises in; the first read just shows.
       setFeed(current => ({ rows, fresh: new Set(current && current !== "failed" ? rows.filter(row => !current.rows.some(old => old.id === row.id)).map(row => row.id) : []) }));
     }).catch(() => { if (!request.signal.aborted) setFeed(current => current ?? "failed"); });
@@ -160,7 +163,7 @@ export function QuickRecent({ causeId, feed }: { causeId: string; feed: RecentFe
     {feed.rows.length ? <ol>{feed.rows.map(row => {
       const handle = row.display.kind === "public_handle" ? row.display.handle : null;
       const photo = row.display.kind === "public_handle" ? row.display.photoUrl ?? null : null;
-      const amount = /^v[34]-/.test(causeId) ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
+      const amount = /^v[345]-/.test(causeId) ? causeTickerAmount(row.amountStroops, null, "USDC").text : null;
       return <li key={row.id} data-new={feed.fresh.has(row.id) || undefined}>
         {handle ? <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={photo} size={28} alt="" />
           : <span className={styles.feedFace} aria-hidden="true"><RiHeart3Fill size={14} /></span>}

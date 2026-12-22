@@ -91,7 +91,7 @@ function cover(value: unknown): value is string | null {
 
 function homeCause(value: unknown): value is HomeCause {
   return record(value) && (unsigned(value.id) && value.id !== "0"
-    || typeof value.id === "string" && /^v[234]-[1-9]\d{0,19}$/.test(value.id))
+    || typeof value.id === "string" && /^v[2-5]-[1-9]\d{0,19}$/.test(value.id))
     && typeof value.title === "string" && value.title.trim().length > 0
     && typeof value.category === "string" && value.category.trim().length > 0
     && cover(value.coverSrc) && unsigned(value.createdAt) && unsigned(value.fundingDeadline)
@@ -312,8 +312,9 @@ async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCata
   return { causes: [...v3.causes, ...v4.causes], now: BigInt(v4.now) > BigInt(v3.now) ? v4.now : v3.now, listing: v3.listing };
 }
 
-/** One Cause v2/v3/v4 catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. */
-function homePageCauses(values: readonly unknown[], now: string, key: CauseV2RouteKey): HomeCause[] {
+/** One catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. `v5`: the web Donate
+ *  popup's one cause (lib/web-cause-v5.ts). */
+export function homePageCauses(values: readonly unknown[], now: string, key: CauseV2RouteKey | "v5"): HomeCause[] {
   // Rows keyed by their deployment, never merged into one id space: v2-5 and v3-5 are different causes.
   const rows = values.map(value => record(value) && typeof value.id === "string" ? { ...value, id: `${key}-${value.id}` } : value);
   if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
@@ -388,7 +389,7 @@ export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], d
 
 /** Read `/api/public/cause-campaign-v2|v3/recent-donations` strictly: only the causes asked for, only valid donations.
  *  `key` is the namespace that answered; a page that names another deployment is refused. */
-export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey = "v2"): Map<string, HomePublicDonation[]> {
+export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey | "v5" = "v2"): Map<string, HomePublicDonation[]> {
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
   if (!page || !unsigned(page.now) || !Array.isArray(page.causes) || page.deployment !== undefined && page.deployment !== key)
     throw new Error("Recent donations unavailable");
@@ -423,7 +424,7 @@ export async function readHomeRecentDonations(openCauses: readonly { id: string 
 }
 
 export function homeCauseHref(id: string) {
-  return /^v[234]-/.test(id) ? `/cause/${id}` : `/cause-v1/${id}`;
+  return /^v[2-5]-/.test(id) ? `/cause/${id}` : `/cause-v1/${id}`;
 }
 
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {

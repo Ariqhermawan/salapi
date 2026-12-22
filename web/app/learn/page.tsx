@@ -1,7 +1,9 @@
 import PrototypeLearnScreen from "@/components/screens/PrototypeLearnScreen";
+import { causeV5ShownTo } from "@/lib/server/causeV5Rollout";
+import { currentUserId } from "@/lib/server/userWallet";
 
 export const metadata = { title: "Learn · Salapi" };
 
-export default function LearnPage() {
-  return <PrototypeLearnScreen />;
+export default async function LearnPage() {
+  return <PrototypeLearnScreen causeV5={await causeV5ShownTo(currentUserId)} />;
 }

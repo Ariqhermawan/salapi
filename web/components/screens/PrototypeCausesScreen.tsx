@@ -23,7 +23,8 @@ import { donateTabWord, homeCount } from "@/lib/i18n/revamp-home";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
-import { causeApiNamespace, causeV2RouteId } from "@/lib/cause-deployment";
+import { causeApiNamespace, causeV2RouteId, causeV5RouteId } from "@/lib/cause-deployment";
+import { fetchCauseV5 } from "@/lib/cause-v5-card";
 import { showToast } from "@/lib/entry-toast";
 import { useSavedCauses, type SavedCauseToggle } from "@/lib/ui/useSavedCauses";
 import { getNavigationEntrySnapshot, subscribeNavigationViewState } from "@/lib/ui/app-navigation";
@@ -62,7 +63,7 @@ const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ??
 
 /** A live catalog id: `v2-N` / `v3-N` open their own route; a bare id is Cause v1 [C18]. */
 export function causeHref(id: string, live: boolean) {
-  return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
+  return !live || causeV2RouteId(id) || causeV5RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
 export function ratingFor(cause: PrototypeCause, live: boolean) {
@@ -503,6 +504,7 @@ function useOffCatalogTitles(ids: string[], enabled: boolean): SavedTitle[] {
     const controller = new AbortController();
     void Promise.all(key.split(",").map(async id => {
       // A saved `v2-N` / `v3-N` id reads its own deployment's API; a bare saved id is Cause v1.
+      if (causeV5RouteId(id)) return { id, title: (await fetchCauseV5(id, controller.signal))?.title ?? null };
       const route = causeV2RouteId(id);
       try {
         const response = await fetch(`/api/public/${causeApiNamespace(route?.key ?? "v1")}/${route ? route.id : id}`, {

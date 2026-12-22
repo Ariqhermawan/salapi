@@ -4,7 +4,10 @@ import { ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type ActivityCause, t
 import { isLocalPreview } from "@/lib/local-preview";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { checkedCauseV2Campaign, projectCauseV2CatalogCause } from "@/lib/server/causeCampaignV2";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeDeployment } from "@/lib/server/causeDeployments";
+import { causeV5Pages } from "@/lib/server/causeV5Pages";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { publicEarlierCauseRows } from "@/lib/server/earlierCauseRows";
 import { publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
@@ -82,6 +85,22 @@ async function causeV1Set(ids: string[]): Promise<YouCause[]> {
     organizer: { wallet: cause.creatorWallet, handle: cause.creatorUsername ?? null }, done: causeDone(cause.state) })));
 }
 
+/** The Cause v5 causes this account gave to or saved, while SALAPI_CAUSE_V5 is on. One that could not be read is left out,
+ *  as any other single cause is; their News is not read here. */
+async function causeV5Set(ids: string[]): Promise<YouCause[]> {
+  if (!ids.length || causeV5Phase() === "off") return [];
+  return (await Promise.all(ids.map(async (id): Promise<YouCause[]> => {
+    try {
+      const read = await readCauseV5(BigInt(id));
+      if (!read) return [];
+      const { contractId, campaign } = read;
+      const [pages, handle] = await Promise.all([causeV5Pages(contractId, [campaign]), usernameOf(campaign.creator).catch(() => null)]);
+      return [{ route: `v5-${id}`, title: campaign.title, coverSrc: pages.get(campaign.id)?.photos[0] ?? null,
+        organizer: { wallet: campaign.creator, handle }, done: causeDone(campaign.state) }];
+    } catch { return []; }
+  }))).flat();
+}
+
 /** The organizer wallet a published row's metadata names: only a hint for reading its @username early. */
 function organizerWallet(metadataJson: string): string | null {
   try {
@@ -153,12 +172,13 @@ async function causeReads(routes: string[]): Promise<{ reads: Read[]; causes: Yo
     const contractId = match ? causeDeployment(match[1] as "v2" | "v3" | "v4")?.contractId : null;
     return match && contractId ? [causeCard(match[1] as "v2" | "v3" | "v4", contractId, match[2]).catch((): CardAnswer => ({ ok: false, card: null }))] : [];
   });
-  const [answers, v1] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route)))]);
+  const [answers, v1, v5] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route))),
+    causeV5Set(routes.flatMap(route => /^v5-(\d+)$/.exec(route)?.[1] ?? []))]);
   // Nothing could be read (Supabase or Stellar down): the tab says so, instead of listing every cause as one it cannot
   // show. A single cause that could not be read is left out, as before.
   if (cards.length && answers.every(answer => !answer.ok && !answer.card)) throw new Error("You's causes are unavailable.");
   const reads = answers.flatMap(answer => answer.card ? [answer.card] : []);
-  return { reads, causes: [...reads.map(read => read.cause), ...v1] };
+  return { reads, causes: [...reads.map(read => read.cause), ...v5, ...v1] };
 }
 
 /** `supported` and `saved`: route ids, newest first (lib/you-causes.ts youCauseRoutes checks them). */

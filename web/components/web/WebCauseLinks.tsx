@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
+import { causeV5RouteId } from "@/lib/cause-deployment";
 import { openHomeCauses, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { readWebCauseV5 } from "@/lib/web-cause-v5";
 import { quickDonateCauseId } from "@/lib/web-view";
 
 /** A computer, as the web version's CSS asks (app/globals.css). */
@@ -18,6 +20,10 @@ function readOpenCauses(): Promise<HomeCause[]> {
   return openCauses;
 }
 
+/** The open cause behind a link, or null. A Cause v5 is read by its id: no list has it while it is in preview. */
+const readOpenCause = (id: string): Promise<HomeCause | null> => causeV5RouteId(id) ? readWebCauseV5(id)
+  : readOpenCauses().then(causes => causes.find(item => item.id === id) ?? null);
+
 let quickOpen = false;
 const quickListeners = new Set<() => void>();
 const watchQuick = (listener: () => void) => { quickListeners.add(listener); return () => { quickListeners.delete(listener); }; };
@@ -28,7 +34,7 @@ export function useQuickDonateOpen(): boolean {
 
 /**
  * Quick donate everywhere in the web version (owner, 16 Dec 2026: a cause opens in a popup, not on its page, for people
- * who just want to give). On a computer, a plain click on a link to a Cause v2/v3 page (Causes cards, profiles,
+ * who just want to give). On a computer, a plain click on a link to a cause's page (Causes cards, profiles,
  * Activity) opens Quick donate over the screen instead, and so does a cause page's own Donate (marked
  * `data-quick-donate`; owner, 16 Dec 2026: as from Causes and Home). Read story on a Causes card (marked `data-quick-story`)
  * opens it on the full story (Galeri v2.6). Links marked `data-full-story`, the popup's own links, a click with a
@@ -50,8 +56,7 @@ export default function WebCauseLinks() {
       // Before Next's Link (a capture listener on the document runs first): the page does not open.
       event.preventDefault();
       event.stopPropagation();
-      void readOpenCauses().then(causes => {
-        const cause = causes.find(item => item.id === id);
+      void readOpenCause(id).then(cause => {
         if (cause) setOpen({ cause, story });
         else router.push(new URL(link.href).pathname);
       });
@@ -61,7 +66,8 @@ export default function WebCauseLinks() {
     // A plain read of public JSON, never a prefetch of a page, so no tap ever waits on it (#385).
     const onHover = (event: PointerEvent) => {
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-      if (link && quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"))) void readOpenCauses();
+      const id = link && quickDonateCauseId(link.href, window.location.href, link.hasAttribute("data-quick-donate"));
+      if (id) void readOpenCause(id);
     };
     const stopWarm = computer.matches ? whenScreenSettled(() => { void readOpenCauses(); }) : () => {};
     document.addEventListener("click", onClick, true);

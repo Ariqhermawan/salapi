@@ -1,6 +1,7 @@
-import { causeApiNamespace } from "./cause-deployment.ts";
+import { causeApiNamespace, causeV5RouteId } from "./cause-deployment.ts";
 import type { Locale } from "./i18n/config";
 import { seedCauseText } from "./i18n/cause-seed-content.ts";
+import { readWebCauseV5Story } from "./web-cause-v5.ts";
 
 /** A cause's full story and who receives it, from the metadata it committed on Stellar (Quick donate's story mode,
  *  Galeri v2.6). Shown as text only; a field that is not plain text is left out. */
@@ -52,6 +53,7 @@ const read = new Map<string, Promise<QuickStoryRead | null>>();
 export function readQuickStory(id: string): Promise<QuickStoryRead | null> {
   const known = read.get(id);
   if (known) return known;
+  if (causeV5RouteId(id)) return readWebCauseV5Story(id);
   const route = /^(v[234])-([1-9]\d{0,19})$/.exec(id);
   if (!route) return Promise.resolve(null);
   const namespace = causeApiNamespace(route[1] as "v2" | "v3" | "v4");
