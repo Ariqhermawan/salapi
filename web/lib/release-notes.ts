@@ -8,6 +8,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 193,
+    date: "2026-12-22",
+    items: {
+      en: ["On a laptop, the Disaster Vault's title no longer covers the organizer's name, the Phone version button no longer covers Home's list, and the organizer page lines up with every other page.", "With the Tab key, a button never hides behind the menu."],
+      tl: ["Sa laptop, hindi na natatakpan ng pamagat sa Disaster Vault ang pangalan ng organizer, hindi na natatakpan ng button na Bersyon sa phone ang listahan sa Home, at kapantay na ng ibang page ang page ng organizer.", "Sa Tab key, wala nang button na nakatago sa likod ng menu."],
+      id: ["Di laptop, judul di Disaster Vault tidak lagi menutupi nama organizer, tombol Versi ponsel tidak lagi menutupi daftar di Beranda, dan halaman organizer kini sejajar dengan halaman lain.", "Dengan tombol Tab, tidak ada lagi tombol yang tersembunyi di balik menu."],
+      vi: ["Trên laptop, tiêu đề ở Disaster Vault không còn che tên người tổ chức, nút Phiên bản điện thoại không còn che danh sách ở Trang chủ, và trang người tổ chức thẳng hàng với các trang khác.", "Khi dùng phím Tab, không còn nút nào bị khuất sau menu."],
+    },
+  },
+  {
+    id: 192,
+    date: "2026-12-22",
+    items: {
+      en: ["Withdrawing to a wallet that needs a memo now stops and asks for it, so your USDC reaches the right account."],
+      tl: ["Kapag kailangan ng memo ng tatanggap na wallet, hihinto na ang withdrawal at hihingin ito, para mapunta ang USDC mo sa tamang account."],
+      id: ["Tarik dana ke wallet yang butuh memo kini berhenti dulu dan memintanya, supaya USDC-mu sampai ke akun yang benar."],
+      vi: ["Khi rút về ví cần memo, Salapi giờ dừng lại và yêu cầu bạn nhập memo, để USDC đến đúng tài khoản."],
+    },
+  },
+  {
     id: 191,
     date: "2026-12-22",
     items: {
