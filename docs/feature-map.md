@@ -93,7 +93,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 15. Landing, kartu pembaruan, dan yang baru
 - **Sebutan:** halaman promosi, Try the App, kartu update, What's new, lonceng. **Rute:** `/landing`, `/notifications`.
-- **Berkas:** `public/landing/index.html`, `components/AppShell.tsx` (kartu pembaruan), `components/WhatsNewSheet.tsx`, `lib/release-notes.ts` (isi catatan), `components/screens/NotificationsScreen.tsx`.
+- **Berkas:** `public/landing/index.html`, `components/AppShell.tsx` (kartu pembaruan), `components/WhatsNewSheet.tsx`, `components/WhatsNewHistory.tsx` (riwayat dengan kalender), `lib/release-notes.ts` (isi catatan), `components/screens/NotificationsScreen.tsx`.
 - **Cek:** landing muat satu layar, kartu pembaruan tidak menggeser Beranda. `e2e/landing-hero.spec.ts`, `e2e/whats-new.spec.ts`.
 
 **Sedang disembunyikan:** layar ajak teman (`/you/invite`, `/you/referrals`) lewat `REFERRAL_HIDDEN` di `lib/referral.ts` (PR 681), dan Arisan untuk ruang baru.
