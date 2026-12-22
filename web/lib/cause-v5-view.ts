@@ -1,0 +1,193 @@
+// What the Cause v5 screens receive from the server, and the actions they call. Types only and client-safe.
+// Every `...Units` value is USDC in 7-decimal units as a digit string (`"150000000"` is $15.00): BigInt for arithmetic,
+// never Number. Times are milliseconds. The screens own every word shown, in 4 languages; the server answers codes.
+
+export type CauseV5State = "Open" | "Paused" | "Ended" | "Refunding" | "Closed" | "Frozen";
+export type CauseV5Network = "testnet" | "mainnet";
+export type CauseV5Exchange = "binance" | "other";
+
+/** Why an action is off. */
+export type CauseV5BlockReason =
+  | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
+  | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
+  | "proof_needed" | "nothing_to_claim" | "unavailable";
+export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
+
+/** One withdrawal as Stellar recorded it, for donors. The exchange, its address and its memo are never in here. */
+export type CauseV5PublicWithdrawal = {
+  index: number;
+  grossUnits: string;
+  /** What left for the exchange: gross less 1% Vault, 1% Salapi and the organizer fee held. */
+  arriveUnits: string;
+  vaultUnits: string;
+  salapiUnits: string;
+  organizerUnits: string;
+  /** What the organizer wrote for donors. For the first small withdrawal the server writes it. */
+  note: string;
+  at: number;
+  hash: string;
+};
+
+/** Public: the cause page, lists and Home. The goal percentage is `donatedUnits` (gross) over `goalUnits`. */
+export type CauseV5PublicView = {
+  /** `v5-12`. */
+  routeId: string;
+  title: string;
+  category: string;
+  summary: string;
+  photoUrl: string | null;
+  network: CauseV5Network;
+  state: CauseV5State;
+  unlisted: boolean;
+  /** The organizer check was waived on Testnet: never show it as a real identity check. */
+  kycWaived: boolean;
+  creator: string;
+  createdAt: number;
+  deadlineAt: number;
+  goalUnits: string;
+  donatedUnits: string;
+  donorCount: number;
+  /** Gross taken out so far, fees included. */
+  withdrawnUnits: string;
+  /** Gross still in the cause: donated - withdrawn - refunded - forfeited. */
+  poolUnits: string;
+  organizerFeeBps: number;
+  proofCount: number;
+  lastProofAt: number | null;
+  /** Newest first. Null when the list could not be read: say so, never "no withdrawals". */
+  withdrawals: CauseV5PublicWithdrawal[] | null;
+};
+
+/** The organizer's saved exchange address (the last one used). Verified per organizer, address and memo together. */
+export type CauseV5Destination = {
+  exchange: CauseV5Exchange;
+  address: string;
+  /** As typed, or "" when the exchange needs none. */
+  memo: string;
+  verified: boolean;
+  /** The Testnet practice exchange. Never present it as a real one. */
+  practice: boolean;
+};
+
+/**
+ * Where a withdrawal stands. Two payments: the contract pays the cause wallet, then the cause wallet pays the exchange.
+ * - `checking`: an outcome is not known yet. No button: it is reconciled, never sent again.
+ * - `not_sent`: the money left the cause, and the payment to the exchange provably did not land. "Send again" repeats
+ *   only that payment, to the same address.
+ * - `sent`: both landed on Stellar, and the organizer has not said they see it (first withdrawal to an address only).
+ * - `arrived`: confirmed by the organizer, or not a first withdrawal.
+ * - `failed`: the first payment provably did not land, so nothing left the cause. Only the newest row is ever listed.
+ */
+export type CauseV5WithdrawalState = "checking" | "not_sent" | "sent" | "arrived" | "failed";
+
+/** Private to the organizer. */
+export type CauseV5Withdrawal = {
+  id: string;
+  state: CauseV5WithdrawalState;
+  /** The first small withdrawal to a new address. */
+  first: boolean;
+  arriveUnits: string;
+  grossUnits: string;
+  note: string;
+  at: number;
+  exchange: CauseV5Exchange;
+  practice: boolean;
+  address: string;
+  memo: string;
+  /** The payment to the exchange, for "See receipt". Null until it is known to have landed. */
+  hash: string | null;
+};
+
+/** What may be withdrawn now, in GROSS units (lib/cause-v5-money.ts `withdrawRule`). */
+export type CauseV5WithdrawRule =
+  | { kind: "none" }
+  /** A new address: one fixed withdrawal. $15.00 arrives, or less when the whole cause cannot deliver $15.00. */
+  | { kind: "first"; grossUnits: string; arriveUnits: string }
+  /** min = max when less than $15.00 is left: withdraw all of it. */
+  | { kind: "range"; minUnits: string; maxUnits: string };
+
+/** Contract figures only. Before a proof the money is held; a proof makes it claimable and `feeHeldUnits` starts over. */
+export type CauseV5Share = {
+  heldUnits: string;
+  /** The organizer fee inside `heldUnits`; the rest is tips. */
+  feeHeldUnits: string;
+  /** The amount on the button. The contract does not split it into fee and tips, so show one total. */
+  claimableUnits: string;
+  claimedUnits: string;
+};
+
+/** Step 2 opens again after every new withdrawal; step 3 is `done` only after the money moved. */
+export type CauseV5StepState = "locked" | "open" | "done";
+
+export type CauseV5OrganizerView = {
+  routeId: string;
+  title: string;
+  photoUrl: string | null;
+  network: CauseV5Network;
+  state: CauseV5State;
+  kycWaived: boolean;
+  organizerFeeBps: number;
+  donatedUnits: string;
+  goalUnits: string;
+  poolUnits: string;
+  withdrawnUnits: string;
+  /** The deadline plus 60 days: no withdrawal after it. */
+  withdrawClosesAt: number;
+  steps: { withdraw: CauseV5StepState; proof: CauseV5StepState; share: CauseV5StepState };
+  can: { withdraw: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
+  /** For `destination`. A changed address or memo is always `kind: "first"` again; prepareWithdraw answers the figures. */
+  rule: CauseV5WithdrawRule;
+  /** The rule for a new address, for the sheet behind "Change". */
+  firstRule: CauseV5WithdrawRule;
+  destination: CauseV5Destination | null;
+  /** The practice exchange to prefill on Testnet, when one is configured. */
+  practiceDestination: { address: string; memo: string } | null;
+  /** Newest first. */
+  withdrawals: CauseV5Withdrawal[];
+  share: CauseV5Share;
+  proofCount: number;
+  lastProofAt: number | null;
+  /** False when the saved withdrawals could not be read: the contract's figures still show, every button is off. */
+  recordsAvailable: boolean;
+};
+
+/** Home: one row per cause. */
+export type CauseV5HomeRow = { routeId: string; title: string; photoUrl: string | null; poolUnits: string; withdrawnUnits: string };
+
+/** Inline errors of the address and memo sheet. */
+export type CauseV5AddressCode =
+  | "not_stellar" | "no_account" | "no_trustline" | "unauthorized" | "own_wallet" | "memo_required" | "memo_invalid"
+  | "memo_leading_zero" | "memo_with_muxed" | "unavailable";
+
+export type CauseV5ActionCode =
+  | CauseV5AddressCode | CauseV5BlockReason
+  | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent"
+  | "checking" | "network_fee" | "invalid_photos";
+export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
+export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
+
+export type CauseV5DestinationInput = { routeId: string; exchange: CauseV5Exchange; address: string; memo: string };
+/** `note` is ignored for a first withdrawal: the server writes it, without the exchange's name (notes are public). */
+export type CauseV5WithdrawInput = CauseV5DestinationInput & { grossUnits: string; note: string };
+export type CauseV5WithdrawReview = {
+  ok: true; intentId: string; expiresAt: number; first: boolean; note: string;
+  grossUnits: string; arriveUnits: string; vaultUnits: string; salapiUnits: string; organizerUnits: string;
+};
+
+/** The `actions` prop. Every write answers with the latest view, so the screen always shows what the server read. */
+export type CauseV5OrganizerActions = {
+  checkDestination(input: CauseV5DestinationInput): Promise<{ ok: true } | { ok: false; code: CauseV5AddressCode }>;
+  prepareWithdraw(input: CauseV5WithdrawInput): Promise<CauseV5WithdrawReview | CauseV5Failure>;
+  confirmWithdraw(intentId: string): Promise<CauseV5ViewResult>;
+  /** Repeats only the payment to the exchange of a `not_sent` withdrawal. */
+  sendAgain(withdrawalId: string): Promise<CauseV5ViewResult>;
+  /** Reads Stellar for every open payment of this cause. Never sends money out of the cause. */
+  reconcile(routeId: string): Promise<CauseV5ViewResult>;
+  /** "Yes, I see it": the address and memo become verified. */
+  markSeen(withdrawalId: string): Promise<CauseV5ViewResult>;
+  /** Photos are JPEG, already shrunk on the device (lib/photo-shrink). */
+  prepareProof(form: FormData): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  confirmProof(intentId: string): Promise<CauseV5ViewResult>;
+  prepareShare(routeId: string): Promise<{ ok: true; intentId: string; expiresAt: number; amountUnits: string } | CauseV5Failure>;
+  confirmShare(intentId: string): Promise<CauseV5ViewResult>;
+};
