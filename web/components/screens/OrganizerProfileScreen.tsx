@@ -591,7 +591,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     track.scrollTo({ left: slide.offsetLeft - (first?.offsetLeft ?? 0), behavior: reduce ? "instant" : "smooth" });
   }
 
-  if (unavailable) return <div className={styles.screen}>
+  if (unavailable) return <div className={styles.screen} data-web-wide="" data-web-missing="">
     <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyCard} role="alert">
       <h2>{c("This organizer can't be loaded right now.")}</h2>
