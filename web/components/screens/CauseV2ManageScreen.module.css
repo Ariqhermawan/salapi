@@ -110,7 +110,8 @@
 /* Edit cause (source EditCause32b / EditGoal32c / EditTabs): Details | Settings tabs on the grey track, the
    editable rows (row-btn) with a chevron, the Terms card, the edit sheet's field and the goal field. */
 .tabs { display:grid; grid-auto-columns:1fr; grid-auto-flow:column; gap:4px; margin:0 0 12px; padding:4px; border-radius:10px; background:var(--sl-fill); }
-.tabs button { height:28px; border:0; border-radius:6px; background:none; color:var(--sl-sub); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; transition:background-color 150ms ease,color 150ms ease,scale 150ms ease-out; }
+.tabs button::after { position:absolute; inset:-8px 0; content:""; } /* a 44 px tap area over the 28 px pill */
+.tabs button { position:relative; height:28px; border:0; border-radius:6px; background:none; color:var(--sl-sub); font:500 14px/20px var(--font-geist-sans),system-ui,sans-serif; transition:background-color 150ms ease,color 150ms ease,scale 150ms ease-out; }
 .tabs button[aria-selected="true"] { background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 6px 10px #0e121b0f,0 2px 4px #0e121b08; }
 .tabs button:active:not(:disabled) { scale:.96; }
 .editRow { display:flex; width:100%; min-height:44px; align-items:center; justify-content:space-between; gap:16px; padding:12px 0; border:0; background:none; color:inherit; font:inherit; text-align:left; transition:opacity 150ms ease-out; }
