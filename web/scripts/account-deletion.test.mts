@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deleteAccount, type AccountDeletionDeps } from "../lib/server/accountDeletion.ts";
+import { loadModule } from "./usdc-treasury-fixture.mts";
 
 function deps(overrides: Partial<AccountDeletionDeps> = {}) {
   const calls: string[] = [];
@@ -64,6 +65,50 @@ test("an empty wallet or no wallet skips the sweep", async () => {
   const none = deps({ wallet: async () => null });
   assert.deepEqual(await deleteAccount("u1", none.deps), { ok: true });
   assert.deepEqual(none.calls, ["files", "delete"]);
+});
+
+test("Delete account removes unlaunched drafts with their verified files, and no one else's, also when it stops later", async () => {
+  const media = "cause-campaign-v1-media", proof = "cause-campaign-v1-beneficiary-proof";
+  const files = new Set([`${media}/drafts/u1/d1/a.jpg`, `${media}/public/d1/b.jpg`, `${media}/public/d1/partner-c.jpg`, `${media}/public/d2/d.mp4`,
+    `${proof}/normalized/d1/e.jpg`, `${media}/public/other/f.jpg`, `${proof}/normalized/other/g.jpg`]);
+  const drafts: Record<string, Array<Record<string, string>>> = { cause_campaign_v1_drafts: [{ draft_id: "d2", owner_id: "u1", status: "draft" }],
+    cause_campaign_v2_drafts: [{ draft_id: "d1", owner_id: "u1", status: "media_uploaded" }, { draft_id: "other", owner_id: "u2", status: "media_uploaded" }] };
+  const from = (table: string) => {
+    let rows = drafts[table] ?? [], removing = false;
+    const query: Record<string, unknown> = {
+      select: () => query, or: () => query,
+      delete: () => { removing = true; return query; },
+      eq: (key: string, value: string) => { rows = rows.filter(row => row[key] === value); return query; },
+      in: (key: string, values: string[]) => { rows = rows.filter(row => values.includes(row[key])); return query; },
+      then: (done: (value: unknown) => void) => {
+        if (removing) drafts[table] = drafts[table].filter(row => !rows.includes(row));
+        done({ data: rows, count: rows.length, error: null });
+      },
+    };
+    return query;
+  };
+  let deleteError: Error | null = new Error("down");
+  const storage = { from: (bucket: string) => ({
+    async list(prefix: string) {
+      const names = [...files].filter(file => file.startsWith(`${bucket}/${prefix}/`)).map(file => file.slice(`${bucket}/${prefix}/`.length).split("/"));
+      return { data: [...new Map(names.map(([name, ...rest]) => [name, { name, id: rest.length ? null : name }])).values()] };
+    },
+    async remove(paths: string[]) { for (const file of paths) files.delete(`${bucket}/${file}`); return { error: null }; },
+  }) };
+  const { deleteMyAccount } = loadModule<{ deleteMyAccount(): Promise<unknown> }>("../app/account-delete-actions.ts", {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage, auth: { admin: { deleteUser: async () => ({ error: deleteError }) } } }) },
+    "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { signOut: async () => undefined } }) },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/account-photo": { ACCOUNT_AVATAR_BUCKET: "avatars" }, "@/lib/usdc": { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "I" } },
+    "@/lib/server/userWallet": { currentUserId: async () => "u1", loadCustodialSigner: async () => ({ ok: false, reason: "no_wallet" }) },
+    "@/lib/server/usdcTreasury": { accountData: async () => null, decimalUnits: () => 0n, treasuryConfig: () => null },
+    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount },
+  });
+  assert.deepEqual(await deleteMyAccount(), { ok: false, code: "unavailable" });
+  assert.deepEqual(Object.values(drafts).flat().map(row => row.draft_id), ["other"], "no draft is left that could launch without its files");
+  deleteError = null;
+  assert.deepEqual(await deleteMyAccount(), { ok: true });
+  assert.deepEqual([...files], [`${media}/public/other/f.jpg`, `${proof}/normalized/other/g.jpg`]);
 });
 
 test("an unreadable wallet key stops before anything is removed", async () => {
