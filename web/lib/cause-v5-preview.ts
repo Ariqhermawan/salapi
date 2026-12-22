@@ -89,12 +89,12 @@ function viewOf(books: Books): CauseV5OrganizerView {
 
 export const previewView = (state: PreviewState, network: CauseV5Network) => viewOf(booksFor(state, network));
 
-export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
-  { routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", poolUnits: String(usd(120)), withdrawnUnits: "0" },
-  { routeId: "v5-2", title: "School kits for 40 children in Tarlac", photoUrl: "/circles/generated/tarlac-school-kits.png", poolUnits: String(usd(50.11)), withdrawnUnits: String(usd(153.2)) },
-  { routeId: "v5-3", title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", poolUnits: "0", withdrawnUnits: String(usd(64)) },
-  { routeId: "v5-4", title: "Rice for ten families after the flood", photoUrl: null, poolUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
-  { routeId: "v5-5", title: "Wheelchair for Lolo Ben", photoUrl: null, poolUnits: "0", withdrawnUnits: "0" },
+export const PREVIEW_HOME_ROWS: (CauseV5HomeRow & { organizerFeeBps: number })[] = [
+  { routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", organizerFeeBps: 500, poolUnits: String(usd(120)), withdrawnUnits: "0" },
+  { routeId: "v5-2", title: "School kits for 40 children in Tarlac", photoUrl: "/circles/generated/tarlac-school-kits.png", organizerFeeBps: 500, poolUnits: String(usd(50.11)), withdrawnUnits: String(usd(153.2)) },
+  { routeId: "v5-3", title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", organizerFeeBps: 500, poolUnits: "0", withdrawnUnits: String(usd(64)) },
+  { routeId: "v5-4", title: "Rice for ten families after the flood", photoUrl: null, organizerFeeBps: 500, poolUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
+  { routeId: "v5-5", title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, poolUnits: "0", withdrawnUnits: "0" },
 ];
 
 const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number): HomeCause => ({
@@ -121,7 +121,7 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
   const answer = (change: () => void) => later((): CauseV5ViewResult => { change(); return { ok: true, view: viewOf(books) }; });
   const set = (id: string, next: CauseV5Withdrawal["state"]) => { books.withdrawals = books.withdrawals.map(row => row.id === id ? { ...row, state: next, hash: next === "sent" || next === "arrived" ? HASH : row.hash } : row); };
   return {
-    checkDestination: ({ address }) => later(() => address === PREVIEW_ADDRESS ? { ok: true as const } : { ok: false as const, code: "no_trustline" as const }),
+    checkDestination: ({ address }) => later(() => address === PREVIEW_ADDRESS ? { ok: true as const } : { ok: false as const, code: network === "testnet" ? "no_account" as const : "no_trustline" as const }),
     prepareWithdraw: input => later(() => {
       const saved = books.withdrawals[0];
       if (!saved || saved.address !== input.address || saved.memo !== input.memo) books.verified = false;

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
-import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, memoProblem, problemText, readBack, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
+import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
@@ -33,6 +33,32 @@ test("a memo is checked as the exchange prints it, and an M address needs none",
   assert.equal(memoProblem("048217730", PREVIEW_ADDRESS), "memo_leading_zero");
   assert.equal(memoProblem("x".repeat(29), PREVIEW_ADDRESS), "memo_invalid");
   assert.equal(memoProblem("48217730", muxed), "memo_with_muxed");
+});
+
+test("the memo's own QR fills in a memo only, and anything else in it is refused", () => {
+  assert.deepEqual(memoFromQr(" 48217730 ", "binance"), { memo: "48217730" });
+  assert.deepEqual(memoFromQr("18446744073709551615", "binance"), { memo: "18446744073709551615" });
+  assert.deepEqual(memoFromQr("18446744073709551616", "binance"), { problem: "memo_invalid" });
+  assert.deepEqual(memoFromQr("0048217", "binance"), { problem: "memo_leading_zero" });
+  assert.deepEqual(memoFromQr("salapi-cause", "other"), { memo: "salapi-cause" });
+  assert.deepEqual(memoFromQr("x".repeat(28), "other"), { memo: "x".repeat(28) });
+  assert.deepEqual(memoFromQr("x".repeat(29), "other"), { problem: "memo_invalid" });
+  // Binance's memo is a number, so words from its QR mean the wrong code was scanned.
+  for (const [text, exchange] of [["salapi-cause", "binance"], ["", "binance"], ["", "other"], ["https://exchange.example/m/1", "other"], ["12\n34", "other"], ["số 12", "other"]] as const)
+    assert.deepEqual(memoFromQr(text, exchange), { problem: "memo_qr_other" }, text);
+  const muxed = new MuxedAccount(new Account(PREVIEW_ADDRESS, "0"), "7").accountId();
+  for (const text of [PREVIEW_ADDRESS, `web+stellar:pay?destination=${PREVIEW_ADDRESS}&memo=5`, muxed, "0x8f3a4be19d07c6a2f53e8b1d9473ce05a6b1d2e4"])
+    for (const exchange of ["binance", "other"] as const) assert.deepEqual(memoFromQr(text, exchange), { problem: "memo_qr_address" }, text);
+  assert.ok(isMemoCode("memo_qr_address") && isMemoCode("memo_qr_other") && !isMemoCode("no_account"));
+});
+
+test("a memo in the address field and an address missing on this network each say why", () => {
+  const t = causeV5Copy("en");
+  assert.match(problemText(t, "not_stellar", "Binance", "48217730"), /^This is a memo, not an address/);
+  assert.match(problemText(t, "no_account", "your exchange", PREVIEW_ADDRESS, true), /Stellar Testnet.*Mainnet only/);
+  assert.match(problemText(t, "no_account", "Binance", PREVIEW_ADDRESS), /no account at this address on Stellar yet/);
+  assert.match(problemText(t, "no_trustline", "your exchange", PREVIEW_ADDRESS, true), /isn't set up to hold USDC on Stellar Testnet/);
+  assert.match(problemText(t, "no_trustline", "Binance", PREVIEW_ADDRESS), /isn't set up to hold USDC/);
 });
 
 test("the amount someone types is what the exchange receives, between $15.00 and everything", () => {

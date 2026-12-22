@@ -103,6 +103,7 @@
 .cameraOff { display: grid; place-items: center; justify-self: center; width: 72px; height: 72px; border-radius: 999px; background: var(--sl-surface-alt); color: var(--sl-sub); }
 .sources { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .source { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 60px; padding: 8px 12px; border: 1px solid transparent; border-radius: 14px; background: var(--sl-tint); color: var(--sl-ink); text-align: left; cursor: pointer; transition: scale 150ms ease-out, background-color 150ms ease-out; }
+.sources[data-slim] > .source { min-height: 44px; padding-block: 6px; }
 .source > svg { flex: none; color: var(--sl-primary-ink); }
 .source > i { flex: none; color: var(--sl-primary-ink); }
 .source > span { min-width: 0; }
@@ -146,6 +147,9 @@
 .phone > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; color: var(--sl-sub); }
 .phone > div + div { border-top: 1px solid var(--sl-line); }
 .phone b { color: var(--sl-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+.phone > [data-qr] { justify-content: center; padding: 4px 0; color: var(--sl-ink); }
+.phone [data-hit] b { display: flex; align-items: center; gap: 8px; }
+.phone [data-hit] svg { color: var(--sl-primary-ink); }
 .phone .pick { color: var(--sl-success-ink); }
 .phone > [data-hit] { margin: 4px -8px 0; padding: 0 8px; border: 2px solid var(--sl-primary); border-radius: 10px; background: var(--sl-tint); }
 .phone > p { padding-top: 6px; color: var(--sl-primary-ink); text-align: right; font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
@@ -177,7 +181,7 @@
 .rowLabel > small { display: block; font: 400 14px/18px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .total { color: var(--sl-ink); font-size: 18px; font-weight: 500; line-height: 24px; }
 .code.total { font-size: 18px; }
-.code.memo { font-size: 20px; line-height: 28px; letter-spacing: .02em; }
+.code.memo { font-size: 24px; line-height: 32px; letter-spacing: .02em; }
 .code { flex: none; max-width: 60%; text-align: right; font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .toRow { display: inline-flex; align-items: center; gap: 8px; }
 .sheet[data-step='review'] { gap: 12px; }

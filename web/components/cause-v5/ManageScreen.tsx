@@ -10,9 +10,9 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText, readBack, withdrawalMark } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
-import type { CauseV5ActionCode, CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
+import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcAvailable, formatUsdcList } from "@/lib/usdc-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -45,7 +45,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart, id: 0, start: { scan: withdraw?.scan } });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState<"send" | "seen" | "share" | "read" | null>(null);
-  const [problem, setProblem] = useState<CauseV5ActionCode | "unknown" | null>(null);
+  const [problem, setProblem] = useState<ScreenProblem | null>(null);
   // A payment whose answer never came. It is over when its row changes, or when it can no longer arrive (`until`): a
   // read that shows nothing new before that is not an answer, and no second payment may start.
   const [lost, setLost] = useState<{ mark: string; until: number } | null>(null);
@@ -134,11 +134,12 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   // On Mainnet a sent withdrawal has not "reached" the exchange until the organizer sees it there.
   const reached = arrivedSince(practice ? view.withdrawals : view.withdrawals.filter(row => row.state !== "sent"), null);
   const all = pool > 0n ? withdrawSplit(pool, view.organizerFeeBps) : null;
+  // The big figure is what reaches the exchange (Ariq, 22 December 2026); the line under it says what donors gave.
   const reaches = all ? percent > 0
-    ? t("{amount} reaches your exchange. {fees} is fees and {share} is your {percent}% share, kept for you.", { amount: money(all.toCause), fees: formatUsdcList(all.vault + all.salapi), share: formatUsdcList(all.organizer), percent })
-    : t("{amount} reaches your exchange. {fees} is fees.", { amount: money(all.toCause), fees: formatUsdcList(all.vault + all.salapi) }) : null;
+    ? t("From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi), share: formatUsdcList(all.organizer), percent })
+    : t("From {donations} in donations. {fees} is fees.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi) }) : null;
   const empty = pool === 0n && withdrawn === 0n;
-  const figure = <div className={styles.figure}><small>{t("Still to withdraw")}</small><b>{money(pool)}</b></div>;
+  const figure = <div className={styles.figure}><small>{t("Still to withdraw")}</small><b>{money(all?.toCause ?? 0n)}</b></div>;
 
   const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(view.steps.withdraw === "open" && !empty) || undefined} data-done={view.steps.withdraw === "done" || undefined}>
     <div className={styles.cardHead}><span className={styles.badge} aria-hidden><RiHeart3Line size={20} /></span>

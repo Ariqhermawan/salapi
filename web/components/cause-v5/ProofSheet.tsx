@@ -7,8 +7,8 @@ import { RiAddLine, RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { CAMPAIGN_MEDIA_MAX_DIMENSION, CAMPAIGN_MEDIA_MAX_FILE_BYTES } from "@/lib/campaign-media";
-import { problemText, readBack } from "@/lib/cause-v5-form";
-import type { CauseV5ActionCode, CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
+import { problemText, readBack, type ScreenProblem } from "@/lib/cause-v5-form";
+import type { CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
 import { causeOrganizerText } from "@/lib/i18n/cause-organizer";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
@@ -30,7 +30,7 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
   const [receipt, setReceipt] = useState<Picked | null>(null);
   const [busy, setBusy] = useState<"photos" | "receipt" | "send" | null>(null);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
-  const [problem, setProblem] = useState<CauseV5ActionCode | "unknown" | null>(null);
+  const [problem, setProblem] = useState<ScreenProblem | null>(null);
   const next = useRef(0), urls = useRef(new Set<string>());
   useEffect(() => { const made = urls.current; return () => made.forEach(url => URL.revokeObjectURL(url)); }, []);
 

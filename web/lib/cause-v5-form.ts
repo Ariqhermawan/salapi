@@ -1,7 +1,7 @@
 // What the withdraw sheets decide while someone types, before the server checks it again: pure and client-safe.
 import { classifyExchangeAddress, grossForArrival, parseExchangeMemo, withdrawSplit } from "./cause-v5-money.ts";
-import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
-import { otherNetwork } from "./qr-read.ts";
+import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
+import { addressFromQr, otherNetwork } from "./qr-read.ts";
 import { USDC_UNITS_PER_CENT, usdTextToUsdcUnits } from "./usdc-money.ts";
 import type { CauseV5Copy } from "./i18n/cause-v5.ts";
 
@@ -49,20 +49,39 @@ export function memoProblem(memo: string, address: string): CauseV5AddressCode |
   return parseExchangeMemo(value).type === "invalid" ? "memo_invalid" : null;
 }
 
-const MEMO_CODES = new Set<CauseV5ActionCode>(["memo_required", "memo_invalid", "memo_leading_zero", "memo_with_muxed"]);
-export const isMemoCode = (code: CauseV5ActionCode) => MEMO_CODES.has(code);
+/** What the server can answer, and what only this screen can know. */
+export type ScreenProblem = CauseV5ActionCode | "unknown" | "memo_qr_address" | "memo_qr_other";
+
+/** The memo's own QR (the small icon beside Memo). What exchanges put in it is not proven, and a wrong memo sends the
+ *  money to someone else, so anything that is not plainly a memo is refused and typed instead. Binance's is a number. */
+export function memoFromQr(text: string, exchange: CauseV5Exchange): { memo: string } | { problem: ScreenProblem } {
+  const value = text.trim();
+  if (isStellarAddress(addressFromQr(value).trim()) || otherNetwork(value)) return { problem: "memo_qr_address" };
+  if (!value || (exchange === "binance" ? !/^\d+$/.test(value) : /[^ -~]|:\/\//.test(value))) return { problem: "memo_qr_other" };
+  const problem = memoProblem(value, "");
+  return problem ? { problem } : { memo: value };
+}
+
+const MEMO_CODES = new Set<ScreenProblem>(["memo_required", "memo_invalid", "memo_leading_zero", "memo_with_muxed", "memo_qr_address", "memo_qr_other"]);
+export const isMemoCode = (code: ScreenProblem) => MEMO_CODES.has(code);
 
 /** Every code the server or the form can answer, as a sentence. `ex` is `exchangeName`, `address` what was typed. */
-export function problemText(t: CauseV5Copy, code: CauseV5ActionCode | "unknown", ex: string, address = ""): string {
+export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, address = "", practice = false): string {
   switch (code) {
     case "not_stellar": {
+      if (/^\d{1,20}$/.test(address)) return t("This is a memo, not an address. The address in {ex} starts with G: scan the big QR or copy it.", { ex });
       const network = otherNetwork(address);
       return network === "evm" ? t("This is not a Stellar address. It looks like an Ethereum or BNB Chain address. USDC sent there can be lost. In {ex}, choose the Stellar network.", { ex })
         : network === "tron" ? t("This is not a Stellar address. It looks like a Tron address. USDC sent there can be lost. In {ex}, choose the Stellar network.", { ex })
           : t("This is not a full Stellar address. It starts with G and has 56 characters. Copy it again from {ex}.", { ex });
     }
-    case "no_account": case "no_trustline": case "unauthorized":
-      return t("This Stellar address can't receive USDC. Copy the address from the USDC deposit page in {ex}.", { ex });
+    case "no_account": return practice ? t("There is no account at this address on Stellar Testnet. An address from a real exchange works on Mainnet only.")
+      : t("There is no account at this address on Stellar yet, so it can't receive USDC. Copy the address from the USDC deposit page in {ex}.", { ex });
+    case "no_trustline": return practice ? t("This account isn't set up to hold USDC on Stellar Testnet. Use another Testnet address.")
+      : t("This account isn't set up to hold USDC. Copy the address from the USDC deposit page in {ex}.", { ex });
+    case "memo_qr_address": return t("This is the address QR, not the memo. Tap the small QR icon beside Memo in {ex} and scan that one.", { ex });
+    case "memo_qr_other": return t("This QR doesn't hold a memo. Type what you see beside Memo in {ex}.", { ex });
+    case "unauthorized": return t("This Stellar address can't receive USDC. Copy the address from the USDC deposit page in {ex}.", { ex });
     case "own_wallet": return t("This is a Salapi wallet, not an exchange address. Copy the address from the USDC deposit page in {ex}.", { ex });
     case "memo_required": return t("Add the number under the address in {ex}. Without it, {ex} can't tell the money is yours.", { ex });
     case "memo_invalid": return t("This memo is too long for Stellar. Copy it again from {ex}.", { ex });

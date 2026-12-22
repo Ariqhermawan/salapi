@@ -2,14 +2,14 @@
 
 // Withdraw from a Cause v5 to the organizer's exchange, one sheet with steps: the address and memo (Q1, Q3, Q5, U6, U7),
 // scan or photo (Q2, Q7, Q8), the amount (U5, U9) and the check before sending (Q6). Nothing leaves the cause before the
-// last button. A QR fills in the address only: the memo is always typed or pasted by the organizer.
+// last button. The address QR never fills in the memo: that one is typed, pasted or read from its own QR.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { RiArrowRightSLine, RiCameraOffLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiCameraOffLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrCodeLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
 import { useWebView } from "@/components/WebView";
 import { ListRow, Rows, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, problemText, withAddress, withdrawalMark } from "@/lib/cause-v5-form";
+import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, memoFromQr, problemText, withAddress, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { MIN_WITHDRAW, withdrawSplit } from "@/lib/cause-v5-money";
-import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
+import type { CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { addressFromQr, cameraNeedsReload, qrInPhoto, scanWithCamera, type CameraProblem } from "@/lib/qr-read";
 import { formatUsdcAvailable, formatUsdcList } from "@/lib/usdc-money";
@@ -17,19 +17,21 @@ import { cx, ends, ExchangeMark, lastFour, useCauseV5 } from "./parts";
 import styles from "./CauseV5.module.css";
 
 type Step = "address" | "memo-guide" | "exchange-info" | "camera" | "camera-off" | "no-qr" | "amount" | "review";
+type Target = "address" | "memo";
 type Draft = { exchange: CauseV5Exchange; address: string; memo: string; noMemo: boolean };
 export type WithdrawStart = { fresh?: boolean; scan?: boolean };
 
 const draftKey = (routeId: string) => `salapi:v5-withdraw:${routeId}`;
 
 /** What was typed before the page had to load again for the camera. Read once, then gone. */
-function takeDraft(routeId: string): Draft | null {
+function takeDraft(routeId: string): { draft: Draft; target: Target } | null {
   try {
     const saved: unknown = JSON.parse(sessionStorage.getItem(draftKey(routeId)) ?? "null");
     sessionStorage.removeItem(draftKey(routeId));
     if (!saved || typeof saved !== "object") return null;
-    const { exchange, address, memo, noMemo } = saved as Partial<Draft>;
-    return { exchange: exchange === "other" ? "other" : "binance", address: String(address ?? "").slice(0, 200), memo: String(memo ?? "").slice(0, 100), noMemo: noMemo === true };
+    const { exchange, address, memo, noMemo, target } = saved as Partial<Draft & { target: Target }>;
+    return { target: target === "memo" ? "memo" : "address",
+      draft: { exchange: exchange === "other" ? "other" : "binance", address: String(address ?? "").slice(0, 200), memo: String(memo ?? "").slice(0, 100), noMemo: noMemo === true } };
   } catch { return null; }
 }
 
@@ -61,11 +63,14 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const [step, setStep] = useState<Step>(start.scan ? "camera" : verified ? "amount" : "address");
   const [touched, setTouched] = useState(false);
   const [fromQr, setFromQr] = useState(false);
+  /** Which field the camera or the photo fills in, and the memo its own QR gave. */
+  const [target, setTarget] = useState<Target>("address");
+  const [memoQr, setMemoQr] = useState("");
   const [photo, setPhoto] = useState<{ url: string; bottom: number } | null>(null);
   const [reading, setReading] = useState(false);
   const [camera, setCamera] = useState<CameraProblem>("blocked");
   const [pasteOff, setPasteOff] = useState(false);
-  const [problem, setProblem] = useState<CauseV5ActionCode | null>(null);
+  const [problem, setProblem] = useState<ScreenProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -75,10 +80,13 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const picker = useRef<HTMLInputElement>(null);
   const memoGroup = useRef<HTMLDivElement>(null);
   // What was typed before the page loaded again for the camera. The server cannot read it, so it comes after hydration.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { const kept = start.scan ? takeDraft(view.routeId) : null; if (kept) setDraft(kept); }, [start.scan, view.routeId]);
-  // A photo filled in the address: what is left to do is the memo, so the photo and its field come into view together.
-  useEffect(() => { if (photo) memoGroup.current?.scrollIntoView({ block: "end" }); }, [photo]);
+  useEffect(() => {
+    const kept = start.scan ? takeDraft(view.routeId) : null;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (kept) { setDraft(kept.draft); setTarget(kept.target); }
+  }, [start.scan, view.routeId]);
+  // The address came from a photo, or the memo's QR was read: what is left is in the memo group, so it comes into view.
+  useEffect(() => { if (step === "address" && (photo || target === "memo")) memoGroup.current?.scrollIntoView({ block: "end" }); }, [photo, step, target]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
 
   const practice = view.network === "testnet";
@@ -100,6 +108,14 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const editAddress = (text: string) => { setProblem(null); setDraft(now => withAddress(now, text)); };
   const fill = (text: string, qr: boolean) => { editAddress(addressFromQr(text)); setTouched(true); setFromQr(qr); setStep("address"); };
 
+  const fillMemo = (text: string) => {
+    const read = memoFromQr(text, practice ? "other" : draft.exchange);
+    const memo = "memo" in read ? read.memo : "";
+    edit({ memo, noMemo: false }); setMemoQr(memo); setMemoSettled(memo !== ""); setStep("address");
+    if ("problem" in read) setProblem(read.problem);
+  };
+  const scanned = (text: string) => target === "memo" ? fillMemo(text) : fill(text, true);
+
   async function paste(field: "address" | "memo") {
     try {
       const text = (await navigator.clipboard.readText()).trim();
@@ -116,16 +132,19 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     setReading(false);
     if (hit === "reader") { setCamera("reader"); setStep("camera-off"); return; }
     if (!hit) { setStep("no-qr"); return; }
+    if (target === "memo") { fillMemo(hit.text); return; }
     setPhoto({ url: URL.createObjectURL(file), bottom: hit.bottom }); setMemoSettled(false);
     fill(hit.text, true);
   }
 
-  function openCamera() {
+  const pickPhoto = (next: Target) => { setTarget(next); picker.current?.click(); };
+  function openCamera(next: Target) {
+    setTarget(next);
     if (cameraNeedsReload()) {
       // This page came by a link inside the app, so the browser still holds the camera rule of the page before it.
       // Loading the withdraw address itself opens the camera (proxy.ts). Once is enough: a second refusal is an answer.
       if (start.scan) { setCamera("blocked"); setStep("camera-off"); return; }
-      try { sessionStorage.setItem(draftKey(view.routeId), JSON.stringify(draft)); } catch { /* The fields start empty. */ }
+      try { sessionStorage.setItem(draftKey(view.routeId), JSON.stringify({ ...draft, target: next })); } catch { /* The fields start empty. */ }
       window.location.replace(`/manage/${view.routeId}/withdraw?scan=1`);
       return;
     }
@@ -171,9 +190,10 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const titles: Record<Step, string> = {
     address: t("Withdraw to your exchange"), amount: t("Withdraw to your exchange"), review: t("Check before you send"),
     "memo-guide": t("Where do I find the memo?"), "exchange-info": t("Which exchange can I use?"),
-    camera: t("Scan the QR from {ex}", { ex }), "camera-off": camera === "missing" ? t("No camera found") : camera === "reader" ? t("The QR reader didn't load") : t("The camera is off"), "no-qr": t("No QR in this photo"),
+    camera: target === "memo" ? t("Scan the memo QR from {ex}", { ex }) : t("Scan the QR from {ex}", { ex }), "camera-off": camera === "missing" ? t("No camera found") : camera === "reader" ? t("The QR reader didn't load") : t("The camera is off"), "no-qr": t("No QR in this photo"),
   };
-  const photoButton = (label: string, kind: "primary" | "secondary" = "primary") => <WalletButton kind={kind} busy={reading} leading={<RiImageLine size={20} aria-hidden />} onClick={() => picker.current?.click()}>{label}</WalletButton>;
+  const photoButton = (label: string, kind: "primary" | "secondary" = "primary") => <WalletButton kind={kind} busy={reading} leading={<RiImageLine size={20} aria-hidden />} onClick={() => pickPhoto(target)}>{label}</WalletButton>;
+  const byHand = (kind: "primary" | "secondary" = "secondary") => <WalletButton kind={kind} onClick={() => setStep("address")}>{target === "memo" ? t("Type the memo instead") : t("Paste the address instead")}</WalletButton>;
   const backToAddress = <WalletButton onClick={() => setStep("address")}>{t("Got it")}</WalletButton>;
   const earlier = earlierFirst(view, address);
 
@@ -201,8 +221,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         {practice ? <p className={styles.mainnetLine}><ExchangeMark exchange="binance" practice={false} size={20} /><span>{t("On Mainnet you paste your own address, for example from Binance.")}</span></p>
           : <p className={styles.small}>{t("In {ex}, choose the Stellar network first.", { ex })}</p>}
         <div className={styles.sources}>
-          <button type="button" className={styles.source} disabled={reading || busy} onClick={openCamera}><RiQrScan2Line size={20} aria-hidden /><span><b>{t("Scan QR")}</b><small>{t("It is on another screen")}</small></span></button>
-          <button type="button" className={styles.source} disabled={reading || busy} aria-busy={reading || undefined} onClick={() => picker.current?.click()}>{reading ? <i className={kit.busy} aria-hidden /> : <RiImageLine size={20} aria-hidden />}<span><b>{t("Use a photo")}</b><small>{reading ? t("Reading the photo…") : t("A screenshot of the QR")}</small></span></button>
+          <button type="button" className={styles.source} disabled={reading || busy} onClick={() => openCamera("address")}><RiQrScan2Line size={20} aria-hidden /><span><b>{t("Scan QR")}</b><small>{t("It is on another screen")}</small></span></button>
+          <button type="button" className={styles.source} disabled={reading || busy} aria-busy={(reading && target === "address") || undefined} onClick={() => pickPhoto("address")}>{reading && target === "address" ? <i className={kit.busy} aria-hidden /> : <RiImageLine size={20} aria-hidden />}<span><b>{t("Use a photo")}</b><small>{reading && target === "address" ? t("Reading the photo…") : t("A screenshot of the QR")}</small></span></button>
         </div>
         <div className={styles.field}>
           <input id={`${ids}address`} className={kit.input} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t("Or paste it, starts with G")}
@@ -211,7 +231,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
           <button type="button" className={styles.paste} aria-label={t("Paste the address")} disabled={busy} onClick={() => void paste("address")}>{t("Paste")}</button>
         </div>
         <div id={`${ids}address-note`}>
-          {addressIssue ? <Problem tone={["not_stellar", "own_wallet"].includes(addressIssue) ? "danger" : "warning"}>{problemText(t, addressIssue, ex, address)}</Problem>
+          {addressIssue ? <Problem tone={["not_stellar", "own_wallet"].includes(addressIssue) ? "danger" : "warning"}>{problemText(t, addressIssue, ex, address, practice)}</Problem>
             : good ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{fromQr ? t("Filled in from the QR. It ends in {end}.", { end: lastFour(address) }) : t("Stellar address, ends in {end}", { end: lastFour(address) })}</p>
               : pasteOff ? <p className={styles.small} role="status">{t("Your browser didn't allow pasting. Press and hold the field to paste.")}</p> : null}
         </div>
@@ -220,6 +240,13 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       {muxed ? null : <div ref={memoGroup} className={styles.group}>
         <div className={styles.labelRow}><label htmlFor={`${ids}memo`}>{practice ? t("Memo") : draft.exchange === "binance" ? t("Memo from {ex} (a number)", { ex }) : t("Memo from {ex}", { ex })}</label>
           <button type="button" className={styles.link} onClick={() => setStep("memo-guide")}>{t("Where do I find it?")}</button></div>
+        {good ? <>
+          {draft.exchange === "binance" && !practice ? <p className={styles.small}>{t("In {ex}, tap the small QR icon beside Memo.", { ex })}</p> : null}
+          <div className={styles.sources} data-slim="">
+            <button type="button" className={styles.source} disabled={reading || busy} onClick={() => openCamera("memo")}><RiQrScan2Line size={20} aria-hidden /><b>{t("Scan memo QR")}</b></button>
+            <button type="button" className={styles.source} disabled={reading || busy} aria-label={t("Use a photo of the memo QR")} aria-busy={(reading && target === "memo") || undefined} onClick={() => pickPhoto("memo")}>{reading && target === "memo" ? <i className={kit.busy} aria-hidden /> : <RiImageLine size={20} aria-hidden />}<b>{t("Use a photo")}</b></button>
+          </div>
+        </> : null}
         {reads ? <PhotoCrop photo={reads} label={t("Your photo. Type the memo you see in it.")} /> : null}
         <div className={styles.field} data-wait={(good && !memoDone) || undefined}>
           <input id={`${ids}memo`} className={kit.input} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode={draft.exchange === "binance" && !practice ? "numeric" : undefined} placeholder={t("e.g. 48217730")}
@@ -228,7 +255,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         </div>
         <div id={`${ids}memo-note`}>
           {memoIssue ? <Problem tone="warning">{problemText(t, memoIssue, ex, address)}</Problem>
-            : fromQr && good && !memoDone ? <Problem tone="warning" quiet>{t("The QR has no memo in it. Copy the number under the address in {ex}, so {ex} knows the money is yours.", { ex })}</Problem>
+            : memo && memo === memoQr ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("Filled in from the memo QR. Check that {ex} shows the same.", { ex })}</p>
+            : fromQr && good && !memoDone ? <Problem tone="warning" quiet>{t("The address QR has no memo in it. Scan the memo's own QR or type it, so {ex} knows the money is yours.", { ex })}</Problem>
               : <p className={styles.small}>{t("It tells {ex} the money is yours.", { ex })} <b>{t("Not a note about what you'll buy.")}</b></p>}
         </div>
         {reads ? <p className={styles.small}>{t("The photo stays on your phone. Salapi doesn't save it.")}</p> : null}
@@ -246,27 +274,29 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       <p className={cx(kit.paraSm, kit.sub)}>{t("You use your own account there. Salapi is not a partner of Binance or any other exchange.")}</p></div>;
     foot = backToAddress;
   } else if (step === "memo-guide") {
-    body = <div className={styles.stack}><MemoPicture /><p className={kit.paraSm}>{t("In {ex}: Deposit, then USDC, then the Stellar network. The memo is the number right under the address.", { ex })}</p></div>;
+    body = <div className={styles.stack}><MemoPicture /><p className={kit.paraSm}>{t("In {ex}: Deposit, then USDC, then the Stellar network. The memo is the number right under the address.", { ex })}</p>
+      {practice ? null : <p className={styles.small}>{t("If a reminder covers it, slide to confirm first. The small QR icon beside the memo opens a QR you can scan here.")}</p>}</div>;
     foot = backToAddress;
   } else if (step === "camera") {
-    body = <Camera steps={t("In {ex}: Deposit, then USDC, then the Stellar network.", { ex })} waiting={t("Starting the camera…")} onText={text => fill(text, true)}
+    body = <Camera steps={target === "memo" ? t("In {ex}, tap the small QR icon beside Memo.", { ex }) : t("In {ex}: Deposit, then USDC, then the Stellar network.", { ex })} waiting={t("Starting the camera…")} onText={scanned}
       onProblem={found => { setCamera(found); setStep("camera-off"); }}>
       <p className={kit.paraSm}><b className={styles.strong}>{t("Is {ex} on this phone?", { ex })}</b> {t("Take a screenshot of the QR and use that.")}</p>
       <p className={styles.safe}><RiShieldCheckLine size={16} aria-hidden />{t("Salapi doesn't record or save the camera.")}</p>
     </Camera>;
     foot = photoButton(t("Use a photo"), "secondary");
   } else if (step === "camera-off") {
-    body = <div className={styles.stack}><span className={styles.cameraOff} aria-hidden><RiCameraOffLine size={28} /></span><p className={kit.paraSm}>{camera === "missing" ? t("Salapi can't find a camera on this device. Use a photo of the QR, or paste the address.")
-      : camera === "reader" ? t("Check your connection and try again, or paste the address.")
+    body = <div className={styles.stack}><span className={styles.cameraOff} aria-hidden><RiCameraOffLine size={28} /></span><p className={kit.paraSm}>{camera === "missing" ? t("Salapi can't find a camera on this device. Use a photo of the QR, or fill it in yourself.")
+      : camera === "reader" ? t("Check your connection and try again, or fill it in yourself.")
       : web ? t("Allow the camera for Salapi in your browser's settings, or use a photo of the QR. A photo needs no camera.")
         : t("Allow the camera for Salapi in your phone settings, or use a photo of the QR. A photo needs no camera.")}</p></div>;
-    foot = camera === "reader" ? <WalletButton onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton> : <>{photoButton(t("Use a photo"))}
-      {camera === "missing" ? <WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton>
-        : <WalletButton kind="secondary" onClick={openCamera}>{t("Try the camera again")}</WalletButton>}</>;
+    foot = camera === "reader" ? byHand("primary") : <>{photoButton(t("Use a photo"))}
+      {camera === "missing" ? byHand()
+        : <WalletButton kind="secondary" onClick={() => openCamera(target)}>{t("Try the camera again")}</WalletButton>}</>;
   } else if (step === "no-qr") {
     body = <div className={styles.stack}><p className={styles.small}>{t("We couldn't read a QR from it, so nothing was filled in.")}</p>
-      <NumberedList items={[[t("Open the deposit page in {ex}", { ex }), t("Deposit, then USDC, then the Stellar network.")], [t("Take a screenshot"), t("Keep the whole QR and the memo in the picture.")], [t("Choose that screenshot here"), t("We fill in the address. You type the memo.")]]} /></div>;
-    foot = <>{photoButton(t("Choose another photo"))}<WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton></>;
+      <NumberedList items={target === "memo" ? [[t("Tap the QR icon beside Memo in {ex}", { ex }), t("It opens the memo's own QR.")], [t("Take a screenshot"), t("Keep the whole QR in the picture.")], [t("Choose that screenshot here"), t("We fill in the memo. You check it.")]]
+        : [[t("Open the deposit page in {ex}", { ex }), t("Deposit, then USDC, then the Stellar network.")], [t("Take a screenshot"), t("Keep the whole QR and the memo in the picture.")], [t("Choose that screenshot here"), t("We fill in the address. You type the memo.")]]} /></div>;
+    foot = <>{photoButton(t("Choose another photo"))}{byHand()}</>;
   } else if (step === "amount" && range && plan) {
     const limits = arrivalLimits(range, view.organizerFeeBps);
     const min = formatUsdcAvailable(MIN_WITHDRAW);
@@ -287,7 +317,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       <div className={styles.group}>
         <label className={kit.fieldLabel} style={{ margin: 0 }} htmlFor={limits.onlyAll ? undefined : `${ids}amount`}>{t("How much do you need now?")}</label>
         {limits.onlyAll ? <>
-          <p className={styles.bigAmount}>{t("{amount} left", { amount: formatUsdcAvailable(view.poolUnits) })}</p>
+          <p className={styles.bigAmount}>{t("{amount} left", { amount: formatUsdcAvailable(limits.max) })}</p>
           <p className={styles.small}>{t("Less than {min} left, so you can withdraw all of it.", { min })}{practice ? "" : ` ${t("It joins your balance there, and you can sell it P2P with other money.")}`}</p>
         </> : <>
           <div className={styles.amount} data-invalid={plan.problem === "too_much" || plan.problem === "too_small" || undefined}><span aria-hidden>$</span>
@@ -409,11 +439,11 @@ function Camera({ steps, waiting, onText, onProblem, children }: { steps: string
 function MemoPicture() {
   const { t } = useCauseV5();
   return <div className={styles.phone} aria-hidden>
-    <div><span>{t("Your exchange app")}</span><b>{t("Deposit")}</b></div>
-    <div><span>{t("Coin")}</span><b>USDC</b></div>
+    <div><span>{t("Your exchange app")}</span><b>{t("Deposit")} USDC</b></div>
     <div><span>{t("Network")}</span><b className={styles.pick}>Stellar</b></div>
-    <div><span>{t("Address")}</span><b>GD7Q…K4ZP</b></div>
-    <div data-hit><span>{t("Memo")}</span><b>48217730</b></div>
-    <p>{t("Copy this number")}</p>
+    <div data-qr><RiQrCodeLine size={44} /></div>
+    <div><span>{t("Deposit address")}</span><b>GD7Q…K4ZP</b></div>
+    <div data-hit><span>{t("Memo")}</span><b>48217730<RiQrCodeLine size={20} /></b></div>
+    <p>{t("Tap this QR icon, or copy the number")}</p>
   </div>;
 }
