@@ -54,10 +54,8 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebView } from "@/components/WebView";
+import WebVault from "@/components/web/WebVault";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
-
-/** The computer's Vault, loaded only for the web version, as Home's is. */
-const WebVault = dynamic(() => import("@/components/web/WebVault"));
 
 // The D4 evidence appendix lives in the Cause archive screen, which carries the Stellar SDK and reads its own event
 // feed. It sits in a closed disclosure at the foot of the page, so it is fetched and read when that is opened, not with

@@ -147,6 +147,39 @@ test("category drawings drawn at 32 px or less use their 96 px copies; the photo
   }
 });
 
+test("a phone does not download the computer's Home and Donate or a welcome it does not show", () => {
+  // Each loads in its own file, still drawn by the server (22 Dec 2026: about 150 KB less before a phone's Home works).
+  for (const [file, parts] of [["../app/page.tsx", ["web/WebHome", "welcome/Welcome"]], ["../components/screens/CauseV1CausesScreen.tsx", ["web/WebCauses"]]] as const) {
+    const text = source(file);
+    for (const part of parts) {
+      assert.ok(text.includes(`dynamic(() => orReload(import("@/components/${part}")));`), `${file} loads ${part} where it shows`);
+      assert.ok(!text.includes(`from "@/components/${part}"`), `${file} never imports ${part} with the page`);
+    }
+  }
+});
+
+test("a part whose file cannot be fetched loads the page again, once in 30 seconds", async () => {
+  const { orReload } = await import("../lib/ui/or-reload.ts");
+  const kept = new Map<string, string>();
+  let reloads = 0;
+  const before = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    sessionStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } },
+    location: { reload: () => { reloads++; } },
+  } });
+  try {
+    assert.equal(await orReload(Promise.resolve("part")), "part");
+    assert.equal(reloads, 0);
+    // The page is on its way out: nothing resolves, so no error screen shows.
+    const gone = await Promise.race([orReload(Promise.reject(new Error("gone"))), new Promise(done => setTimeout(done, 20, "waiting"))]);
+    assert.deepEqual([gone, reloads], ["waiting", 1]);
+    await assert.rejects(orReload(Promise.reject(new Error("still gone"))), /still gone/);
+    assert.equal(reloads, 1);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "window", before); else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
 test("the shell's pattern is the PNG's drawing in a light WebP, and no stylesheet still asks for the PNG", async () => {
   const { default: sharp } = await import("sharp");
   const pixels = (name: string) => sharp(readFileSync(new URL(`../public/illustrations/${name}`, import.meta.url))).ensureAlpha().raw().toBuffer();
@@ -155,7 +188,10 @@ test("the shell's pattern is the PNG's drawing in a light WebP, and no styleshee
   // 17 steps of transparency for the PNG's 68 (22 Dec 2026): at most 2 of 255 off, which no eye sees, for half the bytes.
   // Every screen draws a wave picture before its photos, so their weight is a wait on a slow phone.
   let off = 0;
-  for (let i = 3; i < png.length; i += 4) off = Math.max(off, Math.abs(png[i] - webp[i]));
+  for (let i = 3; i < png.length; i += 4) {
+    off = Math.max(off, Math.abs(png[i] - webp[i]));
+    if (webp[i] && (webp[i - 3] & webp[i - 2] & webp[i - 1]) !== 255) assert.fail("the waves are white");
+  }
   assert.ok(off <= 2, `${off} of 255 off`);
   for (const [name, kb] of [["home-card-pattern", 70], ["page-pattern", 85], ["page-pattern-light", 85], ["page-pattern-dark", 85]] as const) {
     const size = statSync(new URL(`../public/illustrations/${name}.webp`, import.meta.url)).size;

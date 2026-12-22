@@ -13,6 +13,7 @@ import { causeApiNamespace, causeRouteId, type CauseV2RouteKey } from "@/lib/cau
 import { causeBrowseStatus } from "@/lib/donate-catalog";
 import { catalogFreshQuery, catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
+import { orReload } from "@/lib/ui/or-reload";
 import { causeCardAmounts } from "@/lib/ui/cause-amounts";
 import { causeUnitsPercent } from "@/lib/cause-trending";
 import { organizerRating, type RatingTotals } from "@/lib/organizer-rating";
@@ -27,7 +28,7 @@ import { useForYouSignals } from "@/lib/ui/useForYouSignals";
 import { earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
 
 /** The computer's Causes, loaded only for the web version, as Home's is. */
-const WebCauses = dynamic(() => import("@/components/web/WebCauses"));
+const WebCauses = dynamic(() => orReload(import("@/components/web/WebCauses")));
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;

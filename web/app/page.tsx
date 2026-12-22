@@ -17,6 +17,7 @@ import {
 } from "@/lib/home-campaigns";
 import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { orReload } from "@/lib/ui/or-reload";
 import { clearPrivateCache, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
@@ -34,8 +35,8 @@ import { useWebView } from "@/components/WebView";
 const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/PreviewHome"));
 /** The computer's Home and the guest welcome, each loaded only where it shows (in the page's own HTML then): a phone that
  *  shows neither used to wait for about 150 KB of their code and styles (22 Dec 2026). */
-const WebHome = dynamic(() => import("@/components/web/WebHome"));
-const Welcome = dynamic(() => import("@/components/welcome/Welcome"));
+const WebHome = dynamic(() => orReload(import("@/components/web/WebHome")));
+const Welcome = dynamic(() => orReload(import("@/components/welcome/Welcome")));
 /** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. */
 const OrganizerCauses = dynamic(() => import("@/components/cause-v5/HomeCauses"));
 function PreviewHome() {
