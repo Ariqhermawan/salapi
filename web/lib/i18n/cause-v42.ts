@@ -260,7 +260,6 @@ export const CAUSE_V42_COPY = {
   "From this donation": ["Mula sa donation na ito", "Dari donasi ini", "Từ khoản quyên góp này"],
   "Network": ["Network", "Jaringan", "Mạng"],
   "See the vault": ["Tingnan ang vault", "Lihat vault", "Xem quỹ"],
-  "Activity source": ["Source ng activity", "Sumber aktivitas", "Nguồn hoạt động"],
   "No donations listed yet": ["Wala pang nakalistang donation", "Belum ada donasi yang tercantum", "Chưa có khoản quyên góp nào trong danh sách"],
   "No donations yet": ["Wala pang donation", "Belum ada donasi", "Chưa có khoản quyên góp"],
   "1 donor gave, confirmed on Stellar. Each donation will be listed here.": ["1 donor ang nag-donate, confirmed sa Stellar. Dito ililista ang bawat donation.", "1 donatur sudah berdonasi, terkonfirmasi di Stellar. Tiap donasi akan muncul di sini.", "1 người đã quyên góp, xác nhận trên Stellar. Từng khoản sẽ hiện ở đây."],
