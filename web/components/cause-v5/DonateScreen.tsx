@@ -139,7 +139,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   const totalUnits = amountUnits + tipUnits;
   const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
   const gap: UsdcShortfallFigures | null = (() => {
-    if (!line || !shown || amountUnits === 0n) return null;
+    if (!line || !shown || blocked || amountUnits === 0n) return null;
     const check = usdcSpendCheck({ amountUnits: totalUnits, usdc: line, xlm: shown.balance,
       feeStroops: shown.networkFeeSponsored === true || sample ? 0n : NETWORK_FEE_ESTIMATE_STROOPS });
     return check.ok ? refused?.of === totalUnits.toString() ? refused : null : check;
@@ -335,7 +335,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
   const withTip = t("incl. {amount} tip", { amount: "\u0000" }).split("\u0000");
   const primary = `${source.btn} ${source.btnPrimary}`;
   return <>
-    <div className={`${styles.screen} ${form ? styles.donate : ""}`} data-testid="cause-v5-donate-amount" data-one-page="" data-donate="">
+    <div className={`${styles.screen} ${form ? styles.donate : ""}`} data-testid="cause-v5-donate-amount" data-one-page="" data-donate="" data-v5="">
       {header}
       {!form ? <section className={styles.empty} data-testid={blocked ? "cause-v5-usdc-blocked" : "cause-v5-low-balance"}>
         {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's empty wallet drawing */}
@@ -389,7 +389,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
         </section>
         <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
           <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
-          <span className={styles.rowMain}><strong>{t("Cause receives")}</strong><small>{v("Fees come off when the organizer withdraws.")}</small></span>
+          <span className={styles.rowMain}><strong>{v("Cause receives")}</strong><small>{v("Fees come off at withdrawal.")}</small></span>
           <strong className={styles.value}>{usd(split?.campaignReceives ?? 0)}{shares && <small>{shares.cause}</small>}</strong>
           {infoButton("cause", t("What does the cause receive?"))}
         </div></section>
@@ -404,14 +404,15 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       </>}
       {spending.status === "unavailable" && <p className={styles.error} role="alert">
         {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
-      {error && <p className={styles.error} role="alert">{error}</p>}
     </div>
 
-    {frame && createPortal(form ? <div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="">
+    {frame && createPortal(form ? <div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="" data-v5="">
       <div className={styles.payTotal}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
         <b data-testid="cause-v5-you-pay">{usd((cents ?? 0) + tipCents)}</b>
       </div>
+      {/* In the panel, where it is seen: on a phone the panel covers the end of this one-screen page. */}
+      {error && <span className={styles.error} role="alert" style={{ margin: 0, padding: "0 10px" }}>{error}</span>}
       <button type="button" className={primary} data-testid="cause-v5-confirm-donation" disabled={!canDonate} aria-busy={busy || undefined}
         onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
     </div> : <div className={source.ctaBar} data-solo="">

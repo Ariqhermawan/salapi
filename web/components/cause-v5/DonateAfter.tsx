@@ -3,7 +3,7 @@
 // After Donate on a Cause v5: Thank you once Stellar confirmed the gift, or what is known of it until then. The card, its
 // poster and the layout are the live Donate's (components/screens/CauseV2DonationScreen.tsx). A gift whose outcome is not
 // known is only ever checked: nothing here sends it again.
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { RiCheckboxCircleFill, RiCloseCircleFill, RiHeart3Fill, RiLoader4Line, RiLockLine, RiShareLine, RiTimeLine } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -100,19 +100,20 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   const ownPhoto = useOwnAccountPhoto(true);
   const section = useRef<HTMLElement>(null);
   useThanksFit(section, true);
-  const given = shortUsd(receipt.amountUnits);
+  const given = `${shortUsd(receipt.amountUnits)}`;
   const tip = receipt.tipUnits === "0" ? null : shortUsd(receipt.tipUnits);
   // K15 (Ariq, 20 Dec 2026): a gift given anonymously reads "Anonymous" here and on the poster, as everyone else sees it.
   // When this page cannot know (a reload in another tab) neither names the donor.
   const anonymous = named === false;
-  const donor = useMemo(() => !handle || named === null ? null : anonymous ? { name: t("Anonymous"), anonymous } : { name: `@${handle}`, photoUrl: ownPhoto },
-    [handle, named, anonymous, ownPhoto, t]);
+  const donor = !handle || named === null ? null : anonymous ? t("Anonymous") : `@${handle}`;
   const giftLine = donor ? t("gave {amount}", { amount: given }) : t("I gave {amount}", { amount: given });
   const thankYou = t("Thank you, @{name}", { name: "\u0000" }).split("@\u0000");
-  const draw = useCallback(() => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }), donor,
-    organizer: { label: t("Organized by"), name: organizer.name, photoUrl: organizer.photoUrl },
+  const organizerName = organizer.name, organizerPhoto = organizer.photoUrl;
+  const draw = useCallback(() => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }),
+    donor: !donor ? null : anonymous ? { name: donor, anonymous: true } : { name: donor, photoUrl: ownPhoto },
+    organizer: { label: t("Organized by"), name: organizerName, photoUrl: organizerPhoto },
     vault: { label: t("Disaster Vault"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
-  }), [cover, title, given, giftLine, donor, organizer, t]);
+  }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t]);
   return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed">
     <ThanksBadge />
     <h2>{handle ? <>{thankYou[0]}<span className={styles.thanksName}>@{handle}</span>{thankYou[1]}</> : t("Thank you")}</h2>
@@ -127,7 +128,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
           : <AccountAvatar name={handle ?? ""} photoUrl={ownPhoto} size={40} alt="" />}</span>}
       </div>
       <figcaption className={styles.giftBody}>
-        {donor && <p className={styles.giftName}>{donor.name}</p>}
+        {donor && <p className={styles.giftName}>{donor}</p>}
         <p className={styles.giftAmount}>{withChip(giftLine, given)}</p>
         <p className={styles.giftTitle}>{t("to {title}", { title })}</p>
         <div className={styles.giftFoot}>

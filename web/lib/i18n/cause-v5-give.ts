@@ -6,7 +6,8 @@ import type { Locale } from "./config";
 // address or memo, never "paid out" for money still on its way, and no refund button is promised: there is none yet.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
-  "Fees come off when the organizer withdraws.": ["Ibinabawas ang fees kapag nag-withdraw ang organizer.", "Biaya dipotong saat penggalang dana menarik uangnya.", "Phí được trừ khi người tổ chức rút tiền."],
+  "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
+  "Fees come off at withdrawal.": ["Bawas ang fees sa withdrawal.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
     "Kasama ang tip mo sa iisang bayad ng donation. Makukuha ito ng organizer pagka-post nila ng photos ng nabili ng pera.",
     "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",
@@ -47,14 +48,14 @@ export const CAUSE_V5_GIVE_COPY = {
     "Wini-withdraw ito ng organizer sa isang exchange para maging lokal na pera, tapos nagpo-post ng photos ng nabili.",
     "Penggalang dana menarik uangnya ke exchange untuk jadi uang lokal, lalu mengunggah foto hasil belanjanya.",
     "Người tổ chức rút về sàn giao dịch để đổi sang tiền địa phương, rồi đăng ảnh những gì đã mua."],
-  "In the cause now": ["Nasa fundraiser ngayon", "Masih di galang dana ini", "Đang ở trong mục đích"],
+  "In the cause now": ["Nasa fundraiser pa", "Belum ditarik", "Chưa rút"],
   "Withdrawn so far": ["Na-withdraw na", "Sudah ditarik", "Đã rút đến nay"],
+  "Fees included": ["Kasama ang fees", "Termasuk biaya", "Gồm cả phí"],
   "{amount} withdrawn": ["{amount} na-withdraw", "{amount} ditarik", "Đã rút {amount}"],
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
   "Not with the organizer yet": ["Wala pa sa organizer", "Belum sampai ke penggalang dana", "Chưa đến tay người tổ chức"],
   "Photos of what it bought": ["Photos ng nabili", "Foto hasil belanjanya", "Ảnh những gì đã mua"],
   "These photos can't be shown right now.": ["Hindi maipakita ang photos na ito ngayon.", "Foto ini belum bisa ditampilkan.", "Hiện chưa hiển thị được các ảnh này."],
-  "Open photo {n} of {total}": ["Buksan ang photo {n} ng {total}", "Buka foto {n} dari {total}", "Mở ảnh {n} trên {total}"],
   "Nothing has been withdrawn yet.": ["Wala pang na-withdraw.", "Belum ada yang ditarik.", "Chưa rút lần nào."],
   "The withdrawals could not be read. Refresh the page in a moment.": ["Hindi mabasa ang mga withdrawal. I-refresh ang page mamaya.", "Daftar penarikan belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các lần rút. Hãy tải lại trang sau giây lát."],
   "The photos could not be read. Refresh the page in a moment.": ["Hindi mabasa ang photos. I-refresh ang page mamaya.", "Foto-fotonya belum bisa dibaca. Muat ulang halaman ini sebentar lagi.", "Chưa đọc được các ảnh. Hãy tải lại trang sau giây lát."],
