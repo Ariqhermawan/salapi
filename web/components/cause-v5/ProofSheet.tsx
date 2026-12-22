@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { RiAddLine, RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { CAMPAIGN_MEDIA_MAX_DIMENSION, CAMPAIGN_MEDIA_MAX_FILE_BYTES } from "@/lib/campaign-media";
 import { problemText, readBack } from "@/lib/cause-v5-form";
 import type { CauseV5ActionCode, CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
 import { causeOrganizerText } from "@/lib/i18n/cause-organizer";
@@ -15,6 +16,8 @@ import { cx, useCauseV5 } from "./parts";
 import styles from "./CauseV5.module.css";
 
 const MAX_PHOTOS = 5;
+/** Five photos and the receipt travel in one Server Action, which takes 1 MB: at most 150 KB each, 900 KB together. */
+const PROOF_PHOTO = { maxEdge: CAMPAIGN_MEDIA_MAX_DIMENSION, maxBytes: CAMPAIGN_MEDIA_MAX_FILE_BYTES };
 type Picked = { id: number; file: File; url: string };
 
 export default function ProofSheet({ open, view, actions, onClose, onDone }: {
@@ -36,7 +39,7 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
     setBusy(kind); setPhotoProblem(null); setProblem(null);
     try {
       for (const file of kind === "receipt" ? files.slice(0, 1) : files.slice(0, MAX_PHOTOS - photos.length)) {
-        const small = await shrinkPhoto(file);
+        const small = await shrinkPhoto(file, PROOF_PHOTO);
         const url = URL.createObjectURL(small);
         urls.current.add(url);
         const item = { id: ++next.current, file: small, url };
