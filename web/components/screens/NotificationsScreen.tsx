@@ -334,7 +334,7 @@ export default function NotificationsScreen() {
   const [causeNotices, setCauseNotices] = useState<{ ownerId: string; notices: CauseNotice[] } | null>(null);
   const activityOwner = walletActivity.status === "ready" ? walletActivity.value?.ownerId ?? null : null;
   const noticesRead = useRef<{ owner: string | null } | null>(null);
-  // Set when that read could not rule out an open refund: the inbox then says so instead of looking empty.
+  // Set when that read may have missed an open refund: the inbox then says so instead of looking empty.
   const [causesUnread, setCausesUnread] = useState(false);
   const [causesTry, setCausesTry] = useState(0);
   useEffect(() => {

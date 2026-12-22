@@ -306,9 +306,9 @@ test("Cause v2 news reads as the source's lines and opens the proof or the cause
   assert.equal(inbox.causeNoticeEntryId({ ...usdc, deployment: "v2" }), "cause:rate:5:1", "a Cause v2 notice keeps the row id it had");
   assert.equal(inbox.causeNoticeEntryId(usdc), "cause:rate:v3-5:1");
   const contract = `C${"B".repeat(55)}`;
-  const donation = (referenceId: string, causeVersion?: 1 | 2 | 3 | 5) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
-  assert.deepEqual(inbox.donatedCauseIds([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("1", 3), donation("9", 2), donation("1", 3), donation("1", 5), donation("1", 5)]), ["v2-5", "v3-1", "v2-9", "v5-1"],
-    "every gift but Cause v1's and D4's, once each, as full route ids");
+  const donation = (referenceId: string, causeVersion?: 1 | 2 | 3) => ({ direction: "sent" as const, context: { type: "campaign-donation" as const, contractId: contract, referenceId, title: null, ...(causeVersion ? { causeVersion } : {}) } });
+  assert.deepEqual(inbox.donatedCauseV2Ids([donation("5", 2), donation("5", 2), donation("4", 1), donation("7"), donation("1", 3), donation("9", 2), donation("1", 3)]), ["v2-5", "v3-1", "v2-9"],
+    "only Cause v2-WASM gifts (XLM v2 and USDC v3), once each, as full route ids");
   const action = readFileSync(new URL("../app/inbox-actions.ts", import.meta.url), "utf8");
   // Each donated id resolves to its own deployment (a bare id from an older page means Cause v2 for one release);
   // "live" notices come from the deployment this account creates on, never from a fixed id.

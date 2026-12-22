@@ -16,7 +16,7 @@ export type CauseNotice =
   | { kind: "proof"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; due: string }
   | { kind: "refund"; deployment: CauseV2RouteKey | "v5"; campaignId: string; title: string; at: string; amountUnits: string | null };
 
-/** Its row: "Post your proof by" opens the organizer's proof form, "Refund open" the donor's refund review (on a Cause v5, the cause's own page), "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
+/** Its row: "Post your proof by" opens the organizer's proof form, "Refund open" the donor's refund review (for Cause v5, the card on the cause's page), "Rate the proof" opens the cause's proof and rating (source n0 → `/cause/<id>/feedback`), "is live" opens
  *  the cause (source `<title> is live` → `/cause/<id>`). */
 export function causeNoticeRow(notice: CauseNotice, locale: string): { title: string; subtitle: string; href: string; kind: InboxKind } {
   const routeId = causeRouteId(notice.deployment, notice.campaignId);
@@ -46,13 +46,13 @@ export function causeNoticeEntryId(notice: CauseNotice): string {
   return `cause:${notice.kind}:${cause}:${notice.kind === "rate" || notice.kind === "proof" ? notice.stage : 0}`;
 }
 
-/** The cause route ids (`v2-5`, `v3-7`, `v5-1`) this account gave to, from its confirmed donations, newest first. Activity
- *  names a gift by its route generation: `causeVersion` 2 (XLM), 3, 4 or 5 (the USDC deployments). Cause v1 has no notices. */
-export function donatedCauseIds(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
+/** The Cause v2-WASM route ids (`v2-5`, `v3-7`) this account gave to, from its confirmed donations, newest first.
+ *  Activity names a gift by its route generation: `causeVersion` 2 (XLM), 3 or 4 (the USDC deployments). */
+export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "direction" | "context">[]): string[] {
   const ids: string[] = [];
   for (const item of items) {
     const context = item.context;
-    if (item.direction !== "sent" || context?.type !== "campaign-donation" || !context.causeVersion || context.causeVersion === 1
+    if (item.direction !== "sent" || context?.type !== "campaign-donation" || (context.causeVersion !== 2 && context.causeVersion !== 3 && context.causeVersion !== 4)
       || !context.referenceId || !/^[1-9]\d{0,19}$/.test(context.referenceId)) continue;
     const routeId = causeRouteId(`v${context.causeVersion}`, context.referenceId);
     if (!ids.includes(routeId)) ids.push(routeId);

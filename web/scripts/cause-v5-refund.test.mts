@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Refund, CauseV5RefundReceipt, CauseV5RefundResult, CauseV5RefundStatus } from "../lib/cause-v5-view.ts";
-import { DAYS_LATER, DONOR, GIVER, lostTwin, SALAPI, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, SALAPI, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 /** A cause whose refunds are open: this donor's part of what was never withdrawn is $40.00. */
@@ -55,6 +55,48 @@ test("a refund 60 days after the deadline: 1% and 1% off, one payment, and the s
   const after = await statusOf(w);
   assert.deepEqual([after.offer, after.last], [null, { state: "confirmed", receipt }]);
   assert.equal(await codeOf(w.refunds.causeV5PrepareRefund(ID)), "nothing_to_refund");
+});
+
+test("the inbox names each open refund once, with the card's own figure, and none before, after, or for anyone else", async () => {
+  const w = donor(), me = { ownerId: GIVER, address: DONOR.publicKey() };
+  const told = async (who = me) => { const { refunds, complete } = await w.openRefunds(who); assert.equal(complete, true); return refunds; };
+  w.chain.state = "Open";
+  for (let gift = 0; gift < 2; gift++) {
+    const ready = await w.gifts.causeV5PrepareGift({ routeId: ID, amountUsd: "20", tipUsd: "0" });
+    assert.ok(ready.ok); assert.ok((await w.gifts.causeV5ConfirmGift(ready.intentId, false)).ok);
+  }
+  assert.deepEqual(await told(), [], "not open yet");
+  w.chain.state = "Refunding";
+  assert.deepEqual(await told(), [{ campaignId: "7", title: "Books for Barangay Malaya", payoutUnits: (await statusOf(w)).offer!.payoutUnits, openedAt: 1_900_000_000n + 60n * 86_400n }]);
+  assert.deepEqual(await told({ ownerId: STRANGER, address: ORGANIZER.publicKey() }), [], "its organizer gave nothing");
+  await receiptOf(w.refunds.causeV5ConfirmRefund((await review(w)).intentId));
+  assert.deepEqual(await told(), [], "taken back");
+  // Stopped after that: the contract owes the held tips and fee as a second refund, and the card offers it too.
+  w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now;
+  assert.deepEqual((await told()).map(refund => [refund.payoutUnits, refund.openedAt]), [["30000000", w.chain.now]]);
+  await receiptOf(w.refunds.causeV5ConfirmRefund((await review(w)).intentId));
+  assert.deepEqual(await told(), []);
+});
+
+test("a refund the inbox could not read is never read as no refund", async () => {
+  const w = donor(), me = { ownerId: GIVER, address: DONOR.publicKey() };
+  w.chain.state = "Open";
+  const ready = await w.gifts.causeV5PrepareGift({ routeId: ID, amountUsd: "40", tipUsd: "0" });
+  assert.ok(ready.ok); assert.ok((await w.gifts.causeV5ConfirmGift(ready.intentId, false)).ok);
+  w.chain.state = "Refunding";
+  // A second cause Stellar has no readable record of: the first one still shows, and the answer says it is not whole.
+  const rows = w.tables.cause_campaign_v2_operations;
+  rows.push({ ...rows[0], operation_id: "other", campaign_id: "99", transaction_hash: "f".repeat(64) });
+  const partial = await w.openRefunds(me);
+  assert.deepEqual([partial.refunds.map(refund => refund.campaignId), partial.complete], [["7"], false]);
+  rows.pop();
+  w.chain.rpcDown = true;
+  assert.deepEqual(await w.openRefunds(me), { refunds: [], complete: false });
+  w.chain.rpcDown = false; w.chain.broken.add("cause_campaign_v2_operations:read");
+  assert.deepEqual(await w.openRefunds(me), { refunds: [], complete: false });
+  // Switched off, Cause v5 does not exist: an answer, with nothing read.
+  const off = world({ owner: GIVER, address: DONOR.publicKey(), phase: "off" });
+  assert.deepEqual([await off.openRefunds(me), off.calls], [{ refunds: [], complete: true }, []]);
 });
 
 test("a stopped cause pays back with no cut, and the held tips and fee to a donor who had already taken the rest", async () => {

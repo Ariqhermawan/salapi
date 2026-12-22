@@ -167,6 +167,18 @@ export async function readPayment(owner: GiftOwner, action: "donate" | "refund",
   return (await readPayments(owner, action, by, 1))[0] ?? null;
 }
 
+/** The causes this wallet gave to, the newest gift first. One whose outcome nobody saw counts: the contract knows.
+ *  ponytail: from its newest 1,000 gifts, the most the database answers at once. */
+export async function causesGivenTo({ ownerId, address }: GiftOwner): Promise<bigint[]> {
+  const contractId = causeDeployment("v5")?.contractId;
+  if (!contractId) throw new Error("The saved donor payments could not be read.");
+  const { data, error } = await createSupabaseAdmin().from(TABLE).select("campaign_id").eq("owner_id", ownerId).eq("wallet_address", address)
+    .eq("contract_id", contractId).eq("action", "donate").in("status", ["submitting", "pending", "confirmed"])
+    .order("created_at", { ascending: false }).limit(1_000).abortSignal(timeout());
+  if (error || !Array.isArray(data)) throw new Error("The saved donor payments could not be read.");
+  return [...new Set(data.map(row => String(row.campaign_id)))].map(BigInt);
+}
+
 /** ponytail: how many of a wallet's newest payments to one cause are compared. An open one keeps newer ones out, so only
  *  tabs that confirmed in the same instant are ever between two that matter. */
 const RECENT = 10;

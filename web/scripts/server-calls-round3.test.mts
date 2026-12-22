@@ -9,8 +9,6 @@ import ts from "typescript";
 import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
 import * as causeDeploymentModule from "../lib/cause-deployment.ts";
 import * as causeV2ViewModule from "../lib/cause-v2-view.ts";
-import * as causeV5Module from "../lib/cause-campaign-v5.ts";
-import * as causeV5ViewModel from "../lib/cause-v5-view-model.ts";
 import { causeNoticeEntryId, causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
 import * as photo from "../lib/account-photo.ts";
 
@@ -174,26 +172,16 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.doesNotMatch(reader, /userWallet|currentWalletPublicKey|getUser|viewerVaultKey|currentVaultKey|usdcForUser/);
 });
 
-type V5Cause = { state: string; deadline: bigint; frozenAt: bigint | null; payout?: string };
 type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown;
-  /** By id. "unreadable": Stellar did not answer; "refused": it answered a record this app does not accept; "no quote": only the donor's figures failed. */
-  v5?: Record<string, V5Cause | "unreadable" | "refused" | "no quote">; wallet?: () => Promise<{ ownerId: string; address: string }> };
+  v5?: () => Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }>; wallet?: () => Promise<{ ownerId: string; address: string }> };
 function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
-  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; guest?: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
     "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
     "@/lib/cause-v2-view": causeV2ViewModule,
     "@/lib/cause-deployment": causeDeploymentModule,
-    "@/lib/cause-campaign-v5": causeV5Module,
-    "@/lib/cause-v5-view-model": causeV5ViewModel,
-    "@/lib/server/causeCampaignV5": { async readCauseV5(id: bigint) { started.push(`v5:${id}`);
-      const cause = options.v5?.[String(id)];
-      if (!cause || cause === "unreadable") throw new Error("Stellar did not answer.");
-      return cause === "refused" ? null : { contractId: "C-v5", campaign: { id, title: `Cause ${id}`, ...(cause === "no quote" ? { state: "Refunding", deadline: 1n, frozenAt: null } : cause) } }; } },
-    "@/lib/server/causeV5Refunds": { async refundQuote(contractId: string, campaign: { id: bigint; payout?: string }, donor: string) { started.push(`quote:${contractId}:${campaign.id}:${donor}`);
-      if (campaign.payout === undefined) throw new Error("The refund figures are unavailable.");
-      return { payoutUnits: campaign.payout }; } },
+    "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
       async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
@@ -208,7 +196,7 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
     "@/lib/server/walletActivity": { readWalletActivityPage(address: string, cursor: unknown, opts: unknown) {
       started.push(`page:${address}:${String(cursor)}:${JSON.stringify(opts)}`); return page;
     } },
-    "@/lib/inbox": { donatedCauseIds: (items: { id: string }[]) => items.map(item => item.id) },
+    "@/lib/inbox": { donatedCauseV2Ids: (items: { id: string }[]) => items.map(item => item.id) },
   });
   return { mod, started };
 }
@@ -257,41 +245,17 @@ test("the inbox tells an organizer when proof is due and a donor when their gift
   assert.deepEqual([...(await none.mod.readInboxCauseNotices(["v3-7"])).notices!], []);
 });
 
-test("a Cause v5 donor hears once when their money can come back, and never before, after, or for nothing", async () => {
-  const DAY = 86_400n, deadline = 1_790_000_000n, stopped = deadline - 5n * DAY;
-  const h = inbox({ page: Promise.resolve({ ok: true, items: ["v5-1", "v5-1", "v5-2", "v5-3", "v5-4", "v5-5", "v3-7"].map(id => ({ id })) }), v5: {
-    1: { state: "Refunding", deadline, frozenAt: null, payout: "392000000" },
-    2: { state: "Frozen", deadline, frozenAt: stopped, payout: "400000000" },
-    3: { state: "Open", deadline, frozenAt: null, payout: "400000000" }, // the contract quotes an amount before refunds open too
-    4: { state: "Refunding", deadline, frozenAt: null, payout: "0" }, // already taken back
-    5: { state: "Closed", deadline, frozenAt: null, payout: "0" },
-  } });
-  const result = await h.mod.readInboxCauseNotices();
-  const notices = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
-  assert.deepEqual(notices.map(notice => [notice.kind, notice.deployment, notice.campaignId, notice.kind === "refund" && notice.amountUnits, Date.parse(notice.at) / 1000]),
-    [["refund", "v5", "1", "392000000", Number(deadline + 60n * DAY)], ["refund", "v5", "2", "400000000", Number(stopped)]]);
-  assert.equal(result.complete, true);
-  assert.equal(h.started.filter(step => step === "v5:1").length, 1, "two gifts to one cause are one notice");
-  assert.ok(!h.started.includes("quote:C-v5:3:GWALLET"), "no amount is asked before refunds open");
-  assert.ok(h.started.includes("quote:C-v5:1:GWALLET"), "the amount is this wallet's own");
-  // The page with the refund card, not Cause v2's form; the words and the row id are the inbox's own.
-  assert.equal(causeNoticeRow(notices[0], "en").href, "/cause/v5-1"); assert.equal(causeNoticeEntryId(notices[0]), "cause:refund:v5-1:0");
-  assert.equal(new Set(["en", "id", "tl", "vi"].map(locale => causeNoticeRow(notices[0], locale).title)).size, 4);
-  assert.match(causeNoticeRow(notices[0], "en").title, /^Refund open: you can take back \$39\.20$/);
-});
-
-test("a refund that could not be read is never read as no refund", async () => {
-  const open: V5Cause = { state: "Refunding", deadline: 1n, frozenAt: null, payout: "10000000" };
-  for (const failed of ["unreadable", "refused", "no quote"] as const) {
-    const result = await inbox({ v5: { 1: open, 2: failed } }).mod.readInboxCauseNotices(["v5-2", "v5-1"]);
-    assert.equal(result.complete, false, failed);
-    assert.deepEqual([...result.notices!].map(notice => (notice as CauseNotice).campaignId), ["1"], "what was read still shows");
-  }
-  // The payments the donated causes are found in: not answered, or not read at all.
-  for (const page of [Promise.resolve({ ok: false }), Promise.reject(new Error("timeout"))])
-    assert.equal((await inbox({ page }).mod.readInboxCauseNotices()).complete, false);
-  // Nor when another cause's record breaks the list before the refund is on it.
-  assert.equal((await inbox({ v5: { 1: open }, owned: { "C-v4": [null] } }).mod.readInboxCauseNotices(["v5-1"])).complete, false);
+test("a Cause v5 refund that is open is a notice, and one that could not be read is never no refund", async () => {
+  const refund = { campaignId: "1", title: "Books", payoutUnits: "392000000", openedAt: 1_795_184_000n };
+  // A broken record in another list drops nothing here.
+  const result = await inbox({ v5: async () => ({ refunds: [refund], complete: true }), owned: { "C-v4": [null] } }).mod.readInboxCauseNotices();
+  const [notice, ...more] = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
+  assert.deepEqual([notice, more, result.complete], [{ kind: "refund", deployment: "v5", campaignId: "1", title: "Books", at: "2026-11-20T14:13:20.000Z", amountUnits: "392000000" }, [], true]);
+  // It opens the page with the refund card, not Cause v2's form; the words and the row id are the inbox's own.
+  assert.equal(causeNoticeRow(notice, "en").href, "/cause/v5-1"); assert.equal(causeNoticeEntryId(notice), "cause:refund:v5-1:0");
+  assert.match(causeNoticeRow(notice, "en").title, /^Refund open: you can take back \$39\.20$/);
+  assert.equal(new Set(["en", "id", "tl", "vi"].map(locale => causeNoticeRow(notice, locale).title)).size, 4);
+  assert.equal((await inbox({ v5: async () => ({ refunds: [refund], complete: false }) }).mod.readInboxCauseNotices()).complete, false);
   // No session or no wallet is an answer; a wallet that could not be read is not.
   const refused = (code: string) => inbox({ wallet: async () => { throw Object.assign(new Error(code), { code }); } }).mod.readInboxCauseNotices();
   assert.deepEqual(JSON.parse(JSON.stringify([await refused("guest"), await refused("no_wallet"), await refused("unavailable")])),
@@ -306,7 +270,7 @@ test("a refund that could not be read is never read as no refund", async () => {
 test("Notifications asks for cause notices at once, not after /api/account/activity", () => {
   const screen = source("../components/screens/NotificationsScreen.tsx");
   assert.match(screen, /void readInboxCauseNotices\(\)\.then\(/);
-  assert.doesNotMatch(screen, /donatedCauseIds\(walletActivity/);
+  assert.doesNotMatch(screen, /donatedCauseV2Ids\(walletActivity/);
   assert.match(screen, /if \(started && \(activityOwner === null \|\| started\.owner === null \|\| started\.owner === activityOwner\)\) return;/);
   const action = source("../app/inbox-actions.ts");
   assert.match(action, /readContract\(contractId, "contribution"[\s\S]*readContract\(contractId, "rating"[\s\S]*\]\);/, "contribution and rating read together");
