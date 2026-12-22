@@ -337,6 +337,7 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
   const Detail = () => null;
   const page = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", {
     react: React, "next/navigation": navigation, "@/lib/local-preview": { isLocalPreview: false },
+    "@/app/cause/_lib/cause-v5-detail": { default: "CauseV5Detail", causeV5Card: async (id: string) => id === "v5-5" ? { title: "Cause five", description: "Five", cover: COVER } : null },
     "next/headers": { async cookies() { return { get: (name: string) => name === "salapi_locale" && locale ? { value: locale } : undefined }; } },
     "@/lib/i18n/cause-seed-content": seedContent, "@/lib/i18n/config": { LOCALE_COOKIE: "salapi_locale" },
     "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [] },
@@ -381,7 +382,13 @@ test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and
   assert.deepEqual(app.reads, [{ key: "v2", id: "5" }, { key: "v3", id: "5" }]);
   await assert.rejects(app.open("v2-5", { donate: "1" }), /redirect \/donate\/v2-5$/);
   await assert.rejects(app.open("v3-5", { donate: "1" }), /redirect \/donate\/v3-5$/);
-  for (const bad of ["v3-0", "v3-05", "v5-5"]) await assert.rejects(app.open(bad), /not found/, bad);
+  // Cause v5 answers for itself (scripts/cause-v5-gift.test.mts): nothing of the earlier causes is read for it.
+  const v5 = await app.open("v5-5", { donate: "1" }) as unknown as { type: string; props: Record<string, unknown> };
+  assert.deepEqual([v5.type, { ...v5.props }, app.reads.length], ["CauseV5Detail", { id: "v5-5", donate: true }, 2]);
+  const card = JSON.parse(JSON.stringify(await app.metadata("v5-5"))) as { title: string; openGraph: { title: string; description: string; images: Array<{ alt: string }> } };
+  assert.deepEqual([card.title, card.openGraph.title, card.openGraph.description, card.openGraph.images[0].alt], ["Cause five · Salapi", "Cause five · Salapi", "Five", "Cause five"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v5-6"))), {});
+  for (const bad of ["v3-0", "v3-05", "v6-5"]) await assert.rejects(app.open(bad), /not found/, bad);
   const plain = { type: "website", siteName: "Salapi", title: "Cause 5 · Salapi", images: [{ url: "/opengraph-image.png" }] };
   assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi", openGraph: plain,
     twitter: { card: "summary_large_image", title: "Cause 5 · Salapi", images: [{ url: "/twitter-image.png" }] } });

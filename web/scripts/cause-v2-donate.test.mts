@@ -121,8 +121,11 @@ test("the amount step validates on the client and never shows raw stroops", () =
   // A text field with a decimal keypad at 56px: no native stepper and no iOS focus zoom.
   assert.match(screen, /<input id="cause-donation-amount" data-testid="cause-v2-donation-amount"\n\s+inputMode="decimal"/);
   assert.doesNotMatch(screen, /type="number"/);
-  assert.match(css, /\.amountInput input \{[^}]*font-size: 56px/);
-  assert.match(css, /\.amountInput input \{ font-size: 52px; \}/);
+  assert.match(css, /\.amountInput :is\(input, \.roll\) \{[^}]*font-size: 56px/);
+  assert.match(css, /\.amountInput :is\(input, \.roll\) \{ font-size: 52px; \}/);
+  // Every size of the field is a size of the figure that rolls over it, and that figure is there only without focus.
+  assert.doesNotMatch(css, /\.amountInput input \{/);
+  assert.match(screen, /\{!typing && <div className=\{styles\.roll\}[^>]*><MoneyFlow value=\{amount \|\| "0"\} \/><\/div>\}/);
   assert.match(screen, /const PRESETS = \[200, 500, 1000, 2000\];/);
   assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
@@ -135,7 +138,8 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(screen, /t\("Donations are paused"\) : t\("This cause has ended"\)/);
   // Money is shown through the formatters, never as stroop integers.
   assert.doesNotMatch(screen, /stroops<\/|\} stroops|XLM stroops/);
-  assert.match(screen, /\{usd\(split\?\.organizerFee \?\? 0\)\}/);
+  assert.match(screen, /const money = \(value: number\) => <MoneyFlow value=\{usd\(value\)\} animated=\{!typing\} \/>;/);
+  assert.match(screen, /\{money\(split\?\.organizerFee \?\? 0\)\}/);
   const detail = source("../components/screens/CauseV2DetailScreen.tsx");
   assert.doesNotMatch(detail, /\} stroops|feeStroops\}/);
 });

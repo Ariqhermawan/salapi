@@ -797,6 +797,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
   font-variant-numeric: tabular-nums;
 }
 .sl-organizer-rating > svg { flex: none; color: #eba900; }
+/* A rating still being read keeps its place, empty (OrganizerRatingSlot). */
+[data-rating-unread] { visibility: hidden; }
 .sl-app-frame .sl-cause-title { font-weight: 600; }
 /* A gradient button with a 1 px transparent border: the gradient covers the border too, or it repeats under it as a light
    line on top and a dark one at the bottom (the prototype has that flaw; 1 px apart from it on purpose). */

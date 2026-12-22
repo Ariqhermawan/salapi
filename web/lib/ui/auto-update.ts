@@ -9,7 +9,7 @@ import { tabBarHidden } from "./app-tabs.ts";
  *  1. Route change: the next in-app move becomes a full page load of the destination, so nothing on screen is lost.
  *     A step inside a task flow (amount → review → confirm) stays a client move: the flow is never cut in two.
  *  2. Back to the front after at least `LONG_HIDE_MS` hidden: a check, and a reload in place when a newer build is out,
- *     except in a task flow or with typed input on screen, where it waits for rule 1.
+ *     except in a task flow, with typed input on screen, or with the update card's notes unfolded, where it waits for rule 1.
  *  Never during a pending action (a busy button, an unresolved submission), never with a sheet or dialog open, never
  *  in the local preview. The rules are pure, so the tests read the same decisions the app makes. */
 
@@ -86,6 +86,10 @@ export function hasUnsavedInput(doc: Probe): boolean {
     && ((el as HTMLInputElement).value ?? el.textContent ?? "").trim() !== "");
 }
 
+/** The update card's notes are unfolded: someone is reading them, so coming back never swaps the page under them. */
+export const readingUpdateNotes = (doc: Pick<Document, "querySelectorAll">): boolean =>
+  [...doc.querySelectorAll('[data-testid="update-notes"]')].some(shown);
+
 const storage = (): Store => { try { return window.sessionStorage; } catch { return null; } };
 
 /** For a programmatic move (the tab bar): loads `to` as a full page when rule 1 says so. True when it did. */
@@ -140,7 +144,8 @@ export function watchAutoUpdate(): () => void {
     if (document.visibilityState === "hidden") { hiddenAt ??= Date.now(); return; }
     const hiddenMs = hiddenAt === null ? 0 : Date.now() - hiddenAt;
     hiddenAt = null;
-    if (hiddenMs < LONG_HIDE_MS) return;
+    // Asked before the hold below, which takes the card off the page.
+    if (hiddenMs < LONG_HIDE_MS || readingUpdateNotes(document)) return;
     // The strip waits for the decision, so it never flashes for the moment before a reload; it shows if the app stays.
     appUpdate.hold(true);
     // Shares the watcher's own check on coming back (one request).

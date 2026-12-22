@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiCloseLine, RiStarLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
-import OrganizerRating from "@/components/ui/OrganizerRating";
+import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import GuestDonate from "@/components/web/GuestDonate";
-import { QuickOrganizer, QuickRecent, QuickStoryArticle } from "@/components/web/WebQuickStory";
+import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickRecent } from "@/components/web/WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
@@ -47,7 +47,8 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
   const wallet = cause.organizer?.wallet;
   const photos = usePublicAccountPhotos([wallet]);
   const ratings = usePublicOrganizerRatings([wallet], wallet);
-  const rating = wallet ? ratings.get(wallet) ?? null : null;
+  const rating = wallet ? ratings.get(wallet) : undefined;
+  const recent = useQuickRecent(cause.id, giftAt);
   const handle = cause.organizer?.handle ?? null;
   const name = handle ? `@${handle}` : wallet ? `${wallet.slice(0, 6)}…${wallet.slice(-4)}` : null;
   const progress = homeCauseProgress(cause);
@@ -105,9 +106,9 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
     <div ref={sheet} className={styles.sheet} role="dialog" aria-modal="true" tabIndex={-1} onKeyDown={onKey} inert={donating}
       aria-label={webCopy(locale, "Quick donate: {name}", { name: cause.title })} data-testid="welcome-sheet">
       {reading ? <article className={`${styles.story} ${webStyles.sheetStory}`} aria-label={webCopy(locale, "Read full story")} data-testid="welcome-sheet-story">
-        <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} at={giftAt} />} shot={shot}
+        <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} />} ready={!!recent} shot={shot}
           organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null}
-            rating={rating?.figure ? { figure: rating.figure, count: rating.count } : null} /> : null} />
+            rating={rating} /> : null} />
       </article> : <section className={`${styles.photos} ${story.frameClass}`} {...story.frame}
         aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
         <div className={styles.stage} aria-hidden="true">
@@ -116,7 +117,7 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
         </div>
         <div className={styles.chips}><span>{homeCopy(locale, cause.category)}</span></div>
         <div className={`${styles.copy} ${webStyles.sheetCopy}`}>
-          <QuickRecent causeId={cause.id} at={giftAt} />
+          <QuickRecent causeId={cause.id} feed={recent} />
           <h2>{cause.title}</h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.fund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
@@ -129,8 +130,7 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
         <div className={styles.org}>
           <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet ?? ""} photoUrl={wallet ? photos.get(wallet) ?? null : null} size={40} alt="" />
           <span className={styles.orgCopy}><small>{webCopy(locale, "Organizer")}</small><strong>{name}</strong>
-            {rating?.figure ? <OrganizerRating figure={rating.figure} count={rating.count} />
-              : <em><RiStarLine size={14} aria-hidden="true" /><span>{webCopy(locale, "No ratings yet")}</span></em>}</span>
+            <OrganizerRatingSlot rating={rating} /></span>
           {handle ? <Link href={`/organizer/${handle}`} className={styles.orgLink}>{webCopy(locale, "View profile")}</Link> : null}
         </div>
       </section> : null}

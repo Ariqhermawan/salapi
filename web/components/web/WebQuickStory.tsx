@@ -8,6 +8,7 @@ import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { CauseFeeRow, causeFactsStyles } from "@/components/cause/CauseFacts";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import type { ReadRating } from "@/components/ui/OrganizerRating";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { homeCauseProgress, readHomeRecentDonations, type HomeCause, type HomePublicDonation } from "@/lib/home-campaigns";
 import { causeOrganizerText } from "@/lib/i18n/cause-organizer";
@@ -21,17 +22,21 @@ import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRea
 import styles from "./WebHome.module.css";
 
 const DAY = 86_400;
+/** How long the story waits for Recent donations, so both show in one step. */
+const RECENT_WAIT_MS = 2_000;
 const RECEIVER = { Community: RiGroupLine, Person: RiUserHeartLine, Organization: RiBuilding2Line } as const;
 
 /** Cents of a USDC amount in stroops (7 decimals), toward zero, as dollars: "$312.62". */
 const usdc = (stroops: string) => `$${(Number(BigInt(stroops) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/** The organizer as every web card shows them: photo, @handle, then "Organizer · ★ rating" (or No ratings yet). */
-export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photoUrl: string | null; rating: { figure: string; count: number } | null }) {
+/** The organizer as every web card shows them: photo, @handle, then "Organizer · ★ rating" (or No ratings yet; its place
+ *  stays empty while the rating is read, as OrganizerRatingSlot). */
+export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photoUrl: string | null; rating: ReadRating }) {
   const { locale } = useT();
+  const unread = rating ? undefined : "";
   return <div className={styles.storyWho}>
     <AccountAvatar name={name.replace(/^@/, "").replaceAll("_", " ")} photoUrl={photoUrl} size={36} alt="" />
-    <span><b>{name}</b><small>{webCopy(locale, "Organizer")}<span className={styles.storyDot}> · </span><span className={styles.storyRate}>{rating
+    <span><b>{name}</b><small>{webCopy(locale, "Organizer")}<span className={styles.storyDot} data-rating-unread={unread}> · </span><span className={styles.storyRate} data-rating-unread={unread}>{rating?.figure
       ? <><RiStarFill size={14} aria-hidden="true" />{rating.figure}{rating.count ? ` (${rating.count.toLocaleString("en-US")})` : ""}</>
       : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</span></small></span>
   </div>;
@@ -41,11 +46,12 @@ export function QuickOrganizer({ name, photoUrl, rating }: { name: string; photo
  * Quick donate's story mode (owner's Galeri v2.6, 16 Dec 2026): the full story beside the donation flow, so reading
  * never leaves it. Its photos (the popup's own story, held still while read), the title, place and start, Raised by →
  * Goes to, the figures, then the story as its cause page shows it. The story and the recipient are read when the popup
- * opens (lib/web-quick-story.ts); until then the story's lines shimmer.
+ * opens (lib/web-quick-story.ts); until they and the gifts (`ready`) are here, everything under the title shimmers and
+ * then comes at once, so no part ever pushes another down (Ariq, 22 Dec 2026).
  */
-export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
+export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready = true }: { cause: HomeCause; shot: ReactNode; organizer: ReactNode;
   /** Recent donations, live, right under the figures (Welcome A v2: the feed shows in story mode too). */
-  recent?: ReactNode }) {
+  recent?: ReactNode; /** `recent` has its answer. */ ready?: boolean }) {
   const { locale } = useT();
   const [read, setRead] = useState<{ id: string; story: QuickStoryRead | null } | null>(null);
   useEffect(() => {
@@ -65,6 +71,13 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
   const days = causeDaysLeft(cause.fundingDeadline, String(now));
   const dollars = /^v[34]-/.test(cause.id);
   const goal = `${(Number(BigInt(cause.goal) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
+  // Gifts that are slow to read hold the story back only a moment; the story then shows without them, and stays so,
+  // because a box that came later would push its text down.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setWaited(true), RECENT_WAIT_MS); return () => window.clearTimeout(timer); }, []);
+  const reading = !(ready || waited) || read?.id !== cause.id;
+  const [withRecent, setWithRecent] = useState<boolean | null>(null);
+  if (!reading && withRecent === null) setWithRecent(ready);
   const parts = [
     shot,
     <h2 key="title">{cause.title}</h2>,
@@ -73,6 +86,8 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
       <span><RiCalendarLine size={16} aria-hidden="true" />{started < 1 ? webCausesCopy(locale, "Started today")
         : webCausesCopy(locale, started === 1 ? "Started {n} day ago" : "Started {n} days ago", { n: started.toLocaleString("en-US") })}</span>
     </p>,
+    ...(reading ? [<div key="reading" className={styles.storyText} aria-busy="true">
+      {[0, 1, 2, 3].map(line => <span key={line} className="sl-skel" aria-hidden="true" />)}</div>] : [
     receiver ? <div key="pair" className={styles.storyPair}>
       <span className={styles.storyLabel} data-at="by">{webCausesCopy(locale, "Raised by")}</span>
       <span className={styles.storyLabel} data-at="to">{webCausesCopy(locale, "Goes to")}</span>
@@ -100,27 +115,28 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null }: { c
         <span>{days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day")}</span>
       </div>
     </div>,
-    recent ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
+    recent && withRecent !== false ? <div key="recent" className={styles.storyRecent}>{recent}</div> : null,
     // A story that could not be read leaves its heading out too; the cause page still has it (Full page).
-    read && !story ? null : <h3 key="head">{webCausesCopy(locale, "Story")}</h3>,
-    read && !story ? null : <div key="text" className={styles.storyText} aria-busy={!read || undefined}>
-      {story ? storyParagraphs(story.story).map((part, index) => <p key={index}>
-        {part.label ? <><strong>{part.label}:</strong> </> : null}{part.text}</p>)
-        : !read ? [0, 1, 2].map(line => <span key={line} className="sl-skel" aria-hidden="true" />) : null}
-    </div>,
+    story ? <h3 key="head">{webCausesCopy(locale, "Story")}</h3> : null,
+    story ? <div key="text" className={styles.storyText}>
+      {storyParagraphs(story.story).map((part, index) => <p key={index}>
+        {part.label ? <><strong>{part.label}:</strong> </> : null}{part.text}</p>)}
+    </div> : null,
+    ]),
   ];
   // Each part rises in after the one before it (WebHome.module.css .storyIn).
-  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
+  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={reading && index > 2 ? "reading" : index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
     {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
-        (or still loading) leaves no empty row in the grid. */}
-    {/^v[234]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
+        (or still loading) leaves no empty row in the grid; read at once, shown after the story they sit under. */}
+    {/^v[234]-\d+$/.test(cause.id) && <div className={styles.storyComments} hidden={reading}><CauseDonorComments key={cause.id} routeId={cause.id} preview={3} /></div>}</div>;
 }
 
+type RecentFeed = { rows: HomePublicDonation[]; fresh: ReadonlySet<string> } | "failed" | null;
+
 /** Recent donations to this cause (owner's Galeri v2.6): the confirmed gifts the LIVE strip reads, newest first, read
- *  again when a gift is confirmed anywhere (`at`, the landing snapshot's push). A read that fails shows no box. */
-export function QuickRecent({ causeId, at }: { causeId: string; at: string }) {
-  const { locale } = useT();
-  const [feed, setFeed] = useState<{ rows: HomePublicDonation[]; fresh: ReadonlySet<string> } | "failed" | null>(null);
+ *  again when a gift is confirmed anywhere (`at`, the landing snapshot's push). Null until the first answer. */
+export function useQuickRecent(causeId: string, at: string): RecentFeed {
+  const [feed, setFeed] = useState<RecentFeed>(null);
   useEffect(() => {
     const request = new AbortController();
     readHomeRecentDonations([{ id: causeId }], request.signal, at).then(found => {
@@ -130,8 +146,16 @@ export function QuickRecent({ causeId, at }: { causeId: string; at: string }) {
     }).catch(() => { if (!request.signal.aborted) setFeed(current => current ?? "failed"); });
     return () => request.abort();
   }, [causeId, at]);
+  return feed;
+}
+
+/** The box with those gifts, over the photos and in the story. A read that fails shows no box. */
+export function QuickRecent({ causeId, feed }: { causeId: string; feed: RecentFeed }) {
+  const { locale } = useT();
+  // It comes into focus in place when its answer arrives; one already there (the story opened later) is simply shown.
+  const [arrive] = useState(() => feed ? "" : " sl-arrive");
   if (!feed || feed === "failed") return null;
-  return <section className={styles.feed} aria-label={webCausesCopy(locale, "Recent donations")} data-testid="web-quick-recent">
+  return <section className={`${styles.feed}${arrive}`} aria-label={webCausesCopy(locale, "Recent donations")} data-testid="web-quick-recent">
     <header>{webCausesCopy(locale, "Recent donations")}<span>{homeCopy(locale, "Live")}</span></header>
     {feed.rows.length ? <ol>{feed.rows.map(row => {
       const handle = row.display.kind === "public_handle" ? row.display.handle : null;

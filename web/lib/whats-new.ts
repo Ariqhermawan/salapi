@@ -31,6 +31,37 @@ export function unreadNotes(seen: number, notes: readonly ReleaseNote[] = RELEAS
   return notes.filter(note => note.id > seen).slice(0, SHOWN_AT_MOST);
 }
 
+/** Marks every note up to the newest of `notes` read. Never lowers the mark: a tab still on an older build (or a card
+ *  that read a newer build's notes) never brings back notes that were already read. */
 export function markRead(store: Store, notes: readonly ReleaseNote[] = RELEASE_NOTES): void {
-  try { store?.setItem(SEEN_KEY, String(latestId(notes))); } catch { /* Shown again next start, harmless. */ }
+  try {
+    const raw = store?.getItem(SEEN_KEY) ?? null;
+    const kept = raw !== null && /^\d{1,6}$/.test(raw) ? Number(raw) : -1;
+    if (latestId(notes) > kept) store?.setItem(SEEN_KEY, String(latestId(notes)));
+  } catch { /* Shown again next start, harmless. */ }
+}
+
+const lines = (value: unknown): string[] => Array.isArray(value)
+  ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "").slice(0, 3).map(item => item.slice(0, 600))
+  : [];
+
+/** Pure: the notes a newer deployment sent with its stamp (`/version.json?since=`), read as untrusted data. Only
+ *  well-formed notes above `since` (the newest note of the build that is running: its own notes are never shown as
+ *  what the update brings, Catatu's rule), newest first, at most five, plain text with English standing in for a
+ *  missing language. Anything else is no notes, and the card says so. */
+export function servedNotes(raw: unknown, since: number): ReleaseNote[] {
+  if (!Array.isArray(raw)) return [];
+  const notes: ReleaseNote[] = [];
+  for (const entry of raw.slice(0, SHOWN_AT_MOST)) {
+    const note = entry as { id?: unknown; date?: unknown; items?: Record<string, unknown> } | null;
+    if (!note || typeof note.id !== "number" || !Number.isSafeInteger(note.id) || note.id <= since
+      || typeof note.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(note.date) || Number.isNaN(Date.parse(`${note.date}T00:00:00Z`))
+      || !note.items || typeof note.items !== "object") continue;
+    const en = lines(note.items.en);
+    if (!en.length) continue;
+    const said = note.items;
+    const own = (locale: "tl" | "id" | "vi") => { const list = lines(said[locale]); return list.length ? list : en; };
+    notes.push({ id: note.id, date: note.date, items: { en, tl: own("tl"), id: own("id"), vi: own("vi") } });
+  }
+  return notes.sort((a, b) => b.id - a.id);
 }
