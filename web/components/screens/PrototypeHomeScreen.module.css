@@ -193,7 +193,9 @@
 .home[data-fit="short"] .action > span { width:32px; height:32px; }
 .home[data-fit="short"] .action + .action::before { top:4px; bottom:auto; height:24px; }
 .home[data-fit="short"] .ticker { height:28px; margin-top:8px; }
-.home[data-fit="short"] .actions + *,
+/* The web version's parts sit between the actions and the strip and are hidden here: what follows them keeps the room. */
+.home[data-fit="short"] .actions + :not([data-web-only]),
+.home[data-fit="short"] > [data-web-only] + :not([data-web-only]),
 .home[data-fit="short"] .ticker + * { margin-top:8px; }
 .home[data-fit="short"] .sectionHeading { min-height:32px; margin-bottom:6px; }
 .home[data-fit="short"] .sectionHeading h2 { font-size:20px; line-height:24px; }

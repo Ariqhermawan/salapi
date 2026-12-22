@@ -345,7 +345,6 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
       </Link>
       <HomeAccountButton guest={liveData?.guest ?? false} handle={liveData?.handle ?? null} photoUrl={liveData?.photoUrl ?? null} photoLoading={liveData?.photoLoading ?? false} />
     </header>
-    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     <section className={styles.balance} aria-label={liveData ? entry("Your Testnet wallet") : "Total balance"}>
       <div className={styles.balanceHeader}>
@@ -426,6 +425,8 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
     </nav>
 
     {organizer ? <div className={styles.organizer}>{organizer.list}</div> : null}
+    {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
+    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
