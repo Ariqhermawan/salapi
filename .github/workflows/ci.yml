@@ -171,6 +171,9 @@ jobs:
       - name: CoinGecko quote validation, credential omission and market display guards
         run: npm run test:market
 
+      - name: Money, date and status rules on seeded random inputs
+        run: node --experimental-strip-types --test scripts/money-date-status-rules.test.mts
+
       - name: USDC exact amounts, the two-balance spend rule and the private balance read
         run: npm run test:usdc
 
