@@ -41,9 +41,11 @@ function PreviewHome() {
   return organizer ? <PreviewOrganizerHome organizer={organizer} /> : <PrototypeHomeScreen />;
 }
 
-export default function Home() {
+export default function Home({ first = null }: {
+  /** The open causes the page itself came with (app/app/page.tsx); null and Home starts from its own read. */
+  first?: HomeCauseCatalog | null }) {
   if (isLocalPreview) return <PreviewHome />;
-  return <LiveHome />;
+  return <LiveHome first={first} />;
 }
 
 type HomeWalletOverview = Awaited<ReturnType<typeof homeWalletOverview>>;
@@ -70,7 +72,7 @@ function keptHandle(owner: string | null): string | null | undefined {
   return kept && kept.ownerId === owner && (kept.handle === null || typeof kept.handle === "string") ? kept.handle : undefined;
 }
 
-function LiveHome() {
+function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   const photo = useAccountPhoto();
   // The web version (lib/web-view.ts): Home also draws its computer layout, which CSS shows on a computer only.
   const webView = useWebView();
@@ -97,7 +99,8 @@ function LiveHome() {
   const [walletError, setWalletError] = useState("");
   const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(lastPublic.vault);
   const [vaultLoading, setVaultLoading] = useState(!lastPublic.vault);
-  const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? { status: "loading", causes: [], now: "0" });
+  const [page] = useState<HomeCatalogState | null>(() => first && { status: "ready", ...first, listed: true });
+  const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? page ?? { status: "loading", causes: [], now: "0" });
   // The LIVE strip's donations, kept with the causes they were read for, so a catalog with other causes never shows them.
   const [recent, setRecent] = useState<HomeRecent | null>(lastPublic.recent);
   // The boot script held the LIVE row (lib/home-public-copy.ts): it stays until the donations for these causes answer or
@@ -133,13 +136,15 @@ function LiveHome() {
     // The held row stays until the strip's own read answers (below), however old the copy (owner, 13 Dec 2026).
     if (held > 0) setLiveHeld(true);
     const copy = readPublicCopy(held > 0 ? held : undefined);
-    if (!lastPublic.catalog && copy.catalog) { lastPublic.catalog = copy.catalog.value; setCatalog(copy.catalog.value); }
+    // The newer of this device's copy and the page's own causes, so no figure goes back to an older one.
+    const kept = copy.catalog && !(page && BigInt(page.now) >= BigInt(copy.catalog.value.now)) ? copy.catalog.value : page;
+    if (!lastPublic.catalog && kept) { lastPublic.catalog = kept; setCatalog(kept); }
     if (!lastPublic.recent && copy.recent) {
       lastPublic.recent = { ids: copy.recent.value.ids, donations: new Map(copy.recent.value.donations) };
       setRecent(lastPublic.recent);
     }
     if (!lastPublic.vault && copy.vault) { lastPublic.vault = copy.vault.value; setVaultFigure(copy.vault.value); setVaultLoading(false); }
-  }, []);
+  }, [page]);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the Vault tile (public GETs). None waits for another.
@@ -258,7 +263,11 @@ function LiveHome() {
   // The LIVE strip reads as soon as the picks are known (from this device's copy, that is beside the catalog's own
   // re-read): a public GET, so it runs beside the wallet card's Server Action instead of after it. A failed read leaves
   // the strip out, as the prototype does with no donations; one the copy drew stays.
-  const tickerIds = catalog.status === "ready" ? homeTickerCauses(openHomeCauses(catalog)).map(cause => cause.id).join(",") : "";
+  const tickerCauses = catalog.status === "ready" ? homeTickerCauses(openHomeCauses(catalog)) : [];
+  const tickerIds = tickerCauses.map(cause => cause.id).join(",");
+  // Causes that came in the page's HTML are on screen seconds before the strip's donations. One with a donor will draw
+  // the strip, so its row stands from the first paint and never pushes the cards down under a finger.
+  const stripComing = page !== null && tickerCauses.some(cause => cause.donorCount);
   // A gift confirmed anywhere updates the landing's one-row snapshot (lib/server/landingStats.ts), followed here over
   // Supabase Realtime as the landing does: while Home is open the strip reads its donations again then, so it stays live.
   const [giftAt, setGiftAt] = useState("");
@@ -346,7 +355,7 @@ function LiveHome() {
     vaultExactLabel: vaultFigure?.asset === "USDC" ? formatUsdcList(vaultFigure.balance) : null,
     vaultLoading,
     catalog,
-    liveHold: liveHeld && !liveSettled,
+    liveHold: (liveHeld || stripComing) && !liveSettled,
     recentDonations: recent && recent.ids === tickerIds ? recent.donations : null,
     usdcSignInGrant,
     onRetryWallet: () => { void loadWallet(); },

@@ -10,6 +10,7 @@ import * as causeV1Route from "../lib/cause-v1-route.ts";
 import { readCauseV2SavedReceipt } from "../lib/cause-v2-donation-review.ts";
 import { catalogBrowseDone, causeCatalogListing } from "../lib/cause-v2-catalog.ts";
 import * as causeV2Catalog from "../lib/cause-v2-catalog.ts";
+import * as homeCampaigns from "../lib/home-campaigns.ts";
 import { homeListedCatalogs, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import * as savedCauses from "../lib/saved-causes.ts";
@@ -149,6 +150,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
   const page = { contractId: "C", now: "1", nextOffset: null, causes: [{ id: "1" }] };
   const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("../lib/server/causePublicRoutes.ts", {
     "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
+    "@/lib/home-campaigns": homeCampaigns,
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {
       publicCauseV2Catalog: catalog ?? reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
       publicCauseV2FeaturedDisaster: reader("featured", { ok: true, featured: null }), publicCauseV2Metadata: reader("metadata", { ok: false, error: "x" }),
@@ -206,12 +208,30 @@ test("/causes draws the USDC list in its HTML: only as the main list, whole, and
     assert.equal(await publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer).api.firstCausesList(), null);
 });
 
-test("/causes: its HTML carries the list for a guest who opens the address, never for a signed-in person or a tab tap", async () => {
+test("Home draws the same list's open causes in its HTML, as its own read would, and nothing it cannot verify", async () => {
+  const row = (id: string, fields: Record<string, unknown> = {}) => ({ id, title: `Cause ${id}`, category: "Education", coverSrc: null, createdAt: id,
+    fundingDeadline: "900", goal: "100", netTotal: "5", recentDonorCount: null, donorCount: 2, state: "Funding", paused: false, summary: "Never sent to Home", ...fields });
+  const answer = (causes: unknown[]) => async (_offset: number, _browse: boolean, deployment: { key: string }) =>
+    ({ ok: true, page: { contractId: "C", now: "500", nextOffset: null, causes: deployment.key === "v3" ? causes : [row("7")] } });
+  const home = (causes: unknown[]) => publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer(causes) as never).api.firstHomeCauses();
+  const first = await home([row("3"), row("9"), row("4", { state: "Released" }), row("5", { paused: true }), row("6", { fundingDeadline: "500" })]);
+  assert.equal(first?.now, "500");
+  assert.deepEqual([...first!.causes].map(cause => cause.id), ["v3-9", "v4-7", "v3-3"], "open causes only, newest first, each with its own prefix");
+  assert.equal("summary" in first!.causes[0], false, "only the fields Home draws are sent");
+  // A row that is not a cause refuses the whole list, and Home reads it itself.
+  assert.equal(await home([row("3"), row("9", { goal: "0" })]), null);
+  // With the rollout off the USDC list is not the main one.
+  assert.equal(await publicRoutes(pinnedRegistry()).api.firstHomeCauses(), null);
+});
+
+for (const [path, file, screen, reader] of [["/causes", "../app/causes/page.tsx", "@/components/screens/CauseV1CausesScreen", "firstCausesList"],
+  ["Home", "../app/app/page.tsx", "../page", "firstHomeCauses"]] as const)
+test(`${path}: its HTML carries the list for a guest who opens the address, never for a signed-in person or a tab tap`, async () => {
   const LIST = [{ source: "v3" }];
-  const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>("../app/causes/page.tsx", {
-    "next/headers": { headers: async () => new Headers(request) }, "@/components/screens/CauseV1CausesScreen": { default: () => null },
+  const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>(file, {
+    "next/headers": { headers: async () => new Headers(request) }, [screen]: { default: () => null },
     "@/components/screens/PrototypeCausesScreen": { default: () => null }, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/server/causePublicRoutes": { firstCausesList: async () => LIST },
+    "@/lib/server/causePublicRoutes": { [reader]: async () => LIST },
     "@/lib/supabase/client": { hasAuthCookie: (cookies: string) => cookies.includes("auth-token=") } });
   let request: Record<string, string> = {};
   for (const [headers, first] of [

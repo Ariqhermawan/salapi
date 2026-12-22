@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 205,
+    date: "2026-12-22",
+    items: {
+      en: ["Home now shows its causes sooner when you open Salapi before signing in, most of all on a slow connection."],
+      tl: ["Mas mabilis nang lumalabas ang mga fundraiser sa Home kapag binuksan mo ang Salapi bago mag-sign in, lalo na kapag mabagal ang internet."],
+      id: ["Beranda kini lebih cepat menampilkan galang dana saat kamu membuka Salapi sebelum masuk, terutama di internet lambat."],
+      vi: ["Trang chủ nay hiện các mục đích gây quỹ sớm hơn khi bạn mở Salapi trước khi đăng nhập, nhất là khi mạng chậm."],
+    },
+  },
+  {
     id: 204,
     date: "2026-12-22",
     items: {
