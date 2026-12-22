@@ -123,3 +123,11 @@ export function parseCauseV5Campaign(value: unknown): CauseV5Campaign {
     unlisted: flag(raw, "unlisted"),
   };
 }
+
+/** The contract's `REFUND_DELAY_SECONDS`: withdrawals stay open for 60 days after the deadline, then refunds open. */
+const REFUND_DELAY_SECONDS = 5_184_000n;
+
+/** The second withdrawals close (contract `refund_open`): 60 days after the deadline, or at once on a freeze. */
+export function withdrawClosesAt(campaign: Pick<CauseV5Campaign, "deadline" | "frozenAt">): bigint {
+  return campaign.frozenAt ?? campaign.deadline + REFUND_DELAY_SECONDS;
+}

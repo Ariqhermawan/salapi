@@ -105,16 +105,18 @@ export type ExchangeMemo =
   | { type: "none" }
   | { type: "id"; value: bigint }
   | { type: "text"; value: string }
-  | { type: "invalid"; reason: "id_too_large" | "text_too_long" };
+  | { type: "invalid"; reason: "id_too_large" | "text_too_long" | "leading_zero" };
 
 /**
  * An exchange deposit memo, trimmed. ASCII digits are a MEMO_ID (u64); digits past u64 are refused rather than sent
- * as text, since a digits-only memo that changes type would not match the exchange's account. Anything else is
- * MEMO_TEXT of at most 28 UTF-8 bytes.
+ * as text, since a digits-only memo that changes type would not match the exchange's account. So is a number with a
+ * leading zero: MEMO_ID would drop it, and "007" and "7" may be two people. Anything else is MEMO_TEXT of at most
+ * 28 UTF-8 bytes.
  */
 export function parseExchangeMemo(text: string): ExchangeMemo {
   const value = text.trim();
   if (value === "") return { type: "none" };
+  if (/^0[0-9]+$/.test(value)) return { type: "invalid", reason: "leading_zero" };
   if (/^[0-9]+$/.test(value)) {
     const id = BigInt(value);
     return id <= MAX_U64 ? { type: "id", value: id } : { type: "invalid", reason: "id_too_large" };

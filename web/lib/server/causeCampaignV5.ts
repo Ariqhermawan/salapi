@@ -2,8 +2,6 @@ import "server-only";
 
 import { StrKey } from "@stellar/stellar-sdk";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import { causeV5PublicView } from "@/lib/cause-v5-view-model";
-import type { CauseV5PublicView } from "@/lib/cause-v5-view";
 import { isLocalPreview } from "@/lib/local-preview";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -53,13 +51,4 @@ export async function readCauseV5(id: bigint): Promise<{ contractId: string; cam
   let campaign: CauseV5Campaign;
   try { campaign = parseCauseV5Campaign(raw); } catch { return null; }
   return campaign.id === id && campaign.token === causeDeployment("v5")?.tokenSac ? { contractId, campaign } : null;
-}
-
-/** The donor-facing view of `v5-<id>`, or null (switch off, no such cause, or Stellar unreadable). */
-export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | null> {
-  try {
-    const read = await readCauseV5(id);
-    // No v5 cause can exist before the create step ships with the published photos and the saved withdrawals.
-    return read && causeV5PublicView(read.campaign, { photoUrl: null, withdrawals: null });
-  } catch { return null; }
 }
