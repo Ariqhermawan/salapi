@@ -1,12 +1,13 @@
 "use server";
 
+import { StrKey } from "@stellar/stellar-sdk";
 import { causeV2TestnetKycWaiverEnabled } from "@/lib/server/causeCampaignV2";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { requireCauseDeployment } from "@/lib/server/causeDeployments";
 import { KYC_BEFORE_LAUNCH, kycReady, refuseLaunchWithoutKyc } from "@/lib/server/causeKyc";
 import { markCauseV1Failed, markCauseV1Submitted, readCauseV1PublishDraft, savePreparedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
 import { contractClock, createArgs, signCreatePermit, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
-import { LAUNCH_FAILED, LAUNCH_PENDING, launchDeadline, launchMetadata, LaunchRefusal, launchTerms, onlyOwnKey, publishLaunch, readLaunch, settleLaunch,
+import { LAUNCH_FAILED, LAUNCH_PENDING, launchMetadata, LaunchRefusal, launchTerms, onlyOwnKey, publishLaunch, readLaunch, settleLaunch,
   type CauseV5LaunchResult, type LaunchRow } from "@/lib/server/causeV5Launch";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5CreateFor, causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -88,11 +89,15 @@ export async function causeV5PrepareCreate(ownerId: unknown, draftId: unknown): 
     const draft = await readCauseV1PublishDraft(wallet.ownerId, row.draftId, contractId);
     if (!draft.ok) throw new LaunchRefusal(draft.error);
     const [now] = await Promise.all([contractClock(contractId), refuseSharedWallet(wallet.address), refuseForeignName(draft.formData.payout, wallet.address)]);
-    launchDeadline(draft.formData, now);
-    // Made last: an account with a cause wallet cannot be deleted, so a refused launch must not leave one behind.
+    const launchTo = (causeWallet: string) => {
+      const { json, hash } = launchMetadata(draft, causeWallet, now);
+      return { json, hash, terms: launchTerms(json, hash, contractId, testnetWaiver) };
+    };
+    // Tried first with an address that stands in for the wallet: an account with a cause wallet cannot be deleted, so a
+    // launch refused for any reason must not leave one behind.
+    launchTo(StrKey.encodeEd25519PublicKey(Buffer.from(attestor, "hex")));
     const { publicKey: causeWallet } = await causeWalletForDraft(row);
-    const { json, hash } = launchMetadata(draft, causeWallet, now);
-    const terms = launchTerms(json, hash, contractId, testnetWaiver);
+    const { json, hash, terms } = launchTo(causeWallet);
     const saved = await savePreparedCauseV1Metadata(wallet.ownerId, row.draftId, wallet.address, json, hash, contractId);
     if (!saved.ok) throw new LaunchRefusal(saved.error);
     const permit = signCreatePermit(terms, attestor, now);

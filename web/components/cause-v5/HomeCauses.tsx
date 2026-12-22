@@ -18,7 +18,7 @@ const SHOWN = 3;
  *  organizer, the earlier kinds too, so "See all" shows whenever Your causes holds more than this list. */
 export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | null; total: number }) {
   const { t } = useCauseV5();
-  const has = (row: CauseV5HomeRow) => BigInt(row.poolUnits) > 0n;
+  const has = (row: CauseV5HomeRow) => BigInt(row.withdrawableUnits) > 0n;
   const shown = rows && [...rows.filter(has), ...rows.filter(row => !has(row))].slice(0, SHOWN);
   return <section className={styles.causes} aria-labelledby="home-your-causes" aria-busy={rows === null || undefined} data-testid="home-your-causes">
     <div className={styles.heading}>
@@ -32,7 +32,7 @@ export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | n
         <span className={styles.words}>
           <b>{row.title}</b>
           <span className={styles.money}>
-            <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{formatUsdcAvailable(has(row) ? withdrawSplit(BigInt(row.poolUnits), row.organizerFeeBps).toCause : 0n)}</strong></span>
+            <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{formatUsdcAvailable(has(row) ? withdrawSplit(BigInt(row.withdrawableUnits), row.organizerFeeBps).toCause : 0n)}</strong></span>
             <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.withdrawnUnits) > 0n ? undefined : ""}>{formatUsdcAvailable(row.withdrawnUnits)}</strong></span>
           </span>
         </span>

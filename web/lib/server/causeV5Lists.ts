@@ -4,6 +4,7 @@ import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2Catal
 import { causeTrendStats } from "@/lib/cause-trending";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
@@ -46,7 +47,7 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
   const pages = await causeV5Pages(contractId, mine);
   return mine.map(campaign => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
-    poolUnits: campaign.pool.toString(), withdrawnUnits: campaign.withdrawn.toString() }));
+    withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString() }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";

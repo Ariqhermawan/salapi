@@ -52,21 +52,16 @@ function summaryOf(story: string): string {
   return bytes(trimmed) < 40 ? cut : trimmed;
 }
 
-/** When this cause stops taking gifts, or why it cannot launch. Asked before a cause wallet is made for it. */
-export function launchDeadline(form: PublishDraft["formData"], now: bigint): bigint {
-  if (form.recurring) throw new LaunchRefusal("Recurring causes are not available here yet. Choose one time.");
-  const deadline = BigInt(Date.parse(form.fundingDeadline)) / 1000n;
-  if (deadline < now + DAY + DEADLINE_MARGIN_SECONDS || deadline > now + 365n * DAY)
-    throw new LaunchRefusal("The funding end time must be 1–365 days from now. Choose a later date.");
-  return deadline;
-}
-
 /**
  * The public JSON of one launch. \`now\` is the contract's clock. Who the cause helps stays part of its story, but the
  * contract pays nobody by name: the money leaves through the cause's own wallet to the organizer's exchange.
  */
 export function launchMetadata(draft: PublishDraft, causeWallet: string, now: bigint): { json: string; hash: string } {
-  const form = draft.formData, deadline = launchDeadline(form, now);
+  const form = draft.formData;
+  if (form.recurring) throw new LaunchRefusal("Recurring causes are not available here yet. Choose one time.");
+  const deadline = BigInt(Date.parse(form.fundingDeadline)) / 1000n;
+  if (deadline < now + DAY + DEADLINE_MARGIN_SECONDS || deadline > now + 365n * DAY)
+    throw new LaunchRefusal("The funding end time must be 1–365 days from now. Choose a later date.");
   const json = JSON.stringify({
     version: 5, draftId: draft.draftId, contractId: draft.contractId,
     metadataUri: siteUrl(`/api/public/${requireCauseDeployment("v5").apiNamespace}/metadata/${draft.draftId}`),

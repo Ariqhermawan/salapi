@@ -258,11 +258,12 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     const payload = record(intent.payload) ? intent.payload : {};
     if (typeof payload.routeId !== "string") throw new CauseV5Refusal("expired");
     routeId = payload.routeId;
-    const cause = await stepCause(routeId);
+    // A second Confirm of one review may meet the first still on its way, so a failed read is never "nothing was sent".
+    const cause = await stepCause(routeId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
     const { wallet, contractId, campaign } = cause;
     const block = kind === "proof" ? proofBlock(campaign, cause) : claimBlock(campaign, cause);
+    if (intent.used && (!block || block === "unavailable")) throw new CauseV5Refusal("checking");
     if (block) throw new CauseV5Refusal(block);
-    if (intent.used) throw new CauseV5Refusal("checking");
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
     const now: Record<string, unknown> = stepReview(routeId, cause, proofHash);
     if (wallet.address !== intent.walletAddress || (kind === "proof") !== (proofHash !== null)
