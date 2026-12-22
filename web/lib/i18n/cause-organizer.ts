@@ -1,9 +1,11 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for the organizer's side of Cause: Create cause, the launched screen, Your causes and Manage
 // (v4.2 source Create25, Manage32, Manage33). English is the key; each row is [Tagalog, Indonesian,
 // Vietnamese]. The identity check runs in the Sumsub Sandbox, so no line claims a real verification.
 export const CAUSE_ORGANIZER_COPY = {
+  ...SPONSOR_REFUSAL_COPY,
   // Categories (source CATEGORIES).
   "Community": ["Komunidad", "Komunitas", "Cộng đồng"],
   "Medical": ["Medikal", "Medis", "Y tế"],
@@ -431,6 +433,8 @@ export const CAUSE_ORGANIZER_COPY = {
   "Proof for stage {n} opens on {date}.": ["Magbubukas ang proof para sa stage {n} sa {date}.", "Bukti untuk tahap {n} dibuka pada {date}.", "Bằng chứng cho giai đoạn {n} mở vào {date}."],
   "Upload your proof for stage {n} first.": ["I-upload muna ang proof mo para sa stage {n}.", "Unggah dulu buktimu untuk tahap {n}.", "Hãy tải bằng chứng cho giai đoạn {n} trước."],
   "If no proof is posted by {date}, refunds open.": ["Kapag walang na-post na proof hanggang {date}, magbubukas ang refund.", "Jika bukti belum diunggah sampai {date}, refund dibuka.", "Nếu đến {date} vẫn chưa có bằng chứng, việc hoàn tiền sẽ mở."],
+  "You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.": ["Puwede ka nang mag-claim simula {date}. Nagbubukas ang payout 24 oras pagkatapos ng ikatlong rating, para may oras ang donors na mag-report ng problema.", "Kamu bisa klaim mulai {date}. Klaim dibuka 24 jam setelah penilaian ketiga, supaya donatur sempat melaporkan masalah.", "Bạn có thể nhận từ {date}. Khoản chi trả mở sau đánh giá thứ ba 24 giờ, để người quyên góp kịp báo cáo vấn đề."],
+  "A payout opens 24 hours after the third rating.": ["Nagbubukas ang payout 24 oras pagkatapos ng ikatlong rating.", "Klaim dibuka 24 jam setelah penilaian ketiga.", "Khoản chi trả mở sau đánh giá thứ ba 24 giờ."],
   "Upload your proof of delivery first.": ["I-upload muna ang proof of delivery mo.", "Unggah dulu bukti penyaluranmu.", "Hãy tải bằng chứng trao tặng lên trước."],
   "Waiting for donor ratings: {rated} of {needed}.": ["Hinihintay ang ratings ng donor: {rated} sa {needed}.", "Menunggu penilaian donatur: {rated} dari {needed}.", "Đang chờ người quyên góp đánh giá: {rated}/{needed}."],
   "Nothing is in escrow yet. Donations land there first.": ["Wala pang laman ang escrow. Doon muna napupunta ang donations.", "Belum ada dana di escrow. Donasi masuk ke sana dulu.", "Ký quỹ chưa có tiền. Tiền quyên góp sẽ vào đây trước."],

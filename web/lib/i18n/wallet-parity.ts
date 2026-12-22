@@ -1,8 +1,10 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Wallet-area copy for the v4.2 Send, Receive, Top up and Withdraw ports. The English key is the English output;
 // each row is [Tagalog, Indonesian, Vietnamese]. Language is independent of display currency.
 export const WALLET_PARITY_COPY = {
+  ...SPONSOR_REFUSAL_COPY,
   // Shared
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   "Done": ["Tapos na", "Selesai", "Xong"],

@@ -78,11 +78,19 @@ Order for each envelope (`submitUserSigned` in `stellar.ts`, `authorizeSponsored
    → refuse.
 3. **Sponsor floor.** Horizon: the sponsor's available XLM (native − reserve, which already counts `num_sponsoring`,
    − selling liabilities) must cover `NETWORK_FEE_SPONSOR_MIN_XLM` + this fee + any new reserves (2 for an account, 1
-   for a trustline). Unreadable or short → refuse.
+   for a trustline). Unreadable or short → refuse. A new account needs 1,000 XLM to stay available instead (owner
+   decision, 22 Dec 2026): sign-ups stop first, and people who already have a wallet keep their fees.
 4. **Daily limit, recorded before submission.** `reserve_network_fee_sponsorship` (migration
    `20261207130000_network_fee_sponsorships.sql`) takes a per-wallet advisory lock, counts that wallet's rows of the
    last 24 h and inserts `(outer_hash, inner_hash, wallet, kind, fee)`. `limited` → refuse; `existing` (same outer
    hash) → a retry of the identical envelope, not counted twice.
+   The offers of one wallet's envelopes in the last 24 h, this one included, may not pass 20 XLM
+   (`WALLET_DAILY_FEE_XLM`; owner decision, 22 Dec 2026). Unreadable → refuse; above → the same refusal as the count.
+   The figure is for Testnet and must be worked out again before Mainnet. It comes from Production's own records that
+   day (693 envelopes of 105 wallets): the median offer was 0.012 XLM, the 99th percentile 0.237, the highest 0.615, and
+   the most one wallet offered in 24 h was 1.726 XLM over 33 envelopes. So it is about 11 times the busiest wallet, and
+   two envelopes at the 10 XLM cap still fit. The daily TTL keeper (its own Friendbot payer per run) and the treasury
+   (grants and referral rewards, its own key and sequence) submit without the sponsor, so neither is counted.
 5. Only then does the sponsor sign the fee-bump, and it is submitted once.
 
 A refusal answers before anything is submitted, with copy that says nothing was sent:
@@ -145,7 +153,7 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   when the account is closed (section 7). 10,000 users ≈ 15,000 XLM locked.
 - **Fees:** classic writes cost 100 stroops per operation (+100 for the bump). Soroban writes cost their resource fee
   (Testnet, 7 days to 8 Dec 2026: Cause v3 USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029; the
-  Production cap is 10 XLM each, Q2). At 50 writes per user per day the cap bounds a user at 500 XLM/day; in practice
+  Production cap is 10 XLM each, Q2). One wallet's envelopes offer at most 20 XLM a day (section 4); in practice
   far less (the first sponsored Send was charged 0.00074 XLM, the first v3 donation 0.0093 XLM).
 - **Surge pricing:** the outer inclusion fee is the network minimum so the saved hash stays deterministic. Under
   Mainnet surge pricing that may not land. The fix is to read `fee_stats` once at Prepare and bake the inclusion fee

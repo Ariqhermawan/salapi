@@ -38,6 +38,8 @@ export type GasFeeData = {
   capStroops: bigint | null;
   dailyLimit: number;
   floorStroops: bigint;
+  /** Sign-ups stop here, above that floor. */
+  signupFloorStroops: bigint;
   /** null: Horizon could not be read. "missing": Horizon has no such account (never funded, or wiped by a Testnet reset). */
   account: GasFeeAccount | "missing" | null;
   /** Newest first. null: Horizon could not be read. `truncated`: the page cap stopped the read inside the window. */
@@ -167,8 +169,8 @@ export function renderGasFeePanel(viewer: AdminViewer, data: GasFeeData): SafeHt
   const low = headroom !== null && headroom <= 0n;
   // The sponsor refuses an envelope when its headroom is below the fee offered plus the reserves it takes on
   // (networkFeeSponsor.ts): a new wallet needs 2 base reserves, and one envelope may offer up to the cap.
-  const signupNeed = account ? 2n * account.baseReserveStroops + (data.capStroops ?? 0n) : 0n;
-  const tight = account !== null && !low && headroom !== null && headroom < signupNeed;
+  const signupFloor = data.signupFloorStroops > data.floorStroops ? data.signupFloorStroops : data.floorStroops;
+  const tight = account !== null && !low && account.availableStroops < signupFloor + 2n * account.baseReserveStroops + (data.capStroops ?? 0n);
   const unreadWhy = !data.sponsor ? "Alamat sponsor belum diatur" : "Horizon tidak bisa dibaca";
   return renderShell(viewer, "/", html`
     <header class="head"><div><span class="eyebrow">STELLAR TESTNET</span><h1>Gas fee</h1>
@@ -180,7 +182,7 @@ export function renderGasFeePanel(viewer: AdminViewer, data: GasFeeData): SafeHt
       // Refusals happen only while the sponsor is on: with it off, users pay their own fee and nothing is refused.
       : missing ? html`<p class="notice warn" role="status">Akun sponsor tidak ada di Testnet (belum didanai, atau terhapus saat Testnet di-reset): semua transaksi bersponsor ditolak sampai akun itu didanai.</p>`
       : low ? html`<p class="notice warn" role="status">Saldo sponsor sudah di batas aman. Transaksi pengguna ditolak sampai akun sponsor diisi ulang.</p>`
-      : tight ? html`<p class="notice warn" role="status">Saldo sponsor menipis: kurang dari ${gasXlm(signupNeed, 2)} XLM di atas batas aman. Wallet baru butuh reserve ${gasXlm(2n * (account?.baseReserveStroops ?? 0n))} XLM, jadi pendaftaran dan transaksi dengan fee besar mulai ditolak. Isi ulang akun sponsor.</p>` : ""}
+      : tight ? html`<p class="notice warn" role="status">Saldo sponsor menipis: pendaftaran baru berhenti saat sisanya ${gasXlm(signupFloor, 0)} XLM (tiap wallet baru mengunci ${gasXlm(2n * (account?.baseReserveStroops ?? 0n))} XLM). Transaksi pengguna yang sudah punya wallet tetap dibayari sampai batas aman ${gasXlm(data.floorStroops, 0)} XLM. Isi ulang akun sponsor.</p>` : ""}
     ${data.recordedRead ? "" : html`<p class="notice warn" role="status">Catatan Salapi (tabel network_fee_sponsorships) gagal dimuat: jenis dan pemilik transaksi yang dikirim akun sponsor sendiri (wallet baru, trustline) tidak diketahui, jadi perkiraan berapa hari saldo cukup tidak ditampilkan.</p>`}
     <section class="ribbon" aria-label="Angka utama gas fee">
       <div class="stat blue"><span class="eyebrow">Saldo sponsor</span>${account ? html`<strong>${gasXlm(account.nativeStroops, 2)} XLM</strong>` : missing ? html`<strong>0 XLM</strong>` : unread}
