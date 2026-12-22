@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for donors of a Cause v5: the donate screen, Thank you and the cause page. Only what the live donate flow does
 // not already say (lib/i18n/cause-v42.ts); the organizer's words are in cause-v5.ts, so they never reach a donor's bundle.
@@ -13,7 +14,8 @@ export const CAUSE_V5_GIVE_COPY = {
     "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",
     "Tip của bạn đi cùng một lần thanh toán với khoản quyên góp. Người tổ chức nhận được sau khi đăng ảnh những gì đã mua."],
   "That took too long, and nothing was sent. Tap Donate again.": ["Masyadong natagalan, at walang naipadala. I-tap ulit ang Donate.", "Terlalu lama, dan tidak ada yang dikirim. Ketuk Donasi lagi.", "Đã quá lâu và chưa gửi gì cả. Hãy chạm Quyên góp lần nữa."],
-  "Salapi can't pay the network fee right now, and nothing was sent. Try again later.": ["Hindi mabayaran ng Salapi ang network fee ngayon, at walang naipadala. Subukan ulit mamaya.", "Salapi belum bisa membayar biaya jaringan sekarang, dan tidak ada yang dikirim. Coba lagi nanti.", "Salapi chưa trả được phí mạng lúc này và chưa gửi gì cả. Hãy thử lại sau."],
+  // The same words as every other screen the sponsor can refuse on.
+  "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["Salapi can't cover the network fee right now. Nothing was sent. Try again later."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
   "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],

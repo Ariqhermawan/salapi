@@ -231,7 +231,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       case "own_wallet": return v("This wallet belongs to the cause, so it can't donate to it.");
       case "no_wallet": return v("Your wallet could not be opened, and nothing was sent.");
       case "expired": return v("That took too long, and nothing was sent. Tap Donate again.");
-      case "network_fee": return v("Salapi can't pay the network fee right now, and nothing was sent. Try again later.");
+      case "network_fee": return v("Salapi can't cover the network fee right now. Nothing was sent. Try again later.");
       default: return v("That didn't work, and nothing was sent. Try again in a moment.");
     }
   };
