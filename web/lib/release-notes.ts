@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 191,
+    date: "2026-12-22",
+    items: {
+      en: ["The Disaster Vault keeps showing a disaster after its donations close, with where it stands now: proof due, in review or refunds open.", "Latest gifts name the cause each gift came from, with its photo."],
+      tl: ["Nananatili sa Disaster Vault ang isang sakuna kahit sarado na ang donations, kasama ang lagay nito ngayon: hinihintay ang proof, nire-review o bukas ang refund.", "Nakalagay na sa Pinakabagong ambag kung saang fundraiser galing ang bawat isa, kasama ang larawan."],
+      id: ["Disaster Vault tetap menampilkan bencana setelah donasinya ditutup, lengkap dengan statusnya sekarang: menunggu bukti, sedang ditinjau, atau refund dibuka.", "Sumbangan terbaru kini menyebut asal galang dananya, lengkap dengan fotonya."],
+      vi: ["Disaster Vault vẫn hiện thảm họa sau khi ngừng nhận quyên góp, kèm tình trạng hiện tại: chờ bằng chứng, đang xem xét hoặc đã mở hoàn tiền.", "Khoản ủng hộ mới nhất ghi rõ mục đích của từng khoản, kèm ảnh."],
+    },
+  },
+  {
     id: 190,
     date: "2026-12-22",
     items: {

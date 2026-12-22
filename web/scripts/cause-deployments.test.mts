@@ -260,7 +260,7 @@ function causeV2Module(registry: Registry, chain: { token?: string; version?: nu
     "@/lib/cause-v1-detail": { causeV1RatingTotals: () => ({ count: 0, sum: 0 }) },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": strict("supabase", {}),
-    "@/lib/cause-v2-disaster-feed": strict("feed", {}),
+    "@/lib/cause-v2-disaster-feed": strict("feed", {}), "@/lib/disaster-showcase": strict("showcase", {}),
     "@/lib/cause-v2-view": strict("view", { causeV2BeneficiaryProofs: () => [] }),
     "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/server/causeV1Drafts": strict("drafts", {}),
