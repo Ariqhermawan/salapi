@@ -739,7 +739,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         <p className={styles.rtCauseTitle}>{campaign.title}</p>
         <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}>{organizerName} · {t("{amount} raised", { amount: amountWords(campaign.netTotal) })}</p>
       </div>
-      <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Your rating helps release the funds.")}</p>
+      <p className={styles.sheetText} style={{ marginBottom: 12 }}>{t("You gave to this cause. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause.")}</p>
       {commentRetry ? <>
         <p className={styles.sheetText}>{commentFresh ? t("Add a comment to the rating you sent. You can add one within 24 hours of rating.")
           : t("Your rating is on Stellar, but your comment was not saved.")}</p>

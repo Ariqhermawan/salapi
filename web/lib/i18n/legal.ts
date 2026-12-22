@@ -14,8 +14,9 @@ export type LegalDoc = "terms" | "privacy";
  *  organizer follows (only the count is public) and written review comments. Both changed on 5 December 2026 for
  *  the one-time 100 Testnet USDC grant (a server-added Circle trustline; Circle can freeze USDC), and on 12 December
  *  2026 for account deletion, the hallo@salapi.app contact and the analytics tools (Google Play's listing rules). Both
- *  changed on 17 December 2026, when the You tab they point to became Profile. */
-export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-17", privacy: "2026-12-17" };
+ *  changed on 17 December 2026, when the You tab they point to became Profile. Terms changed on 22 December 2026:
+ *  Arisan is closed to new rooms. */
+export const LEGAL_UPDATED: Record<LegalDoc, string> = { terms: "2026-12-22", privacy: "2026-12-17" };
 
 const UPDATED_LABEL: Record<Locale, string> = {
   en: "Last updated {date}",
@@ -38,7 +39,7 @@ const TERMS: Record<Locale, LegalPage> = {
     draft: "Informational draft. Legal operator details, effective date and jurisdiction are pending review.",
     sections: [
       { heading: "What Salapi does", paragraphs: [
-        "Salapi lets you donate to causes, start a cause, join rotating community pools (Arisan) and send money to a username. Each transaction leaves a public receipt on the Stellar network. No real funds are held or moved.",
+        "Salapi lets you donate to causes, start a cause, give to the Disaster Vault and send money to a username. Each transaction leaves a public receipt on the Stellar network. No real funds are held or moved.",
         "Card, bank, QRIS and GCash methods are not live payment connections.",
       ] },
       { heading: "Causes and pools", paragraphs: [
@@ -46,7 +47,7 @@ const TERMS: Record<Locale, LegalPage> = {
         "When the goal is reached or the funding deadline passes, the organizer posts proof and three different donors rate it. Approved stages are paid out in order to the recipient set at launch. If proof is not posted or approved in time, donors claim back their share of any stage not yet paid, fees included; stages already paid out are final. Approval is not evidence that a real-world promise was kept.",
         "Causes started before Cause v2 settle under their own original rules. Salapi no longer prepares new donations for legacy Cause v1, while its existing on-chain records and refund or payout flows remain available. Older D4 causes keep their approver and refund rules.",
         "The original D3 Disaster Vault keeps its balance and settlement history; the v4 Vault is a separate pool. New Cause v2 donations include a 1% Vault fee in the amount entered. It stays refundable in cause escrow until an approved stage is released, then transfers to v4; direct Vault contributions are separate transactions. A v4 payout requires two of three guardian approvals after two distinct assigned partner wallets accept. The proposal locks 20% of the pool, split evenly between those wallets, waits 20 ledgers and is checked against the rolling 24-hour cap of 20% of the current balance. A receipt does not verify an organization or prove aid delivery.",
-        "Arisan rooms require full upfront funding and every member taking part in the draw. Rooms opened before v4.2 keep the rules they started with. Read the rules that apply before you confirm an action.",
+        "Arisan is closed to new rooms. Existing rooms keep their rules. Read the rules that apply before you confirm an action.",
       ] },
       { heading: "Wallets and receipts", paragraphs: [
         "Salapi manages the signing keys for your wallet. Public receipts confirm network activity, not independent custody, an external audit or a guarantee of safety.",
@@ -65,7 +66,7 @@ const TERMS: Record<Locale, LegalPage> = {
     draft: "Draft para sa impormasyon. Hinihintay pa ang review ng legal operator, effective date at hurisdiksyon.",
     sections: [
       { heading: "Ano ang ginagawa ng Salapi", paragraphs: [
-        "Sa Salapi, puwede kang mag-donate sa mga cause, magsimula ng cause, sumali sa umiikot na community pool (Arisan) at magpadala ng pera sa isang username. Bawat transaction ay may public na resibo sa Stellar network. Walang totoong pondong hinahawakan o inililipat.",
+        "Sa Salapi, puwede kang mag-donate sa mga cause, magsimula ng cause, magbigay sa Disaster Vault at magpadala ng pera sa isang username. Bawat transaction ay may public na resibo sa Stellar network. Walang totoong pondong hinahawakan o inililipat.",
         "Hindi pa live na payment connection ang card, bank, QRIS at GCash.",
       ] },
       { heading: "Mga cause at pool", paragraphs: [
@@ -73,7 +74,7 @@ const TERMS: Record<Locale, LegalPage> = {
         "Kapag naabot ang goal o lumipas ang funding deadline, magpo-post ng proof ang organizer at ire-rate ito ng tatlong magkakaibang donor. Isa-isang ibinabayad ang mga na-approve na stage sa recipient na na-set pag-launch. Kung hindi na-post o na-approve ang proof sa tamang oras, puwedeng bawiin ng donors ang share nila sa anumang stage na hindi pa nababayaran, kasama ang fees; final na ang mga stage na nabayaran na. Hindi patunay ang approval na natupad ang pangako sa totoong buhay.",
         "Ang mga cause na nagsimula bago ang Cause v2 ay sumusunod pa rin sa orihinal nilang rules. Hindi na naghahanda ang Salapi ng bagong donation para sa lumang Cause v1; available pa rin ang dati nitong on-chain records at refund o payout flow. Ang mas lumang D4 cause ay may sarili pa ring rules sa approver at refund.",
         "May sariling balance at settlement history ang lumang D3 Disaster Vault; hiwalay na pool ang v4 Vault. Kasama sa halagang inilagay ang 1% na Vault fee ng mga bagong Cause v2 donation. Nananatili itong refundable sa cause escrow hanggang mailabas ang inaprubahang stage, saka ito lilipat sa v4; hiwalay na transaksyon ang direktang Vault contribution. Para sa v4 payout, kailangan ang approval ng dalawa sa tatlong guardian matapos tumanggap ang dalawang magkaibang partner wallet na naka-assign. Nila-lock ng proposal ang 20% ng pool, hinahati nang pantay sa dalawang wallet, naghihintay ng 20 ledger at sinusuri laban sa 24-oras na cap na 20% ng kasalukuyang balanse. Hindi vine-verify ng resibo ang organisasyon at hindi nito pinapatunayan na naihatid ang tulong.",
-        "Sa Arisan room, kailangan ang buong bayad sa simula at kailangang sumali sa bunutan ang bawat member. Ang mga room na binuksan bago ang v4.2 ay sumusunod pa rin sa orihinal na rules. Basahin ang rules na applicable bago mag-confirm ng anumang action.",
+        "Sarado na ang Arisan sa mga bagong room. Sumusunod pa rin ang mga dating room sa rules nila. Basahin ang rules na applicable bago mag-confirm ng anumang action.",
       ] },
       { heading: "Mga wallet at resibo", paragraphs: [
         "Ang Salapi ang nagma-manage ng signing keys ng wallet mo. Kinukumpirma ng public na resibo ang activity sa network; hindi ito patunay ng independent custody, external audit o garantiya ng safety.",
@@ -92,7 +93,7 @@ const TERMS: Record<Locale, LegalPage> = {
     draft: "Draf informasional. Detail operator hukum, tanggal berlaku, dan yurisdiksi masih menunggu peninjauan.",
     sections: [
       { heading: "Apa yang dilakukan Salapi", paragraphs: [
-        "Dengan Salapi, kamu bisa berdonasi ke galang dana, memulai galang dana, ikut arisan bergilir, dan mengirim uang ke username. Setiap transaksi meninggalkan bukti publik di jaringan Stellar. Tidak ada dana sungguhan yang disimpan atau dipindahkan.",
+        "Dengan Salapi, kamu bisa berdonasi ke galang dana, memulai galang dana, memberi ke Disaster Vault, dan mengirim uang ke username. Setiap transaksi meninggalkan bukti publik di jaringan Stellar. Tidak ada dana sungguhan yang disimpan atau dipindahkan.",
         "Metode kartu, bank, QRIS, dan GCash belum terhubung ke pembayaran sungguhan.",
       ] },
       { heading: "Galang dana dan pool", paragraphs: [
@@ -100,7 +101,7 @@ const TERMS: Record<Locale, LegalPage> = {
         "Setelah target tercapai atau tenggat penggalangan lewat, penggalang mengunggah bukti dan tiga donatur berbeda memberi nilai. Tahap yang disetujui dicairkan berurutan ke penerima yang ditetapkan saat peluncuran. Jika bukti tidak diunggah atau tidak disetujui tepat waktu, donatur dapat mengklaim kembali bagiannya dari tahap yang belum dicairkan, termasuk biaya; tahap yang sudah dicairkan bersifat final. Persetujuan bukan bukti bahwa janji di dunia nyata telah ditepati.",
         "Galang dana yang dimulai sebelum Cause v2 diselesaikan menurut aturan aslinya. Salapi tidak lagi menyiapkan donasi baru untuk Cause v1 lama; catatan on-chain serta alur refund atau pencairan yang sudah ada tetap tersedia. Galang dana D4 yang lebih lama tetap memakai aturan approver dan refund-nya.",
         "Disaster Vault D3 lama tetap menyimpan saldo dan riwayat settlement-nya; Vault v4 adalah pool terpisah. Donasi Cause v2 yang baru sudah memasukkan biaya Vault 1% dalam jumlah yang dimasukkan. Biaya itu tetap dapat di-refund di escrow galang dana sampai tahap yang disetujui dicairkan, lalu dipindahkan ke v4; kontribusi Vault langsung adalah transaksi terpisah. Pencairan v4 memerlukan persetujuan dua dari tiga guardian setelah dua wallet partner berbeda yang ditunjuk menerima penunjukannya. Proposal mengunci 20% saldo pool, dibagi rata ke kedua wallet, menunggu 20 ledger, dan diperiksa terhadap batas bergulir 24 jam sebesar 20% saldo saat ini. Bukti transaksi tidak memverifikasi organisasi atau membuktikan bantuan sudah tersalurkan.",
-        "Room arisan mewajibkan setoran penuh di awal dan keikutsertaan setiap anggota dalam kocokan. Room yang dibuka sebelum v4.2 tetap memakai aturan awalnya. Baca aturan yang berlaku sebelum mengonfirmasi tindakan.",
+        "Arisan ditutup untuk room baru. Room yang sudah ada tetap memakai aturannya. Baca aturan yang berlaku sebelum mengonfirmasi tindakan.",
       ] },
       { heading: "Wallet dan bukti transaksi", paragraphs: [
         "Salapi mengelola kunci penandatanganan wallet-mu. Bukti publik mengonfirmasi aktivitas jaringan, bukan kustodi independen, audit eksternal, atau jaminan keamanan.",
@@ -119,7 +120,7 @@ const TERMS: Record<Locale, LegalPage> = {
     draft: "Bản nháp để tham khảo. Thông tin về pháp nhân vận hành, ngày hiệu lực và thẩm quyền xét xử vẫn đang chờ rà soát.",
     sections: [
       { heading: "Salapi làm gì", paragraphs: [
-        "Salapi cho phép bạn quyên góp cho các mục đích gây quỹ, khởi tạo mục đích gây quỹ, tham gia quỹ cộng đồng luân phiên (Arisan) và gửi tiền cho người khác qua tên người dùng. Mỗi giao dịch để lại một biên lai công khai trên mạng Stellar. Không có tiền thật nào được giữ hoặc chuyển.",
+        "Salapi cho phép bạn quyên góp cho các mục đích gây quỹ, khởi tạo mục đích gây quỹ, đóng góp vào Disaster Vault và gửi tiền cho người khác qua tên người dùng. Mỗi giao dịch để lại một biên lai công khai trên mạng Stellar. Không có tiền thật nào được giữ hoặc chuyển.",
         "Thẻ, ngân hàng, QRIS và GCash hiện chưa phải là kết nối thanh toán thật.",
       ] },
       { heading: "Mục đích gây quỹ và quỹ chung", paragraphs: [
@@ -127,7 +128,7 @@ const TERMS: Record<Locale, LegalPage> = {
         "Khi đạt mục tiêu hoặc hết hạn gây quỹ, người tổ chức đăng bằng chứng và ba người quyên góp khác nhau đánh giá. Các giai đoạn được duyệt sẽ được chi trả lần lượt cho người nhận đã đặt khi ra mắt. Nếu bằng chứng không được đăng hoặc không được duyệt đúng hạn, người quyên góp có thể nhận lại phần của mình ở các giai đoạn chưa chi trả, kể cả phí; các giai đoạn đã chi trả là cuối cùng. Việc được duyệt không chứng minh rằng cam kết ngoài đời thực đã được thực hiện.",
         "Các mục đích gây quỹ bắt đầu trước Cause v2 được tất toán theo quy tắc ban đầu của chúng. Salapi không còn chuẩn bị khoản quyên góp mới cho Cause v1 cũ; hồ sơ on-chain và quy trình hoàn tiền hoặc chi trả hiện có vẫn được giữ lại. Các mục đích gây quỹ D4 cũ hơn giữ nguyên quy tắc người duyệt và hoàn tiền.",
         "Disaster Vault D3 ban đầu giữ số dư và lịch sử thanh toán riêng; Vault v4 là một quỹ riêng biệt. Khoản quyên góp Cause v2 mới đã gồm phí Vault 1% trong số tiền nhập vào. Phần phí này vẫn có thể hoàn lại trong escrow của mục đích gây quỹ cho đến khi một giai đoạn được duyệt được giải ngân, sau đó chuyển sang v4; đóng góp Vault trực tiếp là giao dịch riêng. Chi trả v4 cần hai trong ba guardian phê duyệt sau khi hai ví đối tác khác nhau được phân công chấp nhận. Đề xuất khóa 20% quỹ, chia đều cho hai ví đó, chờ 20 ledger và được kiểm tra theo giới hạn 20% số dư hiện tại trong 24 giờ. Biên lai không xác minh tổ chức hay chứng minh cứu trợ đã đến nơi.",
-        "Room Arisan yêu cầu góp đủ từ đầu và mọi thành viên tham gia rút thăm. Các room mở trước v4.2 giữ quy tắc ban đầu. Hãy đọc quy tắc áp dụng trước khi xác nhận một thao tác.",
+        "Arisan đã đóng với room mới. Các room hiện có giữ quy tắc của mình. Hãy đọc quy tắc áp dụng trước khi xác nhận một thao tác.",
       ] },
       { heading: "Ví và biên lai", paragraphs: [
         "Salapi quản lý khóa ký cho ví của bạn. Biên lai công khai chỉ xác nhận hoạt động trên mạng; đó không phải là lưu ký độc lập, kiểm toán bên ngoài hay cam kết bảo đảm an toàn.",

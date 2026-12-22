@@ -129,7 +129,7 @@ export const CAUSE_V42_COPY = {
   "How did this cause do?": ["Kumusta ang fundraiser na ito?", "Gimana hasil galang dana ini?", "Mục đích này làm tốt không?"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "{amount} raised": ["{amount} nalikom", "{amount} terkumpul", "Đã quyên góp {amount}"],
-  "You gave to this cause. Your rating helps release the funds.": ["Nag-donate ka sa fundraiser na ito. Makakatulong ang rating mo para ma-release ang pondo.", "Kamu sudah berdonasi ke galang dana ini. Penilaianmu membantu mencairkan dana.", "Bạn đã quyên góp cho mục đích này. Đánh giá của bạn giúp giải ngân."],
+  "You gave to this cause. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause.": ["Nag-donate ka sa fundraiser na ito. Bilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagre-release ng pera. Kung mukhang mali ang proof, huwag i-rate. I-report ito.", "Kamu sudah berdonasi ke galang dana ini. Semua penilaian dihitung, bintang 1 pun, dan penilaian ketiga membuka dananya. Kalau buktinya terlihat salah, jangan beri nilai. Laporkan galang dananya.", "Bạn đã quyên góp cho mục đích này. Đánh giá nào cũng được tính, kể cả 1 sao, và đánh giá thứ ba sẽ mở khóa số tiền. Nếu bằng chứng có vẻ sai, đừng đánh giá. Hãy báo cáo mục đích này."],
   "Checking…": ["Chine-check…", "Mengecek…", "Đang kiểm tra…"],
   "Check status": ["I-check ang status", "Cek status", "Kiểm tra trạng thái"],
   "View transaction": ["Tingnan ang transaction", "Lihat transaksi", "Xem giao dịch"],
