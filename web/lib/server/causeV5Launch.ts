@@ -52,16 +52,21 @@ function summaryOf(story: string): string {
   return bytes(trimmed) < 40 ? cut : trimmed;
 }
 
+/** When this cause stops taking gifts, or why it cannot launch. Asked before a cause wallet is made for it. */
+export function launchDeadline(form: PublishDraft["formData"], now: bigint): bigint {
+  if (form.recurring) throw new LaunchRefusal("Recurring causes are not available here yet. Choose one time.");
+  const deadline = BigInt(Date.parse(form.fundingDeadline)) / 1000n;
+  if (deadline < now + DAY + DEADLINE_MARGIN_SECONDS || deadline > now + 365n * DAY)
+    throw new LaunchRefusal("The funding end time must be 1–365 days from now. Choose a later date.");
+  return deadline;
+}
+
 /**
  * The public JSON of one launch. \`now\` is the contract's clock. Who the cause helps stays part of its story, but the
  * contract pays nobody by name: the money leaves through the cause's own wallet to the organizer's exchange.
  */
 export function launchMetadata(draft: PublishDraft, causeWallet: string, now: bigint): { json: string; hash: string } {
-  const form = draft.formData;
-  if (form.recurring) throw new LaunchRefusal("Recurring causes are not available here yet. Choose one time.");
-  const deadline = BigInt(Date.parse(form.fundingDeadline)) / 1000n;
-  if (deadline < now + DAY + DEADLINE_MARGIN_SECONDS || deadline > now + 365n * DAY)
-    throw new LaunchRefusal("The funding end time must be 1–365 days from now. Choose a later date.");
+  const form = draft.formData, deadline = launchDeadline(form, now);
   const json = JSON.stringify({
     version: 5, draftId: draft.draftId, contractId: draft.contractId,
     metadataUri: siteUrl(`/api/public/${requireCauseDeployment("v5").apiNamespace}/metadata/${draft.draftId}`),
@@ -145,12 +150,19 @@ export async function readLaunch(ownerId: string, draftId: unknown): Promise<Lau
  */
 export async function hasLaunchedCauseV5(ownerId: string): Promise<boolean> {
   const { contractId } = requireCauseDeployment("v5");
-  if (!contractId || causeV5Phase() === "off") return false;
+  // Asked whatever the switch says: a cause launched before it moved back still holds donors' money.
+  if (!contractId) return false;
   // ponytail: a cause that is closed and paid out blocks the move too; ask the contract for its state if that ever matters.
   const { data, error } = await createSupabaseAdmin().from(DRAFTS).select("status,transaction_hash").eq("owner_id", ownerId)
     .eq("contract_id", contractId).abortSignal(AbortSignal.timeout(4_000));
   if (error || !Array.isArray(data)) throw new Error("The organizer's causes could not be read.");
   return data.some(row => typeof row.transaction_hash === "string" && row.status !== "failed");
+}
+
+/** Whether Home lists this account's own causes. Nobody's while the switch is off, and then nothing is read. */
+export async function homeListsOwnCauses(ownerId: string | null): Promise<boolean> {
+  if (!ownerId || causeV5Phase() === "off") return false;
+  return hasLaunchedCauseV5(ownerId).catch(() => false);
 }
 
 const PAGE = 20, MAX_PAGES = 10;

@@ -401,7 +401,12 @@ export function world(setup: Setup = {}) {
   // ── Reviews ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const intents = new Map<string, Record<string, unknown>>();
   const wallet = () => { if (!viewer.signedIn) throw Object.assign(new Error("Sign in"), { code: "guest" }); return { ok: true, ownerId: viewer.ownerId, address: viewer.address }; };
+  /** Where a page sends the viewer instead of drawing. */
+  class Gone extends Error {}
   const stubs: Record<string, unknown> = {
+    "next/navigation": { notFound: () => { throw new Gone("not found"); } },
+    "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
+    "./organizer-server": { requireOrganizerSession: async (next: string) => { if (!viewer.signedIn) throw new Gone(`sign in, then ${next}`); return { ok: true }; } },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/stellar": stellar,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage }) },
@@ -416,7 +421,7 @@ export function world(setup: Setup = {}) {
       getConfirmationWallet: async () => wallet(),
       async createConfirmationIntent(input: Record<string, unknown>) {
         const id = randomUUID();
-        const saved = { id, ownerId: viewer.ownerId, walletAddress: viewer.address, ...input, payload: JSON.parse(JSON.stringify(input.payload)) as unknown, expiresAt: new Date().toISOString() };
+        const saved = { id, ownerId: viewer.ownerId, walletAddress: viewer.address, ...input, payload: JSON.parse(JSON.stringify(input.payload)) as unknown, expiresAt: new Date(Number(chain.now + 120n) * 1000).toISOString() };
         intents.set(id, saved);
         return saved;
       },
@@ -479,9 +484,17 @@ export function world(setup: Setup = {}) {
   const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
   const launches = load<typeof import("../app/cause-v5-create-actions.ts")>("app/cause-v5-create-actions.ts");
   const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
-  const { hasLaunchedCauseV5: runsCause } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
+  const { hasLaunchedCauseV5: runsCause, homeListsOwnCauses } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
   const lists = load<typeof import("../app/api/public/cause-campaign-v5/catalog/route.ts")>("app/api/public/cause-campaign-v5/catalog/route.ts");
-  return { lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  /** `/manage/<id>`: what the page draws, or where it sends the viewer. */
+  const manage = async (id: string, parts: string[] = [], scan = false): Promise<{ screen: string; props: Record<string, unknown> } | string> => {
+    const page = load<typeof import("../app/manage/_lib/cause-v5-manage.tsx")>("app/manage/_lib/cause-v5-manage.tsx");
+    try {
+      const { type, props } = await page.default({ id, parts, scan }) as unknown as { type: string; props: Record<string, unknown> };
+      return { screen: type, props };
+    } catch (error) { if (error instanceof Gone) return error.message; throw error; }
+  };
+  return { manage, homeListsOwnCauses, lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

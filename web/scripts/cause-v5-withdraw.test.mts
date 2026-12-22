@@ -11,6 +11,29 @@ import {
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
+// ── The page ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+test("the organizer's page: theirs alone, not there while the switch is off, and a cause that cannot be read says so", async () => {
+  const w = world();
+  const drawn = await w.manage("v5-7");
+  assert.ok(typeof drawn !== "string");
+  assert.deepEqual([drawn.screen, (drawn.props.view as { routeId: string }).routeId, drawn.props.withdraw], ["ManageScreen", "v5-7", undefined]);
+  assert.deepEqual(Object.values(drawn.props.actions as object).filter(action => typeof action !== "function"), []);
+  const sheet = await w.manage("v5-7", ["withdraw"], true);
+  assert.deepEqual(typeof sheet !== "string" && sheet.props.withdraw, { scan: true });
+  for (const [id, parts] of [["v5-07", []], ["v5-x", []], ["v5-7", ["edit"]], ["v5-7", ["withdraw", "more"]]] as [string, string[]][])
+    assert.equal(await w.manage(id, parts), "not found", `${id}/${parts.join("/")}`);
+  w.chain.rpcDown = true;
+  const down = await w.manage("v5-7");
+  assert.equal(typeof down !== "string" && down.screen, "Unreadable", "there may be money in it, so never \"not found\"");
+  w.chain.rpcDown = false;
+  w.viewer.signedIn = false;
+  assert.equal(await w.manage("v5-7", ["withdraw"]), "sign in, then /manage/v5-7/withdraw");
+  assert.equal(await world({ owner: STRANGER, address: key(9).publicKey() }).manage("v5-7"), "not found");
+  const off = world({ phase: "off" });
+  assert.deepEqual([await off.manage("v5-7"), off.calls], ["not found", []], "off: nothing is read");
+});
+
 // ── Rules ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("when a payment may be made again: one answer per case", () => {
@@ -91,7 +114,7 @@ test("a first withdrawal sends $15 with the memo, and the rest opens once the or
   assert.equal(sent.view.poolUnits, (100n * USD - FIRST_GROSS).toString());
   assert.deepEqual(sent.view.can.withdraw, { allowed: false, reason: "arrival_not_confirmed" });
   assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "arrival_not_confirmed");
-  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(first.intentId)), "expired", "a review is used once");
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(first.intentId)), "checking", "a review is used once, and that one did send money");
 
   const seen = await w.actions.causeV5MarkSeen(sent.view.withdrawals[0].id);
   assert.ok(seen.ok);

@@ -154,11 +154,34 @@ test("who may launch: the switch's creators, a checked identity or the Testnet w
     const w = wizard(setup);
     change(w);
     assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
-    assert.equal(w.intents.size, 0);
+    // An account with a cause wallet cannot be deleted, so a refused launch leaves none behind (a server without its
+    // attestor key only finds out when it signs).
+    assert.deepEqual([w.intents.size, w.tables.cause_wallets.length], [0, setup.attestorSecret ? 2 : 1]);
   }
   const checked = wizard({ kyc: "approved", phase: "default", creators: "" });
   assert.equal(await errorOf(checked.launches.causeV5ConfirmCreate((await review(checked)).intentId)), "ok");
   assert.equal(checked.chain.launched[0].kyc_waived, false, "a real check is not recorded as a waiver");
+});
+
+test("a wallet that stopped answering to its own key alone after the review launches nothing", async () => {
+  for (const change of [(w: World) => { w.chain.masterWeight = 0; }, (w: World) => { w.chain.horizonDown = true; }]) {
+    const w = wizard();
+    const { intentId } = await review(w);
+    change(w);
+    assert.notEqual(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "ok");
+    assert.deepEqual([w.chain.launched.length, draft(w).status, draft(w).transaction_hash], [0, "prepared", null]);
+  }
+});
+
+test("asking about a launch that was never sent makes nothing, and a first Confirm still running is not called over", async () => {
+  const w = wizard();
+  assert.equal(await errorOf(w.launches.causeV5ReconcileCreate(OWNER, NEW)), "There is no pending cause launch to check.");
+  assert.equal(w.tables.cause_wallets.length, 1);
+  const { intentId } = await review(w);
+  w.intents.get(intentId)!.consumed = true;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING.replace("checking: ", ""));
+  w.chain.now += 150n;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "There is no pending cause launch to check.");
 });
 
 test("the contract's own limits are checked here first, in bytes", async () => {
@@ -169,8 +192,11 @@ test("the contract's own limits are checked here first, in bytes", async () => {
   assert.ok(Buffer.byteLength(cause.summary) <= 280 && long.startsWith(cause.summary) && !cause.summary.includes("\uFFFD"), "cut between characters");
   assert.equal((await w.views.publicCauseV5(8n))?.page?.story, long);
   for (const [form, expected] of [[{ recurring: true, stages: [{ title: "One", amountCents: 25_000, dueAt: "2027-02-20T00:00:00Z" }, { title: "Two", amountCents: 25_000, dueAt: "2027-02-25T00:00:00Z" }] }, /Recurring/],
-    [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const)
-    assert.match(await errorOf(wizard({}, form).launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+    [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const) {
+    const refused = wizard({}, form);
+    assert.match(await errorOf(refused.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+    if (!("title" in form)) assert.equal(refused.tables.cause_wallets.length, 1, "no wallet is made for a cause that cannot launch");
+  }
 });
 
 test("nothing moves when the network fee cannot be paid, and a lost page write is finished later", async () => {
@@ -222,6 +248,7 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.ok(!w.calls.some(call => call.startsWith("read:")), "no read on Stellar");
   const off = wizard({ phase: "off" });
   off.calls.length = 0;
+  assert.equal(await off.homeListsOwnCauses(OWNER), false);
   assert.deepEqual([await off.actions.causeV5OwnedCauses(), off.calls], [{ ok: true, rows: [] }, []], "off: nothing at all is read");
 });
 

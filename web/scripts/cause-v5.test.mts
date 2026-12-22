@@ -224,9 +224,10 @@ test("a deployment or cause that does not match the pinned facts is never shown"
   })) assert.equal((await server("default", contract).get("7")).status, 503, name);
 });
 
-test("no page reaches Cause v5 yet: its ids are nobody's Cause v2 route, so every page answers not found", () => {
-  for (const page of ["app/cause/[id]/page.tsx", "app/manage/[id]/[[...parts]]/page.tsx", "app/donate/[id]/(amount)/page.tsx"])
-    assert.doesNotMatch(source(`../${page}`), /causeCampaignV5|v\[2345\]/, page);
+test("no donor page reaches Cause v5 yet, and its organizer page has one door, which asks the switch first", () => {
+  for (const page of ["app/cause/[id]/page.tsx", "app/donate/[id]/(amount)/page.tsx"])
+    assert.doesNotMatch(source(`../${page}`), /causeCampaignV5|causeV5|v\[2345\]/, page);
+  assert.match(source("../app/manage/[id]/[[...parts]]/page.tsx"), /if \(id\.startsWith\("v5-"\)\) \{\s*const \[\{ default: CauseV5Manage \}/);
 });
 
 test("the id migration only widens the v4 one to v5, and keeps the rest of it word for word", () => {

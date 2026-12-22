@@ -134,6 +134,19 @@ test("two devices confirming at once give once, and a Confirm sent twice gives o
   assert.equal(w.chain.gifts.length, 2);
 });
 
+test("a Confirm that finds the first one still running says so, and says expired only when that one can no longer pay", async () => {
+  const w = giver();
+  const { intentId } = await review(w);
+  // The first Confirm took the review and has not saved its gift yet.
+  w.intents.get(intentId)!.consumed = true;
+  assert.deepEqual(await w.gifts.causeV5ConfirmGift(intentId, false), { ok: false, code: "gift_checking" });
+  w.chain.now += 149n;
+  assert.deepEqual(await w.gifts.causeV5ConfirmGift(intentId, false), { ok: false, code: "gift_checking" }, "the two clocks may differ a little");
+  w.chain.now += 1n;
+  assert.deepEqual(await w.gifts.causeV5ConfirmGift(intentId, false), { ok: false, code: "expired" });
+  assert.equal(w.chain.gifts.length, 0);
+});
+
 test("what the database cannot save is never sent, and what it cannot record is never offered again", async () => {
   const w = giver();
   w.chain.broken.add("cause_campaign_v2_operations:insert");
@@ -141,7 +154,7 @@ test("what the database cannot save is never sent, and what it cannot record is 
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(unsaved.intentId, false)), "unavailable");
   assert.equal(w.chain.stepSubmits, 0);
   w.chain.broken.clear();
-  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(unsaved.intentId, false)), "expired", "nothing was saved, so nothing was sent");
+  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(unsaved.intentId, false)), "gift_checking", "for as long as the first Confirm could still be sending");
   const ready = await review(w);
   w.chain.broken.add("cause_campaign_v2_operations:update");
   assert.equal((await giftOf(w.gifts.causeV5ConfirmGift(ready.intentId, false))).state, "checking");
@@ -181,7 +194,7 @@ test("a gift belongs to its donor alone, and nothing answers while the switch is
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(next.intentId, false)), "signed_out");
   Object.assign(w.viewer, { signedIn: true, ownerId: GIVER, address: DONOR.publicKey() });
   assert.deepEqual(await w.gifts.causeV5CancelGift(next.intentId), { ok: true });
-  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(next.intentId, false)), "expired");
+  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(next.intentId, false)), "gift_checking", "a review that was used, by Cancel or by Confirm, never says try again at once");
   for (const routeId of ["v4-7", "v5-0", "7", "", null] as string[]) assert.equal(await codeOf(w.gifts.causeV5PrepareGift({ ...GIFT, routeId })), "not_found");
   const off = giver({ phase: "off" });
   assert.equal(await codeOf(off.gifts.causeV5PrepareGift(GIFT)), "not_found");
