@@ -198,14 +198,16 @@ test("what the database cannot save is never sent, and what it cannot record is 
 
 test("a cause that takes no gifts, and the cause's own wallet, are refused at Review and at Confirm", async () => {
   const w = giver();
-  const open = await review(w), paused = await review(w), late = await review(w);
+  const open = await review(w), paused = await review(w);
   w.chain.state = "Frozen";
   assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "closed");
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(open.intentId, false)), "closed");
   w.chain.state = "Paused";
   assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "paused");
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(paused.intentId, false)), "paused");
-  w.chain.state = "Open"; w.chain.now = 1_900_000_000n;
+  w.chain.state = "Open"; w.chain.now = 1_900_000_000n - 5n;
+  const late = await review(w);
+  w.chain.now += 5n;
   assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "closed", "the deadline itself is too late");
   assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(late.intentId, false)), "closed");
   assert.equal(await codeOf(giver({ address: CAUSE_WALLET.publicKey() }).gifts.causeV5PrepareGift(GIFT)), "own_wallet");

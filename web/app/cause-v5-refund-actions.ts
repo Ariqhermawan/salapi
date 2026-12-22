@@ -113,10 +113,15 @@ export async function causeV5ConfirmRefund(intentId: string): Promise<CauseV5Ref
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token)
       throw new RefundRefusal("expired");
     const open = await readRefund({ ownerId: intent.ownerId, address: publicKey }, { campaignId: id });
-    if (open && (await settleRefund(open)).state === "checking") throw new RefundRefusal("refund_checking");
+    const earlier = open && await settleRefund(open);
+    if (earlier?.state === "checking") throw new RefundRefusal("refund_checking");
     // The contract pays what it owes at that moment. A stopped cause or another donor's rounding can only add to it.
     const [figures, mark] = await Promise.all([refundQuote(contractId, campaign, publicKey), refundedSoFar(contractId, id, publicKey)]);
-    if (BigInt(figures.payoutUnits) < BigInt(review.payoutUnits)) throw new RefundRefusal("expired");
+    if (BigInt(figures.payoutUnits) < BigInt(review.payoutUnits)) {
+      // The donor's other tab already took it: that refund is the answer, not "nothing was sent".
+      if (earlier?.state === "confirmed") return { ok: true, refund: earlier };
+      throw new RefundRefusal("expired");
+    }
     const expected = { source: publicKey, contractId, method: "refund", args: refundArgs(id, publicKey), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
     const refund = await saveRefund({ ownerId: intent.ownerId, address: publicKey, contractId, campaignId: id, figures, mark, hash,

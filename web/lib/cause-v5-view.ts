@@ -210,10 +210,10 @@ export type CauseV5Gift = { state: "confirmed"; receipt: CauseV5GiftReceipt } | 
 export type CauseV5GiftCode =
   | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "invalid_amount" | "invalid_tip" | "own_wallet"
   | "paused" | "closed"
-  /** An earlier gift to this cause has no known outcome yet: show it (`pendingGift`), do not offer a new one. */
+  /** An earlier gift to this cause comes first: show it (`gift`, or `pendingGift` without one), do not offer a new one. */
   | "gift_checking" | "expired" | "network_fee";
 /** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
-export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode }
+export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode; /** With `gift_checking`: that earlier gift, still open or just found to have landed. */ gift?: CauseV5Gift }
   | UsdcShortfallResult | UsdcBalanceUnavailableResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult;
 export type CauseV5GiftResult = { ok: true; gift: CauseV5Gift } | CauseV5GiftFailure;
 

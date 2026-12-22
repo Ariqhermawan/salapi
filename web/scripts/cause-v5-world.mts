@@ -28,7 +28,8 @@ export const sha256 = (value: string | Uint8Array) => createHash("sha256").updat
 export const hashOf = (transaction: Transaction) => Buffer.from(transaction.hash()).toString("hex");
 
 export type Row = Record<string, unknown>;
-export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused";
+/** `late`: sent, and not in a ledger yet. The test lands it with `landLate`, if Stellar would still take it. */
+export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused" | "late";
 export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
   practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
   /** Unset: no identity check is connected, as on Production today. */
@@ -40,6 +41,16 @@ const UPDATABLE = new Set(["status", "withdrawn_at", "forward_attempts", "forwar
 const STEPS: Record<string, string[]> = { withdrawing: ["withdrawing", "held", "not_withdrawn"], held: ["held", "forwarding"],
   forwarding: ["forwarding", "held", "forwarded"], forwarded: ["forwarded"], not_withdrawn: ["not_withdrawn"] };
 const OPEN = ["withdrawing", "held", "forwarding"];
+
+/** Compiled once: a module keeps nothing outside what each world passes in. */
+const compiled = new Map<string, ReturnType<typeof compileFunction>>();
+function compiledModule(path: string) {
+  const known = compiled.get(path);
+  if (known) return known;
+  const run = compileFunction(transpiled(`../${path}`), ["exports", "require", "process", "fetch", "console", "setTimeout", "Date"], { filename: path });
+  compiled.set(path, run);
+  return run;
+}
 
 export function world(setup: Setup = {}) {
   const calls: string[] = [];
@@ -76,7 +87,15 @@ export function world(setup: Setup = {}) {
     behind: 0n,
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
+    /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
+    late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
   };
+  /** The oldest payment still on its way lands now, unless it expired. False when there is none. */
+  function landLate(): boolean {
+    const next = chain.late.shift();
+    if (next && next.maxTime >= chain.now) next.land();
+    return !!next;
+  }
   const viewer = { ownerId: setup.owner ?? OWNER, address: setup.address ?? ORGANIZER.publicKey(), signedIn: true };
   const env: Record<string, string | undefined> = { SALAPI_CAUSE_V5: setup.phase ?? "preview", WALLET_ENC_KEY: process.env.WALLET_ENC_KEY,
     CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET: setup.attestorSecret ?? ATTESTOR.secret(),
@@ -190,7 +209,11 @@ export function world(setup: Setup = {}) {
     if (outcome === "failed") chain.transactions.set(hash, { status: "FAILED", at: Number(chain.now) });
     return outcome === "ok" ? { ok: true, hash, value: null } : { ok: false, hash, error: "unknown", ...(outcome === "refused" || outcome === "failed" ? {} : { pending: true }) };
   }
-  function pay(transaction: Transaction, outcome: Outcome) {
+  function pay(transaction: Transaction, outcome: Outcome, withdrawal: string) {
+    if (outcome === "late") {
+      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => { pay(transaction, "landed-unseen", withdrawal); } });
+      return submit("lost", hashOf(transaction), () => {});
+    }
     const [payment] = transaction.operations;
     assert.equal(payment.type, "payment");
     if (payment.type !== "payment") throw new Error("unreachable");
@@ -199,6 +222,7 @@ export function world(setup: Setup = {}) {
     if (outcome === "failed") chain.sequence += 1n;
     return submit(outcome, hashOf(transaction), () => {
       chain.sequence += 1n;
+      chain.paidFor.push(withdrawal);
       chain.exchangePayments.push({ amount: payment.amount, memo: String(transaction.memo.value ?? ""), sequence: transaction.sequence, to: payment.destination });
     });
   }
@@ -270,6 +294,14 @@ export function world(setup: Setup = {}) {
     assert.ok(tables.cause_campaign_v2_operations.some(row => row.transaction_hash === hash && row.status === "submitting"), "the hash is saved before the step is submitted");
     if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
     const transaction = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction, sequence = sequenceOf(transaction.source);
+    if (chain.step === "late") {
+      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => {
+        const { step, sponsorRefuses } = chain;
+        Object.assign(chain, { step: "landed-unseen", sponsorRefuses: false });
+        try { submitStep(xdr, { method, args }); } finally { Object.assign(chain, { step, sponsorRefuses }); }
+      } });
+      return submit("lost", hash, () => {});
+    }
     if (chain.step !== "lost" && (BigInt(transaction.sequence) !== sequence + 1n || BigInt(transaction.timeBounds!.maxTime) < wall()))
       return submit("refused", hash, () => {});
     if (chain.step === "ok" || chain.step === "landed-unseen" || chain.step === "failed") chain.sequences.set(transaction.source, sequence + 1n);
@@ -363,20 +395,27 @@ export function world(setup: Setup = {}) {
       const hash = createHash("sha256").update(xdr).digest("hex");
       assert.equal(saved?.withdraw_hash, hash, "the hash is saved before the withdrawal is submitted");
       const call = prepared.get(xdr)!;
-      const landing = chain.withdraw === "ok" || chain.withdraw === "landed-unseen";
-      if (landing) chain.sequences.set(ORGANIZER.publicKey(), sequenceOf(ORGANIZER.publicKey()) + 1n);
-      if (landing && call.index !== chain.count) return submit("failed", hash, () => {});
-      return submit(chain.withdraw, hash, () => {
-        chain.withdrawn += call.gross; chain.count += 1; chain.income += withdrawSplit(call.gross, 300).organizer;
-        chain.afterWithdraw();
-      });
+      const transaction = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction;
+      const land = (outcome: Outcome) => {
+        const landing = outcome === "ok" || outcome === "landed-unseen", sequence = sequenceOf(transaction.source);
+        if (landing && (BigInt(transaction.sequence) !== sequence + 1n || BigInt(transaction.timeBounds!.maxTime) < wall())) return submit("refused", hash, () => {});
+        if (landing) chain.sequences.set(transaction.source, sequence + 1n);
+        if (landing && (call.index !== chain.count || chain.state === "Frozen")) return submit("failed", hash, () => {});
+        return submit(outcome, hash, () => {
+          chain.withdrawn += call.gross; chain.count += 1; chain.income += withdrawSplit(call.gross, 300).organizer;
+          chain.afterWithdraw();
+        });
+      };
+      if (chain.withdraw !== "late") return land(chain.withdraw);
+      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => { land("landed-unseen"); } });
+      return submit("lost", hash, () => {});
     },
     signedPaymentHash: (transaction: Transaction) => { assert.equal(transaction.signatures.length, 1); return hashOf(transaction); },
     async submitSignedPayment(transaction: Transaction) {
       chain.forwards.push(transaction);
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
       assert.ok(saved && saved.status === "forwarding" && saved.forward_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
-      return pay(transaction, chain.forward);
+      return pay(transaction, chain.forward, String(saved.id));
     },
     async readTransactionForReceipt(hash: string) {
       if (chain.rpcDown) return null;
@@ -452,7 +491,7 @@ export function world(setup: Setup = {}) {
       },
       async consumeConfirmationIntent(id: string, action: string) {
         const saved = intents.get(id);
-        if (saved?.ownerId !== wallet().ownerId || saved.action !== action || saved.consumed) throw new Error("This confirmation expired or was already used.");
+        if (saved?.ownerId !== wallet().ownerId || saved.action !== action || saved.consumed || Date.parse(String(saved.expiresAt)) <= Number(chain.now) * 1000) throw new Error("This confirmation expired or was already used.");
         saved.consumed = true;
         return saved;
       },
@@ -489,8 +528,7 @@ export function world(setup: Setup = {}) {
     if (loaded.has(path)) return loaded.get(path) as T;
     const exports = {};
     loaded.set(path, exports);
-    const run = compileFunction(transpiled(`../${path}`), ["exports", "require", "process", "fetch", "console", "setTimeout", "Date"], { filename: path });
-    run(exports, (name: string) => {
+    compiledModule(path)(exports, (name: string) => {
       if (name === "server-only") return {};
       if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name.startsWith("@/")) return load(`${name.slice(2)}.ts`);
@@ -526,7 +564,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

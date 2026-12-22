@@ -147,7 +147,8 @@ test("two tabs taking it at once pay once, and both say so", async () => {
   }
   const later = donor(), stale = await review(later);
   const taken = await receiptOf(later.refunds.causeV5ConfirmRefund((await review(later)).intentId));
-  assert.equal(await codeOf(later.refunds.causeV5ConfirmRefund(stale.intentId)), "expired", "nothing is left for the other review");
+  assert.deepEqual(await receiptOf(later.refunds.causeV5ConfirmRefund(stale.intentId)), taken, "nothing is left for the other review, and it says where the money went");
+  assert.equal(later.chain.stepSubmits, 1);
   assert.deepEqual((await statusOf(later)).last, { state: "confirmed", receipt: taken });
 });
 

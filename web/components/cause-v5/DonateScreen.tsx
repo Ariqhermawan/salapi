@@ -266,7 +266,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", trans
       xlmAvailableStroops: failure.xlmAvailableStroops, feeStroops: failure.feeStroops }); spending.refresh(); return; }
     if ("error" in failure) { setError(balanceMessage(locale, failure.error)); return; }
     if (failure.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(`${donatePath}?amount=${amount}`)}`); return; }
-    if (failure.code === "gift_checking") { await check(null); return; }
+    if (failure.code === "gift_checking") { if (failure.gift) show(failure.gift); else await check(null); return; }
     setError(refusal(failure.code));
   };
 

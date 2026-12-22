@@ -85,8 +85,10 @@ export async function causeV5PrepareGift(input: CauseV5GiftInput): Promise<Cause
     const cause = await causeRead;
     if (!cause) throw new GiftRefusal("unavailable");
     refuseClosed(cause.campaign, wallet.address);
-    const open = await openRead;
-    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
+    // An earlier gift the donor last saw as "checking": when it landed after all, this is the first they hear of it, so it is
+    // the answer. A new review would ask someone who wanted to give once for a second gift.
+    const open = await openRead, earlier = open && await settleGift(open);
+    if (earlier && earlier.state !== "failed") return { ok: false, code: "gift_checking", gift: earlier };
     const balances = await balancesRead;
     if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
     const { usdc, balance: xlm, networkFeeSponsored } = balances;
@@ -130,7 +132,9 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
     // Read, then save: two confirms in the same instant can both pass. They hold the same sequence number, so one lands.
-    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
+    const earlier = open && await settleGift(open);
+    if (earlier?.state === "checking") throw new GiftRefusal("gift_checking");
+    if (earlier?.state === "confirmed") return { ok: true, gift: earlier };
     const mark = await donorTotal(contractId, id, publicKey);
     const expected = { source: publicKey, contractId, method: "donate", args: giftArgs(id, publicKey, amount, tip), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
