@@ -40,6 +40,7 @@ import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { formatLocalAmount } from "@/lib/ui/currency";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { reviewStale, useReviewRefresh } from "@/lib/ui/useReviewRefresh";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { shortfallLine, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList } from "@/lib/usdc-money";
@@ -58,6 +59,8 @@ type Review = {
   input: string; quote: AvailableMarketPrices | null;
   /** Prepared through the tip router: 1% Disaster Vault and 1% Salapi come out of the tip. */
   routed: boolean;
+  /** This device's clock when it was prepared (lib/ui/useReviewRefresh). */
+  askedAt: number;
 };
 type Done = { hash: string; link: string; asset: SendAsset; units: string; input: string | null; showUsername: boolean; tipId: string | null; at: number;
   routed: boolean };
@@ -216,6 +219,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     const marketQuote = !usdcMode && checked.status === "fresh" ? checked : null;
     start(async () => {
       setError("");
+      const askedAt = Date.now();
       try {
         const prepared = await prepareOrganizerTip(handle, usdcMode ? { asset: "USDC", usd: draft!.usd } : units.toString(), address, show);
         if (request !== version.current) { if (prepared.ok) void cancelUsernameSend(prepared.intentId); return; }
@@ -242,7 +246,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
         setReview({ intentId: prepared.intentId, asset: preparedAsset, units: preparedUnits, feeStroops: prepared.feeStroops,
           showUsername: prepared.showUsername, sender: prepared.sender, input: typed, quote: marketQuote,
-          routed: "routed" in prepared && prepared.routed === true });
+          routed: "routed" in prepared && prepared.routed === true, askedAt });
       } catch { if (request === version.current) setError(balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")); }
     });
   }
@@ -269,9 +273,42 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       organizerUnits: routed ? tipRouterSplit(BigInt(reviewed.units)).organizer.toString() : null });
   }
 
+  /** The open USDC review under a fresh intent, as Send's renewReview: the same tip, split and display choice, or nothing
+   *  changes. Nothing is sent. Null when it could not be prepared as reviewed. */
+  async function renewReview() {
+    const old = review;
+    const usd = old?.asset === "USDC" ? usdcSendDraft(old.input)?.usd : null;
+    if (!old || !usd || busy.current) return null;
+    const request = version.current, askedAt = Date.now();
+    const prepared = await prepareOrganizerTip(handle, { asset: "USDC", usd }, address, old.showUsername).catch(() => null);
+    if (!prepared?.ok) return prepared;
+    const routed = "routed" in prepared && prepared.routed === true;
+    if (request !== version.current || busy.current || !("amountUnits" in prepared) || prepared.amountUnits !== old.units
+      || prepared.recipient !== address || prepared.showUsername !== old.showUsername || routed !== old.routed) {
+      void cancelUsernameSend(prepared.intentId);
+      return null;
+    }
+    setReview(current => current === old ? { ...old, intentId: prepared.intentId, feeStroops: prepared.feeStroops, askedAt } : current);
+    return prepared;
+  }
+  useReviewRefresh(review?.asset === "USDC" && !pending ? review.askedAt : null, () => void renewReview());
+
   function confirmTip() {
     const reviewed = review;
     if (!reviewed || busy.current || balanceChecking) return;
+    // Past its time (the refresh failed, a phone that slept): never sent. A fresh one is prepared for the tipper to confirm.
+    if (reviewed.asset === "USDC" && reviewStale(reviewed.askedAt)) {
+      start(async () => {
+        setError("");
+        const renewed = await renewReview();
+        if (renewed?.ok) { setError(moneyMessage(locale, "Review refreshed. Check the amount and send again.")); return; }
+        closeReview();
+        if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: reviewed.input, usdc: renewed }); return; }
+        setError(balanceMessage(locale, moneyMessage(locale, renewed?.error ?? "This confirmation expired or was already used. Review the action again.")));
+        if (renewed && isSendAssetChanged(renewed)) router.refresh();
+      });
+      return;
+    }
     if (reviewed.quote && validateMarketPrices(reviewed.quote).status !== "fresh") {
       closeReview();
       setError(c("The CoinGecko quote expired. Review the tip again."));

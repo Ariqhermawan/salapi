@@ -9,6 +9,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { recipientUsername, RECIPIENT_USERNAME_PATTERN } from "@/lib/recipient-review";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { reviewStale, useReviewRefresh } from "@/lib/ui/useReviewRefresh";
 import { CURRENCY, formatLocalAmount, pesoFromLocal } from "@/lib/ui/currency";
 import { usdShort } from "@/lib/ui/usd-short";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall, type InsufficientBalanceResult } from "@/lib/spend-check";
@@ -69,8 +70,9 @@ const RECEIPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: string | null }
   | { asset: "USDC"; amountUnits: string; usdEstimate: null };
 /** `fieldText` is the amount field as reviewed (a shortfall answer is matched to it); `typedLine` says what a local amount
- *  was and the rate that fixed its USDC ("Rp 200.000 at 1 USDC ≈ Rp 18.421"), null when dollars were typed. */
-type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null; fieldText: string; typedLine: string | null };
+ *  was and the rate that fixed its USDC ("Rp 200.000 at 1 USDC ≈ Rp 18.421"), null when dollars were typed. `askedAt` is
+ *  this device's clock when it was prepared (lib/ui/useReviewRefresh). */
+type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null; fieldText: string; typedLine: string | null; askedAt: number };
 type RecipientSuggestion = { username: string; wallet: string };
 type SuggestionState = { prefix: string; status: "loading" | "ready" | "unavailable"; items: RecipientSuggestion[] };
 
@@ -512,6 +514,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
         if (request !== lookupVersion.current) return;
         if (r.ok) {
           if (r.address === PREVIEW_WALLET.address && isLocalPreview) { setErr(m("You cannot send to yourself.")); return; }
+          const askedAt = Date.now();
           const prepared = isLocalPreview ? null
             : usdcAmount ? await prepareUsernameSend(clean, { asset: "USDC", usd: usdcAmount.usd }, r.address)
             : await prepareUsernameSend(clean, amountStroops, r.address);
@@ -542,10 +545,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           setPhotoLoading(!isLocalPreview);
           if (preparedUsdc) setRecipient({ username: r.username, address: preparedUsdc.recipient, input, asset: "USDC",
             amountUnits: preparedUsdc.amountUnits, usdEstimate: null, marketQuote: null, intentId: preparedUsdc.intentId,
-            feeStroops: preparedUsdc.feeStroops, fieldText, typedLine });
+            feeStroops: preparedUsdc.feeStroops, fieldText, typedLine, askedAt });
           else setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
             usdEstimate, marketQuote, intentId: prepared?.ok ? prepared.intentId : null,
-            feeStroops: prepared?.ok ? prepared.feeStroops : null, fieldText, typedLine: null });
+            feeStroops: prepared?.ok ? prepared.feeStroops : null, fieldText, typedLine: null, askedAt });
         } else setLookupError(r.code === "not_found"
           ? m("@{username} is not registered. Check the spelling or ask the recipient for their exact username.", { username: clean })
           : r.code === "unavailable" ? m("We could not verify this username. This does not mean it is unregistered. Try again.") : moneyMessage(locale, r.error));
@@ -553,8 +556,39 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     });
   }
 
+  /** The open USDC review under a fresh intent: the same recipient, wallet and exact units, or nothing changes. Nothing is
+   *  sent, and the intent it replaces runs out by itself within seconds. Null when it could not be prepared as reviewed.
+   *  ponytail: an XLM review also holds a price quote, which expires on its own and still sends the person back. */
+  async function renewReview() {
+    const old = recipient;
+    const usd = old?.asset === "USDC" ? usdcSendDraft(old.input.amount)?.usd : null;
+    if (!old || !usd || old.asset !== "USDC" || submitting.current || unresolvedRef.current) return null;
+    const request = lookupVersion.current, askedAt = Date.now();
+    const prepared = await prepareUsernameSend(old.username, { asset: "USDC", usd }, old.address).catch(() => null);
+    if (!prepared?.ok) return prepared;
+    // Closed, or Send already took the review this one was to replace.
+    if (request !== lookupVersion.current || submitting.current || !("asset" in prepared) || prepared.asset !== "USDC"
+      || prepared.amountUnits !== old.amountUnits || prepared.recipient !== old.address) { void cancelUsernameSend(prepared.intentId); return null; }
+    setRecipient(current => current === old ? { ...old, intentId: prepared.intentId, feeStroops: prepared.feeStroops, askedAt } : current);
+    return prepared;
+  }
+  useReviewRefresh(reviewOpen && !pending && recipient?.asset === "USDC" ? recipient.askedAt : null, () => void renewReview());
+
   function doSend() {
     if (!recipient || submitting.current || unresolvedRef.current || balanceChecking) return;
+    // Past its time (the refresh failed, a phone that slept): never sent. A fresh one is prepared for the person to send.
+    if (recipient.asset === "USDC" && reviewStale(recipient.askedAt)) {
+      start(async () => {
+        setErr("");
+        const renewed = await renewReview();
+        if (renewed?.ok) { setErr("Review refreshed. Check the amount and send again."); return; }
+        discardRecipient();
+        if (renewed && isUsdcShortfall(renewed)) { keepUsdcShortfall(renewed, recipient.fieldText, recipient.username); return; }
+        setErr(renewed?.error ?? "This confirmation expired or was already used. Review the action again.");
+        if (renewed && isSendAssetChanged(renewed)) router.refresh();
+      });
+      return;
+    }
     if (recipient.marketQuote && validateMarketPrices(recipient.marketQuote).status !== "fresh") {
       discardRecipient();
       setErr(m("The CoinGecko quote expired. Review the updated XLM amount before sending."));
@@ -979,7 +1013,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 <div className={styles.reviewWallet}><dt>{m("Recipient wallet")}</dt><dd><details><summary>{m("Show full wallet address")}</summary><span>{review.recipient.address}</span></details></dd></div>
               </dl>
               <p>{isLocalPreview ? m("This recipient is an example. Confirming shows a local receipt only.") : m("A registered username could still be the wrong person. Match this username and wallet with your recipient before confirming.")}</p>
-              {!isLocalPreview ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
+              {!isLocalPreview && review.recipient.asset !== "USDC" ? <small>{m("This review expires in 2 minutes. If it expires, review the transfer again.")}</small> : null}
               {!isLocalPreview ? <details className={styles.photoNote}><summary>{m("About profile photos")}</summary><p>{photoLoading ? m("Loading their profile photo…") : m("A Salapi account shows its profile photo; without one, initials are shown. A photo is not proof of identity.")}</p></details> : null}
               </div>
             </details>
