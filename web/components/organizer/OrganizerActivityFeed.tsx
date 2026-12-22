@@ -50,7 +50,9 @@ export default function OrganizerActivityFeed({ handle, items, onRetry }: { hand
       {items.map(item => {
         const Icon = ICON[item.kind];
         const route = `${item.cause.version}-${item.cause.id}`;
-        const causeHref = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id) : `/cause/${route}`;
+        // An update opens the cause at Proof, the tab that holds it.
+        const tab = item.kind === "update" ? "proof" as const : undefined;
+        const causeHref = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id, { tab }) : `/cause/${route}${tab ? `?tab=${tab}` : ""}`;
         // A seeded example cause reads in the viewer's language; any other cause as written.
         const causeTitle = item.cause.version === "v1" ? item.cause.title : seedCauseTitle({ routeId: route }, item.cause.title, locale);
         const title = item.kind === "update" ? item.title : item.kind === "proof" ? c("Posted proof for stage {n}", { n: item.stage ?? 1 })

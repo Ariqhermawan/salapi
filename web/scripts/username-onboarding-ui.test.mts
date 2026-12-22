@@ -29,7 +29,7 @@ const source = ts.transpileModule(readFileSync(new URL("../components/UsernameOn
 // Actual component handlers and effects run with isolated Auth/read/write
 // boundaries. This is test-double evidence, not a new Gmail E2E registration.
 function setup(locale: Locale = "en", preview = false, configured = true, props?: Record<string, unknown>) {
-  let query = "";
+  let query = "", web = false;
   let cursor = 0; const cells: unknown[] = []; const setters: ((x: unknown) => void)[] = []; const effects = new Map<number, Effect>(); const scheduled = new Map<number, Effect>();
   let authCallback: (event: string, session: unknown) => void = () => {};
   const reads: { owner: string; refresh: boolean; result: ReturnType<typeof deferred<UsernameStatus>> }[] = [];
@@ -82,6 +82,8 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
       if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "@/components/WebView") return { useWebLayoutShown: () => web };
+      if (name === "@/components/web/WebEntryCard") return { __esModule: true, default: ({ children }: { children: React.ReactNode }) => React.createElement("div", { "data-web-entry": "" }, children) };
       if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
@@ -104,7 +106,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
   const retry = () => { const found = all().find(x => x.type === "button" && x.props.children === usernameOnboardingCopy(locale).retry); assert.ok(found); (found.props.onClick as () => void)(); };
   return { render: settle, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage, all,
     auth(id: string | null, event = "INITIAL_SESSION", anonymous = false) { authCallback(event, id ? { user: { id, is_anonymous: anonymous } } : null); },
-    query(next: string) { query = next; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
+    query(next: string) { query = next; }, web() { web = true; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
 }
 async function load(h: ReturnType<typeof setup>, value: UsernameStatus = required()) {
@@ -130,6 +132,21 @@ test("the claim offered at sign-in lets Back skip on to where the sign-in was go
   const h = setup(); h.query("next=%2Fdonate%2Fv2-5&signin=1"); await load(h); await available(h);
   const claimed = h.claim(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await claimed; await flush();
   assert.deepEqual(h.calls.replacements, ["/donate/v2-5"]); assert.equal(h.calls.backs, 0);
+});
+test("on a computer the claim is a card on Sign in's stage, with Claim right under the field and no pinned bar", async () => {
+  const phone = setup(); await load(phone); await available(phone);
+  assert.match(phone.html(), /class="ctaBar" data-dock="true"/); assert.doesNotMatch(phone.html(), /data-web-entry|data-web-card|webActions/);
+  const h = setup(); h.web(); await load(h); await available(h);
+  const html = h.html();
+  assert.match(html, /<div data-web-entry=""><form id="username-form"[^>]*data-web-card=""/);
+  assert.match(html, /<input id="username"[\s\S]*<div class="webActions"><button type="submit" form="username-form"/);
+  assert.doesNotMatch(html, /ctaBar|data-dock/);
+  // The same claim, written once.
+  const claimed = h.claim(); assert.equal(h.writes.length, 1); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await claimed; await flush();
+  assert.deepEqual(h.calls.toasts.length, 1);
+  // A sheet over Donate keeps its own form: never a stage inside a popup.
+  const sheet = setup("en", false, true, { sheet: { onClaimed() {}, onCancel() {} } }); sheet.web(); await load(sheet);
+  assert.doesNotMatch(sheet.html(), /data-web-entry|webActions/);
 });
 test("a guest keeps a safe next through Sign in, and an unsafe next is dropped", async () => {
   const h = setup(); h.query("next=/receive"); h.render(); h.auth(null); await flush(); h.render();

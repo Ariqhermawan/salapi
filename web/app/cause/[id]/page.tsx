@@ -6,6 +6,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { resolveCampaignRouteId } from "@/lib/prototype-campaign-route";
 import { PROTOTYPE_CAUSES } from "@/lib/prototype-causes";
 import { causeV1DetailTab, type CauseV1DetailQuery } from "@/lib/cause-v1-route";
+import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
@@ -21,6 +22,7 @@ import { currentUserId } from "@/lib/server/userWallet";
 import { causeV2LinkId, causeV2RouteId, isUsdcCauseRouteKey } from "@/lib/cause-deployment";
 import { seedCauseText } from "@/lib/i18n/cause-seed-content";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
+import { isOptimizableMedia, optimizedMediaUrl } from "@/lib/ui/optimized-media";
 import CauseV1DetailScreen from "@/components/screens/CauseV1DetailScreen";
 import CauseV2DetailScreen from "@/components/screens/CauseV2DetailScreen";
 import PrototypeCauseDetailScreen from "@/components/screens/PrototypeCauseDetailScreen";
@@ -38,11 +40,18 @@ const readCauseV2 = cache(async (routeId: string) => {
     : { ok: false as const, error: "Cause v2 is not available." };
 });
 
+/** The cause's verified publication (photo, place, story): one read per request, shared by the page and its preview. */
+const readCauseDisplay = cache(async (routeId: string, campaign: CauseV2Campaign, contractId: string) => {
+  const harness = causeV2HarnessDetail(routeId);
+  return harness ? harness.display : publicCauseV2Display(campaign, contractId);
+});
+
 /**
  * The tab and share preview name the cause as its page does (`Title · Salapi`): a seeded or illustrated cause in the
  * viewer's language (lib/i18n/cause-seed-content.ts, the overlay CauseV2DetailScreen draws), any other as on chain.
- * openGraph and twitter replace the layout's whole objects, so their site fields are restated and the share images
- * (app/opengraph-image.png, app/twitter-image.png) are carried over from the parent.
+ * The preview shows the page's own photo: an illustrated disaster's cover, else the verified cover, small enough for a
+ * chat (the optimizer's 1080 px copy). openGraph and twitter replace the layout's whole objects, so their site fields
+ * are restated, and without a photo the logo cards (app/opengraph-image.png, app/twitter-image.png) carry over.
  */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }, parent?: ResolvingMetadata): Promise<Metadata> {
   const { id } = await params;
@@ -53,10 +62,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const locale = (await cookies()).get(LOCALE_COOKIE)?.value;
   const text = seedCauseText({ routeId: causeV2LinkId(route.routeId) }, result.campaign.title, locale);
   const title = `${text?.title ?? result.campaign.title} · Salapi`;
-  const description = (text?.summary ?? result.campaign.summary) || undefined;
-  const shared = await parent;
-  return { title, description, openGraph: { type: "website", siteName: "Salapi", title, description, images: shared?.openGraph?.images },
-    twitter: { card: "summary_large_image", title, description, images: shared?.twitter?.images } };
+  const display = text?.cover ? undefined : await readCauseDisplay(route.routeId, result.campaign, result.contractId).catch(() => undefined);
+  // A cause published without a summary is introduced by its story's first paragraph.
+  const description = (text?.summary ?? result.campaign.summary) || display?.story?.split("\n")[0] || undefined;
+  const cover = text?.cover ?? display?.coverSrc;
+  const shared = cover ? null : await parent;
+  const photo = cover ? [{ url: isOptimizableMedia(cover) ? optimizedMediaUrl(cover, 1080) : cover, alt: text?.title ?? result.campaign.title }] : null;
+  return { title, description, openGraph: { type: "website", siteName: "Salapi", title, description, images: photo ?? shared?.openGraph?.images },
+    twitter: { card: "summary_large_image", title, description, images: photo ?? shared?.twitter?.images } };
 }
 
 /** The server's clock in ledger seconds, so the first client frame of a countdown matches the markup. */
@@ -80,13 +93,12 @@ export default async function CauseAliasPage({ params, searchParams }: { params:
     marketRead.catch(() => {});
     const result = await readCauseV2(route.routeId);
     if (!result.ok) notFound();
-    const harness = causeV2HarnessDetail(route.routeId);
     // Activity (donations and organizer updates) streams in after the page: its section shimmers meanwhile, and the
     // cover, story and figures do not wait for it.
     const activity = publicCauseV2Activity(result.contractId, result.campaign).catch(() => CAUSE_V2_ACTIVITY_EMPTY);
     // Donor reviews stream the same way (read only for a cause with on-chain ratings).
     const reviews = publicCauseV2Reviews(result.contractId, result.campaign).catch(() => CAUSE_V2_REVIEWS_UNAVAILABLE);
-    const [display, market] = await Promise.all([harness ? harness.display : publicCauseV2Display(result.campaign, result.contractId), marketRead]);
+    const [display, market] = await Promise.all([readCauseDisplay(route.routeId, result.campaign, result.contractId), marketRead]);
     const initialTab = tab === "proof" ? "Proof" : tab === "activity" || tab === "comments" ? "Activity" : tab === "reviews" ? "Reviews" : "Story";
     // The cause's asset is its deployment's (`v3-` and `v4-` are USDC, also for the dev/CI harness twin): exact figures.
     const usdcCause = isUsdcCauseRouteKey(route.key);

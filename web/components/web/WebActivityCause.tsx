@@ -116,7 +116,7 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
       {tab === "gifts" ? gifts
         : feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
           : <><CauseActivityFeed only="Organizer" {...feedProps} />
-            <CauseProofOfDelivery campaign={(feed as Feed).campaign} namespace={causeApiNamespace(key)} className={styles.causeProof} /></>
+            <CauseProofOfDelivery campaign={(feed as Feed).campaign} namespace={causeApiNamespace(key)} activity={(feed as Feed).activity} className={styles.causeProof} /></>
           : <p className={styles.causeWait}>{feed === "failed" ? <>{t(tab === "activity" ? "Donations couldn't be loaded right now." : "Updates couldn't be loaded right now.")}{" "}
             <button type="button" onClick={refresh} disabled={reading}>{t("Try again")}</button></> : t("Loading activity…")}</p>}
     </div>

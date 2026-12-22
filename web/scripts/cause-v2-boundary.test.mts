@@ -8,6 +8,7 @@ import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, C
   causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
   causeKycSoon, causeKycSoonNote, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
+import { causeV2ProofDue, causeV2RefundsOpenedAt } from "../lib/cause-v2-view.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
@@ -412,6 +413,25 @@ test("the payout screen maps every Cause v2 state onto the source proof steps an
   assert.equal(causeV2Proof(released), "released");
   assert.equal(causeV2Turn(released), -1);
   assert.equal(causeV2ClaimMissing(released, true), null);
+});
+
+test("the proof deadline and the day refunds opened follow the contract's own clock", () => {
+  const DAY = 86_400n, stage = { proofHash: null, reviewDeadline: "0", approvedAt: null, dueDate: "0" };
+  const base = { state: "AwaitingProof", escrow: "5", currentStage: 0, fundingClosedAt: "1000000", lastReleaseAt: null, stages: [stage],
+    config: { fundingDeadline: "2000000", recurring: false } } as unknown as Parameters<typeof causeV2ProofDue>[0];
+  const at = (seconds: bigint) => seconds.toString();
+  assert.equal(causeV2ProofDue(base), at(1_000_000n + 7n * DAY));
+  assert.equal(causeV2ProofDue({ ...base, fundingClosedAt: null }), at(2_000_000n + 7n * DAY), "no early close: the funding deadline");
+  const dated = [{ ...stage, dueDate: "3000000" }, { ...stage, dueDate: "4000000" }] as typeof base.stages;
+  assert.equal(causeV2ProofDue({ ...base, stages: dated, config: { ...base.config, recurring: true } }), at(3_000_000n + 7n * DAY));
+  assert.equal(causeV2ProofDue({ ...base, currentStage: 1, stages: dated, lastReleaseAt: "5000000" }), at(5_000_000n + 7n * DAY), "a late payout moves the next stage's start");
+  for (const quiet of [{ escrow: "0" }, { state: "Scheduled" }, { state: "InReview" }]) assert.equal(causeV2ProofDue({ ...base, ...quiet } as typeof base), null);
+  const refundable = { ...base, state: "Refundable" } as typeof base;
+  const only = (extra: object) => ({ ...refundable, stages: [{ ...stage, ...extra }] as typeof base.stages });
+  assert.equal(causeV2RefundsOpenedAt(base), null);
+  assert.equal(causeV2RefundsOpenedAt(refundable), at(1_000_000n + 7n * DAY));
+  assert.equal(causeV2RefundsOpenedAt(only({ proofHash: "a", reviewDeadline: "1500000" })), "1500000");
+  assert.equal(causeV2RefundsOpenedAt(only({ proofHash: "a", reviewDeadline: "1500000", approvedAt: "1400000" })), at(1_400_000n + 30n * DAY));
 });
 
 test("recurring stages read Paid, the stage in turn, and Waiting, with a dated note while scheduled", () => {

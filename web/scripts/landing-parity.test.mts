@@ -29,6 +29,18 @@ test("landing matches the prototype's page bar, three languages, four figures, a
   assert.match(css, /\[data-lp='app'\] \.lp-lang \{/);
 });
 
+// WhatsApp and X read the first HTML only: the landing carries its own card (full addresses, a static file has no
+// metadataBase), and every app page is named by its own title, so the layout must not set one for all of them.
+test("a shared link names the page it opens, with a picture, and never Arisan", () => {
+  for (const tag of ['property="og:title" content="Salapi · Community giving, traced on-chain"', 'property="og:image" content="https://salapi.app/opengraph-image.png"',
+    'property="og:description"', 'property="og:url" content="https://salapi.app/"', 'name="twitter:card" content="summary_large_image"']) assert.ok(landing.includes(`<meta ${tag}`), tag);
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /openGraph: \{ type: "website", siteName: "Salapi" \},\s*twitter: \{ card: "summary_large_image" \},/);
+  for (const source of [layout, landing]) assert.doesNotMatch(source, /Arisan/);
+  assert.match(readFileSync(new URL("../app/vault/(home)/page.tsx", import.meta.url), "utf8"), /url: "\/og\/disaster-vault\.jpg"/);
+  assert.ok(existsSync(new URL("../public/og/disaster-vault.jpg", import.meta.url)));
+});
+
 // The bar is 72 tall from 640 px wide, so the 40 px EN | ID | PH pill has 16 px over it and the tabs sit on the same
 // middle line (prototype 29091d4 and 6cc0540, 2026-12-02; Imam: "terlalu mepet ke atas, rounded style tapi mepet keatas").
 test("the bar is 72 tall from 640 wide and the phone and the veil follow it", () => {

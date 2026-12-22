@@ -65,11 +65,6 @@ export function causeHref(id: string, live: boolean) {
   return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
-export function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
-  const phrase = rating.count > 0 ? rating.count === 1 ? "Rated {figure} by {count} donor" : "Rated {figure} by {count} donors" : "Rated {figure}";
-  return causesCopy(locale, phrase).replace("{figure}", rating.figure).replace("{count}", rating.count.toLocaleString("en-US"));
-}
-
 export function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
@@ -90,24 +85,24 @@ function OrganizerPic({ cause }: { cause: PrototypeCause }) {
 
 /** The words after the raised figure: "raised of 1,540.00", "raised", or, when the raised figure is unavailable, "Goal
  *  1,540.00" (or nothing), so a card never reads "Value unavailable raised". */
-export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, dollars = false) {
+export function raisedLine(locale: Parameters<typeof causesCopy>[0], cause: PrototypeCause, target: string | null, namesAsset = false) {
   if (cause.raisedUnavailable) return target ? causesCopy(locale, "Goal {goal}").replace("{goal}", target) : null;
-  // Under a dollar figure (the web version) the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
-  const goal = target && dollars && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
+  // On the web version's wide rows the goal names its asset, as board C-Causes reads: "raised of 1,450.00 USDC".
+  const goal = target && namesAsset && usdcAsDollars(raisedText(cause)) !== null ? `${target} USDC` : target;
   return goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised");
 }
 
-/** The raised figure as the phone prints it: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
+/** The raised figure with its asset: "312.62 USDC", "0 USDC", or an earlier cause's "2,143.79 XLM". */
 export const raisedText = (cause: PrototypeCause) => cause.raisedDisplay ?? (cause.raised === 0 ? "0 USDC" : `${money(cause.raised)} USDC`);
 
-/** The raised figure, as the prototype prints it, plus the estimate note for assistive technology. `dollars`: the web
- *  version prints a USDC figure in dollars, as its Home and Vault do (owner, 16 Dec 2026); the phone keeps "USDC". */
-export function Raised({ cause, flow = false, dollars = false }: { cause: PrototypeCause; flow?: boolean; dollars?: boolean }) {
+/** The raised figure, plus the estimate note for assistive technology. A USDC figure is printed in dollars, as a cause's
+ *  donation rows and the Vault balance are (owner: the web version 16 Dec 2026, the phone 22 Dec 2026). */
+export function Raised({ cause, flow = false }: { cause: PrototypeCause; flow?: boolean }) {
   const { locale } = useT();
   // An earlier XLM cause once lists read in dollars, with no quote: its raised figure is unknown, never its XLM.
   if (cause.raisedUnavailable) return <>{VALUE_UNAVAILABLE[locale]}</>;
   const text = raisedText(cause);
-  const figure = (dollars && usdcAsDollars(text)) || text;
+  const figure = usdcAsDollars(text) || text;
   // The featured card rolls its raised figure with its share (MoneyFlow); a small card's ellipsis line keeps it as text,
   // since one NumberFlow box cannot be cut short with "…".
   return <>{flow ? <MoneyFlow value={figure} /> : figure}
@@ -200,7 +195,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
   const prefetch = useConnectionAllowsExtras();
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  const dollars = useWebLayoutShown();
+  const web = useWebLayoutShown();
   return <article className={styles.featuredWrap} data-embedded={embedded || undefined}>
     <Link className={styles.featured} href={href} prefetch={prefetch ? undefined : false}>
       <span className={styles.featuredImage}><CausePhoto cause={cause} large live={live} first={first} /></span>
@@ -213,12 +208,12 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
           <OrganizerPic cause={cause} />
           <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
         </span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
-        <span><b><Raised cause={cause} flow dollars={dollars} /></b>{" "}
-          {raisedLine(locale, cause, target, dollars)}</span>
+        <span><b><Raised cause={cause} flow /></b>{" "}
+          {raisedLine(locale, cause, target, web)}</span>
         {target && <strong aria-hidden="true"><MoneyFlow value={`${percent(cause)}%`} /></strong>}
       </span>
       {embedded && reachLine(locale, cause) && <span className={styles.reach}>{reachLine(locale, cause)}</span>}
@@ -239,7 +234,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
   const [category, ...more] = causeCategories(cause);
   const rating = ratingFor(cause, live);
   const target = goalDisplay(cause);
-  const dollars = useWebLayoutShown();
+  const web = useWebLayoutShown();
   // A visible card prefetches its cause's loading frame (a tap then shows it at once), except with Data Saver or on a
   // 2G/3G-class connection, where those optional bytes would compete with the catalog's photos.
   return <Link href={href} className={styles.smallCard} data-list={list || undefined} prefetch={prefetch ? undefined : false}>
@@ -255,12 +250,12 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       {byline && <span className={styles.smallByline}>
         <OrganizerPic cause={cause} />
         <span className={styles.organizer}>{cause.organizer}</span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>}
       <Progress cause={cause} />
-      <b className={styles.smallRaised}><Raised cause={cause} dollars={dollars} /></b>
+      <b className={styles.smallRaised}><Raised cause={cause} /></b>
       <span className={styles.smallSub}>
-        {raisedLine(locale, cause, target, dollars)}</span>
+        {raisedLine(locale, cause, target, web)}</span>
     </span>
   </Link>;
 }

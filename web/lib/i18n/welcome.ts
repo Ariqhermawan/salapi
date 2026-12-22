@@ -21,7 +21,7 @@ export const WELCOME_COPY = {
   "Pause": ["I-pause", "Jeda", "Tạm dừng"],
   "Photo {n} of {total}": ["Larawan {n} sa {total}", "Foto {n} dari {total}", "Ảnh {n} / {total}"],
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
-  "Amount · USD": ["Halaga · USD", "Nominal · USD", "Số tiền · USD"],
+  "Amount · USD": ["Halaga · USD", "Jumlah · USD", "Số tiền · USD"],
   "Pay from": ["Magbayad mula sa", "Bayar dari", "Thanh toán từ"],
   "Salapi balance · after sign-in": ["Balanse sa Salapi · pagka-sign in", "Saldo Salapi · setelah masuk", "Số dư Salapi · sau khi đăng nhập"],
   "Network fee · Paid by Salapi": ["Network fee · Sagot ng Salapi", "Biaya jaringan · Ditanggung Salapi", "Phí mạng · Salapi chi trả"],
@@ -29,11 +29,11 @@ export const WELCOME_COPY = {
   "Sign in to donate {amount}": ["Mag-sign in para mag-donate ng {amount}", "Masuk untuk berdonasi {amount}", "Đăng nhập để quyên góp {amount}"],
   "Your wallet is created when you sign in, with no seed phrase to write down.": [
     "Gagawin ang iyong wallet pagka-sign in mo, walang seed phrase na kailangang isulat.",
-    "Dompetmu dibuat saat kamu masuk, tanpa seed phrase yang perlu dicatat.",
+    "Wallet-mu dibuat saat kamu masuk, tanpa seed phrase yang perlu dicatat.",
     "Ví của bạn được tạo khi bạn đăng nhập, không cần ghi lại cụm từ khôi phục.",
   ],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
-  "Choose an amount": ["Pumili ng halaga", "Pilih nominal", "Chọn số tiền"],
+  "Choose an amount": ["Pumili ng halaga", "Pilih jumlah", "Chọn số tiền"],
   "Previous photo": ["Naunang larawan", "Foto sebelumnya", "Ảnh trước"],
   "Next photo": ["Susunod na larawan", "Foto berikutnya", "Ảnh tiếp theo"],
 } as const satisfies Record<string, readonly [string, string, string]>;

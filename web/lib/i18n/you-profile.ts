@@ -19,6 +19,8 @@ export const YOU_COPY = {
   "Joined {date}": ["Sumali noong {date}", "Bergabung {date}", "Tham gia {date}"],
   "Add social links": ["Magdagdag ng social links", "Tambah tautan sosial", "Thêm liên kết mạng xã hội"],
   "Your giving": ["Ang iyong pagbibigay", "Donasimu", "Bạn đã ủng hộ"],
+  "Your giving shows up here": ["Dito lalabas ang iyong pagbibigay", "Donasimu akan tampil di sini", "Các khoản ủng hộ của bạn sẽ hiện ở đây"],
+  "Sign in to see the causes you support and the ones you save.": ["Mag-sign in para makita ang mga cause na tinulungan at naka-save mo.", "Masuk untuk melihat galang dana yang kamu dukung dan yang kamu simpan.", "Đăng nhập để xem các mục bạn đã ủng hộ và đã lưu."],
   "Only you": ["Ikaw lang", "Hanya kamu", "Chỉ bạn"],
   "On your profile": ["Nasa profile mo", "Di profilmu", "Trên hồ sơ của bạn"],
   "Given all time": ["Kabuuang naibigay", "Total donasi", "Tổng đã ủng hộ"],

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { RiApps2Line, RiArrowDownLine, RiArrowLeftDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiSendPlaneLine, RiStarLine, RiWallet3Line } from "@remixicon/react";
+import { RiApps2Line, RiArrowDownLine, RiArrowLeftDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiFileUploadLine, RiGroupLine, RiHandHeartLine, RiMegaphoneLine, RiRefund2Line, RiSendPlaneLine, RiStarLine, RiWallet3Line } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useWebView } from "@/components/WebView";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
@@ -239,7 +239,7 @@ function notificationGroups(entries: InboxEntry[], locale: Locale, today: string
 const FEED_ICON: Record<InboxKind, typeof RiMegaphoneLine> = {
   report: RiMegaphoneLine, arisan: RiGroupLine, sent: RiSendPlaneLine, received: RiArrowLeftDownLine, donated: RiHandHeartLine,
   vault: RiDoorLockBoxLine, room: RiGroupLine, topup: RiArrowDownLine, withdraw: RiArrowUpLine, payout: RiArrowLeftDownLine,
-  rate: RiStarLine, live: RiMegaphoneLine,
+  rate: RiStarLine, live: RiMegaphoneLine, proof: RiFileUploadLine, refund: RiRefund2Line,
 };
 
 type WebFilter = "all" | "payments" | "causes";
@@ -249,7 +249,7 @@ const WEB_FILTERS = ["all", "payments", "causes"] as const;
  *  are neither, so they show under All only. */
 const KIND_FILTER: Record<InboxKind, Exclude<WebFilter, "all"> | null> = {
   sent: "payments", received: "payments", topup: "payments", withdraw: "payments", payout: "payments",
-  donated: "causes", live: "causes", rate: "causes", report: "causes",
+  donated: "causes", live: "causes", rate: "causes", report: "causes", proof: "causes", refund: "causes",
   vault: null, room: null, arisan: null,
 };
 const FILTER_ICON: Record<WebFilter, typeof RiMegaphoneLine> = { all: RiApps2Line, payments: RiWallet3Line, causes: RiHandHeartLine };

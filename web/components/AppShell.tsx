@@ -10,6 +10,7 @@ import { shellCopy } from "@/lib/i18n/app-shell";
 import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
+import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { localStore, startSeen } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
@@ -23,9 +24,9 @@ export function useOnline(): boolean {
   return useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
 }
 
-const OFFLINE_ART = "/illustrations/empty-offline.png";
+const OFFLINE_ART = "/illustrations/empty-offline.webp";
 /** The Dark file of the same drawing (source `EMPTY_ART.offline.dark`); globals.css swaps it in under Dark. */
-const OFFLINE_ART_DARK = "/illustrations/empty-offline-dark.png";
+const OFFLINE_ART_DARK = "/illustrations/empty-offline-dark.webp";
 
 /** Figma 17 (source `Offline17`): the doodle, "You're offline", one line and "Try again". "Try again" checks the
  *  connection and answers on the screen, since the screen covers every toast. */
@@ -64,14 +65,11 @@ function OfflineContent({ onBack }: { onBack?: () => void }) {
 export function OfflineOverlay() {
   const online = useOnline();
   // Warm the drawing while there is a connection, so it is in the page's image cache when the connection goes (the
-  // service worker also keeps it). Idle, once per page load.
-  useEffect(() => {
+  // service worker also keeps it). Once per page load, after the screen's own reads and photos.
+  useEffect(() => whenScreenSettled(() => {
     // Both files: the look can change while offline.
-    const warm = () => { for (const src of [OFFLINE_ART, OFFLINE_ART_DARK]) { const art = new Image(); art.src = src; } };
-    if (typeof window.requestIdleCallback === "function") { const id = window.requestIdleCallback(warm, { timeout: 5000 }); return () => window.cancelIdleCallback(id); }
-    const timer = setTimeout(warm, 3000);
-    return () => clearTimeout(timer);
-  }, []);
+    for (const src of [OFFLINE_ART, OFFLINE_ART_DARK]) { const art = new Image(); art.src = src; }
+  }), []);
   if (online) return null;
   return <div className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay">
     <OfflineContent />

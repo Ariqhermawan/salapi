@@ -1,10 +1,16 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
 import { vaultPageChoice } from "@/lib/server/vaultViewer";
 
-export const metadata = {
+// The share card is the Vault's own pig (public/prototype-ui/disaster-vault-funded.webp) on the brand background. A
+// page's openGraph and twitter replace the layout's whole objects, so their other fields are restated.
+const shareImages = [{ url: "/og/disaster-vault.jpg", width: 1200, height: 630, alt: "The Disaster Vault, a glass piggy bank" }];
+export const metadata: Metadata = {
   title: "Disaster Vault · Salapi",
   description: "A shared disaster relief pool with on-chain approvals and public activity.",
+  openGraph: { type: "website", siteName: "Salapi", images: shareImages },
+  twitter: { card: "summary_large_image", images: shareImages },
 };
 export const dynamic = "force-dynamic";
 

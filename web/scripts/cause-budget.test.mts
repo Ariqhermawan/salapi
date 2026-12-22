@@ -42,7 +42,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("Create step 4: optional, and once a line is filled Continue and launch wait for it to equal the goal", () => {
   const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(screen, /const validBudget = !budgetHalf && \(!budgetLines\.length \|\| budgetTotal === targetCents\);/);
-  assert.match(screen, /: validGoal && validBudget && \(!recurring \|\| stagesComplete\);/);
+  assert.match(screen, /: validGoal && validBudget && \(!recurring \|\| stagesComplete && !stageTooLong\);/);
   assert.match(screen, /photoCount >= MEDIA_MIN && validGoal && validBudget && \(!recurring \|\| stagesComplete\);/);
   // Saved with the draft as finished lines only; a reload shows them again as typed text, cents never through a float.
   assert.match(screen, /organizerFeeBps: Math\.round\(fee \* 100\), recurring, budget: budgetLines,/);

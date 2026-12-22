@@ -1,7 +1,7 @@
 import test from "node:test";
 import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -269,4 +269,21 @@ test("owned rendered screens contain no untranslated user-facing JSX prose", () 
     }
     visit(ast);
   }
+});
+
+// One word per idea in Indonesian (22 Dec 2026): the same money label must not change between screens.
+test("the Indonesian money words are the same on every screen", () => {
+  const dir = new URL("../lib/i18n/", import.meta.url);
+  const words: Record<string, string> = { "Your wallet is empty": "Wallet kamu masih kosong", "Add money": "Isi saldo", Amount: "Jumlah", "Organizer fee": "Bagian penggalang dana" };
+  const seen = new Set<string>();
+  for (const file of readdirSync(dir).filter(name => name.endsWith(".ts"))) {
+    const source = readFileSync(new URL(file, dir), "utf8");
+    assert.doesNotMatch(source, /dompet(?! dhuafa)/i, `${file} says wallet`);
+    // Rows are `"English": ["tl", "id", "vi"]`.
+    for (const [, key, id] of source.matchAll(/^\s*"([^"]+)": \["[^"]*", "([^"]*)", "[^"]*"\]/gm)) if (Object.hasOwn(words, key)) {
+      seen.add(key);
+      assert.equal(id, words[key], `${file}: ${key}`);
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(words).sort());
 });

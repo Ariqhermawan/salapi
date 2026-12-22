@@ -68,6 +68,37 @@ export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">
   return campaign.stages.reduce((sum, stage) => sum + (stage.released ? BigInt(stage.funded) : 0n), 0n).toString();
 }
 
+/** The contract's proof and rating windows, and how long an approved stage waits for its identity check or waiver. */
+const PROOF_WINDOW_SECONDS = 7n * 86_400n;
+const KYC_WINDOW_SECONDS = 30n * 86_400n;
+type StageClock = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "fundingClosedAt" | "lastReleaseAt" | "stages" | "config">;
+const later = (a: bigint, b: bigint) => a > b ? a : b;
+
+/** When refunds open if the stage in turn gets no proof: 7 days after funding ended, or after that stage opened (the
+ *  contract's `no_proof_deadline`). */
+function proofDeadline(campaign: StageClock): bigint {
+  const stageDue = BigInt(campaign.stages[campaign.currentStage]?.dueDate ?? "0");
+  const start = campaign.currentStage > 0 ? later(BigInt(campaign.lastReleaseAt ?? campaign.config.fundingDeadline), stageDue)
+    : campaign.config.recurring ? later(BigInt(campaign.fundingClosedAt ?? campaign.config.fundingDeadline), stageDue)
+      : BigInt(campaign.fundingClosedAt ?? campaign.config.fundingDeadline);
+  return start + PROOF_WINDOW_SECONDS;
+}
+
+/** The last day to post proof (ledger seconds) while a cause waits for it with money in escrow, else null. */
+export function causeV2ProofDue(campaign: StageClock): string | null {
+  if (campaign.state !== "AwaitingProof" || campaign.stages[campaign.currentStage]?.proofHash || BigInt(campaign.escrow) <= 0n) return null;
+  return proofDeadline(campaign).toString();
+}
+
+/** When refunds opened (ledger seconds): no proof in time, fewer than three ratings in time, or an approved stage whose
+ *  payout wallet had no identity check or waiver in time. Null while refunds are closed. */
+export function causeV2RefundsOpenedAt(campaign: StageClock): string | null {
+  if (campaign.state !== "Refundable") return null;
+  const stage = campaign.stages[campaign.currentStage];
+  if (!stage?.proofHash) return proofDeadline(campaign).toString();
+  return stage.approvedAt ? (BigInt(stage.approvedAt) + KYC_WINDOW_SECONDS).toString() : stage.reviewDeadline;
+}
+
 export type StatusLine =
   | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof."; date: string; amount: string }
   | { key: "{paid} of {total} stages paid. {amount} stays in escrow until donors rate the proof for stage {stage}."; paid: number; total: number; amount: string; stage: number }
@@ -79,6 +110,7 @@ export type StatusLine =
   | { key: "{amount} was released to the payout wallet after donors rated the proof."; amount: string }
   | { key: "Refunds are open. Donors can claim what is still held, including fees." }
   | { key: "Funding closed {date}. The next payout stage is scheduled."; date: string }
+  | { key: "If no proof is posted by {date}, refunds open."; date: string }
   | { key: "This cause has ended." };
 
 /** One sentence under the figures of a cause that is not simply taking donations (prototype `statusLine`).

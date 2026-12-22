@@ -88,7 +88,7 @@ function cardFigure(cents: number): string {
  * Display only: stroops stay untouched for donation, refund and payout.
  */
 /**
- * A card's USDC figure in dollars, for the web version (board C-Causes: "$280.28 raised of 1,450.00 USDC"):
+ * A card's USDC figure in dollars, on the phone and the computer (board C-Causes: "$280.28 raised of 1,450.00 USDC"):
  * "312.62 USDC" to "$312.62", "< 0.01 USDC" to "< $0.01", "0 USDC" to "$0.00". Null for any other text, so an XLM
  * figure is never relabelled. Display only.
  */

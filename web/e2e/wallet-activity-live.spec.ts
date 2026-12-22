@@ -52,6 +52,7 @@ const sources = {
   // Next inlines NEXT_PUBLIC_SUPABASE_URL; this page has none, so no photo here is a public-bucket one to resize.
   "@/lib/ui/optimized-media": `const process={env:{}};\n${compile("lib/ui/optimized-media.ts")}`,
   "@/lib/inbox": compile("lib/inbox.ts"),
+  "./cause-date.ts": compile("lib/cause-date.ts"),
   "@/lib/cause-deployment": compile("lib/cause-deployment.ts"),
   "@/lib/i18n/inbox": compile("lib/i18n/inbox.ts"),
   "./circles/seed": compile("lib/circles/seed.ts"),
@@ -93,6 +94,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
       // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
       './TransferActivityDetail':{__esModule:true,default:()=>null},
       '@/components/WebView':{useWebView:()=>false,useWebLayoutShown:()=>false},
+      './AccountKit':{useScrolled:()=>false},
       '@/components/web/WebActivity':{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null},
       '@/components/SessionCookieHint':{useNoSessionCookie:()=>false},
       '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},

@@ -13,12 +13,12 @@ import styles from "@/components/cause/CauseSource.module.css";
 function MissingPage({ title, heading, line, primary }: { title: string; heading: string; line: string; primary: boolean }) {
   const t = useCauseCopy();
   const back = useGoBack("/causes");
-  return <div className={styles.missingScreen} data-testid="cause-missing">
+  return <div className={styles.missingScreen} data-testid="cause-missing" data-web-wide="" data-web-missing="">
     <header className={styles.screenHeader}>
       <button type="button" className={styles.iconBtn} aria-label={t("Back")} onClick={back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <h1>{title}</h1>
     </header>
-    <div className={styles.middle}>
+    <section className={styles.middle}>
       <span className={styles.emptyArt} aria-hidden="true">
         {/* eslint-disable-next-line @next/next/no-img-element -- the prototype's line drawing, shown at its own size */}
         <img src="/prototype-ui/empty-missing.png" alt="" />
@@ -28,7 +28,7 @@ function MissingPage({ title, heading, line, primary }: { title: string; heading
       <div className={styles.middleAction}>
         <Link href="/causes" replace className={`${styles.btn} ${primary ? styles.btnPrimary : styles.btnSecondary}`}>{t("Browse causes")}</Link>
       </div>
-    </div>
+    </section>
   </div>;
 }
 

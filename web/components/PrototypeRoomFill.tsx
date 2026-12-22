@@ -45,8 +45,8 @@ function paintedSpans(route: HTMLElement, fill: HTMLElement): [number, number][]
 export default function PrototypeRoomFill() {
   const pathname = usePathname();
   // Production fills the empty room on the Arisan and Disaster Vault screens
-  // this area owns; other areas opt in when their screens are verified.
-  const enabled = isLocalPreview || /^\/(?:arisan|vaults|vault|ngo)(?:\/|$)/.test(pathname);
+  // this area owns, and on Language and Currency; other areas opt in when verified.
+  const enabled = isLocalPreview || /^\/(?:arisan|vaults|vault|ngo|settings\/(?:language|currency))(?:\/|$)/.test(pathname);
   const ref = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
@@ -63,7 +63,7 @@ export default function PrototypeRoomFill() {
       fill.hidden = true;
       if (screen.scrollHeight > screen.clientHeight + 1) return;
       if (route.querySelector('[data-send-pending="true"]')) return;
-      if (route.querySelector('[class*="roomDoodle"], [class*="shortDoodle"], [class*="successDoodle"]')
+      if (route.querySelector('[class*="roomDoodle"], [class*="shortDoodle"], [class*="successDoodle"], [class*="PrototypeDoodle"], [class*="emptyArt"]')
         || pathname === "/learn"
         || pathname === "/vaults/join"
         || pathname === "/manage/reading-zines/edit"
@@ -121,7 +121,7 @@ export default function PrototypeRoomFill() {
 
   if (!enabled) return null;
   const doodle = ART[kind(pathname)];
-  return <span ref={ref} className={styles.fill} aria-hidden="true" hidden>
+  return <span ref={ref} className={styles.fill} data-room-fill="" aria-hidden="true" hidden>
     <img className={styles.light} src={doodle.light} alt="" />
     <img className={styles.dark} src={doodle.dark} alt="" />
   </span>;

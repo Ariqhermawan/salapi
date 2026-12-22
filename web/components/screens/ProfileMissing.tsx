@@ -15,7 +15,7 @@ export default function ProfileMissing({ kind }: { kind: "organizer" | "ngo" }) 
   const { locale } = useT();
   const c = organizerProfileCopy(locale);
   const back = useGoBack(kind === "organizer" ? "/causes" : "/vault?tab=activity");
-  return <div className={styles.screen}>
+  return <div className={styles.screen} data-web-wide="" data-web-missing="">
     <CauseScreenHeader title={kind === "organizer" ? c("Organizer") : c("NGO")} onBack={back} backLabel={c("Back")} />
     <section className={styles.empty}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
