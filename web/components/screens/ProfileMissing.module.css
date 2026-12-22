@@ -9,4 +9,4 @@
 .empty button:active { scale:.96; }
 @media (hover:hover) and (pointer:fine) { .empty button:hover { background:var(--sl-surface-alt); } }
 /* On the web card the button is white on white: it takes the soft surface instead. */
-@media (min-width:1024px) and (pointer:fine) { :global(html[data-view="web"]) .empty button { border-color:transparent; background:var(--sl-surface-alt); } }
+@media (min-width:1024px) and (pointer:fine) { :global(html[data-view="web"]) .empty button { border-color:transparent; background:var(--sl-surface-alt); } :global(html[data-view="web"]) .empty button:hover { border-color:var(--sl-field-line); } }
