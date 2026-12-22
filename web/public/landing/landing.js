@@ -3,9 +3,6 @@
   const appPage = root.dataset.lp === "app";
   const frame = document.querySelector("iframe.live-app");
   const veil = document.getElementById("lp-veil");
-  const panel = document.querySelector(".lp");
-  const slot = document.querySelector(".device-slot");
-  const device = slot?.querySelector(".device");
   const languageKey = "salapi-lp-language";
   const localeKey = "salapi_locale";
   const veilKey = "salapi-lp-veil";
@@ -24,9 +21,9 @@
       lead1: "Fund local causes and see every donation on the Stellar ledger.", lead2: "Send USDC to friends with just an @username.",
       linksLabel: "Try Salapi", linkCauses: "Give with clarity", linkCausesNote: "Causes with proof on Stellar",
       linkSend: "Send by @username", linkSendNote: "USDC to a name, not an address",
-      phoneLabel: "Salapi’s Home screen on a phone", back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
+      back: "Back to Salapi’s home page", language: "Language", loading: "Loading",
       statsLabel: "Salapi in numbers", live: "Live on Stellar Testnet", statSignups: "Sign-ups", statOrganizers: "Registered organizers", statCauses: "Causes", statRaised: "Total raised", statVolume: "Donation & send volume", statDonors: "Donors",
-      tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App", tabMobile: "Try with Mobile Version", tabWeb: "Try with Web Version",
+      organizersAfter: "organizers have registered on Testnet so far.", tabsLabel: "Pages", tabHome: "Home", tabApp: "Try the App", tabMobile: "Try with Mobile Version", tabWeb: "Try with Web Version",
     },
     id: {
       heroTitle: "Salapi · Donasi komunitas, terlacak on-chain", appTitle: "Salapi · Coba aplikasinya", by: "oleh Catatu", awardBefore: "Finalis", awardAfter: "Manila 2026",
@@ -37,9 +34,9 @@
       lead1: "Dukung galang dana lokal dan lihat setiap donasi di ledger Stellar.", lead2: "Kirim USDC ke teman cukup dengan @username.",
       linksLabel: "Coba Salapi", linkCauses: "Donasi transparan", linkCausesNote: "Galang dana dengan bukti di Stellar",
       linkSend: "Kirim ke @username", linkSendNote: "USDC ke nama, bukan alamat",
-      phoneLabel: "Layar Beranda Salapi di ponsel", back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
+      back: "Kembali ke halaman utama Salapi", language: "Bahasa", loading: "Memuat",
       statsLabel: "Salapi dalam angka", live: "Live di Stellar Testnet", statSignups: "Pendaftar", statOrganizers: "Penggalang terdaftar", statCauses: "Galang dana", statRaised: "Total terkumpul", statVolume: "Volume donasi & kirim uang", statDonors: "Donatur",
-      tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App", tabMobile: "Coba Versi Mobile", tabWeb: "Coba Versi Web",
+      organizersAfter: "penggalang sudah terdaftar di Testnet sejauh ini.", tabsLabel: "Halaman", tabHome: "Beranda", tabApp: "Coba App", tabMobile: "Coba Versi Mobile", tabWeb: "Coba Versi Web",
     },
     tl: {
       heroTitle: "Salapi · Bayanihang tulong, nakatala on-chain", appTitle: "Salapi · Subukan ang App", by: "ng Catatu", awardBefore: "Finalist", awardAfter: "Manila 2026",
@@ -50,9 +47,9 @@
       lead1: "Tumulong sa mga lokal na layunin at makita ang bawat donasyon sa Stellar ledger.", lead2: "Magpadala ng USDC sa kaibigan gamit lang ang @username.",
       linksLabel: "Subukan ang Salapi", linkCauses: "Donasyong malinaw", linkCausesNote: "Mga layuning may patunay sa Stellar",
       linkSend: "Padala sa @username", linkSendNote: "USDC sa pangalan, hindi sa address",
-      phoneLabel: "Ang Home screen ng Salapi sa telepono", back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
+      back: "Bumalik sa home page ng Salapi", language: "Wika", loading: "Naglo-load",
       statsLabel: "Salapi sa mga numero", live: "Live sa Stellar Testnet", statSignups: "Nag-sign up", statOrganizers: "Rehistradong organizer", statCauses: "Fundraiser", statRaised: "Nalikom", statVolume: "Volume: ambag, padala", statDonors: "Donor",
-      tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan", tabMobile: "Subukan sa Mobile", tabWeb: "Subukan sa Web",
+      organizersAfter: "organizer na ang nakarehistro sa Testnet sa ngayon.", tabsLabel: "Mga pahina", tabHome: "Home", tabApp: "Subukan", tabMobile: "Subukan sa Mobile", tabWeb: "Subukan sa Web",
     },
   };
 
@@ -81,7 +78,6 @@
     document.querySelectorAll("[data-language]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.language === lang));
     });
-    slot?.setAttribute("aria-label", words.phoneLabel);
     renderStats();
     document.querySelector(".lp-back")?.setAttribute("aria-label", words.back);
     const veilText = veil?.querySelector(".lp-veil-text");
@@ -115,7 +111,7 @@
   // (app/globals.css, pointer: coarse).
   const handheld = window.matchMedia?.("(pointer: coarse)").matches ?? false;
   // A computer (from 1024 px with a mouse or trackpad: the web version's own test, app/globals.css) opens the hero's
-  // links and phone as the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24): /web keeps the choice and opens the
+  // links as the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24): /web keeps the choice and opens the
   // screen the link names (lib/web-view.ts WEB_VIEW_SCREENS). The phone page stays for a narrower window, and for
   // whoever is on it ("Phone version", /web?version=phone, or a shared link): its links stay in the phone. The bar's
   // app tab is "Try with Mobile Version" on a computer, beside "Try with Web Version", so it keeps the phone page (web
@@ -176,7 +172,6 @@
     } catch {}
     followFrame();
   }
-  const frameSrc = frame?.dataset.src || "/app";
   let frameReady = Promise.resolve();
   if (frame && appPage && !handheld) {
     frame.addEventListener("load", watchFrame);
@@ -201,13 +196,6 @@
     });
     // A screen change the history hooks miss (the app may replace them after load) is still caught within a second.
     setInterval(() => { if (!document.hidden) followFrame(); }, 1000);
-  } else if (frame && !appPage) {
-    // The hero shows the phone only from 1024 px wide (a computer; a phone and a tablet have one column, owner,
-    // 10 Dec 2026), and never loads the app behind a hidden picture.
-    const wide = window.matchMedia("(min-width: 1024px)");
-    const show = () => { if (wide.matches && !frame.getAttribute("src")) frame.src = withCampaign(frameSrc); };
-    show();
-    wide.addEventListener?.("change", show);
   }
 
   // The language chosen in the app wins: the landing used to write its own guess over it on every visit.
@@ -320,6 +308,12 @@
       label.textContent = copy[language(root.lang) ?? "en"][label.dataset.copy];
     }
     statsRow.dataset.state = shown ? "ready" : "off";
+    // The comic's last panel says how many organizers there are, and says nothing while that is not known.
+    const organizers = document.querySelector("[data-organizers]");
+    if (organizers) {
+      organizers.hidden = figures.organizers === null;
+      organizers.firstElementChild.textContent = figures.organizers?.text ?? "";
+    }
   }
   // The figures follow Testnet while the page is open (owner, 10 Dec 2026): they are read again every 30 s while the
   // page is in view, when it comes back into view, and when Back restores it from the back/forward cache, where a read
@@ -469,20 +463,6 @@
       leaveTo(link.href, link);
     });
   });
-  if (device && slot && !appPage) {
-    device.inert = true;
-    slot.setAttribute("role", "img");
-    slot.addEventListener("click", () => leaveTo(appHref(), slot));
-    slot.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); leaveTo(appHref(), slot); }
-    });
-  }
-
-  function decoded(source) {
-    const image = new Image();
-    image.src = source;
-    return image.decode().catch(() => undefined);
-  }
   async function revealWhen(ready) {
     if (!veil || veil.dataset.state !== "on") return;
     await Promise.race([ready.catch(() => undefined), delay(MAX_WAIT_MS)]);
@@ -505,9 +485,7 @@
   // shimmering in place until /api/public/landing-stats answers, so a slow count never holds the whole page.
   const heroReady = Promise.all([
     document.fonts?.ready ?? Promise.resolve(),
-    decoded("/landing/assets/heart-art-line.png"),
-    decoded("/landing/assets/doodle-send.webp"),
-    ...(window.matchMedia("(min-width: 1024px)").matches ? [decoded("/landing/assets/hand-blue.webp")] : []),
+    ...[...document.querySelectorAll(".hero-scene img")].map((image) => image.decode().catch(() => undefined)),
   ]);
   void revealWhen(appPage ? Promise.all([document.fonts?.ready ?? Promise.resolve(), frameReady]) : heroReady);
 
@@ -592,7 +570,15 @@
           else {
             const run = (on) => { cancelAnimationFrame(raf); if (on) raf = requestAnimationFrame(draw); };
             run(true);
-            if (panel && "IntersectionObserver" in window) new IntersectionObserver(([entry]) => run(entry.isIntersecting)).observe(panel);
+            // The paper of the comic hides the folds between the first screen and the foot: nothing is drawn there.
+            const shows = new Set();
+            const watch = new IntersectionObserver((entries) => {
+              for (const entry of entries) shows[entry.isIntersecting ? "add" : "delete"](entry.target);
+              run(shows.size > 0);
+            });
+            for (const place of document.querySelectorAll(".stage-lp, .foot")) watch.observe(place);
+            // A phone that takes the graphics back leaves the plain gradient, not a white page.
+            canvas.addEventListener("webglcontextlost", () => { watch.disconnect(); run(false); bg.classList.add("is-fallback"); });
           }
         }
       }

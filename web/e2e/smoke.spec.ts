@@ -44,15 +44,13 @@ for (const route of ROUTES) {
     expect(resp?.status(), `HTTP status for ${route}`).toBeLessThan(400);
     if (route === "/" && await page.locator("iframe.live-app").count()) {
       await expect(page.getByRole("heading", { name: /Community giving,.*traced on-chain\./ })).toBeVisible({ timeout: 12000 });
-      // The hero draws the handset only from 1024px (landing/lp.css): a phone and a tablet have one column
-      // (owner, 10 Dec 2026). Assert both sides of that breakpoint so neither can regress silently.
-      // A phone never loads the app behind the hidden handset; it loads once the handset shows (landing.js).
-      await expect(page.locator(".device-slot")).toBeHidden({ timeout: 12000 });
-      await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
-      await page.setViewportSize({ width: 1280, height: 900 });
-      await expect(page.locator("iframe.live-app")).toHaveAttribute("src", "/app", { timeout: 12000 });
-      await expect(page.locator("iframe.live-app")).toBeVisible({ timeout: 12000 });
-      await expect(page.frameLocator("iframe.live-app").locator("#app-content")).toBeVisible({ timeout: 12000 });
+      // The first page has two drawings and no handset at any width (Ariq, 23 Dec 2026), and never loads the app behind them.
+      for (const width of [430, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await expect(page.locator(".hs")).toBeVisible({ timeout: 12000 });
+        await expect(page.locator(".device-slot")).toBeHidden({ timeout: 12000 });
+        await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
+      }
     } else if (route === "/docs") {
       await expect(page.getByRole("heading", { name: /Rules you can read\.\s*Proof you can check\./ })).toBeVisible({ timeout: 12000 });
       await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible({ timeout: 12000 });

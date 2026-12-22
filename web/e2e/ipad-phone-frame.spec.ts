@@ -1,47 +1,16 @@
-import { devices, expect, test, type Locator, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 
 // The phone mockup on an iPad (owner's report, real iPad Safari, 2026-12-06): on the landing's Home and Try the App
 // pages the phone was drawn tiny (about 60 and 150 px tall) and upside down. Its scale came from
 // tan(atan2(100dvh - Npx, 868px)), and that Safari read the angle atan2() gives in degrees as radians, so the scale was
 // small and negative. The scale is now plain arithmetic on the window's size as numbers (--vw-n / --vh-n, written by a
-// head script; lib/ui/viewport-size.ts and public/landing/index.html). These checks load each phone at iPad sizes in
-// WebKit and assert it is upright (no rotation, no negative scale), big enough to use, inside the window, and that the
-// scale is the one the numbers give. Since 10 Dec 2026 (owner) only the landing's Home in landscape (1024 px wide or more)
-// draws a phone on an iPad: in portrait the Home is one column with no phone, and Try the App and the app itself open
-// full screen, as on a phone.
+// head script; lib/ui/viewport-size.ts and public/landing/index.html; scripts/landing-parity.test.mts keeps it so).
+// Since 10 Dec 2026 (owner) Try the App and the app itself open full screen on an iPad, as on a phone, and since 23 Dec
+// 2026 (Ariq) the landing's Home has two drawings and no phone at any size: sideways WebKit draws both panels inside the
+// window, upright they start on the first screen and go on below it.
 test.use({ browserName: "webkit", serviceWorkers: "block" });
 
 const IPADS = ["iPad Pro 11", "iPad (gen 7)", "iPad Mini"] as const;
-
-async function phoneGeometry(page: Page, device: Locator) {
-  return device.evaluate(element => {
-    const box = element.getBoundingClientRect();
-    const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
-    const root = document.documentElement;
-    return {
-      a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d,
-      height: box.height, width: box.width, top: box.top, left: box.left, right: box.right,
-      viewport: { width: root.clientWidth, height: root.clientHeight },
-      numbers: { vw: Number(root.style.getPropertyValue("--vw-n")), vh: Number(root.style.getPropertyValue("--vh-n")) },
-    };
-  });
-}
-
-function expectUpright(geometry: Awaited<ReturnType<typeof phoneGeometry>>, minHeight: number) {
-  // Upright: a pure positive scale, the same on both axes.
-  expect(geometry.a).toBeGreaterThan(0);
-  expect(geometry.d).toBeGreaterThan(0);
-  expect(Math.abs(geometry.b)).toBeLessThan(1e-6);
-  expect(Math.abs(geometry.c)).toBeLessThan(1e-6);
-  expect(geometry.a).toBeCloseTo(geometry.d, 6);
-  expect(geometry.a).toBeLessThanOrEqual(1);
-  // Big enough to read and use, and inside the window.
-  expect(geometry.height).toBeGreaterThanOrEqual(minHeight);
-  expect(geometry.left).toBeGreaterThanOrEqual(-1);
-  expect(geometry.right).toBeLessThanOrEqual(geometry.viewport.width + 1);
-  // The head script wrote the window's size as numbers.
-  expect(geometry.numbers).toEqual({ vw: geometry.viewport.width, vh: geometry.viewport.height });
-}
 
 // The app on a touch screen: full height, unscaled and unrounded, no status bar or island drawn, no marketing panel,
 // and its tab bar at the foot of the window.
@@ -78,21 +47,19 @@ for (const name of IPADS) {
     test.describe(`${name}${landscape ? " landscape" : ""}`, () => {
       test.use(device);
 
-      test(landscape ? "the landing's Home phone is upright and sized like the design" : "the landing's Home is one column with no phone", async ({ page }) => {
+      test("the landing's Home shows the two panels and no phone", async ({ page }) => {
         await page.goto("/landing", { waitUntil: "domcontentloaded" });
         await expect(page.locator("html")).toHaveAttribute("data-lp", "hero");
-        if (!landscape) {
-          // lp.css: a tablet (640-1023 wide) has one column and no hand; the app never loads behind it (landing.js).
-          await expect(page.locator(".stage-lp .device-slot")).toBeHidden();
-          await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
-          return;
-        }
-        const geometry = await phoneGeometry(page, page.locator(".stage-lp .device"));
-        expectUpright(geometry, 450);
-        const { vw, vh } = geometry.numbers;
-        // lp.css: desktop (1024+) the phone beside the panel, at most 0.88.
-        expect(vw).toBeGreaterThanOrEqual(1024);
-        expect(geometry.a).toBeCloseTo(Math.min(0.88, (vh - 72 - 32) / 868, (vw - 620) / 700), 4);
+        await page.waitForLoadState("load");
+        await expect(page.locator(".stage-lp .device-slot")).toBeHidden();
+        await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
+        const fit = await page.locator(".hs").evaluate((scene, landscape) => {
+          const box = scene.getBoundingClientRect();
+          return { big: box.height > 300, across: document.documentElement.scrollWidth - innerWidth,
+            seen: landscape ? box.top >= 0 && box.bottom <= innerHeight + 0.5 : box.top <= innerHeight - 200,
+            drawn: [...scene.querySelectorAll("img")].every(image => image.complete && image.naturalWidth > 0) };
+        }, landscape);
+        expect(fit).toEqual({ big: true, across: 0, seen: true, drawn: true });
       });
 
       // Owner, 10 Dec 2026 (real iPad Safari): Try the App drew the app inside a phone. A tablet is a touch screen, so

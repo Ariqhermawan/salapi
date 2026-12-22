@@ -12,10 +12,10 @@ export function isWebView(value: string | undefined | null): boolean {
   return value === "web";
 }
 
-/** The screens the landing's own links open (Give with clarity, Send by @username, Docs). On a computer the landing sends
+/** The screens the landing's own links open (Give with clarity, Send by @username, Start a cause, Docs). On a computer the landing sends
  *  Try the App and these links to the web version (Farrel, 18 Dec 2026, farreledwin/salapi#24), so /web opens one of
  *  them with `?screen=`. Only these: any other value opens Home, so /web never redirects to a path from the address. */
-export const WEB_VIEW_SCREENS: readonly string[] = ["/causes", "/send", "/docs"];
+export const WEB_VIEW_SCREENS: readonly string[] = ["/causes", "/send", "/create", "/docs"];
 
 /** Where /web goes on: Home (/app) or one of WEB_VIEW_SCREENS, or for "Phone version" the landing's Try the App page with
  *  the phone picture (owner, 16 Dec 2026), with only the link's ad and campaign keys (lib/analytics.ts). */

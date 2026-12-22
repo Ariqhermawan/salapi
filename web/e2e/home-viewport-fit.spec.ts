@@ -439,7 +439,7 @@ test.describe("the landing's phone page on a computer", () => {
   // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
   test.use({ isMobile: false, hasTouch: false });
 
-  test("landing handset fits beside the copy and opens the live Salapi app from the page tab", async ({ page }) => {
+  test("the landing's handset fits its page and opens the live Salapi app from the page tab", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/landing", { waitUntil: "domcontentloaded", timeout: 45000 });
     await expect(page.locator(".lp-try")).toHaveCount(0);
@@ -448,7 +448,12 @@ test.describe("the landing's phone page on a computer", () => {
     await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toBeVisible();
     await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toBeVisible();
     await expect(pages.getByRole("link", { name: "Try the App", exact: true })).toHaveCount(0);
+    // The first page has drawings in the phone's place (Ariq, 23 Dec 2026): no phone, and the app never loads behind them.
+    await expect(page.locator(".device-slot")).toBeHidden();
+    await expect(page.locator("iframe.live-app")).not.toHaveAttribute("src", /./);
+    await page.goto("/landing?view=app", { waitUntil: "domcontentloaded", timeout: 45000 });
     await expect(page.locator(".device-slot")).toBeVisible();
+    await expect(page.locator(".hs")).toBeHidden();
     const handset = page.locator(".phone");
     const fit = await handset.evaluate(screen => {
       const frame = screen.querySelector<HTMLIFrameElement>("iframe.live-app")!;
@@ -465,10 +470,10 @@ test.describe("the landing's phone page on a computer", () => {
     expect(fit.bounds[1]).toBeGreaterThanOrEqual(48);
     expect(fit.bounds[2]).toBeLessThanOrEqual(1280);
     expect(fit.bounds[3]).toBeLessThanOrEqual(900);
-    await expect(page.locator(".device")).toHaveAttribute("inert", "");
 
     // Farrel, 18 Dec 2026: a computer has two ways in. Try with Web Version opens the app across the window; Try with
     // Mobile Version opens the phone page with the live app in the drawn phone.
+    await page.goto("/landing", { waitUntil: "domcontentloaded" });
     await pages.getByRole("link", { name: "Try with Web Version", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
     await expect(page.locator("html")).toHaveAttribute("data-view", "web");

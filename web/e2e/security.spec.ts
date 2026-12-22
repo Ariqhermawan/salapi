@@ -67,7 +67,7 @@ test.describe("the landing's phone page on a computer", () => {
   // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
   test.use({ isMobile: false, hasTouch: false });
 
-  test("landing separates the still hero handset from the interactive app page", async ({ page, request, baseURL }) => {
+  test("the landing's first page never loads the app, and its phone page frames it", async ({ page, request, baseURL }) => {
     const landing = await request.get(`${baseURL!}/landing`);
     const landingHeaders = landing.headers();
     const landingCsp = landingHeaders["content-security-policy"] ?? "";
@@ -82,8 +82,19 @@ test.describe("the landing's phone page on a computer", () => {
     // One language switch, in the bar, at every width (variant B, 10 Dec 2026).
     await expect(page.locator(".lp-bar .lp-lang")).toBeVisible();
     await expect(page.locator(".lp-lang")).toHaveCount(1);
+    // The first page has drawings in the phone's place (Ariq, 23 Dec 2026); the app loads on the phone page alone.
+    await expect(page.locator(".device-slot")).toBeHidden();
+    await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).not.toHaveAttribute("src", /./);
+
+    // A computer has two ways in (Farrel, 18 Dec 2026, checked in e2e/home-viewport-fit.spec.ts): Try with Web Version
+    // and Try with Mobile Version, the phone page; the web version's "Phone version" (/web?version=phone) leads there too.
+    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toHaveAttribute("href", "/web");
+    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toHaveAttribute("href", "/landing?view=app");
+    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/landing\?view=app$/);
+    await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
+    await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
     await expect(page.locator('iframe[title="Interactive Salapi app preview"]')).toHaveAttribute("src", "/app", { timeout: 12000 });
-    await expect(page.locator(".device")).toHaveAttribute("inert", "");
     const app = page.frameLocator('iframe[title="Interactive Salapi app preview"]');
     await expect(app.locator(".sl-app-frame")).toBeVisible({ timeout: 20000 });
     await expect(app.locator("html")).toHaveAttribute("data-landing-embed", "framed", { timeout: 20000 });
@@ -98,14 +109,6 @@ test.describe("the landing's phone page on a computer", () => {
     expect(frameFit.screen).toEqual([390, 844]);
     expect(frameFit.frame).toEqual([390, 844]);
 
-    // A computer has two ways in (Farrel, 18 Dec 2026, checked in e2e/home-viewport-fit.spec.ts): Try with Web Version
-    // and Try with Mobile Version, the phone page; the web version's "Phone version" (/web?version=phone) leads there too.
-    await expect(pages.getByRole("link", { name: "Try with Web Version", exact: true })).toHaveAttribute("href", "/web");
-    await expect(pages.getByRole("link", { name: "Try with Mobile Version", exact: true })).toHaveAttribute("href", "/landing?view=app");
-    await page.goto("/web?version=phone", { waitUntil: "domcontentloaded" });
-    await expect(page).toHaveURL(/\/landing\?view=app$/);
-    await expect(page.locator("html")).toHaveAttribute("data-lp", "app");
-    await expect(page.locator(".device")).not.toHaveAttribute("inert", "");
     await expect(app.getByRole("heading", { name: "Welcome to Salapi" })).toBeVisible({ timeout: 20000 });
     const languages = page.locator(".lp-bar .lp-lang");
     for (const [name, lang] of [["Bahasa Indonesia", "id"], ["Filipino", "tl"], ["English", "en"]]) {
@@ -142,17 +145,12 @@ test.describe("the landing's phone page on a computer", () => {
     await pages.getByRole("link", { name: "Home", exact: true }).click();
     await expect(page).toHaveURL(/\/landing$/);
     await expect(page.locator("html")).toHaveAttribute("data-lp", "hero");
-    await expect(page.locator(".device")).toHaveAttribute("inert", "");
-    // The hero's links and its phone open the web version at the screen they name.
+    // The two panels and the comic's button open the web version at the screen they name.
+    await expect(page.locator(".below").getByRole("link", { name: "Start a cause", exact: true })).toHaveAttribute("href", "/web?screen=/create");
     const give = page.getByRole("navigation", { name: "Try Salapi", exact: true }).getByRole("link", { name: "Give with clarity", exact: true });
     await expect(give).toHaveAttribute("href", "/web?screen=/causes");
     await give.click();
     await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
-    await expect(page.locator("html")).toHaveAttribute("data-view", "web");
-    await page.goto("/landing", { waitUntil: "domcontentloaded" });
-    await expect(page.locator(".device")).toHaveAttribute("inert", "");
-    await page.locator(".device-slot").click();
-    await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
     await expect(page.locator("html")).toHaveAttribute("data-view", "web");
   });
 });

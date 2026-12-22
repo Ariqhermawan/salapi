@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 221,
+    date: "2026-12-23",
+    items: {
+      en: ["salapi.app has a new first page: a short comic follows one coin from Romeo to the village it helps, and the questions people ask most are answered under it."],
+      tl: ["May bagong unang pahina ang salapi.app: isang maikling komiks na sumusunod sa isang coin mula kay Romeo hanggang sa baryong natulungan nito, at nasa ibaba ang sagot sa mga madalas itanong."],
+      id: ["salapi.app punya halaman depan baru: komik pendek yang mengikuti satu koin dari Romeo sampai ke desa yang dibantunya, dan di bawahnya ada jawaban untuk pertanyaan yang paling sering muncul."],
+      vi: ["salapi.app có trang đầu mới: một truyện tranh ngắn theo chân một đồng coin từ Romeo đến ngôi làng được giúp đỡ, và bên dưới là câu trả lời cho những câu hỏi thường gặp nhất."],
+    },
+  },
+  {
     id: 220,
     date: "2026-12-23",
     items: {
