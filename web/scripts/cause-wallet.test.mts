@@ -59,9 +59,10 @@ function statementsOf(sql: string): string[] {
   return [...out, current].map(statement => statement.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
-test("the migration is additive, sorts last and runs exactly these statements", () => {
+test("the migration is additive, sorts after the draft tables and runs exactly these statements", () => {
   const all = readdirSync(new URL("supabase/migrations/", root)).filter(name => name.endsWith(".sql")).sort();
-  assert.equal(all.at(-1), MIGRATION, "sorts after every existing migration");
+  for (const dependency of ["20261130140000_cause_campaign_v2.sql", "20261220130000_cause_v4_claim_fee.sql"])
+    assert.ok(all.includes(dependency) && dependency < MIGRATION, `${dependency} sorts before it`);
   assert.equal(new Set(all.map(name => name.slice(0, 14))).size, all.length, "one file per schema_migrations version");
   assert.deepEqual(statementsOf(read(`supabase/migrations/${MIGRATION}`)), [
     "begin",
@@ -102,11 +103,14 @@ function sources(directory: string): string[] {
   });
 }
 
-test("only causeWallet.ts and the migration name the table or the cipher context, and causeWallet.ts returns no secret", () => {
+test("only causeWallet.ts, account deletion's row count and the migration name the table, and causeWallet.ts returns no secret", () => {
   const files = ["app/", "components/", "lib/", "scripts/", "supabase/"].flatMap(sources)
-    .filter(path => path !== "scripts/cause-wallet.test.mts");
+    .filter(path => !["scripts/cause-wallet.test.mts", "scripts/account-deletion.test.mts"].includes(path));
   assert.deepEqual(files.filter(path => /cause_wallets|cause-wallet/.test(read(path))),
-    ["lib/server/causeWallet.ts", `supabase/migrations/${MIGRATION}`]);
+    ["lib/server/accountDeletion.ts", "lib/server/causeWallet.ts", `supabase/migrations/${MIGRATION}`]);
+  // Account deletion only asks whether the owner has a row; it never reads a key column.
+  assert.deepEqual(read("lib/server/accountDeletion.ts").match(/from\("cause_wallets"\)[^;]*;/g),
+    ['from("cause_wallets").select("draft_id").eq("owner_id", userId).limit(1);']);
   // package.json names only this test file (its suite entry).
   assert.deepEqual(read("package.json").match(/cause_wallets|cause-wallet[^"\s]*/g), ["cause-wallet.test.mts"]);
   const code = read("lib/server/causeWallet.ts");

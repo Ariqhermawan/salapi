@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 const INVENTORIED_PATHS = ["lib/money.ts", "lib/campaign-money.ts", "lib/server/walletReadiness.ts",
   "lib/circles/donation.ts", "app/circle-donation-actions.ts",
   "lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts", "lib/send-asset.ts", "lib/market-price-history.ts",
-  "lib/server/usdcGrants.ts", "lib/cause-v5-money.ts", "lib/server/causeForwardPayment.ts"];
+  "lib/server/usdcGrants.ts", "lib/cause-v5-money.ts", "lib/cause-campaign-v5.ts", "lib/cause-v5-view-model.ts",
+  "lib/server/causeCampaignV5.ts", "lib/server/causeForwardPayment.ts"];
 const FORBIDDEN = [
   ["Number or Number.*", /\bNumber\s*(?:\.|\()/g],
   ["parseFloat", /\bparseFloat\s*\(/g],

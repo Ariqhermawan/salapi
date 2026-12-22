@@ -19,9 +19,12 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  *   and gifts go to it, is the rollout switch's choice below (all off while SALAPI_USDC_ROLLOUT is unset).
  * - `v4`: Cause v3 · USDC CAMC4N… (K14, 20 Dec 2026): the Cause v2 ABI (`wasm` 2) with the organizer fee claimed apart,
  *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
+ * - `v5`: Cause v5 · USDC CBQENV… (withdraw anytime, 21 Dec 2026), `wasm` 5: its own ABI, read by
+ *   lib/server/causeCampaignV5.ts only. Its switch is SALAPI_CAUSE_V5 (lib/server/causeV5Rollout.ts), not the rollout
+ *   above, so nothing here ever lists it or sends new causes to it.
  */
 
-export type CauseDeploymentKey = "v1" | "v2" | "v3" | "v4";
+export type CauseDeploymentKey = "v1" | "v2" | "v3" | "v4" | "v5";
 export type CauseDeploymentRole = "current" | "archive";
 
 export type CauseDeployment = Readonly<{
@@ -29,14 +32,14 @@ export type CauseDeployment = Readonly<{
   key: CauseDeploymentKey;
   /** A CONTRACTS.* constant; null = not pinned yet (unreachable). */
   contractId: string | null;
-  /** The ABI family the readers and actions speak: 1 = Cause v1, 2 = Cause v2 (and its fee-claim descendant). */
-  wasm: 1 | 2;
+  /** The ABI family the readers and actions speak: 1 = Cause v1, 2 = Cause v2 (and its fee-claim descendant), 5 = Cause v5. */
+  wasm: 1 | 2 | 5;
   /** The expected `version()`. */
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 5;
   asset: "XLM" | "USDC";
   /** CONTRACTS.tokenXlmSac or CONTRACTS.tokenUsdcSac. */
   tokenSac: string;
-  apiNamespace: "cause-campaign-v1" | "cause-campaign-v2" | "cause-campaign-v3" | "cause-campaign-v4";
+  apiNamespace: "cause-campaign-v1" | "cause-campaign-v2" | "cause-campaign-v3" | "cause-campaign-v4" | "cause-campaign-v5";
   draftsTable: "cause_campaign_v1_drafts" | "cause_campaign_v2_drafts";
   opsTable: "cause_campaign_v1_operations" | "cause_campaign_v2_operations";
   /** The vault its 1% fee funds (Cause v2 has no vault() getter, so the pairing is pinned here). */
@@ -47,7 +50,7 @@ export type CauseDeployment = Readonly<{
   testnetKycWaiverDefault: boolean;
 }>;
 
-export const CAUSE_DEPLOYMENT_KEYS: readonly CauseDeploymentKey[] = ["v1", "v2", "v3", "v4"];
+export const CAUSE_DEPLOYMENT_KEYS: readonly CauseDeploymentKey[] = ["v1", "v2", "v3", "v4", "v5"];
 
 /** Every entry, pinned or not. Built per call so the Cause v1 override is read the way causeCampaignV1Id() reads it. */
 function causeDeploymentEntries(): readonly CauseDeployment[] {
@@ -67,6 +70,10 @@ function causeDeploymentEntries(): readonly CauseDeployment[] {
     // seed and vault; only the organizer fee waits for claim_fee.
     { key: "v4", contractId: CONTRACTS.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v4", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
+      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
+    // Cause v5: the same token, vault, fee receiver and attestor again (owner choice, 21 Dec 2026), with its own ABI.
+    { key: "v5", contractId: CONTRACTS.causeCampaignV5Usdc, wasm: 5, version: 5, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
+      apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
 }
@@ -136,8 +143,10 @@ export function causeDeploymentRole(deployment: CauseDeployment, userId: string 
   return usdcForUser(userId, phase) && (phase === "default" || causeDeployment("v3") !== null) ? "archive" : "current";
 }
 
-/** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. */
+/** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. Cause v5
+ *  has its own lists behind its own switch, so the Cause v1/v2 lists never show it. */
 export function causeDeploymentListed(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
+  if (deployment.key === "v5") return false;
   return !isUsdcCauseRouteKey(deployment.key) || usdcListedPublicly(phase);
 }
 

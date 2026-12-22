@@ -1,9 +1,9 @@
 import { parseCauseRouteId } from "./cause-deployment.ts";
 
-/** Saved causes: the account's private bookmarks on Cause v1/v2/v3/v4 campaigns.
+/** Saved causes: the account's private bookmarks on Cause v1 to v5 campaigns.
  *  Ids are the catalog's: "12" for Cause v1 (the bare id keeps that meaning [C18]), "v2-12" for Cause v2 (XLM) and
- *  "v3-12" / "v4-12" for the USDC deployments. The database check accepts v3 since migration 20261204120000 and v4 once
- *  20261220120000 is applied. */
+ *  "v3-12" / "v4-12" / "v5-12" for the USDC deployments. The database check accepts v3 since migration 20261204120000,
+ *  v4 once 20261220120000 is applied and v5 once 20261222100000 is. */
 export const MAX_SAVED_CAUSES = 500;
 /** One import carries at most this many ids from the old browser-only list. */
 export const MAX_SAVED_CAUSE_IMPORT = 100;
