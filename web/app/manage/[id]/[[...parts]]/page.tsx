@@ -21,8 +21,19 @@ const CAUSE_V2_SECTIONS: Record<string, Section | "edit" | "goal" | "updates" | 
 };
 const UPDATE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function ManageCauseAliasPage({ params }: { params: Promise<{ id: string; parts?: string[] }> }) {
+type Props = { params: Promise<{ id: string; parts?: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function ManageCauseAliasPage({ params, searchParams }: Props) {
   const { id, parts = [] } = await params;
+  // Cause v5 has no organizer page outside local preview yet: there, sample data stands in for the server's.
+  if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && /^v5-\d+$/.test(id)) {
+    if (parts.length > 1 || (parts.length === 1 && parts[0] !== "withdraw")) notFound();
+    const [{ default: Preview }, { PREVIEW_STATES }, query] = await Promise.all([
+      import("@/components/cause-v5/Preview"), import("@/lib/cause-v5-preview"), searchParams]);
+    const state = PREVIEW_STATES.find(name => name === query.state) ?? "f0";
+    const network = query.net === "mainnet" ? "mainnet" : "testnet";
+    return <Preview key={`${state}:${network}`} state={state} network={network} withdraw={parts.length ? { scan: query.scan === "1" } : undefined} />;
+  }
   // `v2-N` (XLM) and `v3-N` (USDC) manage the cause of that deployment [C2]; an unpinned or malformed one is not found.
   if (/^v[234]-/.test(id)) {
     const route = causeV2Route(id);
