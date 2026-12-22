@@ -9,7 +9,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 197,
+    id: 198,
     date: "2026-12-22",
     items: {
       en: ["Open a cause from a shared link and it is in your phone's language right away. Visiting the front page no longer changes the language you picked.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
@@ -19,13 +19,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 196,
+    id: 197,
     date: "2026-12-22",
     items: {
       en: ["Before you sign in, Profile now shows what you will find there: the causes you support and the ones you save."],
       tl: ["Bago ka mag-sign in, makikita na sa Profile kung ano ang lalabas doon: ang mga fundraiser na sinusuportahan mo at ang mga na-save mo."],
       id: ["Sebelum masuk, Profil kini menunjukkan apa yang akan ada di sana: galang dana yang kamu dukung dan yang kamu simpan."],
       vi: ["Trước khi bạn đăng nhập, Hồ sơ nay cho biết ở đó sẽ có gì: các mục bạn đã ủng hộ và đã lưu."],
+    },
+  },
+  {
+    id: 196,
+    date: "2026-12-22",
+    items: {
+      en: ["The first time you open Salapi, causes and their photos show sooner, and the page no longer flashes blue while it loads."],
+      tl: ["Sa unang bukas mo ng Salapi, mas mabilis lumabas ang mga fundraiser at ang mga larawan nila, at hindi na kumikislap ng asul ang page habang naglo-load."],
+      id: ["Saat pertama kali membuka Salapi, galang dana dan fotonya tampil lebih cepat, dan halaman tidak lagi berkedip biru saat dimuat."],
+      vi: ["Lần đầu bạn mở Salapi, các mục đích gây quỹ và ảnh của chúng hiện ra sớm hơn, và trang không còn nháy xanh khi đang tải."],
     },
   },
   {
