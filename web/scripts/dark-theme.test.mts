@@ -457,3 +457,15 @@ test("the chip contrast check reads the cascade and the see-through grey", () =>
   assert.deepEqual(chipColours(sheet, "x").map(c => `${c.name} ${c.ink} on ${c.bg}`),
     [" #fff on #335cff", '[data-cat="a"] #fff on #f6b51e', '[data-cat="b"] #302103 on #f6b51e']);
 });
+
+// Owner, 22 Dec 2026: in Dark the picked tab was darker than its track and read as a hole. Every segmented control takes
+// one token now, lighter than either track colour.
+test("the picked tab of a segmented control stands up from its track in Dark", () => {
+  const level = (name: string) => parse(dark.get(name)!)[0][0];
+  assert.equal(dark.get("--sl-segment"), "#4d4d4d");
+  for (const track of ["--sl-fill", "--sl-surface-alt"]) assert.ok(level("--sl-segment") > level(track), track);
+  assert.ok(contrast(parse(dark.get("--sl-ink")!)[0], parse(dark.get("--sl-segment")!)[0]) >= 4.5, "its label");
+  for (const file of ["cause/CauseSource", "screens/ActivityRevamp", "screens/OrganizerProfileScreen", "screens/VaultScreen", "screens/PrototypeCausesScreen",
+    "screens/CauseV2ManageScreen", "screens/CauseV1DetailSource", "wallet/WalletKit", "web/WebVault", "web/WebActivity"])
+    assert.match(readFileSync(new URL(`../components/${file}.module.css`, import.meta.url), "utf8"), /background: ?var\(--sl-segment\)/, file);
+});

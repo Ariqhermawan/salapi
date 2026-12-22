@@ -11,6 +11,7 @@ import { RiCloseLine, RiDownloadLine, RiFileCopyLine, RiShareLine } from "@remix
 import { Ico, IconButton } from "@/components/ui/kit";
 import { copyCauseText, downloadCausePoster, drawCausePoster, shareCausePoster, type CausePoster } from "@/lib/cause-poster";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import { useScrolled } from "./AccountKit";
 import styles from "./CauseOrganizerParts.module.css";
 
 export type ChipTone = "info" | "success" | "warning" | "faded" | "solid-info";
@@ -163,9 +164,11 @@ export function causeDateTag(locale: string) {
   return locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : locale === "vi" ? "vi-VN" : "en-GB";
 }
 
-/** Source ScreenHeader: the glass back button and the screen's title (t-h5), sticky under the status bar. */
+/** Source ScreenHeader: the glass back button and the screen's title (t-h5), sticky under the status bar. No fill of its own
+ *  (owner, 22 Dec 2026): once scrolled, the shell's TopFade blurs the page behind it, as on AccountKit's ScreenHeader. */
 export function CauseScreenHeader({ title, onBack, backLabel }: { title: string; onBack: () => void; backLabel: string }) {
-  return <header className={styles.screenHeader}>
+  const scrolled = useScrolled();
+  return <header className={styles.screenHeader} data-top-bar="veil" data-scrolled={scrolled}>
     <IconButton ariaLabel={backLabel} onClick={onBack}>{Ico.back({})}</IconButton>
     <h1>{title}</h1>
   </header>;
