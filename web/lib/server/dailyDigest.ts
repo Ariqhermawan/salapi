@@ -5,9 +5,12 @@ import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { readLandingStats } from "@/lib/server/landingStats";
 import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
 import { sendTelegram } from "@/lib/server/telegram";
-import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
+import { readCauseV2Campaign } from "@/lib/server/causeCampaignV2";
+import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
+import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
+import { causeV2ReportHoldDays } from "@/lib/cause-v2-manage";
 import { formatDigest, type DigestStats } from "@/lib/ops-messages";
 
 // The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
@@ -105,14 +108,35 @@ async function feedback(since: string): Promise<DigestStats["feedback"]> {
   return { total: data.length, byKind };
 }
 
+type HeldPayout = { causeId: string; days: number | null };
+
+/** A reported cause with a payout or a separate organizer fee to claim; null when it has none. */
+async function heldPayout(causeId: string): Promise<HeldPayout | null> {
+  try {
+    const { campaign, now } = await readCauseV2Campaign(causeDeployment(causeReportDeployment(causeId)), causeReportCampaignId(causeId));
+    const days = causeV2ReportHoldDays(campaign, now);
+    return days === null ? null : { causeId, days };
+  } catch { return { causeId, days: null }; }
+}
+
+/** ponytail: one Stellar read per reported cause, all at once; batch them once dozens are open. */
+async function heldPayouts(): Promise<HeldPayout[]> {
+  const { data, error } = await createSupabaseAdmin().from("cause_reports").select("cause_id").in("status", ["received", "under_review"]).limit(ROWS);
+  if (error || !data || data.length >= ROWS) throw new Error("Open reports unreadable.");
+  // Cause v5 has its own rule: a report there holds the proof, not a payout.
+  const causes = [...new Set(data.map(row => row.cause_id).filter(isCauseV2ReportId))];
+  return (await Promise.all(causes.map(heldPayout))).filter(held => held !== null);
+}
+
 async function reports(since: string): Promise<DigestStats["reports"]> {
   const db = createSupabaseAdmin();
-  const [received, open] = await Promise.all([
+  const [received, open, held] = await Promise.all([
     db.from("cause_reports").select("id", { count: "exact", head: true }).gte("created_at", since),
     db.from("cause_reports").select("id", { count: "exact", head: true }).in("status", ["received", "under_review"]),
+    settle(heldPayouts),
   ]);
   if (received.error || open.error || received.count === null || open.count === null) return null;
-  return { received: received.count, open: open.count };
+  return { received: received.count, open: open.count, held };
 }
 
 async function previousVolume(): Promise<{ at: number; units: string | null } | null> {

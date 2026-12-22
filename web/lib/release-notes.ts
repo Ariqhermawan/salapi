@@ -9,13 +9,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 207,
+    id: 208,
     date: "2026-12-22",
     items: {
       en: ["Home now shows its causes sooner when you open Salapi before signing in, most of all on a slow connection."],
       tl: ["Mas mabilis nang lumalabas ang mga fundraiser sa Home kapag binuksan mo ang Salapi bago mag-sign in, lalo na kapag mabagal ang internet."],
       id: ["Beranda kini lebih cepat menampilkan galang dana saat kamu membuka Salapi sebelum masuk, terutama di internet lambat."],
       vi: ["Trang chủ nay hiện các mục đích gây quỹ sớm hơn khi bạn mở Salapi trước khi đăng nhập, nhất là khi mạng chậm."],
+    },
+  },
+  {
+    id: 207,
+    date: "2026-12-22",
+    items: {
+      en: ["When someone reports a cause, its payout waits until Salapi closes the report, for at most 23 days after the third rating. Manage shows the organizer the date."],
+      tl: ["Kapag may nag-report ng isang fundraiser, naghihintay ang payout nito hanggang isara ng Salapi ang report, nang hindi hihigit sa 23 araw pagkatapos ng ikatlong rating. Makikita ng organizer ang petsa sa Manage."],
+      id: ["Kalau ada yang melaporkan sebuah galang dana, pencairannya menunggu sampai Salapi menutup laporannya, paling lama 23 hari setelah penilaian ketiga. Penggalang melihat tanggalnya di Kelola."],
+      vi: ["Khi có người báo cáo một mục đích, việc chi trả sẽ chờ đến khi Salapi đóng báo cáo, tối đa 23 ngày sau đánh giá thứ ba. Người tổ chức xem được ngày này trong trang Quản lý."],
     },
   },
   {
