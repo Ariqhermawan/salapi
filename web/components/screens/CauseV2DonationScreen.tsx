@@ -113,7 +113,8 @@ export type CauseV2DonateInitialReads = {
  *  back yet is left out; the screen then waits for it (`initialReads`), in the place kept for its answer. */
 export type CauseV2DonateDonor = { /** The donor's wallet is the organizer's: no tip is offered, and no place is kept for one. */ ownCause: boolean;
   handle?: string | null; tips?: boolean };
-/** The server's balance answer for one amount (it adds the network fee and rereads the wallet). */
+/** The server's balance answer for one amount, as typed: a local amount's dollars move with the rate (it adds the network fee
+ *  and rereads the wallet). */
 type ServerShortfall = ShortfallFigures & { amount: string };
 const figures = (result: InsufficientBalanceResult): ShortfallFigures => ({ reason: result.reason, spendableStroops: result.spendableStroops,
   limitStroops: result.limitStroops, reserveStroops: result.reserveStroops, feeStroops: result.feeStroops });
@@ -345,12 +346,12 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     try { const check = usdcSpendCheck({ amountUnits: usdcAmount + tipUnits, usdc: usdcLine, xlm: spendable, feeStroops: feeSponsored ? 0n : feeAllowance * (tipUnits > 0n ? 2n : 1n) });
       return check.ok ? null : check; }
     catch { return null; }
-  })() ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
+  })() ?? (serverUsdcShortfall?.amount === field.text ? serverUsdcShortfall : null);
   const usdcLineFor = (gap: UsdcShortfallFigures) => usdcShortfallLine(locale, gap,
     { balanceLine: limit => t("That is more than your Salapi balance of {balance}.", { balance: field.limit(gap.availableUnits, limit) }) });
   const usdcShort = usdcReady && usdcAvailable !== null && usdcAvailable < USDC_UNITS_PER_DOLLAR;
   const shortfall: ShortfallFigures | null = (spendable && estimatedStroops !== null ? spendShortfall(estimatedStroops, spendable, feeAllowance) : null)
-    ?? (serverShortfall?.amount === amount ? serverShortfall : null);
+    ?? (serverShortfall?.amount === field.text ? serverShortfall : null);
   const insufficient = usdcCause ? !!usdcGap : !!shortfall;
   // Under $1 to give: XLM against the quote; USDC against the exact USDC line.
   const short = usdcCause ? usdcShort : xlmShort;
@@ -720,9 +721,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         return;
       }
       // Rejected because a USDC line, the USDC amount or the XLM fee no longer fits: nothing moved, so no receipt.
-      if (isUsdcShortfall(result)) { setPreview(null); setServerUsdcShortfall({ amount, ...usdcFigures(result) }); return; }
+      if (isUsdcShortfall(result)) { setPreview(null); setServerUsdcShortfall({ amount: field.text, ...usdcFigures(result) }); return; }
       // Rejected for the balance: nothing moved, so this is not a receipt. Say why here, with the limit and Add money.
-      if (isInsufficientBalance(result)) { setPreview(null); setServerShortfall({ amount, ...figures(result) }); return; }
+      if (isInsufficientBalance(result)) { setPreview(null); setServerShortfall({ amount: field.text, ...figures(result) }); return; }
       // Only a submission still being confirmed has a receipt to follow. A rejected or failed one (tx_insufficient_fee,
       // a trapped call…) moved nothing: it stays on Donate and says why, and never opens Success.
       const sent = "hash" in result ? result.hash : null;
@@ -787,9 +788,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       const result = await prepareDonation((cents / 100).toFixed(2));
       if (!result.ok) {
         // A USDC answer names the asset that is short (USDC for the amount, XLM for the fee), with its own limit.
-        if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount, ...usdcFigures(result) }); spending.refresh(); }
+        if (isUsdcShortfall(result)) { setServerUsdcShortfall({ amount: field.text, ...usdcFigures(result) }); spending.refresh(); }
         // The server's check includes the network fee: its answer, with its limit, goes under the amount.
-        else if (isInsufficientBalance(result)) { setServerShortfall({ amount, ...figures(result) }); spending.refresh(); }
+        else if (isInsufficientBalance(result)) { setServerShortfall({ amount: field.text, ...figures(result) }); spending.refresh(); }
         else setRecoveryError(balanceMessage(locale, result.error));
         return;
       }

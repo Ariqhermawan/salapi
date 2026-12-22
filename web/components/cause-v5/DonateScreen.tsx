@@ -175,7 +175,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     if (!line || !shown || blocked || amountUnits === 0n) return null;
     const check = usdcSpendCheck({ amountUnits: totalUnits, usdc: line, xlm: shown.balance,
       feeStroops: shown.networkFeeSponsored === true || sample ? 0n : NETWORK_FEE_ESTIMATE_STROOPS });
-    return check.ok ? refused?.of === totalUnits.toString() ? refused : null : check;
+    return check.ok ? refused?.of === `${field.text}+${tipUnits}` ? refused : null : check;
   })();
   // What the fees come to when the whole gift has been withdrawn, by the contract's shares (1% + 1% + the organizer's).
   const parts = cents ? causeDonateScreenSplit(cents, organizerFeeBps) : null;
@@ -315,7 +315,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   };
   /** Refused before anything was sent, or by an earlier gift still open. */
   const refuse = async (failure: CauseV5GiftFailure) => {
-    if (isUsdcShortfall(failure)) { setRefused({ of: totalUnits.toString(), reason: failure.reason, availableUnits: failure.availableUnits,
+    if (isUsdcShortfall(failure)) { setRefused({ of: `${field.text}+${tipUnits}`, reason: failure.reason, availableUnits: failure.availableUnits,
       xlmAvailableStroops: failure.xlmAvailableStroops, feeStroops: failure.feeStroops }); spending.refresh(); return; }
     if ("error" in failure) { setError(balanceMessage(locale, failure.error)); return; }
     if (failure.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(causeV2DonatePath(routeId, "amount", field.carried))}`); return; }

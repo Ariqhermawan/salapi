@@ -27,4 +27,6 @@
 .figure[data-local] { container-type: inline-size; }
 .figure[data-local] :is(.input, .roll) { font-variant-numeric: tabular-nums; font-size: min(56px, calc((100cqi - 56px) / var(--n) / .66)); }
 .presets[data-local] .preset { font-size: 14px; }
+/* A short laptop window: the row under a local figure takes its height from the figure's own margins. */
+@media (min-width: 1024px) and (max-height: 700px) { .figure[data-local] { margin-block: 2px; } }
 @media (max-width: 340px) { .presets[data-local] { gap: 6px; } .presets[data-local] .preset { font-size: 13px; } }

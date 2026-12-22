@@ -427,7 +427,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     try { return usdcSpendCheck({ amountUnits, usdc: usdcLine, xlm: spendable, feeStroops: usdcFee }); } catch { return null; }
   })();
   const usdcGap: UsdcShortfallFigures | null = !usdc || cents === null || cents < 100 ? null
-    : (usdcCheck && !usdcCheck.ok ? usdcCheck : null) ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
+    : (usdcCheck && !usdcCheck.ok ? usdcCheck : null) ?? (serverUsdcShortfall?.amount === typed.text ? serverUsdcShortfall : null);
   const usdcBlocked = !!usdcLine && (!usdcLine.trustline || !usdcLine.authorized);
   const usdcShort = !!usdcLine && !usdcBlocked && usdcAvailable !== null && usdcAvailable < USDC_UNITS_PER_DOLLAR;
   const usdcAmountError = amount === "" || cents === null ? null : cents < 100 ? "too-small" as const : usdcGap ? "insufficient" as const : null;
@@ -470,7 +470,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         }
         if (!result.ok && isUsdcShortfall(result)) {
           // The server's check includes the exact network fee and rereads both lines: its answer goes under the amount.
-          setServerUsdcShortfall({ amount, reason: result.reason, availableUnits: result.availableUnits,
+          setServerUsdcShortfall({ amount: typed.text, reason: result.reason, availableUnits: result.availableUnits,
             xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
           toAmount();
           spending.refresh();

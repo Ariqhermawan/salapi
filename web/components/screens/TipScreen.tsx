@@ -178,8 +178,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       return result.ok ? null : result;
     } catch { return null; }
   })();
-  const xlmGap = clientXlmGap ?? (serverGap?.amount === amount ? serverGap.xlm ?? null : null);
-  const usdcGap = clientUsdcGap ?? (serverGap?.amount === amount ? serverGap.usdc ?? null : null);
+  const xlmGap = clientXlmGap ?? (serverGap?.amount === typed.text ? serverGap.xlm ?? null : null);
+  const usdcGap = clientUsdcGap ?? (serverGap?.amount === typed.text ? serverGap.usdc ?? null : null);
   const gapLine = usdcMode
     ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: handle, balanceLine: limit => c("More than your balance of {amount}.", { amount: typed.limit(usdcGap.availableUnits, limit) }) }) : null
     : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
@@ -235,9 +235,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (!prepared.ok) setReview(null);
         if (!prepared.ok) {
           if (isInsufficientBalance(prepared)) {
-            setServerGap({ amount: dollars, xlm: prepared });
+            setServerGap({ amount: typed.text, xlm: prepared });
             if (prepared.feeStroops) setKnownFee(BigInt(prepared.feeStroops));
-          } else if (isUsdcShortfall(prepared)) setServerGap({ amount: dollars, usdc: prepared });
+          } else if (isUsdcShortfall(prepared)) setServerGap({ amount: typed.text, usdc: prepared });
           else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setError(balanceMessage(locale, prepared.error));
           else if (isSendAssetChanged(prepared)) { setError(prepared.error); router.refresh(); }
           else setError(prepared.error === "Choose someone other than yourself." ? c("You can't tip yourself.") : balanceMessage(locale, moneyMessage(locale, prepared.error)));
@@ -314,7 +314,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (request !== version.current) return;
         if (renewed?.ok) { setError(moneyMessage(locale, "Review refreshed. Check the amount and send again.")); return; }
         closeReview();
-        if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: reviewed.input, usdc: renewed }); return; }
+        if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: typed.text, usdc: renewed }); return; }
         setError(balanceMessage(locale, moneyMessage(locale, renewed?.error ?? "This confirmation expired or was already used. Review the action again.")));
         if (renewed && isSendAssetChanged(renewed)) router.refresh();
       });
@@ -341,8 +341,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           keepUnresolved({ intentId: reviewed.intentId, hash: result.hash });
           setError(result.error);
         }
-        else if (isInsufficientBalance(result)) setServerGap({ amount: reviewed.input, xlm: result });
-        else if (isUsdcShortfall(result)) setServerGap({ amount: reviewed.input, usdc: result });
+        else if (isInsufficientBalance(result)) setServerGap({ amount: typed.text, xlm: result });
+        else if (isUsdcShortfall(result)) setServerGap({ amount: typed.text, usdc: result });
         else { setError(balanceMessage(locale, moneyMessage(locale, result.error))); if (isSendAssetChanged(result)) router.refresh(); }
       } catch {
         setReview(null);

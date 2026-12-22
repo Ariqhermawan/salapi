@@ -29,9 +29,9 @@ function gift(usd: string) {
     netStroops: (units - units * 500n / 10_000n - 2n * (units * 100n / 10_000n)).toString(), units: units.toString() };
 }
 
-/** Rp 16.000 and so on for one USDC; `age` seconds old, or no quote at all. */
-type Quote = { age: number } | null;
-async function open(page: Page, baseURL: string | undefined, screen: Screen, options: { currency: string; locale?: string; quote?: () => Quote; query?: string }) {
+/** Rp 16.000 (or `idr`) and so on for one USDC; `age` seconds old, or no quote at all. */
+type Quote = { age: number; idr?: number } | null;
+async function open(page: Page, baseURL: string | undefined, screen: Screen, options: { currency: string; locale?: string; quote?: () => Quote; query?: string; answers?: Record<string, unknown> }) {
   const calls: { name: string; args: unknown[] }[] = [];
   const quote = options.quote ?? (() => ({ age: 0 }));
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -45,7 +45,7 @@ async function open(page: Page, baseURL: string | undefined, screen: Screen, opt
       const at = Math.floor(Date.now() / 1000) - now.age;
       return route.fulfill({ json: { status: now.age > 120 ? "stale" : "fresh", source: "CoinGecko", fetchedAt: at, assets: {
         xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: at },
-        usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: at } } } });
+        usdc: { prices: { usd: 1, php: 58, idr: now.idr ?? 16000, vnd: 25500 }, updatedAt: at } } } });
     }
     if (path === "/api/public/disaster-vault/events")
       return route.fulfill({ json: { ok: true, events: [], complete: true, windowDays: 7, counts: { contributions: 0, payouts: 0 } } });
@@ -74,7 +74,7 @@ async function open(page: Page, baseURL: string | undefined, screen: Screen, opt
         status: { balance: "80307692", cap: "16061538", allowance: "16061538", spent_24h: "0", paused: false, epoch: "0", ledger: 100, next_id: "1" } }),
       disasterV4Contribute: () => ({ ok: true, hash, link, amountUnits: gift(args[0].amountUsd).units, amountUsd: args[0].amountUsd, wallet: organizer, contributor: "rina_p" }),
     };
-    const result = Object.hasOwn(answer, name) ? answer[name]() : { ok: false, error: `Unexpected Server Action ${name}` };
+    const result = options.answers && Object.hasOwn(options.answers, name) ? options.answers[name] : Object.hasOwn(answer, name) ? answer[name]() : { ok: false, error: `Unexpected Server Action ${name}` };
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
   await page.goto(PATH[screen] + (options.query ?? ""), { waitUntil: "domcontentloaded", timeout: 45_000 });
@@ -153,6 +153,25 @@ test("a Vault contribution typed in IDR: Review fixes the dollars, and a rate th
   await expect(review).toContainText("$5.00");
   await page.getByTestId("vault-contribute-confirm").click();
   await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  expect(sent("disasterV4Contribute")).toEqual([[{ amountUsd: "5.00", vaultKey: "usdc-v4" }]]);
+});
+
+test("a refusal from the server is still said when the rate moved while Review was open", async ({ page, baseURL }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let quote: Quote = { age: 0 };
+  const { field, sent } = await open(page, baseURL, "vault", { currency: "id", quote: () => quote, answers: { disasterV4Contribute: { ok: false, code: "usdc_shortfall",
+    asset: "USDC", reason: "no_trustline", availableUnits: "0", xlmAvailableStroops: "1000000000", feeStroops: "100000", error: "Enable USDC first." } } });
+  await type(field, "80000", "80.000");
+  await page.getByRole("button", { name: "Review contribution", exact: true }).click();
+  await expect(page.getByTestId("vault-contribute-review")).toContainText("$5.00");
+  quote = { age: 0, idr: 16400 };
+  await page.clock.runFor(150_000);
+  await page.getByTestId("vault-contribute-confirm").click();
+  // Back on the amount, the same digits make fewer dollars now, and the answer is still theirs.
+  await expect(field).toHaveValue("80.000");
+  await expect(page.getByRole("img", { name: "≈ 4.88 USDC", exact: true })).toBeVisible();
+  await expect(page.locator("#app-content [role=alert], #app-content [role=status]").filter({ hasText: /Enable USDC/ }).first()).toBeVisible();
   expect(sent("disasterV4Contribute")).toEqual([[{ amountUsd: "5.00", vaultKey: "usdc-v4" }]]);
 });
 
