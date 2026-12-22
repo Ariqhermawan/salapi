@@ -282,7 +282,7 @@ test.describe("phone, in motion", () => {
         + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
       return Math.abs(card.getBoundingClientRect().height - inner);
     })).toBeLessThanOrEqual(2);
-    const face = await page.getByTestId("welcome-cause").locator('[class*="__face"]').boundingBox();
+    const face = await page.getByTestId("welcome-cause").locator('[class*="_face"]').boundingBox();
     expect([Math.round(face!.width), Math.round(face!.height)]).toEqual([36, 36]);
   });
 
@@ -300,7 +300,7 @@ test.describe("phone, in motion", () => {
     const card = page.getByTestId("welcome-cause");
     await expect(card).toBeVisible({ timeout: 15_000 });
     expect(await card.evaluate(node => [...node.children].map(row => getComputedStyle(row).opacity))).toEqual(["1", "1", "1", "1", "1"]);
-    await expect(page.locator('[data-testid="welcome"] [class*="__bars"] i[class*="__now"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="welcome"] [class*="_bars"] i[class*="_now"]')).toHaveCount(0);
   });
 });
 
@@ -329,9 +329,9 @@ test.describe("phone, reduced motion", () => {
     await page.goto("/app");
     await expect(page.getByTestId("welcome-cause")).toBeVisible({ timeout: 15_000 });
     const welcome = page.getByTestId("welcome");
-    const photo = () => welcome.evaluate(root => [...root.querySelectorAll('[class*="__track"] img')].findIndex(img => img.hasAttribute("data-on")));
+    const photo = () => welcome.evaluate(root => [...root.querySelectorAll('[class*="_track"] img')].findIndex(img => img.hasAttribute("data-on")));
     const play = welcome.getByRole("button", { name: "Play", exact: true });
-    const filling = welcome.locator('[class*="__bars"] i[class*="__now"]');
+    const filling = welcome.locator('[class*="_bars"] i[class*="_now"]');
     await expect(play).toHaveAttribute("aria-pressed", "false");
     await expect(filling).toHaveCount(0);
     await page.waitForTimeout(6_000);
@@ -401,11 +401,11 @@ test.describe("computer", () => {
     const layout = await page.getByTestId("welcome").evaluate(root => {
       const stage = root.querySelector<HTMLElement>('section[aria-label]')!;
       const box = stage.getBoundingClientRect();
-      const inside = [...stage.querySelectorAll('[class*="__track"] img')].filter(img => {
+      const inside = [...stage.querySelectorAll('[class*="_track"] img')].filter(img => {
         const photo = img.getBoundingClientRect();
         return Math.min(photo.right, box.right) - Math.max(photo.left, box.left) > 1;
       }).length;
-      const ghosts = [...root.querySelectorAll<HTMLElement>('[class*="__ghosts"] img')].slice(1).map(img => img.getBoundingClientRect());
+      const ghosts = [...root.querySelectorAll<HTMLElement>('[class*="_ghosts"] img')].slice(1).map(img => img.getBoundingClientRect());
       const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       return { left: Math.round(box.left), clip: getComputedStyle(stage).overflow, inside, ghosts: ghosts.length,
         peekRight: ghosts.every(ghost => ghost.right > box.right), peekLeft: ghosts.some(ghost => ghost.left < box.left - 1),
@@ -431,7 +431,7 @@ test.describe("computer", () => {
     await expect(welcome.getByRole("region", { name: "Trending causes" })).toBeHidden();
     await expect(welcome.getByTestId("welcome-google")).toBeVisible();
     const offCentre = await welcome.evaluate(root => {
-      const panel = root.querySelector("h1")!.closest('[class*="__panel"]')!.getBoundingClientRect();
+      const panel = root.querySelector("h1")!.closest('[class*="_panel"]')!.getBoundingClientRect();
       return Math.round(panel.left + panel.width / 2 - root.getBoundingClientRect().width / 2);
     });
     expect(Math.abs(offCentre)).toBeLessThanOrEqual(2);
