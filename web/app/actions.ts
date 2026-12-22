@@ -49,6 +49,7 @@ import { parseSendAmountInput, parseSendContext, sendAssetChangedResult, sendCon
 import { readUsdcRecipientLine, sendAssetForUser } from "@/lib/server/usdcSend";
 import { homeUsdcFields, networkBaseReserve, viewerUsdcPhase } from "@/lib/server/homeUsdcBalance";
 import { recordOrganizerTip } from "@/lib/server/organizerTips";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { beginSendReceipt, checkOwnSendReceipt, finishSendReceipt, latestUnresolvedSendReceipt } from "@/lib/server/transactionReceipts";
 import type { WalletActivityResult } from "@/lib/wallet-activity";
 import {
@@ -414,6 +415,7 @@ export async function prepareUsernameSend(name: string, amount: unknown, expecte
     return { ok: true as const, intentId: intent.id, sender: wallet.address, username,
       recipient: resolved, amountStroops: stroops, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
   } catch (error) {
+    noteActionFailure(sendContext ? "tip.prepare" : "send.prepare", error);
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: true });
   }
 }
@@ -479,6 +481,7 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
       recipient: resolved, amountUnits: payload.amountUnits, feeStroops: intent.feeStroops, expiresAt: intent.expiresAt,
       ...(call.method === "tip" ? { routed: true as const } : {}) };
   } catch (error) {
+    if (!stellarBalanceFailure(error instanceof Error ? error.message : "", { sac: "direct" })) noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", error);
     // A direct SAC call (or the tip router, whose own errors #1-#5 never collide with the SAC's #10, #11 and #13): a balance code names the USDC amount or the XLM fee, #13/#11 a trustline, never raw text.
     return stellarFailure(error instanceof Error ? error.message : "Transfer preparation is unavailable.", { sac: "direct" });
   }
@@ -579,6 +582,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     }
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       link: txLink(result.hash), error: result.error, receiptId: receipt.recorded ? intent.id : null };
+    if (!stellarBalanceFailure(result.error, { sac })) noteActionFailure(payload.context ? "tip.confirm" : "send.confirm", result.error);
     if (saved.asset === "USDC") {
       // Both of this wallet's lines and the recipient's are read again: the answer names the USDC limit, the XLM fee or
       // whose trustline it is, in words; when they cannot be read, the result codes still answer typed.
@@ -594,6 +598,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     return submitFailure(result.error, { sac: true, amountStroops: saved.amount, feeStroops: BigInt(intent.feeStroops),
       balance: fresh?.ok ? fresh.balance : null });
   } catch (error) {
+    noteActionFailure(reviewedContext ? "tip.confirm" : "send.confirm", error);
     return stellarFailure(error instanceof Error ? error.message : "Your transfer could not be confirmed.", { sac });
   }
 }

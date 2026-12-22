@@ -547,7 +547,7 @@ function actionsSetup(options: { result?: Result; preview?: boolean; reveal?: bo
     "@/lib/spend-check": spendCheck,
     // Home's USDC fields (walletState, PR-12); no action here reads Home's balance.
     "@/lib/server/homeUsdcBalance": { homeUsdcFields: async () => { throw Error("Unexpected Home balance read"); }, viewerUsdcPhase: async () => { throw Error("Unexpected Home phase read"); } },
-    "@/lib/server/transactionReceipts": {
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": {
       async beginSendReceipt(_secret: string, transactionXdr: string, call: { source: string; method: string }, review: { intentId: string; ownerId: string }) {
         calls.receipts.push(["begin", calls.preparedSubmissions, transactionXdr, call.method, review.intentId]);
         if (options.receiptFails) throw Error("The confirmation service is unavailable. No transaction was submitted.");

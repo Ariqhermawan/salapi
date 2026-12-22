@@ -2,6 +2,7 @@
 
 import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { disasterId, readContract, invokeAs, prepareContractCallAs, prewarmSubmission, submitPreparedContractCallAs, sc, txLink, stroopsToPesos, fmtPeso, RPC_URL } from "@/lib/server/stellar";
+import { noteActionFailure } from "@/lib/server/actionErrors";
 import { currentWalletPublicKey, getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { disasterError, disasterProposalId, requireDisasterMembership } from "@/lib/disaster";
 import { readDisasterV4Events } from "@/lib/server/disasterV4Events";
@@ -177,6 +178,7 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   let prepared: Awaited<ReturnType<typeof prepareContractCallAs>>;
   try { prepared = await prepareContractCallAs(signer.publicKey, id, "contribute", args); }
   catch (error) {
+    noteActionFailure("vault_gift.prepare", error);
     return vaultUsdcFailure(error instanceof Error ? error.message : "", { amountUnits: amount, feeStroops: 0n, ...await reread() });
   }
   // While Salapi pays network fees (FEE-SPONSORSHIP.md) the contributor's XLM pays none: only the USDC amount is checked.
@@ -195,6 +197,7 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
       wallet: signer.publicKey, contributor: await contributor };
   }
   if (sent.pending) return { ok: false as const, pending: true as const, hash: sent.hash, link: txLink(sent.hash), error: sent.error };
+  noteActionFailure("vault_gift.confirm", sent.error);
   return vaultUsdcFailure(sent.error, { amountUnits: amount, feeStroops, ...await reread() });
 }
 
@@ -240,6 +243,7 @@ export async function disasterV4Contribute(input: { amountUsd: string; vaultKey:
       const message = error instanceof Error ? error.message : "";
       if (stellarBalanceFailure(message))
         return insufficientBalanceResult(unknownFeeShortfall(spending.balance));
+      noteActionFailure("vault_gift.prepare", error);
       return { ok: false as const, error: /Error\(Contract,/.test(message) ? disasterError(message) : stellarFailure(message).error };
     }
     const withFee = spendShortfall(amount, spending.balance, BigInt(prepared.feeStroops));
@@ -248,13 +252,17 @@ export async function disasterV4Contribute(input: { amountUsd: string; vaultKey:
       { source: signer.publicKey, contractId: id, method: "contribute", args, feeStroops: prepared.feeStroops });
     if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash), amountStroops: amount.toString(), amountUsd };
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: result.error };
+    noteActionFailure("vault_gift.confirm", result.error);
     // A rejected or failed submission never shows network codes. The wallet is read again: a Soroban balance failure
     // arrives as a trapped call, so "the amount and fee no longer fit" is decided from what is spendable now.
     const fresh = await readAccountSpending(signer.publicKey).catch(() => null);
     const failure = submitFailure(result.error, { amountStroops: amount, feeStroops: BigInt(prepared.feeStroops), balance: fresh?.ok ? fresh.balance : null });
     if ("code" in failure) return failure;
     return { ok: false as const, error: /Error\(Contract,/.test(result.error) ? disasterError(result.error) : failure.error };
-  } catch (error) { return { ok: false as const, error: stellarFailure(error instanceof Error ? error.message : "Contribution failed").error }; }
+  } catch (error) {
+    noteActionFailure("vault_gift", error);
+    return { ok: false as const, error: stellarFailure(error instanceof Error ? error.message : "Contribution failed").error };
+  }
 }
 
 /**
