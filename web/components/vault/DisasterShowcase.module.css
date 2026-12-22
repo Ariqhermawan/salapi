@@ -23,7 +23,8 @@
 .headline { display: flex; align-items: flex-start; gap: 4px; color: var(--sl-ink); text-decoration: none; }
 .headline > span { display: -webkit-box; flex: 1; overflow: hidden; font-size: 15px; font-weight: 600; line-height: 19px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
 .headline > svg, .newsLine > svg { flex: none; margin-top: 2px; color: var(--sl-primary); }
-.more { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--sl-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
+.more::after { position: absolute; inset: -13px -8px; content: ""; }
+.more { position: relative; display: inline-flex; align-items: center; gap: 2px; margin-top: auto; color: var(--sl-primary); font-size: 13px; font-weight: 600; text-decoration: none; }
 @media (hover: hover) and (pointer: fine) { .headline:hover > span, .more:hover { text-decoration: underline; } }
 
 /* Board I2/I3: the Disasters tab's sub-tabs, full cards side by side and the dots. */
