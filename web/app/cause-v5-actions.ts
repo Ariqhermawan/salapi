@@ -10,17 +10,15 @@ import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlig
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
-import { closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
+import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
+import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
-import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet, type StoredConfirmationIntent } from "@/lib/server/confirmationIntent";
-import {
-  NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP, NETWORK_FEE_SPONSOR_UNAVAILABLE,
-  prepareContractCallAs, preparedContractCallHashAs, sc, submitPreparedContractCallAs,
-} from "@/lib/server/stellar";
+import { createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { prepareContractCallAs, preparedContractCallHashAs, sc, submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
 
 /*
@@ -32,26 +30,9 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
  * is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
  */
 
-const NETWORK_FEE: readonly string[] = [NETWORK_FEE_SPONSOR_UNAVAILABLE, NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP];
 /** How often a payment Stellar just confirmed is asked for again, while the RPC node that answers has not seen it yet. */
 const SETTLE_TRIES = 4;
 const SETTLE_PAUSE_MS = 1_000;
-
-function record(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
-function failure(error: unknown): CauseV5Failure {
-  if (error instanceof CauseV5Refusal) return { ok: false, code: error.code };
-  const code = record(error) ? error.code : null;
-  if (code === "guest") return { ok: false, code: "signed_out" };
-  if (code === "no_wallet") return { ok: false, code: "not_owner" };
-  const message = error instanceof Error ? error.message : "";
-  if (NETWORK_FEE.includes(message)) return { ok: false, code: "network_fee" };
-  // The screen only learns "unavailable"; what went wrong is for the log. None of these messages carries a key.
-  console.error("[cause-v5]", message || "unknown error");
-  return { ok: false, code: "unavailable" };
-}
 
 /** The same refusal with the cause as it is now, so a stale screen catches up. */
 async function failureOn(routeId: unknown, error: unknown): Promise<CauseV5Failure> {
@@ -135,13 +116,6 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
   } catch (error) { return failureOn(input?.routeId, error); }
 }
 
-/** The saved review, usable once. A used, expired or foreign one is "expired"; a signed-out viewer stays signed out. */
-function consumed(intentId: string, action: "cause_v5_withdraw" | "cause_v5_proof" | "cause_v5_claim"): Promise<StoredConfirmationIntent> {
-  return consumeConfirmationIntent(intentId, action).catch(error => {
-    throw record(error) && error.code === "guest" ? error : new CauseV5Refusal("expired");
-  });
-}
-
 /** Records what Stellar says about an open row. `landed`: Stellar already confirmed it, so a node that has not seen it
  *  yet is asked again for a few seconds. */
 async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: boolean): Promise<CauseV5WithdrawalRow> {
@@ -166,9 +140,11 @@ async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<
 export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5ViewResult> {
   let routeId: string | undefined;
   try {
-    const intent = await consumed(intentId, "cause_v5_withdraw");
+    const intent = await consumedReview(intentId, "cause_v5_withdraw");
     const review = savedReview(intent.payload);
     routeId = review.routeId;
+    // Refused with the cause as it is now, where the withdrawal it made is listed.
+    if (intent.used) throw new CauseV5Refusal("expired");
     const cause = await readOrganizerCause(routeId);
     const { campaign, contractId, wallet } = cause;
     const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
@@ -226,12 +202,11 @@ export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResu
   try {
     const cause = await readOrganizerCause(routeId);
     const open = cause.rows?.find(row => row.campaignId === cause.campaign.id && withdrawalInFlight(row));
-    // A saved proof or claim is settled here too; the contract's own figures already say what became of it.
-    await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id);
-    if (!open || open.status === "held") return { ok: true, view: organizerCauseV5View(cause) };
-    await settled(open, cause.campaign.causeWallet, false);
+    if (open && open.status !== "held") await settled(open, cause.campaign.causeWallet, false);
+    // The money on its way to the exchange comes first; then a proof or a claim nobody saw land.
+    if (await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id)) throw new CauseV5Refusal("checking");
     return await latest(routeId);
-  } catch (error) { return failure(error); }
+  } catch (error) { return failureOn(routeId, error); }
 }
 
 export async function causeV5MarkSeen(withdrawalId: string): Promise<CauseV5ViewResult> {
@@ -264,7 +239,7 @@ async function stepCause(routeId: unknown): Promise<OrganizerCause> {
 async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<CauseV5ViewResult> {
   let routeId: string | undefined;
   try {
-    const intent = await consumed(intentId, kind === "proof" ? "cause_v5_proof" : "cause_v5_claim");
+    const intent = await consumedReview(intentId, kind === "proof" ? "cause_v5_proof" : "cause_v5_claim");
     const payload = record(intent.payload) ? intent.payload : {};
     if (typeof payload.routeId !== "string") throw new CauseV5Refusal("expired");
     routeId = payload.routeId;
@@ -272,6 +247,7 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     const { wallet, contractId, campaign } = cause;
     const block = kind === "proof" ? proofBlock(campaign, cause) : claimBlock(campaign, cause);
     if (block) throw new CauseV5Refusal(block);
+    if (intent.used) throw new CauseV5Refusal("expired");
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
     const now: Record<string, unknown> = stepReview(routeId, cause, proofHash);
     if (wallet.address !== intent.walletAddress || (kind === "proof") !== (proofHash !== null)
@@ -281,17 +257,19 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     const step = await saveOrganizerStep({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaign,
       action: kind === "proof" ? "submit_proof" : "claim_fee", hash: preparedContractCallHashAs(signing, intent.transactionXdr, expected),
       transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops, ...(proofHash ? { proofHash } : { amount: campaign.incomeClaimable }) });
+    if (await anotherStepOpen(step, wallet.ownerId, contractId)) {
+      await closeOrganizerStep(step, "failed");
+      throw new CauseV5Refusal("checking");
+    }
     // From here it may have landed, so only Stellar's answer counts, never an error.
     let status: OrganizerStepStatus = "submitting", feeRefused = false;
     try {
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
-      // The sponsor refused the fee before anything was sent, so it can be reviewed again at once.
-      feeRefused = !sent.ok && NETWORK_FEE.includes(sent.error);
-      if (feeRefused) await closeOrganizerStep(step, status = "failed");
-      for (let tries = sent.ok ? SETTLE_TRIES : 1; tries > 0 && status === "submitting"; tries--) {
-        status = await settleOrganizerStep(step);
-        if (status === "submitting" && tries > 1) await new Promise(resolve => setTimeout(resolve, SETTLE_PAUSE_MS));
-      }
+      feeRefused = !sent.ok && networkFeeRefused(sent.error);
+      if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
+      // Without a hash it never left (the sponsor refused the fee, say), so it can be reviewed again at once.
+      else if (!sent.hash) await closeOrganizerStep(step, status = "failed");
+      else status = await settleOrganizerStep(step);
     } catch (error) { failure(error); }
     if (feeRefused) throw new CauseV5Refusal("network_fee");
     if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
-import { expiredUnseen, forwardOutcome, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
+import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
   ATTESTOR, CAUSE_WALLET, code, EXCHANGE, FIRST, FIRST_GROSS, key, ORGANIZER, paid, PRACTICE, review, SALAPI, type Setup, state, STRANGER, USD, withdraw, world,
 } from "./cause-v5-world.mts";
@@ -15,7 +15,7 @@ import { IDS, source } from "./usdc-registry-fixture.mts";
 
 test("when a payment may be made again: one answer per case", () => {
   const row = { forwardSequence: 42n, forwardMaxTime: 1_000n };
-  const missing = (ledgerTime: bigint) => ({ status: "NOT_FOUND" as const, ledgerTime });
+  const missing = (ledgerTime: bigint) => ({ status: "NOT_FOUND" as const, ledgerTime, oldestTime: 0n });
   const after = (sequence: bigint, landed: boolean | null = null) => ({ sequence, landed });
   assert.deepEqual(forwardOutcome({ status: "SUCCESS", at: 1 }, row, null), { status: "forwarded" });
   assert.deepEqual(forwardOutcome({ status: "FAILED" }, row, null), { status: "held", sequence: 43n }, "failed on chain: its number is used up");
@@ -28,18 +28,21 @@ test("when a payment may be made again: one answer per case", () => {
   assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n, true)), { status: "forwarded" });
   assert.deepEqual(forwardOutcome(missing(1_031n), row, after(42n, false)), { status: "held", sequence: 43n });
   assert.equal(expiredUnseen(null, 1n), false);
+  const seen = (oldestTime: bigint, ledgerTime = 1_031n) => neverLanded({ status: "NOT_FOUND", ledgerTime, oldestTime }, 1_000n);
+  assert.deepEqual([seen(850n), seen(851n), seen(0n, 1_030n), neverLanded(null, 0n)], [true, false, false, false],
+    "absence is final only for a node that kept every ledger the payment was valid in");
 });
 
 test("the contract's withdraw is settled by its own count when its hash is unknown", () => {
   const row = { index: 2, withdrawMaxTime: 1_000n };
-  const late = { status: "NOT_FOUND" as const, ledgerTime: 1_031n };
+  const late = { status: "NOT_FOUND" as const, ledgerTime: 1_031n, oldestTime: 0n };
   assert.equal(withdrawOutcome({ status: "SUCCESS", at: 1 }, row, null), "held");
   assert.equal(withdrawOutcome({ status: "FAILED" }, row, 2), "not_withdrawn");
   assert.equal(withdrawOutcome(late, row, 2), "not_withdrawn");
   assert.equal(withdrawOutcome(late, row, 3), "held", "a permit fits one index, so the count says it landed");
   assert.equal(withdrawOutcome(late, row, 1), "checking");
   assert.equal(withdrawOutcome(late, row, null), "checking");
-  assert.equal(withdrawOutcome({ status: "NOT_FOUND", ledgerTime: 1_030n }, row, 2), "checking");
+  assert.equal(withdrawOutcome({ status: "NOT_FOUND", ledgerTime: 1_030n, oldestTime: 0n }, row, 2), "checking");
   assert.equal(withdrawOutcome(null, row, 2), "checking");
 });
 

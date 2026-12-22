@@ -7,18 +7,19 @@ import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { compileFunction } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
-import { Account, Keypair, MuxedAccount, Networks, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Keypair, Networks, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import sharp from "sharp";
-import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
+import { grossForArrival, MIN_WITHDRAW, tipSplit, withdrawSplit } from "../lib/cause-v5-money.ts";
 import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
-import { IDS, source, strict, transpiled } from "./usdc-registry-fixture.mts";
+import { IDS, strict, transpiled } from "./usdc-registry-fixture.mts";
 
 process.env.WALLET_ENC_KEY = Buffer.alloc(32, 29).toString("base64");
 export const key = (byte: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, byte));
-export const ORGANIZER = key(1), CAUSE_WALLET = key(2), ATTESTOR = key(3), EXCHANGE = key(4), SALAPI = key(5), PRACTICE = key(6);
-export const OWNER = "22222222-2222-4222-8222-222222222222", STRANGER = "33333333-3333-4333-8333-333333333333";
+export const ORGANIZER = key(1), CAUSE_WALLET = key(2), ATTESTOR = key(3), EXCHANGE = key(4), SALAPI = key(5), PRACTICE = key(6), DONOR = key(7);
+export const OWNER = "22222222-2222-4222-8222-222222222222", STRANGER = "33333333-3333-4333-8333-333333333333", GIVER = "44444444-4444-4444-8444-444444444444";
+const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.publicKey(), signer]));
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
 export const USD = 10_000_000n;
 export const FIRST_GROSS = grossForArrival(MIN_WITHDRAW, 300);
@@ -50,6 +51,13 @@ export function world(setup: Setup = {}) {
     forgets: "none" as "none" | "payments" | "all",
     /** The fee sponsor refuses before anything is sent. */
     sponsorRefuses: false,
+    /** Each signed-in wallet's own sequence number: two payments reviewed at once share one, so one of them can land. */
+    sequences: new Map<string, bigint>(),
+    gifts: [] as Array<{ donor: string; amount: bigint; tip: bigint }>, vaultTips: 0n, salapiTips: 0n,
+    /** The donor's own money, and what the contract answers when it refuses. */
+    usdc: 1_000n * USD, giftRefusal: "",
+    /** Database writes that fail, as "table:insert" or "table:update". */
+    broken: new Set<string>(),
     exchange: { memoRequired: false, trustline: true, missing: false, limit: "922337203685.4775807", ...setup.exchange },
     /** Ledgers the RPC node that reads the account is behind. */
     behind: 0n,
@@ -62,11 +70,11 @@ export function world(setup: Setup = {}) {
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
-    cause_v5_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [],
+    cause_v5_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
     cause_wallets: [{ draft_id: DRAFT, owner_id: OWNER, contract_id: IDS.v5, campaign_id: "7", public_key: CAUSE_WALLET.publicKey(), state: "ready",
       secret_cipher: walletCrypto.encryptSecret(CAUSE_WALLET.secret(), `cause-wallet:v5:${CAUSE_WALLET.publicKey()}`) }],
     cause_campaign_v2_drafts: [{ draft_id: DRAFT, owner_id: OWNER, status: "published", contract_id: IDS.v5, campaign_id: "7" }],
-    wallets: [{ user_id: OWNER, custody: setup.custody ?? "server" }, { user_id: STRANGER, custody: "server" }],
+    wallets: [{ user_id: OWNER, custody: setup.custody ?? "server" }, { user_id: STRANGER, custody: "server" }, { user_id: GIVER, custody: "server" }],
   };
   function guard(row: Row, change: Row) {
     for (const column of Object.keys(change)) assert.ok(UPDATABLE.has(column), `${column} is not granted`);
@@ -101,10 +109,15 @@ export function world(setup: Setup = {}) {
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
+      if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (inserted && name !== "cause_v5_withdrawals") {
         const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), created_at: new Date(Number(chain.now) * 1000).toISOString(), ...inserted };
+        if (name === "cause_campaign_v2_operations") {
+          if (rows.some(other => other.contract_id === row.contract_id && other.transaction_hash === row.transaction_hash)) return { data: null, error: { code: "23505", message: "duplicate" } };
+          assert.match(String(row.campaign_id), /^[1-9]\d{0,19}$/);
+        }
         rows.push(row);
-        return { data: [row], error: null };
+        return { data: [{ ...row }], error: null };
       }
       if (inserted) {
         const row: Row = { id: randomUUID(), status: "withdrawing", withdrawn_at: null, forward_attempts: 0, forward_hash: null, forward_inner_hash: null,
@@ -132,6 +145,7 @@ export function world(setup: Setup = {}) {
       order(column: string) { newest = column; return query; },
       limit(count: number) { limit = count; return query; },
       insert(row: Row) { inserted = row; return query; },
+      upsert(row: Row) { inserted = row; return query; },
       update(values: Row) { change = values; return query; },
       async maybeSingle() { const { data, error } = await run(); return { data: data?.[0] ?? null, error }; },
       async single() { const { data, error } = await run(); return { data: data?.[0] ?? null, error }; },
@@ -154,7 +168,7 @@ export function world(setup: Setup = {}) {
   function submit(outcome: Outcome, hash: string, apply: () => void) {
     if (outcome === "ok" || outcome === "landed-unseen") { apply(); chain.transactions.set(hash, { status: "SUCCESS", at: Number(chain.now) }); }
     if (outcome === "failed") chain.transactions.set(hash, { status: "FAILED", at: Number(chain.now) });
-    return outcome === "ok" ? { ok: true, hash, value: null } : { ok: false, hash, error: "unknown", ...(outcome === "refused" ? {} : { pending: true }) };
+    return outcome === "ok" ? { ok: true, hash, value: null } : { ok: false, hash, error: "unknown", ...(outcome === "refused" || outcome === "failed" ? {} : { pending: true }) };
   }
   function pay(transaction: Transaction, outcome: Outcome) {
     const [payment] = transaction.operations;
@@ -186,19 +200,32 @@ export function world(setup: Setup = {}) {
     assert.equal(permit.expires_at, chain.now + 300n);
     return { gross: sdk.scValToNative(gross) as bigint, index: chain.count, note: String(sdk.scValToNative(note)) };
   }
-  /** `post_proof` and `claim_income`, as the contract does them. */
+  /** `post_proof`, `claim_income` and `donate`, as the contract does them. */
   function submitStep(xdr: string, { method, args }: { method: string; args: sdk.xdr.ScVal[] }) {
     chain.stepSubmits++;
     const hash = sha256(xdr).toString("hex");
-    assert.equal(tables.cause_campaign_v2_operations.at(-1)?.transaction_hash, hash, "the hash is saved before the step is submitted");
+    assert.ok(tables.cause_campaign_v2_operations.some(row => row.transaction_hash === hash && row.status === "submitting"), "the hash is saved before the step is submitted");
     if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
+    const transaction = TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction, sequence = sequenceOf(transaction.source);
+    if (chain.step !== "lost" && (BigInt(transaction.sequence) !== sequence + 1n || BigInt(transaction.timeBounds!.maxTime) < wall()))
+      return submit("refused", hash, () => {});
+    if (chain.step === "ok" || chain.step === "landed-unseen" || chain.step === "failed") chain.sequences.set(transaction.source, sequence + 1n);
     if (method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
-    return submit(chain.step, hash, () => {
-      if (method === "claim_income") { chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
+    let value: unknown = null;
+    const sent = submit(chain.step, hash, () => {
+      if (method === "claim_income") { value = chain.claimable; chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
+      if (method === "donate") {
+        const [, donor, amount, tip] = args.map(arg => sdk.scValToNative(arg)) as [bigint, string, bigint, bigint];
+        const { vault, salapi, organizer } = tipSplit(tip);
+        chain.gifts.push({ donor, amount, tip }); chain.donated += amount; chain.income += organizer; chain.vaultTips += vault; chain.salapiTips += salapi; chain.usdc -= amount + tip;
+        return;
+      }
       chain.proofs.push({ hash: Buffer.from(sdk.scValToNative(args[1]) as Uint8Array).toString("hex"), at: chain.now });
       chain.claimable += chain.income; chain.income = 0n; chain.proven = chain.withdrawn;
     });
+    return sent.ok ? { ...sent, value } : sent;
   }
+  const sequenceOf = (address: string) => chain.sequences.get(address) ?? 9n;
   const wall = () => chain.now;
   const stellar = strict("stellar", {
     CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, causeCampaignV3Usdc: IDS.v3, causeCampaignV4Usdc: IDS.v4, causeCampaignV5Usdc: IDS.v5, disasterV4Usdc: IDS.usdcVault },
@@ -219,18 +246,26 @@ export function world(setup: Setup = {}) {
         assert.ok(limit >= 1 && limit <= 20, "the contract's page limit");
         return chain.proofs.slice(start, start + limit).map(proof => ({ hash: new Uint8Array(Buffer.from(proof.hash, "hex")), posted_at: proof.at }));
       }
+      if (method === "donor") {
+        const donor = sdk.scValToNative(args[1]) as string;
+        const mine = chain.gifts.filter(gift => gift.donor === donor);
+        return { total: mine.reduce((sum, gift) => sum + gift.amount, 0n), tips: mine.reduce((sum, gift) => sum + gift.tip, 0n) };
+      }
       throw new Error(`unexpected read ${method}`);
     },
+    prewarmSubmission: () => {}, txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
     async prepareContractCallAs(sourceAddress: string, contractId: string, method: string, args: sdk.xdr.ScVal[]) {
-      assert.deepEqual([sourceAddress, contractId], [ORGANIZER.publicKey(), IDS.v5]);
-      assert.ok(["withdraw", "post_proof", "claim_income"].includes(method));
-      const transaction = new TransactionBuilder(new Account(sourceAddress, "9"), { fee: "100", networkPassphrase: Networks.TESTNET,
+      assert.deepEqual([sourceAddress, contractId], [method === "donate" ? viewer.address : ORGANIZER.publicKey(), IDS.v5]);
+      assert.ok(["withdraw", "post_proof", "claim_income", "donate"].includes(method));
+      if (method === "donate" && chain.giftRefusal) throw new Error(chain.giftRefusal);
+      const transaction = new TransactionBuilder(new Account(sourceAddress, sequenceOf(sourceAddress).toString()), { fee: "100", networkPassphrase: Networks.TESTNET,
         timebounds: { minTime: 0, maxTime: Number(chain.now) + 120 } }).addOperation(new sdk.Contract(contractId).call(method, ...args)).build();
       if (method === "withdraw") prepared.set(transaction.toXDR(), contractWithdraw(args));
       return { transactionXdr: transaction.toXDR(), feeStroops: "100", maxTime: transaction.timeBounds!.maxTime };
     },
     preparedContractCallHashAs(signing: string, xdr: string, expected: { method: string; args: sdk.xdr.ScVal[] }) {
-      assert.equal(signing, ORGANIZER.secret());
+      const signer = SIGNERS.get(viewer.address);
+      assert.equal(signing, signer?.secret(), "signed by the signed-in wallet");
       const [operation] = (TransactionBuilder.fromXDR(xdr, Networks.TESTNET) as Transaction).operations;
       const rebuilt = new TransactionBuilder(new Account(ORGANIZER.publicKey(), "9"), { fee: "100", networkPassphrase: Networks.TESTNET })
         .addOperation(new sdk.Contract(IDS.v5).call(expected.method, ...expected.args)).setTimeout(60).build().operations[0];
@@ -245,6 +280,7 @@ export function world(setup: Setup = {}) {
       assert.equal(saved?.withdraw_hash, hash, "the hash is saved before the withdrawal is submitted");
       const call = prepared.get(xdr)!;
       const landing = chain.withdraw === "ok" || chain.withdraw === "landed-unseen";
+      if (landing) chain.sequences.set(ORGANIZER.publicKey(), sequenceOf(ORGANIZER.publicKey()) + 1n);
       if (landing && call.index !== chain.count) return submit("failed", hash, () => {});
       return submit(chain.withdraw, hash, () => {
         chain.withdrawn += call.gross; chain.count += 1; chain.income += withdrawSplit(call.gross, 300).organizer;
@@ -262,7 +298,8 @@ export function world(setup: Setup = {}) {
       if (chain.rpcDown) return null;
       const forgotten = chain.forgets === "all" || chain.forgets === "payments" && chain.forwards.some(transaction => hashOf(transaction) === hash);
       const found = forgotten ? undefined : chain.transactions.get(hash);
-      return found ? { status: found.status, createdAt: found.at } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now) };
+      return found ? { status: found.status, createdAt: found.at } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now),
+        oldestLedgerCloseTime: forgotten ? Number(chain.now) : 0 };
     },
     async readAccountSequence(address: string) { assert.equal(address, CAUSE_WALLET.publicKey()); if (chain.rpcDown) throw new Error("RPC down"); return chain.sequence; },
     setupUsdcTrustlineAs: async () => { throw new Error("the wallet is ready"); },
@@ -303,11 +340,12 @@ export function world(setup: Setup = {}) {
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/stellar": stellar,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage }) },
-    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true, SUPABASE_URL: "https://storage.isolated.invalid" },
     "@/lib/server/walletCrypto": walletCrypto,
     "@/lib/server/userWallet": strict("userWallet", { async getConfirmSigning(intent: { walletAddress: string }) {
-      assert.equal(intent.walletAddress, ORGANIZER.publicKey());
-      return { publicKey: ORGANIZER.publicKey(), signing: ORGANIZER.secret() };
+      const signer = SIGNERS.get(viewer.address);
+      assert.ok(signer && intent.walletAddress === viewer.address);
+      return { publicKey: signer.publicKey(), signing: signer.secret() };
     } }),
     "@/lib/server/confirmationIntent": strict("confirmationIntent", {
       getConfirmationWallet: async () => wallet(),
@@ -319,11 +357,28 @@ export function world(setup: Setup = {}) {
       },
       async consumeConfirmationIntent(id: string, action: string) {
         const saved = intents.get(id);
-        if (!saved || saved.action !== action || saved.ownerId !== wallet().ownerId) throw new Error("This confirmation expired or was already used.");
-        intents.delete(id);
+        if (saved?.ownerId !== wallet().ownerId || saved.action !== action || saved.consumed) throw new Error("This confirmation expired or was already used.");
+        saved.consumed = true;
         return saved;
       },
+      async readConsumedConfirmationIntent(id: string, action: string) {
+        const saved = intents.get(id);
+        return saved?.ownerId === wallet().ownerId && saved.action === action && saved.consumed ? saved : null;
+      },
+      async cancelConfirmationIntent(id: string, action: string) {
+        const saved = intents.get(id);
+        return saved?.ownerId === wallet().ownerId && saved.action === action && !saved.consumed && (saved.consumed = true);
+      },
     }),
+    "@/lib/server/accountSpending": strict("accountSpending", { async readAccountBalances(address: string) {
+      assert.equal(address, wallet().address);
+      if (chain.horizonDown) return { ok: false, code: "unavailable" };
+      return { ok: true, ownerId: viewer.ownerId, address, networkFeeSponsored: true, 
+        balance: { nativeStroops: "0", reserveStroops: "0", liabilitiesStroops: "0", availableStroops: "0", checkedAt: "2027-01-15T08:00:00.000Z" },
+        usdc: { trustline: true, authorized: true, availableUnits: chain.usdc.toString() } };
+    } }),
+    "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", {}),
+    "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
     "@stellar/stellar-sdk": { ...sdk, TransactionBuilder: Builder, rpc: { ...sdk.rpc, Server } },
   };
@@ -352,7 +407,8 @@ export function world(setup: Setup = {}) {
   const actions = load<typeof import("../app/cause-v5-actions.ts")>("app/cause-v5-actions.ts");
   const views = load<typeof import("../lib/server/causeV5Views.ts")>("lib/server/causeV5Views.ts");
   const proofs = load<typeof import("../lib/server/causeV5Proofs.ts")>("lib/server/causeV5Proofs.ts");
-  return { actions, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
+  return { actions, gifts, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

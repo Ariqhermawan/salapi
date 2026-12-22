@@ -69,6 +69,9 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
     && !verifiedDestinations(rows).has(key ?? "") ? "arrival_not_confirmed" : null;
 }
 
+/** The contract refuses a proof on a frozen or a closed cause: the held fee and tips are no longer the organizer's. */
+const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
+
 /** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step. */
 export function proofBlock(campaign: CauseV5Campaign, { rows, openReport, passkey }: Pick<CauseV5OrganizerInput, "rows" | "openReport" | "passkey">): CauseV5BlockReason | null {
   if (passkey) return "passkey_wallet";
@@ -84,7 +87,7 @@ export function claimBlock(campaign: CauseV5Campaign, { rows, passkey }: Pick<Ca
   if (passkey) return "passkey_wallet";
   if (rows === null) return "unavailable";
   if (campaign.incomeClaimable > 0n) return null;
-  return campaign.incomeHeld > 0n && campaign.state !== "Frozen" ? "proof_needed" : "nothing_to_claim";
+  return campaign.incomeHeld > 0n && takesProofs(campaign) ? "proof_needed" : "nothing_to_claim";
 }
 
 function stepStates(campaign: CauseV5Campaign): CauseV5OrganizerView["steps"] {
@@ -93,7 +96,7 @@ function stepStates(campaign: CauseV5Campaign): CauseV5OrganizerView["steps"] {
   const toProve = campaign.feeBase > 0n || campaign.pool === 0n && campaign.incomeHeld > 0n;
   return {
     withdraw: campaign.pool === 0n && campaign.withdrawn > 0n ? "done" : closed ? "locked" : "open",
-    proof: campaign.withdrawalCount === 0 || campaign.state === "Frozen" ? "locked" : toProve ? "open" : "done",
+    proof: campaign.withdrawalCount === 0 || !takesProofs(campaign) ? "locked" : toProve ? "open" : "done",
     share: campaign.incomeClaimable > 0n ? "open" : campaign.incomeClaimed > 0n && !toProve ? "done" : "locked",
   };
 }

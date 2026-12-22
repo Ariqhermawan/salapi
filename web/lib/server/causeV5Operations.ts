@@ -2,9 +2,8 @@ import "server-only";
 
 import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import { expiredUnseen } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
-import { chainAnswer } from "@/lib/server/causeV5Withdrawals";
+import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
@@ -52,31 +51,42 @@ export async function saveOrganizerStep(input: { ownerId: string; walletAddress:
 
 /** Asks Stellar what became of a saved step and records the answer. It never sends anything. */
 export async function settleOrganizerStep(step: OrganizerStep): Promise<OrganizerStepStatus> {
-  const answer = await chainAnswer(step.hash);
-  let status: OrganizerStepStatus = answer?.status === "SUCCESS" ? "confirmed" : answer?.status === "FAILED" ? "failed" : "submitting";
-  if (expiredUnseen(answer, step.maxTime)) {
-    // Read after the hash. The RPC forgets a hash after a few days; the contract never forgets the step.
-    const read = await readCauseV5(step.campaignId).catch(() => null);
-    if (read) status = stepMark(step.action, read.campaign) > step.mark ? "confirmed" : "failed";
-  }
-  if (status !== "submitting") await closeOrganizerStep(step, status);
+  const outcome = await callOutcome(step.hash, step.maxTime, async () => {
+    const read = await readCauseV5(step.campaignId);
+    if (!read) throw new Error("The cause could not be read.");
+    return stepMark(step.action, read.campaign) > step.mark;
+  });
+  if (!outcome) return "submitting";
+  const status = outcome.landed ? "confirmed" : "failed";
+  await closeOrganizerStep(step, status);
   return status;
 }
 
-/** Records how a step ended. "failed" without asking Stellar is only for one that was certainly never sent. */
-export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed" | "failed"): Promise<void> {
+/** Records how a step ended. "failed" without asking Stellar is only for one that was certainly never sent. `paid` is what
+ *  the contract said it paid for a claim. */
+export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed" | "failed", paid?: unknown): Promise<void> {
   const now = new Date().toISOString();
-  const { error } = await createSupabaseAdmin().from(TABLE).update({ status, updated_at: now, confirmed_at: now })
+  const { error } = await createSupabaseAdmin().from(TABLE).update({ status, updated_at: now, confirmed_at: now,
+    ...(step.action === "claim_fee" && typeof paid === "bigint" ? { amount_stroops: paid.toString() } : {}) })
     .eq("operation_id", step.id).in("status", ["submitting", "pending"]);
   if (error) throw new Error("The cause step could not be saved.");
 }
 
-/** Settles this organizer's open steps on one cause. True while the outcome of any of them is still unknown. */
-export async function organizerStepOpen(ownerId: string, contractId: string, campaignId: bigint): Promise<boolean> {
+async function openSteps(ownerId: string, contractId: string, campaignId: bigint): Promise<OrganizerStep[]> {
   const { data, error } = await createSupabaseAdmin().from(TABLE).select(COLUMNS).eq("owner_id", ownerId).eq("contract_id", contractId)
     .eq("campaign_id", campaignId.toString()).in("action", ["submit_proof", "claim_fee"]).in("status", ["submitting", "pending"])
     .limit(20).abortSignal(timeout());
   if (error || !Array.isArray(data)) throw new Error("The saved cause steps could not be read.");
-  const settled = await Promise.all((data as unknown[]).map(row => settleOrganizerStep(stepOf(row))));
-  return settled.includes("submitting");
+  return (data as unknown[]).map(stepOf);
+}
+
+/** Settles this organizer's open steps on one cause. True while the outcome of any of them is still unknown. */
+export async function organizerStepOpen(ownerId: string, contractId: string, campaignId: bigint): Promise<boolean> {
+  return (await Promise.all((await openSteps(ownerId, contractId, campaignId)).map(settleOrganizerStep))).includes("submitting");
+}
+
+/** Whether another step was saved in the same moment: two devices confirming at once. Asked after saving and before
+ *  sending, so at least one of the two sees the other and neither is sent on the other's figures. */
+export async function anotherStepOpen(step: OrganizerStep, ownerId: string, contractId: string): Promise<boolean> {
+  return (await openSteps(ownerId, contractId, step.campaignId)).some(open => open.id !== step.id);
 }

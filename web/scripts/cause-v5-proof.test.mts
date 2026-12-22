@@ -55,7 +55,7 @@ test("a proof unlocks the fee and tips held so far, donors see its photos, and o
   assert.deepEqual(view.share, { heldUnits: "0", feeHeldUnits: "0", claimableUnits: (FEE + TIPS).toString(), claimedUnits: "0" });
   assert.deepEqual([view.steps.proof, view.steps.share, view.proofCount], ["done", "open", 1]);
   assert.deepEqual(view.can.claim, { allowed: true });
-  assert.equal(await code(w.actions.causeV5ConfirmProof(ready.intentId)), "expired", "a review is used once");
+  assert.equal(await code(w.actions.causeV5ConfirmProof(ready.intentId)), "nothing_new_to_prove", "a review is used once, and Confirm again says what it did");
 
   assert.equal(w.chain.proofs[0].hash, hash);
   const donors = await w.views.publicCauseV5(7n);
@@ -135,6 +135,83 @@ test("a step that never landed waits for its expiry, then can be reviewed again"
   w.chain.step = "failed";
   assert.equal(await code(w.actions.causeV5ConfirmShare(await share(w))), "unavailable");
   w.chain.step = "ok"; w.chain.rpcDown = false;
+  await done(w.actions.causeV5ConfirmShare(await share(w)));
+  assert.deepEqual(w.chain.incomePayments, [FEE + TIPS]);
+});
+
+test("two devices confirming the same step at once: one is sent, and only that one counts as done", async () => {
+  for (const kind of ["proof", "claim"] as const) {
+    const w = await withdrawn();
+    if (kind === "claim") await done(w.actions.causeV5ConfirmProof(await proof(w)));
+    const before = w.chain.stepSubmits, make = kind === "proof" ? proof : share;
+    const confirm = kind === "proof" ? w.actions.causeV5ConfirmProof : w.actions.causeV5ConfirmShare;
+    const ids = [await make(w), await make(w)];
+    await Promise.all(ids.map(id => confirm(id)));
+    w.chain.now += 200n;
+    const last = await w.actions.causeV5Reconcile("v5-7");
+    assert.ok(last.ok);
+    if (w.chain.stepSubmits === before) await done(confirm(await make(w))); // both stood back
+    assert.equal(kind === "proof" ? w.chain.proofs.length : w.chain.incomePayments.length, 1);
+    assert.equal(operations(w).filter(([action, status]) => action === (kind === "proof" ? "submit_proof" : "claim_fee") && status === "confirmed").length, 1, kind);
+  }
+});
+
+test("a step that never landed is not called done because a later one was", async () => {
+  const w = await withdrawn();
+  await done(w.actions.causeV5ConfirmProof(await proof(w)));
+  w.chain.step = "lost";
+  assert.equal(await code(w.actions.causeV5ConfirmShare(await share(w))), "checking");
+  w.chain.claimed += FEE; // the same share, claimed from somewhere else in the meantime
+  w.chain.now += 200n;
+  assert.ok((await w.actions.causeV5Reconcile("v5-7")).ok);
+  assert.equal(operations(w).at(-1)?.[1], "failed");
+});
+
+test("while a step is open, check again says so, and the money on its way to the exchange still comes first", async () => {
+  const w = await withdrawn();
+  w.chain.step = "landed-unseen"; w.chain.forgets = "all";
+  assert.equal(await code(w.actions.causeV5ConfirmProof(await proof(w))), "checking");
+  const still = await w.actions.causeV5Reconcile("v5-7");
+  assert.deepEqual([still.ok, !still.ok && still.code, !still.ok && !!still.view], [false, "checking", true]);
+  w.chain.forgets = "none"; w.chain.step = "ok";
+  assert.ok((await w.actions.causeV5Reconcile("v5-7")).ok);
+  await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
+  w.chain.forward = "landed-unseen"; w.chain.forgets = "payments";
+  await withdraw(w, { ...FIRST, grossUnits: (20n * USD).toString(), note: "More books" });
+  w.chain.forgets = "none";
+  w.chain.broken.add("cause_campaign_v2_operations:read");
+  assert.equal(await code(w.actions.causeV5Reconcile("v5-7")), "unavailable");
+  assert.equal(w.rows()[1].status, "forwarded", "a failed look at the steps does not hold the withdrawal back");
+});
+
+test("a claim is recorded with what the contract paid, and one whose end could not be saved is settled later", async () => {
+  const w = await withdrawn();
+  await done(w.actions.causeV5ConfirmProof(await proof(w)));
+  const late = await share(w);
+  w.chain.broken.add("cause_campaign_v2_operations:update");
+  assert.equal(await code(w.actions.causeV5ConfirmShare(late)), "ok", "Stellar said it landed");
+  assert.equal(operations(w).at(-1)?.[1], "submitting");
+  w.chain.broken.clear();
+  assert.equal(await code(w.actions.causeV5ConfirmShare(late)), "nothing_to_claim", "Confirm again settles it and sends nothing");
+  assert.deepEqual([operations(w).at(-1)?.[1], w.chain.incomePayments], ["confirmed", [FEE + TIPS]]);
+  w.chain.broken.add("cause_campaign_v2_operations:insert");
+  w.chain.claimable = USD;
+  assert.equal(await code(w.actions.causeV5ConfirmShare(await share(w))), "unavailable");
+  assert.equal(w.chain.incomePayments.length, 1, "a step that cannot be saved is not sent");
+});
+
+test("a frozen or closed cause asks for no proof, and what was already unlocked can still be claimed", async () => {
+  const w = await withdrawn();
+  for (const state of ["Frozen", "Closed"]) {
+    w.chain.state = state;
+    const view = await w.actions.causeV5Reconcile("v5-7");
+    assert.ok(view.ok);
+    assert.equal(view.view.steps.proof, "locked", state);
+    assert.deepEqual(view.view.can.claim, { allowed: false, reason: "nothing_to_claim" }, state);
+  }
+  w.chain.state = "Open";
+  await done(w.actions.causeV5ConfirmProof(await proof(w)));
+  w.chain.state = "Closed";
   await done(w.actions.causeV5ConfirmShare(await share(w)));
   assert.deepEqual(w.chain.incomePayments, [FEE + TIPS]);
 });

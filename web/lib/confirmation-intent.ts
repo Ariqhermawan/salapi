@@ -36,6 +36,8 @@ export type ConfirmationIntentAction =
   | "cause_v2_edit_metadata"
   | "cause_v2_update_goal"
   | "cause_v2_claim_fee"
+  | "cause_v5_create"
+  | "cause_v5_donate"
   | "cause_v5_withdraw"
   | "cause_v5_proof"
   | "cause_v5_claim"

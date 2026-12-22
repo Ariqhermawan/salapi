@@ -2,7 +2,7 @@ import "server-only";
 
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
-import { forwardOutcome, withdrawOutcome, type CauseV5WithdrawalRow, type CauseV5WithdrawalStatus, type ChainAnswer } from "@/lib/cause-v5-withdrawal";
+import { expiredUnseen, forwardOutcome, neverLanded, withdrawOutcome, type CauseV5WithdrawalRow, type CauseV5WithdrawalStatus, type ChainAnswer } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { HORIZON, readAccountSequence, readTransactionForReceipt } from "@/lib/server/stellar";
@@ -120,7 +120,7 @@ export async function markWithdrawalSeen(id: string, ownerId: string): Promise<C
 export async function chainAnswer(hash: string): Promise<ChainAnswer> {
   const result = await readTransactionForReceipt(hash);
   if (!result) return null;
-  if (result.status === "NOT_FOUND") return { status: "NOT_FOUND", ledgerTime: BigInt(result.latestLedgerCloseTime) };
+  if (result.status === "NOT_FOUND") return { status: "NOT_FOUND", ledgerTime: BigInt(result.latestLedgerCloseTime), oldestTime: BigInt(result.oldestLedgerCloseTime) };
   return result.status === "SUCCESS" ? { status: "SUCCESS", at: result.createdAt * 1000 } : { status: "FAILED" };
 }
 
@@ -133,6 +133,22 @@ async function landedOnHorizon(hash: string): Promise<boolean | null> {
     if (value.hash !== hash && value.fee_bump_transaction?.hash !== hash) return null;
     return typeof value.successful === "boolean" ? value.successful : null;
   } catch { return null; }
+}
+
+/**
+ * How a saved proof, claim or gift ended, or null while nobody can say. `raised` reads whether the contract's own figure
+ * that only such a call raises is higher than just before it. The RPC forgets a hash after a few days and the contract never
+ * forgets the call, but another call may have raised that figure, so then only Horizon's record of this hash counts.
+ */
+export async function callOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>): Promise<{ landed: boolean; at: number } | null> {
+  const answer = await chainAnswer(hash);
+  if (answer?.status === "SUCCESS") return { landed: true, at: answer.at };
+  if (answer?.status === "FAILED" || neverLanded(answer, maxTime)) return { landed: false, at: 0 };
+  if (!expiredUnseen(answer, maxTime)) return null;
+  // Read after the hash, so the figure is at least as new as that answer.
+  const higher = await raised().catch(() => null);
+  const landed = higher ? await landedOnHorizon(hash) : higher;
+  return landed === null ? null : { landed, at: Date.now() };
 }
 
 async function settleWithdraw(row: CauseV5WithdrawalRow) {
