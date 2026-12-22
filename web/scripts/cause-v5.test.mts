@@ -192,6 +192,36 @@ test("new causes go to v5 only for whoever the switch names; everyone else keeps
   assert.deepEqual([where("default", "", "other"), where("default", "", null)], ["v5", "v4"]);
 });
 
+test("Create opens the v5 wizard only for whoever the switch names; everyone else gets today's wizard and its actions", async () => {
+  const open = async (setting: string | undefined, user: string, kind?: string) => {
+    const { causes } = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault },
+      env: { SALAPI_CAUSE_V5: setting, SALAPI_USDC_ROLLOUT: "default", SALAPI_USDC_ROLLOUT_OWNERS: "owner" } });
+    const modules: Record<string, unknown> = {
+      "next/navigation": strict("navigation", {}), "react/jsx-runtime": { jsx: (_type: unknown, props: unknown) => props },
+      "@/components/screens/PrototypeCreateCauseScreen": { default: "wizard" }, "@/lib/local-preview": { isLocalPreview: false },
+      "@/lib/server/causeDeployments": causes, "@/lib/server/causeKyc": strict("kyc", { kycReady: () => false }), "@/lib/server/causeV1Drafts": strict("drafts", {}),
+      "@/lib/server/e2eHarness": { harnessCreateStart: () => null },
+      "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => ({ ok: true, ownerId: user, address: CREATOR }) },
+    };
+    const page = {} as { default(props: unknown): Promise<Record<string, unknown>> };
+    runInNewContext(transpiled("../app/create/page.tsx"), { exports: page, URLSearchParams, Promise, setTimeout, clearTimeout, require(name: string) {
+      if (Object.hasOwn(modules, name)) return modules[name];
+      throw new Error(`Unexpected import ${name}`);
+    } });
+    const { deploymentKey, contractId, initialRecurring } = await page.default({ searchParams: Promise.resolve({ kind, version: "v5" }) });
+    return { deploymentKey, contractId, initialRecurring };
+  };
+  const today = { deploymentKey: "v4", contractId: IDS.v4, initialRecurring: true };
+  // Not even `?version=v5` in the address opens it.
+  for (const [setting, user] of [[undefined, "owner"], ["off", "owner"], ["preview", "other"]] as const) assert.deepEqual(await open(setting, user, "recurring"), today);
+  for (const [setting, user] of [["preview", "owner"], ["default", "other"]] as const)
+    assert.deepEqual(await open(setting, user, "recurring"), { deploymentKey: "v5", contractId: IDS.v5, initialRecurring: false });
+  const wizard = source("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.match(wizard, /const v5 = deploymentKey === "v5";/);
+  assert.deepEqual(wizard.split("\n").filter(line => /causeV5(?:Prepare|Confirm|Reconcile|Cancel)Create/.test(line)).map(line => line.trim().split(" ")[0]), ["import", "...(v5"],
+    "the v5 launch actions are reached only through that check");
+});
+
 test("while the switch is off nothing about Cause v5 is read, and its public route is not found", async () => {
   for (const setting of [undefined, "off", "anything"]) {
     const { reads, reader, views, get } = server(setting);
