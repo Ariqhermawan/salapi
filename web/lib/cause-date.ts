@@ -18,8 +18,3 @@ export function formatCauseDate(seconds: string | number, locale: Locale, option
     ...(options.timeZone ? { timeZone: options.timeZone } : {}),
   });
 }
-
-/** A calendar day kept as ISO ("2026-08-10"), the same day in every time zone. */
-export function formatDay(day: string, locale: Locale) {
-  return formatCauseDate(Date.parse(day) / 1000, locale, { timeZone: "UTC" });
-}

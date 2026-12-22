@@ -16,7 +16,7 @@ import type { Locale } from "./i18n/config";
 
 type Text = Readonly<{ title: string; summary: string; story: string; location: string; short: string }>;
 
-/** `date`: the day it was published, ISO ("2026-08-10"), drawn in the viewer's language (lib/cause-date.ts `formatDay`).
+/** `date`: the day it was published, ISO ("2026-08-10"), drawn in the viewer's language (components/vault/DisasterShowcase.tsx `NewsDay`).
  *  `logo`: the publisher's own favicon, kept in /public/news-outlets (scripts/showcase-news-from-url.mts makes the entry
  *  from a pasted link); `mark` and `tone` draw a letter mark where there is none. */
 export type ShowcaseNews = Readonly<{ outlet: string; mark: string; tone: string; logo?: string; date: string; headline: string; url: string }>;

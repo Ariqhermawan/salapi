@@ -5,14 +5,14 @@ import Link from "next/link";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiImageLine, RiInformationLine, RiPlayFill, RiVolumeMuteLine, RiVolumeUpLine } from "@remixicon/react";
 import { AID_GROUPS, showcaseLocale, type AidGroupSlug, type DisasterShowcase, type ShowcaseNews } from "@/lib/disaster-showcase";
 import { useT } from "@/components/I18nProvider";
-import { formatDay } from "@/lib/cause-date";
+import { formatCauseDate } from "@/lib/cause-date";
 import styles from "./DisasterShowcase.module.css";
 
 type Copy = (phrase: string) => string;
 
-/** The day a news item was published, in the viewer's language. */
+/** The day a news item was published ("2026-08-10"), in the viewer's language: a calendar day, so read in UTC everywhere. */
 export function NewsDay({ day }: { day: string }) {
-  return <>{formatDay(day, useT().locale)}</>;
+  return <>{formatCauseDate(Date.parse(day) / 1000, useT().locale, { timeZone: "UTC" })}</>;
 }
 
 /** "Illustration · Testnet": every place that draws a showcase says it is one (lib/disaster-showcase.ts). */

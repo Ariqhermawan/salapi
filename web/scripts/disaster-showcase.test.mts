@@ -8,7 +8,7 @@ import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACT, aidGroup, aidGroupSh
   from "../lib/disaster-showcase.ts";
 import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
-import { formatDay } from "../lib/cause-date.ts";
+import { formatCauseDate } from "../lib/cause-date.ts";
 import { day, fromIco, outletCandidates } from "./showcase-news-from-url.mts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
@@ -135,7 +135,7 @@ test("only the 2026 fires happen now; the 2004 tsunami's appeal is open", () => 
 
 test("news dates are kept as days and read in the viewer's language", () => {
   for (const showcase of DISASTER_SHOWCASES) for (const news of showcase.news) assert.match(news.date, /^20\d\d-\d\d-\d\d$/, news.url);
-  assert.deepEqual((["en", "id", "tl", "vi"] as const).map(locale => formatDay("2026-08-10", locale)),
+  assert.deepEqual((["en", "id", "tl", "vi"] as const).map(locale => formatCauseDate(Date.parse("2026-08-10") / 1000, locale, { timeZone: "UTC" })),
     ["10 Aug 2026", "10 Agu 2026", "Ago 10, 2026", "10 thg 8, 2026"]);
 });
 
