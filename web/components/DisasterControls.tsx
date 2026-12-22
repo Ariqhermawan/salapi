@@ -67,7 +67,7 @@ async function readVaultEvents(vaultKey: VaultKey, at: string): Promise<EventFee
     headers: { Accept: "application/json" },
   });
   const result: unknown = await response.json();
-  if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("Recent transactions are temporarily unavailable.");
+  if (!result || typeof result !== "object" || !("ok" in result)) throw new Error("The Vault's latest activity could not be loaded. Try again in a moment.");
   return result as EventFeed;
 }
 
@@ -197,7 +197,7 @@ export default function DisasterControls({
       if (tab !== "vault") {
         if (next?.ok) keptFeeds.set(vaultKey, next);
         // A failed refresh keeps a feed already shown (still real); with none it says so.
-        setFeed(current => withConfirmed(vaultKey, next) ?? (current?.ok ? current : { ok: false, error: "Recent transactions are temporarily unavailable." }));
+        setFeed(current => withConfirmed(vaultKey, next) ?? (current?.ok ? current : { ok: false, error: "The Vault's latest activity could not be loaded. Try again in a moment." }));
       }
       return (tab === "vault" || next?.ok === true) && (tab !== "activity" || (read?.ok === true && !read.partial));
     } catch {
