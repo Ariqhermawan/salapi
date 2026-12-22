@@ -876,9 +876,12 @@
   .showAll:hover { background: var(--sl-surface-alt); }
 }
 
-/* Public proof (source Activity55): one `.rows` card of plain title rows, no links. */
+/* Public proof (source Activity55's `.rows` card): each row opens its record on the explorer (owner, 22 Dec 2026). */
 .proofRows { margin: 12px 0 0; padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
-.proofRows li { display: flex; align-items: center; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
+.proofRows a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; text-decoration: none; }
+.proofRows strong, .proofRows small { display: block; font-weight: inherit; }
+.proofRows small { color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; }
+.proofRows svg { flex: none; color: var(--sl-primary); }
 .proofRows li + li { border-top: 1px solid var(--sl-line); }
 /* Source `.link` under the card: "How Salapi works ›" at 16/24 Medium, left, with a 44 px tap area. */
 .proofPanel .projectDocs { justify-content: flex-start; gap: 2px; min-height: 44px; margin-top: 12px; padding: 0 4px; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }

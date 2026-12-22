@@ -22,10 +22,10 @@ for (const width of [320, 390, 1280]) {
     expect(await main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await main.getByRole("tab", { name: "Public proof", exact: true }).click();
     await expect(main.getByRole("tabpanel")).toContainText("Project receipts, not your transactions.");
-    // Source Activity55: one card of four plain rows, none tappable, then How Salapi works.
+    // Source Activity55's card of four rows, each opening its record (owner decision, 22 Dec 2026), then How Salapi works.
     await expect(main.getByRole("tabpanel").getByRole("listitem")).toHaveCount(4);
-    await expect(main.getByRole("tabpanel").getByText("Deploy disaster vault", { exact: true })).toBeVisible();
-    await expect(main.locator('a[href*="stellar.expert/explorer/testnet/tx/"]')).toHaveCount(0);
+    await expect(main.getByRole("tabpanel").getByRole("link", { name: /Cause paid out: \$50\.22/ })).toHaveAttribute("href", /stellar\.expert\/explorer\/testnet\/tx\/3b5f8b54/);
+    await expect(main.getByRole("tabpanel").locator('a[href*="stellar.expert/explorer/testnet/contract/"]')).toHaveCount(2);
     await expect(main.getByRole("tabpanel").getByRole("link", { name: /How Salapi works/ })).toHaveAttribute("href", "/learn");
     await main.getByRole("tab", { name: "My activity", exact: true }).click();
     await expect(main.locator('[data-personal-history-state="signed-out"]')).toBeVisible();

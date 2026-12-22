@@ -23,7 +23,7 @@ const COPY: Record<Locale, Copy> = {
     deletedHeading: "What is deleted",
     deleted: [
       "Your sign-in, profile, photo and settings. Your @username stops working: no one can send to it, and it cannot be claimed again.",
-      "Your Salapi wallet and its key. Any Testnet USDC left in it goes back to Salapi first, because once the key is gone no one could use it.",
+      "Your Salapi wallet and its key. Any Testnet USDC left in it goes back to Salapi first, because once the key is gone no one could use it. Any test XLM left in it is lost.",
       "Your saved causes, drafts, follows, invite code and the feedback you sent.",
     ],
     keptHeading: "What stays",
@@ -56,7 +56,7 @@ const COPY: Record<Locale, Copy> = {
     deletedHeading: "Ano ang made-delete",
     deleted: [
       "Ang sign-in, profile, larawan at settings mo. Hihinto ang @username mo: wala nang makakapagpadala rito, at hindi na ito makukuha ulit.",
-      "Ang Salapi wallet mo at ang key nito. Ibabalik muna sa Salapi ang natitirang Testnet USDC dito, dahil kapag nawala na ang key, wala nang makakagamit nito.",
+      "Ang Salapi wallet mo at ang key nito. Ibabalik muna sa Salapi ang natitirang Testnet USDC dito, dahil kapag nawala na ang key, wala nang makakagamit nito. Mawawala ang natitirang test XLM dito.",
       "Ang mga naka-save na cause, draft, sinusundan mong organizer, invite code at feedback na naipadala mo.",
     ],
     keptHeading: "Ano ang mananatili",
@@ -89,7 +89,7 @@ const COPY: Record<Locale, Copy> = {
     deletedHeading: "Yang dihapus",
     deleted: [
       "Akses masuk, profil, foto, dan pengaturanmu. @username-mu berhenti berfungsi: tidak ada yang bisa mengirim ke sana, dan nama itu tidak bisa diklaim lagi.",
-      "Wallet Salapi beserta kuncinya. Sisa USDC Testnet di dalamnya dikembalikan ke Salapi lebih dulu, karena setelah kuncinya hilang tidak ada yang bisa memakainya.",
+      "Wallet Salapi beserta kuncinya. Sisa USDC Testnet di dalamnya dikembalikan ke Salapi lebih dulu, karena setelah kuncinya hilang tidak ada yang bisa memakainya. Sisa XLM uji coba di dalamnya hilang.",
       "Galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukan yang pernah kamu kirim.",
     ],
     keptHeading: "Yang tetap ada",
@@ -122,7 +122,7 @@ const COPY: Record<Locale, Copy> = {
     deletedHeading: "Những gì bị xóa",
     deleted: [
       "Thông tin đăng nhập, hồ sơ, ảnh và cài đặt của bạn. @username của bạn ngừng hoạt động: không ai gửi tiền đến đó được nữa và không thể đăng ký lại tên này.",
-      "Ví Salapi và khóa của ví. Số USDC Testnet còn lại trong ví được trả về Salapi trước, vì khi khóa đã mất thì không ai dùng được số tiền đó nữa.",
+      "Ví Salapi và khóa của ví. Số USDC Testnet còn lại trong ví được trả về Salapi trước, vì khi khóa đã mất thì không ai dùng được số tiền đó nữa. Số XLM thử nghiệm còn lại trong ví sẽ mất.",
       "Các mục đích gây quỹ bạn đã lưu, bản nháp, người tổ chức bạn theo dõi, mã mời và góp ý bạn đã gửi.",
     ],
     keptHeading: "Những gì được giữ lại",
