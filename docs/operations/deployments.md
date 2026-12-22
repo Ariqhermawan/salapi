@@ -103,7 +103,8 @@ edit on a v3 cause is exact USDC (`cents × 100,000` units, no market quote). A 
 paid `G…` account (beneficiary, organizer, the Salapi receiver read from instance storage) holds an authorized USDC line.
 The XLM deployments `CABBME6V…RD6Z` and `CB76BBGX…C4VK` stay live and unchanged as the read-only archives.
 
-Both instances reuse the installed, audited bytecode with `--wasm-hash`; nothing was rebuilt or uploaded. The
+Both instances reuse the bytecode already installed for the XLM deployments, with `--wasm-hash`; nothing was rebuilt or
+uploaded. ("Audited" in the read-back below means reviewed by the team; no independent audit has been done.) The
 constructors have no admin, setter or upgrade, so these arguments are permanent. A Testnet reset or any different id
 is a new deployment and a new code change through this same process (design R18).
 
@@ -258,10 +259,10 @@ fresh deployment. Every transfer to a `G…` account needs an authorized Circle
 USDC trustline with enough limit headroom, or the whole invocation reverts with
 SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 
-## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (not pinned yet)
+## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (pinned)
 
-**Status: deployed and read back on Stellar Testnet on 20 Dec 2026. Not pinned in code yet:** the app's `v4` route
-generation pins it in a later PR. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+**Status: deployed and read back on Stellar Testnet on 20 Dec 2026, and pinned in code** as
+`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
 money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
 release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
 (outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:

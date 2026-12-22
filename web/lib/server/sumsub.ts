@@ -228,7 +228,7 @@ export async function readApprovedSumsubPassForWallet(walletAddress: unknown) {
   if (typeof walletAddress !== "string" || !StrKey.isValidEd25519PublicKey(walletAddress)) return null;
   const { data, error } = await createSupabaseAdmin().from("sumsub_applicants")
     .select("owner_id,wallet_address,applicant_type,external_user_id,approved_at")
-    .eq("wallet_address", walletAddress).not("approved_at", "is", null)
+    .eq("wallet_address", walletAddress).not("approved_at", "is", null).neq("status", "rejected")
     .order("approved_at", { ascending: true }).limit(2);
   if (error || !Array.isArray(data)) throw new Error("Sumsub approval binding is unavailable.");
   const matches = data.filter((row) => record(row)
@@ -248,7 +248,7 @@ export async function readApprovedSumsubPassForExternalUserId(externalUserId: un
   if (typeof externalUserId !== "string" || !/^salapi-sandbox-v1-(?:individual|company)-[a-f0-9]{64}$/.test(externalUserId)) return null;
   const { data, error } = await createSupabaseAdmin().from("sumsub_applicants")
     .select("owner_id,wallet_address,applicant_type,external_user_id,approved_at")
-    .eq("external_user_id", externalUserId).not("approved_at", "is", null).maybeSingle();
+    .eq("external_user_id", externalUserId).not("approved_at", "is", null).neq("status", "rejected").maybeSingle();
   if (error) throw new Error("Sumsub approval binding is unavailable.");
   if (!record(data) || typeof data.owner_id !== "string" || !OWNER_ID.test(data.owner_id)
     || typeof data.wallet_address !== "string" || !StrKey.isValidEd25519PublicKey(data.wallet_address)

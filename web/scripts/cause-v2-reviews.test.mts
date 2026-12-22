@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as stellar from "@stellar/stellar-sdk";
 import * as reviews from "../lib/cause-v2-reviews.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
 import { ORGANIZER_PROFILE_COPY } from "../lib/i18n/organizer-profile.ts";
@@ -108,6 +109,16 @@ test("the reviewer's name follows their display choice for that cause: Anonymous
   assert.equal(by({ donations: [donate(1)], displays: [display(1)], wallets: [{ ...named, public_key: otherWallet }] }), null,
     "the cached username must belong to the wallet that rated");
   assert.equal(by({ donations: [donate(1)], displays: [display(1)], wallets: [{ ...named, username: "Bad Name" }] }), null);
+});
+
+test("an Anonymous review shows its day, never its time; the order still follows the real time", () => {
+  const rows = { campaignIds: ["7"], ratings: [rate(1), rate(2, { payload: { kind: "cause_v2_rate", campaignId: "7", stageIndex: 1, donor: raterWallet, stars: 4 } })],
+    reviews: [comment(2, "Later stage", { stage_index: 1 }), comment(1, "Clear receipts")], donations: [donate(1)], wallets: [named] };
+  const day = "2026-12-04T00:00:00.000Z";
+  for (const list of [reviews.causeV2ReviewRows, reviews.causeV2RatingRows]) {
+    assert.deepEqual(list({ ...rows, displays: [display(1, false)] }).map(row => [row.by, row.createdAt, row.id]), [[null, day, reviewId(1)], [null, day, reviewId(2)]]);
+    assert.deepEqual(list({ ...rows, displays: [display(1)] }).map(row => row.createdAt), [at(1), at(2)], "a named review keeps its time");
+  }
 });
 
 test("a streamed read is checked again on the client", () => {
@@ -286,7 +297,7 @@ test("the organizer profile lists every confirmed rating: its comment when there
   assert.deepEqual(rows, [
     { id: reviewId(1), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "Clear receipts", stage: 1, createdAt: at(1),
       photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
-    { id: opId(2), causeId: "7", version: "v3", by: "Anonymous", stars: 2, text: "", stage: 1, createdAt: at(2), photoUrl: null },
+    { id: opId(2), causeId: "7", version: "v3", by: "Anonymous", stars: 2, text: "", stage: 1, createdAt: "2026-12-04T00:00:00.000Z", photoUrl: null },
     { id: opId(3), causeId: "7", version: "v3", by: "@ana_reyes", stars: 5, text: "", stage: 2, createdAt: at(3),
       photoUrl: `/api/public/account-photo/${raterWallet}?v=1` },
   ]);
@@ -315,6 +326,36 @@ test("the organizer profile lists every confirmed rating: its comment when there
   assert.equal(await server({ tables }).readOrganizerV2Reviews(null, ["7"]), null);
   // A rating row without its operation id is dropped, never listed under its transaction hash.
   assert.deepEqual(reviews.causeV2RatingRows({ campaignIds: ["7"], ratings: [rate(5, { operation_id: hash(5) })], reviews: [] }), []);
+});
+
+test("the organizer or the payee of a cause cannot rate it, even with a gift of their own; its donors can", async () => {
+  const key = (n: number) => stellar.Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey();
+  const [creator, payee, donor] = [key(51), key(52), key(53)];
+  const campaign = { id: "5", config: { creator, beneficiary: payee }, state: "InReview", currentStage: 0, stages: [{ amount: "1", reviewDeadline: "4102444800", proofHash: "a".repeat(64) }] };
+  const prepareAs = async (address: string) => {
+    const methods: string[] = [];
+    const mocks: Record<string, Record<string, unknown>> = {
+      "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: rater, address }), createConfirmationIntent: async () => ({ id: reviewId(1), feeStroops: "100", expiresAt: at(0) }) },
+      "@/lib/server/causeDeployments": { causeActionDeployment: () => ({ id: "5", routeId: "v3-5", key: "v3", deployment: { key: "v3", contractId: contract, version: 3 } }) },
+      "@/lib/server/causeCampaignV2": { readCauseV2Campaign: async () => ({ contractId: contract, campaign, now: 2n }) },
+      "@/lib/server/stellar": { sc: { u64: String, u32: String, addr: String }, readContract: async (_id: string, method: string) => method === "contribution" ? { refunded: false, stages: [31_000_000n] } : null,
+        prepareContractCallAs: async (_source: string, _id: string, method: string) => { methods.push(method); return { transactionXdr: "AAAA", feeStroops: "100" }; } },
+      "@stellar/stellar-sdk": stellar as unknown as Record<string, unknown>,
+    };
+    const api = {} as { causeV2PrepareRating(routeId: string, stars: number): Promise<{ ok: boolean; error?: string }>; causeV2ReadRatingStatus(routeId: string): Promise<{ ok: boolean }> };
+    runInNewContext(ts.transpileModule(read("../app/cause-v2-actions.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
+      exports: api, Buffer, URL, process: { env: {} },
+      // Every import this path does not use is an inert stub.
+      require: (name: string) => new Proxy(mocks[name] ?? {}, { get: (target, field) => field in target ? target[field as string] : () => undefined }) });
+    return { rating: await api.causeV2PrepareRating("v3-5", 5), status: await api.causeV2ReadRatingStatus("v3-5"), methods };
+  };
+  for (const own of [creator, payee]) {
+    const refused = await prepareAs(own);
+    assert.equal(refused.rating.ok, false); assert.match(refused.rating.error!, /can't rate your own cause/);
+    assert.equal(refused.status.ok, false, "the screen offers no rating either"); assert.deepEqual(refused.methods, []);
+  }
+  const allowed = await prepareAs(donor);
+  assert.equal(allowed.rating.ok, true, allowed.rating.error); assert.equal(allowed.status.ok, true); assert.deepEqual(allowed.methods, ["rate"]);
 });
 
 test("moderators page through reviews, filter by cause and state, link by route prefix, and hide by the flag only", async () => {

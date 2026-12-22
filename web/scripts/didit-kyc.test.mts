@@ -134,14 +134,14 @@ type Kyc = {
   processDiditKycWebhook(raw: Uint8Array, headers: Headers, deps: unknown): Promise<string>;
 };
 
-function loadKyc(): Kyc {
+function loadKyc(admin?: unknown): Kyc {
   const exports = {};
   runInNewContext(kycSource, {
     exports, Date, URL, process: { env: {} },
     require(name: string) {
       if (name === "server-only") return {};
       if (name === "node:crypto") return { createHash };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { throw new Error("no database in tests"); } };
+      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { if (admin) return admin; throw new Error("no database in tests"); } };
       if (name === "@/lib/server/didit") return didit;
       throw new Error(`Unexpected dependency ${name}`);
     },
@@ -217,6 +217,24 @@ test("a session is saved before the link is returned, and only a verify.didit.me
   const bad = await kyc.createDiditKycSession(key, { env, repository: memoryRepository(), client: fakeClient({}, "https://evil.example/x") });
   assert.equal(bad.ok, false);
   assert.equal((await kyc.createDiditKycSession({ ...key, walletAddress: "nope" }, { env, repository, client: fakeClient({}) })).ok, false);
+});
+
+test("a pass ends with a final rejection and stays through a request for more; the oldest live pass is used", async () => {
+  const other = "1f8fad5b-d9cb-469f-a165-70867728950e";
+  const row = (ownerId: string, status: string, approvedAt: string) => ({ owner_id: ownerId, wallet_address: wallet, applicant_type: "individual",
+    vendor_data: kyc.canonicalDiditVendorData(ownerId, wallet, "individual"), status, approved_at: approvedAt, environment: "sandbox" });
+  const passWith = async (rows: ReturnType<typeof row>[]) => {
+    let kept = rows;
+    const query = { select: () => query, eq: () => query, not: () => query, or: () => query, order: () => query,
+      neq: (key: "status", value: string) => { kept = kept.filter(item => item[key] !== value); return query; },
+      limit: async (count: number) => ({ data: kept.slice(0, count), error: null }) };
+    return plain(await loadKyc({ from: () => query }).readApprovedDiditPassForWallet(wallet, { env, client: fakeClient({}) }));
+  };
+  const first = "2026-12-01T00:00:00.000Z", second = "2026-12-02T00:00:00.000Z";
+  assert.equal(await passWith([row(owner, "rejected", first)]), null);
+  for (const status of ["approved", "retry", "pending"])
+    assert.deepEqual(await passWith([row(owner, status, first)]), { walletAddress: wallet, verifiedAt: first }, status);
+  assert.deepEqual(await passWith([row(owner, "rejected", first), row(other, "approved", second)]), { walletAddress: wallet, verifiedAt: second });
 });
 
 test("status read reconciles an open check from Didit and keeps the first approval", async () => {

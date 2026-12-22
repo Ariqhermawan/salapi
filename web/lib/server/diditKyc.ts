@@ -89,6 +89,7 @@ export function diditKycTransition(current: DiditKycRow, update: DiditKycUpdate)
   if (!update.authoritative && current.lastEventAt && Date.parse(current.lastEventAt) > Date.parse(update.eventAt)) return null;
   if (current.status === update.status && current.diditStatus === update.diditStatus) return null;
   // Like Sumsub: the first approval is kept even if a later review asks for more (payout checks the earliest pass).
+  // A final rejection ends the pass: readApprovedForWallet leaves rejected rows out.
   const approvedAt = current.approvedAt ?? (update.status === "approved" ? update.eventAt : null);
   return { status: update.status, diditStatus: update.diditStatus, approvedAt, lastEventAt: update.eventAt };
 }
@@ -132,7 +133,7 @@ export function createSupabaseDiditKycRepository(): DiditKycRepository {
     },
     async readApprovedForWallet(walletAddress, environment) {
       const query = table().select("approved_at, vendor_data, owner_id, applicant_type")
-        .eq("wallet_address", walletAddress).not("approved_at", "is", null);
+        .eq("wallet_address", walletAddress).not("approved_at", "is", null).neq("status", "rejected");
       const { data, error } = await (environment === "live" ? query.eq("environment", "live") : query.or("environment.is.null,environment.eq.sandbox"))
         .order("approved_at", { ascending: true }).limit(5);
       if (error) throw new Error("Didit approval unavailable");

@@ -56,7 +56,8 @@ export function decryptSecret(blob: string, associatedData?: string): string {
     const decipher = crypto.createDecipheriv(
       "aes-256-gcm",
       key(),
-      Buffer.from(ivB, "base64")
+      Buffer.from(ivB, "base64"),
+      { authTagLength: 16 }
     );
     if (associatedData !== undefined) decipher.setAAD(Buffer.from(associatedData, "utf8"));
     decipher.setAuthTag(Buffer.from(tagB, "base64"));
