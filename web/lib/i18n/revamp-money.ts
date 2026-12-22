@@ -30,6 +30,9 @@ export const REVAMP_MONEY_COPY = {
   "Show full wallet address": ["Ipakita ang buong wallet address", "Lihat alamat wallet lengkap", "Hiện đầy đủ địa chỉ ví"],
   "Receipt ID": ["Receipt ID", "ID bukti transaksi", "Mã biên nhận"],
   "This review expires in 2 minutes. If it expires, review the transfer again.": ["Mag-e-expire ang review na ito in 2 minutes. Kapag nag-expire, i-review ulit ang transfer.", "Halaman review ini berlaku 2 menit. Kalau sudah habis, review ulang transfernya.", "Phần xem lại này hết hạn sau 2 phút. Nếu hết hạn, hãy xem lại giao dịch chuyển tiền."],
+  // Send's and Tip's Review, past the 2 minutes its saved transaction lives (lib/ui/useReviewRefresh).
+  "Review refreshed. Check the amount and send again.": ["Na-refresh ang review. I-check ang halaga at i-send ulit.", "Ringkasan diperbarui. Cek jumlahnya lalu kirim lagi.", "Đã làm mới phần xem lại. Hãy kiểm tra số tiền rồi gửi lại nhé."],
+  "This confirmation expired or was already used. Review the action again.": ["Nag-expire na o nagamit na ang confirmation na ito. I-review ulit.", "Konfirmasi ini sudah kedaluwarsa atau sudah dipakai. Tinjau lagi, ya.", "Xác nhận này đã hết hạn hoặc đã được dùng. Hãy xem lại lần nữa nhé."],
   "USD estimate": ["Estimate sa USD", "Perkiraan USD", "Ước tính USD"],
   "USD estimate at review": ["Estimate sa USD noong review", "Perkiraan USD saat review", "Ước tính USD lúc xem lại"],
   "Loading the CoinGecko quote…": ["Kinukuha ang rate mula sa CoinGecko…", "Memuat kurs CoinGecko…", "Đang tải tỷ giá CoinGecko…"],

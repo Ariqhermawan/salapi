@@ -238,6 +238,9 @@ test("two tabs taking it at once pay once, and both say so", async () => {
 
 test("refused by Stellar or the fee sponsor: nothing moved, and it can be reviewed again", async () => {
   const w = donor();
+  w.chain.broken.add("reviews:limit");
+  assert.equal(await codeOf(w.refunds.causeV5PrepareRefund(ID)), "too_many_reviews");
+  w.chain.broken.clear();
   w.chain.sponsorRefuses = true;
   assert.equal(await codeOf(w.refunds.causeV5ConfirmRefund((await review(w)).intentId)), "network_fee");
   w.chain.sponsorRefuses = false; w.chain.step = "failed"; w.chain.now += 1n;

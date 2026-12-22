@@ -173,6 +173,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
       if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
+      if (dependency === "@/lib/ui/useReviewRefresh") return { useReviewRefresh: () => {}, reviewStale: () => false };
       if (dependency === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };

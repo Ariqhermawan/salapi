@@ -12,7 +12,7 @@ import { LAUNCH_FAILED, LAUNCH_PENDING, launchMetadata, LaunchRefusal, launchTer
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5CreateFor, causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeWalletForDraft } from "@/lib/server/causeWallet";
-import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet, TOO_MANY_REVIEWS, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { CONTRACTS, prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, readContract, sc, submitPreparedContractCallAs, txLink } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
 
@@ -33,8 +33,8 @@ const CHANGED = "Cause launch details changed. Review the launch again.";
 
 function launchError(error: unknown, unknown = UNAVAILABLE): CauseV5LaunchError {
   const message = error instanceof Error ? error.message : "";
-  // Signing in, setting up a wallet, the identity check and the network fee already have their own sentences.
-  const known = error instanceof LaunchRefusal || message === KYC_BEFORE_LAUNCH || networkFeeRefused(message) || record(error) && ["guest", "no_wallet"].includes(String(error.code));
+  // Signing in, setting up a wallet, the identity check, the network fee and the review limit already have their own sentences.
+  const known = error instanceof LaunchRefusal || message === KYC_BEFORE_LAUNCH || networkFeeRefused(message) || message === TOO_MANY_REVIEWS || record(error) && ["guest", "no_wallet"].includes(String(error.code));
   if (known) return { ok: false, error: message };
   return { ok: false, error: causeV5Failure(error).code === "expired" ? CHANGED : unknown };
 }

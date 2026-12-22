@@ -3,7 +3,7 @@ import "server-only";
 import type { ConfirmationIntentAction } from "@/lib/confirmation-intent";
 import type { CauseV5Failure } from "@/lib/cause-v5-view";
 import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
-import { consumeConfirmationIntent, readConsumedConfirmationIntent, type StoredConfirmationIntent } from "@/lib/server/confirmationIntent";
+import { consumeConfirmationIntent, readConsumedConfirmationIntent, TOO_MANY_REVIEWS, type StoredConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP, NETWORK_FEE_SPONSOR_UNAVAILABLE } from "@/lib/server/stellar";
 
 /* What every Cause v5 action needs: reading a payload, using a review once, and turning an error into a code. */
@@ -24,6 +24,7 @@ export function causeV5Failure(error: unknown): CauseV5Failure {
   if (code === "no_wallet") return { ok: false, code: "not_owner" };
   const message = error instanceof Error ? error.message : "";
   if (networkFeeRefused(message)) return { ok: false, code: "network_fee" };
+  if (message === TOO_MANY_REVIEWS) return { ok: false, code: "too_many_reviews" };
   // The screen only learns "unavailable"; what went wrong is for the log. None of these messages carries a key.
   console.error("[cause-v5]", message || "unknown error");
   return { ok: false, code: "unavailable" };
