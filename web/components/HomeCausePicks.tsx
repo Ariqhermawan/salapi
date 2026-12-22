@@ -142,9 +142,10 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         const { label, Icon } = PICKS[kind];
         const progress = homeCauseProgress(cause);
         const progressLabel = `${progress}%`;
-        return <button key={cause.id} type="button" className={styles.tile} data-pick={kind} aria-haspopup="dialog"
+        // Before the app's code is in, a tap submits the empty form below: the browser itself opens the cause's page.
+        return <button key={cause.id} type="submit" form="home-picks" formAction={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
-          onClick={() => openPeek(kind, cause.id)}>
+          onClick={event => { event.preventDefault(); openPeek(kind, cause.id); }}>
           {cause.coverSrc ? <>
             {/* Catalog covers are validated public media on the configured origin. */}
             {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
@@ -186,6 +187,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
         </div>}
       </div>
     </section>}
+    <form id="home-picks" hidden />
     <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
 }

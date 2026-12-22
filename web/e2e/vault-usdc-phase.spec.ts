@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase";
 
 // DESIGN.md PR-10: the USDC Disaster Vault becomes current, CB76 the archive. The CI E2E server sets no rollout variable,
 // so without the cookie these specs see Production (`off`): /vault and contribute are CB76 in XLM exactly as before.
@@ -34,7 +35,7 @@ const causeFee = { id: "fee-42", ledger: 100, hash: "abcdef0123456789", link: "h
   action: "Cause donation fee", kind: "contribution", counterparty: null, amount: "100000", time: "2026-12-04T00:00:00Z", causeId: "42", stageIndex: 1 };
 
 /** Answers every Disaster Vault action and the featured feeds; records each call with its arguments. */
-async function fixture(page: Page, path: string, options: { viewer?: string; phase?: "default"; baseURL?: string; balance?: () => string } = {}) {
+async function fixture(page: Page, path: string, options: { viewer?: string; phase?: "default"; baseURL?: string; balance?: () => string; feed?: Record<string, unknown> } = {}) {
   const names = actionNames();
   const calls: { name: string; args: unknown[] }[] = [];
   const feeds: string[] = [];
@@ -44,7 +45,7 @@ async function fixture(page: Page, path: string, options: { viewer?: string; pha
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
     const feed = /^\/api\/public\/(cause-campaign-v[234])\/featured-disaster$/.exec(pathname);
-    if (feed) { feeds.push(feed[1]); return route.fulfill({ json: { ok: true, featured: null } }); }
+    if (feed) { feeds.push(feed[1]); return route.fulfill({ json: options.feed?.[feed[1]] ?? { ok: true, featured: null } }); }
     // The vault feed is a public GET (perf round 3), recorded as the read it replaced, with its vault key.
     if (pathname === "/api/public/disaster-vault/events") {
       calls.push({ name: "disasterV4Events", args: [new URL(request.url()).searchParams.get("vault")] });
@@ -71,6 +72,24 @@ async function fixture(page: Page, path: string, options: { viewer?: string; pha
 
 const keysOf = (calls: { name: string; args: unknown[] }[], name: string) =>
   calls.filter(call => call.name === name).map(call => name === "disasterV4Proposals" ? call.args[1] : call.args.at(-1));
+
+// The longer languages missed the 80% the panel may shrink to on 360 x 740, so the whole tab scrolled 179 to 199 px.
+for (const locale of ["en", "tl", "id", "vi"]) test(`the Vault tab with both news disasters is one screen on 360 x 740 (${locale})`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+  const disasters = DISASTER_SHOWCASES.filter(item => item.routeId.startsWith("v4-")).map(item => ({ id: item.routeId.slice(3), title: item.chainTitle,
+    summary: "Summary", story: "Story", location: "Cebu, PH", coverSrc: "/prototype-causes/campaign-bantayan.jpg",
+    media: [{ url: "/prototype-causes/campaign-bantayan.jpg", cover: true }], goal: "100000000", raised: "25000000", createdAt: "1796066755",
+    state: "Funding", fundingDeadline: "1797854400", organizer: null, donors: 1 }));
+  await fixture(page, "/vault", { phase: "default", baseURL, balance: () => "9301100000",
+    feed: { "cause-campaign-v4": { ok: true, featured: disasters[0], disasters } } });
+  await expect(page.locator("#app-content article")).toHaveCount(2);
+  const over = () => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight);
+  await expect.poll(over).toBeLessThanOrEqual(0);
+  // Still so once every read and font is in.
+  await page.waitForTimeout(500);
+  expect(await over()).toBeLessThanOrEqual(0);
+});
 
 test("rollout off: /vault is CB76 in Testnet XLM exactly as before; every action names legacy-v4", async ({ page }) => {
   // Row H (12 Dec 2026): a bare /vault opens the Vault tab with the pool; the contributions are on Activity.

@@ -468,6 +468,9 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
 
   const refresh = useCallback(async (signal: AbortSignal) => {
     let usdcMain: boolean | null = null;
+    // A warm copy can be older than the list the page came with: the newer figures stay.
+    const newer = (next: Catalog) => (current: Catalog | null) =>
+      !initialSavedOnly && current && BigInt(next.now) < BigInt(current.now) ? current : next;
     const result = await readCausesCatalog(signal, {
       archive: initialSavedOnly,
       usdcPhase: dollarsOnly,
@@ -475,12 +478,12 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
       onUsdcMain: value => { usdcMain = value; if (!signal.aborted) setUsdcMainList(value); },
       onMain: main => {
         if (signal.aborted) return;
-        setCatalog(main);
+        setCatalog(newer(main));
         setError(null);
       },
     });
     if (signal.aborted) return;
-    setCatalog(result);
+    setCatalog(newer(result));
     setError(null);
     if (!initialSavedOnly) keptBrowse = { at: Date.now(), catalog: result, usdcMain };
     return result.now;

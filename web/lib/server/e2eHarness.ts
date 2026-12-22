@@ -134,13 +134,14 @@ export function causeV2HarnessCatalogPage(key: CauseV2RouteKey, harnessPhase: Us
     coverSrc: cover, media: [{ url: cover, type: "image", sha256: "0".repeat(64), cover: true }],
     // The XLM cause is the newer one, so only the role order (main list first) can put the USDC cause ahead of it.
     createdAt: key !== "v2" ? "1796079291" : "1796079391", fundingDeadline: campaign.config.fundingDeadline, goal: campaign.goal,
-    goalUsdCents: detail.display.goalUsdCents, total: "0", netTotal: "0", state: "Funding", paused: false, donorCount: 0,
+    // One donor, so Home keeps the LIVE strip's row for it (app/page.tsx stripComing).
+    goalUsdCents: detail.display.goalUsdCents, total: "0", netTotal: "0", state: "Funding", paused: false, donorCount: 1,
     recentDonorCount: null, ratings: { count: 0, sum: 0 }, recurring: false,
   };
   return { contractId: detail.contractId, now: "1796079400", nextOffset: null, causes: [cause] };
 }
 
-/** Whether a harness spec wants `/causes` to draw the harness list in its HTML (`salapi_e2e_first_list=1`); the other specs
+/** Whether a harness spec wants `/causes` and Home to draw the harness list in its HTML (`salapi_e2e_first_list=1`); the other specs
  *  start from the waiting screen and answer the catalog themselves. False in production. */
 export async function harnessDrawsFirstList(): Promise<boolean> {
   if (!causeV2HarnessEnabled()) return false;

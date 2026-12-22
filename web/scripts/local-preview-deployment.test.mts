@@ -83,5 +83,5 @@ test("Production root serves the landing with its static CSP while the app alias
     ], afterFiles: [], fallback: [],
   }));
   assert.match(readFileSync(new URL("../public/landing/index.html", import.meta.url), "utf8"), /src="\/app" title="Interactive Salapi app preview"/);
-  assert.match(readFileSync(new URL("../app/app/page.tsx", import.meta.url), "utf8"), /export \{ default \} from "\.\.\/page"/);
+  assert.match(readFileSync(new URL("../app/app/page.tsx", import.meta.url), "utf8"), /import Home from "\.\.\/page"/);
 });
