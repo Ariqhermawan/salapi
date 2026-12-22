@@ -8,7 +8,6 @@ export type Campaign = {
   total: string; escrow: string; proofHash: string | null; proofUrl: string; approvals: string[];
   contribution: { amount: string; refunded: boolean };
 };
-export type CampaignEvent = { id: string; hash: string; link: string; campaignId: string; action: string; time: string };
 
 // Rust contract structs use Symbol keys, not the SDK's default String keys.
 export function campaignStruct(fields: Record<string, xdr.ScVal | xdr.ScVal[]>): xdr.ScVal {

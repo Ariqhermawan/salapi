@@ -88,11 +88,11 @@ export function causeStorageId(routeId: string): string {
 }
 
 /**
- * The route id a Cause v2-WASM link builder writes: a `v2-…` / `v3-…` id as given, and any other id behind `v2-` (a bare
+ * The route id a cause link builder writes: a `v2-…` to `v5-…` id as given, and any other id behind `v2-` (a bare
  * id meant Cause v2 to every builder before v3 existed). The id part is URL-encoded as before, so a malformed id still
  * lands on "This cause doesn't exist" rather than on another cause.
  */
 export function causeV2LinkId(value: string): string {
-  if (/^v[234]-/.test(value)) return `${value.slice(0, 3)}${encodeURIComponent(value.slice(3))}`;
+  if (/^v[2-5]-/.test(value)) return `${value.slice(0, 3)}${encodeURIComponent(value.slice(3))}`;
   return `v2-${encodeURIComponent(value)}`;
 }

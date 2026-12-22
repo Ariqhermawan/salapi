@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/server/userWallet";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { PrototypeDisasterVaultContributeScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
-import { harnessSpendingBalance } from "@/lib/server/e2eHarness";
+import { harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
 import { viewerVaultKey } from "@/lib/server/vaultViewer";
 
 export const metadata = { title: "Contribute to Disaster Vault · Salapi" };
@@ -23,5 +23,6 @@ export default async function DisasterVaultContributePage({ searchParams }: { se
   // The viewer's current vault (CB76 while the USDC rollout is off); the action refuses any other [C9].
   const vaultKey = await viewerVaultKey();
   // Dev/CI E2E only (null in production): a set balance so the history after Done can be checked end to end.
-  return <TransparencyScreen vaultKey={vaultKey} initialPhase="amount" from={from} harnessBalance={await harnessSpendingBalance()} />;
+  return <TransparencyScreen vaultKey={vaultKey} initialPhase="amount" from={from} harnessBalance={await harnessSpendingBalance()}
+    harnessUsdc={await harnessUsdcSpending()} />;
 }

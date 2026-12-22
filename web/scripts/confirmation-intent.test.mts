@@ -1,21 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash } from "node:crypto";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const owner = "00000000-0000-4000-8000-000000000001";
 const wallet = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const otherOwner = "00000000-0000-4000-8000-000000000002";
 const otherWallet = "GOTHER-DIFFERENT-WALLET";
-
-function compile(file: string) {
-  return ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-}
 
 function setup() {
   let now = Date.UTC(2026, 10, 23, 12);
@@ -63,28 +54,12 @@ function setup() {
       };
     },
   };
-  const intentCode = compile("../lib/confirmation-intent.ts");
-  const serviceCode = compile("../lib/server/confirmationIntent.ts");
-  function load(code: string, dependencies: Record<string, unknown>) {
-    const target = { exports: {} as Record<string, (...args: unknown[]) => unknown> };
-    runInNewContext(code, { module: target, exports: target.exports, Date: TestDate, JSON, Error,
-      require(name: string) {
-        if (name in dependencies) return dependencies[name];
-        throw new Error(`Unexpected dependency: ${name}`);
-      },
-    });
-    return target.exports;
-  }
-  const primitives = load(intentCode, { "node:crypto": { createHash } }) as {
-    confirmationIntentDigest(value: unknown): string;
-    validConfirmationIntentId(value: unknown): boolean;
-  };
-  const service = load(serviceCode, {
-    "server-only": {},
+  const load = appRequire({ stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/server/accountWallet": { readAccountWallet: async () => identity },
-    "@/lib/confirmation-intent": { ...primitives, CONFIRMATION_INTENT_TTL_SECONDS: 120 },
-  }) as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  }, globals: { Date: TestDate } });
+  const primitives = load<{ confirmationIntentDigest(value: unknown): string; validConfirmationIntentId(value: unknown): boolean }>("@/lib/confirmation-intent");
+  const service = load<Record<string, (...args: unknown[]) => Promise<unknown>>>("@/lib/server/confirmationIntent");
   return {
     service, primitives, rows,
     setIdentity(value: typeof identity) { identity = value; },

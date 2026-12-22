@@ -1,69 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash } from "node:crypto";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const contractId = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const walletAddress = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 
+/** The real actions over stand-ins for the wallet, the saved review, the contract and the operations table. */
 function loadActions(overrides: Record<string, unknown> = {}) {
-  const path = new URL("../app/cause-v1-actions.ts", import.meta.url);
-  const code = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true,
-  } }).outputText;
-  const exports = {};
-  const defaults: Record<string, unknown> = {
-    "@stellar/stellar-sdk": { StrKey: {}, xdr: {} },
-    "@/lib/cause-campaign-v1": { causeV1Struct() {}, parseCauseV1Campaign: (value: unknown) => value },
-    "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh" }) },
-    "@/lib/money": { marketUsdToStroops: () => 1n },
-    "@/lib/cause-v1-money": { causeV1DonationSplit: () => ({}) },
-    "@/lib/username-onboarding": { USERNAME_PATTERN: /^[a-z0-9_]+$/ },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "guest" }) },
+  return appRequire({ stubs: {
+    // The campaigns below are already in their parsed shape.
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value },
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => ({ ownerId, address: walletAddress }),
       consumeConfirmationIntent: async () => ({}), createConfirmationIntent: async () => ({}),
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ demo: false, publicKey: walletAddress, secret: "secret" }) },
-    "@/lib/server/stellar": {
-      causeCampaignV1Id: () => contractId, CONTRACTS: { tokenXlmSac: "token", usernameRegistry: "registry" },
-      sc: { u64: (value: bigint) => value, u32: (value: number) => value, bool: (value: boolean) => value,
-        addr: (value: string) => value, str: (value: string) => value, i128: (value: bigint) => value },
-      readContract: async (_contract: string, method: string) => method === "version" ? 1 : method === "token" ? "token" : null,
-      prepareContractCallAs: async () => ({ transactionXdr: "xdr", feeStroops: "100" }),
-      preparedContractCallHashAs: () => "a".repeat(64),
-      submitPreparedContractCallAs: async () => ({ ok: true, hash: "a".repeat(64) }),
-      submittedTransactionStatus: async (hash: string) => ({ ok: true, hash }),
-      txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
-    },
-    "@/lib/server/causeV1Drafts": {
-      readCauseV1PublishDraft() {}, readLatestOwnedCauseV1Draft() {}, readOwnedCauseV1Draft() {},
-      readSubmittedCauseV1Draft() {}, saveCauseV1Draft() {}, savePreparedCauseV1Metadata() {},
-      createCauseV1UploadTickets() {}, finalizeCauseV1Media() {}, publishCauseV1BeneficiaryProofs() {},
-      markCauseV1Failed() {}, markCauseV1Published() {}, markCauseV1Submitted() {},
-    },
     "@/lib/server/causeV1Operations": {
-      readCauseV1Operation: async () => ({}), readPendingCauseV1Donation: async () => null,
-      readPendingCauseV1Operation: async () => null, saveCauseV1Operation: async () => ({}),
-      setCauseV1OperationStatus: async () => ({}),
+      readPendingCauseV1Donation: async () => null, readPendingCauseV1Operation: async () => null,
     },
-    "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => ({ ok: false }) },
-  };
-  runInNewContext(code, {
-    exports, Buffer, URL, TextEncoder, AbortSignal, Date, process: { env: {} },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHash };
-      if (Object.hasOwn(overrides, name)) return overrides[name];
-      if (Object.hasOwn(defaults, name)) return defaults[name];
-      throw new Error(`Unexpected import ${name}`);
-    },
-  });
-  return exports as Record<string, (...args: unknown[]) => Promise<TestActionResult>>;
+    ...overrides,
+  }, globals: { process: { env: {} } } })<Record<string, (...args: unknown[]) => Promise<TestActionResult>>>("@/app/cause-v1-actions");
 }
 
 type TestActionResult = { ok: boolean; error?: string; ownerId?: string; causes?: Array<{ id: string }>;

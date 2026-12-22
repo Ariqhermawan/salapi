@@ -72,34 +72,6 @@
   background: #fff;
 }
 
-.photo {
-  position: relative;
-  height: clamp(148px, 39vw, 225px);
-  overflow: hidden;
-  background: #edf3ff;
-}
-
-.photo img {
-  object-fit: cover;
-}
-
-.photo .doodleCover {
-  object-fit: contain;
-  padding: 12px;
-}
-
-.photoLabel {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  color: #284976;
-  background: #fffffff2;
-  font-size: 10px;
-  font-weight: 650;
-}
-
 .heroBody {
   padding: 16px;
 }
@@ -192,7 +164,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-
 
 .progressCard {
   margin-top: 12px;
@@ -405,35 +376,6 @@
   line-height: 1.6;
 }
 
-.emptyHeader {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.emptyIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 47px;
-  height: 47px;
-  border-radius: 14px;
-  background: #edf3ff;
-  flex: 0 0 auto;
-}
-
-.emptyFacts {
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  margin: 14px 0 0;
-  border-radius: 12px;
-  background: #f6f8fc;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.emptyFacts > div,
 .split > div {
   display: flex;
   justify-content: space-between;
@@ -441,26 +383,10 @@
   gap: 14px;
 }
 
-.emptyFacts dt {
-  color: #718099;
-}
-
-.emptyFacts dd,
 .split dd {
   margin: 0;
   font-weight: 650;
   text-align: right;
-}
-
-.cardLink {
-  display: flex;
-  min-height: 44px;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-top: 15px;
-  font-size: 11px;
-  font-weight: 620;
 }
 
 .panel .localNotice {
@@ -669,10 +595,6 @@
   .tab {
     font-size: 10px;
   }
-}
-
-@media (max-height: 720px) {
-  .photo { height: 124px; }
 }
 
 .aiLabel {

@@ -4,14 +4,12 @@ import { StrKey, xdr } from "@stellar/stellar-sdk";
 import {
   CONTRACTS,
   fmtPeso,
-  getNativeBalance,
   invokeAs,
   networkFeeSponsored,
   readContract,
   sc,
   stroopsToPesos,
   txLink,
-  FRIENDBOT,
   paluwaganId,
   smartSavingsId,
   arisanRoomsId,
@@ -35,7 +33,7 @@ import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
-import { disasterContribute as contributeToDisaster, disasterState as readDisasterState } from "./disaster-actions";
+import { disasterContribute as contributeToDisaster } from "./disaster-actions";
 import { arisanNewRoomsOpen, isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { arisanRoomPage } from "@/lib/arisan-list";
@@ -110,64 +108,14 @@ export async function walletState(options?: { networkFee?: boolean }) {
   }
 }
 
-/** Opening Activity must never create a wallet, fund it, or request a signer. */
-export async function walletHistoryAddress(): Promise<{ address: string | null }> {
-  if (isLocalPreview) return { address: PREVIEW_WALLET.address };
-  return { address: await currentWalletPublicKey() };
-}
-
 /** Confirmed native-XLM movements for this request's saved wallet only. */
 export async function walletActivity(cursor?: string | null): Promise<WalletActivityResult> {
   return currentWalletActivity(cursor ?? null);
 }
 
-/** Simulated GCash top-up (labeled sandbox). Real GCash = licensed anchor at
- *  Build Award. On testnet the wallet is Friendbot-funded; this confirms the
- *  flow and refreshes the (real, on-chain) balance. */
-export async function topUpSandbox() {
-  const { publicKey: address } = await getSigner();
-  let funded = false;
-  try {
-    const r = await fetch(`${FRIENDBOT}/?addr=${address}`, {
-      cache: "no-store",
-    });
-    funded = r.ok;
-  } catch {
-    /* already funded, expected */
-  }
-  const bal = await getNativeBalance(address);
-  return {
-    ok: true,
-    funded,
-    note: funded
-      ? "Sandbox top-up complete (Friendbot-funded)."
-      : "Sandbox: in production, GCash → a licensed Stellar anchor credits your wallet. Your testnet balance stands in.",
-    pesoLabel: fmtPeso(stroopsToPesos(bal)),
-    pesos: stroopsToPesos(bal),
-    nativeStroops: bal.toString(),
-  };
-}
-
-/** Simulated GCash withdrawal (labeled sandbox). Real off-ramp = a
- *  licensed Stellar anchor at Build Award. Balance stays real on-chain. */
-export async function withdrawSandbox(requested: number) {
-  const { publicKey } = await getSigner();
-  const bal = await getNativeBalance(publicKey);
-  return {
-    ok: true as const,
-    note:
-      "Sandbox: in production, Salapi cashes out to your GCash via a licensed Stellar anchor. On testnet the on-chain balance is unchanged.",
-    pesoLabel: fmtPeso(stroopsToPesos(bal)),
-    pesos: stroopsToPesos(bal),
-    nativeStroops: bal.toString(),
-    requested,
-  };
-}
-
 // Keep existing callers compatible; Next's server-action compiler requires
 // explicitly async function exports rather than a re-export declaration.
 export async function disasterContribute(input: MoneyInput) { return contributeToDisaster(input); }
-export async function disasterState() { return readDisasterState(); }
 
 /** A username belongs to a signed-in account. Where accounts exist, a visitor without a session resolves to the shared
  *  demo signer, and that signer never registers or renames a username (Send no longer offers a claim at all). */

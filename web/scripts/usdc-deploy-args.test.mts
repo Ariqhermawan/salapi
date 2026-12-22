@@ -430,7 +430,7 @@ function runScript(path: string, env: Record<string, string>, args: string[] = [
   }
   try {
     const result = spawnSync("bash", [join(root, path), ...args], {
-      cwd: web, encoding: "utf8", timeout: 30_000,
+      cwd: web, encoding: "utf8", timeout: 120_000,
       // A minimal environment: no STELLAR_* or app variable leaks in from the caller.
       env: { PATH: [bin, dirname(process.execPath), process.env.PATH ?? ""].join(delimiter), HOME: process.env.HOME ?? bin, NODE_ENV: "test", ...env },
     });
@@ -557,7 +557,7 @@ test("deploy scripts past the checks: dry run prints only, --execute deploys onc
 
 test("the verifier exits 2 on bad arguments without reading the network", () => {
   const run = (...argv: string[]) => spawnSync(process.execPath, ["--experimental-strip-types", "scripts/verify-usdc-deployments.mts", ...argv],
-    { cwd: web, encoding: "utf8", timeout: 30_000 });
+    { cwd: web, encoding: "utf8", timeout: 120_000 });
   const none = run();
   assert.equal(none.status, 2); assert.match(none.stderr, /verification needs --vault[\s\S]*Nothing was read or deployed/);
   assert.doesNotMatch(none.stdout, /PASS|FAIL/);

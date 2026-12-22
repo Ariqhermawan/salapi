@@ -1,17 +1,17 @@
 // Donor comments (20261217100000_cause_donor_comments.sql): only the signed-in owner of a confirmed donation to a cause
-// comments on it, once per donation, never edited; everyone reads. The server module runs in a VM against an in-memory
+// comments on it, once per donation, never edited; everyone reads. The server module runs against an in-memory
 // table fake that honours filters, order, limit, range and the unique donation: no database, network or session.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as comments from "../lib/cause-donor-comments.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 const contract = `C${"A".repeat(55)}`;
+const contractV5 = `C${"E".repeat(55)}`;
 const donor = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
 const admin = "00000000-0000-4000-8000-0000000000aa";
@@ -36,7 +36,7 @@ const display = (n: number, show = true, owner = donor): Row => ({ contract_id: 
 const named = { user_id: donor, public_key: donorWallet, username: "ana_reyes" };
 
 type Tables = { ops: Row[]; comments: Row[]; displays: Row[]; wallets: Row[] };
-function server(options: { account?: Row; tables?: Partial<Tables>; fail?: string[]; creator?: string; detailFails?: boolean; preview?: boolean } = {}) {
+function server(options: { account?: Row; tables?: Partial<Tables>; fail?: string[]; creator?: string; detailFails?: boolean; preview?: boolean; phase?: string } = {}) {
   const tables: Tables = { ops: [], comments: [], displays: [], wallets: [], ...options.tables };
   const names: Record<string, keyof Tables> = { cause_campaign_v2_operations: "ops", cause_donor_comments: "comments", cause_v2_donor_display: "displays", wallets: "wallets" };
   const writes: { table: string; kind: string; value: unknown; filters?: unknown }[] = [];
@@ -102,35 +102,34 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
     };
     return chain;
   } };
-  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2, asset: "XLM" }, { key: "v3", contractId: contract, wasm: 2, asset: "USDC" }];
+  const deployments = [{ key: "v2", contractId: `C${"B".repeat(55)}`, wasm: 2, asset: "XLM" }, { key: "v3", contractId: contract, wasm: 2, asset: "USDC" },
+    { key: "v5", contractId: contractV5, wasm: 5, asset: "USDC" }];
   const detailCalls: unknown[] = [];
-  const exports = {} as typeof import("../lib/server/causeDonorComments.ts");
-  const code = ts.transpileModule(read("../lib/server/causeDonorComments.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, BigInt, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/cause-donor-comments") return comments;
-    if (name === "@/lib/cause-trending") return { TRENDING_MIN_DONOR_GROSS: 10_000_000n };
-    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
-    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-    if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => options.account ?? { ok: true, ownerId: donor, address: donorWallet } };
-    if (name === "@/lib/server/causeCampaignV2") return { publicCauseV2Detail: async (id: string, opts: { deployment: { contractId: string } }) => {
+  const api = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => fake },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => options.account ?? { ok: true, ownerId: donor, address: donorWallet } },
+    "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async (id: string, opts: { deployment: { contractId: string } }) => {
       detailCalls.push(id);
       return options.detailFails ? { ok: false } : { ok: true, contractId: opts.deployment.contractId, campaign: { config: { creator: options.creator ?? organizerWallet } } };
-    } };
-    if (name === "@/lib/server/causeDeployments") return {
+    } },
+    "@/lib/server/causeV5Rollout": { causeV5Phase: () => options.phase ?? "preview" },
+    "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { detailCalls.push(`v5-${id}`);
+      return options.detailFails ? null : { contractId: contractV5, campaign: { creator: options.creator ?? organizerWallet } }; } },
+    "@/lib/server/causeDeployments": {
+      causeDeployment: (key: string) => deployments.find(entry => entry.key === key) ?? null,
       causeV2Route: (value: unknown) => {
-        const match = typeof value === "string" ? /^(v[1-9])-([1-9]\d{0,19})$/.exec(value) : null;
+        const match = typeof value === "string" ? /^(v[234])-([1-9]\d{0,19})$/.exec(value) : null;
         const deployment = match ? deployments.find(entry => entry.key === match[1]) : null;
         return match && deployment ? { key: match[1], id: match[2], routeId: value, deployment } : null;
       },
       causeDeploymentByContract: (id: unknown) => deployments.find(entry => entry.contractId === id) ?? null,
-    };
-    if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotosByHandle: async (byHandle: Map<string, string>) =>
-      new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=${PHOTO_V}`])) };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { ...exports, writes, reads, tables, detailCalls };
+    },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotosByHandle: async (byHandle: Map<string, string>) =>
+      new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/${handle}?v=${PHOTO_V}`])) },
+  } })<typeof import("../lib/server/causeDonorComments.ts")>("@/lib/server/causeDonorComments");
+  return { ...api, writes, reads, tables, detailCalls };
 }
 
 const inserts = (s: { writes: { kind: string; value: unknown }[] }) => s.writes.filter(write => write.kind === "insert");
@@ -208,6 +207,30 @@ test("non-donors, guests and the organizer are refused, and only a confirmed don
   assert.deepEqual(plain(await server({ account: { ok: false, code: "guest" } }).readCauseDonorCommentState("v3-7")), { ok: true, status: "guest", own: [] });
   assert.deepEqual(plain(await server({ tables: { ops: [donate(1)] }, creator: donorWallet }).readCauseDonorCommentState("v3-7")),
     { ok: true, status: "organizer", own: [], free: [] });
+});
+
+test("a Cause v5 gift gives a comment by the same rules, and nothing is read of it while the switch is off", async () => {
+  // As lib/server/causeV5Gifts.ts saves one: the payload names no donor, the row's own wallet is who signed.
+  const gift = (n: number, dollars: number, fields: Row = {}) => donate(n, { contract_id: contractV5, amount_stroops: String(dollars * 10_000_000),
+    payload: { kind: "cause_v5_donate", asset: "USDC", title: "Solar lamps", organizerFeeBps: 500, tipUnits: "10000000", mark: "0" },
+    receipt: { grossStroops: String(dollars * 10_000_000), tipUnits: "10000000" }, ...fields });
+  const s = server({ tables: { ops: [gift(1, 5), gift(2, 0.5)], displays: [{ ...display(1), contract_id: contractV5 }, { ...display(2), contract_id: contractV5 }], wallets: [named] } });
+  assert.deepEqual(plain(await s.readCauseDonorCommentState("v5-7")), { ok: true, status: "open", own: [], free: [hash(1)] });
+  assert.equal((await s.readCauseDonorCommentState("v5-7", hash(2)) as { status: string }).status, "small", "its tip never makes a small gift large enough");
+  assert.equal((await s.saveCauseDonorComment("v5-7", "For the lamps.", hash(1))).ok, true);
+  assert.equal((inserts(s)[0].value as Row).contract_id, contractV5);
+  assert.equal(code(await s.saveCauseDonorComment("v5-7", "Again.", hash(1))), "used");
+  const shown = await s.readCauseDonorComments("v5-7");
+  assert.deepEqual(shown.ok && shown.comments.map(comment => [comment.by, comment.text]), [["@ana_reyes", "For the lamps."]]);
+  for (const [refused, want] of [[{ ops: [gift(1, 5, { wallet_address: otherWallet })] }, "not_donor"], [{ ops: [gift(1, 5, { status: "submitting" })] }, "not_donor"],
+    [{ ops: [gift(1, 5, { payload: { kind: "cause_v2_donate", donor: otherWallet } })] }, "not_donor"]] as const)
+    assert.equal(code(await server({ tables: { ops: [...refused.ops] } }).saveCauseDonorComment("v5-7", "Hello")), want);
+  assert.equal(code(await server({ creator: donorWallet, tables: { ops: [gift(1, 5)] } }).saveCauseDonorComment("v5-7", "Mine.", hash(1))), "organizer");
+  assert.equal(code(await server({ detailFails: true, tables: { ops: [gift(1, 5)] } }).saveCauseDonorComment("v5-7", "Hello", hash(1))), "unavailable");
+  const off = server({ phase: "off", tables: { ops: [gift(1, 5)] } });
+  assert.equal(code(await off.saveCauseDonorComment("v5-7", "Hello", hash(1))), "not_donor");
+  assert.deepEqual(plain(await off.readCauseDonorComments("v5-7")), { ok: true, comments: [], more: false });
+  assert.equal(off.reads.length + off.detailCalls.length, 0);
 });
 
 test("a comment is sanitized like a review: links, HTML, nothing visible and too long are refused before any read", async () => {

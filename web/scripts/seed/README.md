@@ -87,6 +87,9 @@ draft, and stop if a same-title campaign exists on chain without a publication r
 
 ### USDC: the 12 photo causes on v3, and the XLM copies (DESIGN.md PR-16, 2026-12-07)
 
+Creating on v3 is closed: since 20 Dec 2026 the app puts new USDC causes on the split-claims contract (route prefix
+`v4`) and refuses a new v3 draft, so this run now stops at "Save draft". Hiding or relisting the XLM copies still works.
+
 ```bash
 # dry run (read-only Testnet: registry, balances, USDC trustlines; with the service-role env also custody and photo state)
 NEXT_PUBLIC_SITE_URL=https://salapi.app node --env-file=<path> --experimental-strip-types scripts/seed-cause-v2.mts --deployment v3

@@ -64,13 +64,10 @@ test("cause labels match the prototype's wording across all home locales", () =>
 });
 test("Smart Savings uses the Testnet contract for signed-in wallets and keeps preview funds local", () => {
   const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  const vaults = readFileSync(new URL("../components/screens/VaultsScreen.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /href="\/savings"/);
   const homeScreen = readFileSync(new URL("../components/screens/PrototypeHomeScreen.tsx", import.meta.url), "utf8");
   // Owner, 17 Dec 2026: Home has no Social feed or Arisan tile, Coming soon or otherwise.
   assert.doesNotMatch(homeScreen, /social-feed-coming-soon|arisan-coming-soon|data-coming-soon|copy\("Social feed"\)/);
-  assert.match(vaults, /<Link href="\/savings"/);
-  assert.doesNotMatch(vaults, /aria-disabled="true" data-testid="vault-savings-coming-soon"/);
   const route = readFileSync(new URL("../app/savings/page.tsx", import.meta.url), "utf8");
   assert.match(route, /import SavingsScreen/);
   assert.match(route, /return <SavingsScreen \/>/);
@@ -123,8 +120,10 @@ test("Home header opens profile and settings from the photo, once shown by a one
   assert.ok(header.indexOf('href="/notifications"') < header.indexOf("<HomeAccountButton"), "the photo is the last control");
   const button = readFileSync(new URL("../components/HomeAccountButton.tsx", import.meta.url), "utf8");
   assert.match(button, /MENU_TIP_KEY = "salapi\.menu-tip\.v1"/);
-  assert.match(button, /unreadNotes\(startSeen\(localStore\(\), hasAuthCookie\(\)\)\)\.length/, "the tip waits for What's new");
-  assert.match(button, /readGuards\(document, window\.sessionStorage, false\)\.sheetOpen/, "the tip waits for an open sheet");
+  assert.match(button, /if \(homeIsQuiet\(\)\)/, "the tip waits until Home is quiet");
+  const quiet = readFileSync(new URL("../lib/ui/home-quiet.ts", import.meta.url), "utf8");
+  assert.match(quiet, /unreadNotes\(startSeen\(localStore\(\), hasAuthCookie\(\)\)\)\.length/, "What's new is read first");
+  assert.match(quiet, /readGuards\(document, window\.sessionStorage, false\)\.sheetOpen/, "no sheet is open");
   assert.match(button, /if \(guest \|\|/, "a guest gets no tip");
   const panel = readFileSync(new URL("../components/SettingsPanel.tsx", import.meta.url), "utf8");
   assert.match(panel, /<SettingsScreen inPanel \/>/, "the panel holds You's own settings list");

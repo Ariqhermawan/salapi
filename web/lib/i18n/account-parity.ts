@@ -31,7 +31,6 @@ const rows = {
   signIn: ["Sign in", "Mag-sign in", "Masuk", "Đăng nhập"],
   checking: ["Checking your account…", "Sinusuri ang account mo…", "Mengecek akun kamu…", "Đang kiểm tra tài khoản…"],
   // Pickers (Language61, Currency62).
-  languageNotReady: ["This language is not ready yet, so Salapi stays in English. Your choice is saved.", "Hindi pa ready ang language na ito, kaya English muna ang Salapi. Naka-save ang pinili mo.", "Bahasa ini belum siap, jadi Salapi tetap pakai bahasa Inggris. Pilihan kamu sudah disimpan.", "Ngôn ngữ này chưa sẵn sàng nên Salapi tạm dùng tiếng Anh. Lựa chọn của bạn đã được lưu."],
   currencyAuto: ["Default (US Dollar)", "Default (US Dollar)", "Default (Dolar AS)", "Mặc định (Đô la Mỹ)"],
   // Feedback (FeedbackSheet).
   feedbackKinds: ["Kind of feedback", "Uri ng feedback", "Jenis masukan", "Loại phản hồi"],

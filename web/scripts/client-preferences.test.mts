@@ -1,15 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
-import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import { CURRENCY, localAmount, formatUsdc } from "../lib/ui/currency.ts";
-import { requireWalletState } from "../lib/wallet-state.ts";
-import { arisanAvailability } from "../lib/arisan-availability.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Fn = (...args: unknown[]) => unknown;
@@ -22,49 +14,33 @@ type Options = {
   denyWrites?: boolean;
   denyCookieRead?: boolean;
   denyCookieWrite?: boolean;
-  reduced?: boolean;
   standalone?: boolean;
   iosStandalone?: boolean;
   noMatchMedia?: boolean;
-  legacyMedia?: boolean;
   pathname?: string;
   canInstall?: boolean;
-  currency?: string;
-  preview?: boolean;
-  walletState?: () => Promise<{ pesos: number; address: string; nativeStroops?: string } | { ok: false; error: string }>;
-  topUp?: () => Promise<{ note: string }>;
 };
 
 const files = {
-  i18n: "../components/I18nProvider.tsx",
-  banner: "../components/InstallBanner.tsx",
-  motion: "../components/ui/motion.tsx",
-  install: "../hooks/useInstallPrompt.ts",
-  wallet: "../components/Wallet.tsx",
+  i18n: "@/components/I18nProvider",
+  banner: "@/components/InstallBanner",
+  install: "@/hooks/useInstallPrompt",
 };
-const codes = Object.fromEntries(Object.entries(files).map(([name, path]) => [name,
-  ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText,
-])) as Record<keyof typeof files, string>;
-const config = { DEFAULT_LOCALE: "en", LOCALE_COOKIE: "salapi_locale", CURRENCY_COOKIE: "salapi_currency", isLocale: (value: unknown) => ["en", "tl", "id", "vi"].includes(String(value)) };
 const dictionaries = { DICTS: { en: { hello: "Hi {name}" }, id: { hello: "Halo {name}" }, tl: {}, vi: {} } };
 const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
 
-// The real components/hooks run in a VM with isolated browser primitives.
-// Effects, subscriptions, promise completions and animation frames are explicit.
+// The real components/hooks run with isolated browser primitives.
+// Effects and subscriptions are explicit.
 // No browser, network, credentials, persistent storage or server action runs.
 function setup(module: keyof typeof files, options: Options = {}) {
   const slots: HookSlot[] = [];
   // React discards effects from a render restarted by an own-state adjustment.
   // Keep only the latest uncommitted effect for each hook slot.
   const effects = new Map<number, () => void>();
-  const transitions: Promise<unknown>[] = [];
   const storage = new Map(Object.entries(options.storage ?? {}));
   const events = new Map<string, Set<Fn>>();
   const media = new Map<string, { matches: boolean; listeners: Set<Fn>; addEventListener?: (type: string, fn: Fn) => void; removeEventListener?: (type: string, fn: Fn) => void; addListener: (fn: Fn) => void; removeListener: (fn: Fn) => void }>();
-  const raf = new Map<number, (time: number) => void>();
-  const calls = { reads: 0, writes: 0, wallet: 0, topUp: 0, synchronousEffectUpdates: 0, notifications: 0 };
+  const calls = { reads: 0, writes: 0, synchronousEffectUpdates: 0, notifications: 0 };
   let cookie = options.cookie ?? "";
   let cursor = 0;
   let dirty = false;
@@ -72,8 +48,6 @@ function setup(module: keyof typeof files, options: Options = {}) {
   let mode: "server" | "hydrate" | "client" = "client";
   let root: () => unknown;
   let tree: unknown;
-  let now = 0;
-  let nextRaf = 0;
   function sameDeps(a?: unknown[], b?: unknown[]) { return !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i])); }
   const hooks = {
     useState(initial: unknown) {
@@ -113,7 +87,6 @@ function setup(module: keyof typeof files, options: Options = {}) {
     },
     useCallback(callback: unknown) { return callback; },
     useMemo(callback: () => unknown) { return callback(); },
-    useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
     createContext: () => "Context",
     useContext: () => { throw new Error("Unexpected context consumer"); },
   };
@@ -125,12 +98,10 @@ function setup(module: keyof typeof files, options: Options = {}) {
       if (!media.has(query)) {
         const listeners = new Set<Fn>();
         media.set(query, {
-          matches: query.includes("reduced-motion") ? !!options.reduced : !!options.standalone,
+          matches: !!options.standalone,
           listeners,
-          ...(options.legacyMedia ? {} : {
-            addEventListener: (_: string, callback: Fn) => listeners.add(callback),
-            removeEventListener: (_: string, callback: Fn) => listeners.delete(callback),
-          }),
+          addEventListener: (_: string, callback: Fn) => listeners.add(callback),
+          removeEventListener: (_: string, callback: Fn) => listeners.delete(callback),
           addListener: (callback: Fn) => { listeners.add(callback); },
           removeListener: (callback: Fn) => { listeners.delete(callback); },
         });
@@ -143,44 +114,23 @@ function setup(module: keyof typeof files, options: Options = {}) {
     get cookie() { if (options.denyCookieRead) throw new Error("Cookie read denied"); return cookie; },
     set cookie(value: string) { if (options.denyCookieWrite) throw new Error("Cookie write denied"); cookie = value; },
   };
-  const sandbox = {
-    exports: {} as Record<string, Fn>, window: browser, document,
-    get localStorage() {
-      if (options.denyStorage) throw new Error("Storage access denied");
-      return {
-        getItem(key: string) { calls.reads++; if (options.denyReads) throw new Error("Read denied"); return storage.get(key) ?? null; },
-        setItem(key: string, value: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.set(key, value); },
-        removeItem(key: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.delete(key); },
-      };
+  const exports = appRequire({ globals: {
+    window: browser, document,
+    // A browser that denies storage throws at each use of the name.
+    localStorage: options.denyStorage ? new Proxy({}, { get() { throw new Error("Storage access denied"); } }) : {
+      getItem(key: string) { calls.reads++; if (options.denyReads) throw new Error("Read denied"); return storage.get(key) ?? null; },
+      setItem(key: string, value: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.set(key, value); },
+      removeItem(key: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.delete(key); },
     },
-    performance: { now: () => now },
-    requestAnimationFrame(callback: (time: number) => void) { const id = ++nextRaf; raf.set(id, callback); return id; },
-    cancelAnimationFrame(id: number) { raf.delete(id); },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (name === "@/lib/i18n/config") return config;
-      if (name === "@/lib/i18n/dictionaries") return dictionaries;
-      if (name === "next/navigation") return { usePathname: () => options.pathname ?? "/send" };
-      if (name === "@/hooks/useInstallPrompt") return { useInstallPrompt: () => ({ canInstall: options.canInstall ?? true, promptInstall: async () => "dismissed" }) };
-      if (name === "@/components/ui/brand") return { SalapiMark: "SalapiMark" };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en", currency: options.currency ?? "tl" }) };
-      if (name === "next/link") return { default: "Link" };
-      if (name === "@/components/ui/motion") return { CountUp: "CountUp" };
-      if (name === "@/components/MarketValue") return { default: "MarketValue" };
-      if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (name === "@/lib/ui/currency") return { CURRENCY, localAmount, formatUsdc };
-      if (name === "@/lib/wallet-state") return { requireWalletState };
-      if (name === "@/app/actions") return {
-        walletState() { calls.wallet++; return options.walletState?.() ?? Promise.resolve({ pesos: 123, address: "G-ISOLATED-WALLET", nativeStroops: "189230769" }); },
-        topUpSandbox() { calls.topUp++; return options.topUp?.() ?? Promise.resolve({ note: "Isolated sandbox result" }); },
-      };
-      if (name === "@/lib/arisan-availability") return arisanAvailability(!(options.preview ?? false));
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  };
-  runInNewContext(codes[module], sandbox);
+  }, stubs: {
+    react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    "@/lib/i18n/dictionaries": dictionaries,
+    "next/navigation": { usePathname: () => options.pathname ?? "/send" },
+    // The file under test itself is always the real one.
+    "@/hooks/useInstallPrompt": { useInstallPrompt: () => ({ canInstall: options.canInstall ?? true, promptInstall: async () => "dismissed" }) },
+    "@/components/ui/brand": { SalapiMark: "SalapiMark" },
+    "@/components/I18nProvider": { useT: () => ({ t: (key: string) => key, locale: "en", currency: "tl" }) },
+  } })<Record<string, Fn>>(files[module]);
   function render(nextMode = mode) {
     mode = nextMode;
     let attempts = 0;
@@ -191,7 +141,7 @@ function setup(module: keyof typeof files, options: Options = {}) {
     return tree;
   }
   return {
-    exports: sandbox.exports, calls, storage, media, events, raf, document,
+    exports, calls, storage, media, events, document,
     get cookie() { return cookie; },
     get tree() { return tree; },
     mount(callback: () => unknown, nextMode: typeof mode = "client") { root = callback; return render(nextMode); },
@@ -203,10 +153,8 @@ function setup(module: keyof typeof files, options: Options = {}) {
         try { callback(); } finally { inEffect = false; }
       }
     },
-    async settle() { await Promise.resolve(); await Promise.resolve(); while (transitions.length) await Promise.all(transitions.splice(0)); await new Promise(resolve => setImmediate(resolve)); return render(); },
     event(name: string, event: unknown = {}) { for (const fn of [...events.get(name) ?? []]) fn(event); },
     changeMedia(query: string, matches: boolean) { const value = media.get(query)!; value.matches = matches; for (const fn of [...value.listeners]) fn(); },
-    frame(time: number) { now = time; const callbacks = [...raf.values()]; raf.clear(); for (const callback of callbacks) callback(time); return render(); },
     unmount() { for (const slot of slots) slot?.cleanup?.(); },
   };
 }
@@ -216,28 +164,8 @@ function nodes(value: unknown): Element[] {
   const node = value as Element;
   return [node, ...nodes(node.props.children)];
 }
-function text(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number") return String(value);
-  if (Array.isArray(value)) return value.map(text).join("");
-  if (value && typeof value === "object" && "props" in value) return text((value as Element).props.children);
-  return "";
-}
 function preferences(runtime: ReturnType<typeof setup>) { return (runtime.tree as Element).props.value as { locale: string; currency: string; currencyPref: string | null; setLocale(value: string): void; setCurrency(value: string | null): void; t(key: string, vars?: Record<string, string>): string }; }
-const reducedQuery = "(prefers-reduced-motion: reduce)";
 const standaloneQuery = "(display-mode: standalone)";
-
-test("real SSR renders deterministic confetti and CountUp without browser APIs or random render", () => {
-  const exports = {} as Record<string, React.ComponentType<Record<string, unknown>>>;
-  runInNewContext(codes.motion, {
-    exports,
-    Math: new Proxy(Math, { get(target, key) { if (key === "random") return () => { throw new Error("Impure render"); }; return Reflect.get(target, key); } }),
-    require(name: string) { if (name === "react") return React; if (name === "react/jsx-runtime") return jsxRuntime; throw new Error(name); },
-  });
-  const confetti = () => renderToStaticMarkup(React.createElement(exports.Confetti, { fire: true }));
-  assert.equal(confetti(), confetti());
-  assert.equal((confetti().match(/<span/g) ?? []).length, 28);
-  assert.match(renderToStaticMarkup(React.createElement(exports.CountUp, { value: 1250, prefix: "P" })), /P1,250/);
-});
 
 test("preferences use identical SSR and hydration defaults before reading browser choices", () => {
   const runtime = setup("i18n", { storage: { salapi_locale: "id", salapi_currency: "vi" } });
@@ -346,6 +274,74 @@ test("preference subscriptions accept relevant storage events and clean up", () 
   runtime.unmount(); assert.equal(runtime.events.get("storage")?.size, 0);
 });
 
+// 23 Dec 2026: Home's balance pill kept its own currency, so someone who picked IDR there still saw USD in Settings, Send
+// and Donate. The pill is the Currency now, and what it last kept becomes the Currency once.
+const OLD_PILL = "salapi_home_balance_currency.v1";
+function mounted(options: Options) {
+  const runtime = setup("i18n", options);
+  runtime.mount(() => runtime.exports.I18nProvider({ children: null })); runtime.flushEffects(); runtime.render();
+  return runtime;
+}
+
+test("the balance pill's old pick becomes the Currency once, and its old key goes", () => {
+  for (const [pill, locale] of [["PHP", "tl"], ["IDR", "id"], ["VND", "vi"]]) {
+    const runtime = mounted({ storage: { [OLD_PILL]: pill } });
+    assert.equal(preferences(runtime).currency, locale);
+    assert.equal(preferences(runtime).currencyPref, locale);
+    assert.deepEqual([...runtime.storage], [["salapi_currency", locale]]);
+    assert.match(runtime.cookie, new RegExp(`^salapi_currency=${locale};`), "the next page comes from the server in it");
+    assert.equal(runtime.calls.synchronousEffectUpdates, 0);
+    // Only once: a later choice of USD stays USD.
+    preferences(runtime).setCurrency("en"); runtime.render();
+    assert.equal(preferences(mounted({ storage: Object.fromEntries(runtime.storage) })).currency, "en");
+  }
+  // USDC and XLM were never a Currency choice.
+  for (const pill of ["USDC", "XLM", "???"]) {
+    const runtime = mounted({ storage: { [OLD_PILL]: pill } });
+    assert.equal(preferences(runtime).currencyPref, null);
+    assert.equal(runtime.storage.size, 0);
+  }
+});
+
+test("hydration first draws the server's currency, then the pill's old pick, without losing it", () => {
+  const runtime = setup("i18n", { storage: { [OLD_PILL]: "IDR" } });
+  runtime.mount(() => runtime.exports.I18nProvider({ children: null, serverPreferences: "en:" }), "server");
+  runtime.render("hydrate");
+  assert.equal(preferences(runtime).currency, "en");
+  runtime.render("client"); runtime.flushEffects(); runtime.render();
+  assert.equal(preferences(runtime).currency, "id");
+  assert.equal(runtime.storage.get("salapi_currency"), "id");
+});
+
+test("a Currency chosen in Settings wins over the pill's old pick, kept in storage or only in the cookie", () => {
+  for (const options of [{ storage: { salapi_currency: "en", [OLD_PILL]: "IDR" } }, { storage: { [OLD_PILL]: "IDR" }, cookie: "salapi_currency=en" }] as Options[]) {
+    const runtime = mounted(options);
+    assert.equal(preferences(runtime).currency, "en");
+    assert.equal(runtime.storage.has(OLD_PILL), false);
+    assert.equal(runtime.storage.get("salapi_currency"), "en");
+  }
+});
+
+test("blocked storage neither breaks the pill's move nor the choice made in this visit", () => {
+  for (const options of [{ denyStorage: true }, { denyReads: true }, { denyWrites: true, storage: { [OLD_PILL]: "VND" } }] as Options[]) {
+    const runtime = mounted(options);
+    assert.equal(preferences(runtime).currency, options.denyWrites ? "vi" : "en");
+    preferences(runtime).setCurrency("id"); runtime.render(); runtime.flushEffects();
+    assert.equal(preferences(runtime).currency, "id");
+  }
+});
+
+test("another tab's currency or language shows here even after a choice was made in this tab", () => {
+  const runtime = mounted({});
+  preferences(runtime).setCurrency("tl"); preferences(runtime).setLocale("tl"); runtime.render();
+  runtime.storage.set("salapi_currency", "id"); runtime.event("storage", { key: "salapi_currency" }); runtime.render();
+  assert.equal(preferences(runtime).currency, "id");
+  assert.equal(preferences(runtime).locale, "tl");
+  runtime.storage.set("salapi_locale", "vi"); runtime.event("storage", { key: "salapi_locale" }); runtime.render();
+  assert.equal(preferences(runtime).locale, "vi");
+  assert.equal(preferences(runtime).currency, "id");
+});
+
 test("banner stays hidden in SSR/hydration and respects persisted dismissal and hidden routes", () => {
   const runtime = setup("banner");
   runtime.mount(() => runtime.exports.default(), "server"); assert.equal(runtime.tree, null);
@@ -412,92 +408,4 @@ test("standalone browser and iOS installs use SSR-safe snapshots without effect 
   }
   const runtime = setup("install"); runtime.mount(() => runtime.exports.useInstallPrompt()); runtime.flushEffects();
   runtime.changeMedia(standaloneQuery, true); runtime.render(); assert.equal((runtime.tree as { installed: boolean }).installed, true);
-});
-
-test("reduced-motion subscriptions work with modern, legacy and absent matchMedia", () => {
-  for (const legacyMedia of [true, false]) {
-    const runtime = setup("motion", { reduced: true, legacyMedia }); runtime.mount(() => runtime.exports.useReducedMotion(), "server"); assert.equal(runtime.tree, false);
-    runtime.render("client"); assert.equal(runtime.tree, true);
-    runtime.changeMedia(reducedQuery, false); runtime.render(); assert.equal(runtime.tree, false);
-    runtime.unmount(); assert.equal(runtime.media.get(reducedQuery)?.listeners.size, 0);
-  }
-  const runtime = setup("motion", { noMatchMedia: true }); runtime.mount(() => runtime.exports.useReducedMotion()); assert.equal(runtime.tree, false);
-});
-
-test("CountUp shows current reduced-motion money immediately and never flashes stale value after toggle", () => {
-  let value = 100;
-  const runtime = setup("motion", { reduced: true }); runtime.mount(() => runtime.exports.CountUp({ value, prefix: "P" })); runtime.flushEffects();
-  value = 1000; runtime.render(); runtime.flushEffects(); assert.equal(text(runtime.tree), "P1,000");
-  runtime.changeMedia(reducedQuery, false); runtime.render(); runtime.flushEffects(); assert.equal(text(runtime.tree), "P1,000");
-  runtime.frame(350); assert.equal(text(runtime.tree), "P1,000");
-  assert.equal(runtime.calls.synchronousEffectUpdates, 0); runtime.unmount(); assert.equal(runtime.raf.size, 0);
-});
-
-test("CountUp continues interrupted animations from displayed money and handles zero duration", () => {
-  let value = 0; let duration = 1000;
-  const runtime = setup("motion"); runtime.mount(() => runtime.exports.CountUp({ value, duration })); runtime.flushEffects();
-  value = 100; runtime.render(); runtime.flushEffects(); runtime.frame(500); assert.equal(text(runtime.tree), "88");
-  value = 200; runtime.render(); runtime.flushEffects(); runtime.frame(500); assert.equal(text(runtime.tree), "88");
-  runtime.frame(1500); assert.equal(text(runtime.tree), "200");
-  duration = 0; value = 900; runtime.render(); runtime.flushEffects(); assert.equal(text(runtime.tree), "900");
-  duration = 1000; runtime.render(); runtime.flushEffects(); assert.equal(text(runtime.tree), "900");
-  runtime.unmount(); assert.equal(runtime.raf.size, 0);
-});
-
-test("wallet load failure is handled and never triggers a top-up", async () => {
-  const runtime = setup("wallet", { walletState: async () => { throw new Error("Isolated wallet failure"); } });
-  runtime.mount(() => runtime.exports.default()); runtime.flushEffects(); await runtime.settle();
-  assert.match(text(runtime.tree), /wallet could not be loaded/);
-  assert.equal(runtime.calls.topUp, 0); assert.equal(runtime.calls.synchronousEffectUpdates, 0);
-});
-
-test("structured wallet failure reaches the existing error UI without an address or top-up", async () => {
-  const runtime = setup("wallet", { walletState: async () => ({ ok: false, error: "Isolated unavailable wallet" }) });
-  runtime.mount(() => runtime.exports.default()); runtime.flushEffects(); await runtime.settle();
-  assert.match(text(runtime.tree), /wallet could not be loaded/);
-  assert.equal(text(runtime.tree).includes("G-ISOLATED"), false);
-  assert.equal(nodes(runtime.tree).some(node => node.type === "CountUp"), false);
-  assert.equal(nodes(runtime.tree).some(node => node.type === "MarketValue"), false);
-  assert.equal(text(runtime.tree).includes("≈"), false);
-  assert.equal(runtime.calls.wallet, 1); assert.equal(runtime.calls.topUp, 0);
-  assert.equal(runtime.calls.synchronousEffectUpdates, 0);
-});
-
-test("structured refresh failure preserves the last confirmed balance instead of installing a fake zero", async () => {
-  let reads = 0;
-  const runtime = setup("wallet", { walletState: async () => ++reads === 1
-    ? { pesos: 123, address: "G-ISOLATED-WALLET", nativeStroops: "189230769" }
-    : { ok: false, error: "Isolated unavailable refresh" } });
-  runtime.mount(() => runtime.exports.default()); runtime.flushEffects(); await runtime.settle();
-  assert.equal(nodes(runtime.tree).find(node => node.type === "MarketValue")!.props.nativeStroops, "189230769");
-  const topUp = nodes(runtime.tree).find(node => node.type === "button" && typeof node.props.onClick === "function")!;
-  assert.ok(topUp); (topUp.props.onClick as Fn)(); await runtime.settle();
-  assert.match(text(runtime.tree), /wallet could not be refreshed/);
-  assert.equal(nodes(runtime.tree).find(node => node.type === "MarketValue")!.props.nativeStroops, "189230769");
-  assert.ok(text(runtime.tree).includes("wallet G-ISOL"));
-  assert.equal(runtime.calls.wallet, 2); assert.equal(runtime.calls.topUp, 1);
-});
-
-test("wallet ignores late unmounted loads and uses the explicit display currency", async () => {
-  let resolveWallet!: (value: { pesos: number; address: string }) => void;
-  const runtime = setup("wallet", { currency: "id", walletState: () => new Promise(resolve => { resolveWallet = resolve; }) });
-  runtime.mount(() => runtime.exports.default());
-  assert.equal(nodes(runtime.tree).some(node => node.type === "CountUp"), false);
-  assert.equal(text(runtime.tree).includes("≈"), false);
-  runtime.flushEffects(); runtime.unmount();
-  resolveWallet({ pesos: 500, address: "G-LATE" }); await runtime.settle();
-  assert.equal(nodes(runtime.tree).some(node => node.type === "CountUp"), false);
-  assert.equal(text(runtime.tree).includes("≈"), false);
-  const loaded = setup("wallet", { currency: "id", preview: true }); loaded.mount(() => loaded.exports.default()); loaded.flushEffects(); await loaded.settle();
-  const count = nodes(loaded.tree).find(node => node.type === "CountUp")!;
-  assert.equal(count.props.value, localAmount(123, "id")); assert.equal(count.props.prefix, CURRENCY.id.symbol);
-});
-
-test("wallet sandbox rejection is caught and preserves the previously loaded balance", async () => {
-  const runtime = setup("wallet", { topUp: async () => { throw new Error("Isolated top-up failure"); } });
-  runtime.mount(() => runtime.exports.default()); runtime.flushEffects(); await runtime.settle();
-  const button = nodes(runtime.tree).find(node => node.type === "button")!; (button.props.onClick as () => void)(); await runtime.settle();
-  assert.equal(runtime.calls.topUp, 1);
-  assert.match(text(runtime.tree), /wallet could not be refreshed/);
-  assert.equal(nodes(runtime.tree).find(node => node.type === "MarketValue")!.props.nativeStroops, "189230769");
 });

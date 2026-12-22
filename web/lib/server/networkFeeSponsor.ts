@@ -30,10 +30,10 @@ export const DEFAULT_MIN_XLM = 100n;
 /** New accounts stop at this much, well above the floor for everyone else, so sign-ups never use up what the people who
  *  already have a wallet need for their own fees (owner decision, 22 Dec 2026). */
 export const NEW_ACCOUNT_MIN_XLM = 1_000n;
-/** The most one wallet's envelopes may offer in 24 h, so a few wallets cannot use up everyone's fees (owner decision,
- *  22 Dec 2026, for Testnet: the busiest wallet that day had offered 1.7 XLM). Two envelopes at the 10 XLM cap still fit.
- *  Count it again before Mainnet. */
-export const WALLET_DAILY_FEE_XLM = 20n;
+/** The most one wallet's envelopes may offer in 24 h, so a few wallets cannot use up everyone's fees. Two envelopes at the
+ *  100 XLM cap fit. Raised from 20 with that cap on 22 Dec 2026 (owner decision), when Testnet's storage rent made one first
+ *  donation cost 34 XLM (FEE-SPONSORSHIP.md Q2). Testnet only: count it again before Mainnet. */
+export const WALLET_DAILY_FEE_XLM = 200n;
 
 export type SponsoredEnvelopeKind = "fee_bump" | "account" | "trustline" | "signer";
 

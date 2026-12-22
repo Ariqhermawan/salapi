@@ -145,7 +145,7 @@ test("the pinned action bars draw with --sl-cta-fill, darker than the page in bo
   const bars: Array<[file: string, selector: string]> = [
     ["../components/wallet/WalletKit.module.css", "ctaBar"], ["../components/cause/CauseSource.module.css", "ctaBar"],
     ["../components/VaultParts.module.css", "cta"], ["../components/screens/EntryFlow.module.css", "ctaBar"],
-    ["../components/CausePeek.module.css", "actions"], ["../components/screens/InviteScreen.module.css", "actions"],
+    ["../components/CausePeek.module.css", "actions"],
     ["../components/screens/PrototypeDonationScreen.module.css", "actionBar"],
     ["../components/screens/PrototypeCauseDetailScreen.module.css", "actionBar"],
     ["../components/screens/CauseV1DetailSource.module.css", "actionBar"],
@@ -419,7 +419,6 @@ const TINTED: Record<string, string[]> = {
   "../components/screens/CauseOrganizerParts.module.css": ['.badge[data-tone="info"]', '.badge[data-tone="success"]', '.badge[data-tone="warning"]', '.badge[data-tone="faded"]'],
   "../components/screens/CauseV1DetailSource.module.css": [".status", '.status[data-tone="success"]', '.status[data-tone="waiting"]', '.stageTop em[data-status="paid"]',
     '.stageTop em[data-status="in-review"]', '.payoutStep em[data-tone="success"]', '.payoutStep em[data-tone="active"]', '.payoutStep em[data-tone="waiting"]'],
-  "../components/screens/CauseV2Screens.module.css": ['.chip[data-tone="success"]', '.chip[data-tone="active"]'],
   "../components/screens/PrototypeArisanListScreen.module.css": [".open"],
   "../components/screens/PrototypeArisanRoomScreen.module.css": ['.chips > span[data-status="Open"],.chips > span[data-status="Full"]'],
   "../components/screens/YouFeedbackScreen.module.css": [".success", ".error"],

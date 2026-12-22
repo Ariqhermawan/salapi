@@ -15,8 +15,8 @@ test("the big amount row is one tap target on Send, Donate and Vault contribute"
   assert.match(tap, /querySelector\("input"\)/);
   assert.match(tap, /input\.focus\(\);\s*caretToEnd\(input\)/);
   assert.match(read("../components/wallet/AmountCard.tsx"), /<AmountTapArea className=\{styles\.figure\}/);
-  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<AmountTapArea className=\{styles\.amountInput\}><span>\$<\/span><div className=\{styles\.field\} data-rolling=\{typing \? undefined : ""\}>\s*<input id="cause-donation-amount"[^>]*inputMode="decimal"[^>]*placeholder="0"/);
-  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<AmountTapArea className=\{parts\.amountInput\}>\s*<span aria-hidden="true">\$<\/span>\s*<input id="disaster-contribution" inputMode="decimal"/);
+  assert.match(read("../components/screens/CauseV2DonationScreen.tsx"), /<AmountTapArea className=\{styles\.amountInput\} \{\.\.\.figure\.row\}><span>\{field\.symbol\}<\/span><div className=\{styles\.field\} data-rolling=\{typing \? undefined : ""\}>\s*<input id="cause-donation-amount"[^>]*inputMode="decimal"[^>]*placeholder="0"/);
+  assert.match(read("../components/screens/TransparencyScreen.tsx"), /<AmountTapArea className=\{parts\.amountInput\} \{\.\.\.figure\.row\}>\s*<span aria-hidden="true">\{typed\.symbol\}<\/span>\s*<input id="disaster-contribution" inputMode="decimal"/);
 });
 
 test("the focused amount draws no box, only the caret, over the global focus ring", () => {
@@ -62,8 +62,8 @@ test("Home's USDC balance, a cause's raised figure and the amount card roll thro
   assert.ok(!causeCss.includes(".raised > span {"));
   // The big amount rolls when a quick amount sets it; the ≈ figure under it answers at once while the field has focus.
   const card = read("../components/wallet/AmountCard.tsx");
-  assert.match(card, /\{!typing \? <span className=\{styles\.roll\}[^>]*aria-hidden><MoneyFlow value=\{text \|\| "0"\} \/><\/span> : null\}/);
-  assert.match(card, /return <MoneyFlow value=\{value\} animated=\{!useContext\(Typing\)\} \/>;/);
+  assert.match(card, /\{!typing \? <span className=\{styles\.roll\}[^>]*aria-hidden><MoneyFlow value=\{figure\.shown \|\| "0"\} point=\{figure\.point\} \/><\/span> : null\}/);
+  assert.match(card, /return <MoneyFlow value=\{value\} animated=\{!\(typing \?\? inCard\)\} \/>;/);
   assert.doesNotMatch(card, /function Money\b|settleMs|data-prev/);
   assert.doesNotMatch(read("../components/wallet/AmountCard.module.css"), /digitIn|digitOut|data-prev/);
   // NumberFlow animates only a changed value, never its first one, and follows reduced motion (its default).
@@ -187,8 +187,8 @@ test("every balance on a money screen rolls like Home's card: Donate, Quick dona
   uses("../components/screens/TipScreen.tsx", /<MoneyLine line=\{cc\("\{balance\} available", \{ balance: MONEY_SLOT \}\)\} value=\{formatUsdcAvailable\(usableUsdc\)\} checking=\{balanceChecking\} \/>/);
   // K10 (20 Dec 2026): with a Currency setting both figures roll, the typed currency first.
   uses("../components/screens/SendScreen.tsx", /const availableUsd = usableUsdcUnits !== null \? formatUsdcAvailable\(usableUsdcUnits\) : null;/);
-  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{localTyped \? availableLocal \?\? availableUsd! : availableUsd!\} checking=\{balanceChecking\} \/>/);
-  uses("../components/screens/SendScreen.tsx", /\{availableLocal \? <> · <MoneyFlow value=\{localTyped \? availableUsd! : availableLocal\} checking=\{balanceChecking\} \/><\/> : null\}/);
+  uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("Available \{amount\}", \{ amount: MONEY_SLOT \}\)\} value=\{typed\.local \? availableLocal \?\? availableUsd! : availableUsd!\} checking=\{balanceChecking\} \/>/);
+  uses("../components/screens/SendScreen.tsx", /\{availableLocal \? <> · <MoneyFlow value=\{typed\.local \? availableUsd! : availableLocal\} checking=\{balanceChecking\} \/><\/> : null\}/);
   uses("../components/screens/SendScreen.tsx", /<MoneyLine line=\{w\("\{amount\} available", \{ amount: MONEY_SLOT \}\)\} value=\{reviewAvailable\} checking=\{balanceChecking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /usdc \? \(usdcLine \? <MoneyFlow value=\{formatUsdcAvailable\(usdcLine\.availableUnits\)\} checking=\{checking\} \/>/);
   uses("../components/screens/TransparencyScreen.tsx", /<MoneyLine line=\{copy\("\{balance\} available"\)\.replace\("\{balance\}", MONEY_SLOT\)\} value=\{balanceText\} checking=\{checking\} \/>/);

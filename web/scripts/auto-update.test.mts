@@ -120,7 +120,7 @@ test("back after a long while: the strip never flashes before the automatic relo
       getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); }, removeItem: (k: string) => { session.delete(k); } },
   };
   g.document = doc;
-  g.fetch = async () => ({ ok: true, json: async () => ({ version: "4.2.1 · test", build }) });
+  g.fetch = async () => ({ ok: true, json: async () => ({ version: "v4.2.2", build }) });
   Date.now = () => now;
   const comeBack = async () => {
     doc.visibilityState = "hidden"; listeners.get("visibilitychange")!();
@@ -132,7 +132,7 @@ test("back after a long while: the strip never flashes before the automatic relo
   const stop = appUpdate.subscribe(() => states.push(appUpdate.state()));
   const unwatch = watchAutoUpdate();
   try {
-    appUpdate.init({ version: "4.2.0 · old", build: "e2e-old" });
+    appUpdate.init({ version: "v4.2.1", build: "e2e-old" });
     await comeBack();
     assert.equal(reloads, 1, "a newer build on Home reloads by itself");
     assert.ok(!states.includes("ready"), `the strip never showed before that reload: ${states.join(", ")}`);

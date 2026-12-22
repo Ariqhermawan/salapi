@@ -18,8 +18,13 @@
 .big input { min-width:1ch; max-width:100%; padding:0; border:0; outline:0; box-shadow:none; background:transparent; color:inherit; caret-color:var(--sl-primary); font:inherit; letter-spacing:inherit; text-align:left; }
 .big input::placeholder { color:var(--sl-sub); opacity:.55; }
 .amount > .error { color:#fa7319; }
+/* K10: an amount typed in rupiah, dong or pesos shrinks to its row (--n is its width in ch, lib/ui/amount-input.ts). */
+.big[data-local] { container-type:inline-size; }
+.big[data-local] input { font-size:min(1em, calc((100cqi - 56px) / var(--n) / .66)); }
+.amount > [data-testid="type-in-row"] { margin:-6px 0 -2px; }
 .chips { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; width:100%; }
 .chips button { height:44px; border:0; border-radius:10px; background:var(--sl-tint); color:var(--sl-primary); font-family:inherit; font-size:18px; font-weight:600; cursor:pointer; transition:background .15s, color .15s, transform .15s; }
+.chips[data-local] button { font-size:14px; }
 .chips button:active { transform:scale(.96); }
 .chips button[aria-pressed="true"] { background:var(--sl-primary); color:#fff; }
 .chips button:focus-visible, .review:focus-visible, .google:focus-visible, .link:focus-visible { outline:2px solid var(--sl-focus, var(--sl-primary)); outline-offset:2px; }
@@ -66,5 +71,22 @@
   .pay { padding-block:clamp(8px, calc(8px + 4 * (100cqh - 420px) / 100), 12px); }
   .review { height:clamp(40px, calc(40px + 8 * (100cqh - 420px) / 100), 48px); }
   .go { position:sticky; bottom:6px; background:var(--sl-canvas); }
+}
+/* K10, in the popup only: an amount in rupiah, dong or pesos has one row more, and Tagalog's lines are the longest. There
+   the small card leaves out what the popup already shows beside it (the @handle, then the title's second line) and Pay
+   from stays on one line, so Donate stays whole at the popup's foot. Dollars in the other languages keep the column. */
+@container quick-frame (max-height: 639.98px) {
+  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b + span:not(.bar) { display:none; }
+  .donate:is(:has(.big[data-local]), :lang(tl)) .pay { font-size:14px; }
+}
+@container quick-frame (max-height: 595px) {
+  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+@media (min-height: 800px) {
+  /* The full-height popup whose organizer card takes a second or third line ("Belum ada rating"). */
+  @container quick-frame (max-height: 605px) {
+    .donate { gap:10px; }
+    .donate:is(:has(.big[data-local]), :lang(tl)) .amount { gap:8px; padding-block:12px 14px; }
+  }
 }
 @media (prefers-reduced-motion: reduce) { .chips button, .review, .google { transition:none; } }

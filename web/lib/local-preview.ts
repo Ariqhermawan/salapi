@@ -82,12 +82,6 @@ export function previewReferralNoticeIsNew(): boolean {
   catch { return false; }
 }
 
-export function markPreviewReferralNoticeSeen(): void {
-  if (!isLocalPreview || typeof window === "undefined" || !previewReferralRewardEarned()) return;
-  try { window.localStorage.setItem(PREVIEW_REFERRAL_NOTICE_SEEN_KEY, "1"); }
-  catch { /* The preview notice remains available for this visit. */ }
-}
-
 /** Balance shown by the local prototype fixtures, including a simulated referral reward. */
 export function previewUsdcBalanceCents(): number {
   return 241_226 + (previewReferralRewardEarned() ? 2_000 : 0);
@@ -137,7 +131,3 @@ export const PREVIEW_CAMPAIGNS: Campaign[] = [
   { id: "103", title: "Books for the barangay library", state: "PendingProof", total: "6250000000", escrow: "6250000000", proofHash: PREVIEW_PROOF_HASH, proofUrl: PREVIEW_PROOF_URL, approvals: [PREVIEW_RECIPIENT], contribution: { amount: "100000000", refunded: false },
     config: { creator: PREVIEW_WALLET.address, beneficiary, token: "Testnet XLM", creator_cut_bps: 500, funding_deadline: String(now - 86400), review_deadline: String(now + 604800), approvers: [PREVIEW_WALLET.address, PREVIEW_RECIPIENT, beneficiary] } },
 ];
-
-export function previewResult() {
-  return { ok: true as const, localPreview: true as const, note: "Local preview completed. No transaction was submitted." };
-}

@@ -1,15 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { randomUUID } from "node:crypto";
-import ts from "typescript";
 import sharp from "sharp";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as photo from "../lib/account-photo.ts";
-import * as photoImage from "../lib/server/accountPhotoImage.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
+import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
@@ -17,7 +14,6 @@ const oldPath = `${ownerId}/00000000-0000-4000-8000-000000000010.jpg`;
 const googleUrl = "https://lh3.googleusercontent.com/a/fixture=s96-c";
 const user = () => ({ id: ownerId, email: "fixture@example.invalid", identities: [{ provider: "google", identity_data: { avatar_url: googleUrl } }], user_metadata: {} as Record<string, unknown> });
 const source = readFileSync(new URL("../lib/server/accountPhoto.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 
 function harness(options: {
   currentUser?: ReturnType<typeof user> | null; authError?: unknown; authThrows?: boolean; factoryThrows?: boolean;
@@ -48,32 +44,17 @@ function harness(options: {
       return { data: { user: current }, error: null };
     },
   }, storage: { from(name: string) { assert.equal(name, photo.ACCOUNT_AVATAR_BUCKET); return bucket; } } };
-  const exports = {} as {
-    readAccountPhoto: () => Promise<photo.AccountPhotoResult>;
-    uploadAccountPhoto: (expected: string, input: FormData) => Promise<photo.AccountPhotoResult>;
-    restoreGoogleAccountPhoto: (expected: string) => Promise<photo.AccountPhotoResult>;
-    removeAccountPhoto: (expected: string) => Promise<photo.AccountPhotoResult>;
-  };
-  runInNewContext(compiled, {
-    exports, Buffer, File, FormData, URL,
-    require(dependency: string) {
-      if (dependency === "server-only") return {};
-      if (dependency === "node:crypto") return { randomUUID };
-      if (dependency === "sharp") return sharp;
-      if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
-      if (dependency === "@/lib/account-photo") return photo;
-      if (dependency === "@/lib/server/accountPhotoImage") return photoImage;
-      if (dependency === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
-      if (dependency === "@/lib/supabase/server") return { createSupabaseServer: async () => { if (options.factoryThrows) throw new AuthSessionMissingError(); return supabase; } };
-      if (dependency === "@/lib/supabase/admin") return { createSupabaseAdmin: () => {
-        assert.ok(calls.auth > 0 && current?.id === ownerId, "Storage requires a verified owner");
-        return { storage: supabase.storage };
-      } };
-      throw new Error(`Unexpected dependency ${dependency}`);
-    },
-  });
-  return { ...exports, calls };
+  const api = appRequire({ stubs: {
+    "@supabase/supabase-js": { isAuthSessionMissingError },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true },
+    "@/lib/supabase/server": { createSupabaseServer: async () => { if (options.factoryThrows) throw new AuthSessionMissingError(); return supabase; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => {
+      assert.ok(calls.auth > 0 && current?.id === ownerId, "Storage requires a verified owner");
+      return { storage: supabase.storage };
+    } },
+  } })<typeof import("../lib/server/accountPhoto.ts")>("@/lib/server/accountPhoto");
+  return { ...api, calls };
 }
 
 async function inputPhoto({ mime = "image/png", width = 40, height = 60, corrupt = false, bytes = 0 } = {}) {

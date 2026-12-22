@@ -2,7 +2,7 @@
 
 // Share of a plain transfer receipt (Send success, its link and an Activity receipt): the poster sheet the gift
 // receipts use (ReceiptPosterSheet), with the transfer poster, the words "You sent $10.00 to @imam on Salapi" and
-// the sender's own invite link, or the app's address when they have none. No receipt page is linked, and no wallet
+// the sender's own invite link, or the app's address when they have none or inviting is hidden (REFERRAL_HIDDEN). No receipt page is linked, and no wallet
 // address or transaction hash is drawn, written or linked (lib/transfer-share.ts).
 // A tip the viewer gave (`tip`) shares the tip poster instead (owner pick A4, 14 Dec 2026): "I tipped @x $1.00", a
 // thank-you that names no cause and "Tip @x too", linked to the organizer's profile.
@@ -11,9 +11,10 @@ import { ownInviteCode } from "@/app/referral-actions";
 import { useT } from "@/components/I18nProvider";
 import ReceiptPosterSheet from "@/components/screens/ReceiptPosterSheet";
 import { useToast } from "@/components/screens/AccountKit";
+import { REFERRAL_HIDDEN } from "@/lib/referral";
 import { drawTipPoster } from "@/lib/tip-poster";
 import { drawTransferPoster } from "@/lib/transfer-poster";
-import { TRANSFER_POSTER_NETWORK, tipShareWords, transferPosterDate, transferShareLink, transferShareWords } from "@/lib/transfer-share";
+import { SHARE_SITE, TRANSFER_POSTER_NETWORK, tipShareWords, transferPosterDate, transferShareLink, transferShareWords } from "@/lib/transfer-share";
 
 const INVITE_WAIT_MS = 6000;
 
@@ -35,7 +36,7 @@ export default function TransferShareSheet({ open, onClose, direction, amount, n
   const [toast, showToast] = useToast();
   const tipWords = tip && direction === "sent" ? tipShareWords(locale, { amount, name }) : null;
   const tipped = tipWords !== null;
-  const [invite, setInvite] = useState<string | null>(null);
+  const [invite, setInvite] = useState<string | null>(REFERRAL_HIDDEN ? SHARE_SITE : null);
   useEffect(() => {
     if (!open || invite !== null || tipped) return;
     let live = true;

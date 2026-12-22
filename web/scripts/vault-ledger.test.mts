@@ -1,10 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
-import * as causeActivity from "../lib/cause-v2-activity.ts";
+import { appRequire } from "./app-require.ts";
 import * as ledger from "../lib/vault-ledger.ts";
 import {
   bucketVaultMonths, causeDonationEvents, causeFeeRows, causeFeeStatus, ledgerRowsFromActivity, mergeLedgerRows,
@@ -193,10 +191,6 @@ test("Cause fee rows: refunded after the gift, Anonymous by default, a cause tha
 });
 
 // The server module, run with stubbed reads so the fallback, the cron's writes and the opening rule are checked whole.
-const transpile = (path: string) => ts.transpileModule(read(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const serverSource = transpile("../lib/server/vaultLedger.ts");
 const VAULT = "CB76BBGXPLCIFI2B6A5CTP2RHXARQY3YY77Q3K3OHXTR77UYDI4ZC4VK";
 
 type Stored = Record<string, unknown>;
@@ -222,15 +216,10 @@ function serverModule(options: { supabaseDown?: boolean; liveDown?: boolean; bal
     return query;
   } };
   const activity = options.activity ?? { events: [], counts: { contributions: 0, payouts: 0 }, complete: false, windowDays: 7 };
-  const exports = {} as Record<string, (...args: unknown[]) => Promise<{ opening?: string }>>;
-  runInNewContext(serverSource, { exports, AbortSignal, Date, console: { warn: (line: string) => state.warnings.push(line), error() {} }, require(name: string) {
-    const modules: Record<string, unknown> = {
-      "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/cause-v2-activity": causeActivity, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/vault-ledger": ledger,
+  const api = appRequire({ globals: { process: { env: {} }, console: { warn: (line: string) => state.warnings.push(line), error() {} } }, stubs: {
       "@/lib/server/causeCampaignV2": { async verifiedCauseDeployment() { throw new Error("Cause RPC is down"); }, async readCauseV2Campaign() { throw new Error("unused"); },
         async verifiedCauseV2Publication() { throw new Error("unused"); } },
       "@/lib/server/publicAccountPhoto": { async readPublicAccountPhotos() { throw new Error("unused"); } },
-      "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: causeId, wasm: 2 }) },
       "@/lib/server/disasterV4Activity": {
         async readDisasterV4Activity() { if (options.liveDown) throw new Error("RPC is down"); return activity; },
         async scanDisasterV4Activity() { return activity; }, async scanRange() { throw new Error("unused"); },
@@ -239,19 +228,12 @@ function serverModule(options: { supabaseDown?: boolean; liveDown?: boolean; bal
         async disasterV4Deployment(vault: unknown) { return { id: VAULT, vault }; }, async disasterV4DeploymentRead(vault: unknown) { return { id: VAULT, vault }; },
         validDisasterV4Status: (value: { balance?: unknown }) => typeof value?.balance === "bigint",
       },
-      "@/lib/server/vaultDeployments": {
-        pinnedVaultDeployments: () => [{ key: "legacy-v4" }],
-        vaultDeploymentForAction: (key: string) => ({ key, contractId: VAULT, asset: "XLM", tokenSac: "CSAC", causeKey: "v2" }),
-      },
-      "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid", txLink: String,
+      "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid",
         async readContract(id: string, method: string) { assert.equal(`${id}:${method}`, `${VAULT}:status`); return { balance: state.balances.shift() }; } },
       "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
       "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
-    };
-    if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`);
-    return modules[name];
-  } });
-  return { api: exports, state };
+  } })<Record<string, (...args: unknown[]) => Promise<{ opening?: string }>>>("@/lib/server/vaultLedger");
+  return { api, state };
 }
 
 const feedActivity = (events: unknown[]) => ({ events, counts: { contributions: events.length - 1, payouts: 1 }, complete: false, windowDays: 7 });
@@ -299,20 +281,12 @@ test("server: a balance that moved during the scan, or a negative difference, wr
   assert.equal((await cut.api.recordVaultLedger("legacy-v4")).opening, "skip", "a feed list cut at 100 events is not the whole window");
 });
 
-const cronSource = transpile("../app/api/cron/vault-ledger/route.ts");
 test("the vault ledger cron runs only with the exact bearer secret and no query string", async () => {
   const secret = "s".repeat(40);
   let runs = 0;
   let answer = [{ ok: true, vault: "legacy-v4", recorded: 2, opening: "exists" }];
-  const load = (env: Record<string, string | undefined>) => {
-    const api = {} as { GET(request: Request): Promise<Response> };
-    runInNewContext(cronSource, { exports: api, URL, Buffer, Response, process: { env }, require(name: string) {
-      if (name === "node:crypto") return { timingSafeEqual: (a: Buffer, b: Buffer) => a.equals(b) };
-      if (name === "@/lib/server/vaultLedger") return { async recordAllVaultLedgers() { runs++; return answer; } };
-      throw Error(`Unexpected dependency ${name}`);
-    } });
-    return api.GET;
-  };
+  const load = (env: Record<string, string | undefined>) => appRequire({ globals: { process: { env } },
+    stubs: { "@/lib/server/vaultLedger": { async recordAllVaultLedgers() { runs++; return answer; } } } })<{ GET(request: Request): Promise<Response> }>("@/app/api/cron/vault-ledger/route").GET;
   const get = load({ CRON_SECRET: secret });
   const call = (auth?: string, query = "") => get(new Request(`https://salapi.app/api/cron/vault-ledger${query}`, { headers: auth ? { authorization: auth } : {} }));
   assert.equal((await call()).status, 401);

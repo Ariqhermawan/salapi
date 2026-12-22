@@ -1,176 +1,198 @@
 #!/bin/sh
 #
-# pre-commit — secret / dotenv safety net for the Hackathon (Salapi) repo.
+# Secret / dotenv safety net for the Salapi repo, which is public. One script, two callers:
 #
-# Runs under Git-for-Windows' bundled sh/bash (NOT WSL). Uses bash's `read -d`
-# plus GNU grep -E (which Git-bash ships). Blocks the commit (exit 1) if it
-# stages either a real dotenv file or an added line containing an obvious
-# secret. Belt-and-suspenders: .env* is already gitignored, but a stray
-# `git add .` could still stage web/.env.local / web/.env.local.bak, which
-# hold the AES wallet-encryption master key and the Supabase service-role key.
+#   git commit                               the staged changes (core.hooksPath = .githooks)
+#   bash .githooks/pre-commit <base> <head>  every commit in base..head, one by one, as CI does.
+#                                            A base of only zeros means "all history up to head".
 #
-# Bypass (discouraged):  git commit --no-verify
+# Exit 0 = scanned and clean, 1 = something was found, 2 = could not scan (never treated as clean).
+# Output names the file, the commit and the kind, never the line: CI logs are public too.
 #
-# Exit 0 = clean, exit 1 = blocked.
+# Plain POSIX sh on purpose: /bin/sh is dash on Ubuntu and bash 3.2 on macOS. Every pattern runs in grep, not awk,
+# because older mawk has no {n} repeats. Test: web/scripts/secret-scan.test.mts
 #
-# IMPORTANT (why we use a temp file, not a heredoc):
-#   `git ... -z` emits NUL-delimited paths. Feeding that through a command
-#   substitution `$(...)` or a heredoc STRIPS the NUL bytes ("warning: command
-#   substitution: ignored null byte in input"), which collapses every path into
-#   one blob and makes `read -r -d ''` see zero NUL terminators -> the loop body
-#   never runs -> the hook becomes a silent no-op. So we write the -z stream to
-#   a temp file and `read -d ''` directly from it: NULs preserved, no subshell,
-#   so the `blocked`/`findings` vars survive.
+# Bypass for a commit (discouraged; CI still scans it):  git commit --no-verify
 
-# ANSI red (only when stderr is a terminal, so piped/CI output stays plain).
-if [ -t 2 ]; then
-	RED='\033[31m'
-	BOLD='\033[1m'
-	RST='\033[0m'
-else
-	RED=''
-	BOLD=''
-	RST=''
-fi
+set -u
+LC_ALL=C # bytes, not characters: any file can be read, and git's output is in English
+export LC_ALL
 
-# Accumulated findings ("path\treason" per line) and a block flag.
-findings=''
-blocked=0
-
-add_finding() {
-	# $1 = path, $2 = reason
-	findings="${findings}${1}	${2}
-"
-	blocked=1
-}
-
-# --- (a) dotenv filename rule -------------------------------------------------
-# BLOCK basenames: .env | .env.<anything> | env.<anything> | <name>.env
-# (covers web/.env.local, .env.local.bak, .env.production, prod.env, env.local).
-# ALLOW safe templates FIRST so they win over the block rule. The template
-# marker may appear anywhere in the basename (not only as the final suffix), so
-# a backed-up template like ".env.local.example.bak" is still allowed.
-#   *.example  *.sample  *.template  *.dist  (+ their *.marker.* backup forms)
-is_blocked_env_path() {
-	# $1 = full staged path. Decide on the basename only.
-	base=${1##*/}
-	case "$base" in
-		*.example | *.example.* \
-		| *.sample | *.sample.* \
-		| *.template | *.template.* \
-		| *.dist)
-			return 1 ;; # allowed template (including .marker.bak backups)
-	esac
-	case "$base" in
-		.env | .env.* | env.* | *.env)
-			return 0 ;; # real dotenv -> block
-	esac
-	return 1
-}
-
-# --- (b) secret content patterns (anchored tightly to avoid false positives) --
-# Stellar secret key: whole-word S + 55 chars of base32 (A-Z, 2-7) = 56 total.
-# Use explicit non-base32 boundaries instead of \b so the key is still caught
-# when quoted / inside KEY=... / at line ends, and a 56-char slice of a LONGER
-# alnum token is not spuriously reported.
+# --- secret patterns (anchored tightly to avoid false positives) ---------------
+# Stellar secret key: S + 55 chars of base32 (A-Z, 2-7), with explicit non-base32 boundaries so the key is still
+# caught when quoted, inside KEY=... or at a line end, and a slice of a LONGER token is not reported.
 RE_STELLAR='(^|[^A-Za-z2-7])S[A-Z2-7]{55}([^A-Za-z2-7]|$)'
 # JWT / Supabase service-role: three base64url segments, header starts "eyJ".
 RE_JWT='eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
-# WALLET_ENC_KEY assigned to a ~32-byte base64 / base64url value (>=42 chars,
-# 0-2 '=' padding). Requires an actual = or : assignment (optionally with a
-# quote between the key name and the separator, e.g. JSON "WALLET_ENC_KEY": "..."),
-# so bare references in comments/code/docs (e.g. "see WALLET_ENC_KEY" or
-# "process.env.WALLET_ENC_KEY") are NOT matched.
+# WALLET_ENC_KEY assigned to a ~32-byte base64 / base64url value. Needs an actual = or : (also JSON's "NAME": "..."),
+# so a bare mention or process.env.WALLET_ENC_KEY does not match.
 RE_WALLET='WALLET_ENC_KEY["'"'"'`[:space:]]*[:=][[:space:]]*["'"'"'`]?[A-Za-z0-9+/_-]{42,}={0,2}'
-
 # Provider tokens with a fixed shape: Supabase secret key, Telegram bot token, Resend API key.
 RE_PROVIDER='sb_secret_[A-Za-z0-9_-]{20,}|(^|[^0-9A-Za-z])[0-9]{8,10}:[A-Za-z0-9_-]{35}([^A-Za-z0-9_-]|$)|(^|[^A-Za-z0-9_])re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{20,}'
 # Any NAME ending in SECRET / API_KEY / PRIVATE_KEY / ROLE_KEY assigned a literal of 24+ key characters.
 RE_NAMED='(SECRET|API_KEY|PRIVATE_KEY|ROLE_KEY)["'"'"'`]?[[:space:]]*[:=][[:space:]]*["'"'"'`]?[A-Za-z0-9+/_-]{24,}={0,2}(["'"'"'`,;[:space:]]|$)'
 
-scan_added_lines() {
-	# $1 = staged path. Echoes a human reason if a secret is found, else nothing.
-	# Only ADDED lines from this staged file; skip the +++ header line.
-	added=$(git diff --cached -U0 --no-color --diff-filter=AM -- "$1" \
-		| grep '^+' | grep -v '^+++')
+# Findings that were checked by hand and are not real, by full commit and file. A commit cannot change, so an entry can
+# never hide a later secret. Needed because a pushed commit is not rewritten here, and CI has no bypass.
+is_known() {
+	case "$1 $2" in
+	'7181f30c01da68671f0732a48b73306fb5f4609a web/scripts/ops-monitoring.test.mts') return 0 ;; # made-up bot token
+	esac
+	return 1
+}
 
-	if printf '%s\n' "$added" | grep -Eq "$RE_STELLAR"; then
-		echo 'added line contains a Stellar secret key (S... 56-char base32)'
-		return
-	fi
-	if printf '%s\n' "$added" | grep -Eq "$RE_JWT"; then
-		echo 'added line contains a JWT / Supabase service-role token (eyJ...)'
-		return
-	fi
-	if printf '%s\n' "$added" | grep -Eq "$RE_WALLET"; then
-		echo 'added line assigns a base64 key to WALLET_ENC_KEY'
-		return
-	fi
-	if printf '%s\n' "$added" | grep -Eq "$RE_PROVIDER"; then
-		echo 'added line contains a provider token (Supabase, Telegram or Resend)'
-		return
-	fi
-	if printf '%s\n' "$added" | grep -Eq "$RE_NAMED"; then
-		echo 'added line assigns a long literal to a SECRET / API_KEY / PRIVATE_KEY name'
-		return
+die() {
+	echo "secret scan FAILED, nothing was cleared: $1" >&2
+	exit 2
+}
+
+# --- what to scan ---------------------------------------------------------------
+range='' # empty = the staged changes
+commits=0
+case $# in
+0) ;;
+2)
+	shallow=$(git rev-parse --is-shallow-repository) || die 'git cannot read this repository'
+	[ "$shallow" = false ] || die 'this clone is shallow, so commits are missing (use fetch-depth: 0)'
+	range=$(git rev-parse --verify --quiet "$2^{commit}") || die "commit not found: '$2'"
+	case $1 in
+	'' | *[!0]*)
+		base=$(git rev-parse --verify --quiet "$1^{commit}") || die "commit not found: '$1'"
+		range="$base..$range"
+		;;
+	esac
+	commits=$(git rev-list --count "$range") || die 'git cannot list the commits'
+	;;
+*) die 'usage: pre-commit [<base> <head>]' ;;
+esac
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/secret-scan.XXXXXX") || die 'cannot create a temporary folder'
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 2' HUP INT TERM
+
+# The added text as one stream, whatever the user's git config or .gitattributes say:
+#   --text          files that git calls binary, or that have -diff, are read too
+#   --no-renames    a renamed file counts as new, so an edit made while renaming cannot hide
+#   --remerge-diff  a merge shows only what differs from redoing it, so what was typed to solve a conflict is read
+#                   and the commits it brought in are not read again. Git skips it for 3+ parents: see below.
+#   commit messages are indented by one space, so no message line can look like a diff header
+added_text() {
+	set -- -p -U0 --inter-hunk-context=0 --text --no-renames --no-ext-diff --no-textconv --no-color \
+		--src-prefix=a/ --dst-prefix=b/
+	if [ -z "$range" ]; then
+		git -c core.quotePath=false -c diff.relative=false diff --cached "$@"
+	else
+		git -c core.quotePath=false -c diff.relative=false -c log.showRoot=true \
+			log --remerge-diff --format='commit %H%n%w(0,1,1)%B' "$@" "$range" --
 	fi
 }
 
-# --- gather staged, added/modified paths (NUL-delimited -> spaces are safe) ---
-# --diff-filter=AM ignores deletions/renames-away. On the very first commit there
-# is no HEAD, but --cached still diffs against the empty tree, so this is correct.
-# We write the NUL stream to a temp file and read from it (see header note).
-# No staged paths -> the file is empty -> the while loop body never runs -> exit 0.
-tmp_paths=$(mktemp 2>/dev/null) || tmp_paths="${TMPDIR:-/tmp}/precommit-paths.$$"
-git diff --cached --name-only --diff-filter=AM -z > "$tmp_paths"
+if [ -n "$range" ]; then
+	octopus=$(git rev-list --min-parents=3 "$range") || die 'git cannot list the merges'
+	[ -z "$octopus" ] || die "a merge of three or more branches cannot be checked, merge them one at a time: $octopus"
+fi
 
-while IFS= read -r -d '' path; do
-	[ -n "$path" ] || continue
+# Turn the stream into $tmp/added ("<id> TAB <added line>") and $tmp/names ("<id> TAB <commit> TAB <file>").
+# The last line proves that git reached its end: a pipe would otherwise hide its failure. NUL becomes \001 because
+# some awks stop at a NUL; such a line is also tried without it, which is how UTF-16 text (PowerShell's >) is read.
+{ added_text && echo 'end of scan'; } | tr '\000' '\001' |
+	NAMES="$tmp/names" COMMITS="$commits" awk '
+		function unreadable() { exit 1 } # END still runs, and fails because the last line was not reached
+		# A file name is public as well, so it is scanned like a line.
+		function finish() {
+			if (path != "") { print id "\t" commit "\t" path > names; print id "\t" path }
+			path = ""
+		}
+		function start(name) { finish(); id++; path = name }
+		function add(text) {
+			print id "\t" text
+			if (index(text, "\001")) { gsub(/\001/, "", text); print id "\t" text }
+		}
+		BEGIN { names = ENVIRON["NAMES"]; printf "" > names; commit = "staged" }
 
-	# (a) dotenv filename gate.
-	if is_blocked_env_path "$path"; then
-		add_finding "$path" 'dotenv file (likely holds real secret values)'
-		# A blocked env file is enough; no need to also scan its body.
-		continue
+		# "@@ -12,3 +12,4 @@" says how many lines follow. Counting them, not guessing from their look, keeps an added
+		# line such as "++ x" or "diff --git" what it is: content.
+		removed + added > 0 {
+			sign = substr($0, 1, 1)
+			if (sign == "+") { added--; add(substr($0, 2)) }
+			else if (sign == "-") removed--
+			else if (sign != "\\") unreadable()
+			next
+		}
+		/^@@ / {
+			removed = split($2, n, ",") > 1 ? n[2] : 1
+			added = split($3, n, ",") > 1 ? n[2] : 1
+		}
+		/^diff --git / {
+			# "a/NAME b/NAME", or both in quotes. Without renames the names are equal, so the middle is the split.
+			both = substr($0, 12)
+			half = (length(both) - 1) / 2
+			from = substr(both, 1, half); to = substr(both, half + 2)
+			quote = substr(to, 1, 1) == "\"" ? "\"" : ""
+			from = substr(from, length(quote) + 3); to = substr(to, length(quote) + 3)
+			if (from != to || to == "") unreadable()
+			start(quote to)
+		}
+		/^deleted file mode / { path = "" }
+		/^Binary files / { unreadable() }
+		/^commit / { commits++; start("(commit message)"); commit = $2 }
+		/^ / { add($0) }
+		{ last = $0 }
+		END {
+			if (removed + added > 0 || last != "end of scan" || commits + 0 != ENVIRON["COMMITS"] + 0) exit 1
+			finish()
+		}' > "$tmp/added" || die 'git stopped early, or its output could not be read'
+
+# --- match ----------------------------------------------------------------------
+# Dotenv files by name: .env, .env.*, env.*, *.env. A template marker anywhere in the name allows it
+# (.env.example, and also its backup .env.local.example.bak). env.ts and env.d.ts are code, read by the patterns.
+awk -F '\t' '
+	{ name = $3; sub(/"$/, "", name); sub(/.*\//, "", name); sub(/^"/, "", name) }
+	name ~ /\.(example|sample|template)(\.|$)/ || name ~ /\.dist$/ { next }
+	name ~ /^env\.(d\.)?ts$/ { next }
+	name ~ /^\.?env\./ || name ~ /\.env$/ { print $2 "\t" $3 "\tdotenv file (likely holds real secret values)" }
+' "$tmp/names" > "$tmp/found" || die 'cannot check the file names'
+
+# $1 = kind, $2 = pattern. One grep reads all added text once.
+check() {
+	grep -aE -e "$2" "$tmp/added" > "$tmp/hits"
+	[ $? -le 1 ] || die "cannot search for: $1"
+	awk -F '\t' -v kind="$1" 'NR == FNR { hit[$1]; next } $1 in hit { print $2 "\t" $3 "\t" kind }' \
+		"$tmp/hits" "$tmp/names" >> "$tmp/found" || die "cannot list: $1"
+}
+check 'Stellar secret key (S... 56-char base32)' "$RE_STELLAR"
+check 'JWT / Supabase service-role token (eyJ...)' "$RE_JWT"
+check 'base64 key assigned to WALLET_ENC_KEY' "$RE_WALLET"
+check 'provider token (Supabase, Telegram or Resend)' "$RE_PROVIDER"
+check 'long literal assigned to a SECRET / API_KEY / PRIVATE_KEY / ROLE_KEY name' "$RE_NAMED"
+
+# --- verdict --------------------------------------------------------------------
+: > "$tmp/report" || die 'cannot write the report'
+while IFS='	' read -r commit path kind; do
+	is_known "$commit" "$path" && continue
+	# Print a name only when it is certain that the name itself holds no secret.
+	printf '%s\n' "$path" | grep -aqE -e "$RE_STELLAR" -e "$RE_JWT" -e "$RE_WALLET" -e "$RE_PROVIDER" -e "$RE_NAMED"
+	[ $? -eq 1 ] || path='(name withheld: it holds the secret)'
+	printf '  * %s [%s]: %s\n' "$path" "$commit" "$kind" >> "$tmp/report" || die 'cannot write the report'
+done < "$tmp/found" || die 'cannot read the findings'
+
+if [ ! -s "$tmp/report" ]; then
+	if [ -z "$range" ]; then
+		echo 'pre-commit: no staged secrets or dotenv files detected.'
+	else
+		echo "secret scan: no secrets or dotenv files added in $commits commit(s)."
 	fi
-
-	# Skip binary files. git numstat prints "-\t-\t<path>" for binaries.
-	if git diff --cached --numstat --diff-filter=AM -- "$path" \
-		| grep -Eq '^-	-	'; then
-		continue
-	fi
-
-	# (b) secret-content gate on added lines.
-	reason=$(scan_added_lines "$path")
-	if [ -n "$reason" ]; then
-		add_finding "$path" "$reason"
-	fi
-done < "$tmp_paths"
-
-rm -f "$tmp_paths"
-
-# --- verdict ------------------------------------------------------------------
-if [ "$blocked" -eq 0 ]; then
-	# Clean: one quiet line.
-	echo 'pre-commit: no staged secrets or dotenv files detected.'
 	exit 0
 fi
 
-# Blocked: red, multi-line, names each offending file + reason.
-printf '%b\n' "${RED}${BOLD}COMMIT BLOCKED — staged secret or dotenv file detected${RST}" >&2
-printf '%b\n' "${RED}-----------------------------------------------------------${RST}" >&2
-# Print one line per finding (path<TAB>reason).
-printf '%s' "$findings" | while IFS='	' read -r f r; do
-	[ -n "$f" ] || continue
-	printf '%b\n' "${RED}  * ${BOLD}${f}${RST}${RED} — ${r}${RST}" >&2
-done
-printf '%b\n' "${RED}-----------------------------------------------------------${RST}" >&2
-printf '%b\n' "${RED}These files/lines must not enter git history.${RST}" >&2
-printf '%b\n' "${RED}Unstage each one with:${RST}" >&2
-printf '%s'  "$findings" | while IFS='	' read -r f r; do
-	[ -n "$f" ] || continue
-	printf '%b\n' "${RED}    git restore --staged ${BOLD}\"${f}\"${RST}" >&2
-done
-printf '%b\n' "${RED}Then remove the real values before committing.${RST}" >&2
-printf '%b\n' "${RED}Bypassing this check requires --no-verify (discouraged).${RST}" >&2
+{
+	echo 'BLOCKED: secret or dotenv file detected'
+	cat "$tmp/report"
+	if [ -z "$range" ]; then
+		echo 'Unstage each file with  git restore --staged <file>  and take the real value out before committing.'
+	else
+		echo 'If a value is real, replace it now: a pushed commit is public, and a later commit does not take it back.'
+		echo 'If it is certainly made up, add the commit and file to is_known in .githooks/pre-commit.'
+	fi
+} >&2
 exit 1

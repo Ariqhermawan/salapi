@@ -154,7 +154,7 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
           <button type="button" className={styles.close} aria-label={homeCopy(locale, "Close")} onClick={closeAmount}><RiCloseLine size={20} aria-hidden="true" /></button>
         </div>
         <div className={styles.frame}>
-          <GuestDonate cause={cause} mini={false} heading={false} onSignIn={amount => onSignIn(causeV2DonatePath(cause.id, "amount", { amount }))} />
+          <GuestDonate cause={cause} mini={false} heading={false} onSignIn={amount => onSignIn(causeV2DonatePath(cause.id, "amount", amount))} />
         </div>
       </section>
     </> : null}

@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { Address, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
-import ts from "typescript";
-import * as campaign from "../lib/campaign.ts";
+import { StrKey } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import * as settlement from "../lib/sprint2-settlement.ts";
-import * as walletActivity from "../lib/wallet-activity.ts";
-const { USDC_TESTNET_SAC } = walletActivity;
+import { USDC_TESTNET_SAC } from "../lib/wallet-activity.ts";
 
 const wallet = (byte: number) => StrKey.encodeEd25519PublicKey(Buffer.alloc(32, byte));
 const contractId = StrKey.encodeContract(Buffer.alloc(32, 20));
@@ -15,41 +12,19 @@ const [organizer, beneficiary, treasury, approver1, approver2, approver3, donor]
   [1, 2, 3, 4, 5, 6, 7].map(wallet);
 const deployment = { contractId, token: USDC_TESTNET_SAC, treasury, platformBps: 200, capBps: 1200 };
 
-function evaluate(path: string, imports: Record<string, unknown>, env: Record<string, string> = {}) {
-  const source = readFileSync(new URL(path, import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-  } }).outputText;
-  const exports = {};
-  runInNewContext(code, { exports, Buffer, Uint8Array, TextEncoder, process: { env },
-    require(name: string) { assert.ok(name in imports, `Unexpected dependency ${name}`); return imports[name]; } });
-  return exports;
-}
-
 function settlementServer(options: { clock?: bigint; approvals?: string[]; platformBps?: number; env?: string } = {}) {
   const { clock = 1200n, approvals = [approver1, approver2], platformBps = 200, env = "preview" } = options;
-  const sc = {
-    addr: (value: string) => new Address(value).toScVal(),
-    i128: (value: bigint) => nativeToScVal(value, { type: "i128" }),
-    u64: (value: bigint) => nativeToScVal(value, { type: "u64" }),
-    bytes: (value: Uint8Array) => xdr.ScVal.scvBytes(value),
-  };
   const contract = { id: 1n, title: "Fixture", state: ["PendingProof"], total: 100000064n, escrow: 100000064n,
     config: { creator: organizer, beneficiary, token: USDC_TESTNET_SAC, creator_cut_bps: 300,
       funding_deadline: 1100n, review_deadline: 1200n, approvers: [approver1, approver2, approver3] },
     approvals, proof_hash: Buffer.alloc(32, 10) };
-  return evaluate("../lib/server/sprint2Campaign.ts", {
-    "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@/lib/campaign": campaign,
-    "@/lib/local-preview": { isLocalPreview: false }, "@/lib/sprint2-settlement": settlement,
-    "@/lib/usdc": evaluate("../lib/usdc.ts", { "./wallet-activity": walletActivity }),
-    "@/lib/server/stellar": { sc, async readContract(id: string, method: string) {
+  return appRequire({ stubs: { "@/lib/server/stellar": { async readContract(id: string, method: string) {
       assert.equal(id, contractId);
       const values = { version: 1, clock, campaign: contract, contribution: { amount: 100000064n, refunded: false },
         settings: { token: USDC_TESTNET_SAC, treasury, platform_fee_bps: platformBps, combined_cap_bps: 1200 } };
       return values[method as keyof typeof values];
-    } },
-  }, { VERCEL_ENV: env, SPRINT2_SETTLEMENT_CONTRACT: contractId, SPRINT2_SETTLEMENT_TREASURY: treasury,
-    SPRINT2_SETTLEMENT_PLATFORM_BPS: "200", SPRINT2_SETTLEMENT_CAP_BPS: "1200" }) as typeof import("../lib/server/sprint2Campaign.ts");
+    } } }, globals: { process: { env: { VERCEL_ENV: env, SPRINT2_SETTLEMENT_CONTRACT: contractId, SPRINT2_SETTLEMENT_TREASURY: treasury,
+    SPRINT2_SETTLEMENT_PLATFORM_BPS: "200", SPRINT2_SETTLEMENT_CAP_BPS: "1200" } } } })<typeof import("../lib/server/sprint2Campaign.ts")>("@/lib/server/sprint2Campaign");
 }
 
 test("both USDC fee floors leave the exact remainder, with dust and zero organizer share", () => {

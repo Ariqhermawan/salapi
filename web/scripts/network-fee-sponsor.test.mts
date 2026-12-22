@@ -1,16 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import { Address, Asset, FeeBumpTransaction, Keypair, Networks, Transaction, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import * as stellarResultCodes from "../lib/stellar-result-codes.ts";
 import * as money from "../lib/money.ts";
 import { moneyMessage } from "../lib/i18n/revamp-money.ts";
 import { walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
 import { balanceMessage } from "../lib/i18n/insufficient-balance.ts";
+import { appRequire } from "./app-require.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
 // process, no key below is real, and nothing is ever submitted to a network.
@@ -23,20 +21,7 @@ const tokenId = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const USDC = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
 const ON = { NETWORK_FEE_SPONSOR_MODE: "on", NETWORK_FEE_SPONSOR_SECRET: sponsor.secret() };
 
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const stellarCode = compile("../lib/server/stellar.ts");
-const availableBalance = (() => {
-  const sandboxModule = { exports: {} as Record<string, unknown> };
-  runInNewContext(compile("../lib/available-balance.ts"), { module: sandboxModule, exports: sandboxModule.exports,
-    require: (name: string) => { assert.equal(name, "./money"); return money; } });
-  return sandboxModule.exports;
-})();
 const hex = (transaction: Transaction | FeeBumpTransaction) => Buffer.from(transaction.hash()).toString("hex");
-/** Objects made inside the sandbox have its own prototypes: compare a main-realm copy. */
-const plain = <T,>(value: T): T => structuredClone(value);
-
 
 type Envelope = { walletAddress: string; sponsorPublic: string; outerHash: string; innerHash: string; feeStroops: bigint; newReserves: number; kind: string };
 type Policy = { ok: true } | { ok: false; reason: "daily_limit" | "sponsor_low" | "unavailable" };
@@ -63,7 +48,7 @@ type Api = {
   NETWORK_FEE_SPONSOR_UNAVAILABLE: string; NETWORK_FEE_SPONSOR_DAILY_LIMIT: string; NETWORK_FEE_SPONSOR_FEE_CAP: string;
 };
 
-/** stellar.ts in a sandbox: a fake RPC that records what would have been sent, and a fake policy module. */
+/** The real stellar.ts: a fake RPC that records what would have been sent, and a fake policy module. */
 function setup(env: Record<string, string> = {}, options: { policy?: Policy; authorize?: (envelope: Envelope) => Promise<Policy>; status?: Record<string, string>; outerFor?: Record<string, string>; resourceFee?: bigint } = {}) {
   const sent: Array<Transaction | FeeBumpTransaction> = [];
   const envelopes: Envelope[] = [];
@@ -91,28 +76,12 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; aut
     warmSponsorBalance: (sponsorPublic: string) => { warms.push(sponsorPublic); },
     warmBaseReserve: () => { warms.push("base reserve"); },
   };
-  const dependencies: Record<string, unknown> = {
-    "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
-    "@/lib/stellar-result-codes": stellarResultCodes,
-    "@/lib/arisan-funding-fees": { bufferedFundingResourceFee: () => null, FUNDING_FEE_LIMIT_ERROR: "fee cap", transactionFeeWithinCap: () => true, validTransactionFee: () => true },
-    "@/lib/money": { pesosToStroopsExact: () => 0n },
-    "@/lib/usdc": { STELLAR_TESTNET_USDC: USDC, USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA", usdcToUnitsExact: () => null, usdcUnitsToAmount: () => "0" },
-    "@/lib/disaster-v4-contract": { disasterV4ContractId: () => null },
-    "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
-  };
-  const sandboxModule = { exports: {} as Api };
-  runInNewContext(stellarCode, { module: sandboxModule, exports: sandboxModule.exports, Buffer, console,
-    process: { env: { STELLAR_RPC_URL: "https://isolated.invalid", ...env } },
-    setTimeout: (fn: () => void) => { fn(); return 1; },
-    fetch: () => { throw new Error("No network in network fee sponsorship tests"); },
-    require(name: string) {
-      if (name === "@/lib/server/networkFeeSponsor") { policyLoads.push(name); return policyModule; }
-      if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`);
-      return dependencies[name];
-    },
-  });
-  return { api: sandboxModule.exports, sent, envelopes, policyLoads, statusReads, warms, networkReads: () => networkReads };
+  const api = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { rpc: { ...sdk.rpc, Server } },
+    get "@/lib/server/networkFeeSponsor"() { policyLoads.push("loaded"); return policyModule; },
+  }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid", ...env } }, setTimeout: (fn: () => void) => { fn(); return 1; },
+    fetch: () => { throw new Error("No network in network fee sponsorship tests"); } } })<Api>("@/lib/server/stellar");
+  return { api, sent, envelopes, policyLoads, statusReads, warms, networkReads: () => networkReads };
 }
 
 const transferArgs = () => [new Address(user.publicKey()).toScVal(), new Address(recipient.publicKey()).toScVal(),
@@ -141,7 +110,8 @@ test("the switch: unset or anything but `on` is off; on needs a valid sponsor ke
     assert.equal(api.networkFeeSponsor(env).state, "unavailable");
   assert.equal(api.networkFeeSponsored({ ...ON, VERCEL_ENV: "preview" }), true, "the fee is never the user's while the switch is on");
   assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: "250000" }).maxFeeStroops, 250_000n);
-  for (const cap of ["0", "-5", "1.5", "100000001", "abc"])
+  assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: "1000000000" }).maxFeeStroops, 1_000_000_000n, "100 XLM, the most the sponsorship record holds");
+  for (const cap of ["0", "-5", "1.5", "1000000001", "abc"])
     assert.equal(api.networkFeeSponsor({ ...ON, NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS: cap }).maxFeeStroops, 2_500_000n);
 });
 
@@ -177,7 +147,7 @@ test("on: the user signs the inner transaction, the sponsor's fee-bump pays, and
   assert.equal(bump.signatures.length, 1);
   assert.ok(sponsor.verify(bump.hash(), bump.signatures[0].signature as unknown as Buffer));
   // Recorded before submission, with both hashes, against the user's wallet.
-  assert.deepEqual(plain(envelopes), [{ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(), outerHash: savedHash,
+  assert.deepEqual(envelopes, [{ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(), outerHash: savedHash,
     innerHash, feeStroops: BigInt(bump.fee), newReserves: 0, kind: "fee_bump" }]);
 });
 
@@ -371,9 +341,7 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
   const rpcCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const offeredReads: unknown[][] = [];
   const requests: string[] = [];
-  const sandboxModule = { exports: {} as PolicyApi };
-  runInNewContext(compile("../lib/server/networkFeeSponsor.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortSignal, Buffer,
-    process: { env: {} },
+  const api = appRequire({ globals: { process: { env: {} },
     fetch: async (url: string, init?: { method?: string; body?: string }) => {
       // An RPC read is named by its method (its URL is the RPC's own), a Horizon read by its URL.
       const method = init?.method === "POST" ? JSON.parse(init.body ?? "{}").method as string : null;
@@ -388,11 +356,8 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
         return { ok: true, json: async () => ({ _embedded: { records: [{ base_reserve_in_stroops: options.baseReserve ?? 5_000_000 }] } }) };
       throw new Error(`Unexpected read: ${url}`);
     },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return sdk;
-      if (name === "@/lib/available-balance") return availableBalance;
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
+  }, stubs: {
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ rpc: async (fn: string, args: Record<string, unknown>) => {
         rpcCalls.push({ name: fn, args }); return { data: options.rpc?.data ?? "reserved", error: options.rpc?.error ?? null };
       }, from(table: string) {
         const step = (call: string) => (...args: unknown[]) => {
@@ -402,14 +367,8 @@ function policySetup(options: { native?: string; numSponsoring?: number; selling
         const query = { select: step("select"), eq: step("eq"), neq: step("neq"), gt: step("gt"), limit: step("limit") };
         offeredReads.push(["from", table]);
         return query;
-      } }) };
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
-  const sandboxed = sandboxModule.exports;
-  const api: PolicyApi = { ...sandboxed,
-    sponsorPolicy: env => plain(sandboxed.sponsorPolicy(env)),
-    authorizeSponsoredEnvelope: async (value, policy, now) => plain(await sandboxed.authorizeSponsoredEnvelope(value, policy, now)) };
+      } }) },
+  } })<PolicyApi>("@/lib/server/networkFeeSponsor");
   return { api, rpcCalls, requests, offeredReads };
 }
 const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: user.publicKey(), sponsorPublic: sponsor.publicKey(),
@@ -417,8 +376,8 @@ const envelope = (extra: Partial<Envelope> = {}): Envelope => ({ walletAddress: 
 
 test("policy: defaults and bounds for the daily limit and the sponsor floor", () => {
   const { api } = policySetup();
-  assert.deepEqual(plain(api.sponsorPolicy({})), { dailyLimit: 50, minXlmStroops: 1_000_000_000n });
-  assert.deepEqual(plain(api.sponsorPolicy({ NETWORK_FEE_SPONSOR_DAILY_LIMIT: "5", NETWORK_FEE_SPONSOR_MIN_XLM: "20" })), { dailyLimit: 5, minXlmStroops: 200_000_000n });
+  assert.deepEqual(api.sponsorPolicy({}), { dailyLimit: 50, minXlmStroops: 1_000_000_000n });
+  assert.deepEqual(api.sponsorPolicy({ NETWORK_FEE_SPONSOR_DAILY_LIMIT: "5", NETWORK_FEE_SPONSOR_MIN_XLM: "20" }), { dailyLimit: 5, minXlmStroops: 200_000_000n });
   for (const limit of ["0", "-1", "10001", "2.5", "x"]) assert.equal(api.sponsorPolicy({ NETWORK_FEE_SPONSOR_DAILY_LIMIT: limit }).dailyLimit, 50);
   for (const floor of ["-1", "1.5", "x"]) assert.equal(api.sponsorPolicy({ NETWORK_FEE_SPONSOR_MIN_XLM: floor }).minXlmStroops, 1_000_000_000n);
 });
@@ -427,7 +386,7 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   const policy = { dailyLimit: 3, minXlmStroops: 100_000_000n };
   const ok = policySetup();
   assert.deepEqual(await ok.api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
-  assert.deepEqual(plain(ok.rpcCalls), [{ name: "reserve_network_fee_sponsorship", args: { p_wallet_address: user.publicKey(),
+  assert.deepEqual(ok.rpcCalls, [{ name: "reserve_network_fee_sponsorship", args: { p_wallet_address: user.publicKey(),
     p_outer_hash: "c".repeat(64), p_inner_hash: "d".repeat(64), p_fee_stroops: "200", p_kind: "fee_bump", p_daily_limit: 3 } }]);
   assert.deepEqual(await policySetup({ rpc: { data: "existing" } }).api.authorizeSponsoredEnvelope(envelope(), policy), { ok: true });
   assert.deepEqual(await policySetup({ rpc: { data: "limited" } }).api.authorizeSponsoredEnvelope(envelope(), policy), { ok: false, reason: "daily_limit" });
@@ -461,29 +420,29 @@ test("policy: the envelope is recorded under the daily limit only when the spons
   for (const bad of [envelope({ walletAddress: sponsor.publicKey() }), envelope({ outerHash: "zz" }), envelope({ feeStroops: 0n }),
     envelope({ newReserves: 3 }), envelope({ kind: "other" })]) {
     const run = policySetup();
-    assert.deepEqual(plain(await run.api.authorizeSponsoredEnvelope(bad, policy)), { ok: false, reason: "unavailable" });
+    assert.deepEqual(await run.api.authorizeSponsoredEnvelope(bad, policy), { ok: false, reason: "unavailable" });
     assert.equal(run.requests.length, 0); assert.equal(run.rpcCalls.length, 0);
   }
 });
 
-test("policy: one wallet's envelopes offer at most 20 XLM in 24 hours, however high the cap for one of them is", async () => {
+test("policy: one wallet's envelopes offer at most 200 XLM in 24 hours, however high the cap for one of them is", async () => {
   const policy = { dailyLimit: 50, minXlmStroops: 1_000_000_000n }, native = "9000.0000000", at = Date.parse("2026-12-22T06:00:00Z");
   const rows = (count: number, fee_stroops: number) => ({ data: Array.from({ length: count }, () => ({ fee_stroops })) });
   // The busiest wallet of 22 Dec 2026: 33 envelopes, 1.726 XLM in 24 hours.
   assert.deepEqual(await policySetup({ native, offered: rows(32, 523_030) }).api.authorizeSponsoredEnvelope(envelope({ feeStroops: 523_030n }), policy), { ok: true });
-  // Two at the 10 XLM cap fit; the next one does not, however small.
-  const day = policySetup({ native, offered: rows(1, 100_000_000) });
-  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 100_000_000n }), policy, () => at), { ok: true }, "10 + 10 XLM");
-  assert.deepEqual(plain(day.offeredReads), [["from", "network_fee_sponsorships"], ["select", "fee_stroops"], ["eq", "wallet_address", user.publicKey()],
+  // Two at the 100 XLM cap fit; the next one does not, however small.
+  const day = policySetup({ native, offered: rows(1, 1_000_000_000) });
+  assert.deepEqual(await day.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1_000_000_000n }), policy, () => at), { ok: true }, "100 + 100 XLM");
+  assert.deepEqual(day.offeredReads, [["from", "network_fee_sponsorships"], ["select", "fee_stroops"], ["eq", "wallet_address", user.publicKey()],
     ["neq", "outer_hash", "c".repeat(64)], ["gt", "created_at", "2026-12-21T06:00:00.000Z"], ["limit", 50]], "a retry of this envelope is not counted twice");
-  const over = policySetup({ native, offered: rows(2, 100_000_000) });
+  const over = policySetup({ native, offered: rows(2, 1_000_000_000) });
   assert.deepEqual(await over.api.authorizeSponsoredEnvelope(envelope({ feeStroops: 1n }), policy), { ok: false, reason: "daily_limit" });
   assert.equal(over.rpcCalls.length, 0, "nothing is recorded");
   // Through the real submit: the user's write is signed, then refused before anything is sent, and the user's own XLM never pays.
   const write = setup(ON, { authorize: value => over.api.authorizeSponsoredEnvelope(value as Envelope, policy) });
   const { intent, expected } = await prepared(write.api);
   const refused = await write.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
-  assert.deepEqual(plain(refused), { ok: false, error: write.api.NETWORK_FEE_SPONSOR_DAILY_LIMIT });
+  assert.deepEqual(refused, { ok: false, error: write.api.NETWORK_FEE_SPONSOR_DAILY_LIMIT });
   assert.equal(write.envelopes.length, 1); assert.equal(write.sent.length, 0);
   for (const offered of [{ error: { message: "down" } }, { data: "not rows" }]) {
     const unread = policySetup({ native, offered });
@@ -574,6 +533,7 @@ test("prewarm: off loads no policy and warms only the network read; on also warm
   assert.equal(off.networkReads(), networkBefore, "the submit used the warmed network read");
   assert.equal((await off.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected)).ok, true);
   assert.equal(off.networkReads(), networkBefore + 1, "used once: the next submit reads again");
+  assert.deepEqual(off.policyLoads, [], "an import() the warm-up starts has landed by now");
   const on = setup(ON);
   on.api.prewarmSubmission();
   await new Promise(resolve => setImmediate(resolve));
@@ -628,27 +588,20 @@ test("the screens and actions read the flag, never the environment", () => {
 test("ensureWalletAccount (the 100 USDC grant's account step) follows sign-in's rule: sponsor with on, refuse when unusable, faucet only when off", async () => {
   const run = async (env: Record<string, string>, state: "on" | "off" | "unavailable") => {
     const calls = { creators: [] as (unknown)[], sponsored: [] as string[] };
-    const sandboxModule = { exports: {} as { ensureWalletAccount(signer: { publicKey: string; secret: string; demo: boolean }): Promise<bigint> } };
-    runInNewContext(compile("../lib/server/userWallet.ts"), { module: sandboxModule, exports: sandboxModule.exports, process: { env },
-      require: (name: string) => {
-        if (name === "@stellar/stellar-sdk") return { Keypair, StrKey: sdk.StrKey };
-        if (name === "@supabase/supabase-js") return { isAuthSessionMissingError: () => false };
-        if (name === "@/lib/local-preview") return { isLocalPreview: false };
-        if (name === "@/lib/server/stellar") return { demoPublic: () => other.publicKey(), networkFeeSponsor: () => ({ state }),
-          createSponsoredAccountAs: async (secret: string) => { calls.sponsored.push(secret); return "accepted"; } };
-        if (name === "@/lib/server/walletReadiness") return {
+    const { ensureWalletAccount } = appRequire({ globals: { process: { env } }, stubs: {
+      "@/lib/server/stellar": { demoPublic: () => other.publicKey(), networkFeeSponsor: () => ({ state }),
+          createSponsoredAccountAs: async (secret: string) => { calls.sponsored.push(secret); return "accepted"; } },
+      "@/lib/server/walletReadiness": {
           async ensureTestnetAccount(address: string, create?: () => Promise<string>) {
             assert.equal(address, user.publicKey());
             calls.creators.push(create);
             if (create) await create();
             return 0n;
           },
-          ensureTestnetAccountRead() { throw new Error("not used"); }, getTestnetNativeBalance() { throw new Error("not used"); } };
-        if (["@/lib/supabase/env", "@/lib/supabase/server", "@/lib/supabase/admin", "@/lib/server/walletCrypto"].includes(name)) return {};
-        throw new Error(`Unexpected dependency: ${name}`);
-      } });
+          ensureTestnetAccountRead() { throw new Error("not used"); }, getTestnetNativeBalance() { throw new Error("not used"); } },
+    } })<{ ensureWalletAccount(signer: { publicKey: string; secret: string; demo: boolean }): Promise<bigint> }>("@/lib/server/userWallet");
     const signer = { publicKey: user.publicKey(), secret: user.secret(), demo: false };
-    return { calls, result: sandboxModule.exports.ensureWalletAccount(signer) };
+    return { calls, result: ensureWalletAccount(signer) };
   };
   const on = await run(ON, "on");
   assert.equal(await on.result, 0n);
@@ -669,8 +622,7 @@ test("wallet readiness: a missing account is created by the given creator instea
   let created = 0;
   let exists = false;
   type Readiness = { ensureTestnetAccountRead(address: string, create?: () => Promise<string>): Promise<{ nativeStroops: bigint }> };
-  const sandboxModule = { exports: {} as Readiness };
-  runInNewContext(compile("../lib/server/walletReadiness.ts"), { module: sandboxModule, exports: sandboxModule.exports, AbortController,
+  const { ensureTestnetAccountRead } = appRequire({ globals: {
     setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout: () => {},
     fetch: async (url: string) => {
       requests.push(url);
@@ -678,17 +630,12 @@ test("wallet readiness: a missing account is created by the given creator instea
       if (!exists) return new Response("{}", { status: 404 });
       return new Response(JSON.stringify({ account_id: user.publicKey(), balances: [{ asset_type: "native", balance: "0.0000000" }] }), { status: 200 });
     },
-    require: (name: string) => {
-      if (name === "@stellar/stellar-sdk") return { StrKey: sdk.StrKey };
-      if (name === "@/lib/money") return money;
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  });
-  const read = await sandboxModule.exports.ensureTestnetAccountRead(user.publicKey(), async () => { created++; exists = true; return "accepted"; });
+  } })<Readiness>("@/lib/server/walletReadiness");
+  const read = await ensureTestnetAccountRead(user.publicKey(), async () => { created++; exists = true; return "accepted"; });
   assert.equal(read.nativeStroops, 0n, "a sponsored account holds no XLM");
   assert.equal(created, 1);
   assert.ok(requests.every(url => url.startsWith("https://horizon-testnet.stellar.org/accounts/")));
-  await sandboxModule.exports.ensureTestnetAccountRead(user.publicKey(), async () => { created++; return "accepted"; });
+  await ensureTestnetAccountRead(user.publicKey(), async () => { created++; return "accepted"; });
   assert.equal(created, 1, "an existing account is never created again");
 });
 

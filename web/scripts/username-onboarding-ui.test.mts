@@ -1,12 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { normalizedUsername, usernameNextPath, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { appRequire } from "./app-require.ts";
+import type { UsernameStatus, UsernameSaveResult } from "../lib/username-onboarding.ts";
 import { usernameOnboardingCopy } from "../lib/i18n/username-onboarding.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
@@ -22,9 +19,6 @@ async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
 type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
 type Node = React.ReactElement<Record<string, unknown>>;
 type Availability = "available" | "taken" | "invalid" | "unavailable";
-const source = ts.transpileModule(readFileSync(new URL("../components/UsernameOnboarding.tsx", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
 
 // Actual component handlers and effects run with isolated Auth/read/write
 // boundaries. This is test-double evidence, not a new Gmail E2E registration.
@@ -36,7 +30,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
   const writes: { owner: string; name: string; result: ReturnType<typeof deferred<UsernameSaveResult>> }[] = [];
   const lookups: { name: string; result: ReturnType<typeof deferred<Availability>> }[] = [];
   const timers: (() => void)[] = [];
-  const calls = { replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
+  const calls = { asked: 0, replacements: [] as string[], backs: 0, toasts: [] as string[], subscriptions: 0, unsubscriptions: 0, statusChecks: [] as string[], backFallbacks: [] as string[] };
   const localStorage = new Map<string, string>();
   let transactionResult: unknown = { ok: false, pending: true, hash: "a".repeat(64), error: "Still pending" };
   const hooks = {
@@ -53,42 +47,34 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
       if (!prev || deps.length !== prev.deps.length || deps.some((x, i) => !Object.is(x, prev.deps[i]))) scheduled.set(n, { callback, deps });
     },
   };
-  const component = {} as { default: (props?: Record<string, unknown>) => React.ReactElement | null };
-  runInNewContext(source, { exports: component, queueMicrotask,
+  const component = appRequire({ globals: {
     document: { getElementById(id: string) { assert.equal(id, "phone-layer"); return { id }; } },
     window: {
       setTimeout(callback: () => void) { timers.push(callback); return timers.length; }, clearTimeout() {},
       localStorage: { getItem(key: string) { return localStorage.get(key) ?? null; }, setItem(key: string, value: string) { localStorage.set(key, value); } },
     },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "react-dom") return { createPortal: (node: React.ReactNode) => node };
-      if (name === "next/navigation") return { useSearchParams: () => new URLSearchParams(query), useRouter: () => ({ replace: (p: string) => calls.replacements.push(p) }) };
-      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
-      if (name === "@/app/username-onboarding-actions") return { completeUsername(owner: string, username: string) { const result = deferred<UsernameSaveResult>(); writes.push({ owner, name: username, result }); return result.promise; } };
-      if (name === "@/app/username/actions") return { checkUsernameAvailability(username: string) { const result = deferred<Availability>(); lookups.push({ name: username, result }); return result.promise; } };
-      if (name === "@/app/actions") return { async checkSubmittedTransaction(hash: string) { calls.statusChecks.push(hash); return transactionResult; } };
-      if (name === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(cb: typeof authCallback) { calls.subscriptions++; authCallback = cb; return { data: { subscription: { unsubscribe() { calls.unsubscriptions++; } } } }; } } }) };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
-      if (name === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_USERNAME_KEY: "preview-username" };
-      if (name === "@/lib/username-onboarding") return { normalizedUsername, usernameNextPath };
-      if (name === "@/lib/username-onboarding-client") return { usernameOnboardingReader: {
-        setOwner() {}, async read(owner: string, refresh = false) { const result = deferred<UsernameStatus>(); reads.push({ owner, refresh, result }); return result.promise; },
-      } };
-      if (name === "@/lib/i18n/username-onboarding") return { usernameOnboardingCopy };
-      if (name === "@/lib/i18n/home-entry") return { entryCopy };
-      if (name === "@/lib/entry-toast") return { showToast: (text: string) => calls.toasts.push(text) };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } };
-      if (name === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/components/WebView") return { useWebLayoutShown: () => web };
-      if (name === "@/components/web/WebEntryCard") return { __esModule: true, default: ({ children }: { children: React.ReactNode }) => React.createElement("div", { "data-web-entry": "" }, children) };
-      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
+  }, stubs: {
+    react: hooks,
+    "react-dom": { createPortal: (node: React.ReactNode) => node },
+    "next/navigation": { useSearchParams: () => new URLSearchParams(query), useRouter: () => ({ replace: (p: string) => calls.replacements.push(p) }) },
+    "@/app/username-onboarding-actions": { completeUsername(owner: string, username: string) { const result = deferred<UsernameSaveResult>(); writes.push({ owner, name: username, result }); return result.promise; } },
+    "@/app/username/actions": { checkUsernameAvailability(username: string) { const result = deferred<Availability>(); lookups.push({ name: username, result }); return result.promise; } },
+    "@/app/actions": { async checkSubmittedTransaction(hash: string) { calls.statusChecks.push(hash); return transactionResult; } },
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(cb: typeof authCallback) { calls.subscriptions++; authCallback = cb; return { data: { subscription: { unsubscribe() { calls.unsubscriptions++; } } } }; } } }) },
+    "@/lib/supabase/env": { supabaseConfigured: () => configured },
+    "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_USERNAME_KEY: "preview-username" },
+    "@/lib/username-onboarding-client": { usernameOnboardingReader: {
+      setOwner() {}, async read(owner: string, refresh = false) { const result = deferred<UsernameStatus>(); reads.push({ owner, refresh, result }); return result.promise; },
+    } },
+    "@/lib/entry-toast": { showToast: (text: string) => calls.toasts.push(text) },
+    "@/lib/ui/useGoBack": { useGoBack: (fallback: string) => { calls.backFallbacks.push(fallback); return () => { calls.backs++; }; } },
+    "@/lib/ui/username-ask": { noteUsernameAsked() { calls.asked++; } },
+    "@/lib/analytics": { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+    "@/components/WebView": { useWebLayoutShown: () => web },
+    "@/components/web/WebEntryCard": { default: ({ children }: { children: React.ReactNode }) => React.createElement("div", { "data-web-entry": "" }, children) },
+    "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"),
+  } })<{ default: (props?: Record<string, unknown>) => React.ReactElement | null }>("@/components/UsernameOnboarding");
   function render() { cursor = 0; const tree = props ? component.default(props) : component.default(); const pending = [...scheduled.entries()]; scheduled.clear();
     for (const [n, effect] of pending) { effects.get(n)?.cleanup?.(); effects.set(n, { ...effect, cleanup: effect.callback() || undefined }); } return tree;
   }
@@ -127,6 +113,8 @@ test("the claim offered at sign-in lets Back skip on to where the sign-in was go
     ["next=/receive", "/app"], ["", "/app"], ["signin=1", "/app"], ["next=%2Fsend%3Fto%3Dx&signin=1", "/app"]] as const) {
     const h = setup(); h.query(query); h.render();
     assert.equal(h.calls.backFallbacks.at(-1), fallback, query);
+    // Asked at the end of a sign-in: Home's popup waits a day, however this step is left (Ariq, 23 Dec 2026).
+    assert.equal(h.calls.asked, query.includes("signin=1") ? 1 : 0, query);
   }
   // Claiming there still goes on to `next`, with the usual toast.
   const h = setup(); h.query("next=%2Fdonate%2Fv2-5&signin=1"); await load(h); await available(h);
@@ -318,6 +306,25 @@ test("in a sheet, Cancel is disabled while a claim is being written", async () =
   assert.equal(sheetCancel(h).props.disabled, true);
   h.writes[0].result.resolve({ ok: false, code: "taken" }); await promise;
   assert.equal(sheetCancel(h).props.disabled, false);
+});
+test("over Home, the account the registry just named as unnamed gets the field at once, with no second read, and Not now", async () => {
+  const setupFor = (unnamed: string) => { const cancels: boolean[] = []; const handed: string[] = [];
+    return { cancels, handed, h: setup("en", false, true, { sheet: { unnamed, onClaimed: (name: string) => handed.push(name), onCancel: (sent: boolean) => cancels.push(sent) } }) }; };
+  const { h, cancels, handed } = setupFor(ownerId);
+  h.render(); assert.ok(h.input(), "the field, never a checking line first");
+  h.auth(ownerId); await flush(); h.render();
+  assert.equal(h.reads.length, 0); assert.ok(h.input()); assert.equal(h.calls.asked, 0, "the popup notes that itself");
+  assert.equal(h.all().some(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")), false);
+  const later = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Not now")); assert.ok(later);
+  (later.props.onClick as () => void)(); assert.deepEqual(cancels, [false]);
+  await available(h); const promise = h.submit(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
+  assert.deepEqual(handed, ["fixture_user"]);
+  // Signed out in another tab: a guest never keeps the popup.
+  const out = setupFor(ownerId); out.h.render(); out.h.auth(ownerId); await flush(); out.h.render(); assert.deepEqual(out.cancels, []);
+  out.h.auth(null, "SIGNED_OUT"); await flush(); out.h.render(); assert.ok(out.cancels.length > 0); assert.deepEqual(out.h.calls.replacements, []);
+  // Another account signed in meanwhile: its own name is read as anywhere else.
+  const other = setupFor(ownerId); other.h.render(); other.h.auth(otherId); await flush(); other.h.render();
+  assert.deepEqual(other.h.reads.map(read => read.owner), [otherId]);
 });
 test("in a sheet, a guest is not sent to Sign in: the flow underneath stays", async () => {
   const { h, handed } = sheetSetup(); h.render(); h.auth(null); await flush(); h.render();

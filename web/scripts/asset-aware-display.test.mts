@@ -262,7 +262,7 @@ test("once the phase is `default`, an earlier XLM cause's card and Home peek sho
 test("[C8] public lists take the dollars-only choice from the phase alone, and a v3 card or gift is USDC", () => {
   const catalog = read("../components/screens/CauseV1CausesScreen.tsx");
   assert.match(catalog, /const dollarsOnly = useCatalogDollarsOnly\(\);/);
-  assert.match(catalog, /causeCardAmounts\(source === "v3" \|\| source === "v4" \? \{ \.\.\.cause, asset: "USDC" \} : cause, prices, dollarsOnly\)/);
+  assert.match(catalog, /causeCardAmounts\(isUsdcCauseRouteKey\(source\) \? \{ \.\.\.cause, asset: "USDC" \} : cause, prices, dollarsOnly\)/);
   const cards = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(cards, /if \(cause\.raisedUnavailable\) return <>\{VALUE_UNAVAILABLE\[locale\]\}<\/>;/);
   assert.match(cards, /if \(cause\.raisedUnavailable\) return target \? causesCopy\(locale, "Goal \{goal\}"\)/);

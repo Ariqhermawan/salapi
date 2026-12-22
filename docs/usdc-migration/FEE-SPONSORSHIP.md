@@ -5,7 +5,7 @@ USDC only and Salapi pays every Stellar network cost. Testnet only; nothing here
 
 Status: built behind `NETWORK_FEE_SPONSOR_MODE`, default `off`. With `off` every path behaves exactly as before.
 **On in Production since 8 Dec 2026, about 17:28 WIB** (owner decision: Testnet only, no real money at stake), with a
-2.5 XLM fee cap, raised to 10 XLM on 22 Dec 2026 (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet, also from a 0 XLM
+2.5 XLM fee cap, raised to 10 and then 100 XLM on 22 Dec 2026 (Q2). The first sponsored Send and Cause v3 donation are verified on Testnet, also from a 0 XLM
 wallet (section 9).
 
 ## 1. What was rejected
@@ -45,7 +45,9 @@ Already sponsored before this change, and left as it is: the 100 USDC grant crea
 - The Cause attestor (`attest_kyc_pass`, `attest_testnet_kyc_waiver`): a server-held account; it keeps paying its own
   fee (`invokeAs(…, { sourcePays: true })`) so it never counts against a daily limit.
 - The shared demo signer (`invoke`, guests) and the demo "friends": server-held Testnet accounts.
-- The referral screen's own trustline step (`setupReferralUsdcTrustline`, a direct Horizon submit). Owner question Q6.
+- The referral screen's own trustline step (`setupReferralUsdcTrustline`, a direct Horizon submit). Nobody can reach it:
+  inviting friends is hidden since 22 Dec 2026 (Ariq's decision, `REFERRAL_HIDDEN` in `web/lib/referral.ts`), and the
+  server refuses the step too. Question Q6.
 - Scripts (`web/scripts/*`) and cron jobs keep their own accounts.
 
 ## 3. Configuration (server-only, Vercel Production only)
@@ -58,7 +60,7 @@ on a Preview or Development deployment (`VERCEL_ENV` other than `production`) ev
 | `NETWORK_FEE_SPONSOR_MODE` | `on` sponsors. Unset or anything else is `off`. | `off` |
 | `NETWORK_FEE_SPONSOR_SECRET` | The fee-sponsor account's secret. Missing or malformed: sponsorship is unavailable and writes refuse. | unset |
 | `NETWORK_FEE_SPONSOR_PUBLIC` | Optional. When set, the secret must derive it. | unset |
-| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 100,000,000). | `2500000` (0.25 XLM) in code. Production sets `100000000` (10 XLM, owner decision 22 Dec 2026; `25000000`, 2.5 XLM, from 8 Dec; Q2) |
+| `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS` | Highest outer fee offered for one envelope (1 to 1,000,000,000). | `2500000` (0.25 XLM) in code. Production sets `1000000000` (100 XLM, owner decision 22 Dec 2026, evening; `100000000`, 10 XLM, that morning; `25000000`, 2.5 XLM, from 8 Dec; Q2) |
 | `NETWORK_FEE_SPONSOR_DAILY_LIMIT` | Sponsored envelopes per wallet in any 24 h (1 to 10,000). | `50` |
 | `NETWORK_FEE_SPONSOR_MIN_XLM` | Whole XLM the sponsor keeps available above its reserve and liabilities. | `100` |
 
@@ -84,12 +86,12 @@ Order for each envelope (`submitUserSigned` in `stellar.ts`, `authorizeSponsored
    `20261207130000_network_fee_sponsorships.sql`) takes a per-wallet advisory lock, counts that wallet's rows of the
    last 24 h and inserts `(outer_hash, inner_hash, wallet, kind, fee)`. `limited` → refuse; `existing` (same outer
    hash) → a retry of the identical envelope, not counted twice.
-   The offers of one wallet's envelopes in the last 24 h, this one included, may not pass 20 XLM
-   (`WALLET_DAILY_FEE_XLM`; owner decision, 22 Dec 2026). Unreadable → refuse; above → the same refusal as the count.
+   The offers of one wallet's envelopes in the last 24 h, this one included, may not pass 200 XLM
+   (`WALLET_DAILY_FEE_XLM`; owner decision, 22 Dec 2026, 20 XLM until that evening). Unreadable → refuse; above → the same refusal as the count.
    The figure is for Testnet and must be worked out again before Mainnet. It comes from Production's own records that
    day (693 envelopes of 105 wallets): the median offer was 0.012 XLM, the 99th percentile 0.237, the highest 0.615, and
-   the most one wallet offered in 24 h was 1.726 XLM over 33 envelopes. So it is about 11 times the busiest wallet, and
-   two envelopes at the 10 XLM cap still fit. The daily TTL keeper (its own Friendbot payer per run) and the treasury
+   the most one wallet offered in 24 h was 1.726 XLM over 33 envelopes. That was at normal storage rent;
+   the figure now lets two envelopes at the 100 XLM cap fit (Q2). The daily TTL keeper (its own Friendbot payer per run) and the treasury
    (grants and referral rewards, its own key and sequence) submit without the sponsor, so neither is counted. An account
    that does not exist yet when its grant runs is still created by the sponsor, as at sign-in.
 5. Only then does the sponsor sign the fee-bump, and it is submitted once.
@@ -154,7 +156,7 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   when the account is closed (section 7). 10,000 users ≈ 15,000 XLM locked.
 - **Fees:** classic writes cost 100 stroops per operation (+100 for the bump). Soroban writes cost their resource fee
   (Testnet, 7 days to 8 Dec 2026: Cause v3 USDC create at most 0.082 XLM, donate 0.034, USDC vault 0.029; the
-  Production cap is 10 XLM each, Q2). One wallet's envelopes offer at most 20 XLM a day (section 4); in practice
+  Production cap is 100 XLM each, Q2). One wallet's envelopes offer at most 200 XLM a day (section 4); in practice
   far less (the first sponsored Send was charged 0.00074 XLM, the first v3 donation 0.0093 XLM).
 - **Surge pricing:** the outer inclusion fee is the network minimum so the saved hash stays deterministic. Under
   Mainnet surge pricing that may not land. The fix is to read `fee_stats` once at Prepare and bake the inclusion fee
@@ -235,10 +237,15 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   decided** (Ariq, 8 Dec 2026): **2.5 XLM** (25,000,000 stroops) per envelope, set in Production through
   `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS`. This replaces the 0.25 XLM decided earlier that day, which remains the code
   default.
-  - **Raised to 10 XLM** (100,000,000 stroops, the most the code accepts) in Production: owner decision 22 Dec 2026,
+  - **Raised to 10 XLM** (100,000,000 stroops) in Production: owner decision 22 Dec 2026,
     Testnet only. When a contract's storage rent comes due its caller pays it, and at 2.5 XLM that write was refused
     for everyone, as tips were on 15 to 16 Dec 2026 ([contract-ttl.md](../operations/contract-ttl.md)). The code
     default stays 0.25 XLM.
+  - **Raised to 100 XLM** (1,000,000,000 stroops, the most the code and `network_fee_sponsorships` accept), and one
+    wallet's day from 20 to 200 XLM: owner decision 22 Dec 2026, evening, Testnet only. That day Testnet's contract state
+    passed its target size, so storage rent rose about 150 times. Simulated at 20:45 WIB with no transaction sent: a donor's first
+    gift to a cause up to 34 XLM, a new Cause v4 51 XLM. At 10 XLM those writes were refused. Lower both once rent is
+    normal again.
   - Why it changed on 8 Dec: the history of all 806 contract calls signed by Salapi's 109 wallets (declared inner fee) showed
     username registration above 0.25 XLM in 4 of 102 calls, up to 2.0 XLM, most recently on 2 Dec. A 0 XLM user stuck
     at that point would have no way to pay. On the archived XLM Cause v2, `set_unlisted` (which the archive keeps)
@@ -257,7 +264,8 @@ sponsor. `revokeSponsorship` can also hand a reserve back to the user if they ev
   switched `on` on 8 Dec 2026; no separate written answer): every user-signed write.
 - **Q5.** Account closing and reserve reclaim (section 7): when, and where do a closing user's USDC go?
 - **Q6.** Also sponsor the referral trustline step and the grant path's account creation? Grant path: yes (Ariq,
-  9 Dec 2026), done (section 9, closed gap). The referral trustline step is still open.
+  9 Dec 2026), done (section 9, closed gap). The referral trustline step stays unsponsored: Ariq hid inviting friends on
+  22 Dec 2026 instead. Answer it again before the screen reopens.
 - **Q7.** While `on`, change the remaining XLM-fee copy (Send form note, Top up, legacy screens)? Home's low-fee
   warning and Tip's fee check were not copy but blocks for a 0 XLM wallet; both are fixed (section 6).
 - **Q8.** What to tell a user who hits the daily limit (support path, or a higher limit for verified users)?

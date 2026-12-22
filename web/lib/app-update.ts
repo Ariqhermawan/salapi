@@ -63,7 +63,8 @@ async function ask(): Promise<CheckResult> {
     const seen = served as BuildStamp;
     // A build newer than the one already offered brings the strip back.
     if (latest?.build !== seen.build) {
-      latest = { version: seen.version, build: seen.build };
+      // A deployment from before 23 Dec 2026 (after a rollback) still puts its commit after the version: not for people.
+      latest = { version: seen.version.split(" ")[0], build: seen.build };
       notes = servedNotes((served as { notes?: unknown }).notes, RUNNING_NOTE);
       hidden = false;
       emit();

@@ -1,36 +1,22 @@
 import test from "node:test";
-import * as appShell from "../lib/i18n/app-shell.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
-import { accountCopy, accountCurrencyName } from "../lib/i18n/revamp-account.ts";
-import { LOCALES, LOCALE_META, type Locale } from "../lib/i18n/config.ts";
+import { accountCopy } from "../lib/i18n/revamp-account.ts";
+import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
-import { CURRENCY } from "../lib/ui/currency.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import { accountPhotoCopy } from "../lib/i18n/account-photo.ts";
-import { requireWalletState } from "../lib/wallet-state.ts";
-import { themeChoiceName } from "../lib/ui/theme.ts";
-import { useThemeChoice } from "../lib/ui/theme-store.ts";
 import { DELETE_ACCOUNT_EMAIL } from "../lib/i18n/account-delete.ts";
 import { accountParityCopy } from "../lib/i18n/account-parity.ts";
+import { REFERRAL_HIDDEN } from "../lib/referral.ts";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-// The real session-cookie hint (components/SessionCookieHint.tsx): the root layout's answer for a page load, then the
-// browser's own cookies. Its cookie test is the exact project ref (lib/supabase/client.ts hasAuthCookie, tested in
-// scripts/auth-no-verdict.test.mts); this fixture's project is `abc`.
-const hintCompiled = ts.transpileModule(readFileSync(new URL("../components/SessionCookieHint.tsx", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
 const ast = ts.createSourceFile("SettingsScreen.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const screenFunction = ast.statements.find((node): node is ts.FunctionDeclaration =>
   ts.isFunctionDeclaration(node) && node.name?.text === "SettingsScreen");
@@ -74,7 +60,7 @@ function loadScreen({
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
   webLayout = false,
   // The computer version's cookie; a narrow window has it without the layout.
-  webCookie = webLayout,
+  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -92,88 +78,71 @@ function loadScreen({
   /** The web version's layout is on screen (a computer). */
   webLayout?: boolean;
   webCookie?: boolean;
+  referralHidden?: boolean;
 } = {}) {
-  const screen = {} as { default: React.ComponentType };
-  const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
-  runInNewContext(hintCompiled, { exports: hint, require(dependency: string) {
-    if (dependency === "react") return hooks;
-    if (dependency === "react/jsx-runtime") return jsxRuntime;
-    if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
-    if (dependency === "@/lib/supabase/client") return { hasAuthCookie: () => (cookie ?? "").split(/;\s*/)
-      .some(pair => pair.startsWith("sb-abc-auth-token=") || pair.startsWith("sb-abc-auth-token.0=")) };
-    throw new Error(`Unexpected hint dependency: ${dependency}`);
-  } });
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
     props.children as React.ReactNode);
   const kit = new Proxy({
     T: {}, Ico: new Proxy({}, { get: () => () => null }),
     Avatar: (props: { name: string }) => React.createElement("span", { "data-avatar-name": props.name }),
   }, { get(target, key) { return Reflect.get(target, key) ?? box; } });
-  runInNewContext(compiled, {
-    exports: screen, fetch: forbidden, window: { location: {} }, document: { documentElement: { dataset: { theme: "light" } }, cookie },
+  const load = appRequire({ globals: {
+    fetch: forbidden, window: { location: {} }, document: { documentElement: { dataset: { theme: "light" } }, cookie },
     localStorage: { getItem: (key: string) => { assert.equal(key, "salapi_notif"); return null; }, setItem: forbidden },
-    require(dependency: string) {
-      if (dependency === "react") return hooks;
-      if (dependency === "react/jsx-runtime") return jsxRuntime;
-      if (dependency.startsWith("@phosphor-icons/react/")) return new Proxy({}, { get: () => () => null });
-      if (dependency === "@remixicon/react") return new Proxy({}, { get: () => () => null });
-      if (dependency === "@/lib/i18n/account-parity") return { accountParityCopy };
-      if (dependency === "@/lib/i18n/account-delete") return { DELETE_ACCOUNT_EMAIL };
-      // The sheet and toast are portals into the phone frame; SSR shows the sheet's content only while open.
-      if (dependency === "./AccountKit") return {
-        BottomSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog", "aria-label": props.title }, props.children) : null,
-        useToast: () => [null, () => {}],
-      };
-      if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
-      if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
-      if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
-      if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
-      if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
-      if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
-      if (dependency === "@/components/WebView") return { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
-      if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
-      if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
-      if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
-      if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
-      if (dependency === "@/lib/i18n/app-shell") return appShell;
-      if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
-      if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };
-      if (dependency === "next/navigation") return { useRouter: () => ({ push: routerPush }) };
-      if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: "en", currencyPref: "en", t: (key: string) => translate(locale, key) }) };
-      if (dependency === "@/components/AccountAvatar") return { default: kit.Avatar };
-      if (dependency === "@/components/AccountPhotoEditor") return { default: () => null };
-      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } };
-      // The copy hook keeps its own state; tested with Account details (account-details-ui.test.mts).
-      if (dependency === "@/components/useCopyAddress") return { useCopyAddress: () => [false, async () => {}] };
-      if (dependency === "@/lib/i18n/account-photo") return { accountPhotoCopy };
-      if (dependency === "@/lib/i18n/revamp-account") return { accountCopy, accountCurrencyName };
-      if (dependency === "@/lib/i18n/revamp-campaign-discovery") return { campaignDiscoveryCopy: () => (copy: string) => copy };
-      if (dependency === "@/lib/i18n/config") return { LOCALE_META };
-      if (dependency === "@/lib/ui/currency") return { CURRENCY };
-      if (dependency === "@/lib/ui/theme") return { themeChoiceName };
-      if (dependency === "@/lib/ui/theme-store") return { useThemeChoice };
-      if (dependency === "@/lib/wallet-state") return { requireWalletState };
-      if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET };
-      if (dependency === "@/components/ui/kit") return kit;
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
-      if (dependency === "@/components/SessionCookieHint") return hint;
-      if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: () => {
+  }, stubs: {
+    react: hooks,
+    "@phosphor-icons/react/dist/csr/CopySimple": { CopySimple: () => null },
+    "@remixicon/react": new Proxy({}, { get: () => () => null }),
+    // The sheet and toast are portals into the phone frame; SSR shows the sheet's content only while open.
+    "@/components/screens/AccountKit": {
+      BottomSheet: (props: { open: boolean; title: string; children: React.ReactNode }) => props.open ? React.createElement("div", { role: "dialog", "aria-label": props.title }, props.children) : null,
+      useToast: () => [null, () => {}],
+    },
+    "@/components/screens/useAccountCounts": { useAccountCounts: () => ({ causes: null, saved: null }) },
+    "@/lib/app-update": { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" },
+    "@/lib/ui/install": { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" },
+    "@/components/WhatsNewHistory": { WhatsNewHistory: () => null },
+    "@/components/YouTabs": { YouTabs: () => null },
+    "@/components/WebView": { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children },
+    "@/components/welcome/WelcomeProvider": { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) },
+    "@/components/YouProfile": { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase },
+    "@/lib/referral": { REFERRAL_HIDDEN: referralHidden },
+    "@/lib/release-notes": { RELEASE_NOTES: [] },
+    "@/lib/whats-new": { APP_VERSION: "v4.2.1", localStore: () => null, markRead: forbidden },
+    "@supabase/supabase-js": { isAuthSessionMissingError },
+    "next/image": { default: (props: { alt: string }) => React.createElement("span", null, props.alt) },
+    "next/navigation": { useRouter: () => ({ push: routerPush }) },
+    "@/components/I18nProvider": { useT: () => ({ locale, currency: "en", currencyPref: "en", t: (key: string) => translate(locale, key) }) },
+    "@/components/AccountAvatar": { default: kit.Avatar },
+    "@/components/AccountPhotoEditor": { default: () => null },
+    "@/components/useAccountPhoto": { useAccountPhoto: () => accountPhoto ?? { profile: null, status: "ready" } },
+    // The copy hook keeps its own state; tested with Account details (account-details-ui.test.mts).
+    "@/components/useCopyAddress": { useCopyAddress: () => [false, async () => {}] },
+    "@/lib/local-preview": { isLocalPreview: preview, PREVIEW_WALLET },
+    "@/components/ui/kit": kit,
+    "@/lib/supabase/env": { supabaseConfigured: () => configured },
+    "@/lib/supabase/client": {
+      // The real session-cookie hint (components/SessionCookieHint.tsx) asks this: the root layout's answer for a page load,
+      // then the browser's own cookies. The exact project ref is tested in auth-no-verdict.test.mts; this one's is `abc`.
+      hasAuthCookie: () => (cookie ?? "").split(/;\s*/)
+        .some(pair => pair.startsWith("sb-abc-auth-token=") || pair.startsWith("sb-abc-auth-token.0=")),
+      createSupabaseBrowser: () => {
         if (clientThrows) throw new AuthSessionMissingError();
         return { auth: { getUser, signOut: forbidden } };
-      } };
-      // You reads everything in one Server Action; each part arrives on its own (the fixture keeps them separate).
-      if (dependency === "@/app/you-read-actions") return { youOverview: () => {
-        const handle = settingsHandle(), wallet = walletState();
-        return Promise.resolve({ handle, wallet, counts: Promise.resolve(null) });
-      } };
-      if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
-      if (instantTapStub(dependency)) return instantTapStub(dependency);
-      throw new Error(`Unexpected dependency: ${dependency}`);
+      },
     },
-  });
-  if (serverNoSession === undefined) return screen.default;
-  const Screen = screen.default;
-  return function PageLoad(props: object) { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen, props)); };
+    // You reads everything in one Server Action; each part arrives on its own (the fixture keeps them separate).
+    "@/app/you-read-actions": { youOverview: () => {
+      const handle = settingsHandle(), wallet = walletState();
+      return Promise.resolve({ handle, wallet, counts: Promise.resolve(null) });
+    } },
+    "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"),
+    "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
+  } });
+  const { default: Screen } = load<{ default: React.ComponentType }>("@/components/screens/SettingsScreen");
+  if (serverNoSession === undefined) return Screen;
+  const { SessionCookieHint } = load<{ SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }> }>("@/components/SessionCookieHint");
+  return function PageLoad(props: object) { return React.createElement(SessionCookieHint, { none: serverNoSession }, React.createElement(Screen, props)); };
 }
 
 // Initial render uses real React hooks and SSR. Transition tests additionally
@@ -765,7 +734,7 @@ test("a guest never reads that a wallet failed to load, and nothing pushes the c
   assert.doesNotMatch(html, /role="alert"/);
 });
 test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
-  const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
+  const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false, referralHidden: false })));
   profileState(held, "loading");
   // A session cookie: a signed-in account's rows are held, inert, so the kept account fills them without moving.
   for (const title of [accountCopy("en").accountDetails, accountCopy("en").inviteFriends]) {
@@ -801,6 +770,18 @@ test("any Supabase session cookie, whole or in chunks, keeps You neutral until i
   const unconfigured = renderToStaticMarkup(React.createElement(loadScreen({ hooks: clientRender, cookie: "", configured: false })));
   // Without Supabase the cookie decides nothing: You stays as it was.
   profileState(unconfigured, "loading");
+});
+
+// Owner, 22 Dec 2026: inviting friends is hidden for now (lib/referral.ts). One switch brings the row back.
+test("no settings screen offers Invite friends while referral is hidden", () => {
+  const { inviteFriends, accountDetails } = accountCopy("en");
+  type Props = { inPanel?: boolean };
+  const render = (options: Parameters<typeof loadScreen>[0], props: Props) =>
+    renderToStaticMarkup(React.createElement(loadScreen(options) as React.ComponentType<Props>, props));
+  for (const webLayout of [false, true]) for (const inPanel of [false, true])
+    assert.ok(!render({ webLayout }, { inPanel }).includes(inviteFriends), `web ${webLayout}, panel ${inPanel}`);
+  const reopened = render({ referralHidden: false }, {});
+  for (const row of [accountDetails, inviteFriends]) assert.ok(reopened.includes(`>${row}<`), row);
 });
 
 // Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the

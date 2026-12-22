@@ -22,7 +22,9 @@ function actionNames() {
   return new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
 }
 
-async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string; usdc?: boolean } = {}) {
+async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string; usdc?: boolean;
+  /** Each Review's own id, or null when it cannot be prepared (the 2 minute refresh). */
+  prepareId?: () => string | null } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
   const calls = { prepare: [] as unknown[][], confirm: [] as unknown[][], cancel: 0, unexpected: [] as string[] };
   let hydrated!: () => void;
@@ -59,7 +61,8 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
     else if (name === "prepareOrganizerTip") {
       calls.prepare.push(args);
       const usdc = typeof args[1] === "object" && args[1]?.asset === "USDC";
-      result = { ok: true, intentId, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
+      const id = options.prepareId ? options.prepareId() : intentId;
+      result = id === null ? { ok: false, error: "The network is busy. Try again." } : { ok: true, intentId: id, sender: tipper, username: args[0], recipient: args[2], feeStroops: "100",
         expiresAt: "2099-01-01T00:00:00.000Z", showUsername: args[3] === true && !!mine,
         ...(usdc ? { asset: "USDC", amountUnits: "50000000", routed: true } : { amountStroops: args[1] }) };
     } else if (name === "confirmOrganizerTip") {
@@ -284,3 +287,33 @@ for (const locale of ["tl", "vi"] as const) {
     await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-anonymous-${locale}-360x640.png`) });
   });
 }
+
+test("a tip's Review read for longer than its 2 minutes is prepared again, and a stale one is never confirmed", async ({ page }) => {
+  await page.clock.install();
+  let issued = 0, failing = false;
+  const { calls, main, c } = await openTip(page, { usdc: true, locale: "id",
+    prepareId: () => failing ? null : `11111111-1111-4111-8111-${String(++issued).padStart(12, "0")}` });
+  await main.locator("#tip-amount").fill("5");
+  await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+  const review = page.getByTestId("tip-review");
+  const confirm = page.getByRole("button", { name: c("Confirm tip"), exact: true });
+  await expect(review).toBeVisible();
+  // Read for 1:50: the same tip is prepared again without a word.
+  await page.clock.runFor(110_000);
+  await expect.poll(() => issued).toBe(2);
+  expect(calls.prepare[1]).toEqual(calls.prepare[0]);
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  // The next refresh fails and Review keeps its tip; past its time, Confirm prepares a fresh one instead of sending it.
+  failing = true;
+  await page.clock.runFor(130_000);
+  await expect.poll(() => calls.prepare.length).toBe(3);
+  await expect(review).toBeVisible();
+  failing = false;
+  await confirm.click();
+  await expect(main.getByRole("alert")).toHaveText("Ringkasan diperbarui. Cek jumlahnya lalu kirim lagi.");
+  await expect(review).toBeVisible();
+  expect(calls.confirm).toEqual([]);
+  await confirm.click();
+  await expect.poll(() => calls.confirm.map(args => args[0])).toEqual(["11111111-1111-4111-8111-000000000003"]);
+  expect(calls.unexpected).toEqual([]);
+});

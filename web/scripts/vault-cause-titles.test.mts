@@ -1,21 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 
 type Read = (deployment: { key: string }, id: string) => Promise<{ campaign: { title: string } }>;
 function load(read: Read, wait?: (done: () => void) => void) {
-  const source = readFileSync(new URL("../lib/server/vaultCauseTitles.ts", import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports = {} as { withVaultCauseTitles: (events: object[], key: string) => Promise<{ causeTitle?: string }[]> };
-  runInNewContext(code, { exports, Date, Map, Set, Promise, setTimeout: (done: () => void) => { wait?.(done); return 0; }, clearTimeout() {}, require: (name: string) => {
-    if (name === "server-only") return {};
-    if (name === "@/lib/server/causeCampaignV2") return { readCauseV2Campaign: read };
-    if (name === "@/lib/server/causeDeployments") return { causeDeployment: (key: string) => ({ key }) };
-    throw Error(`Unexpected import ${name}`);
-  } });
-  return exports.withVaultCauseTitles;
+  return appRequire({ stubs: {
+    "@/lib/server/causeCampaignV2": { readCauseV2Campaign: read },
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key }) },
+  }, globals: { setTimeout: (done: () => void) => { wait?.(done); return 0; }, clearTimeout() {} } })<{
+    withVaultCauseTitles: (events: object[], key: string) => Promise<{ causeTitle?: string }[]>;
+  }>("@/lib/server/vaultCauseTitles").withVaultCauseTitles;
 }
 
 test("a cause fee row says which cause paid, told apart by contract, and each title is read once", async () => {

@@ -40,7 +40,7 @@ test("every prototype navigator URL maps to an implemented app route", () => {
     .map(([, href]) => new URL(href, "http://local.invalid").pathname);
   const uniqueRoutes = [...new Set(routes)];
   const patterns = pageFiles(path.join(webRoot, "app"))
-    .map(file => path.relative(path.join(webRoot, "app"), file))
+    .map(file => path.relative(path.join(webRoot, "app"), file).replaceAll(path.sep, "/"))
     // A route group folder, `(name)`, is not part of the URL.
     .map(file => file.replace(/(^|\/)\([^/)]+\)\//g, "$1"))
     .map(file => file === "page.tsx" ? "/" : `/${file.replace(/\/page\.tsx$/, "")}`)

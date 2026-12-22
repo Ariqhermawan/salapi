@@ -6,6 +6,7 @@ import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, s
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -71,6 +72,8 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
   const here = "https://salapi.app/causes";
   assert.equal(quickDonateCauseId("/cause/v3-11", here), "v3-11");
   assert.equal(quickDonateCauseId("https://salapi.app/cause/v2-4?from=home", here), "v2-4");
+  assert.equal(quickDonateCauseId("/cause/v5-7", here), "v5-7");
+  assert.equal(quickDonateCauseId("/donate/v5-7", "https://salapi.app/cause/v5-7", true), "v5-7");
   for (const href of ["/cause/v3-11/donate", "/cause-v1/7", "/cause/abc", "https://evil.example/cause/v3-11", "/donate/v3-11", "/organizer/lara", "javascript:alert(1)"])
     assert.equal(quickDonateCauseId(href, here), null, href);
   assert.equal(quickDonateCauseId("/cause/v3-11", "https://salapi.app/cause/v3-11"), null);
@@ -156,7 +159,7 @@ test("a guest gets no donation frame: the amount, then Sign in to donate, which 
   assert.match(quick, /if \(guest\) return;\s*const timer = window\.setInterval/);
   // The column fills its box (Review at the foot, the gate in the middle) and its small card shows the photo on show.
   assert.match(quick, /\{guest \? <div className=\{`\$\{styles\.frameBox\} \$\{styles\.guestBox\}`\} data-ready="" data-testid="web-quick-guest">\s*<GuestDonate cause=\{cause\} onSignIn=\{signIn\} photo=\{slides\[story\.at\] \?\? cause\.coverSrc\} \/>/);
-  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\}`\)/);
+  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(causeV2DonatePath\(cause\.id, "amount", amount\)\)\}`\)/);
   // The guest column (Welcome A v2, Ariq 18 Dec 2026) asks for no wallet and sends nothing: chips, Review, the gate.
   const guest = read("../components/web/GuestDonate.tsx");
   assert.match(guest, /WELCOME_AMOUNTS/);
@@ -684,39 +687,28 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
 
   // The server read: newest first, each page labelled (withdrawals, then the tip fold), stopping once a page reaches past
   // the month, or after MAX_MONTH_PAGES with `complete: false`.
-  const ts = (await import("typescript")).default;
-  const { runInNewContext } = await import("node:vm");
   const pages = [items.slice(0, 30), items.slice(30)];
   const seen: unknown[] = [];
   let owner: string | null = "owner-1";
   let pageCount = pages.length;
-  const load = () => {
-    const exports = {} as { currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number };
-    const code = ts.transpileModule(read("../lib/server/walletActivityMonth.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-    runInNewContext(code, { exports, require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { public_key: "GWALLET" }, error: null }) }) }) }) }) };
-      if (name === "@/lib/web-activity") return { activityTotals, monthTotalsJson };
-      if (name === "./walletActivity") return { readWalletActivityPage: async (address: string, cursor: string | null, options: unknown) => {
-        const index = cursor === null ? 0 : Number(cursor);
-        seen.push(["page", address, cursor, options]);
-        const page = pages[Math.min(index, pages.length - 1)];
-        return { ok: true, address, items: page, nextCursor: index + 1 < pageCount ? String(index + 1) : null };
-      } };
-      if (name === "./walletActivityWithdrawal") return { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } };
-      // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
-      if (name === "./organizerTips") return { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) };
-      if (name === "./userWallet") return { verifiedOwnerOrNull: async () => owner };
-      if (name === "./shortReadCache") return { READ_TTL: { activity: 5_000 }, cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
-        seen.push(["cache", key, ttl, options]); return run(); } };
-      throw new Error(`Unexpected dependency ${name}`);
-    } });
-    return exports;
-  };
-  const server = load();
+  const server = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (key: string) => key === "GWALLET" } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { public_key: "GWALLET" }, error: null }) }) }) }) }) },
+    "@/lib/server/walletActivity": { readWalletActivityPage: async (address: string, cursor: string | null, options: unknown) => {
+      const index = cursor === null ? 0 : Number(cursor);
+      seen.push(["page", address, cursor, options]);
+      const page = pages[Math.min(index, pages.length - 1)];
+      return { ok: true, address, items: page, nextCursor: index + 1 < pageCount ? String(index + 1) : null };
+    } },
+    "@/lib/server/walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (who: string, _wallet: string, rows: WalletActivityItem[]) => { seen.push(["withdrawals", who, rows.length]); return rows; } },
+    // The fold drops a tip router's fee transfer, as organizerTips.ts does: here the first send.
+    "@/lib/server/organizerTips": { attachOrganizerTips: async (_wallet: string, rows: WalletActivityItem[]) => ({ items: rows.filter(row => row.id !== "s0") }) },
+    "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner },
+    "@/lib/server/shortReadCache": { cachedRead: (key: string, ttl: number, run: () => Promise<unknown>, options: unknown) => {
+      seen.push(["cache", key, ttl, options]); return run(); } },
+  } })<{ currentWalletActivityMonth(from: number, to: number, options?: { fresh?: boolean }): Promise<Record<string, unknown>>; MAX_MONTH_PAGES: number }>("@/lib/server/walletActivityMonth");
   // An empty page in between (failed or self payments only) does not end the read early.
   pages.splice(1, 0, []); pageCount = 3;
   const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });
@@ -918,6 +910,11 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
   // replaces it, so a confirm already on its way before Sending draws still keeps the popup open; so does a tip being sent.
   assert.match(FRAME_SENDING, /\[data-testid="cause-v2-confirm-donation"\]\[aria-busy="true"\]/);
   assert.match(FRAME_SENDING, /(^|, )\[data-tip-sending\](,|$)/);
+  // Cause v5 sends the gift and its tip in one payment, with the same two states under its own ids.
+  assert.match(FRAME_SENDING, /\[data-testid="cause-v5-donate-sending"\], \[data-testid="cause-v5-confirm-donation"\]\[aria-busy="true"\]/);
+  const v5 = read("../components/cause-v5/DonateScreen.tsx");
+  assert.match(v5, /if \(sending\) return <div [^>]*data-testid="cause-v5-donate-sending"/);
+  assert.match(v5, /data-testid="cause-v5-confirm-donation" disabled=\{!canDonate\} aria-busy=\{busy \|\| undefined\}/);
   assert.match(FRAME_SENDING, /\[data-testid="vault-contribute-confirm"\]\[aria-busy="true"\]/);
   // Owner's QA, 16 Dec 2026 (22:42 WIB): the Vault's Confirm sits in PinnedBar's portal, outside its Review screen, so
   // the first rule ("[data-testid=vault-contribute-review] [aria-busy]") never matched and a contribution closed mid-send.
@@ -970,7 +967,7 @@ test("a popup keeps the form's shape until its frame shows the form, then fades 
 
   // Every state of both flows is the form, closed and archived included; the route skeletons (donate-loading,
   // vault-loading) are not.
-  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="vault-contribute-"]');
+  assert.equal(FRAME_READY, '[data-testid^="cause-v2-donate-"], [data-testid^="cause-v5-donate-"], [data-testid^="vault-contribute-"]');
   const cause = read("../components/screens/CauseV2DonationScreen.tsx");
   for (const state of ["closed", "archived"]) assert.match(cause, new RegExp(`data-testid="cause-v2-donate-${state}"`));
   assert.match(read("../components/screens/TransparencyScreen.tsx"), /<div className=\{parts\.flow\} data-testid="vault-contribute-amount">/);

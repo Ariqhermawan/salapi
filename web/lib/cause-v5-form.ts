@@ -92,6 +92,7 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "expired": return t("This took too long, so nothing was sent. Check it and try again.");
     case "signed_out": return t("Sign in again to continue.");
     case "network_fee": return t("The network fee is too high right now. Nothing was sent. Try again later.");
+    case "too_many_reviews": return t("You've already reviewed many transactions this hour. Nothing was sent. Try again later.");
     case "invalid_photos": return t("These photos could not be used. Choose other ones.");
     case "withdrawal_in_flight": case "checking": return t("A withdrawal is still being checked. Wait until it is done.");
     case "arrival_not_confirmed": return t("First confirm that the last withdrawal arrived.");

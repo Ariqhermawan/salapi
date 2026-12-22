@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import * as donor from "../lib/campaign-donor.ts";
-import { XLM_ACTIVITY_ASSET } from "../lib/wallet-activity.ts";
+import { appRequire } from "./app-require.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -18,9 +16,6 @@ const contract = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const wrongContract = sdk.StrKey.encodeContract(Buffer.alloc(32, 23));
 const token = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const origin = "https://fixture.supabase.co";
-const compiled = ts.transpileModule(readFileSync(new URL("../lib/server/campaignDonors.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-}).outputText;
 
 type FixtureOptions = { method?: string; contract?: string; campaign?: bigint; source?: string; sourceNetwork?: string;
   donorWallet?: string; amount?: bigint; args?: sdk.xdr.ScVal[]; extraOperation?: boolean; operationSource?: string;
@@ -116,38 +111,31 @@ function harness(options: Options = {}) {
       return query;
     },
   };
-  const exports = {} as {
+  const ledger = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { rpc: { ...sdk.rpc, Server: class {
+      async getNetwork() { calls.network++; return { passphrase: options.network ?? sdk.Networks.TESTNET }; }
+      async getTransaction(hash: string) { assert.equal(hash, receipt.hash); calls.rpc++; if (options.rpcThrows) throw Error("RPC unavailable"); return receipt.response; }
+    } } },
+    "@supabase/supabase-js": { isAuthSessionMissingError, createClient(url: string, secret: string, config: unknown) { assert.equal(url, origin); assert.equal(secret, "fixture-service-key"); assert.ok(config); return admin; } },
+    "@/lib/supabase/server": { createSupabaseServer: async () => { if (options.factoryThrows) throw Error("Factory unavailable"); return { auth: { getUser: async () => {
+      calls.auth++; if (options.authThrows) throw options.authThrows;
+      return { data: { user: options.owner === null ? null : { id: options.owner ?? owner, is_anonymous: options.anonymousAuth ?? false } }, error: options.authError ?? null };
+    } } }; } },
+    "@/lib/supabase/env": { SUPABASE_URL: options.url ?? origin, SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.configured ?? true },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/server/stellar": { CONTRACTS: { tokenXlmSac: token }, RPC_URL: "https://rpc.fixture.invalid", donationCampaignId: () => options.contractId === undefined ? contract : options.contractId,
+      readContract: async (_contract: string, method: string) => { calls.deployment.push(method); return method === "version" ? options.version ?? 4 : options.token ?? token; } },
+    "@/lib/server/walletActivityIdentity": { readActivityIdentities: async (viewer: string, items: unknown[], photoOwners: ReadonlyMap<string, string>) => {
+      calls.profiles.push({ viewer, items: structuredClone(items), photoOwners: structuredClone(Array.from(photoOwners)) }); if (options.identityThrows) throw Error("Optional identity unavailable");
+      return [{ address: wallet, handle: "confirmed_handle", photoUrl: "https://lh3.googleusercontent.com/fixture-photo" }];
+    } },
+  }, globals: { fetch: () => { throw Error("No real network"); } } })<{
     verifyCampaignDonationReceipt: typeof import("../lib/server/campaignDonors.ts").verifyCampaignDonationReceipt;
     recordCampaignDonor(inputId: unknown, input: unknown): Promise<donor.CampaignDonorRecordResult>;
     readCampaignDonors(inputId: unknown, before?: unknown): Promise<donor.CampaignDonorFeedResult>;
     readCampaignDonorSummary(inputId: unknown, total: unknown): Promise<donor.CampaignDonorSummaryResult>;
-  };
-  runInNewContext(compiled, { exports, Buffer, URL, TextEncoder, AbortSignal, Date, setTimeout, clearTimeout, fetch: () => { throw Error("No real network"); },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return { ...sdk, rpc: { ...sdk.rpc, Server: class {
-        async getNetwork() { calls.network++; return { passphrase: options.network ?? sdk.Networks.TESTNET }; }
-        async getTransaction(hash: string) { assert.equal(hash, receipt.hash); calls.rpc++; if (options.rpcThrows) throw Error("RPC unavailable"); return receipt.response; }
-      } } };
-      if (name === "@supabase/supabase-js") return { isAuthSessionMissingError, createClient(url: string, secret: string, config: unknown) { assert.equal(url, origin); assert.equal(secret, "fixture-service-key"); assert.ok(config); return admin; } };
-      if (name === "@/lib/supabase/server") return { createSupabaseServer: async () => { if (options.factoryThrows) throw Error("Factory unavailable"); return { auth: { getUser: async () => {
-        calls.auth++; if (options.authThrows) throw options.authThrows;
-        return { data: { user: options.owner === null ? null : { id: options.owner ?? owner, is_anonymous: options.anonymousAuth ?? false } }, error: options.authError ?? null };
-      } } }; } };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: options.url ?? origin, SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.configured ?? true };
-      if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (name === "@/lib/server/stellar") return { CONTRACTS: { tokenXlmSac: token }, RPC_URL: "https://rpc.fixture.invalid", donationCampaignId: () => options.contractId === undefined ? contract : options.contractId,
-        txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`, readContract: async (_contract: string, method: string) => { calls.deployment.push(method); return method === "version" ? options.version ?? 4 : options.token ?? token; } };
-      if (name === "@/lib/server/walletActivityIdentity") return { readActivityIdentities: async (viewer: string, items: unknown[], photoOwners: ReadonlyMap<string, string>) => {
-        calls.profiles.push({ viewer, items: structuredClone(items), photoOwners: structuredClone(Array.from(photoOwners)) }); if (options.identityThrows) throw Error("Optional identity unavailable");
-        return [{ address: wallet, handle: "confirmed_handle", photoUrl: "https://lh3.googleusercontent.com/fixture-photo" }];
-      } };
-      if (name === "@/lib/wallet-activity") return { XLM_ACTIVITY_ASSET };
-      if (name === "@/lib/campaign-donor") return donor;
-      throw Error(`Unexpected import ${name}`);
-    },
-  });
-  return { ...exports, calls, receipt, saved: () => stored };
+  }>("@/lib/server/campaignDonors");
+  return { ...ledger, calls, receipt, saved: () => stored };
 }
 function input(h = harness(), values: Partial<donor.CampaignDonorInput> = {}): donor.CampaignDonorInput {
   return { hash: h.receipt.hash, expectedOwnerId: owner, comment: "Thank you", anonymous: false, publicProfileOk: false, ...values };

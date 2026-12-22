@@ -1,16 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { isWalletActivityCursor } from "../lib/wallet-activity.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+import { appRequire } from "./app-require.ts";
 const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 function watcher(noStream = false, cursor?: string | null) {
-  const exports = {} as { watchWalletActivity(address: string, read: () => Promise<void>, options?: { cursor?: () => string | null }): () => void };
   const doc = { visibilityState: "visible", addEventListener: add, removeEventListener: remove };
   const nav = { onLine: true };
   const listeners = new Map<string, Set<() => void>>();
@@ -23,17 +15,17 @@ function watcher(noStream = false, cursor?: string | null) {
     constructor(url: string) { this.url = url; streams.push(this); } close() { this.closed = true; }
     addEventListener(type: string, listener: () => void) { this.named.set(type, listener); } }
   const clock = { now: 1_000_000 };
-  runInNewContext(compile("../lib/ui/watchWalletActivity.ts"), { exports, document: doc, navigator: nav, Promise, Number, Date: { now: () => clock.now },
+  const { watchWalletActivity } = appRequire({ globals: { document: doc, navigator: nav, Date: { now: () => clock.now },
     window: { addEventListener: add, removeEventListener: remove }, EventSource: noStream ? undefined : Stream,
     setTimeout(callback: () => void, ms: number) { timers.set(++id, { callback, ms, interval: false }); return id; },
     setInterval(callback: () => void, ms: number) { timers.set(++id, { callback, ms, interval: true }); return id; },
     clearTimeout(key: number) { timers.delete(key); }, clearInterval(key: number) { timers.delete(key); },
-  });
+  } })<typeof import("../lib/ui/watchWalletActivity.ts")>("@/lib/ui/watchWalletActivity");
   async function flush(ms = 200) {
     for (const [key, timer] of [...timers]) if (timer.ms === ms) { if (!timer.interval) timers.delete(key); timer.callback(); }
     for (let i = 0; i < 8; i++) await Promise.resolve();
   }
-  const stop = exports.watchWalletActivity(address, () => { reads++; activeReads++; maxActive = Math.max(maxActive, activeReads);
+  const stop = watchWalletActivity(address, () => { reads++; activeReads++; maxActive = Math.max(maxActive, activeReads);
     return new Promise<void>(resolve => { finish = () => { activeReads--; resolve(); }; }); },
     cursor === undefined ? undefined : { cursor: () => cursor });
   return { doc, nav, streams, timers, listeners, flush, stop, clock, get reads() { return reads; }, get maxActive() { return maxActive; },
@@ -114,31 +106,25 @@ test("a wallet with no movement yet streams from now and reads once when the str
   }
 });
 test("private history GET omits wallet hints, cookies stay same-origin and reads are cancellable/no-store", async () => {
-  const exports = {} as { readWalletActivity(cursor: string | null, signal: AbortSignal): Promise<unknown> };
   const requests: { url: string; options: RequestInit }[] = [];
-  runInNewContext(compile("../lib/ui/wallet-activity-read.ts"), { exports, encodeURIComponent,
-    require: (name: string) => instantTapStub(name) ?? (name === "@/lib/vault-confirmed-contributions" ? {} : assert.fail(`Unexpected dependency ${name}`)),
+  const { readWalletActivity } = appRequire({ globals: {
     fetch: async (url: string, options: RequestInit) => { requests.push({ url, options }); return { ok: true, json: async () => ({ ok: true, ownerId: "verified-owner", items: [] }) }; },
-  });
-  const controller = new AbortController(); await exports.readWalletActivity(null, controller.signal); await exports.readWalletActivity("123", controller.signal);
+  } })<typeof import("../lib/ui/wallet-activity-read.ts")>("@/lib/ui/wallet-activity-read");
+  const controller = new AbortController(); await readWalletActivity(null, controller.signal); await readWalletActivity("123", controller.signal);
   assert.deepEqual(requests.map(r => r.url), ["/api/account/activity", "/api/account/activity?cursor=123"]);
   for (const { options } of requests) { assert.equal(options.cache, "no-store"); assert.equal(options.credentials, "same-origin"); assert.equal(options.redirect, "error"); assert.equal(options.signal, controller.signal); assert.equal(options.method, undefined); }
 });
 test("history API accepts only one bounded cursor and delegates ownership to verified server auth", async () => {
-  const exports = {} as { dynamic: string; GET(request: Request): Promise<Response> };
   const calls: unknown[] = [];
-  runInNewContext(compile("../app/api/account/activity/route.ts"), { exports, URL, Response,
-    require(name: string) { if (name === "@/lib/wallet-activity") return { isWalletActivityCursor };
-      if (name === "@/lib/server/walletActivity") return { currentWalletActivity: async (cursor: unknown) => { calls.push(cursor); return { ok: true, ownerId: "verified-owner", items: [] }; } };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw Error("Unexpected dependency"); },
-  });
-  assert.equal(exports.dynamic, "force-dynamic");
+  const { dynamic, GET } = appRequire({ stubs: {
+    "@/lib/server/walletActivity": { currentWalletActivity: async (cursor: unknown) => { calls.push(cursor); return { ok: true, ownerId: "verified-owner", items: [] }; } },
+  } })<{ dynamic: string; GET(request: Request): Promise<Response> }>("@/app/api/account/activity/route");
+  assert.equal(dynamic, "force-dynamic");
   for (const suffix of ["?wallet=other", "?ownerId=other", "?cursor=1&cursor=2", "?cursor=now", "?cursor=", "?cursor=18446744073709551616"]) {
-    const r = await exports.GET(new Request(`https://salapi.app/api/account/activity${suffix}`)); assert.equal(r.status, 400); assert.equal(calls.length, 0);
+    const r = await GET(new Request(`https://salapi.app/api/account/activity${suffix}`)); assert.equal(r.status, 400); assert.equal(calls.length, 0);
   }
   for (const suffix of ["", "?cursor=123"]) {
-    const r = await exports.GET(new Request(`https://salapi.app/api/account/activity${suffix}`)); assert.equal(r.status, 200);
+    const r = await GET(new Request(`https://salapi.app/api/account/activity${suffix}`)); assert.equal(r.status, 200);
     assert.equal(r.headers.get("Cache-Control"), "private, no-store"); assert.equal(r.headers.get("Vary"), "Cookie");
   }
   assert.deepEqual(calls, [null, "123"]);

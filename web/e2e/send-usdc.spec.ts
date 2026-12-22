@@ -272,11 +272,56 @@ test("K10: the chip flips the amount to USD and back, and without a rate only US
   await expect(f.amount).toHaveValue("12.50");
   await expect(f.main.getByRole("img", { name: "≈ Rp 200.000", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Type in IDR", exact: true }).click();
-  await expect(f.main.getByLabel("Amount · IDR", { exact: true })).toHaveValue("200000");
+  await expect(f.main.getByLabel("Amount · IDR", { exact: true })).toHaveValue("200.000");
   expect(f.preparations).toEqual([]);
 
   const none = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable", currency: "id" });
   await expect(none.amount).toBeVisible();
   await expect(page.getByRole("button", { name: "Type in IDR", exact: true })).toHaveCount(0);
   await expect(none.main).toContainText("Send Testnet USDC with no real value. Review the amount and username before confirming.");
+});
+
+test("a Review read for longer than its 2 minutes is prepared again: Send uses the fresh one, and a stale one is never sent", async ({ page, baseURL }) => {
+  await page.clock.install();
+  // The server's 120 s intents, on the page's clock: each Review has its own id, and an expired one is refused.
+  const issued: { id: string; at: number }[] = [];
+  let now = 0, payer = sender;
+  const wait = async (seconds: number) => { now += seconds; await page.clock.runFor(seconds * 1000); };
+  const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable",
+    prepare: args => {
+      issued.push({ id: `11111111-1111-4111-8111-${String(issued.length + 1).padStart(12, "0")}`, at: now });
+      return { ...preparedFor(args), sender: payer, intentId: issued.at(-1)!.id };
+    },
+    confirm: args => now - issued.find(intent => intent.id === args[0])!.at < 120
+      ? { ok: true, asset: "USDC", to: address, hash, link, amountUnits: "50000000" }
+      : { ok: false, error: "This confirmation expired or was already used. Review the action again." } });
+  await f.to.fill("imam");
+  await f.amount.fill("5");
+  await f.review.click();
+  const review = f.main.getByRole("article", { name: "Transfer review details" });
+  const send = page.getByTestId("transfer-review-actions").getByRole("button", { name: "Send", exact: true });
+  await expect(review).toBeVisible();
+  // Read for 1:50: the same transfer is prepared again, without a word, and Review stays as it was.
+  await wait(110);
+  await expect.poll(() => issued.length).toBe(2);
+  expect(f.preparations[1]).toEqual(f.preparations[0]);
+  await expect(review).toBeVisible();
+  await expect(f.main.getByRole("alert")).toHaveCount(0);
+  // Another tab signed in as someone else: their wallet never takes this Review over. It keeps the transfer it has, and
+  // says nothing, until that one runs out.
+  payer = address;
+  await wait(95);
+  await expect.poll(() => issued.length).toBe(3);
+  await wait(20);
+  await expect(review).toBeVisible();
+  // Send on a Review past its time never sends it: a fresh one is prepared, and the person taps Send again.
+  payer = sender;
+  await send.click();
+  await expect(f.main.getByRole("alert")).toHaveText("Review refreshed. Check the amount and send again.");
+  await expect(review).toBeVisible();
+  expect(f.confirmations).toEqual([]);
+  await send.click();
+  await expect(f.main.getByRole("alert")).toHaveCount(0);
+  expect(f.confirmations).toEqual([[issued[3].id, "USDC"]]);
+  expect(f.unexpected).toEqual([]);
 });

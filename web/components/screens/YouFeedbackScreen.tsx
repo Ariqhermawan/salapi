@@ -15,6 +15,7 @@ import { LOCALE_META } from "@/lib/i18n/config";
 import { showToast } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
+import { APP_VERSION } from "@/lib/whats-new";
 import { BottomSheet, NavRow, accountKitStyles as kit } from "./AccountKit";
 import styles from "./YouFeedbackScreen.module.css";
 const PREVIEW = process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1";
@@ -39,7 +40,9 @@ const LIMIT = 500;
 /** The feedback action keeps notes of at least 10 characters; a rating carries its own words. */
 const MIN_WORDS = 10;
 
-export default function YouFeedbackScreen({ version = "4.2.0", about }: { version?: string;
+export default function YouFeedbackScreen({ commit, about }: {
+  /** The deployed commit, sent with the note for the team and never drawn: people see the version. */
+  commit?: string;
   /** Checked by the page: "ngo" or "ngo:<G address>" from a Vault NGO page's flag, or nothing. */
   about?: string } = {}) {
   const { locale } = useT();
@@ -74,7 +77,7 @@ export default function YouFeedbackScreen({ version = "4.2.0", about }: { versio
   const words = [p.rateFirst, p.ratePoor, p.rateNeedsWork, p.rateFine, p.rateGood, p.rateLove];
   // Source FeedbackSheet shows the path it opened over: the NGO page for its flag, this page otherwise.
   const ngo = about?.startsWith("ngo:") ? about.slice(4) : null;
-  const technical: [string, string][] = [[p.techVersion, version], [p.techScreen, ngo ? `/ngo/${ngo}` : "/you/feedback"], [p.techLanguage, LOCALE_META[locale].english], [p.techDisplay, display]];
+  const technical: [string, string][] = [[p.techVersion, APP_VERSION], [p.techScreen, ngo ? `/ngo/${ngo}` : "/you/feedback"], [p.techLanguage, LOCALE_META[locale].english], [p.techDisplay, display]];
   // ponytail: sent along but not drawn, since the source sheet lists four facts and the Screen line already shows the address.
   const aboutLine = about?.startsWith("payment:") ? `About: payment ${about.slice(8)}` : about ? `About: NGO${ngo ? ` ${ngo}` : ""}` : null;
   const trimmed = message.trim();
@@ -84,8 +87,9 @@ export default function YouFeedbackScreen({ version = "4.2.0", about }: { versio
     if (!choice || !identity.ownerId || pending || !ready) return;
     const category = choice === "bug" ? "bug" : "suggestion";
     const note = choice === "rate" ? `Rating: ${rating}/5. ${trimmed}`.trim() : trimmed;
-    // "Technical info is sent along": the same four facts the sheet shows travel with the note, then what it is about.
+    // "Technical info is sent along": the same four facts the sheet shows travel with the note, then the commit and what it is about.
     const facts = technical.map(([label, value]) => `${label}: ${value}`);
+    if (commit) facts.push(`Commit: ${commit}`);
     const finalMessage = `${note}\n\n${(aboutLine ? [...facts, aboutLine] : facts).join(" · ")}`;
     if (PREVIEW) { setNotice({ tone: "error", text: copy.previewUnavailable }); return; }
     const expectedOwnerId = identity.ownerId;
@@ -102,7 +106,7 @@ export default function YouFeedbackScreen({ version = "4.2.0", about }: { versio
 
   const sheetTitle = choice ? kinds[choice].title : copy.title;
   return <div className={styles.page}>
-    <SettingsScreen version={version} />
+    <SettingsScreen />
     <BottomSheet open onClose={close} title={sheetTitle} closeLabel={copy.close}>
       {!choice ? <>
         <p className={styles.intro}>{copy.intro}</p>

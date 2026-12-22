@@ -9,7 +9,9 @@ import AccountAvatar from "@/components/AccountAvatar";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { noteLiveGift } from "@/lib/catalog-fresh";
 import { homeCauseHref, homeCauseProgress, readPublicHomeCauses, type HomeCause } from "@/lib/home-campaigns";
+import { causeV5RouteId } from "@/lib/cause-deployment";
 import { causeV2DonatePath } from "@/lib/cause-v2-route";
+import { readWebCauseV5 } from "@/lib/web-cause-v5";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { localizeHomeCause } from "@/lib/i18n/cause-seed-content";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
@@ -18,6 +20,7 @@ import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
+import type { AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickRecent } from "./WebQuickStory";
@@ -25,7 +28,7 @@ import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
 import { useGoogleDirect } from "@/components/useGoogleDirect";
-import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT } from "@/components/cause/DonateTipSheet";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT } from "@/components/cause/DonateTipSheet";
 import tipStyles from "@/components/cause/DonateTipSheet.module.css";
 import { causeCopy, type CauseCopy } from "@/lib/i18n/cause-v42";
 import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
@@ -60,10 +63,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (!giftAt) return;
     noteLiveGift(giftAt);
     const request = new AbortController();
-    readPublicHomeCauses(request.signal).then(result => {
-      const next = result.causes.find(item => item.id === given.id);
-      if (next) setFresh(next);
-    }).catch(() => {});
+    const read = causeV5RouteId(given.id) ? readWebCauseV5(given.id, giftAt)
+      : readPublicHomeCauses(request.signal).then(result => result.causes.find(item => item.id === given.id));
+    read.then(next => { if (next && !request.signal.aborted) setFresh(next); }).catch(() => {});
     return () => request.abort();
   }, [giftAt, given.id]);
   const cause = localizeHomeCause(fresh ?? given, locale);
@@ -162,11 +164,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // On a computer Google signs in from here as on a phone (components/useGoogleDirect): Chrome's account list over the
   // page, else Google in this tab, then the donation replaces the page. Elsewhere, Sign in.
   const direct = useGoogleDirect();
-  const signIn = (amount: string) => {
-    if (direct.start(causeV2DonatePath(cause.id, "amount", { amount }))) return;
+  const signIn = (amount: AmountCarried) => {
+    if (direct.start(causeV2DonatePath(cause.id, "amount", amount))) return;
     leaving.current = true;
     shut();
-    router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", { amount }))}`);
+    router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", amount))}`);
   };
   // A page link in the popup (Full page, View profile) closes the popup first, then opens the page (owner, 16 Dec 2026:
   // the popup stayed on top for a moment while the cause page loaded; 17 Dec: it stayed over the organizer's profile).
@@ -187,15 +189,16 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (guest) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; photoUrl?: unknown } | null;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; whereItGoes?: unknown } | null;
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
-      setTipAsk({ handle: data.handle, initial: data.initial, photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null });
+      setTipAsk({ handle: data.handle, initial: data.initial, typed: typeof data.typed === "string" ? data.typed : "", photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null,
+        ...(typeof data.whereItGoes === "string" ? { whereItGoes: data.whereItGoes } : {}) });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [guest]);
-  const answerTip = (usd: string | null) => {
-    if (usd !== null) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd }, window.location.origin);
+  const answerTip = (tip: AmountCarried | null) => {
+    if (tip) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd: tip.amount, typed: tip.typed }, window.location.origin);
     setTipAsk(null);
   };
 
@@ -279,11 +282,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   </>;
 }
 
-type TipAsk = { handle: string; initial: string; photoUrl: string | null };
+type TipAsk = { handle: string; initial: string; typed: string; photoUrl: string | null; /** A Cause v5's own words, sent by its frame. */ whereItGoes?: string };
 
 /** The tip's dialog over the Donate popup (opened later, so it sits above it in the top layer). Esc, X or a click
  *  outside keeps the tip as it was; "No tip" clears it. */
-function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: (usd: string | null) => void }) {
+function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: (tip: AmountCarried | null) => void }) {
   const node = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const box = node.current;
@@ -293,7 +296,7 @@ function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: 
   }, []);
   return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
     onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
-    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial}
-      onAdd={usd => onAnswer(usd)} onNoTip={() => onAnswer("")} onClose={() => node.current?.close()} />
+    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial} typed={ask.typed} whereItGoes={ask.whereItGoes}
+      onAdd={onAnswer} onNoTip={() => onAnswer(NO_TIP_AMOUNT)} onClose={() => node.current?.close()} />
   </dialog>;
 }

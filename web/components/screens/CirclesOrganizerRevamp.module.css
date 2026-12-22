@@ -80,30 +80,6 @@
   flex: 1;
 }
 
-.monogram {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 66px;
-  height: 66px;
-  border-radius: 50%;
-  background: #f2e7d4;
-  color: #926628;
-  flex: 0 0 auto;
-  font-size: 25px;
-  font-weight: 560;
-  letter-spacing: -1px;
-  line-height: 1;
-}
-
-.eyebrow {
-  display: block;
-  margin-bottom: 5px;
-  color: #63728a;
-  font-size: 10px;
-  font-weight: 550;
-}
-
 .identity h1 {
   font-size: clamp(21px, 5.3vw, 27px);
   font-weight: 710;
@@ -123,48 +99,6 @@
 .identity .identityNotice {
   margin-top: 16px;
   font-size: 11px;
-}
-
-.facts {
-  overflow: hidden;
-  margin-top: 14px;
-  border: 1px solid #e3eaf4;
-  border-radius: 17px;
-  background: #fff;
-}
-
-.facts dl,
-.trackBody dl {
-  margin: 0;
-}
-
-.facts dl > div {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 15px;
-  align-items: center;
-  min-height: 56px;
-  box-sizing: border-box;
-  padding: 13px 16px;
-  border-bottom: 1px solid #e6edf5;
-}
-
-.facts dl > div:last-child {
-  border-bottom: 0;
-}
-
-.facts dt {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.facts dd {
-  margin: 0;
-  color: #697b94;
-  font-size: 11px;
-  line-height: 1.5;
-  text-align: right;
 }
 
 .causes {
@@ -241,128 +175,10 @@
   letter-spacing: -0.15px;
 }
 
-.causeChevron {
-  display: flex;
-  flex: 0 0 auto;
-  margin-right: 2px;
-}
-
 .empty {
   padding: 16px;
   border-radius: 14px;
   background: #fff;
-}
-
-.trackRecord {
-  margin-top: 17px;
-  padding: 0 15px;
-  border: 1px solid #e3eaf4;
-  border-radius: 17px;
-  background: #fff;
-}
-
-.trackRecord summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 76px;
-  box-sizing: border-box;
-  padding: 13px 0;
-  list-style: none;
-  cursor: pointer;
-}
-
-.trackRecord summary::-webkit-details-marker {
-  display: none;
-}
-
-.trackRecord summary > div {
-  flex: 1;
-  min-width: 0;
-}
-
-.trackRecord summary strong {
-  display: block;
-  font-size: 12px;
-  font-weight: 630;
-  line-height: 1.4;
-}
-
-.trackRecord summary div > span {
-  display: block;
-  margin-top: 4px;
-  color: #7b879a;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.trackIcon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 37px;
-  height: 37px;
-  flex: 0 0 auto;
-  border-radius: 11px;
-  background: #edf3ff;
-}
-
-.expandIcon {
-  display: flex;
-  flex: 0 0 auto;
-  transform: rotate(90deg);
-}
-
-.trackRecord[open] .expandIcon {
-  transform: rotate(-90deg);
-}
-
-.trackBody {
-  padding: 0 0 15px;
-  border-top: 1px solid #e3eaf4;
-}
-
-.trackBody dl > div {
-  display: grid;
-  grid-template-columns: 0.9fr 1.3fr;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #edf1f7;
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-.trackBody dt {
-  color: #536780;
-  font-weight: 550;
-}
-
-.trackBody dd {
-  margin: 0;
-  color: #7a879b;
-  text-align: right;
-}
-
-.trackBody p {
-  margin-top: 12px;
-  font-size: 10px;
-}
-
-.proofLink {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  margin-top: 9px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.proofLink > span {
-  display: flex;
-  flex: 0 0 auto;
 }
 
 .actions {
@@ -436,12 +252,6 @@
     gap: 12px;
   }
 
-  .monogram {
-    width: 55px;
-    height: 55px;
-    font-size: 21px;
-  }
-
   .identity h1 {
     font-size: 20px;
   }
@@ -453,11 +263,6 @@
 
   .causeCard {
     gap: 10px;
-  }
-
-  .facts dl > div {
-    padding-left: 13px;
-    padding-right: 13px;
   }
 }
 

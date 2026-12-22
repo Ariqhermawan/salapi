@@ -8,6 +8,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as sendAsset from "../lib/send-asset.ts";
 import { REVAMP_MONEY_COPY, moneyMessage } from "../lib/i18n/revamp-money.ts";
+import { REVIEW_TTL_MS, reviewStale } from "../lib/ui/useReviewRefresh.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -181,25 +182,30 @@ test("K10: a local amount is fixed as exact USDC at Review, at a fresh rate only
   const screen = source("../components/screens/SendScreen.tsx");
   const review = screen.slice(screen.indexOf("  function reviewTransfer() {"), screen.indexOf("  function doSend() {"));
   const send = screen.slice(screen.indexOf("  function doSend() {"), screen.indexOf("  function checkSubmitted() {"));
-  // The lock: a fresh CoinGecko quote only (freshOnly = true); a stale one is refreshed and Review waits for another tap.
-  assert.match(review, /const lockedCents = usdcMode && localTyped \? localTextToUsdcCents\(amount, prices, localTyped, Date\.now\(\), true\) : null;/);
-  assert.match(review, /if \(usdcMode && localTyped && lockedCents === null\) \{\n\s+void refresh\(true\);\n\s+return;\n\s+\}/);
-  // The locked cents become the dollars the server reads and the units this screen expects ([C9]); Review shows them.
-  assert.match(review, /const lockedDraft = lockedCents === null \? null : usdcSendDraft\(usdCentsToText\(lockedCents\)\);/);
-  assert.match(review, /\{ amount: lockedDraft\?\.usd \?\? amount, currency: "en" \}/);
-  assert.match(review, /const usdcAmount = usdcMode \? lockedDraft \?\? usdcDraft : null;/);
+  // The lock (lib/ui/useLocalAmount settle, run in money-date-status-rules.test.mts): the dollars on screen at a fresh
+  // CoinGecko quote only; a stale one is refreshed and Review waits for another tap.
+  assert.match(review, /const settled = typed\.settle\(\);\n\s+if \(settled === null\) return;/);
+  // Those dollars are what the server reads and the units this screen expects ([C9]); Review shows them.
+  assert.match(screen, /const usdcDraft = usdcMode \? usdcSendDraft\(typed\.usd\) : null;/);
+  assert.match(review, /\{ amount: settled, currency: "en" \}/);
+  assert.match(review, /const usdcAmount = usdcDraft;/);
   assert.match(review, /prepareUsernameSend\(clean, \{ asset: "USDC", usd: usdcAmount\.usd \}, r\.address\)/);
   assert.match(review, /preparedUsdc\?\.amountUnits !== usdcAmount\.units\.toString\(\)/);
   // After Review only the intent moves money: Send reads no price, no conversion and no local text.
-  assert.doesNotMatch(send, /localTextToUsdcCents|usdcUnitsToLocalText|prices|localTyped/);
+  assert.doesNotMatch(send, /localTextToUsdcCents|usdcUnitsToLocalText|prices|typed\./);
   assert.match(send, /confirmUsernameSend\(recipient\.intentId, "USDC"\)/);
   // A shortfall answer is matched to the field as it was reviewed, not to the locked dollars.
   assert.match(send, /keepUsdcShortfall\(r, recipient\.fieldText, recipient\.username\)/);
   // The typed currency is fixed by the first edit, so a rate arriving later never re-reads typed digits.
-  assert.match(screen, /if \(typeIn === null && usdcMode\) setTypeIn\(localTyped \?\? "en"\);/);
+  assert.match(screen, /typed\.edit\(value\);/);
   // The web share card shows the dollars the local amount makes, never the local digits read as dollars.
-  assert.match(screen, /const cardAmount = recipient \? recipient\.input\.amount : localTyped \? usdcDraft\?\.usd \?\? "" : amount;/);
+  assert.match(screen, /const cardAmount = recipient \? recipient\.input\.amount : typed\.usd;/);
   assert.match(screen, /<WebSendPreview amount=\{done\?\.posterAmount \?\? previewAmount\(cardAmount\)\}/);
-  // No rate, no local typing: the default is USD until a rate is known.
-  assert.match(screen, /typeIn === null \? localRate \? localCurrency : null : frozenLocal/);
+});
+
+test("Send's and Tip's Review run out with the server's intent: no later, and never sent in its last 15 seconds", async () => {
+  const { CONFIRMATION_INTENT_TTL_SECONDS } = await import("../lib/confirmation-intent.ts");
+  assert.equal(REVIEW_TTL_MS, CONFIRMATION_INTENT_TTL_SECONDS * 1000);
+  assert.equal(reviewStale(Date.now() - 100_000), false);
+  assert.equal(reviewStale(Date.now() - 105_000), true);
 });

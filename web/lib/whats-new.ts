@@ -5,7 +5,6 @@ export const SEEN_KEY = "salapi.whats-new.seen.v1";
 /** Home shows the sheet this long after it appears (owner rule 10 Dec 2026: Home draws whole first). */
 export const WHATS_NEW_DELAY_MS = 800;
 const SHOWN_AT_MOST = 5;
-export const HISTORY_AT_MOST = 20;
 type Store = Pick<Storage, "getItem" | "setItem"> | null;
 
 export function localStore(): Store {
@@ -13,6 +12,12 @@ export function localStore(): Store {
 }
 
 const latestId = (notes: readonly ReleaseNote[]) => notes[0]?.id ?? 0;
+
+/** The version people see (owner, 23 Dec 2026: a number a person can read, never a commit code): v4.2 plus the newest
+ *  release note's number. It goes up by itself with every change people can notice, and stays the same for a deployment
+ *  that brings no note. The deployed commit (lib/app-version.ts) is for the team only. */
+export const releaseVersion = (id: number): string => `v4.2.${id}`;
+export const APP_VERSION = releaseVersion(latestId(RELEASE_NOTES));
 
 /** Read once per start. With no mark yet, someone who used Salapi before (`returning`: the start came from an update,
  *  or this browser is already signed in) has the newest note left unread; anyone else is new, so everything counts as

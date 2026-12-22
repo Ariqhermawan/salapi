@@ -1,74 +1,36 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import ts from "typescript";
+import { join } from "node:path";
+import { screenModules } from "./screen-modules";
 
 // Actual React components + private-read hook. Auth and HTTP are controlled
 // fixtures, not proof of a real login, wallet balance or on-chain donation.
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
-const fixtureRequire = createRequire(join(process.cwd(), "package.json"));
-const compile = (path: string) => ts.transpileModule(readFileSync(join(process.cwd(), path), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
-const productionModule = (pkg: string, name: string) => readFileSync(join(dirname(fixtureRequire.resolve(`${pkg}/package.json`)), "cjs", name), "utf8");
-const sources = {
-  react: productionModule("react", "react.production.js"),
-  "react/jsx-runtime": productionModule("react", "react-jsx-runtime.production.js"),
-  "react-dom": productionModule("react-dom", "react-dom.production.js"),
-  "react-dom/client": productionModule("react-dom", "react-dom-client.production.js"),
-  scheduler: productionModule("scheduler", "scheduler.production.js"),
-  "@/lib/format-stroops": compile("lib/format-stroops.ts"),
-  "@/lib/format-stroops-display": compile("lib/format-stroops-display.ts"),
-  "@/lib/market-prices": compile("lib/market-prices.ts"),
-  "@/lib/campaign-support": compile("lib/campaign-support.ts"),
-  "@/lib/ui/useOwnedAccountRead": compile("lib/ui/useOwnedAccountRead.ts"),
-  // The real stale-while-revalidate cache: an account swap and a sign-out must clear it (asserted below).
-  "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
-  // AvailableWalletBalance's USDC mode (USDC Send) formats exact dollars and parses the USDC line; the XLM render here
-  // never calls them, but the component imports them. Their own runtime imports use relative paths.
-  "@/lib/usdc-money": compile("lib/usdc-money.ts"),
-  "@/lib/usdc-spend-check": compile("lib/usdc-spend-check.ts"),
-  "./usdc-money.ts": compile("lib/usdc-money.ts"),
-  "./spend-check.ts": compile("lib/spend-check.ts"),
-  "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
-  "./market-prices.ts": compile("lib/market-prices.ts"),
-  balance: compile("components/AvailableWalletBalance.tsx"),
-  badge: compile("components/CampaignDonationBadge.tsx"),
-};
+/** Everything else these components import is the real module (screen-modules.ts). */
+const modules = screenModules(["components/AvailableWalletBalance", "components/CampaignDonationBadge", "lib/ui/useOwnedAccountRead",
+  "lib/campaign-support", "lib/ui/private-cache"], {
+  "lib/supabase/env": "{supabaseConfigured:()=>true}",
+  "lib/supabase/client": `{hasAuthCookie:()=>Boolean(f.owner),createSupabaseBrowser:()=>({auth:{onAuthStateChange(cb){
+    auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
+    return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
+  }}})}`,
+  "components/I18nProvider": "{useT:()=>({locale:'en'})}",
+  // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its element and text, with
+  // the mark a balance being checked carries (components/ui/MoneyFlow.tsx).
+  "components/ui/MoneyFlow": "{__esModule:true,default:p=>require('react').createElement('number-flow-react',{'data-checking':p.checking?'':undefined},p.value)}",
+});
 const css = ["AvailableWalletBalance", "CampaignDonationBadge"].map(name => readFileSync(join(process.cwd(), `components/${name}.module.css`), "utf8")).join("\n");
 
 async function mount(page: Page, width = 390) {
   await page.setViewportSize({ width, height: 844 });
   await page.setContent(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:16px Arial;background:#f4f7fb;margin:0;padding:16px}main{max-width:430px;margin:auto}button{border:0;background:transparent}article{padding:12px;border:1px solid #ddd;border-radius:14px;background:white;margin:8px 0}${css}</style><main><h1>Before sending</h1><div id="fixture-root"></div></main>`);
-  await page.addScriptTag({ content: `
+  await page.addScriptTag({ content: `${modules}
     const f = window.fixture = {owner:'${owner}', reads:[], path:'/api/account/campaign-support?ids=1,2', amount:2000000000n};
     const auths = new Set();
-    const cache = {};
-    const modules = {${Object.entries(sources).map(([name, code]) => `${JSON.stringify(name)}:(module,exports,require)=>{${code}\n}`).join(",")}};
-    const stubs = {
-      '@/lib/supabase/env': {supabaseConfigured:()=>true},
-      '@/lib/local-preview': {isLocalPreview:false},
-      '@/components/I18nProvider': {useT:()=>({locale:'en'})},
-      // A viewer still on XLM (the rollout off): the balance card reads as before (lib/server/xlmDisplay.ts).
-      '@/components/XlmDisplayProvider': {useXlmDollarsOnly:()=>false},
-      '@/lib/supabase/client': {createSupabaseBrowser:()=>({auth:{onAuthStateChange(cb){
-        auths.add(cb);queueMicrotask(()=>cb('INITIAL_SESSION',f.owner?{user:{id:f.owner}}:null));
-        return {data:{subscription:{unsubscribe(){auths.delete(cb)}}}};
-      }}})},
-      // The rolling figure (@number-flow/react) is checked in the app's own specs; here it is its element and text, with
-      // the mark a balance being checked carries (components/ui/MoneyFlow.tsx).
-      '@/components/ui/MoneyFlow':{__esModule:true,default:p=>require('react').createElement('number-flow-react',{'data-checking':p.checking?'':undefined},p.value)},
-      './AvailableWalletBalance.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
-      './CampaignDonationBadge.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
-    };
-    function require(id){if(id in stubs)return stubs[id];if(cache[id])return cache[id].exports;
-      if(!modules[id])throw Error('Unexpected fixture dependency: '+id);
-      const module=cache[id]={exports:{}};modules[id](module,module.exports,require);return module.exports;}
     window.fetch=(url,options)=>new Promise(resolve=>{const read={url,options,owner:f.owner};
       read.resolve=value=>{read.done=true;resolve({ok:true,json:async()=>value})};f.reads.push(read);});
-    const React=require('react'), Balance=require('balance').default, Badge=require('badge').default;
+    const React=require('react'), Balance=require('@/components/AvailableWalletBalance').default, Badge=require('@/components/CampaignDonationBadge').default;
     const valid=require('@/lib/campaign-support').validCampaignSupport;
     // f.action: a screen's money button over a headless balance, as Send and Tip have (off while it is being checked).
     function App(){const state=require('@/lib/ui/useOwnedAccountRead').useOwnedAccountRead(f.path,valid);

@@ -1,13 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash, randomUUID } from "node:crypto";
-import { StrKey } from "@stellar/stellar-sdk";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import sharp from "sharp";
-import ts from "typescript";
 import * as media from "../lib/campaign-media.ts";
+import { appRequire } from "./app-require.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -17,7 +14,6 @@ const contract = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
 const token = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const origin = "https://fixture.supabase.co";
 const source = readFileSync(new URL("../lib/server/campaignMedia.ts", import.meta.url), "utf8");
-const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
 
 function storedPhotos() {
   return ["a", "b", "c"].map((char, index) => ({ path: `testnet/${contract}/1/00000000-0000-4000-8000-000000000010/${index}-${char.repeat(64)}.jpg`, sha256: char.repeat(64), width: 100, height: 80 }));
@@ -75,35 +71,26 @@ function harness(options: Options = {}) {
     },
   };
   let configuredFetch: typeof fetch | undefined;
-  const exports = {} as { readCampaignMedia(input: unknown): Promise<media.CampaignMediaResult>; publishCampaignMedia(input: unknown, expected: unknown, form: unknown): Promise<media.CampaignMediaResult> };
-  runInNewContext(compiled, {
-    exports, Buffer, File, FormData, URL, TextEncoder, AbortSignal, setTimeout, clearTimeout,
+  const api = appRequire({ globals: {
     fetch: async (input: unknown, init?: RequestInit) => { calls.fetches.push({ input, init }); return new Response("{}", { status: 200 }); },
-    require(dependency: string) {
-      if (dependency === "server-only") return {};
-      if (dependency === "node:crypto") return { randomUUID, createHash };
-      if (dependency === "sharp") return sharp;
-      if (dependency === "@stellar/stellar-sdk") return { StrKey };
-      if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError, createClient(url: string, key: string, config: { global: { fetch: typeof fetch }; auth: unknown }) { assert.equal(url, origin); assert.equal(key, "fixture-service-key"); assert.deepEqual(structuredClone(config.auth), { persistSession: false, autoRefreshToken: false }); configuredFetch = config.global.fetch; return admin; } };
-      if (dependency === "@/lib/campaign-media") return media;
-      if (dependency === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (dependency === "@/lib/supabase/env") return { SUPABASE_URL: options.url ?? origin, SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.configured ?? true };
-      if (dependency === "@/lib/supabase/server") return { createSupabaseServer: async () => {
-        if (options.factoryThrows) throw new AuthSessionMissingError();
-        return { auth: { getUser: async () => { calls.auth++; if (options.authThrows) throw options.authThrows; return { data: { user: options.currentOwner === null ? null : { id: options.currentOwner ?? owner } }, error: options.authError ?? null }; } } };
-      } };
-      if (dependency === "@/lib/server/stellar") return { CONTRACTS: { tokenXlmSac: token }, donationCampaignId: () => options.contractId === undefined ? contract : options.contractId,
-        sc: { u64: (id: bigint) => id }, readContract: async (id: string, method: string, args?: bigint[]) => {
-          assert.equal(id, contract); calls.rpc.push(method);
-          if (method === "version") return options.version ?? 4;
-          if (method === "token") return options.deploymentToken ?? token;
-          assert.equal(method, "campaign"); assert.equal(args?.[0], 1n);
-          return { id: options.rawId ?? 1n, config: { creator: options.rawCreator ?? wallet, token: options.campaignToken ?? token } };
-        } };
-      throw new Error(`Unexpected dependency ${dependency}`);
-    },
-  });
-  return { ...exports, calls, currentPaths: () => savedRow?.photos.map(photo => photo.path) ?? [], mediaFetch: () => { assert.ok(configuredFetch); return configuredFetch; } };
+  }, stubs: {
+    "@supabase/supabase-js": { isAuthSessionMissingError, createClient(url: string, key: string, config: { global: { fetch: typeof fetch }; auth: unknown }) { assert.equal(url, origin); assert.equal(key, "fixture-service-key"); assert.deepEqual(structuredClone(config.auth), { persistSession: false, autoRefreshToken: false }); configuredFetch = config.global.fetch; return admin; } },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/env": { SUPABASE_URL: options.url ?? origin, SUPABASE_SERVICE_ROLE: "fixture-service-key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.configured ?? true },
+    "@/lib/supabase/server": { createSupabaseServer: async () => {
+      if (options.factoryThrows) throw new AuthSessionMissingError();
+      return { auth: { getUser: async () => { calls.auth++; if (options.authThrows) throw options.authThrows; return { data: { user: options.currentOwner === null ? null : { id: options.currentOwner ?? owner } }, error: options.authError ?? null }; } } };
+    } },
+    "@/lib/server/stellar": { CONTRACTS: { tokenXlmSac: token }, donationCampaignId: () => options.contractId === undefined ? contract : options.contractId,
+      sc: { u64: (id: bigint) => id }, readContract: async (id: string, method: string, args?: bigint[]) => {
+        assert.equal(id, contract); calls.rpc.push(method);
+        if (method === "version") return options.version ?? 4;
+        if (method === "token") return options.deploymentToken ?? token;
+        assert.equal(method, "campaign"); assert.equal(args?.[0], 1n);
+        return { id: options.rawId ?? 1n, config: { creator: options.rawCreator ?? wallet, token: options.campaignToken ?? token } };
+      } },
+  } })<{ readCampaignMedia(input: unknown): Promise<media.CampaignMediaResult>; publishCampaignMedia(input: unknown, expected: unknown, form: unknown): Promise<media.CampaignMediaResult> }>("@/lib/server/campaignMedia");
+  return { ...api, calls, currentPaths: () => savedRow?.photos.map(photo => photo.path) ?? [], mediaFetch: () => { assert.ok(configuredFetch); return configuredFetch; } };
 }
 
 async function form({ count = 3, duplicate = false, ack = true, mime = "image/png", bytes = 0, corrupt = false, width = 40, name = "local-photo.png" } = {}) {

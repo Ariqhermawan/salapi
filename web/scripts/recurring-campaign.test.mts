@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { Address, Keypair, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
-import { campaignStruct } from "../lib/campaign.ts";
+import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { creatorCutBps } from "../lib/campaign-money.ts";
 import { parseRecurringCampaign, parseRecurringCreateInput, parseXlmStroops, recurringCampaignId,
-  recurringConfigArgs, recurringProofFileHash, recurringStageArgs, recurringStageRefundable } from "../lib/recurring-campaign.ts";
-import { formatStroops } from "../lib/format-stroops.ts";
+  recurringProofFileHash, recurringStageRefundable } from "../lib/recurring-campaign.ts";
+import { appRequire } from "./app-require.ts";
 import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const contractId = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
@@ -75,8 +72,7 @@ function actionHarness() {
   let savedIntent: Record<string, unknown> | null = null;
   const calls: { prepared: { contractId: string; method: string; args: xdr.ScVal[] }[]; submitted: { contractId: string; method: string; args: xdr.ScVal[] }[] } = { prepared: [], submitted: [] };
   const intentId = "00000000-0000-4000-8000-000000000001";
-  const dependencies: Record<string, unknown> = {
-    "@stellar/stellar-sdk": { StrKey },
+  const api = appRequire({ globals: { process: { env: { RECURRING_CAMPAIGN_CONTRACT: contractId } } }, stubs: {
     "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: tokenId },
       readContract: async (_id: string, method: string) => method === "version" ? 5 : method === "token" ? tokenId
@@ -95,17 +91,7 @@ function actionHarness() {
     },
     "@/lib/server/userWallet": { currentWalletPublicKey: async () => wallet.publicKey(),
       getAuthenticatedSigner: async () => ({ demo: false, publicKey: wallet.publicKey(), secret: wallet.secret() }) },
-    "@/lib/campaign-money": { campaignSplit: (amount: bigint, bps: bigint) => {
-      const creator = amount / 10_000n * bps + amount % 10_000n * bps / 10_000n;
-      return { creator, beneficiary: amount - creator };
-    } },
-    "@/lib/format-stroops": { formatStroops },
     "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/campaign": { campaignError: (error: unknown) => error instanceof Error ? error.message : String(error), campaignStruct },
-    "@/lib/recurring-campaign": { parseRecurringCampaign, parseRecurringCreateInput, parseRecurringContribution: (value: unknown) => value,
-      recurringCampaignId, recurringCampaignNumericId: (input: string) => BigInt(input), recurringConfigArgs,
-      recurringStageArgs, recurringStageRefundable: (value: { stages: string[] }, stage: number) => value.stages.slice(stage).reduce((total, item) => total + BigInt(item), 0n),
-      proofHash: (value: string) => value.toLowerCase(), publicProofUrl: (value: string) => new URL(value).href },
     "@/lib/server/confirmationIntent": {
       getConfirmationWallet: async () => ({ ownerId: "00000000-0000-4000-8000-000000000002", address: wallet.publicKey() }),
       createConfirmationIntent: async (input: Record<string, unknown>) => {
@@ -119,15 +105,8 @@ function actionHarness() {
       cancelConfirmationIntent: async () => true,
     },
     "@/lib/server/legacyXlmDonations": legacyXlmModule(),
-  };
-  const source = readFileSync(new URL("../app/recurring-campaign-actions.ts", import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const target = { exports: {} as Record<string, (...args: unknown[]) => Promise<unknown>> };
-  runInNewContext(code, { module: target, exports: target.exports, Buffer, TextEncoder, URL, Date,
-    process: { env: { RECURRING_CAMPAIGN_CONTRACT: contractId } },
-    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`); return dependencies[name]; },
-  });
-  return { api: target.exports, calls, setCampaign(value: ReturnType<typeof rawCampaign>) { campaign = value; },
+  } })<Record<string, (...args: unknown[]) => Promise<unknown>>>("@/app/recurring-campaign-actions");
+  return { api, calls, setCampaign(value: ReturnType<typeof rawCampaign>) { campaign = value; },
     setContribution(value: typeof contribution) { contribution = value; },
     reorderIntentSnapshot() {
       if (!savedIntent) throw new Error("No saved intent");

@@ -125,7 +125,7 @@ test("the amount step validates on the client and never shows raw stroops", () =
   assert.match(css, /\.amountInput :is\(input, \.roll\) \{ font-size: 52px; \}/);
   // Every size of the field is a size of the figure that rolls over it, and that figure is there only without focus.
   assert.doesNotMatch(css, /\.amountInput input \{/);
-  assert.match(screen, /\{!typing && <div className=\{styles\.roll\}[^>]*><MoneyFlow value=\{amount \|\| "0"\} \/><\/div>\}/);
+  assert.match(screen, /\{!typing && <div className=\{styles\.roll\}[^>]*><MoneyFlow value=\{figure\.shown \|\| "0"\} point=\{figure\.point\} \/><\/div>\}/);
   assert.match(screen, /const PRESETS = \[200, 500, 1000, 2000\];/);
   assert.match(screen, /disabled=\{tooSmall \|\| insufficient \|\| busy/);
   assert.match(screen, /t\("Enter \$1 or more\."\)/);
@@ -154,14 +154,15 @@ test("a guest's typed amount follows the signed-in Donate's rules and its button
   const guest = source("../components/web/GuestDonate.tsx");
   assert.match(guest, /import \{ DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents \} from "@\/lib\/cause-v2-route";/);
   assert.match(guest, /const ready = cents !== null && cents >= DONATE_MIN_CENTS;/);
-  assert.match(guest, /<AmountTapArea className=\{styles\.big\}><span>\$<\/span><input id=\{field\} data-testid="guest-donate-amount" inputMode="decimal"/);
-  assert.match(guest, /onChange=\{event => \{ if \(DONATE_AMOUNT_DRAFT\.test\(event\.target\.value\)\) setAmount\(event\.target\.value\); \}\}/);
+  assert.match(guest, /<AmountTapArea className=\{styles\.big\} \{\.\.\.figure\.row\}><span>\{typed\.symbol\}<\/span><input id=\{field\} data-testid="guest-donate-amount" inputMode="decimal"/);
+  assert.match(guest, /typed\.accepts\(next, text => DONATE_AMOUNT_DRAFT\.test\(text\)\)\) typed\.edit\(next\);/);
   assert.match(guest, /t\("Enter \$1 or more\."\)/);
   assert.match(guest, /aria-disabled=\{!ready\} onClick=\{\(\) => \{ if \(ready\) setGate\(true\); \}\}>\n\s*\{t\("Donate"\)\}/);
   assert.doesNotMatch(guest, /Review donation/);
-  // The gate's heading prints the typed amount as a heading does ($7.50), and the sign-in link carries it as typed.
-  assert.match(guest, /\{ amount: usdShort\(amount\) \}/);
-  assert.match(guest, /onSignIn\(amount\)/);
+  // The gate's heading prints the typed amount as a heading does ($7.50, or Rp 150.000), and the sign-in link carries it:
+  // the exact dollars, and what was typed.
+  assert.match(guest, /\{ amount: typed\.local \? formatLocalText\(typed\.text, typed\.local\) : usdShort\(amount\) \}/);
+  assert.match(guest, /onSignIn\(typed\.carried\)/);
   // The signed-in Donate reads the same rules.
   const screen = source("../components/screens/CauseV2DonationScreen.tsx");
   assert.match(screen, /DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents/);

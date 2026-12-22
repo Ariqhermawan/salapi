@@ -1,27 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import * as savedCauses from "../lib/saved-causes.ts";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
 import { ALL, browseStatuses, filterBrowseCauses } from "../lib/donate-catalog.ts";
 import { PROTOTYPE_CAUSES } from "../lib/prototype-causes.ts";
 import { CAUSES_CATALOG_COPY } from "../lib/i18n/causes-catalog.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-// Results built inside the VM sandbox have its own Object prototype.
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
 
-test("saved cause ids accept only Cause v1, v2, v3 and v4 catalog ids, newest first, without duplicates", () => {
+test("saved cause ids accept only Cause v1 to v5 ids, newest first, without duplicates", () => {
   // A bare id stays Cause v1 [C18]; v2-N is the XLM contract, v3-N the USDC one (migration 20261204120000) and v4-N the
-  // K14 USDC one (migration 20261220120000).
-  for (const id of ["1", "12", "v2-4", "v2-18446744073709551615", "18446744073709551615", "v3-4", "v3-18446744073709551615", "v4-4"])
+  // K14 USDC one (migration 20261220120000), v5-N the withdraw-anytime one (migration 20261222100000).
+  for (const id of ["1", "12", "v2-4", "v2-18446744073709551615", "18446744073709551615", "v3-4", "v3-18446744073709551615", "v4-4", "v5-4"])
     assert.equal(savedCauses.savedCauseId(id), id);
-  for (const id of ["0", "01", "v2-0", "v3-0", "v1-4", "v5-4", "v3-04", "v2-18446744073709551616", "v3-18446744073709551616", "mei",
+  for (const id of ["0", "01", "v2-0", "v3-0", "v1-4", "v6-4", "v5-04", "v3-04", "v2-18446744073709551616", "v3-18446744073709551616", "mei",
     "https://evil.test", "1&x=2", "", 7, null])
     assert.equal(savedCauses.savedCauseId(id), null, String(id));
   assert.deepEqual(savedCauses.savedCauseIds(["v3-5", "v2-5", "5", "v3-5"]), ["v3-5", "v2-5", "5"], "v3-5, v2-5 and 5 are three causes");
@@ -89,19 +84,14 @@ function server(options: { owner?: { ok: true; userId: string } | { ok: false; c
       },
     };
   } };
-  const exports = {} as typeof import("../lib/server/savedCauses.ts");
-  const code = ts.transpileModule(read("../lib/server/savedCauses.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, Date, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
-    if (name === "@/lib/saved-causes") return savedCauses;
-    if (name === "@/lib/server/verifiedAccountOwner") return { async verifiedAccountOwner(expected: unknown) {
+  const api = appRequire({ stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/server/verifiedAccountOwner": { async verifiedAccountOwner(expected: unknown) {
       calls.owner++;
       return options.owner ?? (expected === owner ? { ok: true, userId: owner } : { ok: false, code: "account_changed", error: "changed" });
-    } };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { ...exports, rows, calls };
+    } },
+  } })<typeof import("../lib/server/savedCauses.ts")>("@/lib/server/savedCauses");
+  return { ...api, rows, calls };
 }
 
 test("saved causes are bound to the verified account; guests and changed accounts read and write nothing", async () => {
@@ -187,10 +177,7 @@ test("live Saved and the bookmark use the account list; guests are sent to sign-
 });
 
 test("raised and goal read in one unit, and the figure never disappears without a market price", () => {
-  const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
-  runInNewContext(ts.transpileModule(read("../lib/ui/cause-amounts.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
-  const { causeAmountDisplay } = amounts;
+  const { causeAmountDisplay, causeCardAmounts } = appRequire()<typeof import("../lib/ui/cause-amounts.ts")>("@/lib/ui/cause-amounts");
   const at = Math.floor(Date.now() / 1000);
   const fresh = { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: {
     xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5000 }, updatedAt: at }, usdc: { prices: { usd: 1, php: 56, idr: 16000, vnd: 25000 }, updatedAt: at } } } as const;
@@ -204,7 +191,6 @@ test("raised and goal read in one unit, and the figure never disappears without 
 
   // Browse cards write the prototype's figures exactly (owner decision, 3 Dec 2026): usdc(raised) and
   // usd(goal).slice(1), no "≈" and no "$"; the estimate is flagged for assistive technology instead.
-  const { causeCardAmounts } = amounts;
   const card = causeCardAmounts({ netTotal: "431035000000", goal: "1000000000", goalUsdCents: 154_000 }, fresh as never);
   assert.equal(card.raisedDisplay, "8,620.70 USDC"); assert.equal(card.targetDisplay, "1,540.00"); assert.equal(card.raisedEstimate, true);
   const nothing = causeCardAmounts({ netTotal: "0", goal: "1000000000", goalUsdCents: 90_000 }, fresh as never);

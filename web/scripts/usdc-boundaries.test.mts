@@ -1,18 +1,10 @@
 import test from "node:test";
-import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
 import assert from "node:assert/strict";
 import * as crypto from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
-import * as manage from "../lib/cause-v2-manage.ts";
-import * as edit from "../lib/cause-v2-edit.ts";
-import * as disaster from "../lib/disaster.ts";
-import * as money from "../lib/money.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
-import * as usdcSpend from "../lib/usdc-spend-check.ts";
-import * as vaultUsdcModule from "../lib/vault-usdc.ts";
-import { IDS, loadRegistry, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
+import { IDS, loadRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
+import { appRequire } from "./app-require.ts";
 
 // DESIGN.md PR-04 boundary tests ([C31]): phase-only public routes [C8], confirm and reconcile bound to the saved data
 // [C1], and vault actions bound to a named vault [C3]. Each runs the real registry; USDC is pinned here (PR-06
@@ -30,7 +22,7 @@ function walk(directory: URL): string[] {
 }
 
 const WEB = new URL("../", import.meta.url);
-const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcauseV5CreateFor\b|\bcurrentVaultKey\b/;
+const PER_USER = /\busdcForUser\b|\bcurrentCauseDeployment\b|\bcauseDeploymentRole\b|\bcauseV5CreateFor\b|\bcauseV5ShownTo\b|\bcurrentVaultKey\b/;
 /** Where the per-user choices are defined; every module that could call them is scanned below. */
 const REGISTRIES = ["lib/server/usdcRollout.ts", "lib/server/causeV5Rollout.ts", "lib/server/causeDeployments.ts", "lib/server/vaultDeployments.ts"];
 
@@ -87,7 +79,7 @@ function flipped() {
 type Intent = { ownerId: string; walletAddress: string; payload: unknown; transactionXdr: string; feeStroops: string };
 
 function causeActions(path: string, registry: Registry, intent: Intent | null, row: Record<string, unknown> | null = null,
-  stellar: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) {
+  stellar: Record<string, unknown> = {}) {
   const calls = { reads: [] as string[], verified: [] as string[], queries: [] as Array<[string, ...unknown[]]>, prices: 0, lines: [] as string[] };
   const query = {
     select(columns: string) { calls.queries.push(["select", columns]); return query; },
@@ -95,29 +87,21 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     in(key: string, values: unknown) { calls.queries.push(["in", key, Array.from(values as string[])]); return query; },
     async maybeSingle() { return { data: row, error: null }; },
   };
-  const modules: Record<string, unknown> = {
-    "node:crypto": crypto, "@stellar/stellar-sdk": sdk,
-    "@/lib/cause-campaign-v2": strict("campaign", {}), "@/lib/cause-v2-kyc-mode": strict("kycMode", {}),
-    "@/lib/cause-v2-manage": manage, "@/lib/cause-v2-edit": edit, "@/lib/money": strict("money", {}),
+  const api = appRequire({ globals: { process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } } }, stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { calls.queries.push(["from", table]); return query; } }) },
     "@/lib/server/confirmationIntent": strict("intents", {
       async consumeConfirmationIntent() { if (!intent) throw new Error("No intent."); return intent; },
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
     }),
     "@/lib/server/marketPrices": strict("prices", { async getMarketPrices() { calls.prices += 1; return { status: "stale" }; } }),
-    "@/lib/cause-v1-money": strict("split", {}),
-    "@/lib/server/accountSpending": strict("spending", {}), "@/lib/spend-check": strict("spend", {
-      NETWORK_FEE_ESTIMATE_STROOPS: 1_000_000n,
-      // A prepare's catch maps its error to the same result shape.
-      stellarFailure: (message: string) => ({ ok: false, error: message }) }),
-    "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend, "@/lib/server/usdcRollout": registry.rollout,
+    "@/lib/server/accountSpending": strict("spending", {}),
     // USDC trustline pre-checks: an XLM deployment has nothing to check (the real module returns null without a read).
     "@/lib/server/causeUsdcLines": {
       async causeReleaseLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`release:${deployment.key}`); return null; },
       async causeRefundLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`refund:${deployment.key}`); return null; },
       async causeClaimFeeLineRefusal(deployment: { asset: string; key: string }) { calls.lines.push(`claim_fee:${deployment.key}`); return null; },
     },
-    "@/lib/server/causeV2Activity": strict("activity", { async causeV2DonorShown() { return true; } }), "@/lib/server/sumsub": strict("sumsub", {}),
+    "@/lib/server/causeV2Activity": strict("activity", { async causeV2DonorShown() { return true; } }),
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
     "@/lib/server/causeV2Edit": { checkedCauseV2MetadataEdit: (payload: unknown) => payload, checkedCauseV2GoalEdit: (payload: unknown) => payload,
@@ -137,15 +121,10 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     }),
     "@/lib/server/causeDeployments": registry.causes,
     // prewarmSubmission only starts reads (lib/server/stellar.ts); it signs, writes and submits nothing.
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": strict("kyc", {}), "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
       prewarmSubmission: () => {}, ...stellar }),
-    ...extra,
-  };
-  const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
-  // Errors share this realm's Error, so `error instanceof Error` in the action keeps each message.
-  runInNewContext(transpiled(path), { exports, Buffer, URL, Error, process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } },
-    require: (name: string) => { if (!(name in modules)) throw new Error(`Unexpected import ${name}`); return modules[name]; } });
-  return { api: exports, calls };
+  } })<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>(path);
+  return { api, calls };
 }
 
 const intent = (payload: Record<string, unknown>): Intent => ({ ownerId, walletAddress: wallet, payload, transactionXdr: "AAAA", feeStroops: "100" });
@@ -308,30 +287,19 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     },
     async invokeAs(_secret: string, contractId: string, method: string) { calls.invokes.push([contractId, method]); return { ok: true, hash: "b".repeat(64) }; },
   });
-  const run = (path: string, modules: Record<string, unknown>) => {
-    const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
-    runInNewContext(transpiled(path), { exports, Buffer, Error, process: { env: registry.env }, require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return sdk;
-      if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
-      return modules[name];
-    } });
-    return exports;
-  };
-  const shared = { "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule };
-  const pool = run("../lib/server/disasterV4Pool.ts", shared);
-  const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool,
+  // The pool and activity readers behind the actions are the real ones; the lists they join in are not read here.
+  const api = appRequire({ globals: { process: { env: registry.env } }, stubs: {
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar,
+    "@/lib/server/vaultDeployments": registry.vaults,
     "@/lib/server/userWallet": { currentWalletPublicKey: async () => signer, getAuthenticatedSigner: async () => ({ demo: false, publicKey: signer, secret: "fixture" }) },
-    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}) }),
+    "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}),
     "@/lib/server/marketPrices": strict("prices", {}), "@/lib/server/accountSpending": strict("spending", {}),
-    "@/lib/spend-check": strict("spend", { stellarFailure: (message: string) => ({ ok: false, error: message }) }),
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
     // PR-10: the viewer's current vault from the real registry (no harness phase), and USDC partner lines that can receive.
     "@/lib/server/vaultViewer": { viewerVaultKey: async () => registry.vaults.currentVaultKey(ownerId) },
     "@/lib/server/vaultUsdcLines": { usdcLineState: async () => "ok", vaultOwnLineRefusal: async () => null, vaultPartnerLineRefusal: async () => null },
-    "@/lib/server/vaultContributors": { withVaultContributorIdentities: async (events: unknown[]) => events },
-    "@/lib/vault-usdc": vaultUsdcModule, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend });
+    "@/lib/server/vaultContributors": { withVaultContributorIdentities: async (events: unknown[]) => events } },
+  })<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>("../app/disaster-v4-actions.ts");
   return { api, calls };
 }
 
@@ -503,17 +471,12 @@ test("DESIGN §1.3: a new draft write is accepted only for the deployment this a
       saveCauseV1Draft: async (_owner: unknown, _draft: unknown, _form: unknown, contractId: unknown) => { writes.push(["save", contractId]); return { ok: true }; },
       createCauseV1UploadTickets: async (...args: unknown[]) => { writes.push(["tickets", args[5]]); return { ok: true }; },
     } as Record<string, unknown>, { get: (target, key) => typeof key === "string" && key in target ? target[key] : () => { throw new Error(`Unexpected drafts.${String(key)}`); } });
-    const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
-    runInNewContext(transpiled("../app/cause-v1-actions.ts"), { exports, Buffer, URL, Error,
-      process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } },
-      require(name: string) {
-        if (name === "node:crypto") return crypto;
-        if (name === "@stellar/stellar-sdk") return sdk;
-        if (name === "@/lib/server/causeDeployments") return registry.causes;
-        if (name === "@/lib/server/causeV1Drafts") return drafts;
-        return strict(name, {});
-      } });
-    return { api: exports, writes };
+    const api = appRequire({ globals: { process: { env: { ...registry.env, NEXT_PUBLIC_SITE_URL: "https://salapi.app" } } }, stubs: {
+      "@/lib/server/causeDeployments": registry.causes, "@/lib/server/causeV1Drafts": drafts,
+      ...Object.fromEntries(["accountWallet", "causeCampaignV1", "causeKyc", "causeV1Operations", "confirmationIntent", "landingStats", "marketPrices", "stellar", "userWallet"]
+        .map(name => [`@/lib/server/${name}`, strict(name, {})])),
+    } })<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>("../app/cause-v1-actions.ts");
+    return { api, writes };
   };
   const pinned = () => loadRegistry({ pin: { v3: IDS.v3, usdcVault: IDS.usdcVault } });
   // Rollout off: Cause v2 only. The USDC contract, Cause v1 (also the default), an unknown id: refused, nothing written.

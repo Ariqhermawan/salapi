@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
-import { activityAmountText, activityStroopsToXlm, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
+import { activityAmountText, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
 import { inboxTime, receiptCopy } from "../lib/i18n/activity-receipts.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";

@@ -1,9 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import * as helpers from "../lib/campaign-updates.ts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
@@ -25,9 +24,6 @@ const dispatch = { campaignId: "7", expectedOwnerId: ownerId, updateId };
 const subscription = { campaignId: "7", expectedOwnerId: ownerId, subscribed: true, notifyOk: true };
 const outbox = { id: outboxId, lease_token: lease, user_id: otherId, recipient_email: recipient.email,
   subscription_id: subscriptionId, subject: "[QA Testnet] QA delivery update", email_text: "Immutable QA content", sender: "Salapi QA <qa@example.invalid>", first_attempt_at: new Date().toISOString() };
-const code = ts.transpileModule(readFileSync(new URL("../lib/server/campaignUpdates.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 type Options = {
   user?: unknown; authError?: unknown; authThrows?: boolean; configured?: boolean; adminConfigured?: boolean; preview?: boolean;
   wallet?: unknown; walletError?: unknown; mapping?: boolean; rawValid?: boolean; version?: unknown; token?: unknown;
@@ -81,9 +77,8 @@ function setup(options: Options = {}) {
     },
     auth: { admin: { async getUserById(id: unknown) { assert.equal(id, otherId); return { data: { user: Object.hasOwn(options, "recipient") ? options.recipient : recipient }, error: options.recipientError ?? null }; } } },
   };
-  const exports = {} as Api;
-  runInNewContext(code, {
-    exports, URL, AbortSignal, setTimeout, clearTimeout, Date, process: { env: options.provider ? { RESEND_API_KEY: "synthetic_test_key", CAMPAIGN_UPDATES_FROM: "Salapi QA <qa@example.invalid>" } : {} },
+  const api = appRequire({ globals: {
+    process: { env: options.provider ? { RESEND_API_KEY: "synthetic_test_key", CAMPAIGN_UPDATES_FROM: "Salapi QA <qa@example.invalid>" } : {} },
     console: { log() { calls.logs++; }, error() { calls.logs++; }, warn() { calls.logs++; } },
     async fetch(url: string, init: { headers: Record<string, string>; body: string }) {
       assert.equal(url, "https://api.resend.com/emails");
@@ -92,20 +87,15 @@ function setup(options: Options = {}) {
       const status = options.providerStatus ?? 200;
       return { ok: status >= 200 && status < 300, status, headers: { get: () => "120" }, async json() { return options.providerBody ?? { id: providerId }; } };
     },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return { StrKey };
-      if (name === "@supabase/supabase-js") return { createClient() { return db; } };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://isolated-supabase.invalid", SUPABASE_SERVICE_ROLE: "synthetic_service_key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true };
-      if (name === "@/lib/supabase/server") return { async createSupabaseServer() { return { auth: { async getUser() { calls.auth++; if (options.authThrows) throw new Error(diagnostics); return { data: { user: Object.hasOwn(options, "user") ? options.user : user }, error: options.authError ?? null }; } } }; } };
-      if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (name === "@/lib/server/stellar") return { CONTRACTS: { tokenXlmSac: token }, donationCampaignId: () => contract, sc: { u64: (id: bigint) => id }, async readContract(_id: string, method: string) { calls.reads.push(method); return method === "version" ? options.version ?? 4 : method === "token" ? options.token ?? token : { creator: wallet }; } };
-      if (name === "@/lib/circles/testnet") return { validatedCircleTestnetMapping(row: unknown) { return row ? { campaignId: "7", creatorWallet: wallet } : null; }, validatedCircleTestnetCampaign() { return options.rawValid === false ? null : { valid: true }; } };
-      if (name === "@/lib/campaign-updates") return helpers;
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return { api: exports, calls };
+  }, stubs: {
+    "@supabase/supabase-js": { createClient() { return db; } },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://isolated-supabase.invalid", SUPABASE_SERVICE_ROLE: "synthetic_service_key", supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
+    "@/lib/supabase/server": { async createSupabaseServer() { return { auth: { async getUser() { calls.auth++; if (options.authThrows) throw new Error(diagnostics); return { data: { user: Object.hasOwn(options, "user") ? options.user : user }, error: options.authError ?? null }; } } }; } },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/server/stellar": { CONTRACTS: { tokenXlmSac: token }, donationCampaignId: () => contract, sc: { u64: (id: bigint) => id }, async readContract(_id: string, method: string) { calls.reads.push(method); return method === "version" ? options.version ?? 4 : method === "token" ? options.token ?? token : { creator: wallet }; } },
+    "@/lib/circles/testnet": { validatedCircleTestnetMapping(row: unknown) { return row ? { campaignId: "7", creatorWallet: wallet } : null; }, validatedCircleTestnetCampaign() { return options.rawValid === false ? null : { valid: true }; } },
+  } })<Api>("@/lib/server/campaignUpdates");
+  return { api, calls };
 }
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 

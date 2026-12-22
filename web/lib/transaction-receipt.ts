@@ -8,8 +8,6 @@ import { Address, FeeBumpTransaction, Networks, StrKey, Transaction, Transaction
 
 export const RECEIPT_STATUSES = ["review", "cancelled", "submitting", "pending", "confirmed", "failed", "expired"] as const;
 export type ReceiptStatus = typeof RECEIPT_STATUSES[number];
-/** Statuses that hold a submitted hash whose outcome is not known yet. */
-export const UNRESOLVED_RECEIPT_STATUSES = ["submitting", "pending"] as const;
 
 const HASH = /^[a-f0-9]{64}$/;
 const UNITS = /^[1-9]\d{0,38}$/;

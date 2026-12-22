@@ -175,6 +175,7 @@
 .giftBrand > img { display: block; }
 /* Without a cover the band is 56 px: the brand sits on its right, so the donor's photo on the band's edge never covers it. */
 .giftPhoto[data-bare] > .giftBrand { top: 16px; right: 12px; left: auto; }
+.giftPhoto[data-short]:not([data-bare]) > .giftBrand { top: 8px; right: 12px; left: auto; }
 .giftAvatar { position: absolute; bottom: -23px; left: 10px; display: flex; padding: 3px; border-radius: 999px; background: #2f55f0; }
 /* K15 (Ariq, 20 Dec 2026): Anonymous wears the comment sheet's heart (CauseDonorComments .face) at the avatar's 40 px. */
 .giftHeart { display: grid; width: 40px; height: 40px; place-items: center; border-radius: 999px; background: #f2f2f2; color: #5c5c5c; }
@@ -386,6 +387,12 @@
      give it back here, where the photo is already at its 40 px floor. */
   .successScreen[data-donate] .badge { width: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); height: clamp(36px, calc(36px + 8 * (100dvh - 500px) / 60), 44px); }
   .successScreen[data-donate] .successComment > button { padding-block: 4px; }
+}
+/* A v5 gift's tip goes in the same payment, so in a frame too short for both, its line takes the thanks line's place. */
+@media (max-height: 679.98px) and (max-width: 639px) and (pointer: fine) {
+  .successScreen[data-donate] > .success[data-tip] > p, .success[data-tip] .tipText small { display: none; }
+  .success[data-tip] > .tipStatus { justify-content: center; margin-top: 4px; padding: 0; border: 0; background: none; }
+  .success[data-tip] .tipText { flex: none; }
 }
 /* The same frame under 480 px (tester's feedback, 19 Dec 2026, C34: a 1366 x 768 laptop leaves a 580-630 px window, and
    at 1366 x 600 Review's rows and "Donate anonymously" sat under Confirm): the padding, the line heights and the chips
@@ -632,8 +639,8 @@
   :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel > button { height: calc(44px + 8 * var(--k)); min-height: calc(44px + 8 * var(--k)); }
   :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar], :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar] > * { width: calc(32px + 8 * var(--k)) !important; height: calc(32px + 8 * var(--k)) !important; }
 }
-/* A Cause v5 is given to on this page on a computer too (it has no Quick donate popup), so a short laptop window takes
-   the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
+/* A Cause v5's own donate link keeps this page on a computer too (the web version's popup is the tier above), so a short
+   laptop window takes the phone's second tier. Every rule is held to [data-v5]: the other causes' page is as it was. */
 @media (max-height: 789px) and (min-width: 640px) and (pointer: fine) {
   .screen.donate[data-v5][data-donate][data-one-page] { gap: 6px; padding-top: 4px; padding-bottom: calc(118px + env(safe-area-inset-bottom)); }
   .donate[data-v5] .header { min-height: 40px; }
@@ -656,4 +663,69 @@
   .donate[data-v5] .showName { padding: 4px 12px; }
   .payPanel[data-v5][data-pay][data-solo] { gap: 4px; padding-top: 6px; bottom: 8px; }
   .payPanel[data-v5] > button { height: 44px; min-height: 44px; }
+}
+
+/* K10 on Donate: an amount typed in rupiah, dong or pesos. The figure is a little smaller than dollars and shrinks to its
+   row by its own width in ch (--n, lib/ui/amount-input.ts; 60 px holds the sign and the gap), at the size each height
+   above allows (--fig); the row under it and the second line of the total take their height from the figure and the
+   total. Nothing here applies while Currency is USD. */
+.donate .amountInput[data-local] { --fig: 48px; min-height: 0; container-type: inline-size; }
+.donate .amountInput[data-local] > span { font-size: 28px !important; }
+.donate .amountInput[data-local] :is(input, .roll) { max-width: none; font-size: min(var(--fig), calc((100cqi - 60px) / var(--n) / .66)) !important; line-height: calc(var(--fig) + 4px) !important; }
+.donate .amountCard > [data-testid="type-in-row"] { min-height: 24px; margin-top: 0; }
+.donate .amountCard > [data-testid="type-in-row"] button { height: 24px; }
+.donate .amountCard:has([data-testid="type-in-row"]) .presets { margin-top: 8px; }
+.donate .presets[data-local] button { font-size: 14px; }
+.payTotal > .payBoth { display: grid; flex: none; justify-items: end; }
+.payBoth > b { color: var(--sl-ink); font: 700 24px/26px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.payBoth > small { font-variant-numeric: tabular-nums; }
+@media (max-height: 779.98px) { .donate .amountInput[data-local] { --fig: 38px; } .payBoth > b { font-size: 20px; line-height: 20px; } }
+:global(html[data-web-popup="donate"]) .donate .amountInput[data-local] { --fig: 34px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard > [data-testid="type-in-row"] { min-height: 22px; font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard > [data-testid="type-in-row"] button { height: 22px; font-size: 13px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .amountCard:has([data-testid="type-in-row"]) .presets { margin-top: 5px; }
+:global(html[data-web-popup="donate"]) .payBoth > b { font-size: 18px; line-height: 18px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput[data-local] ~ .error[data-shortfall] { margin-top: 0; font-size: 13px; line-height: 16px; }
+:global(html[data-web-popup="donate"]) .donate .amountInput[data-local] ~ .error[data-shortfall] ~ .v1Link { margin-top: 0; font-size: 15px; line-height: 18px; }
+/* The web version's own Donate under 864 px: the row under the figure is what a local amount adds to its height. */
+@media (min-width: 1024px) and (max-height: 863.98px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-donate]:has([data-testid="type-in-row"]) { --k: clamp(0px, calc((100dvh - 590px - var(--more)) / 254), 1px); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput[data-local] { --fig: calc(34px + 10 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard:has(> .amountInput[data-local]) .presets { margin-top: calc(4px + 4 * var(--k)); }
+}
+/* A Cause v5's two-line note under "Cause receives" still leaves the page whole on a phone. */
+@media (max-width: 639px) and (min-height: 820px) and (max-height: 860px) { .screen.donate[data-donate][data-one-page]:has(.amountInput[data-local]) { gap: 9px; } }
+@media (max-width: 389px) {
+  .screen.donate[data-donate][data-one-page]:has(.amountInput[data-local]) { gap: 6px; }
+  .donate .amountInput[data-local] { --fig: 38px; }
+  .donate:has(.amountInput[data-local]) .causeReceives .rowMain small { font-size: 12px; line-height: 16px; }
+}
+/* Over the balance, the error names it, so the balance line under the quick amounts goes, and on a phone the figure, the
+   gaps and the rows give the error and Add money their room: the page still does not scroll. A rate that is not fresh adds a line of its own, and gets the same room. */
+.donate .amountCard:has(> .amountInput[data-local]):has(> .error[data-shortfall]) > .balanceLine { display: none; }
+@media (max-width: 639px) {
+  .screen.donate[data-donate][data-one-page]:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) { gap: 8px; }
+  .donate .amountInput[data-local] ~ .error[data-shortfall] { margin-top: 2px; font-size: 13px; line-height: 17px; }
+  .donate .amountInput[data-local] ~ .error[data-shortfall] ~ .v1Link { margin-top: 0; font-size: 15px; line-height: 20px; }
+  .donate .amountInput[data-local] ~ .error[data-shortfall] ~ .presets { margin-top: 4px; }
+}
+@media (max-width: 639px) and (max-height: 819.98px) {
+  .screen.donate[data-donate][data-one-page]:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) { gap: 6px; }
+  .donate .amountCard:has(> .error[data-shortfall], [role="status"]) > .amountInput[data-local] { --fig: 34px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .amountCard { padding-block: 6px; }
+  .donate .amountCard:has(> .amountInput[data-local]):has(> [data-testid="type-in-row"] [role="status"]) > .balanceLine { display: none; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .row { min-height: 0; padding-block: 3px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .causeReceives :is(.rowMain strong, .value) { font-size: 16px; line-height: 20px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .showName { padding-block: 2px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .rowMain small { font-size: 12px; line-height: 15px; }
+}
+@media (max-width: 340px) {
+  .screen.donate[data-donate][data-one-page]:has(.amountInput[data-local]) { gap: 5px; }
+  .donate .amountInput[data-local] { --fig: 32px; }
+  .donate .presets[data-local] { gap: 6px; }
+  .donate .presets[data-local] button { height: 28px; padding: 0; font-size: 13px; }
+  .donate .amountCard:has(> .amountInput[data-local]) { padding-block: 5px; }
+  .donate .amountCard:has(> .amountInput[data-local]) > .balanceLine { margin-top: 4px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .row { gap: 6px; padding-inline: 2px; }
+  .donate:has(.amountInput[data-local]):has(.error[data-shortfall], [data-testid="type-in-row"] [role="status"]) .causeReceives .rowMain strong { font-size: 14px; }
 }

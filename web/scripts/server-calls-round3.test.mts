@@ -4,27 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
-import * as causeDeploymentModule from "../lib/cause-deployment.ts";
-import * as causeV2ViewModule from "../lib/cause-v2-view.ts";
-import { causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
+import { appRequire } from "./app-require.ts";
+import { causeNoticeEntryId, causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
 import * as photo from "../lib/account-photo.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-}).outputText;
-function load<T>(path: string, modules: Record<string, unknown>, extra: Record<string, unknown> = {}): T {
-  const exports = {} as T;
-  runInNewContext(compile(path), { exports, URL, Response, Promise, Date, ...extra, require(name: string) {
-    if (name === "server-only") return {};
-    if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`);
-    return modules[name];
-  } });
-  return exports;
-}
+const load = <T,>(path: string, stubs: Record<string, unknown>) => appRequire({ stubs, globals: { process: { env: {} } } })<T>(path);
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
   let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; });
@@ -40,7 +25,7 @@ function supabaseServer() {
   const mod = load<{ createSupabaseServer(): Promise<{ auth: { getUser(jwt?: string): Promise<{ data: { user: { id: string } | null }; error: unknown }> } }> }>(
     "../lib/supabase/server.ts", {
       "next/headers": { cookies: async () => request },
-      "./env": { SUPABASE_URL: "https://project.supabase.invalid", SUPABASE_ANON: "anon" },
+      "@/lib/supabase/env": { SUPABASE_URL: "https://project.supabase.invalid", SUPABASE_ANON: "anon" },
       "@supabase/ssr": { createServerClient(_url: string, _key: string, options: { cookies: { getAll(): { name: string; value: string }[] } }) {
         return { auth: { async getUser(jwt?: string) {
           const cookies = options.cookies.getAll().map(cookie => `${cookie.name}=${cookie.value}`).join(";");
@@ -121,9 +106,6 @@ test("the vault's deployment check is kept for its reads (one version + config r
         reads.push(`${id}:${method}`);
         return method === "version" ? 4 : { signers, token: "SAC", cap_bps: 2000, timelock_ledgers: 20 };
       } },
-      "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/server/vaultDeployments": {},
-      "@/lib/server/memoize-success": memoizeSuccessModule,
     });
   const vault = { key: "legacy-v4", contractId: "CVAULT", tokenSac: "SAC", asset: "XLM", causeKey: "v2" };
   await Promise.all([pool.disasterV4DeploymentRead(vault), pool.disasterV4DeploymentRead(vault)]);
@@ -151,7 +133,6 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   let answer: Record<string, unknown> = { ok: true, events: [], counts: { contributions: 0, payouts: 0 }, complete: true, windowDays: 7 };
   const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/disaster-vault/events/route.ts", {
     "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown, since: unknown) { asked.push(key); sinces.push(since); return answer; } },
-    "@/lib/vault-key": { isVaultKey: (value: unknown) => value === "legacy-v4" || value === "usdc-v4" },
   });
   for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me",
     "?vault=legacy-v4&at=soon", "?vault=legacy-v4&at=12345678901234", "?vault=legacy-v4&at=1&at=2"])
@@ -172,14 +153,15 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   assert.doesNotMatch(reader, /userWallet|currentWalletPublicKey|getUser|viewerVaultKey|currentVaultKey|usdcForUser/);
 });
 
-type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown };
+type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown;
+  v5?: () => Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }>; wallet?: () => Promise<{ ownerId: string; address: string }> };
 function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
-  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+    // The fixtures are already in their parsed shape, here and in the donated ids below.
     "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
-    "@/lib/cause-v2-view": causeV2ViewModule,
-    "@/lib/cause-deployment": causeDeploymentModule,
+    "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
       async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
@@ -188,7 +170,7 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2, asset: key === "v2" ? "XLM" : "USDC" }),
       currentCauseDeployment: () => ({ key: "v4", wasm: 2, asset: "USDC" }), pinnedCauseDeployments: () => [{ key: "v1", wasm: 1, asset: "XLM" },
         { key: "v2", wasm: 2, asset: "XLM" }, { key: "v3", wasm: 2, asset: "USDC" }, { key: "v4", wasm: 2, asset: "USDC" }, { key: "v5", wasm: 5, asset: "USDC" }] },
-    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: ownerA, address: "GWALLET" }) },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: options.wallet ?? (async () => ({ ownerId: ownerA, address: "GWALLET" })) },
     "@/lib/server/stellar": { async readContract(id: string, method: string) { started.push(`read:${method}`);
       return method === "campaigns" ? options.owned?.[id] ?? [] : method === "contribution" ? options.contribution ?? null : null; }, sc: { u64: (v: unknown) => v, u32: (v: unknown) => v, addr: (v: unknown) => v } },
     "@/lib/server/walletActivity": { readWalletActivityPage(address: string, cursor: unknown, opts: unknown) {
@@ -207,7 +189,7 @@ test("the inbox reads the account's donations itself, without fee receipts, besi
   assert.ok(h.started.includes("page:GWALLET:null:{\"fees\":false}"), "one Horizon page, no fee-bump reads");
   assert.ok(h.started.includes("deployment:v4") && h.started.includes("deployment:v3"), "the own-causes reads start before the donations are known");
   assert.ok(!h.started.includes("deployment:v2"), "an XLM archive is not read for this account's own causes");
-  assert.ok(!h.started.includes("deployment:v5"), "Cause v5 is not read here: its records are not Cause v2's, and it is off");
+  assert.ok(!h.started.includes("deployment:v5"), "Cause v5's own causes are not read here: its records are not Cause v2's");
   page.resolve({ ok: true, items: [{ id: "v2-5" }, { id: "v3-7" }] });
   assert.equal((await result).ok, true);
   assert.ok(h.started.includes("campaign:5") && h.started.includes("campaign:7"), "each donated cause is checked on chain");
@@ -243,6 +225,28 @@ test("the inbox tells an organizer when proof is due and a donor when their gift
   assert.deepEqual([...(await none.mod.readInboxCauseNotices(["v3-7"])).notices!], []);
 });
 
+test("a Cause v5 refund that is open is a notice, and one that could not be read is never no refund", async () => {
+  const refund = { campaignId: "1", title: "Books", payoutUnits: "392000000", openedAt: 1_795_184_000n };
+  // A broken record in another list drops nothing here.
+  const result = await inbox({ v5: async () => ({ refunds: [refund], complete: true }), owned: { "C-v4": [null] } }).mod.readInboxCauseNotices();
+  const [notice, ...more] = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
+  assert.deepEqual([notice, more, result.complete], [{ kind: "refund", deployment: "v5", campaignId: "1", title: "Books", at: "2026-11-20T14:13:20.000Z", amountUnits: "392000000" }, [], true]);
+  // It opens the page with the refund card, not Cause v2's form; the words and the row id are the inbox's own.
+  assert.equal(causeNoticeRow(notice, "en").href, "/cause/v5-1"); assert.equal(causeNoticeEntryId(notice), "cause:refund:v5-1:0");
+  assert.match(causeNoticeRow(notice, "en").title, /^Refund open: you can take back \$39\.20$/);
+  assert.equal(new Set(["en", "id", "tl", "vi"].map(locale => causeNoticeRow(notice, locale).title)).size, 4);
+  assert.equal((await inbox({ v5: async () => ({ refunds: [refund], complete: false }) }).mod.readInboxCauseNotices()).complete, false);
+  // No session or no wallet is an answer; a wallet that could not be read is not.
+  const refused = (code: string) => inbox({ wallet: async () => { throw Object.assign(new Error(code), { code }); } }).mod.readInboxCauseNotices();
+  assert.deepEqual(JSON.parse(JSON.stringify([await refused("guest"), await refused("no_wallet"), await refused("unavailable")])),
+    [{ ok: false, guest: true, complete: true }, { ok: false, guest: false, complete: true }, { ok: false, guest: false, complete: false }]);
+  // The screen then says so and offers the read again, instead of "No notifications yet"; an incomplete answer is not kept.
+  const screen = source("../components/screens/NotificationsScreen.tsx");
+  assert.match(screen, /const unavailable = causesUnread \|\| statuses\.includes\("unavailable"\)/);
+  assert.match(screen, /if \(result\.complete\) writeCached\(/);
+  assert.match(screen, /const refresh = \(\) => \{[^}]*noticesRead\.current = null; setCausesTry\(/);
+});
+
 test("Notifications asks for cause notices at once, not after /api/account/activity", () => {
   const screen = source("../components/screens/NotificationsScreen.tsx");
   assert.match(screen, /void readInboxCauseNotices\(\)\.then\(/);
@@ -257,10 +261,7 @@ function photoHarness() {
   const signed: string[] = [];
   const bucket = { async createSignedUrl(path: string) { signed.push(path); return { data: { signedUrl: `https://storage.invalid/${path}?token=${signed.length}` }, error: null }; } };
   const mod = load<{ readAccountPhoto(): Promise<{ ok: boolean; profile?: { photoUrl: string | null; ownerId: string } }> }>("../lib/server/accountPhoto.ts", {
-    "node:crypto": { randomUUID: () => "00000000-0000-4000-8000-000000000099" },
     "@supabase/supabase-js": { isAuthSessionMissingError: () => false },
-    "@/lib/account-photo": photo,
-    "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/env": { supabaseConfigured: () => true },
     "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: current }, error: null }) } }) },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ storage: { from: () => bucket } }) },

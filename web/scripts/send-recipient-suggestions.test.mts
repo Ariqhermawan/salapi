@@ -1,17 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
 const wallet = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const source = compile("../lib/server/sendRecipientSuggestions.ts");
+const accounts = { "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true } };
 
 function helper(options: {
   user?: Record<string, unknown> | null;
@@ -20,41 +16,31 @@ function helper(options: {
   matchesError?: Error | null;
 } = {}) {
   const queries: Array<{ table: string; calls: Array<[string, ...unknown[]]> }> = [];
-  const api = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  runInNewContext(source, {
-    exports: api,
-    AbortSignal,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@supabase/supabase-js") return { isAuthSessionMissingError: (error: Error) => error.message === "missing-session" };
-      if (name === "@stellar/stellar-sdk") return { StrKey };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true, supabaseAdminConfigured: () => true };
-      if (name === "@/lib/supabase/server") return { createSupabaseServer: async () => ({ auth: { getUser: async () => ({
-        data: { user: options.user === undefined ? { id: owner, is_anonymous: false } : options.user },
-        error: options.authError ?? null,
-      }) } }) };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) {
-        const query = { table, calls: [] as Array<[string, ...unknown[]]> };
-        queries.push(query);
-        const chain = {
-          select(...args: unknown[]) { query.calls.push(["select", ...args]); return chain; },
-          eq(...args: unknown[]) { query.calls.push(["eq", ...args]); return chain; },
-          neq(...args: unknown[]) { query.calls.push(["neq", ...args]); return chain; },
-          not(...args: unknown[]) { query.calls.push(["not", ...args]); return chain; },
-          like(...args: unknown[]) { query.calls.push(["like", ...args]); return chain; },
-          order(...args: unknown[]) { query.calls.push(["order", ...args]); return chain; },
-          limit(...args: unknown[]) { query.calls.push(["limit", ...args]); return chain; },
-          abortSignal(...args: unknown[]) { query.calls.push(["abortSignal", ...args]); return chain; },
-          then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) {
-            return Promise.resolve({ data: options.matches ?? [], error: options.matchesError ?? null }).then(resolve, reject);
-          },
-        };
-        return chain;
-      } }) };
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
+  const api = appRequire({ stubs: { ...accounts,
+    "@supabase/supabase-js": { isAuthSessionMissingError: (error: Error) => error.message === "missing-session" },
+    "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({
+      data: { user: options.user === undefined ? { id: owner, is_anonymous: false } : options.user },
+      error: options.authError ?? null,
+    }) } }) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
+      const query = { table, calls: [] as Array<[string, ...unknown[]]> };
+      queries.push(query);
+      const chain = {
+        select(...args: unknown[]) { query.calls.push(["select", ...args]); return chain; },
+        eq(...args: unknown[]) { query.calls.push(["eq", ...args]); return chain; },
+        neq(...args: unknown[]) { query.calls.push(["neq", ...args]); return chain; },
+        not(...args: unknown[]) { query.calls.push(["not", ...args]); return chain; },
+        like(...args: unknown[]) { query.calls.push(["like", ...args]); return chain; },
+        order(...args: unknown[]) { query.calls.push(["order", ...args]); return chain; },
+        limit(...args: unknown[]) { query.calls.push(["limit", ...args]); return chain; },
+        abortSignal(...args: unknown[]) { query.calls.push(["abortSignal", ...args]); return chain; },
+        then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) {
+          return Promise.resolve({ data: options.matches ?? [], error: options.matchesError ?? null }).then(resolve, reject);
+        },
+      };
+      return chain;
+    } }) },
+  } })<Record<string, (...args: unknown[]) => Promise<unknown>>>("@/lib/server/sendRecipientSuggestions");
   return { api, queries };
 }
 
@@ -111,35 +97,25 @@ test("anonymous, local and invalid requests do not read the username cache", asy
   assert.equal(anonymous.queries.length, 0);
 });
 
-const cacheSource = compile("../lib/server/walletUsernameCache.ts");
 function cacheModule(options: { user?: Record<string, unknown> | null; authError?: Error; updateError?: Error } = {}) {
   const writes: Array<{ values: unknown; filters: Array<[string, ...unknown[]]> }> = [];
-  const api = {} as Record<string, (...args: unknown[]) => Promise<unknown>>;
-  runInNewContext(cacheSource, {
-    exports: api,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@stellar/stellar-sdk") return { StrKey };
-      if (name === "@/lib/local-preview") return { isLocalPreview: false };
-      if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true, supabaseAdminConfigured: () => true };
-      if (name === "@/lib/supabase/server") return { createSupabaseServer: async () => ({ auth: { getUser: async () => ({
-        data: { user: options.user === undefined ? { id: owner, is_anonymous: false } : options.user }, error: options.authError ?? null,
-      }) } }) };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) {
-        assert.equal(table, "wallets");
-        const write = { values: null as unknown, filters: [] as Array<[string, ...unknown[]]> };
-        writes.push(write);
-        const chain = {
-          update(values: unknown) { write.values = values; return chain; },
-          eq(...args: unknown[]) { write.filters.push(["eq", ...args]); return chain; },
-          select(...args: unknown[]) { write.filters.push(["select", ...args]); return chain; },
-          maybeSingle() { return Promise.resolve({ data: options.updateError ? null : { user_id: owner }, error: options.updateError ?? null }); },
-        };
-        return chain;
-      } }) };
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
+  const api = appRequire({ stubs: { ...accounts,
+    "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({
+      data: { user: options.user === undefined ? { id: owner, is_anonymous: false } : options.user }, error: options.authError ?? null,
+    }) } }) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
+      assert.equal(table, "wallets");
+      const write = { values: null as unknown, filters: [] as Array<[string, ...unknown[]]> };
+      writes.push(write);
+      const chain = {
+        update(values: unknown) { write.values = values; return chain; },
+        eq(...args: unknown[]) { write.filters.push(["eq", ...args]); return chain; },
+        select(...args: unknown[]) { write.filters.push(["select", ...args]); return chain; },
+        maybeSingle() { return Promise.resolve({ data: options.updateError ? null : { user_id: owner }, error: options.updateError ?? null }); },
+      };
+      return chain;
+    } }) },
+  } })<Record<string, (...args: unknown[]) => Promise<unknown>>>("@/lib/server/walletUsernameCache");
   return { api, writes };
 }
 
@@ -171,15 +147,9 @@ test("username cache migration backfills only matching wallet identities and add
   assert.match(migration, /w\.user_id = latest\.user_id and w\.public_key = latest\.wallet/);
 });
 
-const routeSource = compile("../app/api/transfers/recipient-suggestions/route.ts");
-function route(service: (prefix: unknown) => Promise<unknown>) {
-  const api = {} as Record<string, (...args: unknown[]) => unknown>;
-  runInNewContext(routeSource, { exports: api, URL, Response, require(name: string) {
-    if (name === "@/lib/server/sendRecipientSuggestions") return { readSendRecipientSuggestions: service };
-    throw new Error(`Unexpected import: ${name}`);
-  } });
-  return api;
-}
+const route = (service: (prefix: unknown) => Promise<unknown>) => appRequire({ stubs: { "@/lib/server/sendRecipientSuggestions": { readSendRecipientSuggestions: service } } })<{
+  GET(request: Request): Promise<Response>;
+}>("@/app/api/transfers/recipient-suggestions/route");
 
 test("route requires exactly one prefix and uses private no-store responses", async () => {
   const prefixes: unknown[] = [];

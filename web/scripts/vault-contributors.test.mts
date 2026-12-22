@@ -97,9 +97,10 @@ test("a partial months answer never lowers a month already shown; a complete one
   const steady = steadyVaultMonths(shown, partial);
   assert.equal(steady.months[0].collectedUnits, "8539500000");
   assert.equal(steady.partial, true, "the answer still says it may be low");
-  // A partial answer that is higher (a new gift) is shown; a month the shown answer lacked is shown as read.
+  // A partial answer that is higher (a new gift) is shown; a month the shown answer lacked is shown as read, and a
+  // month the partial answer lacks (November, past the live window) stays.
   const higher = { ...partial, months: [month("2027-01", "5"), month("2026-12", "8549500000")] };
-  assert.deepEqual(steadyVaultMonths(shown, higher).months.map(row => row.collectedUnits), ["5", "8549500000"]);
+  assert.deepEqual(steadyVaultMonths(shown, higher).months.map(row => row.collectedUnits), ["5", "8549500000", "100"]);
   // A complete answer is the truth, even lower; nothing shown yet takes the partial answer as it is.
   const complete = { ...partial, partial: false };
   assert.equal(steadyVaultMonths(shown, complete), complete);

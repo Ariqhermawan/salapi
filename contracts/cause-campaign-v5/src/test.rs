@@ -3125,3 +3125,215 @@ fn fee_parts_paid_never_sum_past_the_fees_held() {
     s.client().sweep(&id);
     assert_eq!(s.balance(&s.id), 0);
 }
+
+/// What one cause took in and paid out, kept by the test from the calls alone.
+struct Book {
+    id: u64,
+    config: Config,
+    gave: std::vec::Vec<i128>,
+    refunded: std::vec::Vec<i128>,
+    donated: i128,
+    withdrawn: i128,
+    /// The part of it that reached the cause wallet.
+    to_cause: i128,
+    /// Organizer fees and the tips' 98%, and what a claim paid of them.
+    income: i128,
+    /// The part of it a proof unlocked.
+    unlocked: i128,
+    claimed: i128,
+    /// Everything this cause paid to anybody, and everything it was paid.
+    paid_in: i128,
+    paid_out: i128,
+    refunds_began: bool,
+}
+
+/// The money rules of docs/operations/cause-v5-money-rules.md, seen from the
+/// outside: three causes with their own organizers, every call in random order
+/// and time, and a book kept by the test from the calls alone. After every
+/// step each party's balance is the book's to the stroop, and each cause owes
+/// exactly what it took in less what it paid out, so one never pays for
+/// another. A take-out never passes what is left, its permit works once, none
+/// goes through once refunds began, and what was taken out and refunded never
+/// passes what was given, for the cause and for each donor.
+#[test]
+fn randomized_calls_keep_every_partys_book_to_the_stroop() {
+    let mut done = [0u32; 6];
+    for seed in 1..=6u64 {
+        let s = Setup::new();
+        let mut rng = Lcg(seed.wrapping_mul(0x9FB2_1C65_1E98_DF25) ^ 0x55);
+        let donors: std::vec::Vec<Address> = (0..5).map(|_| s.rich()).collect();
+        let n = donors.len();
+        let mut purse = std::vec![i64::MAX as i128; n];
+        let (mut vault, mut salapi) = (0i128, 0i128);
+        let mut books: std::vec::Vec<Book> = (0..3)
+            .map(|_| {
+                let config = Config {
+                    creator: Address::generate(&s.env),
+                    cause_wallet: Address::generate(&s.env),
+                    deadline: START + (5 + rng.below(50)) * DAY,
+                    organizer_fee_bps: (rng.below(11) * 50) as u32,
+                    ..s.cfg.clone()
+                };
+                Book {
+                    id: s.create_with(&config, false),
+                    config,
+                    gave: std::vec![0; n],
+                    refunded: std::vec![0; n],
+                    donated: 0,
+                    withdrawn: 0,
+                    to_cause: 0,
+                    income: 0,
+                    unlocked: 0,
+                    claimed: 0,
+                    paid_in: 0,
+                    paid_out: 0,
+                    refunds_began: false,
+                }
+            })
+            .collect();
+        for step in 0..320u32 {
+            let at = std::format!("seed {seed} step {step}");
+            let b = &mut books[rng.below(3) as usize];
+            let id = b.id;
+            let now = s.env.ledger().timestamp();
+            let refunds_open = b.refunds_began || now >= b.config.deadline + 60 * DAY;
+            match rng.below(20) {
+                0..=6 => {
+                    let d = rng.below(n as u64) as usize;
+                    let amount = (1 + rng.below(9_999)) as i128 * 10i128.pow(rng.below(7) as u32);
+                    let tip = rng.below(3) as i128 * (1 + rng.below(1_000_000)) as i128;
+                    if let Ok(Ok(())) = s.client().try_donate(&id, &donors[d], &amount, &tip) {
+                        assert!(
+                            !refunds_open && now < b.config.deadline,
+                            "{at}: a gift too late"
+                        );
+                        purse[d] -= amount + tip;
+                        vault += tip / 100;
+                        salapi += tip / 100;
+                        b.gave[d] += amount;
+                        b.donated += amount;
+                        b.income += tip - 2 * (tip / 100);
+                        b.paid_in += amount + tip;
+                        b.paid_out += 2 * (tip / 100);
+                        done[0] += 1;
+                    }
+                }
+                7..=11 => {
+                    let left = b.donated - b.withdrawn - b.refunded.iter().sum::<i128>();
+                    let gross = match rng.below(4) {
+                        0 => left,
+                        1 => left + 1 + rng.below(1_000) as i128,
+                        2 => 1 + rng.below(200) as i128,
+                        _ => left * (1 + rng.below(98) as i128) / 100,
+                    };
+                    let note = s.text("Rent");
+                    let (permit, signature) = s.permit(id, gross, &note);
+                    let take = || {
+                        s.client()
+                            .try_withdraw(&id, &gross, &note, &permit, &signature)
+                    };
+                    if let Ok(Ok(())) = take() {
+                        assert!(gross > 0 && gross <= left, "{at}: took {gross} of {left}");
+                        assert!(!refunds_open, "{at}: a take-out once refunds are open");
+                        let organizer = gross * b.config.organizer_fee_bps as i128 / 10_000;
+                        vault += gross / 100;
+                        salapi += gross / 100;
+                        b.withdrawn += gross;
+                        b.to_cause += gross - organizer - 2 * (gross / 100);
+                        b.income += organizer;
+                        b.paid_out += gross - organizer;
+                        done[1] += 1;
+                        assert!(!matches!(take(), Ok(Ok(()))), "{at}: a permit worked twice");
+                    }
+                }
+                12 => {
+                    if let Ok(Ok(_)) = s.client().try_post_proof(&id, &s.hash(3)) {
+                        assert!(b.withdrawn > 0, "{at}: a proof of nothing");
+                        b.unlocked = b.income;
+                    }
+                }
+                13 => {
+                    if let Ok(Ok(paid)) = s.client().try_claim_income(&id) {
+                        b.claimed += paid;
+                        b.paid_out += paid;
+                        assert!(
+                            paid > 0 && b.claimed <= b.unlocked,
+                            "{at}: claimed too much"
+                        );
+                        assert!(
+                            !matches!(s.client().try_claim_income(&id), Ok(Ok(_))),
+                            "{at}: claimed twice"
+                        );
+                        done[2] += 1;
+                    }
+                }
+                14..=16 => {
+                    let d = rng.below(n as u64) as usize;
+                    if let Ok(Ok(q)) = s.client().try_refund(&id, &donors[d]) {
+                        let cut = if s.client().campaign(&id).frozen_at.is_some() {
+                            0
+                        } else {
+                            q.share / 100
+                        };
+                        assert_eq!((q.vault_fee, q.salapi_fee), (cut, cut), "{at}: refund fees");
+                        assert_eq!(q.payout, q.share - 2 * cut + q.income, "{at}: payout");
+                        purse[d] += q.payout;
+                        vault += cut;
+                        salapi += cut;
+                        b.refunded[d] += q.share;
+                        b.paid_out += q.share + q.income;
+                        b.refunds_began = true;
+                        assert!(b.refunded[d] <= b.gave[d], "{at}: more back than given");
+                        assert!(
+                            !matches!(s.client().try_refund(&id, &donors[d]), Ok(Ok(_))),
+                            "{at}: refunded twice"
+                        );
+                        done[3] += 1;
+                    }
+                }
+                17 => {
+                    if let Ok(Ok(swept)) = s.client().try_sweep(&id) {
+                        vault += swept;
+                        b.paid_out += swept;
+                        b.refunds_began = true;
+                        assert!(
+                            !matches!(s.client().try_sweep(&id), Ok(Ok(_))),
+                            "{at}: swept twice"
+                        );
+                        done[4] += 1;
+                    }
+                }
+                18 if step > 100 && rng.below(4) == 0 => {
+                    if let Ok(Ok(())) = s.client().try_freeze(&id) {
+                        b.refunds_began = true;
+                        done[5] += 1;
+                    }
+                }
+                _ => {
+                    let longest = if step < 180 { 2 * DAY } else { 120 * DAY };
+                    s.time(s.env.ledger().timestamp() + rng.below(longest));
+                }
+            }
+            let mut all = 0;
+            for b in &books {
+                let taken: i128 = b.withdrawn + b.refunded.iter().sum::<i128>();
+                assert!(taken <= b.donated, "{at}: took out more than was given");
+                assert_eq!(b.paid_in - b.paid_out, s.owed(b.id), "{at}: cause {}", b.id);
+                let wallets = (&b.config.cause_wallet, &b.config.creator);
+                assert_eq!(s.balance(wallets.0), b.to_cause, "{at}: cause wallet");
+                assert_eq!(s.balance(wallets.1), b.claimed, "{at}: organizer");
+                all += b.paid_in - b.paid_out;
+            }
+            assert_eq!(s.balance(&s.id), all, "{at}: contract");
+            assert_eq!(s.balance(&s.vault), vault, "{at}: Vault");
+            assert_eq!(s.balance(&s.salapi), salapi, "{at}: Salapi");
+            for (d, donor) in donors.iter().enumerate() {
+                assert_eq!(s.balance(donor), purse[d], "{at}: donor {d}");
+            }
+        }
+    }
+    assert!(
+        done.iter().all(|&count| count >= 8),
+        "calls that landed: {done:?}"
+    );
+}

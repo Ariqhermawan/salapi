@@ -4,12 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import { Account, Asset, BASE_FEE, Keypair, Memo, MuxedAccount, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
 import * as walletActivity from "../lib/wallet-activity.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
+import { appRequire } from "./app-require.ts";
+import { strict } from "./usdc-registry-fixture.mts";
 
 // This file runs in its own process (node --test); walletCrypto reads the key from the environment on each call.
 process.env.WALLET_ENC_KEY = Buffer.alloc(32, 29).toString("base64");
@@ -17,22 +17,6 @@ process.env.WALLET_ENC_KEY = Buffer.alloc(32, 29).toString("base64");
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 
-function load<T>(path: string, dependencies: Record<string, unknown>): T {
-  const code = ts.transpileModule(read(path), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const sandbox = { exports: {} as T };
-  runInNewContext(code, { module: sandbox, exports: sandbox.exports, Buffer, console,
-    fetch: () => { throw new Error("External requests are prohibited in this test"); },
-    require: (name: string) => {
-      if (name === "server-only") return {};
-      if (!(name in dependencies)) throw new Error(`Unexpected dependency: ${name}`);
-      return dependencies[name];
-    } });
-  return sandbox.exports;
-}
-
-const usdc = load<typeof import("../lib/usdc.ts")>("lib/usdc.ts", { "./wallet-activity": walletActivity });
 const USDC = new Asset("USDC", walletActivity.USDC_TESTNET_ISSUER);
 const wallet = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 81));
 const exchange = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 82));
@@ -159,12 +143,11 @@ function forwardModule(passphrase = Networks.TESTNET) {
     async getNetwork() { rpcCalls.push("getNetwork"); return { passphrase }; }
     async getAccount(address: string) { rpcCalls.push(`getAccount:${address}`); return new Account(address, "41"); }
   }
-  const api = load<ForwardApi>("lib/server/causeForwardPayment.ts", {
-    "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
+  const api = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { rpc: { ...sdk.rpc, Server } },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/stellar": { RPC_URL: "https://isolated.invalid" },
-    "@/lib/usdc": usdc,
-  });
+  } })<ForwardApi>("@/lib/server/causeForwardPayment");
   return { api, rpcCalls };
 }
 
@@ -368,7 +351,7 @@ function fakeSupabase(drafts: Record<string, Draft>) {
       is(column: string, value: null) { filters.push(row => row[column] === value); return query; },
       update(values: Record<string, unknown>) { update = values; return query; },
       async upsert(row: Row, settings: { onConflict: string; ignoreDuplicates: boolean }) {
-        assert.deepEqual(structuredClone(settings), { onConflict: "draft_id", ignoreDuplicates: true }); // sandbox object: compare a main-realm copy
+        assert.deepEqual(settings, { onConflict: "draft_id", ignoreDuplicates: true });
         assert.deepEqual(Object.keys(row).sort(), ["draft_id", "owner_id", "public_key", "secret_cipher"]);
         calls.upserts++;
         await tick();
@@ -388,15 +371,14 @@ function fakeSupabase(drafts: Record<string, Draft>) {
 function walletModule({ drafts = { [DRAFT]: PUBLISHED } as Record<string, Draft>, line = "no_trustline", trustline = { ok: true, hash: "a".repeat(64), value: null } as unknown } = {}) {
   const db = fakeSupabase(drafts);
   const chain = { mints: 0, accounts: [] as string[], lineReads: 0, trustlines: [] as string[], secrets: new Set<string>(), line };
-  const api = load<WalletApi>("lib/server/causeWallet.ts", {
-    "@stellar/stellar-sdk": { ...sdk, Keypair: {
+  const api = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { Keypair: {
       random: () => { chain.mints++; return Keypair.random(); },
       fromSecret: (secret: string) => Keypair.fromSecret(secret),
     } },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
-    "@/lib/server/walletCrypto": walletCrypto,
     "@/lib/server/userWallet": { ensureWalletAccount: async (signer: { publicKey: string; secret: string; demo: boolean }) => {
       assert.equal(Keypair.fromSecret(signer.secret).publicKey(), signer.publicKey);
       assert.equal(signer.demo, false);
@@ -411,15 +393,14 @@ function walletModule({ drafts = { [DRAFT]: PUBLISHED } as Record<string, Draft>
       return trustline;
     } },
     // Only sendCauseForward uses these (scripts/cause-v5-withdraw.test.mts); creating a wallet never touches them.
-    "@/lib/cause-v5-money": {}, "@/lib/cause-v5-withdrawal": {}, "@/lib/server/causeForwardPayment": {},
-    "@/lib/server/causeV5Destination": {}, "@/lib/server/causeV5Withdrawals": {},
-  });
+    "@/lib/server/causeForwardPayment": strict("forward payment", {}), "@/lib/server/causeV5Destination": strict("destination", {}),
+    "@/lib/server/causeV5Withdrawals": strict("withdrawals", {}),
+  } })<WalletApi>("@/lib/server/causeWallet");
   return { api, db, chain };
 }
 
 /** No value the module hands back (results, error messages) may contain a secret it decrypted. */
 function assertKeyless(value: unknown, secrets: Set<string>) {
-  // Sandbox errors are not this realm's Error, so read the message by shape.
   const message = (value as { message?: unknown } | null)?.message;
   const text = typeof message === "string" ? message : JSON.stringify(value, (_, v) => typeof v === "bigint" ? `${v}` : v);
   assert.ok(text && text !== "{}", "nothing to check");

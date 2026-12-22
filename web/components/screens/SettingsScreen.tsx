@@ -42,9 +42,10 @@ import { useAccountCounts } from "./useAccountCounts";
 import { appUpdate, useAppUpdate } from "@/lib/app-update";
 import { shellCopy } from "@/lib/i18n/app-shell";
 import { installHelp, promptInstall, useInstallState, type InstallHelp } from "@/lib/ui/install";
-import { WhatsNewSheet } from "@/components/WhatsNewSheet";
+import { WhatsNewHistory } from "@/components/WhatsNewHistory";
+import { REFERRAL_HIDDEN } from "@/lib/referral";
 import { RELEASE_NOTES } from "@/lib/release-notes";
-import { HISTORY_AT_MOST, localStore, markRead } from "@/lib/whats-new";
+import { APP_VERSION, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
 import { YouTabs } from "@/components/YouTabs";
@@ -164,8 +165,8 @@ function keptYou(): YouKept | null {
  *  a profile (owner decision 14 Dec 2026, board Y1v2; compact so it shows down to its tabs on one phone screen): the card,
  *  its counts and actions, Your giving and the tabs; the rows
  *  stay in the settings panel and at /settings. `header` is drawn first there (YouHeader, kept out of this module). */
-export default function SettingsScreen({ version, inPanel = false, view = "settings", header }: {
-  version?: string; inPanel?: boolean; view?: "settings" | "profile"; header?: ReactNode } = {}) {
+export default function SettingsScreen({ inPanel = false, view = "settings", header }: {
+  inPanel?: boolean; view?: "settings" | "profile"; header?: ReactNode } = {}) {
   const { t, locale, currency } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
@@ -416,8 +417,6 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
   const joined = joinedMonth(joinedAt, locale);
   const yc = youCopyFor(locale);
   const giving = youProfile?.gifts && youProfile.tips ? givingSummary(youProfile.gifts, youProfile.tips, new Date()) : null;
-  // The row names the release only, so its line fits one line in every language; the footer keeps the build.
-  const release = (version ?? "4.2.0").split(" \u00b7 ")[0];
   // You's compact card (owner request 14 Dec 2026): the wallet and Joined share one line beside the photo.
   const metaLine = (line: ReactNode) => profileView ? <span className={you.meta}>{line}</span> : line;
   const quiet = (text: string) => <span className={styles.preferenceValue}>{text}</span>;
@@ -533,7 +532,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
             icon={doodle("check-updates")}
             title={c.checkForUpdates}
             sub={checkingUpdate ? shellCopy(locale, "Checking\u2026")
-              : shellCopy(locale, update === "none" ? "Version {version} \u00b7 Up to date" : "Version {version} \u00b7 An update is ready", { version: release })}
+              : shellCopy(locale, update === "none" ? "{version} \u00b7 Up to date" : "{version} \u00b7 An update is ready", { version: APP_VERSION })}
             trailing={update !== "none" && !checkingUpdate ? <span className={styles.textAction}>{shellCopy(locale, "Update")}</span> : chevron}
             busy={checkingUpdate}
             onClick={() => {
@@ -580,12 +579,12 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
               onClick={signedIn ? () => router.push("/you/account") : undefined}
               trailing={chevron}
             />
-            <SettingRow
+            {REFERRAL_HIDDEN ? null : <SettingRow
               icon={doodle("invite-friends")}
               title={c.inviteFriends}
               onClick={signedIn ? () => router.push("/you/invite") : undefined}
               trailing={chevron}
-            />
+            />}
           </> : null}
         </div>
       </section>
@@ -685,7 +684,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
         <button type="button" className={styles.deleteAccountRow} disabled={!signedIn || signOutPending} onClick={() => router.push("/delete-account")}>{c.deleteAccount}</button>
       </section> : null}
 
-      <footer className={styles.footer}><span className={styles.version}>{`Salapi ${version ?? "4.2.0"}`}</span></footer>
+      <footer className={styles.footer}><span className={styles.version}>{`Salapi ${APP_VERSION}`}</span></footer>
       </>}
 
       <BottomSheet open={photoOpen && photoEditable} onClose={() => setPhotoOpen(false)} title={accountPhotoCopy(locale).title} closeLabel={accountPhotoCopy(locale).cancel}>
@@ -710,7 +709,7 @@ export default function SettingsScreen({ version, inPanel = false, view = "setti
           <Btn kind="secondary" onClick={() => setInstallSteps(null)}>{shellCopy(locale, "Done")}</Btn>
         </div>
       </BottomSheet>
-      <WhatsNewSheet open={whatsNewOpen} notes={RELEASE_NOTES.slice(0, HISTORY_AT_MOST)} onClose={() => setWhatsNewOpen(false)} />
+      <WhatsNewHistory open={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
       <BottomSheet open={leaving} onClose={closeSignOut} title={p.signOutQuestion} closeLabel={p.cancel}>
         <div className={styles.signOutActions}>
           <button type="button" className={styles.signOutConfirm} onClick={signOut} disabled={signOutPending} aria-busy={signOutPending}>{signOutPending ? c.signingOut : t("settings.signOut")}</button>

@@ -34,10 +34,10 @@ function harness(options: { count?: number; serial?: boolean; verified?: boolean
   // A serial reference uses exactly the same action and validation code, with
   // only its worker count changed to one. This is a scheduling benchmark, not
   // a production latency or RPC-provider performance claim.
-  const selected = options.serial ? actionSource.replace("Math.min(4, page.ids.length)", "Math.min(1, page.ids.length)") : actionSource;
+  const selected = options.serial ? actionSource.replace("Math.min(4, roomRefs.length)", "Math.min(1, roomRefs.length)") : actionSource;
   const code = ts.transpileModule(selected, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(code, {
-    exports, isLocalPreview: options.preview ?? false, arisanRoomsId: () => "isolated-contract",
+    exports, isLocalPreview: options.preview ?? false, arisanRoomsId: () => "isolated-contract", configuredArisanV42Id: () => null,
     currentArisanPublicKey: async () => { identity++; return "isolated-owner"; },
     authenticatedArisanWallet: async () => { authorization++; return options.verified === false
       ? { ok: false } : { ok: true, publicKey: "isolated-owner" }; },

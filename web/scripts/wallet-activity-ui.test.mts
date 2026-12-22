@@ -1,32 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as copy from "../lib/i18n/revamp-money.ts";
 import { activityCopy, activityDayLabel, activityEstimateLabel } from "../lib/i18n/wallet-activity.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
-import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref } from "../lib/wallet-activity.ts";
+import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, walletActivityDetailHref } from "../lib/wallet-activity.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
-import { formatLocal } from "../lib/ui/currency.ts";
 import * as activityReceipt from "../lib/activity-receipt.ts";
 import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
 import type { WalletActivityResult, WalletActivityItem } from "../lib/wallet-activity.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
-import * as webActivity from "../lib/web-activity.ts";
-import * as webVersionCopy from "../lib/i18n/web-version.ts";
+import { appRequire } from "./app-require.ts";
+import { instantTapStub, moneyFlowStub } from "./instant-taps-stubs.mts";
 
-function compileScreen(name: string) {
-  const source = readFileSync(new URL(`../components/screens/${name}.tsx`, import.meta.url), "utf8");
-  return ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-}
-const compiled = compileScreen("ActivityScreen");
-// The real donation-cover rule (lib/vault-campaign-cover.ts), with an empty Circles catalog like the vaultCircleCover fixture.
-const coverRule = {} as { donationRowCover(context: unknown): string | null };
-runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-cover.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: coverRule, URL, require(name: string) { assert.equal(name, "./circles/seed"); return { SEED_CIRCLES: [] }; } });
-const compiledSheet = compileScreen("ActivityReceiptSheet");
+// The app adds the year to a date from another year, so these 2026 dates read longer from 2027 on.
+const YEAR = new Date().getFullYear() === 2026 ? "" : " 2026,";
+
+// The real donation-cover rule, with an empty Circles catalog like the vaultCircleCover fixture.
+const emptyCatalog = { "@/lib/circles/seed": { SEED_CIRCLES: [] } };
+const coverRule = appRequire({ stubs: emptyCatalog })<{ donationRowCover(context: unknown): string | null }>("@/lib/vault-campaign-cover");
 const address = "GDWYDMY2WDL4MCKMYQ6CWZJP526K6YHLRK3EG6IF2IJTX3EHZU3RRB72";
 const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 type Element = { type: unknown; props: Record<string, unknown> };
@@ -83,101 +74,86 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
   const document = { visibilityState: "visible", addEventListener: (event: string, listener: () => void) => listen(documentListeners, event, listener), removeEventListener: (event: string, listener: () => void) => unlisten(documentListeners, event, listener), getElementById: () => ({ focus() {} }) };
   let cursor = 0, timerId = 0, mutations = 0, subscriptions = 0;
   let authListener: ((event: string, session: { user: { id: string } } | null) => void) | null = null;
-  const sheetExports = {} as { default?(props: Record<string, unknown>): Element };
-  const jsx = (type: unknown, props: Record<string, unknown>) =>
-    typeof type === "function" && type === sheetExports.default ? sheetExports.default(props) : { type, props };
-  const exports = {} as { default(): Element };
+  const jsx = (type: unknown, props: Record<string, unknown>) => type === sheet ? sheet(props) : { type, props };
   const icons = new Proxy({}, { get: () => () => null });
   const forbidden = () => { throw Error("Unexpected mutation or network boundary"); };
-  runInNewContext(compiled, { exports, Intl, Promise, AbortController, AbortSignal, URLSearchParams, queueMicrotask, document,
+  const kept = options.kept;
+  const load = appRequire({ globals: { document,
     window: { addEventListener: (event: string, listener: () => void) => listen(windowListeners, event, listener), removeEventListener: (event: string, listener: () => void) => unlisten(windowListeners, event, listener) },
     setTimeout(callback: () => void) { const id = ++timerId; timers.set(id, callback); return id; }, clearTimeout(id: number) { timers.delete(id); },
-    require: function fixtureRequire(dependency: string) {
-      if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (dependency === "react") return {
-        useState(initial: unknown) {
-          const index = cursor++;
-          if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
-          return [slots[index], (next: unknown) => { slots[index] = typeof next === "function" ? next(slots[index]) : next; mutations++; }];
-        },
-        useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
-        useId() { return `fixture-${cursor++}`; },
-        useCallback(callback: unknown, dependencies: unknown[]) {
-          const index = cursor++, prior = slots[index] as { callback: unknown; dependencies: unknown[] } | undefined;
-          if (!prior || dependencies.some((value, i) => !Object.is(value, prior.dependencies[i]))) slots[index] = { callback, dependencies };
-          return (slots[index] as { callback: unknown }).callback;
-        },
-        useEffect(callback: Effect, dependencies: unknown[] | undefined) {
-          const index = cursor++, previous = slots[index] as unknown[] | undefined;
-          if (!previous || !dependencies || dependencies.length !== previous.length || dependencies.some((value, i) => !Object.is(value, previous[i]))) {
-            slots[index] = dependencies;
-            effects.push({ index, callback, dependencies });
-          }
-        },
-      };
-      if (dependency === "next/link") return { default: "Link" };
-      if (dependency === "next/image") return { default: "Image" };
-      if (dependency === "next/navigation") return {
-        useSearchParams: () => new URLSearchParams(currentSearch),
-        useRouter: () => ({ replace(url: string) { routeReplacements.push(url); currentSearch = url.includes("?") ? url.slice(url.indexOf("?")) : ""; } }),
-      };
-      if (dependency === "@remixicon/react") return new Proxy({}, { get: (_, name) => name });
-      if (dependency === "./ActivityReceiptSheet") {
-        if (!sheetExports.default) runInNewContext(compiledSheet, { exports: sheetExports, require: fixtureRequire, Intl });
-        return sheetExports;
-      }
-      if (dependency === "@/app/actions") return { walletActivity(nextCursor: string | null = null) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, deferred: next }); return next.promise; }, prepareUsernameSend: forbidden, confirmUsernameSend: forbidden };
-      if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity(nextCursor: string | null, _signal: unknown, fresh = false) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, fresh, deferred: next }); return next.promise; } };
-      if (dependency === "@/lib/ui/watchWalletActivity") return { watchWalletActivity(address: string, changed: () => Promise<void>) {
-        const watcher = { address, changed, closed: false }; watchers.push(watcher); return () => { watcher.closed = true; };
-      } };
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.configured ?? true };
-      if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: {
-        getUser() { const next = deferred<{ data: { user: { id: string } | null }; error?: { name: string } }>(); authRequests.push(next); return next.promise; },
-        onAuthStateChange(callback: typeof authListener) { subscriptions++; authListener = callback; return { data: { subscription: { unsubscribe() { subscriptions--; authListener = null; } } } }; },
-        signOut: forbidden,
-      } }) };
-      if (dependency === "@/components/ui/kit") return { Ico: icons, T: {}, IconButton: "IconButton", PoweredByStellar: "PoweredByStellar" };
-      if (dependency === "@/components/ui/VaultGift") return { VaultGiftShareSheet: "VaultGiftShareSheet" };
-      if (dependency === "@/components/ui/icons") return { Ico: icons };
-      if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      // A closed sheet leaves at once here (no slide-out timer in this harness).
-      if (dependency === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
-      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
-      if (dependency === "@/components/I18nProvider") return { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) };
-      if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
-      if (dependency === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => options.usdcViewer ?? false };
-      if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityAmountText, activityContextHref, activityStroopsToXlm, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, XLM_ACTIVITY_ASSET };
-      if (dependency === "@/lib/i18n/revamp-money") return copy;
-      if (dependency === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel, activityEstimateLabel };
-      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
-      if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
-      if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
-      if (dependency === "./AccountKit") return { useScrolled: () => false };
-      if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
-        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
-      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => !options.sessionCookie };
-      if (dependency === "@/lib/web-activity") return webActivity;
-      if (dependency === "@/lib/i18n/web-version") return webVersionCopy;
-      if (dependency === "@/lib/i18n/circles-content") return contentCopy;
-      if (dependency === "@/lib/activity-receipt") return activityReceipt;
-      if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
-      if (dependency === "@/lib/ui/currency") return { formatLocal };
-      if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, localPreviewUsername: () => PREVIEW_WALLET.handle };
-      if (dependency === "@/lib/local-preview-history") return { listPreviewTransfers: () => previewTransfers };
-      if (dependency.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
-      // A soft navigation: this tab already knows the account and kept its first page of Activity.
-      const kept = options.kept;
-      if (kept?.ok && dependency === "@/lib/ui/private-cache") return { ...(instantTapStub(dependency) as object), knownOwner: () => kept.ownerId,
-        readCached: (owner: string, key: string) => owner === kept.ownerId && key === "/api/account/activity" ? { value: kept } : null };
-      if (instantTapStub(dependency)) return instantTapStub(dependency);
-      throw Error(`Unexpected dependency: ${dependency}`);
+  }, stubs: {
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    react: {
+      useState(initial: unknown) {
+        const index = cursor++;
+        if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
+        return [slots[index], (next: unknown) => { slots[index] = typeof next === "function" ? next(slots[index]) : next; mutations++; }];
+      },
+      useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
+      useId() { return `fixture-${cursor++}`; },
+      useCallback(callback: unknown, dependencies: unknown[]) {
+        const index = cursor++, prior = slots[index] as { callback: unknown; dependencies: unknown[] } | undefined;
+        if (!prior || dependencies.some((value, i) => !Object.is(value, prior.dependencies[i]))) slots[index] = { callback, dependencies };
+        return (slots[index] as { callback: unknown }).callback;
+      },
+      useEffect(callback: Effect, dependencies: unknown[] | undefined) {
+        const index = cursor++, previous = slots[index] as unknown[] | undefined;
+        if (!previous || !dependencies || dependencies.length !== previous.length || dependencies.some((value, i) => !Object.is(value, previous[i]))) {
+          slots[index] = dependencies;
+          effects.push({ index, callback, dependencies });
+        }
+      },
     },
-  });
+    "next/link": { default: "Link" }, "next/image": { default: "Image" },
+    "next/navigation": {
+      useSearchParams: () => new URLSearchParams(currentSearch),
+      useRouter: () => ({ replace(url: string) { routeReplacements.push(url); currentSearch = url.includes("?") ? url.slice(url.indexOf("?")) : ""; } }),
+    },
+    "@remixicon/react": new Proxy({}, { get: (_, name) => name }),
+    "@/app/actions": { walletActivity(nextCursor: string | null = null) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, deferred: next }); return next.promise; }, prepareUsernameSend: forbidden, confirmUsernameSend: forbidden },
+    "@/lib/ui/wallet-activity-read": { readWalletActivity(nextCursor: string | null, _signal: unknown, fresh = false) { const next = deferred<WalletActivityResult>(); historyRequests.push({ cursor: nextCursor, fresh, deferred: next }); return next.promise; } },
+    "@/lib/ui/watchWalletActivity": { watchWalletActivity(address: string, changed: () => Promise<void>) {
+      const watcher = { address, changed, closed: false }; watchers.push(watcher); return () => { watcher.closed = true; };
+    } },
+    "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true },
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: {
+      getUser() { const next = deferred<{ data: { user: { id: string } | null }; error?: { name: string } }>(); authRequests.push(next); return next.promise; },
+      onAuthStateChange(callback: typeof authListener) { subscriptions++; authListener = callback; return { data: { subscription: { unsubscribe() { subscriptions--; authListener = null; } } } }; },
+      signOut: forbidden,
+    } }) },
+    "@/components/ui/kit": { Ico: icons, T: {}, IconButton: "IconButton", PoweredByStellar: "PoweredByStellar" },
+    "@/components/ui/icons": { Ico: icons },
+    "@/components/ui/VaultGift": { VaultGiftShareSheet: "VaultGiftShareSheet" },
+    "@/components/ui/MediaImg": { default: "MediaImg" },
+    "@/components/ui/LoadingSkeleton": { SkeletonLine: "SkeletonLine", SkeletonRows: "SkeletonRows" },
+    "@/components/ui/MoneyFlow": moneyFlowStub,
+    "@/components/AccountAvatar": { default: "AccountAvatar" },
+    "@/components/screens/TransferActivityDetail": { default: "TransferActivityDetail" },
+    "@/components/screens/AccountKit": { useScrolled: () => false },
+    "@/components/web/WebActivity": { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+      WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    // A closed sheet leaves at once here (no slide-out timer in this harness).
+    "@/lib/ui/useExitDelay": { useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value },
+    "@/lib/inbox": { newestNotice: () => null, noteInboxLatest() {} },
+    "@/components/I18nProvider": { useT: () => ({ currency: "en", locale: options.locale ?? "en" }) },
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => options.usdcViewer ?? false },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) },
+    "@/components/WebView": { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false },
+    "@/components/SessionCookieHint": { useNoSessionCookie: () => !options.sessionCookie },
+    ...emptyCatalog,
+    "@/lib/local-preview": { isLocalPreview: preview, localPreviewUsername: () => PREVIEW_WALLET.handle },
+    "@/lib/local-preview-history": { listPreviewTransfers: () => previewTransfers },
+    // Nothing kept, or a soft navigation: this tab already knows the account and kept its first page of Activity.
+    "@/lib/ui/private-cache": { ...instantTapStub("@/lib/ui/private-cache") as object, ...(kept?.ok ? { knownOwner: () => kept.ownerId,
+      readCached: (owner: string, key: string) => owner === kept.ownerId && key === "/api/account/activity" ? { value: kept } : null } : {}) },
+    "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
+  } });
+  // The one child these tests draw through: a row opens its receipt in it.
+  const { default: sheet } = load<{ default(props: Record<string, unknown>): Element }>("@/components/screens/ActivityReceiptSheet");
+  const { default: ActivityScreen } = load<{ default(): Element }>("@/components/screens/ActivityScreen");
   let tree: Element;
-  function render() { cursor = 0; tree = exports.default(); return tree; }
+  function render() { cursor = 0; tree = ActivityScreen(); return tree; }
   function runEffects() {
     for (const { index, callback } of effects.splice(0)) {
       cleanups.get(index)?.();
@@ -858,12 +834,8 @@ test("price and photo disclosure starts collapsed while Testnet risk and stale-p
   h.unmount();
 });
 
-test("native receipt layout reserves a full-width line and never wraps digits into fragments", () => {
+test("the transfer row gives the amount its own column", () => {
   const css = readFileSync(new URL("../components/screens/ActivityRevamp.module.css", import.meta.url), "utf8");
-  const native = css.match(/\.personalTimeline \.nativeLine > strong\s*\{([^}]+)\}/)?.[1] ?? "";
-  assert.match(native, /white-space:\s*nowrap/);
-  assert.match(native, /overflow-wrap:\s*normal/);
-  assert.match(native, /overflow-x:\s*auto/);
   assert.match(css, /\.personalTimeline \.transferButton\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   assert.doesNotMatch(css, /\.receiptAmount\s*\{[^}]*max-width:\s*55%/);
 });
@@ -970,7 +942,7 @@ test("a confirmed Cause v2 donation reads Donated, matches its filter and opens 
   assert.equal(row.props.href, `/activity/${donation.hash}.25791987282128897.sac-0`);
   assert.equal(row.props["aria-haspopup"], undefined);
   // Layout B (owner, 10 Dec 2026): kind and time, the amount, then "for" and the cause.
-  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
+  assert.match(text(row), new RegExp(String.raw`^DonatedOct 6,${YEAR} \d\d:\d\d−5 XLMforClean water for Barangay 7`));
   assert.match(String(row.props["aria-label"]), /^Donated\. for Clean water for Barangay 7\. /);
   assert.doesNotMatch(text(row), /Sent|Stellar contract/);
   h.click("Donated");
@@ -1035,7 +1007,7 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const grant: WalletActivityItem = { ...item("101:payment"), kind: "payment", asset: USDC_ACTIVITY_ASSET, amountStroops: "1000000000", grant: true };
   h.historyRequests[0].deferred.resolve(pageResult([grant])); await h.flush();
   const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
-  assert.match(text(card(grant.id)), /^Welcome USDCOct 6, \d\d:\d\d\+\$100\.00fromSalapi/);
+  assert.match(text(card(grant.id)), new RegExp(String.raw`^Welcome USDCOct 6,${YEAR} \d\d:\d\d\+\$100\.00fromSalapi`));
   assert.equal(card(grant.id).props["data-art"], "grant");
   assert.doesNotMatch(text(card(grant.id)), /Received|Stellar wallet/);
   assert.match(String(card(grant.id).props["aria-label"]), /^Welcome USDC\. from Salapi\. \+\$100\.00\. Transaction details$/);
@@ -1061,7 +1033,7 @@ test("the sign-up grant reads Welcome USDC from Salapi; a USDC viewer's page has
   const before = mount(); before.emitAuth("owner-a"); await before.flush();
   before.historyRequests[0].deferred.resolve(pageResult([funding])); await before.flush();
   const fundingCard = nodes(before.tree).find(node => node.props["data-activity-receipt-trigger"] === funding.id)!;
-  assert.match(text(fundingCard), /^Top upOct 6, \d\d:\d\d\+10000 XLMfromStellar wallet/);
+  assert.match(text(fundingCard), new RegExp(String.raw`^Top upOct 6,${YEAR} \d\d:\d\d\+10000 XLMfromStellar wallet`));
   assert.equal(fundingCard.props["data-art"], undefined);
   before.unmount();
 
@@ -1131,7 +1103,7 @@ test("a donation with a verified cover sits on it: a lazy photo under a dark sha
   const row = nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === donation.id)!;
   assert.ok(nodes(row).some(node => node.props.className === "activityCoverWash"));
   assert.equal(row.props["data-art"], undefined);
-  assert.match(text(row), /^DonatedOct 6, \d\d:\d\d−5 XLMforClean water for Barangay 7/);
+  assert.match(text(row), new RegExp(String.raw`^DonatedOct 6,${YEAR} \d\d:\d\d−5 XLMforClean water for Barangay 7`));
   h.unmount();
 });
 

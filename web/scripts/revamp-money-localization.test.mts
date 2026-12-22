@@ -31,6 +31,7 @@ import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import { localAmountStub } from "./local-amount-stubs.mts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
@@ -113,6 +114,14 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
   const component = {} as { default(props?: object): Element };
   const walletUi = walletUiModules(path => calls.navigations.push(path));
+  const hooks = {
+    useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
+    useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
+    useId: () => "isolated-money-review-title",
+    useEffect(fn: Handler) { if (!effectsRan) effects.push(fn); },
+    useCallback(fn: Handler) { return fn; },
+    useTransition: () => [false, (fn: Handler) => transitions.push(Promise.resolve(fn()))],
+  };
   runInNewContext(screens[name], { ...base, exports: component, console, Promise, Intl, document, queueMicrotask,
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
     setTimeout(fn: Handler) { timers.push(fn); return timers.length; }, clearTimeout() {},
@@ -120,14 +129,9 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
       if (dependency === "@remixicon/react") return icons;
       if (dependency in walletUi) return walletUi[dependency];
-      if (dependency === "react") return {
-        useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
-        useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
-        useId: () => "isolated-money-review-title",
-        useEffect(fn: Handler) { if (!effectsRan) effects.push(fn); },
-        useCallback(fn: Handler) { return fn; },
-        useTransition: () => [false, (fn: Handler) => transitions.push(Promise.resolve(fn()))],
-      };
+      if (dependency === "react") return hooks;
+      const amountField = localAmountStub(dependency, hooks, { currency: options.currency ?? "tl" });
+      if (amountField) return amountField;
       if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: options.currency ?? "tl", t: (key: string, vars?: Record<string, string | number>) => dictionary(locale, key, vars) }) };
       if (dependency === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => false };
       if (dependency === "@/lib/i18n/revamp-money") return copy;
@@ -173,6 +177,7 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
       if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
       if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
       if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
+      if (dependency === "@/lib/ui/useReviewRefresh") return { useReviewRefresh: () => {}, reviewStale: () => false };
       if (dependency === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
       if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
       if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };

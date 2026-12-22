@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import { REFERRAL_HIDDEN } from "../lib/referral";
 
 // Send success → Share opens the transfer poster sheet. Every Server Action is intercepted, so no transfer is
 // submitted, no account is read and no invite code is created; the fixture is not on-chain proof.
@@ -86,7 +87,10 @@ async function sendAndOpenShare(page: Page, inviteCode: string | null) {
 const recorded = (page: Page) => page.evaluate(() => (window as unknown as { recorded: Recorded }).recorded);
 const leaks = new RegExp(`${recipientAddress}|${senderAddress}|${successHash}|stellar\\.expert|/tx/|/activity/|/send/success`);
 
-test("Share after a mocked Send success opens the transfer poster with Download, Share and the sender's invite link", async ({ page }, testInfo: TestInfo) => {
+// The sender's invite link, or the app's address while inviting is hidden (lib/referral.ts): then no code is read.
+const LINK = REFERRAL_HIDDEN ? "https://salapi.app" : "https://salapi.app/r/C0FFEE42";
+
+test("Share after a mocked Send success opens the transfer poster with Download, Share and the sender's link", async ({ page }, testInfo: TestInfo) => {
   const { calls, sheet, poster } = await sendAndOpenShare(page, "C0FFEE42");
   // The story poster: 9:16 at 1080 × 1920, drawn in the browser.
   expect(await poster.evaluate(image => [(image as HTMLImageElement).naturalWidth, (image as HTMLImageElement).naturalHeight])).toEqual([1080, 1920]);
@@ -94,15 +98,15 @@ test("Share after a mocked Send success opens the transfer poster with Download,
   await page.screenshot({ path: testInfo.outputPath("send-share-poster-sheet.png") });
 
   await sheet.getByRole("button", { name: "Copy link", exact: true }).click();
-  await expect.poll(async () => (await recorded(page)).clipboard).toEqual(["https://salapi.app/r/C0FFEE42"]);
+  await expect.poll(async () => (await recorded(page)).clipboard).toEqual([LINK]);
   await sheet.getByRole("button", { name: "Share", exact: true }).click();
   await expect.poll(async () => (await recorded(page)).shared.length).toBe(1);
   const [shared] = (await recorded(page)).shared;
   expect(shared.files).toEqual([{ name: "salapi-sent.png", type: "image/png", size: expect.any(Number) }]);
   expect(shared.files[0].size).toBeGreaterThan(10_000);
-  expect(shared.text).toBe("You sent $10.00 to @imam on Salapi\nhttps://salapi.app/r/C0FFEE42");
+  expect(shared.text).toBe(`You sent $10.00 to @imam on Salapi\n${LINK}`);
   expect(JSON.stringify(await recorded(page))).not.toMatch(leaks);
-  expect(calls.invite).toBe(1);
+  expect(calls.invite).toBe(REFERRAL_HIDDEN ? 0 : 1);
   expect(calls.unexpected).toEqual([]);
 
   await page.keyboard.press("Escape");

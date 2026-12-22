@@ -1,7 +1,6 @@
 import type { CircleTestnetCampaignResult } from "@/lib/circles/testnet";
 import type { CampaignDonorFeedResult } from "@/lib/campaign-donor";
 import type { Campaign } from "@/lib/campaign";
-import type { CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 
 export type PublicCampaignState = { ok: true; contractId: string; now: string; campaigns: Omit<Campaign, "contribution">[]; circleLinks?: Record<string, string> }
   | { ok: false; error: string };
@@ -21,9 +20,6 @@ export function readPublicCampaigns(before = "0") {
 /** One organizer's earlier Testnet (D4) causes, in one request (their public profile). */
 export function readPublicCreatorCampaigns(creator: string) {
   return read<PublicCampaignState>(`/api/public/campaigns?creator=${encodeURIComponent(creator)}`);
-}
-export function readPublicCauseV1Catalog(before = "0") {
-  return read<CauseV1CatalogResult>(`/api/public/cause-campaign-v1/catalog?before=${encodeURIComponent(before)}`);
 }
 export function readPublicCircleTestnet(circleId: string) {
   return read<CircleTestnetCampaignResult>(`/api/public/circles-testnet?circleId=${encodeURIComponent(circleId)}`);

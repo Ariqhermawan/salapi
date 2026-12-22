@@ -1,29 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { isAdminHost, hostHeaderName } from "../lib/admin-host.ts";
-import { isCauseReportStatus } from "../lib/cause-reports.ts";
-import { privateHeaders as reporterHeaders, reportResponse, reportSubmissionResponse, sameOriginRequest } from "../app/api/cause-reports/http.ts";
+import { appRequire } from "./app-require.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
-const privateHeaders = { "Cache-Control": "private, no-store", Vary: "Cookie", "X-Content-Type-Options": "nosniff" };
 type TestModule = Record<string, unknown>;
-const httpSource = ts.transpileModule(readFileSync(new URL("../app/api/admin/cause-reports/http.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+const globals = { process: { env: { NODE_ENV: "production" } } };
 
 function adminHttp(access: { status: string; userId?: string }, calls = { access: 0 }): TestModule {
-  const api: TestModule = {};
-  runInNewContext(httpSource, { exports: api, Response, URL, TextDecoder, process: { env: { NODE_ENV: "production" } }, require(name: string) {
-    if (name === "@/lib/server/adminAccess") return { async readAdminAccess() { calls.access++; return access; } };
-    if (name === "@/lib/admin-host") return { isAdminHost, hostHeaderName };
-    if (name === "@/lib/server/readRequestBodyUpTo") return { async readRequestBodyUpTo() { return new Uint8Array(); } };
-    if (name === "../../cause-reports/http") return { privateHeaders };
-    throw new Error(`Unexpected import: ${name}`);
-  } });
-  return api;
+  return appRequire({ globals, stubs: { "@/lib/server/adminAccess": { async readAdminAccess() { calls.access++; return access; } } } })("@/app/api/admin/cause-reports/http");
 }
 
 function request(host: string) {
@@ -31,21 +16,10 @@ function request(host: string) {
 }
 
 function loadRoute(path: string, service: Record<string, (...args: unknown[]) => unknown>, accessStatus = "admin"): TestModule {
-  const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const http = adminHttp({ status: accessStatus, userId: adminId });
-  const api: TestModule = {};
-  runInNewContext(source, { exports: api, Response, URL, Request, TextDecoder, process: { env: { NODE_ENV: "production" } }, require(name: string) {
-    if (name === "@/lib/cause-reports") return { isCauseReportStatus };
-    if (name === "@/lib/server/causeReports") return service;
-    if (name === "./http" || name === "../http" || name === "../../http") return {
-      ...http,
-      async boundedJson(input: Request) { try { return await input.json(); } catch { return null; } },
-    };
-    throw new Error(`Unexpected import: ${name}`);
-  } });
-  return api;
+  return appRequire({ globals, stubs: {
+    "@/lib/server/causeReports": service,
+    "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: accessStatus, userId: adminId }) },
+  } })(path);
 }
 
 function patchRequest(status = "under_review") {
@@ -136,21 +110,13 @@ test("moderation endpoints return the expected success and failure status codes"
 });
 
 test("authenticated own-reports GET returns the verified owner ID and fails closed before reading rows", async () => {
-  const source = ts.transpileModule(readFileSync(new URL("../app/api/cause-reports/route.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  const loadOwn = (service: TestModule) => appRequire({ globals, stubs: { "@/lib/server/causeReports": service } })("@/app/api/cause-reports/route");
   let reads = 0;
-  const api: TestModule = {};
-  runInNewContext(source, { exports: api, Response, URL, Request, TextDecoder, process: { env: { NODE_ENV: "production" } }, require(name: string) {
-    if (name === "@/lib/server/causeReports") return {
-      async causeReportIdentity() { return { ok: true, reporterId: adminId }; },
-      async readCauseReportsForReporter(ownerId: string) { reads++; return { ok: true, ownerId, reports: [{ id: "report-1" }] }; },
-      async submitCauseReport() { return { ok: true }; },
-    };
-    if (name === "@/lib/server/readRequestBodyUpTo") return { async readRequestBodyUpTo() { return new Uint8Array(); } };
-    if (name === "./http") return { privateHeaders: reporterHeaders, reportResponse, reportSubmissionResponse, sameOriginRequest };
-    throw new Error(`Unexpected import: ${name}`);
-  } });
+  const api = loadOwn({
+    async causeReportIdentity() { return { ok: true, reporterId: adminId }; },
+    async readCauseReportsForReporter(ownerId: string) { reads++; return { ok: true, ownerId, reports: [{ id: "report-1" }] }; },
+    async submitCauseReport() { return { ok: true }; },
+  });
   const get = api.GET as (request: Request) => Promise<Response>;
   const response = await get(new Request("https://salapi.app/api/cause-reports", { headers: { host: "salapi.app" } }));
   assert.equal(response.status, 200);
@@ -158,17 +124,11 @@ test("authenticated own-reports GET returns the verified owner ID and fails clos
   assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.equal(reads, 1);
 
-  const unauthenticatedApi: TestModule = {};
-  runInNewContext(source, { exports: unauthenticatedApi, Response, URL, Request, TextDecoder, process: { env: { NODE_ENV: "production" } }, require(name: string) {
-    if (name === "@/lib/server/causeReports") return {
-      async causeReportIdentity() { return { ok: false, code: "unauthenticated", error: "Sign in" }; },
-      async readCauseReportsForReporter() { reads++; return { ok: true, ownerId: adminId, reports: [] }; },
-      async submitCauseReport() { return { ok: true }; },
-    };
-    if (name === "@/lib/server/readRequestBodyUpTo") return { async readRequestBodyUpTo() { return new Uint8Array(); } };
-    if (name === "./http") return { privateHeaders: reporterHeaders, reportResponse, reportSubmissionResponse, sameOriginRequest };
-    throw new Error(`Unexpected import: ${name}`);
-  } });
+  const unauthenticatedApi = loadOwn({
+    async causeReportIdentity() { return { ok: false, code: "unauthenticated", error: "Sign in" }; },
+    async readCauseReportsForReporter() { reads++; return { ok: true, ownerId: adminId, reports: [] }; },
+    async submitCauseReport() { return { ok: true }; },
+  });
   const unauthenticatedGet = unauthenticatedApi.GET as (request: Request) => Promise<Response>;
   assert.equal((await unauthenticatedGet(new Request("https://salapi.app/api/cause-reports", { headers: { host: "salapi.app" } }))).status, 401);
   assert.equal(reads, 1);

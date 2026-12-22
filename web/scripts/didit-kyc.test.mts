@@ -1,13 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import ts from "typescript";
-
-const source = ts.transpileModule(readFileSync(new URL("../lib/server/didit.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+import { createHmac } from "node:crypto";
+import { appRequire } from "./app-require.ts";
 
 type Didit = {
   readDiditConfig(env: Record<string, string | undefined>): unknown;
@@ -17,22 +11,8 @@ type Didit = {
   createDiditClient(config: unknown, deps: { fetch: typeof fetch }): { createSession(input: unknown): Promise<unknown>; readDecision(id: string): Promise<unknown> };
 };
 
-function load(): Didit {
-  const exports = {};
-  runInNewContext(source, {
-    exports, Buffer, TextDecoder, AbortSignal,
-    process: { env: {} },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHmac, timingSafeEqual };
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return exports as Didit;
-}
-
-const didit = load();
-// Objects built inside the VM have another realm's prototypes; compare plain copies.
+const didit = appRequire({ globals: { process: { env: {} } } })<Didit>("@/lib/server/didit");
+/** What JSON keeps of a value: a member that is undefined does not count. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 const secret = "whsec_test";
 const now = 1_800_000_000;
@@ -116,10 +96,6 @@ test("client sends the sandbox key, workflow and scenario", async () => {
 
 // ---- diditKyc.ts: storage, reconcile and webhook rules (in-memory repository using the shared transition) ----
 
-const kycSource = ts.transpileModule(readFileSync(new URL("../lib/server/diditKyc.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-
 type Row = { ownerId: string; walletAddress: string; applicantType: "individual" | "company"; vendorData: string; sessionId: string | null;
   sessionUrl: string | null; status: string; diditStatus: string | null; approvedAt: string | null; lastEventAt: string | null;
   environment: "sandbox" | "live" };
@@ -135,18 +111,9 @@ type Kyc = {
 };
 
 function loadKyc(admin?: unknown): Kyc {
-  const exports = {};
-  runInNewContext(kycSource, {
-    exports, Date, URL, process: { env: {} },
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "node:crypto") return { createHash };
-      if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { if (admin) return admin; throw new Error("no database in tests"); } };
-      if (name === "@/lib/server/didit") return didit;
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return exports as Kyc;
+  return appRequire({ globals: { process: { env: {} } }, stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin() { if (admin) return admin; throw new Error("no database in tests"); } },
+  } })<Kyc>("@/lib/server/diditKyc");
 }
 
 const kyc = loadKyc();

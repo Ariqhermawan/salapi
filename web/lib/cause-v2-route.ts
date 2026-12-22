@@ -1,4 +1,5 @@
 import { causeV2LinkId } from "./cause-deployment.ts";
+import { readTypedTag } from "./local-amount.ts";
 
 /** The v4.2 donate routes for a Cause v2-WASM record: Amount, Review and Success each on its own URL (prototype
  *  `/donate/:id`, `/donate/:id/review`, `/donate/:id/success`). `id` is the cause's route id (`v2-4`, `v3-4`); a bare
@@ -15,9 +16,12 @@ export const DONATE_MIN_CENTS = 100;
 /** A typed amount in whole cents, or null while it is not an amount yet. Signed in and guest Donate read it alike. */
 export const donateAmountCents = (text: string) => AMOUNT.test(text) ? Math.round(Number(text) * 100) : null;
 
-export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount", query: { amount?: string; tx?: string } = {}) {
+/** `amount` is always exact dollars. `typed` (lib/local-amount.ts typedTag) says beside it what was typed in a local
+ *  currency, so Donate comes back as it was left; without it, or where it cannot be used, the dollars are the amount. */
+export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount", query: { amount?: string; typed?: string; tx?: string } = {}) {
   const params = new URLSearchParams();
   if (step !== "success" && query.amount && AMOUNT.test(query.amount)) params.set("amount", query.amount);
+  if (step !== "success" && causeV2DonateTyped(query.typed)) params.set("typed", query.typed!);
   if (step === "success" && query.tx && HASH.test(query.tx)) params.set("tx", query.tx);
   const base = `/donate/${causeV2LinkId(id)}${step === "amount" ? "" : `/${step}`}`;
   const search = params.toString();
@@ -28,9 +32,12 @@ export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount"
  * Where a guest returns after signing in. Review holds a prepared intent that only its own session can confirm, so a
  * guest who opens a Review link comes back to Amount with the amount kept; Success keeps its transaction to check.
  */
-export function causeV2DonateGatePath(id: string, step: CauseV2DonateStep, query: { amount?: string; tx?: string } = {}) {
-  return step === "success" ? causeV2DonatePath(id, "success", { tx: query.tx }) : causeV2DonatePath(id, "amount", { amount: query.amount });
+export function causeV2DonateGatePath(id: string, step: CauseV2DonateStep, query: { amount?: string; typed?: string; tx?: string } = {}) {
+  return step === "success" ? causeV2DonatePath(id, "success", { tx: query.tx }) : causeV2DonatePath(id, "amount", { amount: query.amount, typed: query.typed });
 }
+
+/** What was typed in a local currency, from a link ("id-200000"), kept only when it is one. */
+export const causeV2DonateTyped = (value: unknown) => readTypedTag(value) ? value as string : undefined;
 
 /** A donate amount from a link, kept only when it is a plain USD figure. */
 export function causeV2DonateAmount(value: unknown) {

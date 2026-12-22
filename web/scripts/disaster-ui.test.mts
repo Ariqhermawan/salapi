@@ -98,8 +98,7 @@ test("guests sign in before contributing; the server signs only with the owner's
 test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /const PRESETS = \["2", "5", "10", "20"\]/);
   // The amount starts empty; back from adding money it is the amount that was left (useKept).
-  assert.match(screen, /const \[amount, setAmount\] = useState\(\(\) => initialPhase === "amount" \? takeKept\("\/vault\/contribute"\)\?\.amount \?\? "" : ""\)/);
-  assert.match(screen, /useAddMoney\(\(\) => \(\{ amount \}\)\)/);
+  assert.match(screen, /const \[left\] = useState\(\(\) => initialPhase === "amount" \? takeKept\("\/vault\/contribute"\) : null\);\s*const typed = useLocalAmount\(usdc, left \?\? undefined\);\s*const amount = typed\.usd;/);
   assert.match(screen, /copy\("Amount · USD"\)/);
   assert.match(screen, /copy\("From your balance"\)/);
   assert.match(screen, /copy\("Enter \$1 or more\."\)/);
@@ -107,10 +106,9 @@ test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /copy\("Your balance is under \$1"\)/);
   // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
   // typed amount is handed back once (useKept).
-  assert.match(screen, /const addMoney = useAddMoney\(\(\) => \(\{ amount \}\)\);/);
-  assert.match(screen, /takeKept\("\/vault\/contribute"\)\?\.amount/);
+  assert.match(screen, /const addMoney = useAddMoney\(\(\) => typed\.carried\);/);
   // Owner decision (14 Dec 2026): the amount step opens Review contribution, and only its Confirm sends.
-  assert.match(screen, /onClick=\{\(\) => \{ setErr\(""\); setPhase\("review"\); \}\}>\s*\{copy\("Review contribution"\)\}/);
+  assert.match(screen, /onClick=\{\(\) => \{ setErr\(""\); if \(typed\.settle\(\) === null\) return; typed\.hold\(\); setPhase\("review"\); \}\}>\s*\{copy\("Review contribution"\)\}/);
   assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Confirm contribution"\)/);
   assert.equal(screen.match(/onClick=\{contribute\}/g)?.length, 1, "only the Review step's Confirm sends");
   // The spendable balance comes from the shared read, or the dev/CI harness balance (null in production).
@@ -465,4 +463,14 @@ test("Report this NGO opens the source ReportSheet and saves against the NGO wal
   assert.ok(migration.includes("grant execute on function public.submit_cause_report(uuid, text, text, text, text, text, text[]) to service_role;"));
   // Widening only: no row is changed or removed.
   assert.doesNotMatch(migration.replace(/^--.*$/gm, ""), /\b(delete from|update public|truncate|drop table|alter column)\b/i);
+});
+
+test("a Vault read that fails says a plain sentence in four languages, never the error's own text", () => {
+  const archive = readFileSync(new URL("../app/vault/legacy-d3/LegacyD3Archive.tsx", import.meta.url), "utf8");
+  for (const source of [screen, controls, archive]) {
+    assert.doesNotMatch(source, /\{(?:pool \? )?(?:pool|list)\.error\b/, "\"fetch failed\" or a contract code reached the screen here");
+    assert.match(source, /copy\("The Vault could not be read right now\. Try again in a moment\."\)/);
+  }
+  for (const phrase of ["The Vault could not be read right now. Try again in a moment.", "The payout requests could not be loaded. Refresh before you approve or pay anything."] as const)
+    assert.equal(new Set([phrase, ...DISASTER_VAULT_COPY[phrase]]).size, 4);
 });

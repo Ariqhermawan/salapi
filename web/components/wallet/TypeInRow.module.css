@@ -1,0 +1,10 @@
+/* K10: the other currency's figure and the chip that flips what the amount is typed in, one row under the figure. The
+   chip is a quick amount's pill (AmountCard.module.css .preset), smaller, so it reads as a switch and not an amount. */
+.row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 10px; min-height:28px; margin-top:2px; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing:-0.006em; font-variant-numeric:tabular-nums; }
+.chip { height:28px; padding:0 12px; border:0; border-radius:999px; background:var(--sl-primary-10); color:var(--sl-primary-ink); font:500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:scale 150ms ease-out; }
+.chip:active:not(:disabled) { scale:.96; }
+.chip:disabled { cursor:default; opacity:.45; }
+.chip:focus-visible, .recovery button:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
+.recovery { display: contents; }
+.recovery > span { flex-basis: 100%; text-align: center; }
+.recovery button { flex:0 0 auto; padding:0; border:0; background:transparent; color:var(--sl-primary); font:inherit; font-weight:500; cursor:pointer; }

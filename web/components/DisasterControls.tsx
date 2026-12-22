@@ -304,7 +304,7 @@ export default function DisasterControls({
           </section>
           {!loading ? <details className={styles.technicalDetails}>
             <summary>{copy("On-chain records and technical documentation")}</summary>
-            <p role="status" className={styles.activityFeedback}>{pool.error}</p>
+            <p role="status" className={styles.activityFeedback}>{copy("The Vault could not be read right now. Try again in a moment.")}</p>
             <Link className={styles.receiptLink} href="/docs">{copy("Read the public technical documentation")} {Ico.link({ size: 17, c: T.action })}</Link>
             {publicProof}
           </details> : null}
@@ -318,7 +318,7 @@ export default function DisasterControls({
       <section aria-label="Disaster Vault controls" className={styles.detailCard} style={{ marginTop: 20 }}>
         <SubmissionStatusPanel guard={submission} onRefresh={onRefresh} />
         <h3>{copy("Checking the public pool")}</h3>
-        <p role="status">{pool ? pool.error : copy("Reading the configured Testnet contract…")}</p>
+        <p role="status">{pool ? copy("The Vault could not be read right now. Try again in a moment.") : copy("Reading the configured Testnet contract…")}</p>
         <p>{copy("Guardian actions are available after the v4 contract configuration has been verified.")}</p>
         {pool && <Btn kind="quiet" size="sm" onClick={() => void onRefresh()}>{copy("Try again")}</Btn>}
       </section>
@@ -639,7 +639,7 @@ export default function DisasterControls({
             {!list ? (
               <p role="status">{copy("Loading requests…")}</p>
             ) : !list.ok ? (
-              <div role="alert" className={styles.errorText}>{list.error}</div>
+              <div role="alert" className={styles.errorText}>{copy("The payout requests could not be loaded. Refresh before you approve or pay anything.")}</div>
             ) : list.proposals.length === 0 ? (
               <p>{copy("No requests yet. Approved payouts will appear here with their review status.")}</p>
             ) : (

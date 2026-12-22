@@ -16,7 +16,7 @@ const OWNER = "00000000-0000-4000-8000-0000000000a1";
 const USDC = new Asset("USDC", USDC_ISSUER);
 const ready = { status: "ready", progressStatus: "ready", qualifiedCount: 10, rewardStatus: null, usdcTrustline: true };
 
-function harness(options: { referral?: Record<string, unknown>; env?: Record<string, string>; owner?: string | null; treasuryUsdc?: bigint; recipient?: "trustline" | "unauthorized" | "none" | "missing" } = {}) {
+function harness(options: { referral?: Record<string, unknown>; env?: Record<string, string>; owner?: string | null; treasuryUsdc?: bigint; recipient?: "trustline" | "unauthorized" | "none" | "missing"; hidden?: boolean } = {}) {
   const net = createTestnet();
   const db = createMemorySupabase();
   const treasury = Keypair.random();
@@ -30,6 +30,7 @@ function harness(options: { referral?: Record<string, unknown>; env?: Record<str
   const common = { "server-only": {}, "node:crypto": { randomUUID }, "@stellar/stellar-sdk": net.sdk, "@/lib/supabase/admin": { createSupabaseAdmin: () => db } };
   const dependencies: Record<string, unknown> = {
     ...common,
+    "@/lib/referral": { REFERRAL_HIDDEN: options.hidden ?? false },
     "@/lib/server/referrals": { async readOwnReferral() { return { ...ready, ...options.referral }; } },
     "@/lib/server/userWallet": {
       async currentUserId() { return options.owner === undefined ? OWNER : options.owner; },
@@ -194,6 +195,24 @@ test("a saved envelope that does not match its row is never submitted", async ()
     assert.equal(h.net.submissions.length, 0, tamper);
     assert.equal(payoutRow(h.db)!.status, "submitted", tamper);
   }
+});
+
+// Owner, 22 Dec 2026: inviting friends is hidden for now, so the server refuses too, whatever an old page still sends.
+test("while referral is hidden no claim or trustline starts, and a payout already signed is still settled", async () => {
+  const claim = harness({ hidden: true });
+  assert.deepEqual(plain(await claim.api.claimReferralReward()), { status: "unavailable" });
+  assert.equal(payoutRow(claim.db), undefined, "no payout row is created");
+  assert.equal(claim.net.submissions.length, 0);
+  const line = harness({ hidden: true, recipient: "none", referral: { usdcTrustline: false } });
+  assert.deepEqual(plain(await line.api.setupReferralUsdcTrustline()), { status: "unavailable" });
+  assert.equal(line.net.submissions.length, 0);
+
+  const signed = harness({ hidden: true });
+  const envelope = savedEnvelope(signed.net, signed.treasury, signed.user.publicKey());
+  submittedRow(signed.db, signed, envelope);
+  signed.net.land(envelope.tx);
+  assert.deepEqual(plain(await signed.api.claimReferralReward()), { status: "paid", hash: envelope.hash });
+  assert.equal(signed.net.submissions.length, 0);
 });
 
 test("the explicit referral trustline step signs one changeTrust with the user's own wallet", async () => {

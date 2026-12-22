@@ -1,13 +1,11 @@
 // Organizer follows (20261204170000_organizer_follows.sql): a signed-in, non-anonymous account follows an organizer's
-// wallet; only the count is public. The server module runs in a VM with every dependency stubbed: no database,
-// network or session is touched.
+// wallet; only the count is public. The server module runs over stand-ins for the database and the session.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as follows from "../lib/organizer-follows.ts";
 import { ORGANIZER_PROFILE_COPY } from "../lib/i18n/organizer-profile.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -82,19 +80,15 @@ function server(options: { account?: Account; count?: number | null; own?: boole
       return result(options.rpcError ? { data: null, error: { code: "x" } } : { data: options.rpc ?? { ok: true, following: true, followers: 1 }, error: null });
     },
   };
-  const exports = {} as typeof import("../lib/server/organizerFollows.ts");
-  const code = ts.transpileModule(read("../lib/server/organizerFollows.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@stellar/stellar-sdk") return { StrKey: { isValidEd25519PublicKey: (value: string) => /^G[A-Z2-7]{55}$/.test(value) } };
-    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => admin };
-    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => options.configured ?? true };
-    if (name === "@/lib/server/accountWallet") return { async readAccountWallet() { calls.account++; return options.account ?? { ok: true, ownerId: owner, address: mine }; } };
-    if (name === "@/lib/organizer-follows") return follows;
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { ...exports, calls };
+  const api = appRequire({ stubs: {
+    // The fixture wallets have the shape of an address, not its checksum.
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (value: string) => /^G[A-Z2-7]{55}$/.test(value) } },
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
+    "@/lib/server/accountWallet": { async readAccountWallet() { calls.account++; return options.account ?? { ok: true, ownerId: owner, address: mine }; } },
+  } })<typeof import("../lib/server/organizerFollows.ts")>("@/lib/server/organizerFollows");
+  return { ...api, calls };
 }
 
 test("anyone reads the count; only the signed-in viewer learns their own follow, and never who else follows", async () => {

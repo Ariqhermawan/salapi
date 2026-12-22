@@ -11,10 +11,10 @@ import { legalPage, legalUpdatedLine, type LegalDoc } from "@/lib/i18n/legal";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { ScreenHeader, accountKitStyles as styles } from "./AccountKit";
 
-export default function LegalScreen({ doc }: { doc: LegalDoc }) {
+export default function LegalScreen({ doc, causeV5 }: { doc: LegalDoc; causeV5?: boolean }) {
   const { locale } = useT();
   const back = useGoBack("/you");
-  const page = legalPage(locale, doc);
+  const page = legalPage(locale, doc, causeV5);
   const webView = useWebView();
   const phone = <div className={styles.screen} data-legal-page={doc}>
     <ScreenHeader title={page.title} onBack={back} backLabel={accountCopy(locale).back} />

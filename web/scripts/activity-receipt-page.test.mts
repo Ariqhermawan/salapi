@@ -16,6 +16,9 @@ import * as causeView from "../lib/cause-v2-view.ts";
 import * as causeCopy from "../lib/i18n/cause-v42.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
+// The app adds the year to a date from another year, so these 2026 dates read longer from 2027 on.
+const YEAR = new Date().getFullYear() === 2026 ? "" : " 2026,";
+
 // Renders the actual receipt page (TransferActivityDetail) with real React SSR. Market prices, the
 // poster canvas and the phone-layer portal are isolated; no network, auth or chain call is reachable.
 const source = ts.transpileModule(readFileSync(new URL("../components/screens/TransferActivityDetail.tsx", import.meta.url), "utf8"),
@@ -365,8 +368,8 @@ test("the server writes the receipt's day and time in the viewer's zone, as the 
   assert.match(text(render(receipt, { timeZone: "UTC" })), /, 06:32 /);
   // A late-night movement is that day in Jakarta, the day before in UTC.
   const late = base({ createdAt: "2026-11-28T20:15:00Z" });
-  assert.match(text(render(late, { timeZone: "Asia/Jakarta" })), /Nov 29, 03:15 /);
-  assert.match(text(render(late, { timeZone: "UTC" })), /Nov 28, 20:15 /);
+  assert.match(text(render(late, { timeZone: "Asia/Jakarta" })), new RegExp(`Nov 29,${YEAR} 03:15 `));
+  assert.match(text(render(late, { timeZone: "UTC" })), new RegExp(`Nov 28,${YEAR} 20:15 `));
 });
 
 test("the receipt bar reads Share then Done, Done in blue, as every Thank you and success screen (owner, 14 Dec 2026)", () => {

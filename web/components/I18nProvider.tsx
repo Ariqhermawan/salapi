@@ -22,6 +22,10 @@ import { DICTS } from "@/lib/i18n/dictionaries";
 // to USD while existing explicit choices remain intact.
 const CURRENCY_PREF_KEY = CURRENCY_COOKIE;
 const YEAR = 31536000;
+// Home's balance pill kept its own currency until 23 Dec 2026, so a person who picked IDR there still saw USD in Settings,
+// Send and Donate. It now reads and writes the Currency here; its last pick becomes the Currency once (see the provider).
+const OLD_PILL_KEY = "salapi_home_balance_currency.v1";
+const OLD_PILL_CURRENCY: Readonly<Record<string, Locale>> = { PHP: "tl", IDR: "id", VND: "vi" };
 
 // Primitive snapshots stay referentially stable, including during hydration.
 // Browser preferences are an external store, not a mount-time state effect.
@@ -38,17 +42,19 @@ function writeCookie(name: string, value: string | null) {
 function preferencesSnapshot() {
   let storedLocale: string | null = null;
   let storedCurrency: string | null = null;
+  let oldPill = "";
   try { storedLocale = localStorage.getItem(LOCALE_COOKIE); } catch { /* Optional preference. */ }
   try { storedCurrency = localStorage.getItem(CURRENCY_PREF_KEY); } catch { /* Optional preference. */ }
+  try { oldPill = OLD_PILL_CURRENCY[localStorage.getItem(OLD_PILL_KEY) ?? ""] ?? ""; } catch { /* Optional preference. */ }
   const cookieLocale = readCookie(LOCALE_COOKIE);
   const cookieCurrency = readCookie(CURRENCY_COOKIE);
   const locale = isLocale(storedLocale) ? storedLocale : isLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE;
-  const currency = isLocale(storedCurrency) ? storedCurrency : storedCurrency === null && isLocale(cookieCurrency) ? cookieCurrency : "";
+  const currency = isLocale(storedCurrency) ? storedCurrency : storedCurrency === null && isLocale(cookieCurrency) ? cookieCurrency : oldPill;
   return `${locale}:${currency}`;
 }
-function subscribePreferences(notify: () => void) {
+function subscribePreferences(notify: (event: StorageEvent) => void) {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === LOCALE_COOKIE || event.key === CURRENCY_PREF_KEY) notify();
+    if (event.key === null || event.key === LOCALE_COOKIE || event.key === CURRENCY_PREF_KEY) notify(event);
   };
   window.addEventListener("storage", onStorage);
   return () => window.removeEventListener("storage", onStorage);
@@ -98,6 +104,21 @@ export function I18nProvider({ children, serverPreferences }: { children: React.
     if ((readCookie(LOCALE_COOKIE) ?? DEFAULT_LOCALE) !== storedLocale && isLocale(storedLocale)) writeCookie(LOCALE_COOKIE, storedLocale);
     if ((readCookie(CURRENCY_COOKIE) ?? "") !== storedCurrency) writeCookie(CURRENCY_COOKIE, isLocale(storedCurrency) ? storedCurrency : null);
   }, [storedLocale, storedCurrency]);
+  // The pill's old pick moves here once, when no Currency was ever chosen; an explicit Currency wins. The old key goes
+  // either way. The choice is read afresh: at hydration `storedCurrency` is still what the server read.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(OLD_PILL_KEY) === null) return;
+      const chosen = preferencesSnapshot().split(":")[1];
+      if (chosen) localStorage.setItem(CURRENCY_PREF_KEY, chosen);
+      localStorage.removeItem(OLD_PILL_KEY);
+    } catch { /* Optional preference. */ }
+  }, []);
+  // Another tab's newer choice wins over one made here, so every open tab shows the same currency and language.
+  useEffect(() => subscribePreferences(({ key }) => {
+    if (key !== CURRENCY_PREF_KEY) setLocaleState(null);
+    if (key !== LOCALE_COOKIE) setCurrencyPrefState(undefined);
+  }), []);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);

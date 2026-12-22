@@ -2,11 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as media from "../lib/campaign-media.ts";
 import * as updates from "../lib/cause-v2-updates.ts";
 import { causeV2UpdateMedia } from "../lib/cause-v2-activity.ts";
+import { appRequire } from "./app-require.ts";
 
 // Photos on a Cause v2/v3 update (owner, 14 Dec 2026): only paths in the cause's own folder, only objects that are
 // really stored as the JPEG their name says, and only URLs the server builds itself.
@@ -102,23 +101,15 @@ function actions(changes: Partial<State> = {}) {
     async remove(paths: string[]) { state.removed.push(...paths); return { data: [], error: null }; },
     async createSignedUploadUrl(path: string) { state.signed.push(path); return { data: { path, token: `token-${state.signed.length}` }, error: null }; },
   };
-  const modules: Record<string, unknown> = {
-    "node:crypto": crypto, "@/lib/campaign-media": media, "@/lib/cause-v2-updates": updates,
+  const real = appRequire({ stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: query, storage: { from: (name: string) => { assert.equal(name, "campaign-media"); return bucket; } } }) },
     "@/lib/supabase/env": { SUPABASE_URL: ORIGIN, supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { async getConfirmationWallet() { return { ownerId: OWNER, address: WALLET }; } },
     "@/lib/server/causeDeployments": { causeActionDeployment: () => ({ deployment: { key: "v3" }, id: "5" }) },
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign() { return { contractId: CONTRACT, campaign: { id: "5", config: { creator: state.creator } } }; } },
-  };
-  const code = ts.transpileModule(source("../app/cause-v2-updates-actions.ts"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports: Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>> = {};
-  runInNewContext(code, { exports, URL, Error, Uint8Array, Promise, require(name: string) {
-    if (!(name in modules)) throw new Error(`Unexpected import ${name}`);
-    return modules[name];
-  } });
-  // Results cross back from the VM realm as plain data, so deepEqual compares values, not prototypes.
-  const api = Object.fromEntries(Object.entries(exports).map(([name, run]) => [name, async (...args: unknown[]) => plain(await run(...args))]));
+  } })<Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>>("@/app/cause-v2-updates-actions");
+  // As the browser gets them: plain data.
+  const api = Object.fromEntries(Object.entries(real).map(([name, run]) => [name, async (...args: unknown[]) => plain(await run(...args))]));
   return { api, state };
 }
 

@@ -3,7 +3,7 @@
 // The page donors read for a Cause v5 (/cause/v5-<n>): the live cause page's parts and layout (components/screens/
 // CauseV2DetailScreen.tsx) with "Where the money went" (board Y4) as its Proof tab and no escrow or ratings. It never
 // names the exchange, its address or a memo (they are not in the view), never calls money on its way paid out, and
-// promises no refund button: there is none yet.
+// speaks of refunds only once they are open (RefundCard.tsx).
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -12,6 +12,7 @@ import { RiArrowRightSLine, RiArrowRightUpLine, RiBookmarkFill, RiBookmarkLine, 
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseBudget from "@/components/cause/CauseBudget";
+import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import CausePartnerCard from "@/components/cause/CausePartner";
@@ -26,29 +27,32 @@ import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
-import type { CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
+import type { CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5RefundActions } from "@/lib/cause-v5-view";
 import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
-import { savedCauseId } from "@/lib/saved-causes";
+import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
 import own from "./CauseV5.module.css";
+import RefundCard, { type RefundStatus } from "./RefundCard";
 
 const TABS = ["Activity", "Proof"] as const;
 const SHOWN = 4;
 const usdc = (units: string) => formatUsdcList(units).replace("$", "");
 
-/** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it. */
-export default function DonorScreen({ view, isOwner, now }: { view: CauseV5PublicView; isOwner: boolean; now: number }) {
+/** `now`: the server's clock in milliseconds, so the first client frame matches the markup. `isOwner`: the reader runs it.
+ *  `refund`: what this reader can take back, once refunds are open. */
+export default function DonorScreen({ view, isOwner, now, refund }: { view: CauseV5PublicView; isOwner: boolean; now: number;
+  refund?: { status: RefundStatus; actions: CauseV5RefundActions } }) {
   const { routeId, title, state, page } = view;
   const router = useRouter();
   const search = useSearchParams();
   const t = useCauseCopy();
   const locale = useCauseLocale();
-  const v = causeV5GiveCopy(locale);
+  const v = causeV5GiveCopy(locale), r = causeV5RefundCopy(locale);
   const web = useWebView(), barInCard = useWebLayoutShown();
   const frame = useAppFrame();
   const toast = useCauseToast();
@@ -58,15 +62,15 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   const [file, setFile] = useState<number | null>(null);
   // Board Y4: once money has left the cause, where it went comes first, before the story on a phone.
   const moved = view.withdrawnUnits !== "0";
-  const [tab, setTab] = useState<(typeof TABS)[number]>(moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(search?.get("tab") !== "activity" && moved || search?.get("tab") === "proof" ? "Proof" : "Activity");
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [refreshing, startRefresh] = useTransition();
   const [options, setOptions] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [reportError, setReportError] = useState("");
-  const canSave = savedCauseId(routeId) !== null;
-  const savedCauses = useSavedCauses(canSave);
+  const savedCauses = useSavedCauses(true);
   const saved = savedCauses.ids.includes(routeId);
 
   const photos = page?.photos.length ? page.photos : view.photoUrl ? [view.photoUrl] : [];
@@ -85,8 +89,12 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
-  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
-    : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: v("Donations and withdrawals are closed.") }
+  const left = view.poolUnits !== "0";
+  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: left
+      ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
+      : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
+    : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: left && state === "Refunding"
+      ? r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") : v("Donations and withdrawals are closed.") }
       : state !== "Paused" && !taking ? { chip: t("Closed"), tone: "faded", line: v("Donations are closed. The organizer can still withdraw what was raised.") } : null;
 
   const path = `/cause/${routeId}`;
@@ -141,13 +149,12 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
   </Link>;
   const donate = <>{t("Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></>, primary = `${styles.btn} ${styles.btnPrimary}`;
   const paused = state === "Paused";
-  const ctaBar = <div className={styles.ctaBar} data-cause={canSave ? "" : undefined} data-closed={(canSave && !taking && !paused) || undefined}
-    data-solo={!canSave && !taking && !paused ? "" : undefined}>
-    {canSave && <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
+  const ctaBar = <div className={styles.ctaBar} data-cause="" data-closed={(!taking && !paused) || undefined}>
+    <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSave}`} aria-pressed={saved}
       aria-label={saved ? t("Remove from saved causes") : t("Save this cause")} aria-busy={savedCauses.pending === routeId || undefined} onClick={() => void toggleSaved()}>
-      {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>}
+      {saved ? <RiBookmarkFill size={20} aria-hidden="true" /> : <RiBookmarkLine size={20} aria-hidden="true" />}</button>
     <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} onClick={() => setSharing(true)}>{t("Share")}</button>
-    {taking ? <Link className={primary} href={`/donate/${routeId}`} data-testid="cause-v5-donate">{donate}</Link>
+    {taking ? <Link className={primary} href={`/donate/${routeId}`} data-testid="cause-v5-donate" data-quick-donate="">{donate}</Link>
       : paused && <button type="button" className={primary} disabled>{donate}</button>}
     {paused && <p>{t("Donations are paused.")}</p>}
   </div>;
@@ -169,6 +176,9 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
           preload="metadata" aria-label={t("Proof video")} />)}
       </div>}
     </section>
+    {/* The newest donor comments on a phone, as on every other cause (C14); See all opens Activity, where each sits under its donation. */}
+    {!web && <CauseDonorComments routeId={routeId} preview={3} className={`${styles.card} ${styles.mt3} ${styles.comments}`}
+      onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
   const gifts = { donations: (view.gifts ?? []).map(gift => ({ id: gift.hash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? undefined, grossStroops: gift.amountUnits,
     amountUsd: null, confirmedAt: new Date(gift.at).toISOString(), transactionHash: gift.hash })), donationsAvailable: view.gifts !== null, updates: [], updatesAvailable: true };
@@ -223,11 +233,12 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
           </div>}
           {barInCard && ctaBar}
         </section>
+        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left} status={refund.status} actions={refund.actions} onToast={toast.show} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
-          <div className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
+          <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
             {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
-          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC"
+          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" routeId={routeId}
             refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} />}
         </WebColumn>
         {!web && moved && storyBlock}
@@ -249,9 +260,9 @@ export default function DonorScreen({ view, isOwner, now }: { view: CauseV5Publi
         {isOwner && manage(() => setOptions(false))}
         <button type="button" className={styles.navRow} onClick={() => { setOptions(false); setSharing(true); }}>
           <span className={styles.methodBadge} aria-hidden="true"><RiShareLine size={20} /></span><span className={styles.labelSm}>{t("Share")}</span></button>
-        {canSave && <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
+        <button type="button" className={styles.navRow} onClick={() => { setOptions(false); void toggleSaved(); }}>
           <span className={styles.methodBadge} aria-hidden="true">{saved ? <RiBookmarkFill size={20} /> : <RiBookmarkLine size={20} />}</span>
-          <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span></button>}
+          <span className={styles.labelSm}>{saved ? t("Remove from saved") : t("Save this cause")}</span></button>
         {!isOwner && <button type="button" className={styles.navRow} aria-busy={reportBusy || undefined} disabled={reportBusy} onClick={() => void openReport(false)}>
           <span className={styles.methodBadge} aria-hidden="true"><RiFlagLine size={20} /></span><span className={styles.labelSm}>{t("Report this cause")}</span></button>}
       </section>

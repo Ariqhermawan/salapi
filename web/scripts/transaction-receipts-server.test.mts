@@ -5,11 +5,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { xdr } from "@stellar/stellar-sdk";
-import ts from "typescript";
-import * as organizerTip from "../lib/organizer-tip.ts";
-import * as receipt from "../lib/transaction-receipt.ts";
+import { appRequire } from "./app-require.ts";
 
 type Raw = { source: string; to: string; amountUnits: string; preparedXdr: string; raw: Record<string, unknown> & {
   txHash: string; ledger: number; latestLedger: number; latestLedgerCloseTime: string | number; envelopeXdr: string; resultXdr: string;
@@ -67,22 +64,15 @@ function server(options: { reads?: unknown[]; failInsert?: string[]; missing?: s
   const db = database(options.failInsert, options.missing);
   const calls = { reads: 0, after: 0, hashes: 0 };
   const reads = [...(options.reads ?? [])];
-  const source = ts.transpileModule(readFileSync(new URL("../lib/server/transactionReceipts.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports: Record<string, unknown> = {};
-  const modules: Record<string, unknown> = {
-    "server-only": {}, "next/server": { after() { calls.after++; } },
-    "@/lib/confirmation-intent": { validConfirmationIntentId: (id: unknown) => typeof id === "string" && /^[0-9a-f-]{36}$/.test(id) },
-    "@/lib/organizer-tip": organizerTip, "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
+  const api = appRequire({ stubs: {
+    "next/server": { after() { calls.after++; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => db.client },
     "@/lib/server/stellar": {
       preparedContractCallHashAs() { calls.hashes++; return golden.plain.raw.txHash; },
       async readTransactionForReceipt() { calls.reads++; const next = reads.length > 1 ? reads.shift() : reads[0]; return next ?? null; },
     },
-    "@/lib/usdc": { USDC_TESTNET_SAC: USDC }, "@/lib/transaction-receipt": receipt,
-  };
-  runInNewContext(source, { exports, Date, JSON, Math, Promise, BigInt, Error, Number, String, Object, Array,
-    require(name: string) { assert.ok(name in modules, `Unexpected dependency ${name}`); return modules[name]; } });
-  return { api: exports as typeof import("../lib/server/transactionReceipts.ts"), db, calls };
+  } })<typeof import("../lib/server/transactionReceipts.ts")>("@/lib/server/transactionReceipts");
+  return { api, db, calls };
 }
 
 /** A Send receipt for golden.plain as Salapi would have written it, the reviewed envelope kept on the consumed intent. */

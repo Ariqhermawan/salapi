@@ -24,6 +24,13 @@ export function causeV5Phase(): CauseV5Phase {
   return setting === "default" || setting === "preview" ? setting : "off";
 }
 
+/** Whether Learn and Terms tell this viewer about Cause v5: everyone in `default`, only the owners in `preview` (the session is
+ *  read only then), nobody while it is off. Per user: never under app/api/public/** [C8]. */
+export async function causeV5ShownTo(readUserId: () => Promise<string | null>): Promise<boolean> {
+  const phase = causeV5Phase();
+  return phase === "default" || phase === "preview" && causeV5CreateFor(await readUserId().catch(() => null));
+}
+
 /** Whether this signed-in user's new causes are Cause v5. Per user: never under app/api/public/** [C8]. */
 export function causeV5CreateFor(userId: string | null): boolean {
   const phase = causeV5Phase();

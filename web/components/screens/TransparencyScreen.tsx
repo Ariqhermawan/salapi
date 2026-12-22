@@ -8,7 +8,10 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCameraLine, RiHandHeartLine, RiL
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
+import { amountInput } from "@/lib/ui/amount-input";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import { useLocalAmount } from "@/lib/ui/useLocalAmount";
+import TypeInRow from "@/components/wallet/TypeInRow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
@@ -27,7 +30,7 @@ import { isInsufficientBalance, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendS
 import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { shortfallLine as lineForShortfall, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { formatUsdcAvailable, formatUsdcExact, formatUsdcList, usdCentsToUsdcUnits, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
-import { isUsdcShortfall, usdcSpendCheck } from "@/lib/usdc-spend-check";
+import { isUsdcShortfall, usdcSpendCheck, type UsdcSpendingBalance } from "@/lib/usdc-spend-check";
 import { VAULT_CHANGED } from "@/lib/vault-usdc";
 import { rememberVaultContribution, VAULT_GIFT_EVENT } from "@/lib/vault-confirmed-contributions";
 import DisasterControls from "@/components/DisasterControls";
@@ -112,9 +115,10 @@ type ServerShortfall = ShortfallFigures & { amount: string };
 /** The USDC vault's server answer for one amount: which line blocks it (USDC, its trustline, or the XLM fee). */
 type ServerUsdcShortfall = UsdcShortfallFigures & { amount: string };
 
-/** Dollar text typed in the amount field, as integer cents (no floating point). */
+/** The amount's dollar text, as integer cents (no floating point). A local amount can make more than the six digits the
+ *  field takes in dollars: read all the same, so it is answered by the balance and not by nothing. */
 function centsOf(text: string): number | null {
-  if (!/^\d{1,6}(?:\.\d{0,2})?$/.test(text)) return null;
+  if (!/^\d{1,12}(?:\.\d{0,2})?$/.test(text)) return null;
   const [whole, fraction = ""] = text.split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
@@ -238,13 +242,15 @@ function DisasterCard({ disaster, href, raised, status, copy, showcase }: {
   </article>;
 }
 
-export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null, archive = false,
+export default function TransparencyScreen({ vaultKey, initialPhase = "view", from, harnessBalance = null, harnessUsdc = null, archive = false,
   contribute: contributeOffered = true, rollout = false }: {
   /** The vault this screen reads and acts on, chosen by the server route [C3]; never a contract id. */
   vaultKey: VaultKey;
   initialPhase?: "view" | "amount"; from?: string;
   /** Dev/CI E2E harness only (the route passes null in production): a set spendable balance instead of the wallet read. */
   harnessBalance?: AvailableBalance | null;
+  /** Dev/CI E2E harness only: a set USDC line (`salapi_e2e_usdc`) beside `harnessBalance`, the XLM fee balance. */
+  harnessUsdc?: UsdcSpendingBalance | null;
   /** `/vault/legacy-v4`: the XLM vault once the viewer's current vault is the USDC one. It takes no contributions. */
   archive?: boolean;
   /** Whether this is the viewer's current vault, the only one Contribute goes to [C9]. */
@@ -287,12 +293,20 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   const [phase, setPhase] = useState<"view" | "amount" | "review" | "done">(initialPhase);
   const [controlsOpen, setControlsOpen] = useState(false);
   // The amount starts empty; back from adding money it is what was left (src/lib/comeBack.ts useKept).
-  const [amount, setAmount] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute")?.amount ?? "" : "");
+  // The USDC vault's is typed in the Currency setting (K10, lib/ui/useLocalAmount): `typed.text` is what the field holds,
+  // and `amount` the exact dollars it makes, which is all this screen checks, shows and sends.
+  const [left] = useState(() => initialPhase === "amount" ? takeKept("/vault/contribute") : null);
+  const typed = useLocalAmount(usdc, left ?? undefined);
+  const amount = typed.usd;
+  const editAmount = (next: string) => {
+    if (typed.accepts(next, text => /^\d{0,6}(?:\.\d{0,2})?$/.test(text))) { typed.edit(next); setErr(""); }
+  };
+  const figure = amountInput(typed.text, typed.local, editAmount);
   const [serverShortfall, setServerShortfall] = useState<ServerShortfall | null>(null);
   const [serverUsdcShortfall, setServerUsdcShortfall] = useState<ServerUsdcShortfall | null>(null);
   // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
   // typed amount is handed back once.
-  const addMoney = useAddMoney(() => ({ amount }));
+  const addMoney = useAddMoney(() => typed.carried);
   const [done, setDone] = useState<Done | null>(null);
   const [err, setErr] = useState("");
   const [transitionPending, start] = useTransition();
@@ -401,7 +415,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
   // The USDC vault (PR-10): the dollars typed are exact USDC units, with no quote and no XLM estimate. The amount draws
   // on the USDC line and the network fee on XLM, each checked on its own (usdcSpendCheck); the fee never lowers the
   // USDC limit, and a missing or frozen line is named before anything is sent.
-  const usdcLine = usdc && spendingShown ? spendingUsdc(spendingShown) : null;
+  const usdcLine = usdc && spendingShown ? harnessBalance ? harnessUsdc : spendingUsdc(spendingShown) : null;
   const usdcAvailable = usdcLine ? BigInt(usdcLine.availableUnits) : null;
   const amountUnits = usdc && cents !== null && cents > 0 ? usdCentsToUsdcUnits(BigInt(cents)) : null;
   // Salapi pays the network fee (FEE-SPONSORSHIP.md): the contributor's XLM is not checked for it, and the fee row says so.
@@ -413,17 +427,20 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     try { return usdcSpendCheck({ amountUnits, usdc: usdcLine, xlm: spendable, feeStroops: usdcFee }); } catch { return null; }
   })();
   const usdcGap: UsdcShortfallFigures | null = !usdc || cents === null || cents < 100 ? null
-    : (usdcCheck && !usdcCheck.ok ? usdcCheck : null) ?? (serverUsdcShortfall?.amount === amount ? serverUsdcShortfall : null);
+    : (usdcCheck && !usdcCheck.ok ? usdcCheck : null) ?? (serverUsdcShortfall?.amount === typed.text ? serverUsdcShortfall : null);
   const usdcBlocked = !!usdcLine && (!usdcLine.trustline || !usdcLine.authorized);
   const usdcShort = !!usdcLine && !usdcBlocked && usdcAvailable !== null && usdcAvailable < USDC_UNITS_PER_DOLLAR;
   const usdcAmountError = amount === "" || cents === null ? null : cents < 100 ? "too-small" as const : usdcGap ? "insufficient" as const : null;
   const usdcLineText = usdcGap ? usdcShortfallLine(locale, usdcGap,
-    { balanceLine: limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", limit) }) : null;
+    { balanceLine: limit => copy("That is more than your Salapi balance of {amount}.").replace("{amount}", () => typed.limit(usdcGap.availableUnits, limit)) }) : null;
   // A quick amount above the USDC available is off; the XLM fee is its own line, so it never takes a preset away.
   const presetOff = (value: string) => usdc ? usdcAvailable !== null && BigInt(value) * USDC_UNITS_PER_DOLLAR > usdcAvailable : presetOffXlm(value);
   const canContribute = contributeOffered && !checking && (usdc
     ? !pending && pool?.ok === true && cents !== null && cents >= 100 && usdcAmountError === null && amountUnits !== null && !!usdcLine && !!spendable
     : canContributeXlm);
+
+  // Review holds the exact dollars; back on the amount, a local one follows the rate again.
+  function toAmount() { typed.release(); setPhase("amount"); }
 
   function contribute() {
     if (!canContribute) return;
@@ -453,9 +470,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         }
         if (!result.ok && isUsdcShortfall(result)) {
           // The server's check includes the exact network fee and rereads both lines: its answer goes under the amount.
-          setServerUsdcShortfall({ amount, reason: result.reason, availableUnits: result.availableUnits,
+          setServerUsdcShortfall({ amount: typed.text, reason: result.reason, availableUnits: result.availableUnits,
             xlmAvailableStroops: result.xlmAvailableStroops, feeStroops: result.feeStroops });
-          setPhase("amount");
+          toAmount();
           spending.refresh();
           return;
         }
@@ -529,6 +546,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     // The live Review donation (CauseV2DonationScreen) with the vault as the one destination: the vault takes the whole
     // amount, so there are no fee rows and no "Donate anonymously" box.
     const total = `$${((cents ?? 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const localTotal = amountUnits !== null ? typed.estimate(amountUnits) : null;
     const balanceText = usdc ? (usdcLine ? formatUsdcAvailable(usdcLine.availableUnits) : "")
       : balanceUsd ? `≈ ${balanceUsd}` : available !== null ? `${formatXlmDisplay(available.toString())} XLM` : "";
     const note = usdc ? amountUnits !== null ? copy(feeSponsored ? "You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."
@@ -538,11 +556,11 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       <div className={`${donate.screen} ${donate.review}`} data-one-page="" data-testid="vault-contribute-review">
         <SubmissionStatusPanel guard={submission} onRefresh={refresh} findTransaction={findContribution} />
         <header className={donate.header}>
-          <button type="button" aria-label={copy("Back")} disabled={pending} onClick={() => { if (!pending) setPhase("amount"); }}>
+          <button type="button" aria-label={copy("Back")} disabled={pending} onClick={() => { if (!pending) toAmount(); }}>
             <RiArrowLeftSLine size={20} aria-hidden="true" /></button>
           <div className={donate.headerText}><h1>{copy("Review contribution")}</h1><p>{copy("Disaster Vault")}</p></div>
         </header>
-        <div className={donate.total}><strong>{total}</strong><span>{copy("You pay")}</span></div>
+        <div className={donate.total}><strong>{total}</strong><span>{copy("You pay")}{localTotal ? ` · ${localTotal}` : null}</span></div>
         <h2 className={donate.groupLabel}>{copy("From")}</h2>
         <section className={donate.breakdown}><div className={donate.row}>
           <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
@@ -579,6 +597,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     const shownLine = usdc ? usdcLineText : shortfallLine;
     // Add money tops up what the amount draws on; a fee shortfall points to Salapi support, and a missing line needs Enable USDC.
     const offerAddMoney = shownError === "insufficient" && (!usdc || usdcGap?.reason === "balance");
+    const localPresets = typed.presets(usdcAvailable);
     const offerEnableUsdc = usdc && (usdcGap?.reason === "no_trustline" || (!!usdcLine && !usdcLine.trustline));
     return (
       <div className={parts.flow} data-testid="vault-contribute-amount">
@@ -594,26 +613,28 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
               <p>{empty ? copy("Add money to contribute to the vault.") : copy("Contributions start at $1. Add money to give to the vault.")}</p>
             </div>
           </div> : <section className={`${parts.card} ${parts.amountCard}`} aria-label={copy("Contribution amount")}>
-            <label htmlFor="disaster-contribution">{copy("Amount · USD")}</label>
-            <AmountTapArea className={parts.amountInput}>
-              <span aria-hidden="true">$</span>
-              <input id="disaster-contribution" inputMode="decimal" autoComplete="off" placeholder="0" value={amount} disabled={pending}
-                style={{ width: `${Math.max(1, amount.length) + 0.4}ch` }}
-                onChange={event => { if (/^\d{0,6}(?:\.\d{0,2})?$/.test(event.target.value)) { setAmount(event.target.value); setErr(""); } }} />
+            <label htmlFor="disaster-contribution">{copy("Amount · USD").replace("USD", typed.code)}</label>
+            <AmountTapArea className={parts.amountInput} {...figure.row}>
+              <span aria-hidden="true">{typed.symbol}</span>
+              <input id="disaster-contribution" inputMode="decimal" autoComplete="off" placeholder="0" disabled={pending} {...figure.field}
+                style={{ width: `${figure.wide + 0.4}ch` }} />
             </AmountTapArea>
+            <TypeInRow typed={typed} units={amountUnits} typing disabled={pending} onFlip={() => { typed.flip(); setErr(""); }} />
             <span className={parts.amountSub}>
               {!usdc && amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
               {/* A USDC contributor sees no XLM (owner decision, 7 Dec 2026); "Paid by Salapi" only while Salapi pays the fee. */}
               {feeSponsored && !shownError ? <span data-testid="vault-usdc-fee-sponsored">{copy("Network fee · Paid by Salapi")}</span>
                 : usdc && !shownError ? <span aria-hidden="true">&nbsp;</span> : null}
               {shownError ? <span className={parts.amountError} role="status" data-shortfall={shownReason}>{shownError === "insufficient"
-                ? shownLine : copy("Enter $1 or more.")}</span> : null}
+                ? shownLine : typed.minimum(copy("Enter $1 or more."))}</span> : null}
               {offerAddMoney ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}
               {offerEnableUsdc && shownError ? <span style={{ display: "block", marginTop: 4 }}><Link className={parts.link} href="/receive">{copy("Enable USDC")}</Link></span> : null}
             </span>
-            <div className={parts.presets}>
-              {PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending || presetOff(value)}
-                onClick={() => { setAmount(value); setErr(""); }}>${value}</button>)}
+            <div className={parts.presets} data-local={localPresets ? "" : undefined}>
+              {localPresets ? localPresets.map(({ label, text, off }) => <button key={text} type="button" aria-pressed={typed.text === text} disabled={pending || off}
+                onClick={() => editAmount(text)}>{label}</button>)
+                : PRESETS.map(value => <button key={value} type="button" aria-pressed={amount === value} disabled={pending || presetOff(value)}
+                  onClick={() => editAmount(value)}>${value}</button>)}
             </div>
           </section>}
           <div role="group" aria-label="Contribution destination" style={{ marginTop: 12 }}>
@@ -635,7 +656,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
         <PinnedBar>
           {isShort
             ? <button type="button" className={`${parts.button} ${parts.primary}`} onClick={addMoney}>{copy("Add money")}<RiArrowRightSLine size={18} aria-hidden="true" /></button>
-            : <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} onClick={() => { setErr(""); setPhase("review"); }}>
+            : <button type="button" className={`${parts.button} ${parts.primary}`} disabled={!canContribute} onClick={() => { setErr(""); if (typed.settle() === null) return; typed.hold(); setPhase("review"); }}>
               {copy("Review contribution")}<RiArrowRightSLine size={20} aria-hidden="true" />
             </button>}
         </PinnedBar>
@@ -773,7 +794,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
       }) : null} />
     <h2 className={vault.sectionTitle}>{copy("Updates from aid groups")}</h2>
     <p className={`${parts.card} ${vault.updatesEmpty}`}><RiCameraLine size={20} aria-hidden="true" />{copy("No updates yet. Aid groups invited by Salapi will post photos, videos and receipts here.")}</p>
-    {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{pool.error}</p> : null}
+    {pool && !pool.ok ? <p role="status" className={styles.amountNote}>{copy("The Vault could not be read right now. Try again in a moment.")}</p> : null}
     {pool?.ok && (guardian || partnerLink) ? <div className={vault.guardian}>
       <DisasterPartnersV4 pool={pool} vaultKey={vaultKey} onRefresh={refresh} guardian={guardian}
         initialReference={partnerLink ?? (featured ? partnerReference(featured) : null)} scrollToOnLoad={!!partnerLink} partnerPath={vaultPartnerPath(vaultKey, rollout)} />

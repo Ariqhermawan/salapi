@@ -52,11 +52,12 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, no app screen yet)
+## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, app screens in preview)
 
 - **Status:** deployed as
-  `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`. Only the daily
-  TTL keeper uses it; no app screen creates, funds or pays out a v5 cause yet.
+  `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`. The app
+  screens are in preview: only selected accounts can create a v5 cause, and none
+  has been created yet (read from the contract on 22 Dec 2026).
 - `contracts/cause-campaign-v5` lets the creator take out money at any time.
   Every take-out needs two signatures: the creator's, and a fresh attestor
   permit. The permit is valid for 5 minutes, works once, and is bound to the

@@ -1,31 +1,21 @@
 // Tip the organizer (owner request, 5 Dec 2026; organizer_tips, 20261205120000). The profile's Tip button opens the tip
 // flow (never a cause's donate screen); the tip is a username Send whose saved review binds the tip context; a row is
 // written only after the transfer is confirmed on chain, once per hash; the public history never carries a name, photo,
-// wallet or hash for an Anonymous tip; and the totals add up. Server modules run in a VM with every dependency stubbed:
-// no database, network or session is touched.
+// wallet or hash for an Anonymous tip; and the totals add up. The server modules are the real ones, with their
+// database, session and wallet reads replaced: no database, network or session is touched.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import * as tip from "../lib/organizer-tip.ts";
 import { anonymousTip, cardKindLabel, receiptTitle } from "../lib/activity-receipt.ts";
 import { ORGANIZER_PROFILE_COPY } from "../lib/i18n/organizer-profile.ts";
 import { ORGANIZER_TIP_COPY } from "../lib/i18n/organizer-tip.ts";
 import { XLM_ACTIVITY_ASSET, USDC_ACTIVITY_ASSET, type WalletActivityItem } from "../lib/wallet-activity.ts";
+import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
-const compile = (path: string) => ts.transpileModule(read(path), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-function load<T>(path: string, modules: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
-  const exports = {};
-  runInNewContext(compile(path), { exports, AbortSignal, Buffer, URLSearchParams, ...globals, require(name: string) {
-    if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`);
-    return modules[name];
-  } });
-  return exports as T;
-}
 
 const owner = "00000000-0000-4000-8000-000000000001";
 const organizer = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
@@ -175,12 +165,8 @@ test("the tip context is exactly a kind, the organizer wallet and the display ch
 type ActionCalls = { prepare: unknown[][]; confirm: unknown[][]; record: unknown[]; status: string[]; consumed: unknown[][]; saved: string[] };
 function tipActions(options: { handle?: string | null; confirm?: unknown; status?: unknown; intent?: unknown; preparedHash?: string | null; record?: unknown; ready?: boolean } = {}) {
   const calls: ActionCalls = { prepare: [], confirm: [], record: [], status: [], consumed: [], saved: [] };
-  const api = load<{
-    prepareOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
-    confirmOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
-    checkSubmittedOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
-  }>("../app/organizer-tip-actions.ts", {
-    "./actions": {
+  const api = appRequire({ stubs: {
+    "@/app/actions": {
       async myHandle() { return options.handle === undefined ? "reader" : options.handle; },
       async prepareUsernameSend(...args: unknown[]) { calls.prepare.push(args); return { ok: true, intentId, recipient: organizer, amountStroops: "50000000", feeStroops: "100", sender: tipper }; },
       async confirmUsernameSend(...args: unknown[]) { calls.confirm.push(args); return options.confirm ?? { ok: true, to: organizer, hash, link: `https://x/${hash}`, amountStroops: "50000000", tipId: intentId }; },
@@ -192,14 +178,17 @@ function tipActions(options: { handle?: string | null; confirm?: unknown; status
         payload: { network: "Testnet", username: "readers_club", sender: tipper, recipient: organizer, amountStroops: "50000000", context: tip.tipContext(organizer, false) },
       } : options.intent; },
     },
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": { async beginSendReceipt(_secret: string, _xdr: string, call: { source: string }, review: { intentId: string; ownerId: string }) { return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash: "0".repeat(64) }; }, async finishSendReceipt() {}, async checkOwnSendReceipt() { return null; }, async latestUnresolvedSendReceipt() { return null; } },
+    "@/lib/server/actionErrors": { noteActionFailure() {} },
     "@/lib/server/organizerTips": {
       async organizerTipsReady() { return options.ready ?? true; },
       async isSavedTransaction(xdr: string, networkHash: string) { calls.saved.push(networkHash); return xdr === "saved-xdr" && networkHash === (options.preparedHash === undefined ? hash : options.preparedHash); },
       async recordOrganizerTip(input: unknown) { calls.record.push(input); return options.record === undefined ? { id: intentId } : options.record; },
     },
-    "@/lib/organizer-tip": tip,
-  });
+  } })<{
+    prepareOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
+    confirmOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
+    checkSubmittedOrganizerTip(...args: unknown[]): Promise<Record<string, unknown>>;
+  }>("@/app/organizer-tip-actions");
   return { api, calls };
 }
 
@@ -342,21 +331,18 @@ function tipServer(options: ServerOptions = {}) {
       return chain;
     },
   };
-  const api = load<{
+  const api = appRequire({ stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
+    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
+    "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false },
+  } })<{
     recordOrganizerTip(input: unknown): Promise<{ id: string } | null>;
     readOrganizerTipsPage(wallet: unknown, before?: string | null): Promise<tip.OrganizerTipsPage>;
     organizerTipsReady(): Promise<boolean>;
     attachOrganizerTips(wallet: string, items: WalletActivityItem[], ownerId?: string | null): Promise<{ items: WalletActivityItem[]; withheld: Set<string> }>;
     preparedTransactionHash(xdr: string): string | null;
     isSavedTransaction(xdr: string, networkHash: string): Promise<boolean>;
-  }>("../lib/server/organizerTips.ts", {
-    "server-only": {}, "@stellar/stellar-sdk": sdk, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
-    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
-    "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false, CONTRACTS: { disasterV4Usdc: TIP_VAULT } },
-    "@/lib/usdc": { USDC_WITHDRAWAL_FEE_WALLET: TIP_SALAPI },
-    "@/lib/organizer-tip": tip,
-  }, { Date });
+  }>("@/lib/server/organizerTips");
   return { api, calls };
 }
 
@@ -561,7 +547,6 @@ test("an Anonymous tip row carries no tipper wallet or fee payer, even when the 
   assert.match(detail, /t\("anonymousTipNote"\)/);
   assert.match(read("../components/screens/ActivityReceiptSheet.tsx"), /const stellarHref = hiddenTipper \? null : explorerUrl\(receipt\.hash\);/);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /!item\.context && !anonymousTip\(item\) \? handles\.get/);
-  assert.match(read("../components/screens/ArisanNotificationsScreen.tsx"), /!\(entry\.item\.direction === "received" && entry\.item\.tip\?\.anonymous\)/);
 });
 
 test("migration missing: the saved review alone keeps an Anonymous tip anonymous, and nothing is written", async () => {

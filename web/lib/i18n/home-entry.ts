@@ -18,6 +18,8 @@ export const ENTRY_COPY = {
   "@{name} is available": ["Available ang @{name}", "@{name} bisa dipakai", "Bạn có thể dùng @{name}"],
   "Checking @{name}…": ["Chine-check ang @{name}…", "Memeriksa @{name}…", "Đang kiểm tra @{name}…"],
   "Claim": ["I-claim", "Klaim", "Đăng ký"],
+  // Home's popup (components/UsernameHomeSheet.tsx)
+  "Not now": ["Hindi muna", "Nanti saja", "Để sau"],
   "@{name} is yours": ["Sa iyo na ang @{name}", "@{name} sekarang milik kamu", "@{name} là của bạn"],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
   // Sign in (source `Arrive.tsx`)
@@ -136,7 +138,6 @@ export const ENTRY_COPY = {
   "{count} donors this week": ["{count} donor ngayong linggo", "{count} donatur minggu ini", "{count} người ủng hộ tuần này"],
   "1 donor this week": ["1 donor ngayong linggo", "1 donatur minggu ini", "1 người ủng hộ tuần này"],
   "Ends today": ["Matatapos na ngayong araw", "Berakhir hari ini", "Kết thúc hôm nay"],
-  "The story, activity and proof are on the cause's full page.": ["Nasa full page ng fundraiser ang kuwento, activity at proof.", "Cerita, aktivitas, dan bukti ada di halaman lengkap galang dana.", "Câu chuyện, hoạt động và bằng chứng có ở trang chi tiết của mục đích."],
 } as const;
 
 export type EntryPhrase = keyof typeof ENTRY_COPY;

@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { causeV5Rules } from "./cause-v5-rules.ts";
 
 // Terms and Privacy, after the prototype's Terms67 and Privacy68 (src/screens/You57.tsx).
 // The rules sections describe Cause v2, the rules new causes run under; older causes settle
@@ -284,7 +285,12 @@ const PRIVACY: Record<Locale, LegalPage> = {
   },
 };
 
-export function legalPage(locale: Locale, doc: LegalDoc): LegalPage {
-  const pages = doc === "terms" ? TERMS : PRIVACY;
-  return pages[locale] ?? pages.en;
+/** `causeV5`: this viewer sees Cause v5 (causeV5ShownTo). Terms then has its section first, and the older causes' rules open by
+ *  saying which causes they are for, in place of their first sentence ("New causes run on…"). */
+export function legalPage(locale: Locale, doc: LegalDoc, causeV5 = false): LegalPage {
+  const pages = doc === "terms" ? TERMS : PRIVACY, page = pages[locale] ?? pages.en;
+  if (!causeV5 || doc !== "terms") return page;
+  const rules = causeV5Rules(locale), [intro, causes, ...rest] = page.sections, [first, ...others] = causes.paragraphs;
+  const older = `${rules.olderTerms}${first.slice(first.indexOf(". ") + 1)}`;
+  return { ...page, sections: [intro, rules.terms, { ...causes, paragraphs: [older, ...others] }, ...rest] };
 }

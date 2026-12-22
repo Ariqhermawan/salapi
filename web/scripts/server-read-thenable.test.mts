@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 // A promise a Server Component passes to a Client Component as a prop arrives as React Flight's own thenable
@@ -23,7 +24,7 @@ test("a Flight-style thenable cannot be chained directly, and Promise.resolve ad
   assert.equal(await Promise.resolve(flightThenable(null)).catch(() => "caught"), null);
 });
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const source = (path: string) => readFileSync(join(root, path), "utf8");
 
 test("every consumer of a server-started read adopts it before chaining", () => {

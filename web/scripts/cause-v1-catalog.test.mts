@@ -1,25 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as sdk from "@stellar/stellar-sdk";
 import * as React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
-import * as ReactDOM from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { CauseV1Campaign } from "../lib/cause-campaign-v1.ts";
-import * as causeRoutes from "../lib/cause-v1-route.ts";
-import * as causeDetail from "../lib/cause-v1-detail.ts";
-import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
-import { USERNAME_PATTERN } from "../lib/username-onboarding.ts";
-import * as memoize from "../lib/server/memoize-success.ts";
+import type { CauseV1DetailQuery } from "../lib/cause-v1-route.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
-import * as causeDeploymentRoutes from "../lib/cause-deployment.ts";
-import * as causeTrending from "../lib/cause-trending.ts";
-import * as causeBudget from "../lib/cause-budget.ts";
-import * as causePartner from "../lib/cause-partner.ts";
+import { appRequire } from "./app-require.ts";
 
 const contract = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
 const usernameRegistry = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
@@ -30,26 +18,7 @@ const now = 1_800_000_000;
 const cutoff = now - 7 * 86_400;
 const wallet = (byte: number) => sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, byte)).publicKey();
 
-function load<T>(path: string, imports: Record<string, unknown>): T {
-  const code = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText;
-  const exports = {};
-  runInNewContext(code, { exports, URL, Response, AbortSignal, Buffer, process: { env: { NEXT_PUBLIC_SITE_URL: site } }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/cause-budget") return causeBudget;
-    if (name === "@/lib/cause-partner") return causePartner;
-    if (name === "@stellar/stellar-sdk") return sdk;
-    if (name === "node:crypto") return { createHash };
-    if (name === "react/jsx-runtime") return jsxRuntime;
-    if (name === "@/lib/cause-v1-route") return causeRoutes;
-    if (name === "@/lib/cause-v1-detail") return causeDetail;
-    if (name === "@/lib/server/memoize-success") return memoize;
-    if (Object.hasOwn(imports, name)) return imports[name];
-    throw new Error(`Unexpected import ${name}`);
-  } });
-  return exports as T;
-}
+const load = <T,>(path: string, stubs: Record<string, unknown>) => appRequire({ stubs, globals: { process: { env: { NEXT_PUBLIC_SITE_URL: site } } } })<T>(path);
 
 const uuid = (id: string) => `00000000-0000-4000-8000-${id.padStart(12, "0")}`;
 
@@ -103,18 +72,16 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
     limit(count: number) { assert.equal(count, calls.ids.length); return query; },
     async abortSignal(signal: AbortSignal) { assert.ok(signal instanceof AbortSignal); return { data: publications.map(item => item.row).filter(row => calls.ids.includes(row.campaign_id)) }; },
   };
-  const drafts = load("../lib/server/causeV1Drafts.ts", { sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
-    "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
-    "@/lib/server/confirmationIntent": {}, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": chain,
-    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }) });
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
+    "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true }, "@/lib/server/stellar": chain,
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }),
+    // The campaigns here are already in their parsed shape.
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value }, "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": chain, "@/lib/server/causeV1Drafts": drafts,
     "@/lib/server/causeV1Trending": { readCauseV1Trending: async () => { calls.trend++; return options.trendingUnavailable ? null : { asOf: String(now), counts: new Map([["6", 4]]),
       // Cause 6: three donors and the creator's own gift, which Trending never counts (each over the 1-unit minimum).
       donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 90_000_000n }], [wallet(7), { latest: now - 60, net: 50_000_000n }],
         [wallet(8), { latest: now - 4 * 86_400, net: 50_000_000n }], [wallet(9), { latest: now - 2 * 86_400, net: 100_000_000n }]])]]) }; } },
-    "@/lib/cause-trending": causeTrending,
   });
   return { api, calls };
 }
@@ -175,7 +142,7 @@ test("Donate browse shows listed proof and release history without exposing ende
   assert.equal(result.page.causes[0].ratings?.sum, 9);
 });
 
-const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {}, "@/lib/cause-trending": causeTrending });
+const { scanCauseV1DonationWindow: scan } = load<typeof import("../lib/server/causeV1Trending.ts")>("../lib/server/causeV1Trending.ts", {});
 const cursor = (ledger: number, tx = 0xffff_ffff) => `${((BigInt(ledger) << 32n) | BigInt(tx)).toString().padStart(19, "0")}-${tx === 0xffff_ffff ? "4294967295" : "0000000001"}`;
 
 function donation(id: bigint, donor: string, ledger: number, time = now - 30, options: { diagnosticOnly?: boolean; feeBump?: boolean; network?: string } = {}) {
@@ -272,10 +239,9 @@ test("catalog route accepts only a single bounded cursor and opts out of caching
     "@/lib/server/causeCampaignV1": { publicCauseV1Catalog: async (cursor: string, browse: boolean) => { calls.push(cursor); browseArgs.push(browse); return { ok: true }; } },
     // [C8] The page's section from the phase only: Cause v1 stays in the main list while the USDC catalog is unlisted.
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: contract, tokenXlmSac: token }),
-    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
+    "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
     // The shared snapshot (tested in cause-v3-routes.test.mts) passes straight through here.
-    "@/lib/server/publicCatalogSnapshot": { CATALOG_EDGE_CACHE: "max-age=60, stale-while-revalidate=86400",
-      publicCatalogSnapshot: (_key: string[], read: unknown) => read },
+    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: unknown) => read },
   });
   for (const suffix of ["?before=1&before=2", "?wallet=1", "?scope=browse&scope=browse", "?scope=private", "?before=18446744073709551616"]) {
     assert.equal((await api.GET(new Request(`${site}/${suffix}`))).status, 400);
@@ -300,28 +266,22 @@ function routes(h: ReturnType<typeof catalogHarness>, preview = false) {
   const Prototype = () => null;
   const Published = () => null;
   const alias = load<typeof import("../app/cause-v1/[id]/page.tsx")>("../app/cause-v1/[id]/page.tsx", shared);
-  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared, react: React,
-    "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [{ id: "mei" }] },
+  const canonical = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", { ...shared,
     "@/lib/server/causeCampaignV1": h.api, "@/lib/server/marketPrices": { async getMarketPrices() { market.reads++; return { status: "unavailable" }; } },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => ({ ok: false }) },
-    "next/headers": { async cookies() { return { get: () => undefined }; } }, "@/lib/i18n/config": { LOCALE_COOKIE: "salapi_locale" },
-    "@/lib/i18n/cause-seed-content": { seedCauseText: () => null },
-    "@/lib/ui/optimized-media": { isOptimizableMedia: () => false, optimizedMediaUrl: () => "" },
+    "next/headers": { async cookies() { return { get: () => undefined }; } },
     "@/lib/server/e2eHarness": { causeV2HarnessDetail: () => null, harnessRolloutPhase: async () => null },
-    "@/lib/server/causeDeployments": { causeV2Route: () => null, causeDeployment: () => null }, "@/lib/cause-deployment": causeDeploymentRoutes,
-    "@/lib/server/legacyCauseV2": { causeV2DonationsClosed: () => false }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off", usdcForUser: () => false },
+    "@/lib/server/causeDeployments": { causeV2Route: () => null, causeDeployment: () => null },
     "@/lib/server/userWallet": { currentUserId: async () => null },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({ donations: [], donationsAvailable: false, updates: [], updatesAvailable: false }) },
-    "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: { donations: [], donationsAvailable: false, updates: [], updatesAvailable: false } },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({ ok: true, reviews: [] }) },
-    "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: { ok: false } },
     "@/components/screens/CauseV1DetailScreen": { default: Published }, "@/components/screens/PrototypeCauseDetailScreen": { default: Prototype },
     "@/components/screens/CauseV2DetailScreen": { default: () => null },
   });
   return { alias: alias.default, canonical: canonical.default, Prototype, Published, market };
 }
 
-const pageProps = (id: string, query: causeRoutes.CauseV1DetailQuery = {}) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) });
+const pageProps = (id: string, query: CauseV1DetailQuery = {}) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) });
 
 test("Home links redirect to the version-scoped prototype detail and preserve supported deep links", async () => {
   const fixture = publication("6");
@@ -382,18 +342,12 @@ test("published route renders the actual detail screen with the selected proof t
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
     "next/image": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
     "@/components/ui/MediaImage": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
-    "react": React, "react-dom": ReactDOM,
     "next/navigation": { useRouter: () => ({}) },
     "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
     "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
     "@/components/ui/CauseOrganizerRow": { default: () => null },
-    "@/app/cause-v1-actions": {}, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
-    "@/lib/ui/campaign-photo-preparation": { shrinkPhoto: async (file: File) => file, photoProblemText: () => "" },
     // Bookmarks belong to the account; a server render starts with none saved.
     "@/lib/ui/useSavedCauses": { useSavedCauses: () => ({ status: "loading", ids: [], pending: null, toggle: async () => "busy", retry: () => {} }) },
-    "@/lib/cause-v1-detail": causeDetail,
-    "./CauseV1DetailSource.module.css": { default: {} },
-    "./PrototypeCauseDetailScreen.module.css": { default: {} },
   });
   const detail = detailFor(false);
   const markup = renderToStaticMarkup(React.createElement(detail.default, page.props));
@@ -421,13 +375,11 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
   const owner = { ownerId: uuid("8"), address: wallet(1) };
   let prepared = 0;
   const api = load<typeof import("../app/cause-v1-actions.ts")>("../app/cause-v1-actions.ts", {
-    "@/lib/cause-campaign-v1": {}, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value }, "@/lib/cause-v1-money": {}, "@/lib/money": {},
-    "@/lib/username-onboarding": { USERNAME_PATTERN },
     "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: owner.ownerId, address: owner.address }) },
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, ownerId: owner.ownerId, code: "unavailable" }) },
     "@/lib/server/marketPrices": { getMarketPrices: async () => ({ status: "fresh", assets: { xlm: { prices: { usd: 0.12 } } } }) },
-    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => owner }, "@/lib/server/userWallet": {},
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => owner },
+    "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => contract, causeCampaignV2Id: () => "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA", CONTRACTS: { usernameRegistry: "registry", tokenXlmSac: token },
       sc: { addr: (address: string) => address, str: (handle: string) => handle },
       async readContract(id: string, method: string, args: string[]) {
         if (id === contract) return method === "version" ? 1 : method === "token" ? token : BigInt(now);
@@ -439,10 +391,7 @@ test("Create reads the signed-in wallet's registered username and refuses a diff
     },
     "@/lib/server/causeV1Drafts": { readCauseV1PublishDraft: async () => ({ ok: true, creatorWallet: owner.address, contractId: contract,
       formData: { payout: "meis_family", fundingDeadline: new Date((now + 2 * 86_400) * 1_000).toISOString() } }) },
-    "@/lib/server/causeV1Operations": {},
-    "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: async () => null },
     "@/lib/server/causeDeployments": { currentCauseDeployment: () => ({ key: "v2", contractId: "CD6BAEMDNX7DMIGPSVMQTRXB6UHP45JG7BIICBK73P75QESBW6D5TPIA" }) },
-    "@/lib/server/causeUsdcLaunch": {},
   });
   const session = await api.causeV1Session();
   assert.ok(session.ok); assert.equal(session.username, "real_owner");
@@ -478,7 +427,6 @@ test("Trending reads a week of the contract's confirmed donations and each donor
   ];
   const births = [{ user_id: "u-old", created_at: ago(10 * 86_400_000) }, { user_id: "u-new", created_at: ago(3_600_000) }];
   const reader = (operations: unknown[] | null) => load<typeof import("../lib/server/causeV2Trending.ts")>("../lib/server/causeV2Trending.ts", {
-    "@/lib/cause-trending": causeTrending,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => query(table, table === "wallets" ? births : operations) }) },
   });
   const window = await reader(rows).readCauseV2Trending(contract);
