@@ -24,7 +24,7 @@ const MAX_PROOF_TOTAL_BYTES = 25 * 1024 * 1024;
 const PUBLIC_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
 // Owner decision 9 Dec 2026: a beneficiary proof may also be one video (MP4, WebM or QuickTime, 50 MB at most).
 const PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"]);
-/** What a proof is stored as: a photo re-encoded to JPEG, or a video kept byte for byte (as cause videos are). */
+/** What a proof is stored as: a photo re-encoded to JPEG, or a video without what the phone wrote about it (as cause videos are). */
 const STORED_PROOF_TYPES = new Set(["image/jpeg", "video/mp4", "video/webm", "video/quicktime"]);
 const EXTENSION: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
@@ -220,16 +220,16 @@ function ownerPaths(value: unknown, ownerId: string, draftId: string, kind: "pub
   return files;
 }
 
-function normalizedProofPaths(value: unknown, draftId: string): string[] {
-  if (!Array.isArray(value) || value.length > MAX_PROOF_FILES) return [];
-  const prefix = `normalized/${draftId}/`;
+/** The verified files a draft row names: its public gallery (`path`) or its private proofs (`privatePath`). */
+function storedPaths(value: unknown, key: "path" | "privatePath", prefix: string, types: ReadonlySet<string>): string[] {
+  if (!Array.isArray(value)) return [];
   const paths: string[] = [];
   for (const item of value) {
-    const raw = object(item);
-    if (!raw || typeof raw.privatePath !== "string" || !raw.privatePath.startsWith(prefix)) return [];
-    const [fileId, extension, ...extra] = raw.privatePath.slice(prefix.length).split(".");
-    if (!UUID.test(fileId) || extra.length || ![...STORED_PROOF_TYPES].some(type => EXTENSION[type] === extension)) return [];
-    paths.push(raw.privatePath);
+    const path = object(item)?.[key];
+    if (typeof path !== "string" || !path.startsWith(prefix)) return [];
+    const [fileId, extension, ...extra] = path.slice(prefix.length).split(".");
+    if (!UUID.test(fileId) || extra.length || ![...types].some(type => EXTENSION[type] === extension)) return [];
+    paths.push(path);
   }
   return paths;
 }
@@ -301,6 +301,31 @@ function imageSignature(bytes: Buffer): boolean {
 function videoSignature(type: string, bytes: Buffer): boolean {
   if (type === "video/webm") return bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
   return bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp";
+}
+
+const MP4_CONTAINERS = new Set(["moov", "trak"]);
+const MP4_METADATA = new Set(["udta", "meta", "uuid"]);
+
+/** An MP4 or MOV without the place, date and device a phone writes into it: those boxes become empty `free` boxes of
+ *  the same size, so every offset in the file, and with it the picture and sound, stays as uploaded. */
+function withoutVideoMetadata(input: Buffer): Buffer {
+  const out = Buffer.from(input);
+  const walk = (from: number, end: number) => {
+    for (let at = from; at + 8 <= end;) {
+      const type = out.toString("latin1", at + 4, at + 8);
+      const long = out.readUInt32BE(at) === 1 && at + 16 <= end;
+      const header = long ? 16 : 8;
+      const size = long ? Number(out.readBigUInt64BE(at + 8)) : out.readUInt32BE(at) || end - at;
+      if (size < header || at + size > end) return;
+      if (MP4_METADATA.has(type)) {
+        out.write("free", at + 4, "latin1");
+        out.fill(0, at + header, at + size);
+      } else if (MP4_CONTAINERS.has(type)) walk(at + header, at + size);
+      at += size;
+    }
+  };
+  walk(0, out.length);
+  return out;
 }
 
 function proofSignature(type: string, bytes: Buffer): boolean {
@@ -431,7 +456,8 @@ export async function createCauseV1UploadTickets(
     const { admin } = adminOrThrow();
     const previousPublic = ownerPaths(row.public_media, wallet.ownerId, draftIdValue, "public") ?? [];
     const previousProofs = ownerPaths(row.beneficiary_proofs, wallet.ownerId, draftIdValue, "proof") ?? [];
-    const previousNormalizedProofs = normalizedProofPaths(row.beneficiary_proofs, draftIdValue);
+    const previousMedia = storedPaths(row.public_media, "path", `public/${draftIdValue}/`, PUBLIC_TYPES);
+    const previousNormalizedProofs = storedPaths(row.beneficiary_proofs, "privatePath", `normalized/${draftIdValue}/`, STORED_PROOF_TYPES);
 
     const publicPlans: UploadPlan[] = publicFiles.map(file => {
       const kind = file.type.startsWith("video/") ? "video" : "image";
@@ -453,11 +479,14 @@ export async function createCauseV1UploadTickets(
     for (const plan of proofPlans) proofTickets.push(await ticket(PRIVATE_BUCKET, plan));
     const update = await admin.from(tableFor(contractId)).update({ public_media: publicPlans, beneficiary_proofs: proofPlans,
       public_acknowledged: true, status: "draft", updated_at: new Date().toISOString() })
-      .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+      .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+      // A launch that started meanwhile keeps its row and its files.
+      .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
     if (update.error || update.data?.draft_id !== draftIdValue) throw new Error("The cause files could not be attached to this draft.");
-    // Delete the prior staging objects only after their replacement tickets are
-    // saved; a ticket failure must leave the previous draft usable.
-    if (previousPublic.length) await admin.storage.from(PUBLIC_BUCKET).remove(previousPublic.map(file => file.path));
+    // Delete the replaced files, staged or verified, only after their replacement
+    // tickets are saved; a ticket failure must leave the previous draft usable.
+    if (previousPublic.length || previousMedia.length) await admin.storage.from(PUBLIC_BUCKET)
+      .remove([...previousPublic.map(file => file.path), ...previousMedia]);
     if (previousProofs.length || previousNormalizedProofs.length) await admin.storage.from(PRIVATE_BUCKET)
       .remove([...previousProofs.map(file => file.path), ...previousNormalizedProofs]);
     ticketPaths = [];
@@ -516,13 +545,14 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
           width: normalized.info.width, height: normalized.info.height });
       } else {
         if (!videoSignature(plan.type, input)) throw new Error("A cause video is not a supported MP4, WebM, or QuickTime file.");
+        const video = withoutVideoMetadata(input);
         const path = `public/${draftIdValue}/${randomUUID()}.${EXTENSION[plan.type]}`;
-        const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, input,
+        const uploaded = await admin.storage.from(PUBLIC_BUCKET).upload(path, video,
           { contentType: plan.type, cacheControl: "31536000", upsert: false });
         if (uploaded.error || uploaded.data?.path !== path) throw new Error("A cause video could not be published.");
         createdPublicPaths.push(path);
         outputMedia.push({ path, url: publicUrl(origin, path), type: "video", mimeType: plan.type,
-          sizeBytes: input.byteLength, sha256: createHash("sha256").update(input).digest("hex") });
+          sizeBytes: video.byteLength, sha256: createHash("sha256").update(video).digest("hex") });
       }
     }
     const outputProofs: StoredProof[] = [];
@@ -535,9 +565,9 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
       if (input.length !== plan.size || !PROOF_TYPES.has(plan.type) || !proofSignature(plan.type, input))
         throw new Error("A beneficiary proof file is not valid.");
       stagingProofPaths.push(plan.path);
-      // A photo is re-encoded to JPEG, which drops its metadata. A video is kept byte for byte, as cause videos are.
+      // A photo is re-encoded to JPEG, which drops its metadata. A video keeps its picture and sound as uploaded.
       const video = plan.type.startsWith("video/");
-      const stored = video ? input : await sharp(input, { limitInputPixels: 40_000_000 })
+      const stored = video ? withoutVideoMetadata(input) : await sharp(input, { limitInputPixels: 40_000_000 })
         .rotate().resize({ width: 1800, height: 1800, fit: "inside", withoutEnlargement: true })
         .jpeg({ quality: 82 }).toBuffer();
       const mimeType = video ? plan.type : "image/jpeg";

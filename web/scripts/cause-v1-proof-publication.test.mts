@@ -42,12 +42,15 @@ function harness() {
       assert.equal(table, "cause_campaign_v1_drafts");
       let updates: Record<string, unknown> | null = null;
       const filters: Record<string, unknown> = {};
+      let statuses: string[] | null = null;
       const query = {
         select() { return query; },
         eq(key: string, value: unknown) { filters[key] = value; return query; },
+        in(key: string, values: string[]) { assert.equal(key, "status"); statuses = Array.from(values); return query; },
         update(value: Record<string, unknown>) { updates = value; return query; },
         async maybeSingle() {
-          const match = Object.entries(filters).every(([key, value]) => row[key] === value);
+          const match = Object.entries(filters).every(([key, value]) => row[key] === value)
+            && (!statuses || statuses.includes(String(row.status)));
           if (updates && match) Object.assign(row, updates);
           return { data: match ? { ...row } : null, error: null };
         },
@@ -75,6 +78,7 @@ function harness() {
             for (const path of paths) files.delete(path);
             return { data: paths, error: null };
           },
+          async createSignedUploadUrl(path: string) { return { data: { path, token: "ticket" }, error: null }; },
           async createSignedUrl(path: string) {
             return files.has(path) ? { data: { signedUrl: `${origin}/signed/${encodeURIComponent(path)}` }, error: null }
               : { data: null, error: { message: "Object not found" } };
@@ -180,27 +184,73 @@ test("confirmed proof publication verifies its immutable URL, retries safely, an
     "retry verifies the existing immutable object without uploading it again");
 });
 
-test("a video beneficiary proof is kept byte for byte, stays private, then publishes as the same video", async () => {
+test("replacing a draft's files removes the verified ones it had, and keeps them once a launch has started", async () => {
   const h = harness();
-  const publicImages = await Promise.all(["#f00", "#0f0", "#00f"].map(image));
-  const video = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42", "ascii"), Buffer.alloc(32, 7)]);
-  const publicPlans = publicImages.map((bytes, index) => ({ path: stagePath("public", index, "image/png"),
-    type: "image/png", size: bytes.length, kind: "image" }));
+  await finalized(h);
+  const files = (bucket: string) => [...h.objects.get(bucket)!.keys()];
+  const logo = `public/${draftId}/partner-00000008-0000-4000-8000-000000000008.jpg`;
+  h.objects.get(publicBucketName)!.set(logo, { bytes: Buffer.from("logo"), type: "image/jpeg" });
+  const before = { ...h.row };
+  const replace = () => h.api.createCauseV1UploadTickets(owner, draftId, [1, 2, 3].map(() => ({ type: "image/png", size: 9 })), [], true);
+
+  // The launch starts after this request read the row: the row, and the files it names, stay.
+  Object.defineProperty(h.row, "status", { configurable: true, enumerable: true, get: (() => { let reads = 0; return () => reads++ ? "submitted" : "prepared"; })() });
+  assert.equal((await replace()).ok, false);
+  assert.equal(files(publicBucketName).length, 4);
+  assert.equal(files(privateBucketName).length, 1);
+  Object.defineProperty(h.row, "status", { configurable: true, enumerable: true, writable: true, value: before.status });
+  assert.deepEqual(h.row, before);
+
+  const replaced = await replace();
+  assert.equal(replaced.ok, true, replaced.error);
+  assert.deepEqual(files(publicBucketName), [logo], "only the partner's logo, which the form still names, is left");
+  assert.deepEqual(files(privateBucketName), []);
+});
+
+/** A phone's MP4: where and when it was filmed sits in udta, meta and uuid boxes beside the picture and sound. With
+ *  `clean`, the same file with those boxes emptied. */
+function phoneVideo(clean: boolean) {
+  const place = Buffer.from("+14.5995+120.9842/", "latin1");
+  const box = (type: string, ...parts: Buffer[]) => {
+    const body = Buffer.concat(parts), head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length + 8);
+    head.write(type, 4, "latin1");
+    return Buffer.concat([head, body]);
+  };
+  const about = (type: string, ...parts: Buffer[]) => { const made = box(type, ...parts); return clean ? box("free", Buffer.alloc(made.length - 8)) : made; };
+  const long = Buffer.alloc(16); // a 64-bit size, as a large mdat has
+  long.writeUInt32BE(1); long.write("mdat", 4, "latin1"); long.writeBigUInt64BE(48n, 8);
+  return Buffer.concat([box("ftyp", Buffer.from("mp42\0\0\0\0mp42", "latin1")), about("uuid", Buffer.alloc(16, 3), place), long, Buffer.alloc(32, 9),
+    box("moov", box("mvhd", Buffer.alloc(100, 1)), about("udta", box("\u00a9xyz", place)), about("meta", box("ilst", place)),
+      box("trak", box("tkhd", Buffer.alloc(84, 2)), about("udta", place), box("mdia", Buffer.alloc(40, 5))))]);
+}
+
+test("a video proof and a cause video keep picture and sound but not the place a phone wrote; the proof stays private, then publishes", async () => {
+  const h = harness();
+  const publicImages = [...await Promise.all(["#f00", "#0f0", "#00f"].map(image)), phoneVideo(false)];
+  const uploaded = phoneVideo(false), video = phoneVideo(true);
+  assert.equal(video.length, uploaded.length);
+  const publicPlans = publicImages.map((bytes, index) => index === 3
+    ? { path: `drafts/${owner}/${draftId}/00000004-0000-4000-8000-000000000004.mov`, type: "video/quicktime", size: bytes.length, kind: "video" }
+    : { path: stagePath("public", index, "image/png"), type: "image/png", size: bytes.length, kind: "image" });
   const proofPlan = { path: `drafts/${owner}/${draftId}/00000009-0000-4000-8000-000000000009.mp4`, type: "video/mp4",
-    size: video.length, kind: "proof" };
+    size: uploaded.length, kind: "proof" };
   publicPlans.forEach((plan, index) => h.objects.get(publicBucketName)!.set(plan.path, { bytes: publicImages[index], type: plan.type }));
-  h.objects.get(privateBucketName)!.set(proofPlan.path, { bytes: video, type: proofPlan.type });
+  h.objects.get(privateBucketName)!.set(proofPlan.path, { bytes: uploaded, type: proofPlan.type });
   h.row.public_media = publicPlans;
   h.row.beneficiary_proofs = [proofPlan];
   const finalized = await h.api.finalizeCauseV1Media(owner, draftId, 0);
   assert.equal(finalized.ok, true, finalized.error);
+  const clip = (h.row.public_media as Array<Record<string, unknown>>)[3];
+  assert.ok(h.objects.get(publicBucketName)!.get(String(clip.path))!.bytes.equals(video), "the cause video is public without the place");
+  assert.equal(clip.sha256, createHash("sha256").update(video).digest("hex"));
 
   const proof = (h.row.beneficiary_proofs as Array<Record<string, unknown>>)[0];
   assert.equal(proof.mimeType, "video/mp4");
   assert.match(String(proof.path), /\.mp4$/);
   assert.match(String(proof.privatePath), /\.mp4$/);
   const stored = h.objects.get(privateBucketName)!.get(String(proof.privatePath));
-  assert.ok(stored && stored.bytes.equals(video), "the video is stored exactly as uploaded");
+  assert.ok(stored && stored.bytes.equals(video), "the stored video differs from the upload only in those boxes");
   assert.equal(stored.type, "video/mp4");
   assert.equal(h.objects.get(publicBucketName)!.has(String(proof.path)), false, "the video stays private before launch");
   const saved = await h.api.readOwnedCauseV1Draft(owner, draftId);

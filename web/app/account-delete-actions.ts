@@ -66,6 +66,17 @@ async function removeFolder(admin: Admin, bucket: string, prefix: string, depth 
   if (depth < 2) for (const folder of data.filter(entry => !entry.id)) await removeFolder(admin, bucket, `${prefix}/${folder.name}`, depth + 1);
 }
 
+/** The verified files of this account's unlaunched drafts: they sit under the draft's id, not the owner's. */
+async function removeDraftFiles(admin: Admin, userId: string): Promise<void> {
+  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
+    const { data } = await admin.from(table).select("draft_id").eq("owner_id", userId).in("status", ["draft", "media_uploaded", "failed"]);
+    for (const { draft_id: draftId } of data ?? []) {
+      await removeFolder(admin, "cause-campaign-v1-media", `public/${draftId}`);
+      await removeFolder(admin, "cause-campaign-v1-beneficiary-proof", `normalized/${draftId}`);
+    }
+  }
+}
+
 /** Deletes the signed-in account. The session decides whose: there is no id to pass in. */
 export async function deleteMyAccount(): Promise<AccountDeletionResult> {
   if (isLocalPreview || !supabaseAdminConfigured()) return { ok: false, code: "unavailable" };
@@ -86,6 +97,7 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       grantInFlight: id => grantInFlight(admin, id),
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
+        await removeDraftFiles(admin, id).catch(() => undefined);
         for (const [bucket, prefix] of OWN_FOLDERS(id))
           await removeFolder(admin, bucket, prefix).catch(() => undefined);
       },
