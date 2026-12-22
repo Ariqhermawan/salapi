@@ -22,6 +22,7 @@ import * as causeV2View from "../lib/cause-v2-view.ts";
 import * as organizerTip from "../lib/organizer-tip.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { instantTapStub, moneyFlowStub } from "./instant-taps-stubs.mts";
+import { localAmountStub } from "./local-amount-stubs.mts";
 import * as route from "../lib/cause-v2-route.ts";
 
 /*
@@ -40,6 +41,8 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 const transpile = (path: string) => ts.transpileModule(read(path), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
 }).outputText;
+/** "You pay" as its stand-in was given it (components/cause/YouPay.tsx). */
+const youPay = (all: Node[]) => text(all.find(node => node.props.testId === "cause-v2-you-pay")?.props.value);
 /** Values built inside the VM have its own Array and Object, so they are compared as plain data. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
@@ -223,7 +226,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/send-asset") return sendAsset;
       if (name === "@/lib/i18n/revamp-money") return { moneyMessage: (_locale: string, error: string) => error };
       if (name === "@/components/cause/DonateTipSheet") return { __esModule: true, default: stubs.DonateTipBody,
-        DONATE_TIP_OPEN: "salapi:donate-tip", DONATE_TIP_RESULT: "salapi:donate-tip-result" };
+        DONATE_TIP_OPEN: "salapi:donate-tip", DONATE_TIP_RESULT: "salapi:donate-tip-result", NO_TIP_AMOUNT: { amount: "", typed: "" } };
       if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: stubs.UsernameOnboarding };
       if (name === "@/lib/money") return { marketUsdToStroops: () => 40_000_000n };
       if (name === "@/lib/format-stroops-display") return { formatXlmDisplay: (value: string) => String(value) };
@@ -282,6 +285,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       // A closed sheet leaves at once here (no slide-out timer in this harness).
       if (name === "@/lib/ui/useExitDelay") return { EXIT_MS: 200, useExitDelay: (open: boolean) => open, useExitValue: (value: unknown) => value };
+      const amountField = localAmountStub(name, hooks);
+      if (amountField) return amountField;
       if (instantTapStub(name)) return instantTapStub(name);
       throw Error(`Unexpected dependency ${name}`);
     },
@@ -332,7 +337,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     (find(all, node => node.props["data-testid"] === "cause-v2-tip-pill", "the tip pill").props.onClick as () => void)();
     all = await settle();
     assert.equal(tipSheet(all).props.open, true, "the tip sheet opens over Donate");
-    (find(all, node => node.type === stubs.DonateTipBody, "the tip form").props.onAdd as (usd: string) => void)(usd);
+    (find(all, node => node.type === stubs.DonateTipBody, "the tip form").props.onAdd as (tip: { amount: string; typed: string }) => void)({ amount: usd, typed: "" });
     return settle();
   }
   const tipStatus = (all: Node[]) => all.find(node => node.props["data-testid"] === "cause-v2-tip-status");
@@ -370,7 +375,7 @@ test("Donate shows every fee at entry in the contract's split, and the pay panel
   const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
   // $10 at a 5% organizer fee: $0.50, then $0.10 to the vault and $0.10 platform fee, each with its share.
   assert.equal(fees, "MA@maria_sOrganizer fee$0.505%Disaster Vault$0.101%Platform fee$0.101%");
-  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-you-pay")), "$10.00");
+  assert.equal(youPay(all), "$10.00");
   assert.ok(all.some(node => node.type === "small" && text(node) === "From Salapi balance"));
   assert.equal(ui.tipPill(all), undefined, "an XLM cause has no tip pill: the tip router moves USDC");
   assert.ok(!all.some(node => node.props["data-testid"] === "cause-v2-donate-review"), "no Review step");
@@ -666,7 +671,7 @@ test("a tip chosen on the sheet: the pay panel adds it; Donate sends the donatio
   let all = await ui.addTip("1.50");
   assert.equal(ui.tipSheet(all).props.open, false, "the sheet closes");
   assert.equal(text(ui.tipPill(all)), "Extra tip $1.50");
-  assert.equal(text(all.find(node => node.props["data-testid"] === "cause-v2-you-pay")), "$11.50", "donation and tip");
+  assert.equal(youPay(all), "$11.50", "donation and tip");
   assert.ok(all.some(node => node.type === "small" && text(node) === "incl. $1.50 tip"));
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true]);
   all = await ui.settle();

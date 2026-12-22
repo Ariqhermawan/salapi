@@ -18,8 +18,13 @@
 .big input { min-width:1ch; max-width:100%; padding:0; border:0; outline:0; box-shadow:none; background:transparent; color:inherit; caret-color:var(--sl-primary); font:inherit; letter-spacing:inherit; text-align:left; }
 .big input::placeholder { color:var(--sl-sub); opacity:.55; }
 .amount > .error { color:#fa7319; }
+/* K10: an amount typed in rupiah, dong or pesos shrinks to its row (--n is its width in ch, lib/ui/amount-input.ts). */
+.big[data-local] { container-type:inline-size; }
+.big[data-local] input { font-size:min(1em, calc((100cqi - 56px) / var(--n) / .66)); }
+.amount > [data-testid="type-in-row"] { margin:-6px 0 -2px; }
 .chips { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; width:100%; }
 .chips button { height:44px; border:0; border-radius:10px; background:var(--sl-tint); color:var(--sl-primary); font-family:inherit; font-size:18px; font-weight:600; cursor:pointer; transition:background .15s, color .15s, transform .15s; }
+.chips[data-local] button { font-size:14px; }
 .chips button:active { transform:scale(.96); }
 .chips button[aria-pressed="true"] { background:var(--sl-primary); color:#fff; }
 .chips button:focus-visible, .review:focus-visible, .google:focus-visible, .link:focus-visible { outline:2px solid var(--sl-focus, var(--sl-primary)); outline-offset:2px; }

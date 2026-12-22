@@ -26,10 +26,10 @@ function actionNames() {
 }
 
 /** A signed-in donor in the harness (Server Actions answered here); the cause's last gifts at the per-cause cap of two. */
-async function harness(page: Page, baseURL: string, theme: string, locale = "en", more: Record<string, unknown> = {}) {
+async function harness(page: Page, baseURL: string, theme: string, locale = "en", more: Record<string, unknown> = {}, currency?: "id" | "vi") {
   const now = Math.floor(Date.now() / 1000);
   await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_e2e_balance", "1000000000"],
-    ["salapi_e2e_usdc", "150000000"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
+    ["salapi_e2e_usdc", currency ? "2500000000" : "150000000"], ["salapi_locale", locale], ...(currency ? [["salapi_currency", currency]] : [])].map(([name, value]) => ({ name, value, url: baseURL })));
   await page.addInitScript(look => localStorage.setItem("salapi-theme", look), theme);
   const answers: Record<string, unknown> = { causeV1SignedInState: { ok: true, available: true, signedIn: true },
     causeV2ReadPendingOperation: { ok: true, pending: null }, myHandle: "rina_p", organizerTipsAvailable: true, ...more };
@@ -40,7 +40,9 @@ async function harness(page: Page, baseURL: string, theme: string, locale = "en"
     if (!Object.hasOwn(answers, name)) return route.fallback();
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(answers[name])}\n` });
   });
-  await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await page.route("**/api/market-prices*", route => route.fulfill({ json: currency ? { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
+    xlm: { prices: { usd: 0.125, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: now },
+    usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: now } } } : { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
   await page.route("**/api/public/cause-campaign-v3/recent-donations*", route => route.fulfill({ json: { ok: true, page: { now: String(now), causes: [
     { id: "90001", recentDonors: [{ id: "1", amountStroops: "300000000", createdAt: String(now - 60), display: { kind: "anonymous" } },
       { id: "2", amountStroops: "70000000", createdAt: String(now - 3600), display: { kind: "anonymous" } }] }] } } }));
@@ -211,6 +213,36 @@ for (const [width, height, locale] of SHORT) {
     await donate.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
     // The photo gives back the room the comment card takes on the next frame (CauseV2DonationScreen's measured fit).
     await expect(() => check("Thank you")).toPass({ timeout: 5_000 });
+  });
+}
+
+// K10 (Ariq, 22 Dec 2026): typed in rupiah or dong the popup has one row more, and still nothing scrolls or sinks: a guest's
+// column, then the donor's Donate with a long amount, under the minimum and over the balance.
+for (const [width, height, currency, long] of [[1536, 709, "id", "1500000"], [1366, 620, "vi", "2500000"], [1280, 600, "id", "1500000"]] as const) {
+  test(`Quick donate typed in ${currency === "id" ? "IDR" : "VND"} fits a ${width} × ${height} laptop`, async ({ page, baseURL }) => {
+    test.setTimeout(180_000);
+    await harness(page, baseURL!, "light", currency, {}, currency);
+    await page.setViewportSize({ width, height });
+    const { frame } = await openQuickDonate(page);
+    const guest = page.getByTestId("web-quick-guest");
+    await expect(guest.getByTestId("type-in-row")).toBeVisible();
+    await guest.getByTestId("guest-donate-amount").fill(long);
+    const column = await guestFit(page);
+    expect(column.scrolls, "the guest's column scrolls").toBe(false);
+    expect(column.button.bottom, "the guest's Donate is under the popup's foot").toBeLessThanOrEqual(column.foot);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
+    await donateFrame(page, frame);
+    const donate = page.frameLocator("iframe[data-fit]");
+    const amount = donate.getByTestId("cause-v2-donation-amount");
+    await expect(donate.getByTestId("type-in-row")).toBeVisible();
+    await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeVisible();
+    for (const [state, text] of [["a long amount", long], ["under the minimum", "5000"], ["over the balance", "9000000"]] as const) {
+      await amount.fill(text);
+      const at = await fit(page);
+      expect(at.scroll, `${state}: the frame scrolls (${at.scroll} px in ${at.client})`).toBeLessThanOrEqual(at.client);
+      expect(at.bottom, `${state}: a part sits under the pinned bar`).toBeLessThanOrEqual(at.bar);
+    }
   });
 }
 

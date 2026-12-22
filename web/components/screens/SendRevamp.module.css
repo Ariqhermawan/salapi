@@ -291,12 +291,6 @@
 .quoteRecovery { display:flex !important; flex-wrap:wrap; align-items:baseline; justify-content:center; gap:2px 6px; margin:8px 0 0 !important; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif !important; }
 .amountError { margin-top:8px; }
 .addMoney { margin-top:4px; }
-/* K10: the other currency's figure and the chip that flips what the amount is typed in, one row under the figure. The
-   chip is a quick amount's pill (AmountCard.module.css .preset), smaller, so it reads as a switch and not an amount. */
-.typeInRow { display:flex !important; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 10px; margin-top:4px; }
-.typeInChip { height:28px; padding:0 12px; border:0; border-radius:999px; background:var(--sl-primary-10); color:var(--sl-primary-ink); font:500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:scale 150ms ease-out; }
-.typeInChip:active { scale:.96; }
-.typeInChip:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
 .formNote { margin:4px 4px 0; color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align:center; }
 /* The form is one page while it lists no one (data-one-page, app/globals.css; its end then keeps only the Review bar's
    room, WalletKit). On a short phone (Android Chrome at 360x640) the cards' padding and the gaps give way, as on
@@ -307,6 +301,12 @@
   .screen .liveComposer > section { padding:12px 16px; }
   .screen .formNote { margin-top:0; }
   .screen .listBlock { margin-top:8px; }
+  /* Over the balance in a local currency (K10): the error names the balance, so the line above it and some of the
+     figure's height give the error and Add money their room. */
+  .screen .liveComposer > section:has([data-amount-row][data-local]):has([data-shortfall]) { padding-block:8px; }
+  .screen .liveComposer > section:has([data-shortfall]) > [data-amount-row][data-local] { min-height:0; margin-block:-6px -4px; }
+  .screen .liveComposer > section:has([data-amount-row][data-local]):has([data-shortfall]) [data-available] { display:none; }
+  .screen .liveComposer > section:has([data-amount-row][data-local]) .addMoney { margin-top:0; }
 }
 .receiptNote { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .screen .receiptDetails { margin:0; padding:12px 0; border-top:1px solid var(--sl-line); color:var(--sl-sub); font:400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }

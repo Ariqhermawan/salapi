@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 215,
+    date: "2026-12-22",
+    items: {
+      en: ["Donate, tip and give to the Disaster Vault in your own currency: type rupiah, pesos or dong, and see the exact USDC before you pay."],
+      tl: ["Mag-donate, mag-tip at magbigay sa Disaster Vault gamit ang sarili mong pera: mag-type sa piso, rupiah o dong, at makikita mo ang eksaktong USDC bago ka magbayad."],
+      id: ["Donasi, tip, dan kontribusi Disaster Vault kini bisa diketik dalam mata uangmu: rupiah, peso, atau dong, dan jumlah USDC yang pas terlihat sebelum kamu bayar."],
+      vi: ["Quyên góp, tặng tip và góp vào Disaster Vault bằng tiền của bạn: nhập rupiah, peso hoặc đồng, và thấy đúng số USDC trước khi trả."],
+    },
+  },
+  {
     id: 214,
     date: "2026-12-22",
     items: {

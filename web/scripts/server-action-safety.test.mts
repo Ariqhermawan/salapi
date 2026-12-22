@@ -20,6 +20,7 @@ import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 import { confirmationIntentDigest } from "../lib/confirmation-intent.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import { localAmountStub } from "./local-amount-stubs.mts";
 
 type Result = { ok: boolean; error?: string; hash?: string; pending?: boolean; value?: unknown; amountStroops?: string; recipient?: string; feeStroops?: string; link?: string; notificationSaved?: boolean; code?: string; reason?: string; spendableStroops?: string | null; reserveStroops?: string | null; limitStroops?: string | null; asset?: string; amountUnits?: string; availableUnits?: string; intentId?: string; tipId?: string | null; routed?: boolean };
 type Signer = { publicKey: string; secret: string; demo: boolean };
@@ -1131,16 +1132,19 @@ function sendSetup(options: { storage?: Map<string, string>; unavailable?: boole
   } };
   const calls = { transfers: 0, statuses: 0, writes: 0, localRecords: 0, restores: 0, receiptChecks: [] as unknown[] }; const state: unknown[] = []; const effects: (() => void)[] = []; const transitions: Promise<unknown>[] = []; let cursor = 0;
   const jsx = (type: string, props: Record<string, unknown>) => ({ type, props });
+  const hooks = {
+    useState: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value: unknown) => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
+    useRef: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; },
+    useId: () => "isolated-safety-review-title",
+    useCallback: <T extends (...args: never[]) => unknown>(callback: T) => callback,
+    useEffect: (effect: () => void) => { const i = cursor++; if (!(i in state)) { state[i] = true; effects.push(effect); } },
+    useTransition: () => [false, (callback: () => Promise<unknown>) => { transitions.push(callback()); }],
+  };
   const component = moduleFrom<{ default(props: { initialTo: string }): Element }>(sendCode, {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
-    "react": {
-      useState: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], (value: unknown) => { state[i] = typeof value === "function" ? value(state[i]) : value; }]; },
-      useRef: (initial: unknown) => { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; },
-      useId: () => "isolated-safety-review-title",
-      useCallback: <T extends (...args: never[]) => unknown>(callback: T) => callback,
-      useEffect: (effect: () => void) => { const i = cursor++; if (!(i in state)) { state[i] = true; effects.push(effect); } },
-      useTransition: () => [false, (callback: () => Promise<unknown>) => { transitions.push(callback()); }],
-    },
+    "react": hooks,
+    ...Object.fromEntries(["@/lib/ui/useLocalAmount", "@/lib/local-amount", "@/lib/i18n/local-amount", "@/components/wallet/TypeInRow"]
+      .map(name => [name, localAmountStub(name, hooks, { currency: "tl", prices: () => ({ prices: freshQuote }) })])),
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/components/I18nProvider": { useT: () => ({ currency: "tl", t: (v: string) => v }) },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: freshQuote, loading: false, refresh: async () => {} }) },

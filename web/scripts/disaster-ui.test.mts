@@ -98,8 +98,7 @@ test("guests sign in before contributing; the server signs only with the owner's
 test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /const PRESETS = \["2", "5", "10", "20"\]/);
   // The amount starts empty; back from adding money it is the amount that was left (useKept).
-  assert.match(screen, /const \[amount, setAmount\] = useState\(\(\) => initialPhase === "amount" \? takeKept\("\/vault\/contribute"\)\?\.amount \?\? "" : ""\)/);
-  assert.match(screen, /useAddMoney\(\(\) => \(\{ amount \}\)\)/);
+  assert.match(screen, /const \[left\] = useState\(\(\) => initialPhase === "amount" \? takeKept\("\/vault\/contribute"\) : null\);\s*const typed = useLocalAmount\(usdc, left \?\? undefined\);\s*const amount = typed\.usd;/);
   assert.match(screen, /copy\("Amount · USD"\)/);
   assert.match(screen, /copy\("From your balance"\)/);
   assert.match(screen, /copy\("Enter \$1 or more\."\)/);
@@ -107,10 +106,9 @@ test("the contribute step follows the source amount screen", () => {
   assert.match(screen, /copy\("Your balance is under \$1"\)/);
   // Add money goes through the Top up mark (this path with its query), so Top up comes back by popping to it, and the
   // typed amount is handed back once (useKept).
-  assert.match(screen, /const addMoney = useAddMoney\(\(\) => \(\{ amount \}\)\);/);
-  assert.match(screen, /takeKept\("\/vault\/contribute"\)\?\.amount/);
+  assert.match(screen, /const addMoney = useAddMoney\(\(\) => typed\.carried\);/);
   // Owner decision (14 Dec 2026): the amount step opens Review contribution, and only its Confirm sends.
-  assert.match(screen, /onClick=\{\(\) => \{ setErr\(""\); setPhase\("review"\); \}\}>\s*\{copy\("Review contribution"\)\}/);
+  assert.match(screen, /onClick=\{\(\) => \{ setErr\(""\); if \(typed\.settle\(\) === null\) return; typed\.hold\(\); setPhase\("review"\); \}\}>\s*\{copy\("Review contribution"\)\}/);
   assert.match(screen, /pending \? copy\("Contributing…"\) : copy\("Confirm contribution"\)/);
   assert.equal(screen.match(/onClick=\{contribute\}/g)?.length, 1, "only the Review step's Confirm sends");
   // The spendable balance comes from the shared read, or the dev/CI harness balance (null in production).

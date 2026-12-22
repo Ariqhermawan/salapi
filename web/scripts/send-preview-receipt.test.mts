@@ -12,6 +12,7 @@ import * as recipientReview from "../lib/recipient-review.ts";
 import { walletUiModules, walletUiState } from "./wallet-ui-test-stubs.mts";
 import type { PreviewTransferInput } from "../lib/local-preview-history.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
+import { localAmountStub } from "./local-amount-stubs.mts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type History = { recordPreviewTransfer(input: PreviewTransferInput): unknown };
@@ -82,6 +83,31 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
   // The unresolved-send marker lives in its own session store, apart from the local receipt storage.
   const sessionValues = new Map<string, string>();
   const session = { getItem: (key: string) => sessionValues.get(key) ?? null, setItem(key: string, value: string) { sessionValues.set(key, value); }, removeItem(key: string) { sessionValues.delete(key); } };
+  const marketQuote = () => preview || options.quote === "unavailable"
+    ? { status: "unavailable", source: "CoinGecko", reason: "preview" }
+    : { status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(Date.now() / 1000), assets: {
+      xlm: { prices: { usd: 0.13, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: Math.floor(Date.now() / 1000) },
+      usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: Math.floor(Date.now() / 1000) },
+    } };
+  const hooks = {
+    useState(initial: unknown) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = initial;
+      return [state[index], (value: unknown) => {
+        state[index] = typeof value === "function" ? value(state[index]) : value;
+      }];
+    },
+    useRef(initial: unknown) {
+      const index = cursor++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
+    },
+    useId: () => "isolated-send-review-title",
+    useCallback: (callback: unknown) => callback,
+    // Mount effects run once, as in the browser, so the live form reads its verified recipient list.
+    useEffect(effect: () => void) { const index = cursor++; if (!(index in state)) { state[index] = true; effects.push(effect); } },
+    useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
+  };
   runInNewContext(componentCode, {
     exports: component,
     AbortController, AbortSignal, URLSearchParams, setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {},
@@ -100,25 +126,9 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
       if (name === "@/components/AccountAvatar") return { default: "AccountAvatar" };
       if (name === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
       if (name === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
-      if (name === "react") return {
-        useState(initial: unknown) {
-          const index = cursor++;
-          if (!(index in state)) state[index] = initial;
-          return [state[index], (value: unknown) => {
-            state[index] = typeof value === "function" ? value(state[index]) : value;
-          }];
-        },
-        useRef(initial: unknown) {
-          const index = cursor++;
-          if (!(index in state)) state[index] = { current: initial };
-          return state[index];
-        },
-        useId: () => "isolated-send-review-title",
-        useCallback: (callback: unknown) => callback,
-        // Mount effects run once, as in the browser, so the live form reads its verified recipient list.
-        useEffect(effect: () => void) { const index = cursor++; if (!(index in state)) { state[index] = true; effects.push(effect); } },
-        useTransition: () => [false, (action: () => Promise<unknown>) => transitions.push(action())],
-      };
+      if (name === "react") return hooks;
+      const amountField = localAmountStub(name, hooks, { currency: "tl", prices: () => ({ prices: marketQuote() }) });
+      if (amountField) return amountField;
       if (name === "next/navigation") return { useRouter: () => ({ push(path: string) { calls.routes.push(path); }, refresh() { calls.routes.push("refresh"); } }) };
       if (name === "@/components/I18nProvider") return { useT: () => ({ currency: "tl", t: (key: string) => key }) };
       if (name === "@/components/ui/kit") return { ...ui, T: {}, Ico: icons };
@@ -135,12 +145,7 @@ function setup(options: { preview?: boolean; storageUnavailable?: boolean; props
       if (name === "@/lib/money") return money;
       if (name === "@/lib/market-prices") return market;
       if (name === "@/components/MarketPricesProvider") return {
-        useMarketPrices: () => ({ prices: preview || options.quote === "unavailable"
-          ? { status: "unavailable", source: "CoinGecko", reason: "preview" }
-          : { status: "fresh", source: "CoinGecko", fetchedAt: Math.floor(Date.now() / 1000), assets: {
-            xlm: { prices: { usd: 0.13, php: 7.25, idr: 2000, vnd: 3187.5 }, updatedAt: Math.floor(Date.now() / 1000) },
-            usdc: { prices: { usd: 1, php: 58, idr: 16000, vnd: 25500 }, updatedAt: Math.floor(Date.now() / 1000) },
-          } } }),
+        useMarketPrices: () => ({ prices: marketQuote() }),
       };
       if (name === "@/lib/local-preview") return localPreview;
       if (name === "./SendRevamp.module.css") return { default: {} };

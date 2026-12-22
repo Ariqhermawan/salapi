@@ -98,7 +98,7 @@ test("on a computer and a phone Continue with Google signs in from the welcome, 
   assert.match(welcome, /const signIn = useCallback\(\(next: string\) => \{\s*if \(direct\.start\(next\)\) return;\s*router\.push\(`\/signin\?next=\$\{encodeURIComponent\(next\)\}`\);/);
   assert.match(welcome, /data-testid="welcome-google"\s*disabled=\{googleBusy\}/);
   const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /const signIn = \(amount: string\) => \{\s*if \(direct\.start\(causeV2DonatePath\(cause\.id, "amount", \{ amount \}\)\)\) return;\s*leaving\.current = true;/);
+  assert.match(quick, /const signIn = \(amount: AmountCarried\) => \{\s*if \(direct\.start\(causeV2DonatePath\(cause\.id, "amount", amount\)\)\) return;\s*leaving\.current = true;/);
   // Home's guest pill too (Ariq, 20 Dec 2026: "sign in di home web langsung ke google juga"): Google from Home on a
   // computer, back to /app; its link stays Sign in for a phone, a new tab, or a browser where the hook cannot run.
   const home = read("../components/screens/PrototypeHomeScreen.tsx");

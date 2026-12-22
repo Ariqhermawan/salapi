@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // PR-13) is one.
 const INVENTORIED_PATHS = ["lib/money.ts", "lib/campaign-money.ts", "lib/server/walletReadiness.ts",
   "lib/circles/donation.ts", "app/circle-donation-actions.ts",
-  "lib/usdc-money.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts", "lib/send-asset.ts", "lib/market-price-history.ts",
+  "lib/usdc-money.ts", "lib/local-amount.ts", "lib/usdc-spend-check.ts", "lib/usdc.ts", "lib/send-asset.ts", "lib/market-price-history.ts",
   "lib/server/usdcGrants.ts", "lib/cause-v5-money.ts", "lib/cause-campaign-v5.ts", "lib/cause-v5-view-model.ts",
   "lib/server/causeCampaignV5.ts", "lib/server/causeForwardPayment.ts", "lib/cause-v5-withdrawal.ts", "app/cause-v5-actions.ts",
   "lib/server/causeV5Withdrawals.ts", "lib/server/causeV5Attestation.ts", "lib/server/causeV5Destination.ts", "lib/server/causeV5Views.ts",

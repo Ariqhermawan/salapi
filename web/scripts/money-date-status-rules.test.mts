@@ -7,17 +7,19 @@ import { causeUnitsPercent } from "../lib/cause-trending.ts";
 import { causeV1ProgressPercent } from "../lib/cause-v1-detail.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { causeProgressPercent } from "../lib/cause-v2-disaster-feed.ts";
-import { donateAmountCents } from "../lib/cause-v2-route.ts";
+import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDaysLeft, causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
   causeV2StatusWord, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { gasFeeWindowStart } from "../lib/admin-gas-fee.ts";
 import { wibDay, wibMonth } from "../lib/admin-users.ts";
 import { activityDayLabel } from "../lib/i18n/wallet-activity.ts";
+import { groupLocalText, ungroupLocalText, type LocalCurrency } from "../lib/local-amount.ts";
 import { hourBucketMs, parseUsdPerXlm, priceDecimal, stroopsToUsdUnits } from "../lib/market-price-history.ts";
 import { isSupersededQuote, quoteTime, validateMarketPrices, type AvailableMarketPrices } from "../lib/market-prices.ts";
 import { marketUsdToStroops, nativeBalanceToStroops } from "../lib/money.ts";
 import { organizerTipTotals, tipRouterSplit, withJustTipped, type OrganizerTipRow } from "../lib/organizer-tip.ts";
 import { parseXlmStroops } from "../lib/recurring-campaign.ts";
+import { usdcSendDraft } from "../lib/send-asset.ts";
 import { spendLimit, spendShortfall, usdCentsFloor, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
 import { receiptMoveAllowed } from "../lib/transaction-receipt.ts";
 import { usdcSpendCheck } from "../lib/usdc-spend-check.ts";
@@ -30,6 +32,7 @@ import { activityStroopsToXlm, activityXlmToStroops, causeDonationSplit, USDC_AC
   type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { activityTotals, monthRange, monthTotalsFromJson, monthTotalsJson, outTotal } from "../lib/web-activity.ts";
 import { newsTime } from "../lib/you-causes.ts";
+import { amountField } from "./local-amount-stubs.mts";
 
 /*
  * The money, date and status bugs fixed so far, as rules tried on many made-up inputs instead of one example each
@@ -290,6 +293,92 @@ rule("a price turns one money into another to the nearest unit, exactly as its d
   assert.equal(minorScale, minorPerUnit);
   assert.ok(nearest(minor, units * rate * minorPerUnit, 10_000_000n * rateScale), `${shown} for ${units} at ${local}`);
   if (minor > 0n) assert.ok(nearest(localTextToUsdcCents(shown, prices, locale, NOW)!, minor * 100n * rateScale, minorPerUnit * rate));
+});
+
+/* An amount typed in pesos, rupiah or dong (Send, Donate, tips, the Vault; Ariq, 22 Dec 2026): the field itself
+   (lib/ui/useLocalAmount.ts), at rates around the real ones. */
+const RATES: Record<LocalCurrency, [number, number]> = { tl: [40, 80], id: [10_000, 20_000], vi: [20_000, 30_000] };
+const NO_RATE = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
+/** A quote this many seconds old; from two minutes on it is stale. */
+const rated = (rate: number, age = 0) => ({ ...quote(1, rate, Math.floor(Date.now() / 1000) - age), status: age > 120 ? "stale" as const : "fresh" as const });
+function typing(draw: Draws) {
+  const local = draw.pick(["tl", "id", "vi"] as const), [low, high] = RATES[local];
+  const rate = () => Number(`${draw.int(low, high)}.${draw.int(0, 999)}`);
+  const text = local === "tl" ? `${draw.amount(7)}${draw.pick(["", "", ".5", ".05", ".99"])}` : draw.amount(9).toString();
+  return { local, rate, text };
+}
+
+rule("a local amount is one exact USDC amount on screen, at Review and in the payment, whatever the rate does next", 400, draw => {
+  const { local, rate, text } = typing(draw), first = rate(), field = amountField(local, rated(first));
+  field.now().edit(text);
+  const shown = field.now().usd, [value, scale] = exact(text), [per, perScale] = exact(String(first));
+  assert.ok(nearest(BigInt(donateAmountCents(shown)!), value * 100n * perScale, scale * per), `${text} at ${first} reads $${shown}`);
+  assert.equal(field.now().settle(), shown, "Review takes the dollars on screen");
+  field.now().hold();
+  field.market.prices = draw.chance(50) ? rated(rate()) : NO_RATE;
+  assert.equal(field.now().usd, shown, "no rate is read after Review");
+  assert.equal(field.now().settle(), shown);
+  // What leaves the wallet is what "You pay" says, to the last unit.
+  const paid = usdcSendDraft(shown)?.units ?? 0n;
+  assert.equal(paid, BigInt(donateAmountCents(shown)!) * 100_000n);
+  assert.equal(unitsShown(formatUsdcExact(paid)), paid);
+});
+
+rule("typing in USD and back keeps the same cents, and the limit and the minimum shown can be typed", 400, draw => {
+  const { local, rate, text } = typing(draw), field = amountField(local, rated(rate()));
+  const cents = () => BigInt(donateAmountCents(field.now().usd) ?? 0);
+  field.now().edit(text);
+  const typed = cents();
+  field.now().flip();
+  assert.deepEqual([field.now().local, cents()], [null, typed]);
+  field.now().flip();
+  assert.deepEqual([field.now().local, cents()], [local, typed]);
+  const digits = (line: string) => ungroupLocalText(line.replace(/[^\d.,]/g, ""), local);
+  const held = BigInt(draw.int(1, 9)) * 1_000_000n + draw.amount(12), limit = digits(field.now().limit(held, ""));
+  field.now().edit(limit);
+  assert.equal(cents(), held / 100_000n, `${limit} for ${held} units`);
+  field.now().edit(digits(field.now().minimum("$1")));
+  assert.equal(field.now().usd, "1.00");
+  assert.equal(ungroupLocalText(groupLocalText(text, local), local), text);
+});
+
+rule("a rate that comes, goes or ages never changes what typed digits mean, and is never guessed", 400, draw => {
+  const { local, rate, text } = typing(draw), dollars = draw.int(1, 9_999).toString();
+  // No rate: dollars, and a rate that comes later leaves them dollars.
+  const without = amountField(local, NO_RATE);
+  assert.equal(without.now().local, null);
+  without.now().edit(dollars);
+  without.market.prices = rated(rate());
+  assert.deepEqual([without.now().local, without.now().usd, without.now().settle()], [null, dollars, dollars]);
+  // Typed locally, then the rate is gone: no dollars at all, and nothing is reviewed.
+  const field = amountField(local, rated(rate()));
+  field.now().edit(text);
+  field.market.prices = NO_RATE;
+  assert.deepEqual([field.now().local, field.now().usd, field.now().settle(), field.now().needsRate], [local, "", null, true]);
+  // An old rate shows an estimate, but Review waits for a fresh one, then for a tap on the new figure.
+  field.market.prices = rated(rate(), draw.int(125, 290));
+  const asked = field.asked.refreshes;
+  assert.notEqual(field.now().usd, "");
+  assert.equal(field.now().settle(), null);
+  assert.equal(field.asked.refreshes, asked + 1);
+  assert.equal(field.now().needsRate, true);
+  field.market.prices = rated(rate());
+  assert.equal(field.now().needsRate, false);
+  assert.equal(field.now().settle(), field.now().usd);
+});
+
+rule("a link or a kept form brings a local amount back as typed, and no reader takes its digits for dollars", 400, draw => {
+  const { local, rate, text } = typing(draw), prices = rated(rate()), field = amountField(local, prices);
+  field.now().edit(text);
+  const { usd, carried } = field.now(), link = new URL(causeV2DonatePath("v3-5", "amount", carried), "https://salapi.app").searchParams;
+  const amount = causeV2DonateAmount(link.get("amount")) ?? "", typed = causeV2DonateTyped(link.get("typed")) ?? "";
+  assert.equal(amount, usd, "the plain amount is the dollars");
+  const back = amountField(local, prices, { amount, typed }).now();
+  assert.deepEqual([back.local, back.text, back.usd], [local, text, usd]);
+  // Currency changed on the way: the same dollars.
+  const other = draw.pick(LOCALES.filter(code => code !== local));
+  const elsewhere = amountField(other, prices, { amount, typed }).now();
+  assert.deepEqual([elsewhere.local, elsewhere.usd], [null, usd]);
 });
 
 rule("a cause's bar is full only when the goal is reached, and every screen's bar agrees", 4_000, draw => {

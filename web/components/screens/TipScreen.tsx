@@ -18,9 +18,10 @@ import AccountAvatar from "@/components/AccountAvatar";
 import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import AvailableWalletBalance from "@/components/AvailableWalletBalance";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
-import AmountCard, { Equivalent } from "@/components/wallet/AmountCard";
+import AmountCard, { Equivalent, isAmountDraft } from "@/components/wallet/AmountCard";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
+import TypeInRow from "@/components/wallet/TypeInRow";
 import TipThanks from "@/components/organizer/TipThanks";
 import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
@@ -40,6 +41,7 @@ import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { formatLocalAmount } from "@/lib/ui/currency";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useLocalAmount } from "@/lib/ui/useLocalAmount";
 import { reviewStale, useReviewRefresh } from "@/lib/ui/useReviewRefresh";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { shortfallLine, usdcShortfallLine, type ShortfallFigures, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
@@ -57,6 +59,7 @@ type Unresolved = { intentId: string; hash: string | null };
 type Review = {
   intentId: string; asset: SendAsset; units: string; feeStroops: string; showUsername: boolean; sender: string;
   input: string; quote: AvailableMarketPrices | null;
+  /** What the tip is in the Currency setting, "≈ Rp 200.050", at the rate it was reviewed with. */ local: string | null;
   /** Prepared through the tip router: 1% Disaster Vault and 1% Salapi come out of the tip. */
   routed: boolean;
   /** This device's clock when it was prepared (lib/ui/useReviewRefresh). */
@@ -100,7 +103,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const goBack = useGoBack(profile);
   const usdcMode = sendAsset === "USDC";
   const { prices, loading: priceLoading, refresh } = useMarketPrices();
-  const [amount, setAmount] = useState("");
+  // A USDC tip is typed in the Currency setting (K10, lib/ui/useLocalAmount): `typed.text` is what the field holds.
+  const typed = useLocalAmount(usdcMode);
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
   const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
   // The balance is being read again after a money write (AvailableWalletBalance onChecking): its figure stays, dimmed, and
@@ -113,6 +117,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   // shown by it; ticking it makes the tip Anonymous, as on a Cause donation.
   const [anonymous, setAnonymous] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
+  // The exact dollars, which is all this screen checks, shows and sends: those reviewed, once there is a Review.
+  const amount = review ? review.input : typed.usd;
   const [done, setDone] = useState<Done | null>(null);
   const [unresolved, setUnresolved] = useState<Unresolved | null>(null);
   const [phase, setPhase] = useState<"send" | "check" | null>(null);
@@ -172,10 +178,10 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       return result.ok ? null : result;
     } catch { return null; }
   })();
-  const xlmGap = clientXlmGap ?? (serverGap?.amount === amount ? serverGap.xlm ?? null : null);
-  const usdcGap = clientUsdcGap ?? (serverGap?.amount === amount ? serverGap.usdc ?? null : null);
+  const xlmGap = clientXlmGap ?? (serverGap?.amount === typed.text ? serverGap.xlm ?? null : null);
+  const usdcGap = clientUsdcGap ?? (serverGap?.amount === typed.text ? serverGap.usdc ?? null : null);
   const gapLine = usdcMode
-    ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: handle, balanceLine: limit => c("More than your balance of {amount}.", { amount: limit }) }) : null
+    ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: handle, balanceLine: limit => c("More than your balance of {amount}.", { amount: typed.limit(usdcGap.availableUnits, limit) }) }) : null
     : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
   const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
   const self = mine === handle;
@@ -195,7 +201,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
 
   function editAmount(value: string) {
     version.current++;
-    setAmount(value);
+    typed.edit(value);
     setError("");
   }
 
@@ -214,8 +220,11 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     if (replacing) void cancelUsernameSend(replacing.intentId);
     const checked = validateMarketPrices(prices);
     if (!usdcMode && checked.status !== "fresh") { void refresh(true); return; }
+    // A local amount is reviewed at a fresh rate only. An open review keeps its own dollars, whatever the rate does.
+    if (!replacing && typed.settle() === null) return;
     const request = ++version.current;
-    const typed = amount;
+    const dollars = amount;
+    const local = replacing ? replacing.local : usdcMode ? typed.estimate(units) : null;
     const marketQuote = !usdcMode && checked.status === "fresh" ? checked : null;
     start(async () => {
       setError("");
@@ -226,9 +235,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (!prepared.ok) setReview(null);
         if (!prepared.ok) {
           if (isInsufficientBalance(prepared)) {
-            setServerGap({ amount: typed, xlm: prepared });
+            setServerGap({ amount: typed.text, xlm: prepared });
             if (prepared.feeStroops) setKnownFee(BigInt(prepared.feeStroops));
-          } else if (isUsdcShortfall(prepared)) setServerGap({ amount: typed, usdc: prepared });
+          } else if (isUsdcShortfall(prepared)) setServerGap({ amount: typed.text, usdc: prepared });
           else if (isBalanceUnavailable(prepared) || isUsdcBalanceUnavailable(prepared)) setError(balanceMessage(locale, prepared.error));
           else if (isSendAssetChanged(prepared)) { setError(prepared.error); router.refresh(); }
           else setError(prepared.error === "Choose someone other than yourself." ? c("You can't tip yourself.") : balanceMessage(locale, moneyMessage(locale, prepared.error)));
@@ -245,7 +254,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         }
         if (/^[1-9]\d{0,15}$/.test(prepared.feeStroops)) setKnownFee(BigInt(prepared.feeStroops));
         setReview({ intentId: prepared.intentId, asset: preparedAsset, units: preparedUnits, feeStroops: prepared.feeStroops,
-          showUsername: prepared.showUsername, sender: prepared.sender, input: typed, quote: marketQuote,
+          showUsername: prepared.showUsername, sender: prepared.sender, input: dollars, local, quote: marketQuote,
           routed: "routed" in prepared && prepared.routed === true, askedAt });
       } catch { if (request === version.current) setError(balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")); }
     });
@@ -305,7 +314,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         if (request !== version.current) return;
         if (renewed?.ok) { setError(moneyMessage(locale, "Review refreshed. Check the amount and send again.")); return; }
         closeReview();
-        if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: reviewed.input, usdc: renewed }); return; }
+        if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: typed.text, usdc: renewed }); return; }
         setError(balanceMessage(locale, moneyMessage(locale, renewed?.error ?? "This confirmation expired or was already used. Review the action again.")));
         if (renewed && isSendAssetChanged(renewed)) router.refresh();
       });
@@ -332,8 +341,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           keepUnresolved({ intentId: reviewed.intentId, hash: result.hash });
           setError(result.error);
         }
-        else if (isInsufficientBalance(result)) setServerGap({ amount: reviewed.input, xlm: result });
-        else if (isUsdcShortfall(result)) setServerGap({ amount: reviewed.input, usdc: result });
+        else if (isInsufficientBalance(result)) setServerGap({ amount: typed.text, xlm: result });
+        else if (isUsdcShortfall(result)) setServerGap({ amount: typed.text, usdc: result });
         else { setError(balanceMessage(locale, moneyMessage(locale, result.error))); if (isSendAssetChanged(result)) router.refresh(); }
       } catch {
         setReview(null);
@@ -364,7 +373,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const reviewedAmount = review ? usdcMode ? formatUsdcExact(review.units) : usd(review.input) : "";
   // What the tip router will move, exactly as the contract splits it (lib/organizer-tip.ts tipRouterSplit).
   const routedSplit = review?.routed && review.asset === "USDC" ? tipRouterSplit(BigInt(review.units)) : null;
-  const presets = PRESETS.map(text => {
+  const presets = typed.presets(usableUsdc) ?? PRESETS.map(text => {
     const presetUnits = usdcMode ? usdcSendDraft(text)?.units ?? null : freshQuote ? marketUsdToStroops(text, freshQuote.assets.xlm.prices.usd) : null;
     const limit = usdcMode ? usableUsdc : usableStroops;
     return { label: formatLocalAmount(Number(text), "en"), text, off: limit !== null && presetUnits !== null && presetUnits > limit };
@@ -403,7 +412,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           <button type="button" aria-label={c("Back")} onClick={closeReview}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
           <div className={donate.headerText}><h1>{c("Review tip")}</h1></div>
         </header>
-        <div className={donate.total}><strong>{reviewedAmount}</strong><span>{cc("You pay")}</span></div>
+        <div className={donate.total}><strong>{reviewedAmount}</strong><span>{cc("You pay")}{review.local ? ` · ${review.local}` : null}</span></div>
         <h2 className={donate.groupLabel}>{c("From")}</h2>
         <section className={donate.breakdown}><div className={donate.row}>
           <span className={donate.rowIcon} aria-hidden="true"><RiWallet3Line size={20} /></span>
@@ -481,17 +490,19 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         {usdcMode ? harnessUsdc === null && harnessBalance === null ? <AvailableWalletBalance headless asset="USDC" onBalance={captureBalance} onUsdc={captureUsdc} onChecking={setBalanceChecking} /> : null
           : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} onChecking={setBalanceChecking} /> : null}
         {walletEmpty ? <Card><EmptyState art="wallet" small title={c("Your wallet is empty")} line={c("Add money to tip.")} /></Card>
-          : <AmountCard id="tip-amount" label={c("Amount · USD")} regionLabel={c("Amount")} text={amount} onChange={editAmount}
+          : <AmountCard id="tip-amount" label={c("Amount · USD").replace("USD", typed.code)} regionLabel={c("Amount")} text={typed.text} onChange={editAmount}
+            symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
               <span className={kit.block}>{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
                 : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : null}</span>
+              <TypeInRow typed={typed} units={units} onFlip={() => { version.current++; setError(""); typed.flip(); }} />
               {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
               {!usdcMode && !freshQuote ? <span className={styles.quote} role="status">
                 {priceLoading ? c("Loading the CoinGecko quote…") : c("A fresh CoinGecko quote is unavailable.")}
                 {!priceLoading ? <button type="button" className={kit.link} onClick={() => void refresh(true)}>{c("Refresh quote")}</button> : null}
               </span> : null}
-              {belowMinimum ? <span className={`${kit.hintError} ${kit.block}`} role="status">{c("Enter $1 or more.")}</span> : null}
+              {belowMinimum ? <span className={`${kit.hintError} ${kit.block}`} role="status">{typed.minimum(c("Enter $1 or more."))}</span> : null}
               {gapLine ? <span className={`${kit.hintError} ${kit.block}`} role="status" data-shortfall="">{gapLine}</span> : null}
             </>} />}
         <p className={styles.formNote}>{usdcMode ? c("Testnet USDC has no real value.")

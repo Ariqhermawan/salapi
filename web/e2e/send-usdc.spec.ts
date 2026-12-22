@@ -272,7 +272,7 @@ test("K10: the chip flips the amount to USD and back, and without a rate only US
   await expect(f.amount).toHaveValue("12.50");
   await expect(f.main.getByRole("img", { name: "≈ Rp 200.000", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Type in IDR", exact: true }).click();
-  await expect(f.main.getByLabel("Amount · IDR", { exact: true })).toHaveValue("200000");
+  await expect(f.main.getByLabel("Amount · IDR", { exact: true })).toHaveValue("200.000");
   expect(f.preparations).toEqual([]);
 
   const none = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable", currency: "id" });
