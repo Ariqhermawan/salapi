@@ -176,7 +176,7 @@ test("row H splits the vault into Vault, Disasters, Progress and Activity, keepi
   // Board H4: the week's gifts, then "Latest gifts" with each row's day and time.
   assert.match(controls, /<h3>\{copy\("Latest gifts"\)\}<\/h3><span>\{copy\("Newest first"\)\}<\/span>/);
   assert.match(controls, /count === 1 \? "1 gift in the last \{days\} days" : "\{n\} gifts in the last \{days\} days"/);
-  assert.match(controls, /causeFee \? t\("\{time\} · 1% cause fee", \{ time: whenOf\(event\) \}\) : tipFee \? copy\("\{time\} · 1% of a tip"\)\.replace\("\{time\}", \(\) => whenOf\(event\)\) : whenOf\(event\)/);
+  assert.match(controls, /causeFee \? t\("1% cause fee · \{time\}", \{ time: whenOf\(event\) \}\) : tipFee \? copy\("1% of a tip · \{time\}"\)\.replace\("\{time\}", \(\) => whenOf\(event\)\) : whenOf\(event\)/);
   // The tip router's 1% (13 Dec 2026) names no tipper: "A tip", never a wallet or @name, even for a named tip.
   assert.match(controls, /: tipFee \? copy\("A tip"\) : contributor \?/);
   // Loading is not a failure.
