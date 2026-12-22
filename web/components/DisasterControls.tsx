@@ -414,7 +414,7 @@ export default function DisasterControls({
     <div className={`${styles.panel} ${styles.activityPanel}`}>
       {tab === "balance" && <>
         <SubmissionStatusPanel guard={submission} onRefresh={async () => { await Promise.all([refresh(), onRefresh()]); }} findTransaction={findContribution} />
-        <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance">
+        <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label={copy("Shared pool balance")}>
           <div className={vault.bankTop}>
             <VaultPiggyScene funded={funded} className={arrive} />
             <div className={styles.vaultSummary}>

@@ -64,7 +64,7 @@ export function VaultNewsPending({ slots }: { slots: number }) {
  * smooth", the screen kept changing shape as the page arrived, so the frame is now the page's own first look.
  */
 export default function VaultPoolPending({ copy, failed = false }: { copy: Copy; failed?: boolean }) {
-  return <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label="Shared pool balance" aria-busy={!failed || undefined}>
+  return <section className={`${styles.vaultBank} ${vault.bankCard} sl-enter-rise`} aria-label={copy("Shared pool balance")} aria-busy={!failed || undefined}>
     <div className={vault.bankTop}>
       <div className={styles.vaultScene} aria-hidden="true"><span className={`${styles.vaultScenePending} sl-skel`} /></div>
       <div className={styles.vaultSummary}>

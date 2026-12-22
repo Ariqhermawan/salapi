@@ -403,14 +403,46 @@ export const SEED_CAUSE_CONTENT = {
       stages: [],
     },
   },
+  // Not from the seed pack: Salapi's own example cause on Cause v4 (its first), created in the app on 20 Dec 2026.
+  "garut-school-garden": {
+    en: {
+      title: "Seed packets for a school garden in Garut",
+      summary: "Behind our village primary school in Garut there is a strip of land nobody has used for years. This term, 28 fourth graders and their teacher want to turn it into a vegetable garden they look after themselves.",
+      story: "Behind our village primary school in Garut there is a strip of land nobody has used for years. This term, 28 fourth graders and their teacher want to turn it into a vegetable garden they look after themselves.\n\nYour gift buys what they still need to start:\n- Seed packets for spinach, chili and tomato, one row for every student\n- Six small watering cans\n- Bamboo stakes and string for the tomato rows\n\nEach child plants a row, waters it before class and keeps a simple growth diary. What they harvest goes home to their families, and the class learns where food comes from by growing it.\n\nOnce the seeds and tools are bought, I will post the receipts and photos of planting day as proof, and you rate it before the funds are released.\n\nIllustrative example cause on Stellar Testnet. Photos are AI concept scenes.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    tl: {
+      title: "Mga binhi para sa taniman ng paaralan sa Garut",
+      summary: "Sa likod ng elementary school ng village namin sa Garut, may kapirasong lupa na ilang taon nang walang gumagamit. Ngayong term, gusto ng 28 fourth grader at ng guro nila na gawin itong taniman ng gulay na sila mismo ang mag-aalaga.",
+      story: "Sa likod ng elementary school ng village namin sa Garut, may kapirasong lupa na ilang taon nang walang gumagamit. Ngayong term, gusto ng 28 fourth grader at ng guro nila na gawin itong taniman ng gulay na sila mismo ang mag-aalaga.\n\nBibilhin ng ambag mo ang mga kailangan pa nila para makapagsimula:\n- Mga pakete ng binhi ng spinach, sili at kamatis, isang hanay para sa bawat estudyante\n- Anim na maliliit na regadera\n- Mga tulos na kawayan at tali para sa mga hanay ng kamatis\n\nMagtatanim ang bawat bata ng isang hanay, didiligan ito bago magklase, at isusulat ang paglaki nito sa isang simpleng diary. Iuuwi nila sa pamilya ang ani, at matututunan ng klase kung saan galing ang pagkain sa pamamagitan ng pagtatanim nito.\n\nKapag nabili na ang mga binhi at gamit, ipo-post ko ang mga resibo at litrato ng araw ng pagtatanim bilang patunay, at ire-rate mo ito bago ilabas ang pondo.\n\nHalimbawang cause lang ito sa Stellar Testnet. Mga eksenang konsepto na gawa ng AI ang mga litrato.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    id: {
+      title: "Benih sayur untuk kebun sekolah di Garut",
+      summary: "Di belakang SD desa kami di Garut ada sebidang tanah yang sudah bertahun-tahun tidak dipakai. Semester ini, 28 siswa kelas empat dan guru mereka ingin mengubahnya menjadi kebun sayur yang mereka rawat sendiri.",
+      story: "Di belakang SD desa kami di Garut ada sebidang tanah yang sudah bertahun-tahun tidak dipakai. Semester ini, 28 siswa kelas empat dan guru mereka ingin mengubahnya menjadi kebun sayur yang mereka rawat sendiri.\n\nDonasimu membeli yang masih mereka butuhkan untuk mulai:\n- Benih bayam, cabai, dan tomat, satu baris untuk setiap siswa\n- Enam gembor kecil\n- Ajir bambu dan tali untuk barisan tomat\n\nSetiap anak menanam satu baris, menyiramnya sebelum pelajaran dimulai, dan mencatat pertumbuhannya di buku harian sederhana. Hasil panennya dibawa pulang untuk keluarga, dan satu kelas belajar dari mana makanan berasal dengan menanamnya sendiri.\n\nSetelah benih dan alatnya dibeli, aku akan mengunggah nota dan foto hari menanam sebagai bukti, lalu kamu menilainya sebelum dana dicairkan.\n\nIni contoh galang dana di Stellar Testnet. Fotonya adegan konsep buatan AI.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+    vi: {
+      title: "Hạt giống cho vườn rau của trường học ở Garut",
+      summary: "Phía sau trường tiểu học của làng chúng mình ở Garut có một dải đất nhiều năm nay không ai dùng. Học kỳ này, 28 em học sinh lớp bốn cùng giáo viên của các em muốn biến nơi đó thành vườn rau do chính các em chăm sóc.",
+      story: "Phía sau trường tiểu học của làng chúng mình ở Garut có một dải đất nhiều năm nay không ai dùng. Học kỳ này, 28 em học sinh lớp bốn cùng giáo viên của các em muốn biến nơi đó thành vườn rau do chính các em chăm sóc.\n\nKhoản quyên góp của bạn mua những thứ các em còn thiếu để bắt đầu:\n- Các gói hạt giống rau bina, ớt và cà chua, mỗi học sinh một luống\n- Sáu bình tưới nhỏ\n- Cọc tre và dây buộc cho các luống cà chua\n\nMỗi em trồng một luống, tưới nước trước giờ học và ghi nhật ký đơn giản về cây lớn lên. Rau thu hoạch được các em mang về cho gia đình, và cả lớp học được thức ăn đến từ đâu khi tự tay trồng.\n\nKhi đã mua hạt giống và dụng cụ, mình sẽ đăng hóa đơn và ảnh ngày trồng cây làm bằng chứng, và bạn đánh giá trước khi tiền được giải ngân.\n\nĐây là ví dụ minh họa trên Stellar Testnet. Ảnh là cảnh ý tưởng do AI tạo.",
+      location: "Garut, Indonesia",
+      stages: [],
+    },
+  },
 } as const satisfies Record<string, Record<Locale, SeedText>>;
 
 export type SeedCauseSlug = keyof typeof SEED_CAUSE_CONTENT;
 
-/** The Cause v2 (XLM) and Cause v3 (USDC) Testnet contracts the seed causes live on (`lib/server/stellar.ts`). */
+/** The Cause v2 (XLM), v3 and v4 (USDC) Testnet contracts the seed causes live on (`lib/server/stellar.ts`). */
 export const SEED_CAUSE_CONTRACTS = {
   v2: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z",
   v3: "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH",
+  v4: "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
 } as const;
 
 type SeedDeployment = keyof typeof SEED_CAUSE_CONTRACTS;
@@ -421,11 +453,12 @@ type SeedDeployment = keyof typeof SEED_CAUSE_CONTRACTS;
  * every other id read as written.
  */
 const SEED_CAUSE_IDS: Readonly<Record<SeedDeployment, Readonly<Record<string, SeedCauseSlug>>>> = {
+  v4: { 1: "garut-school-garden" },
   v3: {
     1: "lombok-solar-lamps", 2: "iloilo-waiting-shed", 3: "tegal-cataract-surgery", 4: "hue-physiotherapy",
     5: "garut-flood-cleanup", 6: "guiuan-storm-relief", 7: "kupang-school-kits", 8: "benguet-reading-corner",
     9: "medan-twins-support", 10: "quezon-sari-sari-restock", 11: "penjaringan-elderly-meals", 12: "cianjur-toddler-breakfast",
-    13: "surabaya-river-cleanup", 14: "lombok-solar-lamps", 15: "cianjur-toddler-breakfast",
+    13: "surabaya-river-cleanup", 14: "lombok-solar-lamps", 15: "cianjur-toddler-breakfast", 16: "surabaya-river-cleanup",
   },
   v2: {
     6: "lombok-solar-lamps", 7: "iloilo-waiting-shed", 8: "tegal-cataract-surgery", 9: "hue-physiotherapy",
@@ -460,10 +493,10 @@ function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null
   let deployment: SeedDeployment | null = null;
   let id: string | null = null;
   if ("routeId" in ref) {
-    const match = /^(v[23])-([1-9]\d{0,19})$/.exec(ref.routeId);
+    const match = /^(v[234])-([1-9]\d{0,19})$/.exec(ref.routeId);
     if (match) { deployment = match[1] as SeedDeployment; id = match[2]; }
   } else {
-    deployment = ref.contractId === SEED_CAUSE_CONTRACTS.v3 ? "v3" : ref.contractId === SEED_CAUSE_CONTRACTS.v2 ? "v2" : null;
+    deployment = (Object.keys(SEED_CAUSE_CONTRACTS) as SeedDeployment[]).find(key => SEED_CAUSE_CONTRACTS[key] === ref.contractId) ?? null;
     id = /^[1-9]\d{0,19}$/.test(ref.id) ? ref.id : null;
   }
   if (!deployment || !id) return null;

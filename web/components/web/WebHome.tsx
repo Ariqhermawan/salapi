@@ -11,7 +11,7 @@ import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
-import { IllustrationChip, NewsMark } from "@/components/vault/DisasterShowcase";
+import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
@@ -230,7 +230,7 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
         <span className={styles.newsCopy}>
           <a className={styles.newsSource} href={news.showcase.news[0].url} target="_blank" rel="noopener noreferrer">
             <NewsMark news={news.showcase.news[0]} size={18} />
-            <b>{news.showcase.news[0].outlet}</b><span>· {news.showcase.news[0].date}</span>
+            <b>{news.showcase.news[0].outlet}</b><span>· <NewsDay day={news.showcase.news[0].date} /></span>
             <RiArrowRightUpLine size={14} aria-hidden="true" /></a>
           <b className={styles.newsTitle}>{newsTitle(news.showcase, locale)}</b>
           {newsMeta(news.disaster, locale, vaultCopy)}

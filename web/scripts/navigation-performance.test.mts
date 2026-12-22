@@ -427,7 +427,7 @@ test("every actual TabBar button is a plain button whose only handler is its cli
   });
   const clicks: string[] = [];
   const items = ["/app", "/causes", "/send", "/activity", "/settings"].map(id => ({ id, label: id, icon: () => null, fab: id === "/send" }));
-  const tree = exports.TabBar({ active: "/send", items, onNav: (id: string) => clicks.push(id) });
+  const tree = exports.TabBar({ active: "/send", items, label: "Main navigation", onNav: (id: string) => clicks.push(id) });
   const buttons = nodes(tree).filter(element => element.type === "button");
   assert.equal(buttons.length, 5);
   for (const [index, button] of buttons.entries()) {

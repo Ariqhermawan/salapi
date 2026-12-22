@@ -65,11 +65,6 @@ export function causeHref(id: string, live: boolean) {
   return !live || causeV2RouteId(id) ? `/cause/${id}` : causeV1DetailPath(id);
 }
 
-export function ratingLabel(locale: ReturnType<typeof useT>["locale"], rating: { figure: string; count: number }) {
-  const phrase = rating.count > 0 ? rating.count === 1 ? "Rated {figure} by {count} donor" : "Rated {figure} by {count} donors" : "Rated {figure}";
-  return causesCopy(locale, phrase).replace("{figure}", rating.figure).replace("{count}", rating.count.toLocaleString("en-US"));
-}
-
 export function ratingFor(cause: PrototypeCause, live: boolean) {
   if (!live) return sampleOrganizerRating(cause.organizer);
   return cause.organizerRating ? { figure: cause.organizerRating, count: cause.organizerRatingCount ?? 0 } : null;
@@ -213,7 +208,7 @@ export function FeaturedCard({ cause, saved, onSave, live, embedded = false, hre
           <OrganizerPic cause={cause} />
           <span className={styles.organizer}>{[cause.organizer, cause.place].filter(Boolean).join(" · ")}</span>
         </span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>
       <Progress cause={cause} />
       <span className={styles.featureAmount}>
@@ -255,7 +250,7 @@ export function SmallCard({ cause, inRow = false, byline = true, live, list = fa
       {byline && <span className={styles.smallByline}>
         <OrganizerPic cause={cause} />
         <span className={styles.organizer}>{cause.organizer}</span>
-        {rating && <OrganizerRating figure={rating.figure} count={rating.count} srLabel={ratingLabel(locale, rating)} />}
+        {rating && <OrganizerRating figure={rating.figure} count={rating.count} />}
       </span>}
       <Progress cause={cause} />
       <b className={styles.smallRaised}><Raised cause={cause} dollars={dollars} /></b>
