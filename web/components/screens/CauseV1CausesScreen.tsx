@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -20,11 +21,13 @@ import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useT } from "@/components/I18nProvider";
 import { useWebView } from "@/components/WebView";
-import WebCauses from "@/components/web/WebCauses";
 import { localizeSeedCause } from "@/lib/i18n/cause-seed-content";
 import { forYouPicks, type ForYouPick } from "@/lib/for-you";
 import { useForYouSignals } from "@/lib/ui/useForYouSignals";
 import { earlierCauseIdsQuery, earlierSavedCauseIds } from "@/lib/saved-causes";
+
+/** The computer's Causes, loaded only for the web version, as Home's is. */
+const WebCauses = dynamic(() => import("@/components/web/WebCauses"));
 
 const MAX_CATALOG_PAGES = 20;
 const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;

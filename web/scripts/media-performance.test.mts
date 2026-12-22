@@ -147,11 +147,20 @@ test("category drawings drawn at 32 px or less use their 96 px copies; the photo
   }
 });
 
-test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no stylesheet still asks for the PNG", async () => {
+test("the shell's pattern is the PNG's drawing in a light WebP, and no stylesheet still asks for the PNG", async () => {
   const { default: sharp } = await import("sharp");
-  const png = await sharp(new URL("../public/illustrations/home-card-pattern.png", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
-  const webp = await sharp(new URL("../public/illustrations/home-card-pattern.webp", import.meta.url).pathname).ensureAlpha().raw().toBuffer();
-  assert.ok(png.equals(webp), "identical pixels");
+  const pixels = (name: string) => sharp(readFileSync(new URL(`../public/illustrations/${name}`, import.meta.url))).ensureAlpha().raw().toBuffer();
+  const [png, webp] = await Promise.all([pixels("home-card-pattern.png"), pixels("home-card-pattern.webp")]);
+  assert.equal(webp.length, png.length);
+  // 17 steps of transparency for the PNG's 68 (22 Dec 2026): at most 2 of 255 off, which no eye sees, for half the bytes.
+  // Every screen draws a wave picture before its photos, so their weight is a wait on a slow phone.
+  let off = 0;
+  for (let i = 3; i < png.length; i += 4) off = Math.max(off, Math.abs(png[i] - webp[i]));
+  assert.ok(off <= 2, `${off} of 255 off`);
+  for (const [name, kb] of [["home-card-pattern", 70], ["page-pattern", 85], ["page-pattern-light", 85], ["page-pattern-dark", 85]] as const) {
+    const size = statSync(new URL(`../public/illustrations/${name}.webp`, import.meta.url)).size;
+    assert.ok(size < kb * 1024, `${name}: ${size} bytes`);
+  }
   // Sign in and KYC draw no copy of the mesh: the frame's one (globals.css `.sl-app-frame::before`) shows through them.
   for (const css of ["../app/home.module.css", "../components/screens/PrototypeHomeScreen.module.css",
     "../components/screens/PrototypeArisanListScreen.module.css", "../components/screens/PrototypeArisanRoomScreen.module.css",

@@ -27,13 +27,15 @@ import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import PrototypeHomeScreen, { type HomeWebParts, type PrototypeHomeLiveData } from "@/components/screens/PrototypeHomeScreen";
-import Welcome from "@/components/welcome/Welcome";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
-import WebHome from "@/components/web/WebHome";
 import { useWebView } from "@/components/WebView";
 
 /** Local preview only: `/app?organizer=3` draws an organizer's Home from sample data. */
 const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/PreviewHome"));
+/** The computer's Home and the guest welcome, each loaded only where it shows (in the page's own HTML then): a phone that
+ *  shows neither used to wait for about 150 KB of their code and styles (22 Dec 2026). */
+const WebHome = dynamic(() => import("@/components/web/WebHome"));
+const Welcome = dynamic(() => import("@/components/welcome/Welcome"));
 /** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. */
 const OrganizerCauses = dynamic(() => import("@/components/cause-v5/HomeCauses"));
 function PreviewHome() {
