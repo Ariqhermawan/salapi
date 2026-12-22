@@ -1,5 +1,5 @@
 .screen { display: grid; gap: 14px; padding: 16px 16px 130px; color: var(--sl-ink); }
-.header { position: sticky; top: -1px; z-index: 5; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: -8px -16px 2px; padding: 0 16px; background: color-mix(in srgb, var(--sl-canvas) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.header { position: sticky; top: -1px; z-index: 5; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: -16px -16px 2px; padding: 0 16px; background: color-mix(in srgb, var(--sl-canvas) 88%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .header h1 { flex: 1; margin: 0; font-size: 20px; font-weight: 650; line-height: 28px; text-align: center; }
 .back, .spacer { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border: 1px solid var(--sl-glass-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-ink); }
 .back { padding: 0; cursor: pointer; }

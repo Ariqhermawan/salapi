@@ -72,6 +72,8 @@ function loadScreen({
   locale = "en", preview = false, configured = true, clientThrows = false, hooks = React,
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
   webLayout = false,
+  // The computer version's cookie; a narrow window has it without the layout.
+  webCookie = webLayout,
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -88,6 +90,7 @@ function loadScreen({
   serverNoSession?: boolean;
   /** The web version's layout is on screen (a computer). */
   webLayout?: boolean;
+  webCookie?: boolean;
 } = {}) {
   const screen = {} as { default: React.ComponentType };
   const hint = {} as { SessionCookieHint: React.ComponentType<{ none: boolean; children?: React.ReactNode }>; useNoSessionCookie: () => boolean };
@@ -125,7 +128,7 @@ function loadScreen({
       if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
-      if (dependency === "@/components/WebView") return { useWebView: () => webLayout, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
+      if (dependency === "@/components/WebView") return { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
       if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
@@ -744,8 +747,20 @@ test("a guest's Profile says what signing in shows; the settings page and someon
   const web = render({ serverNoSession: true, webLayout: true });
   assert.match(web, /data-web-you="" data-guest="">/);
   assert.match(web, /<section data-guest-giving=""><div>Sign in<\/div><\/section>/);
+  const narrow = render({ serverNoSession: true, webCookie: true });
+  assert.match(narrow, /data-web-you="" data-guest="" data-one-page="">/);
+  assert.match(narrow, /<section data-guest-giving=""><\/section>/, "the web version in a narrow window draws the phone's blue card, which has the Sign in");
   for (const html of [render({ serverNoSession: true }, {}), render({ serverNoSession: false }), render({ serverNoSession: false, webLayout: true })])
     assert.doesNotMatch(html, /data-guest-giving|data-guest=""|data-one-page/);
+});
+test("a guest never reads that a wallet failed to load, and nothing pushes the card down", async () => {
+  const h = harness(); h.render(); h.mount();
+  h.identity.resolve({ ok: true, handle: null });
+  h.auth.resolve({ data: { user: null } });
+  h.wallet.reject(new Error("Isolated wallet failure"));
+  await flush(); const html = h.render();
+  profileState(html, "ready"); assert.equal(h.snapshot().loadError, "settingsWalletLoad");
+  assert.doesNotMatch(html, /role="alert"/);
 });
 test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
   const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
