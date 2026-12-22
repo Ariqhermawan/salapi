@@ -730,9 +730,10 @@ export async function paluwaganState() {
 export async function paluwaganPayMine() {
   const id = paluwaganId();
   if (!id) return { ok: false as const, error: "Circle not set up" };
-  const s = await getSigner();
-  const r = await invokeAs(s.secret, id, "contribute", [
-    sc.addr(s.publicKey),
+  const own = await arisanSavedSigner();
+  if (!own.ok) return own;
+  const r = await invokeAs(own.signer.secret, id, "contribute", [
+    sc.addr(own.signer.publicKey),
   ]);
   return r.ok
     ? { ok: true as const, link: txLink(r.hash) }
@@ -779,8 +780,9 @@ export async function paluwaganFriendsPay() {
 export async function paluwaganCollect() {
   const id = paluwaganId();
   if (!id) return { ok: false as const, error: "Circle not set up" };
-  const s = await getSigner();
-  const r = await invokeAs(s.secret, id, "payout", []);
+  const own = await arisanSavedSigner();
+  if (!own.ok) return own;
+  const r = await invokeAs(own.signer.secret, id, "payout", []);
   return r.ok
     ? { ok: true as const, link: txLink(r.hash) }
     : failedTransaction(r);

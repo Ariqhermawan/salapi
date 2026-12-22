@@ -1,6 +1,6 @@
 import "server-only";
 import { Address, BASE_FEE, Keypair, nativeToScVal, Networks, Operation, rpc, scValToNative, SorobanDataBuilder, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import { planContractTtl, TTL_EXTEND_TO, type ContractTtlMode, type TtlEntry } from "@/lib/contract-ttl-plan";
+import { contractTtlSteps, planContractTtl, TTL_EXTEND_TO, type ContractTtlMode, type TtlEntry } from "@/lib/contract-ttl-plan";
 import { CONTRACTS, disasterV4Id, FRIENDBOT, RPC_URL } from "./stellar";
 import { sendTelegram } from "./telegram";
 
@@ -34,9 +34,6 @@ function trackedContracts(): Tracked[] {
   ];
 }
 
-const KEYS_PER_TX = 50;
-/** One restore and two extends at most per run: a bigger backlog continues the next day. */
-const MAX_TRANSACTIONS = 3;
 const TIMEOUT_MS = 20_000;
 
 const contractKey = (id: string, key: xdr.ScVal) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
@@ -136,7 +133,6 @@ async function submit(server: rpc.Server, payer: Keypair, operation: xdr.Operati
   return sent.hash;
 }
 
-const chunks = <T,>(items: T[]) => Array.from({ length: Math.ceil(items.length / KEYS_PER_TX) }, (_, i) => items.slice(i * KEYS_PER_TX, (i + 1) * KEYS_PER_TX));
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** One keeper run. `extend` restores archived entries, then extends every due entry to TTL_EXTEND_TO, and reads back.
@@ -152,18 +148,13 @@ export async function runContractTtlKeeper(options: { mode: ContractTtlMode; ext
     run.alerts = plan.alerts;
     if (options.mode === "extend" && plan.extend.length) {
       const byKey = new Map(watched.map(item => [item.key.toXDR("base64"), item.key]));
-      const keys = (entries: TtlEntry[]) => entries.map(entry => byKey.get(entry.key)!);
-      const steps = [
-        ...chunks(keys(plan.restore)).map(batch => ({ batch, restore: true })),
-        ...chunks(keys(plan.extend)).map(batch => ({ batch, restore: false })),
-      ].slice(0, MAX_TRANSACTIONS);
       let failure: string | null = null;
       try {
         const payer = await friendbotPayer(server);
-        for (const step of steps) {
+        for (const step of contractTtlSteps(plan)) {
           const operation = step.restore ? Operation.restoreFootprint({}) : Operation.extendFootprintTtl({ extendTo: TTL_EXTEND_TO });
-          run.transactions.push(await submit(server, payer, operation, step.batch, step.restore));
-          if (step.restore) run.restored += step.batch.length; else run.extended += step.batch.length;
+          run.transactions.push(await submit(server, payer, operation, step.entries.map(entry => byKey.get(entry.key)!), step.restore));
+          if (step.restore) run.restored += step.entries.length; else run.extended += step.entries.length;
         }
       } catch (error) {
         failure = `The keeper could not finish: ${error instanceof Error ? error.message : "unknown error"}`;

@@ -92,6 +92,13 @@ test("the cipher format check refuses a raw Stellar secret and accepts encryptSe
   assert.doesNotMatch(wallet.secret(), check);
 });
 
+test("a cipher blob with a shortened authentication tag is refused", () => {
+  const [iv, tag, body] = walletCrypto.encryptSecret("isolated").split(":");
+  const short = Buffer.from(tag, "base64").subarray(0, 4).toString("base64");
+  assert.throws(() => walletCrypto.decryptSecret([iv, short, body].join(":")), /decryption failed/);
+  assert.equal(walletCrypto.decryptSecret([iv, tag, body].join(":")), "isolated");
+});
+
 // ── Source boundaries ──────────────────────────────────────────────────────────────────────────────────────────────
 
 function sources(directory: string): string[] {

@@ -44,6 +44,19 @@ async function usdcUnits(publicKey: string): Promise<bigint> {
   return units;
 }
 
+// A grant envelope expires after two minutes: an older submitted row has landed (the balance shows it) or never will.
+const GRANT_LANDS_MS = 15 * 60_000;
+
+/** A grant that may still pay: just submitted, or being prepared under a live lease (20261204120100_usdc_grants.sql). */
+async function grantInFlight(admin: Admin, userId: string): Promise<boolean> {
+  const now = Date.now();
+  const { count, error } = await admin.from("usdc_grants").select("user_id", { count: "exact", head: true }).eq("user_id", userId)
+    .or(`and(status.eq.submitted,submitted_at.gt.${new Date(now - GRANT_LANDS_MS).toISOString()}),`
+      + `and(status.eq.preparing,lease_until.gt.${new Date(now).toISOString()})`);
+  if (error || count == null) throw new Error("Grant lookup failed");
+  return count > 0;
+}
+
 // ponytail: three levels deep covers every folder above (owner/campaign/file); deeper trees would need a real walk.
 async function removeFolder(admin: Admin, bucket: string, prefix: string, depth = 0): Promise<void> {
   const { data } = await admin.storage.from(bucket).list(prefix, { limit: 1000 });
@@ -70,6 +83,7 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
         return stored.reason === "no_wallet" ? null : "invalid";
       },
       usdcUnits,
+      grantInFlight: id => grantInFlight(admin, id),
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
         for (const [bucket, prefix] of OWN_FOLDERS(id))
