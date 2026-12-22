@@ -90,6 +90,12 @@ test("a refund the inbox could not read is never read as no refund", async () =>
   const partial = await w.openRefunds(me);
   assert.deepEqual([partial.refunds.map(refund => refund.campaignId), partial.complete], [["7"], false]);
   rows.pop();
+  // However many causes came after it, the oldest gift is still asked about: its refund opens first.
+  const later = Array.from({ length: 45 }, (_, index) => ({ ...rows[0], operation_id: `later-${index}`, campaign_id: String(100 + index),
+    transaction_hash: index.toString(16).padStart(64, "0"), created_at: new Date(Date.parse(String(rows[0].created_at)) + 1_000 * (index + 1)).toISOString() }));
+  rows.push(...later);
+  assert.deepEqual((await w.openRefunds(me)).refunds.map(refund => refund.campaignId), ["7"]);
+  rows.splice(-later.length);
   w.chain.rpcDown = true;
   assert.deepEqual(await w.openRefunds(me), { refunds: [], complete: false });
   w.chain.rpcDown = false; w.chain.broken.add("cause_campaign_v2_operations:read");
