@@ -18,28 +18,54 @@
 /* The /offline page: the same screen, in the page instead of over it. */
 .offlinePage { display: grid; place-items: center; min-height: calc(100svh - 160px); padding: 0 24px; }
 
-/* Source `.up-strip`: an overlay 8 px above the tab bar, on Home only. It never moves Home. It is the text colour
-   with the base colour on it: a dark strip in Light, a white one in Dark (ariq-review.css). */
+/* The update card (owner, 17 Dec 2026: "kaya gini" with Catatu's update card; it replaces the source's `.up-strip`):
+   on Home only, just above the tab bar, over Home and never moving it; on a phone it reaches past Home's last card, so
+   no dark corner of the Vault shows under it. Mark, status and title; the installed build and
+   the one the update brings; "What's new" folding the notes open in the card; then a fixed foot with Later and Update.
+   Only the middle scrolls, so Update is always in view. One width on a phone and in the web version. */
 .strip {
-  position: absolute; z-index: 19; left: 16px; right: 16px; bottom: calc(12px + 64px + 14px + 8px + env(safe-area-inset-bottom, 0px));
-  display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 6px 8px 6px 14px; border-radius: 32px;
-  background: var(--sl-ink); color: var(--sl-base); box-shadow: 0 8px 24px rgb(14 18 27 / .18);
+  position: absolute; z-index: 19; left: 10px; right: 10px; bottom: calc(12px + 64px + 14px + 4px + env(safe-area-inset-bottom, 0px));
+  max-width: 440px; max-height: calc(100% - 12px - 64px - 14px - 4px - env(safe-area-inset-bottom, 0px) - 56px); margin-inline: auto;
+  display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 24px;
+  background: radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--sl-primary) 10%, transparent), transparent 64%), var(--sl-surface);
+  color: var(--sl-ink); box-shadow: var(--sl-alert-shadow);
   font-family: var(--font-geist-sans), "Outfit Variable", system-ui, sans-serif;
   animation: stripIn 300ms cubic-bezier(.32, .72, 0, 1) backwards;
 }
-@media (min-width: 640px) and (pointer:fine) { .strip { bottom: calc(22px + 64px + 14px + 8px); } }
+@media (min-width: 640px) and (pointer:fine) { .strip { bottom: calc(22px + 64px + 14px + 8px); max-height: calc(100% - 22px - 64px - 14px - 8px - 56px); } }
 @keyframes stripIn { from { opacity: 0; transform: translateY(8px); } }
-.strip > svg { flex: none; }
-.stripText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
-.stripGo {
-  flex: none; height: 36px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
-  background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em;
-  transition: scale 150ms ease-out;
+.cardHead { flex: none; display: flex; align-items: center; gap: 14px; padding: 18px 18px 12px; }
+.cardMark { position: relative; flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; background: var(--sl-tint); }
+.cardSpark { position: absolute; top: -7px; right: -7px; color: var(--sl-primary-ink); }
+.cardEyebrow { margin: 0; color: var(--sl-primary-ink); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.cardTitle { margin: 2px 0 0; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.cardBody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 14px; }
+.cardVersions { margin: 0 0 12px; color: var(--sl-sub); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.cardVersions strong { color: var(--sl-primary-ink); font-weight: 600; }
+.cardMore {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 14px 0 16px;
+  border: 0; border-radius: 14px; background: var(--sl-tint); color: var(--sl-primary-ink); text-align: left;
+  font-family: inherit; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; transition: scale 150ms ease-out;
 }
-.stripGo:active { scale: .96; }
-.stripX { position: relative; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: inherit; opacity: .7; transition: scale 150ms ease-out; }
-.stripX::after { content: ""; position: absolute; inset: -6px; }
-.stripX:active { scale: .96; }
+.cardMore > svg { flex: none; transition: rotate 200ms cubic-bezier(.23, 1, .32, 1); }
+.cardMore[aria-expanded="true"] > svg { rotate: 180deg; }
+.cardNotes { display: grid; gap: 14px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--sl-line); --sl-notes-size: 15px; --sl-notes-line: 22px; }
+.cardNotes[hidden] { display: none; }
+.cardHint, .cardNone { margin: 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.cardFoot { flex: none; padding: 12px 18px 16px; border-top: 1px solid var(--sl-line); }
+.cardSafe { margin: 0 0 10px; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
+.cardActions { display: flex; gap: 10px; }
+.cardLater, .cardGo { min-height: 48px; padding: 0 16px; border-radius: 999px; font-family: inherit; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; transition: scale 150ms ease-out; }
+.cardLater { flex: 1; border: 1px solid var(--sl-line); background: transparent; color: inherit; }
+.cardGo { flex: 2; border: 0; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
+/* A phone held sideways: the notes keep room to scroll between the head and the foot. */
+@media (max-height: 520px) {
+  .strip { max-height: calc(100% - 12px - 64px - 14px - 4px - env(safe-area-inset-bottom, 0px) - 8px); }
+  .cardHead { padding-top: 12px; }
+  .cardSafe { display: none; }
+}
+.strip button:active { scale: .97; }
+.strip button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
 /* Source `.top-fade`: a 0-high anchor in the frame's column, right where the scroller starts, so the blur lies over
    the top of the page under any status bar or banner; it grows once a top bar has scrolled (the rule naming

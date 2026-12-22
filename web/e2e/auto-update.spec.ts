@@ -62,3 +62,46 @@ test("with no newer build known, a tab tap stays a client move", async ({ page }
   expect(await sameDocument(page)).toBe(true);
   await expect(page.getByTestId("update-strip")).toHaveCount(0);
 });
+
+test("the update card folds like Catatu's: notes closed at first, open on a tap, and put away with Later", async ({ page }) => {
+  const note = (id: number, date: string, text: string) => ({ id, date, items: { en: [text], tl: [text], id: [text], vi: [text] } });
+  let served = { version: "4.2.0 · e2e9999", build: "dpl_e2e_newer_build",
+    notes: [note(999002, "2026-12-22", "First change."), note(999001, "2026-12-22", "Second change."), note(999000, "2026-12-21", "Third change.")] };
+  await page.route("**/version.json*", route => route.fulfill({ json: served }));
+  await openHome(page);
+  const card = page.getByTestId("update-strip"), notes = page.getByTestId("update-notes");
+  const seen = () => page.evaluate(() => localStorage.getItem("salapi.whats-new.seen.v1"));
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(notes).toBeHidden();
+  const before = await seen();
+  expect(before).not.toBe("999002");
+
+  await card.getByRole("button", { name: "What's new" }).click();
+  await expect(notes).toBeVisible();
+  await expect(notes.getByRole("listitem")).toHaveText(["First change.", "Second change.", "Third change."]);
+  await expect(notes.getByRole("heading")).toHaveText(["December 22, 2026", "December 21, 2026"]); // one date a day
+  expect(await seen()).toBe("999002"); // read here, so Home's What's new does not repeat them after the update
+  await expect(card.getByRole("button", { name: "Update", exact: true })).toBeInViewport({ ratio: 1 });
+
+  await card.getByRole("button", { name: "Hide details" }).click();
+  await expect(notes).toBeHidden();
+  await card.getByRole("button", { name: "What's new" }).press("Enter");
+  await expect(notes).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(notes).toBeHidden();
+  await expect(card.getByRole("button", { name: "What's new" })).toBeFocused();
+
+  // An even newer build while the notes are open: the card changes to it and folds again, and its notes are not read yet.
+  await card.getByRole("button", { name: "What's new" }).click();
+  served = { version: "4.2.0 · e2e8888", build: "dpl_e2e_newest_build", notes: [note(999003, "2026-12-22", "Fourth change."), ...served.notes] };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(card).toContainText("4.2.0 · e2e8888");
+  await expect(notes).toBeHidden();
+  expect(await seen()).toBe("999002");
+  await card.getByRole("button", { name: "What's new" }).click();
+  await expect(notes.getByRole("listitem").first()).toHaveText("Fourth change.");
+  expect(await seen()).toBe("999003");
+
+  await card.getByRole("button", { name: "Later" }).click();
+  await expect(card).toHaveCount(0);
+});

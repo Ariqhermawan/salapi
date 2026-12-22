@@ -15,26 +15,34 @@ import styles from "./WhatsNewSheet.module.css";
 
 const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
 
-/** "What's new in Salapi" (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2): the release
- *  notes as dated lists, a hint that they stay in You, and one "Got it". Notes render as text, never as HTML. */
-export function WhatsNewSheet({ open, notes, onClose }: { open: boolean; notes: readonly ReleaseNote[]; onClose: () => void }) {
+/** The release notes as dated lists in the reader's language, as text, never as HTML; notes of one day share its date. The What's new sheet and the
+ *  update card (UpdateStrip) both draw them; the card sets `--sl-notes-size` and `--sl-notes-line` for its smaller text. */
+export function ReleaseNoteList({ notes }: { notes: readonly ReleaseNote[] }) {
   const { locale } = useT();
   const date = new Intl.DateTimeFormat(INTL[locale] ?? "en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return notes.map((note, i) => <section key={note.id} className={styles.release}>
+    {note.date !== notes[i - 1]?.date ? <h3 className={styles.date}>{date.format(new Date(`${note.date}T00:00:00Z`))}</h3> : null}
+    <ul className={styles.items}>
+      {(note.items[locale] ?? note.items.en).map(item => <li key={item}>{item}</li>)}
+    </ul>
+  </section>);
+}
+
+/** "What's new in Salapi" (owner decision 11 Dec 2026, after Catatu's update popup; not in source v4.2): the release
+ *  notes as dated lists, a hint that they stay in You, and one "Got it". */
+export function WhatsNewSheet({ open, notes, onClose }: { open: boolean; notes: readonly ReleaseNote[]; onClose: () => void }) {
+  const { locale } = useT();
   return <BottomSheet open={open} onClose={onClose} title={shellCopy(locale, "What's new in Salapi")} closeLabel={shellCopy(locale, "Close")}>
     <div className={styles.body} data-testid="whats-new">
-      {notes.map(note => <section key={note.id} className={styles.release}>
-        <h3 className={styles.date}>{date.format(new Date(`${note.date}T00:00:00Z`))}</h3>
-        <ul className={styles.items}>
-          {(note.items[locale] ?? note.items.en).map(item => <li key={item}>{item}</li>)}
-        </ul>
-      </section>)}
+      <ReleaseNoteList notes={notes} />
       <p className={styles.hint}>{shellCopy(locale, "You can read this again in Profile > What's new.")}</p>
     </div>
     <div className={styles.actions}><Btn onClick={onClose}>{shellCopy(locale, "Got it")}</Btn></div>
   </BottomSheet>;
 }
 
-/** Opens the sheet once on Home for notes this device has not read, after Home has drawn and only at a safe moment
+/** The fallback for an update that came without the card (an automatic reload, You's row, a deployment that sent no
+ *  notes): opens the sheet once on Home for notes this device has not read, after Home has drawn and only at a safe moment
  *  (no other sheet, no money action waiting, page in view). The start's mark is set by UpdateStrip, which is the one
  *  reader of `appUpdate.justUpdated()`. Elsewhere it waits for the next visit to Home. */
 export function WhatsNewOnHome() {
