@@ -23,7 +23,8 @@ import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import webStyles from "@/components/web/WebHome.module.css";
 import styles from "./WelcomeSheet.module.css";
 
-const STEPS = ["Amount", "Review", "Done"] as const;
+// K2 (Ariq, 19 Dec 2026): one Donate screen takes the amount and sends it, as the web popup's steps say (WebQuickDonate).
+const STEPS = ["Donate", "Done"] as const;
 
 /**
  * Quick donate on the phone, from the welcome (Welcome A v2): a sheet 92% of the screen tall, with what the web popup

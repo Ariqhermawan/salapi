@@ -55,7 +55,8 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     const cause = causes.find(item => item.id === pick.id);
     return cause ? [{ cause, reason: pick.reason }] : [];
   });
-  const categories = browseCategories(causes);
+  // The rail lists them in the page's own order (browseCauseRows: a category with only finished causes last).
+  const categories = browseCauseRows(causes, browseCategories(causes)).map(row => row.category);
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
   const view = picked === FOR_YOU ? (forYouRows.length ? FOR_YOU : ALL) : categories.includes(picked) || kinds.includes(picked) ? picked : ALL;

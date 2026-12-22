@@ -36,17 +36,21 @@ export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fu
   }
 }
 
+/** What matches, with the causes still taking gifts first: a finished one used to lead its section when it was newer. */
 export function filterBrowseCauses(causes: PrototypeCause[], category: string, status: string, query = "") {
   const words = query.trim().toLocaleLowerCase();
   return causes.filter(cause => (category === ALL || causeCategories(cause).includes(category))
     && (status === ALL || causeStatusFilter(cause) === status)
     && (!words || [cause.title, cause.organizer, cause.place, cause.summary, ...causeCategories(cause), cause.status]
-      .join(" ").toLocaleLowerCase().includes(words)));
+      .join(" ").toLocaleLowerCase().includes(words)))
+    .sort((a, b) => Number(causeTakesGifts(b)) - Number(causeTakesGifts(a)));
 }
 
+/** One row per category that has a cause; a category with only finished causes comes after the others. */
 export function browseCauseRows(causes: PrototypeCause[], categories: string[]) {
   return categories.map(category => ({ category, causes: filterBrowseCauses(causes, category, ALL) }))
-    .filter(row => row.causes.length);
+    .filter(row => row.causes.length)
+    .sort((a, b) => Number(causeTakesGifts(b.causes[0])) - Number(causeTakesGifts(a.causes[0])));
 }
 
 /** Still taking gifts: status Funding and short of its goal in on-chain units. */
