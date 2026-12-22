@@ -1,6 +1,8 @@
 import "server-only";
 
+import { parseCauseBudget } from "@/lib/cause-budget";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { parseCausePartner } from "@/lib/cause-partner";
 import type { CauseV5Page } from "@/lib/cause-v5-view";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
@@ -21,8 +23,11 @@ export function causeV5PageOf(campaign: CauseV5Campaign, { campaignId, metadataH
   if (!record(raw) || !record(raw.organizer) || !record(raw.beneficiary)) return null;
   const text = (value: unknown) => typeof value === "string" ? value : "";
   const photos = media.filter(item => item.type === "image"), cover = photos.find(item => item.cover) ?? photos[0];
+  const files = Array.isArray(raw.beneficiaryProofs) ? raw.beneficiaryProofs : [];
   return { story: text(raw.story), organizer: text(raw.organizer.username) || null, helps: text(raw.beneficiary.name), location: text(raw.beneficiary.location),
-    photos: [cover, ...photos.filter(item => item !== cover)].flatMap(item => item ? [item.url] : []), video: media.find(item => item.type === "video")?.url ?? null };
+    photos: [cover, ...photos.filter(item => item !== cover)].flatMap(item => item ? [item.url] : []), video: media.find(item => item.type === "video")?.url ?? null,
+    budget: parseCauseBudget(raw.budget) ?? [], partner: parseCausePartner(raw.partner) ?? null,
+    helpsProofs: files.flatMap(file => record(file) && text(file.url).startsWith("https://") ? [{ url: text(file.url), mimeType: text(file.mimeType) }] : []) };
 }
 
 /** The pages of a few causes, by campaign id. A cause whose page cannot be read, or does not match Stellar, is left out. */

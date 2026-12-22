@@ -16,7 +16,9 @@ import { IDS, loadRegistry, source, strict, transpiled } from "./usdc-registry-f
 
 const account = (byte: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, byte));
 const CREATOR = account(1), CAUSE_WALLET = account(2), SALAPI = account(3);
-const PAGE = { story: "Sixty children share twelve books.", organizer: "books_for_malaya", helps: "Malaya Elementary", location: "Quezon City", photos: ["https://salapi.app/p.jpg"], video: null };
+const PAGE = { story: "Sixty children share twelve books.", organizer: "books_for_malaya", helps: "Malaya Elementary", location: "Quezon City", photos: ["https://salapi.app/p.jpg"], video: null,
+  budget: [{ item: "Storybooks", qty: 100, unitCents: 500 }], partner: null, helpsProofs: [] };
+const UNREAD = { page: null, withdrawals: null, proofs: null, gifts: null };
 
 /** `campaign(id)` as scValToNative returns it for the deployed contract's struct. */
 function onChain(overrides: Record<string, unknown> = {}, config: Record<string, unknown> = {}) {
@@ -60,11 +62,11 @@ test("every field is read from its own place, and the donor view keeps each figu
     refunded: 300n, forfeited: 40n, pool: 6_660n, incomeHeld: 62n, feeHeld: 13n, feeBase: 84n, incomeClaimable: 95n, incomeClaimed: 106n,
     proofCount: 3, lastProofAt: 1_700_000_002n, frozenAt: 1_700_000_003n, unlisted: true,
   });
-  assert.deepEqual(viewModel.causeV5PublicView(campaign, { page: PAGE, withdrawals: null, proofs: null }), {
+  assert.deepEqual(viewModel.causeV5PublicView(campaign, { ...UNREAD, page: PAGE }), {
     routeId: "v5-7", title: campaign.title, category: "Education", summary: campaign.summary, photoUrl: "https://salapi.app/p.jpg", page: PAGE, network: "testnet",
     state: "Frozen", unlisted: true, kycWaived: true, creator: CREATOR, createdAt: 1_700_000_001_000, deadlineAt: 1_700_000_004_000,
     goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
-    lastProofAt: 1_700_000_002_000, withdrawals: null, proofs: null,
+    lastProofAt: 1_700_000_002_000, withdrawals: null, proofs: null, gifts: null,
   });
 });
 
@@ -109,7 +111,7 @@ test("the parser reads every field the contract still writes", () => {
 });
 
 test("the donor view is digit strings and milliseconds; an unread withdrawal list is null, an empty one is empty", () => {
-  const view = viewModel.causeV5PublicView(parseCauseV5Campaign(onChain()), { page: null, withdrawals: null, proofs: null });
+  const view = viewModel.causeV5PublicView(parseCauseV5Campaign(onChain()), UNREAD);
   assert.equal(view.routeId, "v5-7");
   assert.equal(view.donatedUnits, "1000000000");
   assert.equal(view.withdrawnUnits, "250000000");
@@ -119,7 +121,9 @@ test("the donor view is digit strings and milliseconds; an unread withdrawal lis
   assert.equal(view.network, "testnet");
   assert.ok(!JSON.stringify(view).includes(CAUSE_WALLET), "the cause wallet is not part of the donor view");
   const fresh = parseCauseV5Campaign(onChain({ withdrawn: 0n, withdrawal_count: 0 }));
-  assert.deepEqual(viewModel.causeV5PublicView(fresh, { page: null, withdrawals: null, proofs: null }).withdrawals, []);
+  assert.deepEqual(viewModel.causeV5PublicView(fresh, UNREAD).withdrawals, []);
+  assert.equal(view.gifts, null, "four people gave and their gifts were not read");
+  assert.deepEqual(viewModel.causeV5PublicView(parseCauseV5Campaign(onChain({ donor_count: 0 })), UNREAD).gifts, []);
 });
 
 /** lib/server/causeCampaignV5.ts and its public route over the real registry, with Stellar stubbed. */
@@ -154,6 +158,7 @@ function server(setting: string | undefined, contract: Partial<Record<string, un
     "@/lib/server/causeV5Rollout": rollout, "@/lib/server/causeV5Destination": strict("destination", {}), "@/lib/server/confirmationIntent": strict("intent", {}),
     "@/lib/server/causeV5Withdrawals": strict("withdrawals", { publicCauseV5Withdrawals: async () => { reads.push("withdrawals"); return null; } }),
     "@/lib/server/causeV5Proofs": strict("proofs", { publicCauseV5Proofs: async () => { reads.push("proofs"); return []; } }),
+    "@/lib/server/causeV5Gifts": strict("gifts", { publicCauseV5Gifts: async () => { reads.push("gifts"); return []; } }),
     "@/lib/server/causeV5Pages": strict("pages", { causeV5Pages: async () => { reads.push("pages"); return new Map([[7n, PAGE]]); } }),
     "@/lib/supabase/admin": strict("admin", {}),
   });
@@ -207,9 +212,9 @@ test("switched on, the route answers the donor view of a verified deployment, ne
   assert.equal(answer.status, 200);
   assert.equal(answer.cache, "no-store");
   assert.equal((answer.body.cause as { routeId: string }).routeId, "v5-7");
-  assert.deepEqual(reads, ["version", "config", "campaign", "withdrawals", "proofs", "pages"]);
+  assert.deepEqual(reads, ["version", "config", "campaign", "withdrawals", "proofs", "pages", "gifts"]);
   await get("7");
-  assert.deepEqual(reads.slice(6), ["campaign", "withdrawals", "proofs", "pages"], "the deployment facts are kept for a minute, the cause is not");
+  assert.deepEqual(reads.slice(7), ["campaign", "withdrawals", "proofs", "pages", "gifts"], "the deployment facts are kept for a minute, the cause is not");
   for (const id of ["0", "x", "v5-7", "007", "18446744073709551616"]) assert.equal((await get(id)).status, 400, id);
   assert.equal((await get("7", "?a=1")).status, 400);
 });
@@ -224,9 +229,11 @@ test("a deployment or cause that does not match the pinned facts is never shown"
   })) assert.equal((await server("default", contract).get("7")).status, 503, name);
 });
 
-test("no donor page reaches Cause v5 yet, and its organizer page has one door, which asks the switch first", () => {
-  for (const page of ["app/cause/[id]/page.tsx", "app/donate/[id]/(amount)/page.tsx"])
-    assert.doesNotMatch(source(`../${page}`), /causeCampaignV5|causeV5|v\[2345\]/, page);
+test("the cause page and its organizer page each have one door to Cause v5, and the old donate links lead to the new page", () => {
+  const cause = source("../app/cause/[id]/page.tsx");
+  assert.match(cause, /if \(id\.startsWith\("v5-"\)\) \{\s*const \{ default: CauseV5Detail \}/);
+  assert.doesNotMatch(cause, /lib\/server\/causeV5|causeCampaignV5|v\[2345\]/);
+  for (const page of ["page.tsx", "[step]/page.tsx"]) assert.match(source(`../app/cause/[id]/donate/${page}`), /if \(causeV5RouteId\(id\)\) redirect\(`\/donate\/\$\{id\}`\);/);
   assert.match(source("../app/manage/[id]/[[...parts]]/page.tsx"), /if \(id\.startsWith\("v5-"\)\) \{\s*const \[\{ default: CauseV5Manage \}/);
 });
 
