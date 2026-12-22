@@ -16,6 +16,7 @@ import { usernameOnboardingCopy } from "@/lib/i18n/username-onboarding";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { showToast } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { noteUsernameAsked } from "@/lib/ui/username-ask";
 import { track } from "@/lib/analytics";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown } from "@/components/WebView";
@@ -39,6 +40,9 @@ export type UsernameClaimSheet = {
   onCancel: (submitted: boolean) => void;
   /** True while a claim is being written or checked: the flow underneath keeps the sheet open until the answer. */
   onBusy?: (busy: boolean) => void;
+  /** Home's popup (components/UsernameOnHome.tsx): the account the registry just said has no name. The field is there at
+   *  once, with no second read, and the way out says "Not now". */
+  unnamed?: string;
 };
 
 /** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
@@ -58,9 +62,10 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   // Offered at the end of a sign-in (`signin`): Back skips the claim and goes on to `next`, where the sign-in
   // was going. Elsewhere Back keeps its fallback, Home (a screen that needs a name, such as
   // Receive, would only send the person back here).
-  const back = useGoBack(searchParams?.get("signin") === "1" && next ? next : "/app");
+  const atSignIn = searchParams?.get("signin") === "1";
+  const back = useGoBack(atSignIn && next ? next : "/app");
   const enabled = !isLocalPreview && supabaseConfigured();
-  const [state, setState] = useState<State>(isLocalPreview ? "required" : "idle");
+  const [state, setState] = useState<State>(isLocalPreview || sheet?.unnamed ? "required" : "idle");
   const [handle, setHandle] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [availability, setAvailability] = useState<Availability>("idle");
@@ -78,8 +83,11 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const reported = useRef(false);
   const submitted = useRef(false);
   const inSheet = sheet !== undefined;
+  const unnamed = useRef(sheet?.unnamed);
 
   useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
+  // Offered at the end of a sign-in: whoever goes on without a name is not asked again on Home right after.
+  useEffect(() => { if (atSignIn && !inSheet) noteUsernameAsked(); }, [atSignIn, inSheet]);
 
   // Local review: the name lives in this browser only and nothing reaches Auth or the registry.
   useEffect(() => {
@@ -125,6 +133,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
         owner.current = nextOwner; version.current++; lookup.current++;
         setText(""); setHandle(null); setError(null); setUncertain(false); setBusy(false); setAvailability("idle"); pendingHash.current = null;
         if (!nextOwner) { setState("guest"); return; }
+        if (unnamed.current === nextOwner) { unnamed.current = undefined; setState("required"); return; }
         setState("checking");
         // Never await inside Supabase's Auth callback.
         queueMicrotask(() => { if (alive.current && owner.current === nextOwner) void check(); });
@@ -151,6 +160,8 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   }, [sheet, state, handle]);
   // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
   useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
+  // Signed out meanwhile (another tab, a session that ended): Home's popup is never a guest's, so it closes.
+  useEffect(() => { if (sheet?.unnamed && state === "guest") sheet.onCancel(submitted.current); }, [sheet, state]);
 
   const name = cleanHandle(text);
   const valid = normalizedUsername(name);
@@ -285,7 +296,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     <div className={styles.sheetActions}>
       <button type="submit" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} disabled={!canClaim} aria-busy={busy || undefined}>
         {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}</button>
-      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e(sheet.unnamed ? "Not now" : "Cancel")}</button>
     </div>
   </form>;
   const claimButton = <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>

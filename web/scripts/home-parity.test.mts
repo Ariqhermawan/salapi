@@ -120,8 +120,10 @@ test("Home header opens profile and settings from the photo, once shown by a one
   assert.ok(header.indexOf('href="/notifications"') < header.indexOf("<HomeAccountButton"), "the photo is the last control");
   const button = readFileSync(new URL("../components/HomeAccountButton.tsx", import.meta.url), "utf8");
   assert.match(button, /MENU_TIP_KEY = "salapi\.menu-tip\.v1"/);
-  assert.match(button, /unreadNotes\(startSeen\(localStore\(\), hasAuthCookie\(\)\)\)\.length/, "the tip waits for What's new");
-  assert.match(button, /readGuards\(document, window\.sessionStorage, false\)\.sheetOpen/, "the tip waits for an open sheet");
+  assert.match(button, /if \(homeIsQuiet\(\)\)/, "the tip waits until Home is quiet");
+  const quiet = readFileSync(new URL("../lib/ui/home-quiet.ts", import.meta.url), "utf8");
+  assert.match(quiet, /unreadNotes\(startSeen\(localStore\(\), hasAuthCookie\(\)\)\)\.length/, "What's new is read first");
+  assert.match(quiet, /readGuards\(document, window\.sessionStorage, false\)\.sheetOpen/, "no sheet is open");
   assert.match(button, /if \(guest \|\|/, "a guest gets no tip");
   const panel = readFileSync(new URL("../components/SettingsPanel.tsx", import.meta.url), "utf8");
   assert.match(panel, /<SettingsScreen inPanel \/>/, "the panel holds You's own settings list");

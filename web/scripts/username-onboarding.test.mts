@@ -140,7 +140,8 @@ test("the username screen is optional at /username and its GET transport is priv
   const route = readFileSync(new URL("../app/api/account/username-onboarding/route.ts", import.meta.url), "utf8");
   const page = readFileSync(new URL("../app/username/page.tsx", import.meta.url), "utf8");
   const alias = readFileSync(new URL("../app/onboarding/username/page.tsx", import.meta.url), "utf8");
-  // plan-v42 Home needs a "signed in, no username" state: no screen is covered by a mandatory claim dialog.
+  // plan-v42 Home needs a "signed in, no username" state: no screen is covered by a mandatory claim dialog
+  // (Home's own popup, components/UsernameOnHome.tsx, can be closed; its form loads only for an account that sees it).
   assert.doesNotMatch(layout, /UsernameOnboarding/);
   assert.match(page, /<Suspense fallback=\{null\}><UsernameOnboarding \/><\/Suspense>/);
   assert.match(alias, /redirect\(safeNext \? `\/username\?next=/); assert.match(alias, /usernameNextPath/);
