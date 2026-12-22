@@ -4,6 +4,9 @@ import { groupLocalText, ungroupLocalText, type LocalCurrency } from "@/lib/loca
 /** In the figures' font `ch` is the ordinary 0; a tabular digit and a grouping mark are this much of it. The last bit is
  *  the caret's. */
 const DIGIT_CH = 0.89, MARK_CH = 0.43, CARET_CH = 0.06;
+/** Chrome on Linux rounds each glyph to a whole pixel, up to 5 px over a long amount, which cut its last digit. On the
+ *  row for the rolling figure, and on the input, which does not inherit it. */
+const EXACT = { textRendering: "geometricPrecision" } as const;
 
 /**
  * The big amount field in the currency it is typed in: a local amount is shown grouped ("1.500.000") and handed back
@@ -20,10 +23,10 @@ export function amountInput(text: string, local: LocalCurrency | null, onText: (
     wide,
     /** For MoneyFlow: a point groups thousands in rupiah and dong. */
     point: local === "id" || local === "vi",
-    row: local ? { "data-local": "", style: { "--n": wide } as CSSProperties } : {},
+    row: local ? { "data-local": "", style: { "--n": wide, ...EXACT } as CSSProperties } : {},
     field: {
       value: shown,
-      style: { width: `${wide}ch` } as CSSProperties,
+      style: { width: `${wide}ch`, ...(local ? EXACT : null) } as CSSProperties,
       onChange: (event: ChangeEvent<HTMLInputElement>) => {
         const input = event.target;
         if (!local) { onText(input.value); return; }
