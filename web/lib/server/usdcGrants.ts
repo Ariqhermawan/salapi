@@ -11,6 +11,7 @@ import {
   TREASURY_USDC_CODE,
   TREASURY_USDC_ISSUER, type ExpectedTreasuryEnvelope, type TreasuryAdmin,
 } from "@/lib/server/usdcTreasury";
+import { keyedFingerprint } from "@/lib/server/walletCrypto";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
@@ -509,6 +510,37 @@ export async function authEligibility(admin: TreasuryAdmin, userId: string): Pro
   return user.is_anonymous !== false || (bannedUntil !== null && bannedUntil > Date.now()) ? "ineligible" : "eligible";
 }
 
+/** The Google account behind a user, as the fingerprint usdc_grants keeps; null when the user has none. */
+async function grantIdentity(admin: TreasuryAdmin, userId: string): Promise<string | null> {
+  const { data, error } = await admin.auth.admin.getUserById(userId);
+  if (error || !data?.user) throw new Error("Auth is unavailable");
+  const google = data.user.identities?.find(identity => identity.provider === "google");
+  const id = google?.identity_data?.sub ?? google?.id;
+  return typeof id === "string" && id ? keyedFingerprint("usdc-grant-identity", `google:${id}`) : null;
+}
+
+/** Postgres and PostgREST before migration 20261222200000: the grants then work as they did without it. */
+const noIdentityColumn = (error: { code?: string } | null) => error?.code === "42703" || error?.code === "PGRST204";
+
+/** Whether a deleted account of the same Google account already had its grant in this network epoch. */
+async function grantedToDeletedAccount(admin: TreasuryAdmin, userId: string, epoch: number): Promise<boolean> {
+  const identity = await grantIdentity(admin, userId);
+  if (!identity) return false;
+  const { data, error } = await admin.from(TABLE).select("user_id").eq("identity_hmac", identity).eq("network_epoch", epoch).in("status", ["submitted", "paid"])
+    .neq("user_id", userId).limit(1).abortSignal(AbortSignal.timeout(4000));
+  if (noIdentityColumn(error)) return false;
+  if (error || !Array.isArray(data)) throw new Error("Grant rows unavailable");
+  return data.length > 0;
+}
+
+/** Delete account, right before the Auth user goes: this user's grant rows keep the fingerprint. Throws when they cannot. */
+export async function rememberGrantIdentity(admin: TreasuryAdmin, userId: string): Promise<void> {
+  const identity = await grantIdentity(admin, userId);
+  if (!identity) return;
+  const { error } = await admin.from(TABLE).update({ identity_hmac: identity }).eq("user_id", userId).abortSignal(AbortSignal.timeout(4000));
+  if (error && !noIdentityColumn(error)) throw new Error("Grant rows unavailable");
+}
+
 /** The app's own origins. A backfill or manual row is driven only by the script that carries the owner's go. */
 const appOrigin = (origin: UsdcGrantOrigin) => origin === "signup" || origin === "sweep";
 
@@ -613,9 +645,10 @@ async function provision(userId: string, origin: UsdcGrantOrigin): Promise<UsdcG
     // USDC_GRANT_SINCE: the app grants only wallets created at or after it; older ones wait for the backfill.
     const createdAt = validTime(record.createdAt);
     if (appOrigin(origin) && (settings.sinceMs === null || createdAt === null || createdAt < settings.sinceMs)) return { status: "not_eligible" };
+    const again = appOrigin(origin) && await grantedToDeletedAccount(admin, userId, settings.epoch);
     const inserted = await admin.from(TABLE).insert({
       user_id: userId, network_epoch: settings.epoch, wallet_public_key: record.publicKey, origin,
-      ...(eligibility === "ineligible" ? { status: "skipped", skip_reason: "ineligible_user" } : { status: "pending" }),
+      ...(eligibility === "ineligible" || again ? { status: "skipped", skip_reason: "ineligible_user" } : { status: "pending" }),
     }).select(COLUMNS).maybeSingle();
     if (inserted.error && inserted.error.code !== "23505") return { status: "unavailable" };
     row = (inserted.data ? parseRow(inserted.data) : null) ?? await readGrantRow(admin, userId, settings.epoch);

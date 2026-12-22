@@ -313,7 +313,8 @@ test("the USDC grant starts only from sign-in, POST actions and the cron: no pag
   assert.deepEqual(importers("post-login"), ["app/auth/callback/route.ts", "app/google-signin-actions.ts"]);
   // The state machine itself: the cron sweep, the server actions file, the scheduler, and the reads of the admin snapshot
   // and the daily digest (both behind the cron secret).
-  assert.deepEqual(importers("usdcGrants"), ["app/api/cron/admin-snapshot/route.ts", "app/api/cron/usdc-grants/route.ts",
+  // Delete account only writes the identity mark on the grant row.
+  assert.deepEqual(importers("usdcGrants"), ["app/account-delete-actions.ts", "app/api/cron/admin-snapshot/route.ts", "app/api/cron/usdc-grants/route.ts",
     "app/usdc-wallet-actions.ts", "lib/server/dailyDigest.ts", "lib/server/usdcGrantSchedule.ts"]);
   for (const file of ["app/usdc-wallet-actions.ts", "app/wallet-setup-actions.ts"]) assert.match(text(file), /^"use server";/, file);
   assert.match(text("app/api/cron/admin-snapshot/route.ts"), /import \{ readUsdcGrantHealth \} from "@\/lib\/server\/usdcGrants";/,

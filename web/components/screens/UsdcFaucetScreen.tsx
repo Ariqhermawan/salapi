@@ -91,9 +91,10 @@ function LiveUsdcFaucetScreen() {
       {wallet.code === "guest" ? <Link className={kit.link} href="/signin?next=%2Ftopup%3Fmethod%3Dusdc-faucet%26cur%3Dusdc">{w("Sign in")}</Link>
         : <button className={kit.link} type="button" onClick={() => void refresh()}>{w("Refresh wallet status")}</button>}
     </Card> : null}
-    {grant === "pending" || grant === "paid" || grant === "failed" ? <Card className={styles.faucetCard}>
+    {grant === "pending" || grant === "paid" || grant === "failed" || grant === "skipped" ? <Card className={styles.faucetCard}>
       <h2 className={kit.labelMd}>{w("100 Testnet USDC from Salapi")}</h2>
       <p role="status" className={styles.faucetNote}>{grant === "paid" ? w("Salapi added 100 Testnet USDC to your wallet. Testnet USDC has no real-world value.")
+        : grant === "skipped" ? w("This account does not get the 100 Testnet USDC from Salapi. Each person gets it once. You can still use the Circle faucet.")
         : grant === "failed" ? w("Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.")
           : w("Salapi is adding 100 Testnet USDC to your wallet. It shows here once Stellar Testnet confirms it.")}</p>
       {grant === "pending" ? <WalletButton kind="secondary" disabled={loading} busy={checkingGrant} onClick={checkGrant}>{w("Check again")}</WalletButton> : null}

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -25,6 +25,7 @@ type GrantsModule = {
   USDC_GRANT_UNITS: bigint;
   usdcGrantMode(): "off" | "signup";
   provisionUsdcGrant(userId: string, origin: string): Promise<GrantResult>;
+  rememberGrantIdentity(admin: unknown, userId: string): Promise<void>;
   usdcGrantStatusFor(userId: string): Promise<string>;
   claimUsdcGrantFor(userId: string): Promise<string>;
   sweepUsdcGrants(): Promise<{ ok: true; mode: string; processed: number; results: Record<string, number> } | null>;
@@ -69,6 +70,7 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
     "@/lib/available-balance": available,
     "@/lib/server/usdcWallet": usdcWallet,
     "@/lib/server/usdcTreasury": treasuryModule,
+    "@/lib/server/walletCrypto": { keyedFingerprint: (purpose: string, value: string) => createHash("sha256").update(`${purpose}|${value}`).digest("hex") },
     "@/lib/server/userWallet": { async loadCustodialSigner(userId: string) {
       calls.signers++;
       const wallet = wallets.get(userId);
@@ -85,10 +87,11 @@ function harness(options: { env?: Record<string, string | undefined>; treasuryUs
     } },
   }, globals);
 
-  function user(fields: { createdAt?: string; account?: UserAccount; anonymous?: boolean; bannedUntil?: string; wallet?: boolean; undecryptable?: boolean } = {}) {
+  function user(fields: { google?: string; createdAt?: string; account?: UserAccount; anonymous?: boolean; bannedUntil?: string; wallet?: boolean; undecryptable?: boolean } = {}) {
     const id = randomUUID();
     const keypair = Keypair.random();
-    db.memory.addUser(id, { is_anonymous: fields.anonymous ?? false, banned_until: fields.bannedUntil ?? null });
+    db.memory.addUser(id, { is_anonymous: fields.anonymous ?? false, banned_until: fields.bannedUntil ?? null,
+      identities: fields.google ? [{ provider: "google", id: fields.google, identity_data: { sub: fields.google } }] : [] });
     if (fields.wallet !== false) {
       const createdAt = fields.createdAt ?? NEW_WALLET;
       wallets.set(id, { keypair, createdAt, undecryptable: fields.undecryptable });
@@ -264,6 +267,45 @@ test("a new wallet gets one atomic treasury-sourced 4-op envelope, saved as subm
   const calls = h.net.calls.length;
   assert.deepEqual(plain(await h.api.provisionUsdcGrant(u.id, "signup")), { status: "paid", hash: result.hash });
   assert.equal(h.net.calls.length, calls);
+});
+
+test("one grant per Google account, also after Delete account; other people and a new epoch are not affected", async () => {
+  const h = harness();
+  const first = h.user({ google: "g-1" });
+  assert.equal((await h.api.provisionUsdcGrant(first.id, "signup")).status, "paid");
+  assert.equal(h.grantRow(first.id)!.identity_hmac, undefined, "a living account keeps no fingerprint");
+  await h.api.rememberGrantIdentity(h.db, first.id);
+  assert.match(String(h.grantRow(first.id)!.identity_hmac), /^[a-f0-9]{64}$/);
+
+  const again = h.user({ google: "g-1" });
+  assert.equal((await h.api.provisionUsdcGrant(again.id, "signup")).status, "skipped");
+  assert.equal(h.grantRow(again.id)!.skip_reason, "ineligible_user", "a row, so the sweep moves on");
+  assert.equal(h.net.accounts.get(again.keypair.publicKey())!.usdc, null);
+  for (const google of ["g-2", undefined]) assert.equal((await h.api.provisionUsdcGrant(h.user({ google }).id, "signup")).status, "paid");
+  h.env.USDC_GRANT_EPOCH = "2";
+  assert.equal((await h.api.provisionUsdcGrant(h.user({ google: "g-1" }).id, "signup")).status, "paid", "after a Testnet reset everyone starts again");
+});
+
+test("before its migration the grant works as it did; a read that fails otherwise pays nothing", async () => {
+  for (const [code, status] of [["42703", "paid"], ["57014", "unavailable"]]) {
+    const h = harness();
+    const from = h.db.from;
+    h.db.from = ((name: string) => {
+      const query = from(name) as unknown as { eq(key: string, value: unknown): unknown };
+      const eq = query.eq.bind(query);
+      const failed: Record<string, unknown> = { then: (done: (value: unknown) => void) => done({ data: null, error: { message: "no", code } }) };
+      for (const step of ["eq", "in", "neq", "limit", "abortSignal"]) failed[step] = () => failed;
+      query.eq = (key, value) => key === "identity_hmac" ? failed : eq(key, value);
+      return query;
+    }) as unknown as typeof from;
+    assert.equal((await h.api.provisionUsdcGrant(h.user({ google: "g-1" }).id, "signup")).status, status);
+  }
+  // Delete account writes the mark: a missing column is skipped, any other failure stops the deletion.
+  const update = (code: string) => { const query = { update: () => query, eq: () => query, abortSignal: async () => ({ error: { message: "no", code } }) }; return query; };
+  const h = harness(), id = h.user({ google: "g-1" }).id;
+  const writes = (code: string) => ({ auth: h.db.auth, from: () => update(code) });
+  await h.api.rememberGrantIdentity(writes("PGRST204"), id);
+  await assert.rejects(h.api.rememberGrantIdentity(writes("57014"), id), /Grant rows unavailable/);
 });
 
 test("the shared treasury lease: held by the referral flow → busy and nothing built; the grant's own lease blocks a referral", async () => {
@@ -770,6 +812,7 @@ const GRANT_COPY = [
   "Salapi is adding 100 Testnet USDC to your wallet. It shows here once Stellar Testnet confirms it.",
   "Salapi added 100 Testnet USDC to your wallet. Testnet USDC has no real-world value.",
   "Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.",
+  "This account does not get the 100 Testnet USDC from Salapi. Each person gets it once. You can still use the Circle faucet.",
   "Check again",
 ] as const;
 
@@ -828,15 +871,12 @@ const walletReady = (grant?: { status: string }) => ({ ok: true, address: "GAKZL
 
 test("Top up shows no grant line unless the server reports one: unchanged while grants are off", async () => {
   const before = await faucetScreen(walletReady(), "en").open();
-  for (const status of ["none", "skipped"]) {
-    const html = await faucetScreen(walletReady({ status }), "en").open();
-    assert.equal(html, before, status);
-  }
+  assert.equal(await faucetScreen(walletReady({ status: "none" }), "en").open(), before);
   assert.ok(!before.includes("100 Testnet USDC from Salapi"));
   assert.ok(before.includes("Open Circle Testnet faucet"), "the faucet stays");
 });
 
-for (const locale of LOCALES) test(`${locale}: Top up's grant line says pending (with Check again), paid or failed, in the reader's language`, async () => {
+for (const locale of LOCALES) test(`${locale}: Top up's grant line says pending (with Check again), paid, failed or not given, in the reader's language`, async () => {
   const w = walletCopy(locale);
   const pending = faucetScreen(walletReady({ status: "pending" }), locale);
   const html = await pending.open();
@@ -849,6 +889,8 @@ for (const locale of LOCALES) test(`${locale}: Top up's grant line says pending 
   assert.ok(!paid.includes(w("Check again")));
   const failed = await faucetScreen(walletReady({ status: "failed" }), locale).open();
   assert.ok(failed.includes(w("Salapi could not add the 100 Testnet USDC to this wallet. You can still use the Circle faucet.")));
+  const skipped = await faucetScreen(walletReady({ status: "skipped" }), locale).open();
+  assert.ok(skipped.includes(w("This account does not get the 100 Testnet USDC from Salapi. Each person gets it once. You can still use the Circle faucet.")));
   if (locale !== "en") for (const key of GRANT_COPY) assert.notEqual(walletText(locale, key), key, `${locale}: ${key}`);
 });
 

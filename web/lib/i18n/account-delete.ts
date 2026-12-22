@@ -30,7 +30,7 @@ const COPY: Record<Locale, Copy> = {
     kept: [
       "Transactions already on the Stellar network are public and cannot be erased. Salapi no longer links them to you.",
       "Donations you made stay with the causes you gave to. A refund you have not claimed is lost, so claim it first.",
-      "Salapi keeps a few records without your profile: Testnet USDC it sent to your wallet, network fees it paid for you, tips you sent, donation records on older causes, reports you filed about a cause, and error logs, which are deleted after 90 days.",
+      "Salapi keeps a few records without your profile: Testnet USDC it sent to your wallet, a coded fingerprint of your Google account so that USDC is given once per person, network fees it paid for you, tips you sent, donation records on older causes, reports you filed about a cause, and error logs, which are deleted after 90 days.",
     ],
     organizerHeading: "Organizers",
     organizer: "If you have launched a cause, we delete your account by request so its payouts and refunds are settled first. Email us from the address you sign in with:",
@@ -63,7 +63,7 @@ const COPY: Record<Locale, Copy> = {
     kept: [
       "Pampubliko ang mga transaksyong nasa Stellar network na at hindi ito mabubura. Hindi na ito iuugnay ng Salapi sa iyo.",
       "Mananatili sa mga cause ang mga donasyong naibigay mo. Mawawala ang refund na hindi mo pa nakukuha, kaya kunin mo muna ito.",
-      "May ilang record na itinatago ang Salapi nang wala ang profile mo: ang Testnet USDC na ipinadala nito sa wallet mo, ang network fee na binayaran nito para sa iyo, ang mga tip na ipinadala mo, ang donation records sa mga lumang cause, ang mga report na isinumite mo tungkol sa isang cause, at ang error logs, na binubura pagkalipas ng 90 araw.",
+      "May ilang record na itinatago ang Salapi nang wala ang profile mo: ang Testnet USDC na ipinadala nito sa wallet mo, ang naka-code na fingerprint ng Google account mo para isang beses lang maibigay ang USDC na iyon sa bawat tao, ang network fee na binayaran nito para sa iyo, ang mga tip na ipinadala mo, ang donation records sa mga lumang cause, ang mga report na isinumite mo tungkol sa isang cause, at ang error logs, na binubura pagkalipas ng 90 araw.",
     ],
     organizerHeading: "Mga organizer",
     organizer: "Kung naglunsad ka ng cause, ide-delete namin ang account mo kapag hiniling mo, para maayos muna ang mga payout at refund nito. Mag-email mula sa address na ginagamit mo sa pag-sign in sa:",
@@ -96,7 +96,7 @@ const COPY: Record<Locale, Copy> = {
     kept: [
       "Transaksi yang sudah tercatat di jaringan Stellar bersifat publik dan tidak bisa dihapus. Salapi tidak lagi menautkannya ke kamu.",
       "Donasi yang sudah kamu berikan tetap di galang dana tujuannya. Refund yang belum kamu klaim akan hilang, jadi klaim dulu.",
-      "Salapi menyimpan beberapa catatan tanpa profilmu: USDC Testnet yang dikirim ke wallet-mu, biaya jaringan yang dibayarkan untukmu, tip yang kamu kirim, catatan donasi di galang dana lama, laporan yang kamu kirim tentang sebuah galang dana, dan log galat, yang dihapus setelah 90 hari.",
+      "Salapi menyimpan beberapa catatan tanpa profilmu: USDC Testnet yang dikirim ke wallet-mu, sidik kode dari akun Google-mu supaya USDC itu diberikan sekali per orang, biaya jaringan yang dibayarkan untukmu, tip yang kamu kirim, catatan donasi di galang dana lama, laporan yang kamu kirim tentang sebuah galang dana, dan log galat, yang dihapus setelah 90 hari.",
     ],
     organizerHeading: "Penyelenggara",
     organizer: "Kalau kamu pernah meluncurkan galang dana, akunmu dihapus lewat permintaan supaya pencairan dan refund-nya beres dulu. Kirim email dari alamat yang kamu pakai untuk masuk ke:",
@@ -129,7 +129,7 @@ const COPY: Record<Locale, Copy> = {
     kept: [
       "Các giao dịch đã có trên mạng Stellar là công khai và không thể xóa. Salapi không còn liên kết chúng với bạn.",
       "Các khoản quyên góp bạn đã gửi vẫn thuộc về các mục đích gây quỹ đã nhận. Khoản hoàn tiền bạn chưa nhận sẽ mất, nên hãy nhận trước.",
-      "Salapi giữ một số bản ghi không kèm hồ sơ của bạn: USDC Testnet đã gửi vào ví bạn, phí mạng đã trả thay bạn, các khoản tip bạn đã gửi, bản ghi quyên góp ở các mục đích gây quỹ cũ, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi, được xóa sau 90 ngày.",
+      "Salapi giữ một số bản ghi không kèm hồ sơ của bạn: USDC Testnet đã gửi vào ví bạn, một dấu mã hóa của tài khoản Google của bạn để số USDC đó chỉ được tặng một lần cho mỗi người, phí mạng đã trả thay bạn, các khoản tip bạn đã gửi, bản ghi quyên góp ở các mục đích gây quỹ cũ, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi, được xóa sau 90 ngày.",
     ],
     organizerHeading: "Người tổ chức",
     organizer: "Nếu bạn đã phát động một mục đích gây quỹ, tài khoản được xóa theo yêu cầu để các khoản chi trả và hoàn tiền được giải quyết trước. Hãy gửi email từ địa chỉ bạn dùng để đăng nhập đến:",
