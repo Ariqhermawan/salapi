@@ -1071,8 +1071,8 @@ test("web pages bring their blocks in as Donate's cards do: as a moved-to page d
   // Further down: tied to the scroll and settled 160 px in, only where scroll timelines exist; a moved-to page keeps both.
   const scroll = globals.slice(globals.indexOf("@supports (animation-timeline:view()) {"), globals.indexOf("} }", globals.indexOf("@supports (animation-timeline:view()) {")));
   assert.match(scroll, /@media \(min-width:1024px\) and \(pointer:fine\)/);
-  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view();animation-range:entry 0px entry 160px}'));
-  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view();animation-range:normal,entry 0px entry 160px}`));
+  assert.ok(scroll.includes('html[data-view="web"] [data-reveal]{animation:sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:view(0px);animation-range:entry 0px entry 160px}'));
+  assert.ok(scroll.includes(`${enter} [data-reveal]{animation:sl-reveal 800ms cubic-bezier(.16,1,.3,1) backwards,sl-reveal cubic-bezier(.16,1,.3,1) backwards;animation-timeline:auto,view(0px);animation-range:normal,entry 0px entry 160px}`));
   // AnimatedContent for a card, AnimatedList for a row; transform, opacity and blur only, never a fill that outlives it.
   const frames = globals.match(/@keyframes sl-reveal\{from\{([^}]+)\}\}/)?.[1];
   assert.equal(frames, "opacity:0;translate:0 var(--reveal-y,28px);scale:var(--reveal-scale,1);filter:blur(var(--reveal-blur,8px))");
