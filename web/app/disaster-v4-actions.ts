@@ -167,7 +167,10 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
   // The network and sponsor reads the submit needs run while the balances are read and the call is prepared.
   prewarmSubmission();
   const balances = await readAccountBalances(signer.publicKey);
-  if (!balances.ok || !balances.usdc || !/^\d{1,20}$/.test(balances.balance.availableStroops)) return usdcBalanceUnavailableResult();
+  if (!balances.ok || !balances.usdc || !/^\d{1,20}$/.test(balances.balance.availableStroops)) {
+    noteActionFailure("vault_gift.prepare", `Wallet balance read failed: ${balances.ok ? "no USDC line" : balances.code}`);
+    return usdcBalanceUnavailableResult();
+  }
   const beforeFee = usdcSpendCheck({ amountUnits: amount, usdc: balances.usdc, xlm: balances.balance, feeStroops: 0n });
   if (!beforeFee.ok) return usdcShortfallResult(beforeFee);
   const args = [sc.addr(signer.publicKey), sc.i128(amount)];

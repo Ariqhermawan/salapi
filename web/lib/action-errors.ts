@@ -8,7 +8,8 @@ const MAX_REASON = 300;
 /** Sentences that answer the person's own input, session or timing ("Enter $1 or more.", "… changed. Review again."). */
 const EXPECTED = new RegExp([
   "^(?:Sign in|Local preview|Enter |Choose |Add a |Only |Invalid |Review |Claim this |There is no |Donations can only |Donor refunds are not open|Proof photos must |Search visibility )",
-  "\\b(?:changed|expired|already|still being confirmed|still syncing|not open|no longer|closed|is archived|has no|cannot manage|not ready|not available for the current)\\b",
+  "\\b(?:changed|expired|already|still being confirmed|still syncing|not open|no longer|closed|is archived|has no|cannot manage|not ready|not available for the current|today's limit|rate your own)\\b",
+  "read failed: (?:guest|wallet-changed)$",
 ].join("|"), "i");
 
 /** Anything that could name a person, a wallet, a transaction or a sum. Contract codes ("Error(Contract, #13)") stay. */
@@ -27,7 +28,9 @@ const SCRUB: readonly (readonly [RegExp, string])[] = [
 
 /** The row to keep, or null for a failure that is the person's own (input, session, balance, a review gone stale). */
 export function actionErrorRow(action: string, error: unknown, build: string): ActionErrorRow | null {
-  const text = (error instanceof Error ? error.message : typeof error === "string" ? error : "").trim();
+  // An RPC error can be a plain { code, message } object, not an Error.
+  const given = typeof error === "string" ? error : (error as { message?: unknown } | null | undefined)?.message;
+  const text = (typeof given === "string" ? given : "").trim();
   if (stellarBalanceFailure(text)) return null;
   // Network text is always kept: "archived" or "expired" there is a contract's own storage, not a stale review.
   if (text && !rawStellarText(text) && EXPECTED.test(text)) return null;

@@ -44,7 +44,8 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   dollarsOnly?: boolean;
   /** One side only, without the switch (the web Activity's cause panel puts each in a tab of its own). */
   only?: "User" | "Organizer";
-  /** The cause's contract on Stellar, once funding is over: donors with no row here then gave outside the app, for good. */
+  /** The cause's contract on Stellar, once funding is over: donors with no row here (a gift made outside the app, or
+   *  by an account since deleted) are pointed there instead of to a list that never comes. */
   outsideUrl?: string;
 }) {
   const t = useCauseCopy();
@@ -104,8 +105,8 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
         <h3>{!activity.donationsAvailable && donorCount > 0 ? t("Donations couldn't be loaded right now.")
           : donorCount > 0 ? t(outsideUrl ? "Donations aren't listed here" : "No donations listed yet") : t("No donations yet")}</h3>
         {donorCount > 0 && activity.donationsAvailable && (outsideUrl ? <p>{donorCount === 1
-          ? t("1 donor gave, confirmed on Stellar. The gift was made outside the app.")
-          : t("{n} donors gave, confirmed on Stellar. The gifts were made outside the app.", { n: donorCount.toLocaleString("en-US") })}{" "}
+          ? t("1 donor gave, confirmed on Stellar.")
+          : t("{n} donors gave, confirmed on Stellar.", { n: donorCount.toLocaleString("en-US") })}{" "}
           <a className={styles.textLink} href={outsideUrl} target="_blank" rel="noreferrer">{t("See on Stellar")}</a></p> : <p>{donorCount === 1
           ? t("1 donor gave, confirmed on Stellar. Each donation will be listed here.")
           : t("{n} donors gave, confirmed on Stellar. Each donation will be listed here.", { n: donorCount.toLocaleString("en-US") })}</p>)}

@@ -28,7 +28,7 @@ export function causeNoticeRow(notice: CauseNotice, locale: string): { title: st
     href: `/cause/${routeId}/feedback`, kind: "rate",
   };
   if (notice.kind === "proof") return {
-    title: inboxCopy(locale, "Post your proof by {date}", { date: formatCauseDate(notice.due, locale as Locale, { withYear: false }) }),
+    title: inboxCopy(locale, "Post your proof by {date}", { date: formatCauseDate(notice.due, locale as Locale, { withYear: false, withTime: true }) }),
     subtitle: title, href: `/manage/${routeId}/proof`, kind: "proof",
   };
   if (notice.kind === "refund") return {

@@ -617,7 +617,10 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
   if (pendingError || !Array.isArray(pending)) throw new Error("Pending donation status is unavailable.");
   if (pending.length) throw new Error("A previous donation is still being confirmed. Check its status before donating again.");
   const balances = await balancesRead;
-  if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
+  if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) {
+    noteActionFailure("donate.prepare", `Wallet balance read failed: ${balances.ok ? "no USDC line" : balances.code}`);
+    return usdcBalanceUnavailableResult();
+  }
   const usdc = balances.usdc;
   // While Salapi pays network fees (FEE-SPONSORSHIP.md) the donor's XLM pays none, so only the USDC amount is checked.
   const donorFee = (fee: bigint) => balances.networkFeeSponsored ? 0n : fee;

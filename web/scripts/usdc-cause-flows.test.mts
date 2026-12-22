@@ -91,7 +91,7 @@ type ActionOptions = {
 function causeV2Actions(options: ActionOptions = {}) {
   const registry = options.registry ?? off();
   const calls = { reads: [] as string[], prepares: [] as Array<{ contractId: string; method: string; args: unknown[] }>, intents: [] as Array<Record<string, unknown>>,
-    balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]> };
+    balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]>, failures: [] as Array<[string, unknown]> };
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
     "@stellar/stellar-sdk": sdk,
@@ -129,7 +129,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       },
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+    "@/lib/server/actionErrors": { noteActionFailure(action: string, error: unknown) { calls.failures.push([action, error]); } }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(_contract: string, method: string) {
@@ -198,6 +198,8 @@ test("PR-09: each USDC shortfall is typed and nothing is prepared (no line, froz
   const unread = causeV2Actions({ balances: [{ ok: true, ownerId, balance: xlm("1000000000") }] });
   const unreadable = await unread.api.causeV2PrepareDonation("v3-5", "10.00");
   assert.equal(unreadable.code, "usdc_balance_unavailable");
+  // The team sees a balance Horizon did not answer (lib/action-errors.ts), never whose it was; a shortfall is not one.
+  assert.deepEqual(unread.calls.failures, [["donate.prepare", "Wallet balance read failed: no USDC line"]]);
   assert.deepEqual(unread.calls.intents, []);
   // The prepared transaction's own fee is checked too: 0.2 XLM with 0.15 XLM available.
   const fee = causeV2Actions({ balances: [{ ...funded, balance: xlm("1500000") }], prepare: async () => ({ transactionXdr: "AAAA", feeStroops: "2000000" }) });

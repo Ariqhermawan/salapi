@@ -41,7 +41,8 @@ export function parseClientError(body: unknown): ClientErrorRow | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const input = body as Record<string, unknown>;
   const message = text(input.message, 1000);
-  if (!message || isNoise(message, typeof input.source === "string" ? input.source : "")) return null;
+  // "[server]" rows are the server's own (lib/action-errors.ts): the team's alert counts them, so a page cannot send one.
+  if (!message || message.startsWith("[server]") || isNoise(message, typeof input.source === "string" ? input.source : "")) return null;
   let context: ClientErrorRow["context"] = null;
   if (input.context && typeof input.context === "object" && !Array.isArray(input.context)) {
     const entries = Object.entries(input.context as Record<string, unknown>)

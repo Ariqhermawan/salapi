@@ -659,7 +659,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
                 amount: usdc(organizerFee) ? `${xlmHidden ? "≈ " : ""}$${usdc(organizerFee)}` : xlmHidden ? noValue : `${formatXlmDisplay(organizerFee)} XLM` })}</p>}
             {kind === "confirmed" && feeClaim && <p className={styles.statNote} data-testid="cause-fee-claim">{feeClaim.claimedAt
               ? <>{t("Organizer fee claimed")} · <LocalDate seconds={feeClaim.claimedAt} locale={locale} />
-                <CausePayoutLink activity={activity} action="claim_fee" /></> : t("Organizer fee not claimed yet")}</p>}
+                <CausePayoutLink activity={activity} action="claim_fee" stageIndex={campaign.feeClaims?.lastIndexOf(feeClaim.claimedAt) ?? -1} /></> : t("Organizer fee not claimed yet")}</p>}
             {kind === "escrow" && BigInt(campaign.total) > 0n && <p className={styles.statNote}>{t("{n}% of what was raised", { n: escrowPart })}</p>}
           </div>)}
         </div>

@@ -448,9 +448,16 @@ async function prepareUsdcUsernameSend(username: string, usd: string, expectedAd
       readUsdcRecipientLine(resolved).then(line => ({ ok: true as const, line }), () => ({ ok: false as const })),
     ]);
     const usdc = balances.ok ? balances.usdc : undefined;
-    if (!balances.ok || !usdc) return usdcBalanceUnavailableResult();
+    const failed = (reason: string) => noteActionFailure(contextField.context ? "tip.prepare" : "send.prepare", reason);
+    if (!balances.ok || !usdc) {
+      failed(`Wallet balance read failed: ${balances.ok ? "no USDC line" : balances.code}`);
+      return usdcBalanceUnavailableResult();
+    }
     // An unreadable recipient is never taken for "no trustline": nothing is prepared, and Review can be tried again.
-    if (!recipientRead.ok) return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    if (!recipientRead.ok) {
+      failed("Recipient trustline read failed");
+      return { ok: false as const, error: "The recipient's USDC trustline could not be checked. Nothing was prepared." };
+    }
     // While Salapi pays network fees (FEE-SPONSORSHIP.md) the sender's XLM pays none: the fee is not checked against it.
     const spend = (feeStroops: bigint) => {
       try { return usdcSpendCheck({ amountUnits, usdc, xlm: balances.balance, feeStroops: balances.networkFeeSponsored ? 0n : feeStroops, recipient: recipientRead.line }); }

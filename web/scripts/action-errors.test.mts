@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as actionErrors from "../lib/action-errors.ts";
+import { parseClientError } from "../lib/client-errors.ts";
 import * as opsMessages from "../lib/ops-messages.ts";
 
 const { actionErrorRow } = actionErrors;
@@ -22,12 +23,19 @@ test("a failure keeps its reason and drops every wallet, amount, hash, name and 
 test("a person's own input, session, balance or stale review is not a failure to note", () => {
   for (const text of ["Sign in to prepare your personal Testnet wallet.", "Enter a donation of at least $1.", "Cause funding changed. Review the donation again.",
     "This confirmation expired or was already used. Review the action again.", "This wallet has already rated the current payout.", "Donation transaction is still syncing.",
-    "This cause is archived (Testnet XLM). New gifts go to current causes.", "Only this cause's organizer can manage its payout.", "tx_insufficient_balance", "op_underfunded"])
+    "This cause is archived (Testnet XLM). New gifts go to current causes.", "Only this cause's organizer can manage its payout.", "You can't rate your own cause.",
+    "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.", "Wallet balance read failed: guest", "tx_insufficient_balance", "op_underfunded"])
     assert.equal(actionErrorRow("x", new Error(text), "b"), null, text);
   for (const text of ["Cause v2 payout attestation is not configured.", "The confirmation service is unavailable. No transaction was submitted.", "fetch failed",
     // The Tip outage of 15 and 16 December 2026: a contract's own storage had expired.
-    "HostError: Error(Storage, ExceededLimit) contract entry is archived and has expired", "Error(Contract, #5)"])
+    "HostError: Error(Storage, ExceededLimit) contract entry is archived and has expired", "Error(Contract, #5)", "Wallet balance read failed: unavailable"])
     assert.ok(actionErrorRow("x", new Error(text), "b"), text);
+  assert.equal(actionErrorRow("x", { code: -32603, message: "internal RPC error" }, "b")!.message, "[server] x: internal RPC error");
+});
+
+test("a page cannot send a row that looks like the server's own", () => {
+  assert.equal(parseClientError({ message: "  [server] donate.confirm: x", context: { action: "call 0812" } }), null);
+  assert.ok(parseClientError({ message: "TypeError: x is not a function" }));
 });
 
 function server(options: { env?: string; recent?: number } = {}) {
