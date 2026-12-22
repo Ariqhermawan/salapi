@@ -53,6 +53,10 @@ export async function getConfirmationWallet(guestMessage?: string): Promise<Conf
   return confirmationWallet(guestMessage);
 }
 
+/** Reviews one account may open in an hour. A person opens a few; the count is of the account's own rows only. */
+const MAX_REVIEWS_PER_HOUR = 60;
+export const TOO_MANY_REVIEWS = "You've already reviewed many transactions this hour. Nothing was sent. Try again later.";
+
 export async function createConfirmationIntent(input: {
   action: ConfirmationIntentAction;
   payload: unknown;
@@ -72,6 +76,11 @@ export async function createConfirmationIntent(input: {
   if (payloadJson === undefined || payloadJson.length > 24_000)
     throw new Error("The action is too large to confirm safely.");
   const payload = JSON.parse(payloadJson) as unknown;
+  // Every review expires a fixed time after it opens, so expires_at (indexed with the owner) also dates it.
+  // A count that cannot be read never stops a review: the insert below answers for the database.
+  const { count } = await createSupabaseAdmin().from("wallet_confirmation_intents").select("id", { count: "exact", head: true })
+    .eq("owner_id", wallet.ownerId).gt("expires_at", new Date(Date.now() + CONFIRMATION_INTENT_TTL_SECONDS * 1000 - 3_600_000).toISOString());
+  if ((count ?? 0) >= MAX_REVIEWS_PER_HOUR) throw new Error(TOO_MANY_REVIEWS);
   const expiresAt = new Date(Date.now() + CONFIRMATION_INTENT_TTL_SECONDS * 1000).toISOString();
   const intentHash = confirmationIntentDigest({
     action: input.action,

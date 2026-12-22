@@ -1331,7 +1331,7 @@ test("the Excel export adds first device, OS, browser and device count, and the 
 const userDevicesSource = ts.transpileModule(readFileSync(new URL("../lib/server/userDevices.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-function userDevicesModule(o: { rows?: Record<string, unknown>[]; readError?: boolean; rpcError?: boolean; rpcThrows?: boolean } = {}) {
+function userDevicesModule(o: { today?: number; rows?: Record<string, unknown>[]; readError?: boolean; rpcError?: boolean; rpcThrows?: boolean } = {}) {
   const calls = { rpc: [] as [string, unknown][], after: [] as (() => Promise<void>)[], ranges: [] as [number, number][], order: [] as string[] };
   const rows = o.rows ?? [];
   const api = {} as { recordSignInDevice(id: unknown, agent: unknown): boolean; captureSessionDevices(): Promise<number | null>; loadUserDevices(): Promise<UserDevice[] | null> };
@@ -1348,7 +1348,14 @@ function userDevicesModule(o: { rows?: Record<string, unknown>[]; readError?: bo
       from(table: string) {
         assert.equal(table, "user_devices");
         const chain = {
-          select(columns: string) { assert.equal(columns, "user_id, device_key, user_agent, first_seen_at, last_seen_at, source"); return chain; },
+          select(columns: string, options?: unknown) {
+            if (options) return { eq: (column: string, id: string) => ({ gte: async (since: string, at: string) => {
+              assert.deepEqual([column, id, since], ["user_id", adminId, "first_seen_at"]);
+              assert.ok(Math.abs(Date.now() - Date.parse(at) - 86_400_000) < 5_000);
+              return { count: o.today ?? 0, error: null };
+            } }) };
+            assert.equal(columns, "user_id, device_key, user_agent, first_seen_at, last_seen_at, source"); return chain;
+          },
           order(column: string) { calls.order.push(column); return chain; },
           range(from: number, to: number) {
             calls.ranges.push([from, to]);
@@ -1374,6 +1381,13 @@ test("a sign-in's browser is recorded after the response, only for a real accoun
   assert.equal(api.recordSignInDevice(adminId, null), false);
   assert.equal(api.recordSignInDevice(adminId, "bad\r\nagent"), false);
   assert.equal(calls.after.length, 1);
+  // Ten new browsers in a day are kept; the next one signs in the same, unrecorded.
+  for (const [today, kept] of [[9, 1], [10, 0]]) {
+    const busy = userDevicesModule({ today });
+    assert.equal(busy.api.recordSignInDevice(adminId, UA.samsung), true);
+    await busy.calls.after[0]();
+    assert.equal(busy.calls.rpc.length, kept);
+  }
   // A failed write is logged, never thrown into the sign-in.
   const failing = userDevicesModule({ rpcError: true });
   assert.equal(failing.api.recordSignInDevice(adminId, UA.samsung), true);

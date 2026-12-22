@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
-import { ORGANIZER, OWNER, STRANGER, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { ATTESTOR, ORGANIZER, OWNER, STRANGER, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const NEW = "55555555-5555-4555-8555-555555555555";
@@ -155,13 +155,25 @@ test("who may launch: the switch's creators, a checked identity or the Testnet w
     const w = wizard(setup);
     change(w);
     assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
-    // An account with a cause wallet cannot be deleted, so a refused launch leaves none behind (a server without its
-    // attestor key only finds out when it signs).
-    assert.deepEqual([w.intents.size, w.tables.cause_wallets.length], [0, setup.attestorSecret ? 2 : 1]);
+    // An account with a cause wallet cannot be deleted, so a refused launch leaves none behind.
+    assert.deepEqual([w.intents.size, w.tables.cause_wallets.length, draft(w).metadata_hash], [0, 1, null]);
   }
   const checked = wizard({ kyc: "approved", phase: "default", creators: "" });
   assert.equal(await errorOf(checked.launches.causeV5ConfirmCreate((await review(checked)).intentId)), "ok");
   assert.equal(checked.chain.launched[0].kyc_waived, false, "a real check is not recorded as a waiver");
+});
+
+test("a server key that cannot sign is named in the log by its reason, never by its value, and spaces around the right key are fine", async () => {
+  const other = key(9);
+  for (const [attestorSecret, reason] of [["", "is missing"], [" ", "is missing"], ["not a key", "is not a Stellar secret key"], [other.secret(), "belongs to " + other.publicKey()]]) {
+    const w = wizard({ attestorSecret });
+    assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), /could not be launched right now/);
+    assert.ok(w.calls.some(call => call.includes(reason)), reason);
+    assert.ok(!w.calls.some(call => attestorSecret.trim() && call.includes(attestorSecret)), "the secret never reaches the log");
+    assert.equal(w.tables.cause_wallets.length, 1);
+  }
+  const spaced = wizard({ attestorSecret: ATTESTOR.secret() + "\n" });
+  assert.equal(await errorOf(spaced.launches.causeV5ConfirmCreate((await review(spaced)).intentId)), "ok");
 });
 
 test("a wallet that stopped answering to its own key alone after the review launches nothing", async () => {

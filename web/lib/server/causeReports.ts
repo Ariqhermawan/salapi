@@ -176,6 +176,21 @@ async function removeEvidence(paths: string[]) {
   catch { /* A later retry or retention run can remove any private orphan. */ }
 }
 
+/** Reports one account may send: the database function's 3 in 10 minutes, asked here before any photo work, and a day's total. */
+const REPORTS_PER_TEN_MINUTES = 3;
+const REPORTS_PER_DAY = 10;
+const REPORTS_RECENTLY = "You have sent a few reports recently. Try again in 10 minutes.";
+
+/** Why this account must wait, from its own reports alone, or null. Unreadable counts leave it to submit_cause_report. */
+async function reportWait(reporterId: string): Promise<string | null> {
+  const now = Date.now();
+  const { data } = await createSupabaseAdmin().from("cause_reports").select("created_at").eq("reporter_id", reporterId)
+    .gte("created_at", new Date(now - 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(REPORTS_PER_DAY);
+  const sent = (data ?? []).map(row => Date.parse(String(row.created_at)));
+  if (sent.length >= REPORTS_PER_DAY) return "You have sent many reports today. Try again tomorrow.";
+  return sent.filter(at => at > now - 600_000).length >= REPORTS_PER_TEN_MINUTES ? REPORTS_RECENTLY : null;
+}
+
 /** Accepts only a server-parsed bounded multipart form and the verified reporter ID. */
 export async function submitCauseReport(reporterId: string, form: FormData) {
   if (isLocalPreview || !supabaseAdminConfigured()) return notConfigured();
@@ -192,6 +207,9 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
   const files = filesFrom(form);
   if (!isReportScopeId(causeId) || !reason || !details || !files)
     return { ok: false as const, code: "invalid_input" as const, error: "Choose a reason, add 1–5 valid photos, and enter at least 10 characters." };
+
+  const wait = await reportWait(reporterId).catch(() => null);
+  if (wait) return { ok: false as const, code: "rate_limited" as const, error: wait };
 
   // A Vault NGO is a partner wallet with no cause: the scope "vault" and the wallet itself, checked as a Stellar account.
   // ponytail: any valid account is accepted, as /ngo/<G> opens for any; a wallet posing as a partner is worth a report too.
@@ -225,7 +243,7 @@ export async function submitCauseReport(reporterId: string, form: FormData) {
     const result = object(saved.data);
     if (result?.code === "rate_limited") {
       await removeEvidence(attempted);
-      return { ok: false as const, code: "rate_limited" as const, error: "You have sent a few reports recently. Try again in 10 minutes." };
+      return { ok: false as const, code: "rate_limited" as const, error: REPORTS_RECENTLY };
     }
     if (result?.ok !== true || !isReportUuid(result.reportId) || result.status !== "received") {
       await removeEvidence(attempted);

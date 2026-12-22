@@ -42,7 +42,7 @@ const FULL: DigestStats = {
   gas: { availableStroops: "1234500000", paidStroops: "123000", paidTx: 15, unlanded: 0 },
   grants: { paid24h: 2, open: 0, failed: 0 },
   treasury: "readable",
-  errors: { total: 5, identities: 3, top: "TypeError: <x> is undefined", topCount: 3 },
+  errors: { total: 5, identities: 3, top: "TypeError: <x> is undefined", topCount: 3, money: { total: 2, top: "[server] refund.confirm: fetch failed <x>", topCount: 2 } },
   feedback: { total: 2, byKind: { bug: 1, suggestion: 1 } },
   openFeedback: 5,
   reports: { received: 0, open: 1, held: [] },
@@ -60,6 +60,8 @@ test("the digest states each figure, the change in volume since the last digest,
   assert.match(message, /Top: <code>TypeError: &lt;x&gt; is undefined<\/code> ×3/);
   assert.match(formatDigest({ ...FULL, errors: { ...FULL.errors!, top: "Failed\n\n<b>🔴</b>\tloading  example.test/x" } }, AT),
     /\n   Top: <code>Failed &lt;b&gt;🔴&lt;\/b&gt; loading example\.test\/x<\/code> ×3\n/);
+  // A money action that fails slowly never reaches the burst alert, so the digest names it even under many page errors.
+  assert.match(message, /\n   Aksi uang gagal: 2 · Top: <code>\[server\] refund\.confirm: fetch failed &lt;x&gt;<\/code> ×2\n/);
   assert.match(message, /Feedback baru: 2 \(bug 1, saran\/rating 1\)\n   Belum ditangani: 5\n/);
   assert.match(message, /🔗 admin\.salapi\.app · <a href="https:\/\/admin\.salapi\.app\/\?section=feedback&amp;state=open">Feedback belum ditangani<\/a>$/);
   assert.match(formatDigest({ ...FULL, openFeedback: 0 }, AT), /Belum ditangani: 0\n/, "a read that found none is 0");
@@ -82,7 +84,7 @@ test("data that could not be read is 'belum tersedia', never 0; problems lead th
   assert.match(bad, /Total: \$10,00 · -\$5,00 sejak digest sebelumnya/);
   assert.match(formatDigest(FULL, AT), /^🟠 Saldo sponsor gas di bawah 2\.000 XLM/, "123,45 XLM left");
   assert.doesNotMatch(formatDigest({ ...FULL, gas: { availableStroops: "20000000000", paidStroops: "0", paidTx: 0, unlanded: 0 } }, AT), /Saldo sponsor/);
-  assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0 } }, AT), /🟢 Tidak ada error/);
+  assert.match(formatDigest({ ...FULL, errors: { total: 0, identities: 0, top: null, topCount: 0, money: { total: 0, top: null, topCount: 0 } } }, AT), /🟢 Tidak ada error/);
 });
 
 test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadable account split", () => {
@@ -329,7 +331,7 @@ test("every Telegram template is valid Telegram HTML, whatever users and data pu
       treasury: null, errors: null, feedback: null, openFeedback: null, reports: null }],
     ["problems", { ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
       volume: { totalUnits: "100000000", previousUnits: "150000000" }, donations: { count: 2, donors: 2, usdcUnits: "1", xlmStroops: "35000000", split: null } }],
-    ["hostile", { ...FULL, errors: { total: 1, identities: 1, top: hostile, topCount: 1 }, feedback: { total: 1, byKind: { [hostile]: 1 } } }],
+    ["hostile", { ...FULL, errors: { total: 1, identities: 1, top: hostile, topCount: 1, money: { total: 1, top: hostile, topCount: 1 } }, feedback: { total: 1, byKind: { [hostile]: 1 } } }],
   ];
   for (const [label, stats] of digests) assertTelegramHtml(formatDigest(stats, AT), `digest ${label}`);
   for (const kind of ["app_feedback", "campaign_feedback", "campaign_report"] as const)

@@ -17,6 +17,8 @@ import { normalizeUserAgent, type UserDevice } from "@/lib/admin-devices";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE = 1000; // PostgREST's default row cap per request
 const MAX_ROWS = 20_000;
+/** New browsers recorded for one account in a day; more than that is not a person's own devices. */
+const MAX_NEW_PER_DAY = 10;
 
 /** Record the signed-in browser after the response. True when scheduled. Never throws. */
 export function recordSignInDevice(userId: unknown, userAgent: unknown): boolean {
@@ -24,6 +26,9 @@ export function recordSignInDevice(userId: unknown, userAgent: unknown): boolean
     const agent = normalizeUserAgent(userAgent);
     if (!agent || typeof userId !== "string" || !UUID.test(userId)) return false;
     after(async () => {
+      const { count } = await createSupabaseAdmin().from("user_devices").select("device_key", { count: "exact", head: true })
+        .eq("user_id", userId.toLowerCase()).gte("first_seen_at", new Date(Date.now() - 86_400_000).toISOString());
+      if ((count ?? 0) >= MAX_NEW_PER_DAY) return;
       const { error } = await createSupabaseAdmin().rpc("record_user_device", { p_user_id: userId.toLowerCase(), p_user_agent: agent });
       if (error) console.error("[user-devices] record failed", error.code ?? "unknown");
     });

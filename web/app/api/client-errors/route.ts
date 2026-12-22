@@ -10,6 +10,10 @@ import { CLIENT_ERROR_MAX_BYTES, parseClientError } from "@/lib/client-errors";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+/** Page errors kept in ten minutes, from everyone together: past this the problem is on record. */
+const MAX_ROWS = 200;
+const WINDOW_MS = 10 * 60_000;
+
 const DONE = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -31,6 +35,9 @@ export async function POST(request: Request): Promise<Response> {
   const row = parseClientError(body);
   if (!row) return DONE();
   try {
+    const { count } = await createSupabaseAdmin().from("app_error_logs").select("id", { count: "exact", head: true })
+      .gte("created_at", new Date(Date.now() - WINDOW_MS).toISOString()).not("message", "like", "[server] %");
+    if ((count ?? 0) >= MAX_ROWS) return DONE();
     await createSupabaseAdmin().from("app_error_logs").insert({ ...row, user_id: await sessionUserId() });
   } catch { /* the reporter must never become an error itself */ }
   return DONE();

@@ -24,7 +24,10 @@ test("a person's own input, session, balance or stale review is not a failure to
   for (const text of ["Sign in to prepare your personal Testnet wallet.", "Enter a donation of at least $1.", "Cause funding changed. Review the donation again.",
     "This confirmation expired or was already used. Review the action again.", "This wallet has already rated the current payout.", "Donation transaction is still syncing.",
     "This cause is archived (Testnet XLM). New gifts go to current causes.", "Only this cause's organizer can manage its payout.", "You can't rate your own cause.",
-    "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.", "Wallet balance read failed: guest", "tx_insufficient_balance", "op_underfunded"])
+    "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.", "Wallet balance read failed: guest", "tx_insufficient_balance", "op_underfunded",
+    "This confirmation is invalid. Review the transaction again.", "This cause setting is unavailable.", "There is no cause with this number.",
+    "Three donor ratings are required before claim.", "A payout opens 24 hours after the third rating.", "Refunds are open for this stage.",
+    "You've already reviewed many transactions this hour. Nothing was sent. Try again later."])
     assert.equal(actionErrorRow("x", new Error(text), "b"), null, text);
   for (const text of ["Cause v2 payout attestation is not configured.", "The confirmation service is unavailable. No transaction was submitted.", "fetch failed",
     // The Tip outage of 15 and 16 December 2026: a contract's own storage had expired.
@@ -38,10 +41,10 @@ test("a page cannot send a row that looks like the server's own", () => {
   assert.ok(parseClientError({ message: "TypeError: x is not a function" }));
 });
 
-function server(options: { env?: string; recent?: number } = {}) {
+function server(options: { env?: string; recent?: number; before?: string[] } = {}) {
   const rows: unknown[] = [], sent: string[] = [], jobs: (() => Promise<void>)[] = [];
-  const recent = Array.from({ length: options.recent ?? 0 }, () => ({ context: { action: "donate.confirm" } }));
-  const query = { like: () => query, gte: () => query, limit: async () => ({ data: recent }) };
+  const recent = [...options.before ?? [], ...Array<string>(options.recent ?? 0).fill("donate.confirm")].map(action => ({ context: { action } }));
+  const query = { like: () => query, gte: () => query, limit: async (n: number) => ({ data: recent.slice(0, n) }) };
   const modules: Record<string, unknown> = {
     "server-only": {}, "next/server": { after: (job: () => Promise<void>) => { jobs.push(job); } }, "@/lib/action-errors": actionErrors, "@/lib/ops-messages": opsMessages,
     "@/lib/app-version": { appBuild: () => "dpl_1" }, "@/lib/server/telegram": { sendTelegram: async (html: string) => { sent.push(html); } },
@@ -64,5 +67,13 @@ test("the fifth failure within ten minutes tells the team once, with counts and 
   const h = server({ recent: 3 }); await h.note(new Error("fetch failed for @bianca")); assert.equal(h.sent.length, 0);
   await h.note(new Error("fetch failed")); await h.note(new Error("fetch failed"));
   assert.equal(h.sent.length, 1); assert.match(h.sent[0], /5 kegagalan dalam 10 menit/); assert.match(h.sent[0], /donate\.confirm: 5/); assert.doesNotMatch(h.sent[0], /fetch|bianca/);
-  const full = server({ recent: 50 }); await full.note(new Error("fetch failed")); assert.equal(full.rows.length, 0, "an outage already on record adds no more rows");
+});
+
+test("15 rows of one action are kept in ten minutes, and a noisy action never hides another", async () => {
+  // Every other action at its own cap, read first.
+  const before = Array.from({ length: 20 }, (_, n) => Array<string>(15).fill(`action${n}.confirm`)).flat();
+  for (const [recent, kept] of [[0, 1], [14, 1], [15, 0]]) {
+    const h = server({ recent, before }); await h.note(new Error("fetch failed"));
+    assert.equal(h.rows.length, kept, `${recent} already on record`);
+  }
 });

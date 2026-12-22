@@ -30,6 +30,8 @@ function setup() {
     from(table: string) {
       assert.equal(table, "wallet_confirmation_intents");
       return {
+        // The review limit's count (scripts/saved-row-limits.test.mts).
+        select: () => ({ eq: () => ({ gt: async () => ({ count: rows.size, error: null }) }) }),
         insert(values: Record<string, unknown>) {
           const rowId = `00000000-0000-4000-8000-${String(nextId++).padStart(12, "0")}`;
           const normalized = { ...values, expires_at: new Date(String(values.expires_at)).toISOString().replace(".000Z", "+00:00") };
