@@ -129,6 +129,39 @@ test("cause page: no Comments tab; a guest reads each comment under its donation
   await expect(page.getByText(/can comment/)).toHaveCount(0);
 });
 
+// The comments card came in only after the reader's place was put back, so Back landed one card (439 px) too low.
+test("cause page: Back lands where the reader left, with the comments card already in", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "salapi_e2e_activity", value: "1", url: baseURL! }]);
+  let hold = Promise.resolve();
+  await mockActions(page, { causeDonorComments: { ok: true, comments: [comment, anonymousComment], more: false },
+    causeDonorCommentState: { ok: true, status: "guest", own: [] } });
+  await page.route("**/*", async route => { if (route.request().headers()["next-action"]) await hold; return route.fallback(); });
+  await page.goto("/cause/v3-90001");
+  const card = page.locator(`[data-testid="cause-donor-comments-preview"]:visible`);
+  const row = page.locator(`[data-testid="cause-activity-donation"]:visible`).nth(1);
+  await expect(card).toHaveCount(1, { timeout: 30_000 });
+  await expect(row.getByTestId("cause-donor-comment")).toHaveText(anonymousComment.text);
+  await row.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  const top = async () => Math.round((await row.boundingBox())!.y);
+  const left = await top();
+  await page.evaluate(() => { const link = [...document.querySelectorAll<HTMLAnchorElement>('#app-content a[href^="/"]')].find(item => !item.href.includes("/cause/"))!; link.dataset.leave = ""; });
+  const leave = page.locator("a[data-leave]");
+  const href = await leave.getAttribute("href");
+  await leave.dispatchEvent("click");
+  await expect(page).toHaveURL(url => url.pathname + url.search === href);
+  // The comments answer slowly this time: the page must not wait for them to put the reader back.
+  let answer = () => {};
+  hold = new Promise(resolve => { answer = resolve; });
+  await page.goBack();
+  await expect(row).toBeVisible();
+  await expect.poll(top).toBe(left);
+  await expect(card).toHaveCount(1);
+  answer();
+  await expect(row.getByTestId("cause-donor-comment")).toHaveText(anonymousComment.text);
+  await page.waitForTimeout(600);
+  expect(await top()).toBe(left);
+});
+
 // A link to a tab used to scroll once: the shared reset put the page back at the top, and the comments card pushed the
 // tabs down when it came in. The tabs now stay in place until the reader scrolls.
 test("cause page: a link to a tab stays at the tabs while the comments come in, and lets go once the reader scrolls", async ({ page, baseURL }) => {

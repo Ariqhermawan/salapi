@@ -105,8 +105,8 @@ export type StatusLine =
   | { key: "Funding closed {date}. {amount} stays in escrow until donors rate the proof for stage {stage}."; date: string; amount: string; stage: number }
   | { key: "The organizer sent proof. Donors are rating it." }
   | { key: "The organizer sent proof for stage {stage}. Donors are rating it."; stage: number }
-  | { key: "Donors rated the proof. The organizer can release the funds 24 hours after the third rating." }
-  | { key: "Donors rated the proof for stage {stage}. The organizer can release it 24 hours after the third rating."; stage: number }
+  | { key: "Donors rated the proof. The organizer can release the funds no earlier than 24 hours after the third rating." }
+  | { key: "Donors rated the proof for stage {stage}. The organizer can release it no earlier than 24 hours after the third rating."; stage: number }
   | { key: "{amount} was released to the payout wallet after donors rated the proof."; amount: string }
   | { key: "Refunds are open. Donors can claim what is still held, including fees." }
   | { key: "Funding closed {date}. The next payout stage is scheduled."; date: string }
@@ -132,8 +132,8 @@ export function causeV2StatusLine(campaign: CauseV2Campaign, now: string, amount
       return staged ? { key: "The organizer sent proof for stage {stage}. Donors are rating it.", stage }
         : { key: "The organizer sent proof. Donors are rating it." };
     case "Proof approved":
-      return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it 24 hours after the third rating.", stage }
-        : { key: "Donors rated the proof. The organizer can release the funds 24 hours after the third rating." };
+      return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it no earlier than 24 hours after the third rating.", stage }
+        : { key: "Donors rated the proof. The organizer can release the funds no earlier than 24 hours after the third rating." };
     case "Released": return { key: "{amount} was released to the payout wallet after donors rated the proof.", amount: amounts.released };
     case "Refund available": return { key: "Refunds are open. Donors can claim what is still held, including fees." };
     case "Scheduled": return { key: "Funding closed {date}. The next payout stage is scheduled.", date };

@@ -47,8 +47,8 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
   causes: readonly HomeCause[];
   /** The confirmed Cause v2 donations, read after Home's own data (`readHomeRecentDonations`). */
   donations?: HomeRecentDonations | null;
-  /** Home's catalog is not drawn yet: on a page load whose device copy draws the strip at hydration, its row is held
-   *  (lib/home-public-copy.ts HOME_LIVE_BOOT_SCRIPT); otherwise this draws nothing, as before. */
+  /** The strip's donations are still read. With the causes drawn its row stands; before that it stands only on a page
+   *  load whose device copy draws the strip at hydration (lib/home-public-copy.ts HOME_LIVE_BOOT_SCRIPT). */
   hold?: boolean;
 }) {
   const { locale } = useT();
@@ -85,7 +85,7 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
     <span className={styles.word}>{copy("Live")}</span>
   </span>;
   // The held row is the same element the strip then fills, so nothing around it moves.
-  if (!items.length) return hold ? <div className={`${styles.row} ${styles.hold}`} aria-hidden="true" data-live-hold="">{tag}</div> : null;
+  if (!items.length) return hold ? <div className={causes.length ? styles.row : `${styles.row} ${styles.hold}`} aria-hidden="true" data-live-hold={causes.length ? "drawn" : ""}>{tag}</div> : null;
 
   // Until it is measured the stylesheet's own time stands; the strip is drawn on the client, so that is never seen.
   const style = seconds === null ? undefined : { "--live-time": `${seconds}s` } as CSSProperties;

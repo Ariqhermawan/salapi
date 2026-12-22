@@ -3,7 +3,7 @@ import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { catalogFreshQuery } from "./catalog-fresh.ts";
-import { causeCatalogListing, type CauseCatalogListing } from "./cause-v2-catalog.ts";
+import { causeCatalogListing, type CauseCatalogListing, type UsdcCatalogSet } from "./cause-v2-catalog.ts";
 import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
 
 /** The projection used by Home from the verified Cause catalogs. */
@@ -312,6 +312,24 @@ async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCata
   return { causes: [...v3.causes, ...v4.causes], now: BigInt(v4.now) > BigInt(v3.now) ? v4.now : v3.now, listing: v3.listing };
 }
 
+/** One Cause v2/v3/v4 catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. */
+function homePageCauses(values: readonly unknown[], now: string, key: CauseV2RouteKey): HomeCause[] {
+  // Rows keyed by their deployment, never merged into one id space: v2-5 and v3-5 are different causes.
+  const rows = values.map(value => record(value) && typeof value.id === "string" ? { ...value, id: `${key}-${value.id}` } : value);
+  if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
+  // The v2 catalog projects no donations (the LIVE strip reads them later, `readHomeRecentDonations`); any it
+  // ever sends pass the same check as v1's.
+  return rows.filter(row => homeOpenRow(row, now)).map(row => homeCauseView(row as HomeCause & Record<string, unknown>, now));
+}
+
+/** Home's catalog from the USDC lists its own HTML comes with (lib/server/causePublicRoutes.ts, firstHomeCauses): the
+ *  same rows, checks and order as `readPublicHomeCauses`, so the read behind it changes nothing on screen. */
+export function homeCatalogFromSets(sets: readonly UsdcCatalogSet[]): HomeCauseCatalog {
+  return { causes: sets.flatMap(set => homePageCauses(set.causes, set.now, set.source))
+      .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
+    now: sets.reduce((latest, set) => BigInt(set.now) > BigInt(latest) ? set.now : latest, "0") };
+}
+
 async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): Promise<HomeNamespaceCatalog> {
   const causes = new Map<string, HomeCause>();
   let contractId = "";
@@ -337,15 +355,9 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): 
       throw new Error("Cause v2 catalog unavailable");
     contractId = page.contractId;
     now = page.now;
-    // Rows keyed by their deployment, never merged into one id space: v2-5 and v3-5 are different causes.
-    const rows = page.causes.map(value => record(value) && typeof value.id === "string"
-      ? { ...value, id: `${key}-${value.id}` } : value);
-    if (!rows.every(homeCause)) throw new Error("Cause v2 catalog unavailable");
-    for (const cause of rows.filter(row => homeOpenRow(row, now))) {
+    for (const cause of homePageCauses(page.causes, now, key)) {
       if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
-      // The v2 catalog projects no donations (the LIVE strip reads them later, `readHomeRecentDonations`); any it
-      // ever sends pass the same check as v1's.
-      causes.set(cause.id, homeCauseView(cause as HomeCause & Record<string, unknown>, now));
+      causes.set(cause.id, cause);
     }
     if (page.nextOffset === null) return { causes: [...causes.values()], now, listing };
     const nextOffset = Number(page.nextOffset);

@@ -59,6 +59,7 @@ function causeRoute(path: string, reader: string, read: () => Promise<unknown>) 
   const v2 = { key: "v2", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z" };
   const dependencies: Record<string, unknown> = {
     "server-only": {}, "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
+    "@/lib/home-campaigns": {},
     "@/lib/server/causeCampaignV2": new Proxy({}, { get: (_target, name) => name === reader ? read : () => { throw new Error(`Unexpected ${String(name)}`); } }),
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v2" ? v2 : null,
       causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3", causeDeploymentListingRole: () => "current" },
@@ -294,7 +295,11 @@ test("only data-free tab screens are warmed in full; Create keeps its session ch
   assert.match(causes, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
   assert.match(causes, /<CauseV1CausesScreen first=\{draw \? await firstCausesList\(\) : null\} \/>/);
   assert.equal(causes.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
-  assert.match(source("../app/app/page.tsx"), /^"use client";/);
+  // Home does the same (cause-v3-routes.test.mts runs it too).
+  const home = source("../app/app/page.tsx");
+  assert.match(home, /const draw = request\.get\("accept"\)\?\.includes\("text\/html"\) && !hasAuthCookie\(/);
+  assert.match(home, /<Home first=\{draw \? await firstHomeCauses\(\) : null\} \/>/);
+  assert.equal(home.match(/\bawait\b/g)?.length, 2, "nothing else is read for it");
 });
 
 test("the cause page streams Activity and has a route-level frame; the landing veil does not wait for figures", () => {

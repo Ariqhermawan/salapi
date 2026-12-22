@@ -33,7 +33,7 @@ import { CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cau
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
-  causeV2Claimable, causeV2ClaimMissing, causeV2ClaimOpensAt, causeV2EscrowEmpty, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
+  causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2FeeStage, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
   readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
 import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
   causeV2ConfirmClaimFee, causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PrepareClaimFee, causeV2PendingManageAction, causeV2PrepareManageAction,
@@ -315,9 +315,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   // K14 (`feeClaims`, contract version 3): the organizer's share stays apart and is claimed after, on its own.
   const toYouStroops = currentStage ? (BigInt(currentStage.funded)
     + (!campaign.feeClaims && campaign.config.beneficiary === campaign.config.creator ? BigInt(currentStage.organizerFee) : 0n)).toString() : "0";
-  // K14: the first released stage whose organizer fee is still unclaimed; -1 when there is none (or the fee is not apart).
-  const feeStage = campaign.feeClaims ? campaign.stages.findIndex((stage, index) =>
-    stage.released && BigInt(stage.organizerFee) > 0n && campaign.feeClaims?.[index] === null) : -1;
+  const feeStage = causeV2FeeStage(campaign);
   const serviceStroops = currentStage ? (BigInt(currentStage.vaultFee) + BigInt(currentStage.salapiFee)).toString() : "0";
 
   async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -346,7 +344,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(true); setError(null); setReceipt(null);
     const result = await causeV2PrepareRelease(routeId, testnetWaiverOptIn);
     setLoading(false);
-    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
+    if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "release", value: result });
   }
 
@@ -354,7 +352,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setLoading(true); setError(null); setReceipt(null);
     const result = await causeV2PrepareClaimFee(routeId, feeStage);
     setLoading(false);
-    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
+    if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "fee", value: result });
   }
 
@@ -472,12 +470,16 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
   // The deadline's clock is the organizer's own, so it is written once the page runs in their browser.
   const ready = useClientReady();
-  // The server checks this wait itself, at Review and at Confirm.
-  const opensAt = view?.owner && claimable && currentStage ? causeV2ClaimOpensAt(currentStage.approvedAt, BigInt(view.now)) : null;
-  const waitText = opensAt && ready ? c("You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
-    { date: formatCauseDate(opensAt, locale, { withYear: false, withTime: true }) }) : "";
-  // The wait can end while the page is open: at that time, or on coming back to the page, the cause is read again.
-  const opensInMs = opensAt && view ? Number(BigInt(opensAt) - BigInt(view.now)) * 1000 : 0;
+  const hold = view?.claimHold ?? null, feeHold = view?.feeHold ?? null;
+  const until = [hold, feeHold].flatMap(value => value ? [Number(value.until)] : []).sort((a, b) => a - b)[0];
+  const waitText = (value: typeof hold) => value && ready ? c(value.reason === "report"
+    ? "Salapi is checking a report about this cause. You can claim once it is closed, or from {date} at the latest."
+    : "You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
+  { date: formatCauseDate(value.until, locale, { withYear: false, withTime: true }) }) : "";
+  const holdText = waitText(hold), feeHoldText = waitText(feeHold);
+  // The wait can end, or the report can be closed, while the page is open: at that time, or on coming back to the page,
+  // the cause is read again. A timer holds at most 24.8 days, and no hold lasts longer than 23.
+  const opensInMs = until && view ? (until - Number(view.now)) * 1000 : 0;
   useEffect(() => {
     if (!opensInMs) return;
     const reread = () => void causeV2ReadPayout(routeId).then(result => { if (result.ok) setView(result); });
@@ -615,18 +617,19 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             {proofState === "review" && <button type="button" className={styles.tintButton} onClick={() => setProofSheet(true)}>{c("View proof")}</button>}
             {proofState === "released" ? <p className={styles.centerNote}>{feeStage >= 0 ? c("Cause funds claimed to {to}. Your benefit is still in escrow.", { to: payTo })
               : c("Claimed to {to}. Nothing is left in escrow.", { to: payTo })}</p> : <>
-              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen || !!opensAt}
+              <button type="button" className={styles.primaryButton} disabled={!view?.owner || !claimable || !kycOpen || !!hold}
                 onClick={() => router.push(`/manage/${routeId}/release`)}>{staged ? c("Claim stage {n}", { n: turn + 1 }) : campaign.feeClaims ? c("Claim the cause funds") : c("Claim your benefit")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
-              {(missingText || waitText) && <p className={styles.centerNote}>{missingText || waitText}</p>}
+              {(missingText || holdText) && <p className={styles.centerNote}>{missingText || holdText}</p>}
             </>}
             {feeStage >= 0 && <div className={styles.kycRow}>
               <span className={styles.kycCopy}>
                 <span className={styles.kycTitle}>{c("Your benefit · {percent}", { percent: feePercent })}</span>
                 <span className={styles.kycNote}>{c("Held apart from the cause funds. Donors see when you claim it.")}</span>
               </span>
-              <button type="button" className={styles.secondaryButton} disabled={loading || !view?.owner} onClick={() => void prepareFee()}>
+              <button type="button" className={styles.secondaryButton} disabled={loading || !view?.owner || !!feeHold} onClick={() => void prepareFee()}>
                 {c("Claim {amount}", { amount: amount(campaign.stages[feeStage].organizerFee).primary })}</button>
             </div>}
+            {feeHoldText && !holdText && <p className={styles.centerNote}>{feeHoldText}</p>}
             {feeStage >= 0 && error && !review && <p className={styles.error} role="alert">{error}</p>}
             {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/${routeId}/refund`)}>{c("Claim a refund")}</button>}
             {ownerLine(c("Only this cause's organizer can upload proof or claim the payout."))}
@@ -691,10 +694,10 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           <div className={styles.doodle} aria-hidden="true"><img src="/prototype-ui/doodle-coins.png" alt="" /></div>
         </div>
         {cta(<>
-          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable || !!opensAt
+          <button type="button" className={styles.primaryButton} disabled={loading || !view?.owner || !claimable || !!hold
             || (!view.kycApproved && !(view.testnetKycWaiverEnabled && testnetWaiverOptIn))} onClick={() => void prepareRelease()}>
             {loading ? c("Claiming…") : c("Claim {amount}", { amount: amount(toYouStroops).primary })}</button>
-          <p className={styles.ctaHint}>{waitText || c("Claimed funds can't be pulled back.")}</p>
+          <p className={styles.ctaHint}>{holdText || c("Claimed funds can't be pulled back.")}</p>
         </>)}
       </>}
 

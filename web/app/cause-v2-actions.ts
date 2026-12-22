@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Keypair, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV2Struct, parseCauseV2OwnedCampaignPage, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { selectCauseV2PayoutKycMode } from "@/lib/cause-v2-kyc-mode";
-import { causeV2ClaimOpensAt, causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
+import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction,
   type CauseV2ManageMethod } from "@/lib/cause-v2-manage";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -438,14 +438,19 @@ export async function causeV2ReadPayout(routeIdValue: unknown) {
     const owner = wallet?.address === campaign.config.creator;
     if (!owner) return { ok: true as const, campaign, contractId, now: now.toString(), owner: false,
       kycApproved: false, kycVerifiedAt: null, kycMarkedAt: null,
-      testnetKycWaiverEnabled: false, testnetKycWaivedAt: null };
+      testnetKycWaiverEnabled: false, testnetKycWaivedAt: null, claimHold: null, feeHold: null };
     const beneficiaryKyc = await readApprovedKycPassForWallet(campaign.config.beneficiary).catch(() => null);
-    const [marker, waiverMarker] = await Promise.all([
+    const feeStage = causeV2FeeStage(campaign);
+    // Only explains the wait on the page: Review and Confirm check it themselves.
+    const holdOf = (stageIndex: number) => deployment ? claimHold(deployment, campaign, stageIndex, now).catch(() => null) : null;
+    const [marker, waiverMarker, payoutHold, feeHold] = await Promise.all([
       readContract(contractId, "kyc_passed", [sc.addr(campaign.config.beneficiary)]),
       readContract(contractId, "testnet_kyc_waived", [sc.u64(BigInt(campaign.id)), sc.u32(campaign.currentStage),
         sc.addr(campaign.config.beneficiary)]),
+      causeV2Claimable(campaign) ? holdOf(campaign.currentStage) : null,
+      feeStage >= 0 ? holdOf(feeStage) : null,
     ]);
-    return { ok: true as const, campaign, contractId, now: now.toString(), owner,
+    return { ok: true as const, campaign, contractId, now: now.toString(), owner, claimHold: payoutHold, feeHold,
       kycApproved: !!beneficiaryKyc, kycVerifiedAt: beneficiaryKyc?.verifiedAt ?? null,
       kycMarkedAt: typeof marker === "bigint" ? marker.toString() : null,
       testnetKycWaiverEnabled: causeV2TestnetKycWaiverEnabled(deployment),
@@ -772,9 +777,20 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
   } catch (error) { return fail(error, "donate.confirm"); }
 }
 
-/** Checked at Review and again at Confirm. The separate organizer fee opens only after this claim. */
-function refuseEarlyClaim(campaign: CauseV2Campaign, stageIndex: number, now: bigint) {
-  if (causeV2ClaimOpensAt(campaign.stages[stageIndex].approvedAt, now)) throw new Error("A payout opens 24 hours after the third rating.");
+/** What holds a rated stage's payout, or its separate organizer fee, now: the day after its third rating, or a report
+ *  about the cause that is still open. */
+async function claimHold(deployment: CauseDeployment, campaign: CauseV2Campaign, stageIndex: number, now: bigint) {
+  const { data, error } = await createSupabaseAdmin().from("cause_reports").select("id")
+    .eq("cause_id", `${deployment.key}-${campaign.id}`).in("status", ["received", "under_review"]).limit(1);
+  if (error || !Array.isArray(data)) throw new Error("Reports about this cause could not be checked. Nothing was sent. Try again.");
+  return causeV2ClaimHold(campaign.stages[stageIndex].approvedAt, now, data.length > 0);
+}
+
+/** Checked at Review and again at Confirm; when it cannot be checked, nothing is prepared or sent. */
+async function refuseHeldClaim(...stage: Parameters<typeof claimHold>) {
+  const hold = await claimHold(...stage);
+  if (hold) throw new Error(hold.reason === "report" ? "Salapi is checking a report about this cause. You can claim once it is closed."
+    : "A payout opens 24 hours after the third rating.");
 }
 
 export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: unknown = false) {
@@ -788,7 +804,7 @@ export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: 
     const { index, stage } = safeStage(campaign);
     if (!stage.approved || stage.ratingsCount < 3 || stage.released || BigInt(stage.grossFunded) <= 0n)
       throw new Error("This payout stage is not ready to claim.");
-    refuseEarlyClaim(campaign, index, ledgerNow);
+    await refuseHeldClaim(deployment, campaign, index, ledgerNow);
     // USDC: every account the claim pays must hold an authorized USDC line, checked before any KYC record is written
     // or anything is prepared, so the claim never traps on chain. Nothing to check for an XLM cause.
     const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, index);
@@ -850,7 +866,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
       || campaign.currentStage !== stageIndex || !campaign.stages[stageIndex]
       || releasedStroops(deployment, campaign.stages[stageIndex]) !== p.amountStroops)
       throw new Error("Payout stage changed. Refresh and review your claim again.");
-    refuseEarlyClaim(campaign, stageIndex, now);
+    await refuseHeldClaim(deployment, campaign, stageIndex, now);
     // Read again at confirm: a line can be removed or frozen after Review. Nothing is signed when one is missing.
     const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, stageIndex);
     if (lines) return lines;
@@ -928,9 +944,10 @@ export async function causeV2PrepareClaimFee(routeIdValue: unknown, stageValue: 
     const { deployment, id } = routeCause(routeIdValue);
     if (deployment.version !== 3 || !Number.isInteger(stageValue)) throw new Error("This cause has no separate organizer fee to claim.");
     const stageIndex = Number(stageValue);
-    const { contractId, campaign } = await readCauseV2Campaign(deployment, id);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, id);
     await requireOrganizer(campaign, wallet.address);
     const amountStroops = claimableFee(campaign, stageIndex);
+    await refuseHeldClaim(deployment, campaign, stageIndex, now);
     // The fee goes to the creator: their USDC line must be authorized, or the claim would trap on chain.
     const line = await causeClaimFeeLineRefusal(deployment, campaign);
     if (line) return line;
@@ -954,9 +971,10 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
       || p.creator !== signer.publicKey || typeof p.campaignId !== "string" || !Number.isInteger(p.stageIndex)
       || typeof p.amountStroops !== "string") throw new Error("The saved fee claim review is invalid.");
     const stageIndex = Number(p.stageIndex);
-    const { contractId, campaign } = await readCauseV2Campaign(deployment, p.campaignId);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     await requireOrganizer(campaign, signer.publicKey);
     if (claimableFee(campaign, stageIndex) !== p.amountStroops) throw new Error("The organizer fee changed. Review the claim again.");
+    await refuseHeldClaim(deployment, campaign, stageIndex, now);
     // Read again at confirm: a line can be removed or frozen after Review. Nothing is signed when it is missing.
     const line = await causeClaimFeeLineRefusal(deployment, campaign);
     if (line) return line;

@@ -1,5 +1,16 @@
-"use client";
+import { headers } from "next/headers";
+import Home from "../page";
+import { isLocalPreview } from "@/lib/local-preview";
+import { firstHomeCauses } from "@/lib/server/causePublicRoutes";
+import { hasAuthCookie } from "@/lib/supabase/client";
 
 // Production root is the landing page. This stable alias keeps the interactive
 // application available to the handset preview, installed PWA, and app links.
-export { default } from "../page";
+export default async function AppPage() {
+  if (isLocalPreview) return <Home />;
+  // As on /causes (app/causes/page.tsx): a guest who opens the address gets the causes in the page's HTML. A tab tap and
+  // the warmed tab ask for no HTML and carry none; a signed-in person's picks may give way to their own causes.
+  const request = await headers();
+  const draw = request.get("accept")?.includes("text/html") && !hasAuthCookie(request.get("cookie") ?? "");
+  return <Home first={draw ? await firstHomeCauses() : null} />;
+}

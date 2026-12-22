@@ -3,6 +3,7 @@ import "server-only";
 import type { CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { parseTickerCauseIds } from "@/lib/cause-v2-recent-donations";
+import { homeCatalogFromSets, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaster, publicCauseV2Metadata, publicCauseV2Proof,
   publicCauseV2ProofImage } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
@@ -80,6 +81,15 @@ export async function firstCausesList(): Promise<UsdcCatalogSet[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), FIRST_LIST_MS); });
   return Promise.race([Promise.all([read("v3"), read("v4")]).catch(() => null), late]).finally(() => clearTimeout(timer));
+}
+
+/** The same causes as Home (`/app`) draws them in its own HTML. Null with none open, so Home's own read says why. */
+export async function firstHomeCauses(): Promise<HomeCauseCatalog | null> {
+  const sets = await firstCausesList();
+  try {
+    const catalog = sets && homeCatalogFromSets(sets);
+    return catalog?.causes.length ? catalog : null;
+  } catch { return null; }
 }
 
 const featuredSnapshots = new Map<string, () => ReturnType<typeof publicCauseV2FeaturedDisaster>>();
