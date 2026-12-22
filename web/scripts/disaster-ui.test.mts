@@ -239,7 +239,7 @@ test("Progress is one screen: no NGO directory or payout card, and old directory
 test("partner acceptance links restore the disaster reference and retain wallet identity boundaries", () => {
   const partners = readFileSync(new URL("../components/DisasterPartnersV4.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /initialReference=\{partnerLink \?\? featured\?\.id \?\? null\}/);
+  assert.match(screen, /initialReference=\{partnerLink \?\? \(featured \? partnerReference\(featured\) : null\)\}/);
   assert.match(screen, /scrollToOnLoad=\{!!partnerLink\}/);
   assert.match(screen, /const partnerLink = searchParams\.get\("partner"\);/);
   assert.match(partners, /disasterV4PartnerAssignment\(reference, vaultKey\)/);
@@ -259,7 +259,7 @@ test("the live Vault response comes from the indexed v2 publication catalog and 
   const route = readFileSync(new URL("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", import.meta.url), "utf8");
   // [C19] The feed and the cause link follow the vault's own cause deployment (v2 for CB76, v3 for the USDC vault).
   assert.match(screen, /readFeaturedDisaster\(causeKey\)/);
-  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{causeKey\}-\$\{disaster\.id\}`;/);
+  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{disaster\.routeId\}`;/);
   assert.match(action, /publicCauseV2FeaturedDisaster\(\)/);
   // The route names its namespace; the shared handler reads that deployment's featured disaster ([C19]: the vault its fees fund).
   assert.match(route, /causeFeaturedDisasterGET\(request, "v2"\)/);
