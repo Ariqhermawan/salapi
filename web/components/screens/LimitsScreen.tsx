@@ -45,7 +45,9 @@ const STATUS_TONE: Record<KycStatus, "neutral" | "warn" | "success"> = {
   not_started: "neutral", pending: "warn", approved: "success", retry: "warn", rejected: "neutral",
 };
 
-export default function LimitsScreen() {
+/** `kycReady`: the identity provider is connected (the server's kycReady(), as Create and Manage take it). Until then no
+ *  check can start, so Verify stays off here too and says it opens soon (owner decision 13 Dec 2026, #405). */
+export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
   const { locale } = useT();
   const c = limitsCopy(locale);
   const router = useRouter();
@@ -83,6 +85,7 @@ export default function LimitsScreen() {
   // The identity check opens the existing wizard; its Back returns here.
   // The check ends back here with "Done" (source Verify63).
   const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent("/you/tiers")}`);
+  const soon = !kycReady && view.kind === "ready" && (view.status === "not_started" || view.status === "retry");
   const signIn = () => router.push(`/signin?next=${encodeURIComponent("/you/tiers")}`);
 
   const statusChip = view.kind === "ready"
@@ -114,7 +117,7 @@ export default function LimitsScreen() {
             {view.kind === "unavailable" ? (
               <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>
             ) : null}
-            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{process.env.NEXT_PUBLIC_KYC_PROVIDER !== "didit" ? c.sandboxNote : DIDIT_LIVE ? DIDIT_LIVE_NOTE[locale] ?? DIDIT_LIVE_NOTE.en : c.sandboxNote.replaceAll("Sumsub", "Didit")}</p>
+            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{soon ? c.opensSoon : process.env.NEXT_PUBLIC_KYC_PROVIDER !== "didit" ? c.sandboxNote : DIDIT_LIVE ? DIDIT_LIVE_NOTE[locale] ?? DIDIT_LIVE_NOTE.en : c.sandboxNote.replaceAll("Sumsub", "Didit")}</p>
           </Card>
         )}
 
@@ -142,7 +145,7 @@ export default function LimitsScreen() {
         ) : view.kind === "unavailable" ? (
           <Btn kind="secondary" onClick={() => void read()}>{c.retry}</Btn>
         ) : (
-          <Btn disabled={view.kind === "loading"} onClick={verify}>
+          <Btn disabled={view.kind === "loading" || soon} onClick={verify}>
             {view.kind === "ready" && view.status !== "not_started" ? c.viewIdentityCheck : c.verifyIdentity}
           </Btn>
         )}
