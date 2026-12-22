@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { randomUUID } from "node:crypto";
 import ts from "typescript";
 import * as adminHost from "../lib/admin-host.ts";
+import * as i18nConfig from "../lib/i18n/config.ts";
 import { analyticsConfig, campaignQuery, CAMPAIGN_KEYS, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
 
 const ON = { gaId: "G-TEST12345", pixelId: "1234567890", consentMode: "granted" as const };
@@ -282,6 +283,7 @@ async function csp(env: Record<string, string>) {
       if (name === "@/lib/admin-host") return adminHost;
       if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
       if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      if (name === "@/lib/i18n/config") return i18nConfig;
       throw new Error("Unexpected proxy dependency: " + name);
     },
   });

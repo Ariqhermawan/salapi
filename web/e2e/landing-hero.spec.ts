@@ -261,3 +261,31 @@ test.describe("live figures", () => {
     expect(await page.evaluate(() => (window as unknown as { lpStates: string[] }).lpStates)).not.toContain("off");
   });
 });
+
+// 22 Dec 2026: opening salapi.app wrote the landing's own guess over the language picked in the app.
+for (const [picked, landing] of [["id", "id"], ["vi", "en"]] as const) {
+  test(`the landing keeps the app's language: ${picked}`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, locale: "en-US" });
+    const page = await context.newPage();
+    await page.addInitScript(lang => { if (!localStorage.getItem("salapi_locale")) localStorage.setItem("salapi_locale", lang); }, picked);
+    await page.goto("/landing", { waitUntil: "load" });
+    // Vietnamese has no landing copy: English here, still Vietnamese in the app.
+    await expect(page.locator("html")).toHaveAttribute("lang", landing);
+    expect(await page.evaluate(() => localStorage.getItem("salapi_locale"))).toBe(picked);
+    expect((await context.cookies()).find(cookie => cookie.name === "salapi_locale")?.value).toBe(picked);
+    await context.close();
+  });
+}
+
+// The same day: a shared link opened in English on an Indonesian, Filipino or Vietnamese phone.
+for (const [phone, language] of [["id-ID", "id"], ["fil-PH", "tl"], ["vi-VN", "vi"], ["en-PH", "en"]] as const) {
+  test(`a first visit from a ${phone} phone gets its first HTML in "${language}"`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ baseURL, locale: phone });
+    const page = await context.newPage();
+    const response = await page.goto("/learn", { waitUntil: "domcontentloaded" });
+    expect(await response!.text()).toContain(`<html lang="${language}"`);
+    await expect(page.locator("html")).toHaveAttribute("lang", language);
+    expect((await context.cookies()).find(cookie => cookie.name === "salapi_locale")?.value).toBe(language === "en" ? undefined : language);
+    await context.close();
+  });
+}

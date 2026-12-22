@@ -31,7 +31,7 @@ for (const viewport of viewports) {
     await expect(home).toHaveCount(1, { timeout: 20000 });
     const frame = page.locator(".sl-app-frame");
     const main = page.locator("#app-content");
-    const navigation = page.getByRole("navigation", { name: "Main navigation", exact: true });
+    const navigation = page.locator("nav.sl-tabbar");
     await expect(frame).toBeVisible();
     await expect(main).toBeVisible();
     await expect(navigation).toBeVisible();
@@ -45,7 +45,7 @@ for (const viewport of viewports) {
     const geometry = await page.evaluate(() => {
       const frame = document.querySelector<HTMLElement>(".sl-app-frame")!;
       const main = document.querySelector<HTMLElement>("#app-content")!;
-      const nav = document.querySelector<HTMLElement>('[aria-label="Main navigation"]')!;
+      const nav = document.querySelector<HTMLElement>("nav.sl-tabbar")!;
       return {
         frameWidth: frame.getBoundingClientRect().width,
         frameLeft: frame.getBoundingClientRect().left,
@@ -106,7 +106,7 @@ test("short Home keeps the cause cards and More from Salapi tiles in separate ro
     const main = document.querySelector<HTMLElement>("#app-content")!;
     const causes = document.querySelector<HTMLElement>('section[aria-labelledby="prototype-home-causes"]')!;
     const tiles = document.querySelector<HTMLElement>('section[aria-label="More from Salapi"]')!;
-    const nav = document.querySelector<HTMLElement>('[aria-label="Main navigation"]')!;
+    const nav = document.querySelector<HTMLElement>("nav.sl-tabbar")!;
     return {
       causeBottom: causes.getBoundingClientRect().bottom,
       tileTop: tiles.getBoundingClientRect().top,
@@ -119,7 +119,7 @@ test("short Home keeps the cause cards and More from Salapi tiles in separate ro
   const main = page.locator("#app-content");
   await main.evaluate(element => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }));
   const tilesBottom = await page.locator('section[aria-label="More from Salapi"]').evaluate(element => element.getBoundingClientRect().bottom);
-  const navTop = await page.locator('[aria-label="Main navigation"]').evaluate(element => element.getBoundingClientRect().top);
+  const navTop = await page.locator("nav.sl-tabbar").evaluate(element => element.getBoundingClientRect().top);
   expect(tilesBottom).toBeLessThanOrEqual(navTop);
 });
 
@@ -234,7 +234,7 @@ for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }
       const hit = document.elementFromPoint(point.left + point.width / 2, point.top + point.height / 2);
       return {
         card: box('[data-testid="home-causes-empty"]'), create: point, tiles: box('[data-testid="home-shortcuts"]'),
-        nav: box('[aria-label="Main navigation"]'), createOnTop: !!hit && create.contains(hit),
+        nav: box("nav.sl-tabbar"), createOnTop: !!hit && create.contains(hit),
       };
     });
     // The button is inside its card, the card ends above the tiles, and nothing is drawn over the button.

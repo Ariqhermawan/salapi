@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 192,
+    date: "2026-12-22",
+    items: {
+      en: ["The first time you open Salapi, even from a shared link, it is in your phone's language: Indonesian, Filipino, Vietnamese or English.", "The language you pick now stays when you go back to the front page."],
+      tl: ["Sa unang bukas mo ng Salapi, kahit mula sa shared link, nasa wika na ito ng phone mo: Filipino, Indonesian, Vietnamese, o English.", "Nananatili na ang pinili mong wika kapag bumalik ka sa front page."],
+      id: ["Saat pertama kali dibuka, termasuk dari tautan yang dibagikan, Salapi langsung memakai bahasa ponselmu: Indonesia, Filipino, Vietnam, atau Inggris.", "Bahasa yang kamu pilih kini tetap dipakai saat kamu kembali ke halaman depan."],
+      vi: ["Lần đầu bạn mở Salapi, kể cả từ liên kết được chia sẻ, ứng dụng dùng ngay ngôn ngữ của điện thoại: tiếng Việt, Indonesia, Filipino hoặc Anh.", "Ngôn ngữ bạn chọn nay được giữ nguyên khi bạn quay lại trang đầu."],
+    },
+  },
+  {
     id: 191,
     date: "2026-12-22",
     items: {

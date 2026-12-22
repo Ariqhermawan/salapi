@@ -16,7 +16,8 @@ import type { Locale } from "./i18n/config";
 
 type Text = Readonly<{ title: string; summary: string; story: string; location: string; short: string }>;
 
-/** `logo`: the publisher's own favicon, kept in /public/news-outlets (scripts/showcase-news-from-url.mts makes the entry
+/** `date`: the day it was published, ISO ("2026-08-10"), drawn in the viewer's language (components/vault/DisasterShowcase.tsx `NewsDay`).
+ *  `logo`: the publisher's own favicon, kept in /public/news-outlets (scripts/showcase-news-from-url.mts makes the entry
  *  from a pasted link); `mark` and `tone` draw a letter mark where there is none. */
 export type ShowcaseNews = Readonly<{ outlet: string; mark: string; tone: string; logo?: string; date: string; headline: string; url: string }>;
 
@@ -64,7 +65,7 @@ export const AID_GROUPS = {
     slug: "dompet-dhuafa", name: "Dompet Dhuafa", logo: "/aid-groups/dompet-dhuafa.png", website: "https://www.dompetdhuafa.org",
     address: "Jl. Warung Jati Barat No. 14, Jakarta Selatan 12540, Indonesia", city: "Jakarta Selatan",
     mapsQuery: "Dompet Dhuafa, Jl. Warung Jati Barat No. 14, Jakarta Selatan",
-    work: { headline: "DMC helps overcome forest and land fires in West Kalimantan", url: "https://www.dompetdhuafa.org/?p=50683", date: "29 Jul 2024" },
+    work: { headline: "DMC helps overcome forest and land fires in West Kalimantan", url: "https://www.dompetdhuafa.org/?p=50683", date: "2024-07-29" },
     line: {
       en: "Its disaster team put out land fires in West Kalimantan",
       tl: "Pinatay ng disaster team nito ang mga sunog sa lupa sa West Kalimantan",
@@ -81,7 +82,7 @@ export const AID_GROUPS = {
   "pmi-kalbar": {
     slug: "pmi-kalbar", name: "PMI Kalimantan Barat", logo: "/aid-groups/pmi.png", website: "https://www.pmi.or.id",
     address: null, city: "Pontianak", mapsQuery: "PMI Provinsi Kalimantan Barat, Pontianak",
-    work: { headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla", url: "https://health.detik.com/fotohealth/d-8672399/layanan-kesehatan-gratis-untuk-warga-terdampak-karhutla", date: "21 Sep 2026" },
+    work: { headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla", url: "https://health.detik.com/fotohealth/d-8672399/layanan-kesehatan-gratis-untuk-warga-terdampak-karhutla", date: "2026-09-21" },
     line: {
       en: "Free health checks for haze-hit residents, Sep 2026",
       tl: "Libreng health check para sa mga residenteng tinamaan ng usok, Set 2026",
@@ -181,9 +182,9 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
     ],
     credit: "Video and photos from Wikimedia Commons. CC0: Mie Kuah Kaldu (video), Zahwa Huwaidah, Katekuchan, Wayne riiney, Lulalull, Mx.Vain and one unnamed author. CC BY 4.0: Yayasan ASRI.",
     news: [
-      { ...CNN, date: "10 Aug 2026", headline: "Karhutla di Indonesia Capai 107 Ribu Hektare hingga Agustus 2026",
+      { ...CNN, date: "2026-08-10", headline: "Karhutla di Indonesia Capai 107 Ribu Hektare hingga Agustus 2026",
         url: "https://www.cnnindonesia.com/nasional/20260810155105-20-1390678/karhutla-di-indonesia-capai-107-ribu-hektare-hingga-agustus-2026" },
-      { outlet: "detikHealth", mark: "d", tone: "#1a5fb4", logo: "/news-outlets/health-detik-com.png", date: "21 Sep 2026", headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla",
+      { outlet: "detikHealth", mark: "d", tone: "#1a5fb4", logo: "/news-outlets/health-detik-com.png", date: "2026-09-21", headline: "Layanan Kesehatan Gratis untuk Warga Terdampak Karhutla",
         url: "https://health.detik.com/fotohealth/d-8672399/layanan-kesehatan-gratis-untuk-warga-terdampak-karhutla" },
     ],
     groups: ["dompet-dhuafa", "pmi-kalbar"],
@@ -234,9 +235,9 @@ export const DISASTER_SHOWCASES: readonly DisasterShowcase[] = [
     ],
     credit: "Video and photos from Wikimedia Commons, all public domain: USGS (tsunami simulation and mosque photo) and the U.S. Navy (Banda Aceh, Jan 2005).",
     news: [
-      { ...CNN, date: "23 Dec 2024", headline: "20 Tahun Tsunami Aceh: Tragedi Kelam dan Pelajaran Mahal dari Bencana",
+      { ...CNN, date: "2024-12-23", headline: "20 Tahun Tsunami Aceh: Tragedi Kelam dan Pelajaran Mahal dari Bencana",
         url: "https://www.cnnindonesia.com/nasional/20241223133132-20-1180262/20-tahun-tsunami-aceh-tragedi-kelam-dan-pelajaran-mahal-dari-bencana" },
-      { outlet: "ReliefWeb · UN OCHA", mark: "RW", tone: "#0b6e99", logo: "/news-outlets/reliefweb-int.png", date: "23 Dec 2024", headline: "Indian Ocean tsunami 20 years on: communities have bounced back",
+      { outlet: "ReliefWeb · UN OCHA", mark: "RW", tone: "#0b6e99", logo: "/news-outlets/reliefweb-int.png", date: "2024-12-23", headline: "Indian Ocean tsunami 20 years on: communities have bounced back",
         url: "https://reliefweb.int/report/indonesia/indian-ocean-tsunami-20-years-destruction-was-nuclear-weapon-communities-have-bounced-back" },
     ],
     groups: ["mdmc", "pmi-aceh"],
