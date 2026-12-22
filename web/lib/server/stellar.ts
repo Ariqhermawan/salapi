@@ -519,6 +519,30 @@ export async function submitPreparedUsdcPaymentAs(
   }
 }
 
+/** A Cause v5 cause wallet's signed exchange payment (lib/server/causeWallet.ts signs it): the hash the network will know
+ *  it by, saved before it is submitted. Throws when the network fee cannot be sponsored; then nothing may be sent. */
+export function signedPaymentHash(signed: Transaction): string {
+  return networkHashOf(signed);
+}
+
+/** Submits exactly that signed payment, once, and waits for its outcome. */
+export async function submitSignedPayment(signed: Transaction): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot submit transactions." };
+  try {
+    const srv = server();
+    if (await rpcPassphrase(srv) !== Networks.TESTNET)
+      throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    return await submitUserSigned(srv, signed);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "The payment could not be sent." };
+  }
+}
+
+/** An account's current sequence number on the RPC. Throws when it cannot be read. */
+export async function readAccountSequence(address: string): Promise<bigint> {
+  return BigInt((await server().getAccount(address)).sequenceNumber());
+}
+
 /** Account deletion (owner decision 12 Dec 2026): send the wallet's whole Testnet USDC balance back to the treasury
  *  before its key is erased, signed by that wallet, its fee paid by the sponsor when sponsorship is on. */
 export async function sweepUsdcToTreasuryAs(secret: string, treasury: string, amountUnits: bigint): Promise<TxResult> {

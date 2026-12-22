@@ -90,7 +90,7 @@ function actionSetup(options: { count?: number; memberIds?: number[]; failId?: n
     "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => { throw new Error("Unexpected spending read in room discovery"); } },
     // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/transactionReceipts": {},
+    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": {},
     // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
     "@/lib/server/homeUsdcBalance": {},
     "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },

@@ -6,12 +6,14 @@
  * - `v3-N`: the USDC Cause v2 deployment. "v3" is a route and API generation only: the contract still reports
  *   `version() = 2`, and users never see "v3" except in URLs.
  * - `v4-N`: Cause v3 · USDC (K14): the Cause v2 ABI with the organizer fee claimed apart, `version() = 3`.
+ * - `v5-N`: Cause v5 · USDC (withdraw anytime), its own ABI and its own readers and actions. No Cause v2 helper below
+ *   ever answers for it: `causeV5RouteId` does.
  * - [C18] A bare number is returned as `{ bare }`: each caller keeps its own legacy meaning. In `/cause/<n>` it is a D4
  *   campaign redirect, in saved-cause and report ids it is Cause v1, and in the Cause v2 server actions it is v2 for one
  *   grace release ([C2], `causeActionRouteId`). It never resolves to "current".
  */
 
-export type CauseRouteKey = "v1" | "v2" | "v3" | "v4";
+export type CauseRouteKey = "v1" | "v2" | "v3" | "v4" | "v5";
 /** The route generations the Cause v2 WASM serves (the Cause v2 actions, tables and API handlers). */
 export type CauseV2RouteKey = "v2" | "v3" | "v4";
 export type ParsedCauseRouteId = { key: CauseRouteKey; id: bigint } | { bare: bigint };
@@ -19,7 +21,7 @@ export type ParsedCauseRouteId = { key: CauseRouteKey; id: bigint } | { bare: bi
 export type CauseV2RouteId = { key: CauseV2RouteKey; id: string; routeId: string };
 
 const MAX_U64 = (1n << 64n) - 1n;
-const ROUTE_ID = /^(?:(v[1234])-)?([1-9]\d{0,19})$/;
+const ROUTE_ID = /^(?:(v[12345])-)?([1-9]\d{0,19})$/;
 
 /** `"v3-12"` → `{ key: "v3", id: 12n }`; `"12"` → `{ bare: 12n }`; anything else (zero, padding, > u64) → null. */
 export function parseCauseRouteId(value: unknown): ParsedCauseRouteId | null {
@@ -36,16 +38,22 @@ export function causeRouteId(key: CauseRouteKey, id: string | bigint): string {
   return `${key}-${id}`;
 }
 
-/** A prefixed `v2-N` / `v3-N` id, or null (bare, Cause v1, malformed). */
+/** A prefixed `v2-N` / `v3-N` / `v4-N` id, or null (bare, Cause v1, Cause v5, malformed). */
 export function causeV2RouteId(value: unknown): CauseV2RouteId | null {
   const parsed = parseCauseRouteId(value);
-  if (!parsed || "bare" in parsed || parsed.key === "v1") return null;
+  if (!parsed || "bare" in parsed || parsed.key === "v1" || parsed.key === "v5") return null;
   return { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
 }
 
-/** Whether a route generation holds USDC (v3 and v4; every other one holds Testnet XLM). */
-export function isUsdcCauseRouteKey(key: unknown): key is "v3" | "v4" {
-  return key === "v3" || key === "v4";
+/** A `v5-N` id, or null. */
+export function causeV5RouteId(value: unknown): { id: bigint; routeId: string } | null {
+  const parsed = parseCauseRouteId(value);
+  return parsed && !("bare" in parsed) && parsed.key === "v5" ? { id: parsed.id, routeId: causeRouteId("v5", parsed.id) } : null;
+}
+
+/** Whether a route generation holds USDC (v3, v4 and v5; every other one holds Testnet XLM). */
+export function isUsdcCauseRouteKey(key: unknown): key is "v3" | "v4" | "v5" {
+  return key === "v3" || key === "v4" || key === "v5";
 }
 
 /** The public API namespace a route generation is served from: `cause-campaign-v2` stays bound to the XLM contract. */
@@ -65,7 +73,7 @@ export function causeActionRouteId(value: unknown, bareGrace: boolean = CAUSE_AC
   const parsed = parseCauseRouteId(value);
   if (!parsed) return null;
   if ("bare" in parsed) return bareGrace ? { key: "v2", id: parsed.bare.toString(), routeId: causeRouteId("v2", parsed.bare) } : null;
-  return parsed.key === "v1" ? null : { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
+  return parsed.key === "v1" || parsed.key === "v5" ? null : { key: parsed.key, id: parsed.id.toString(), routeId: causeRouteId(parsed.key, parsed.id) };
 }
 
 /**

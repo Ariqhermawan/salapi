@@ -197,6 +197,8 @@ test("parseExchangeMemo: none, u64 id, text of at most 28 bytes, or invalid", ()
   assert.deepEqual(parseExchangeMemo("0"), { type: "id", value: 0n });
   assert.deepEqual(parseExchangeMemo("18446744073709551615"), { type: "id", value: 18_446_744_073_709_551_615n });
   assert.deepEqual(parseExchangeMemo("18446744073709551616"), { type: "invalid", reason: "id_too_large" });
+  // MEMO_ID keeps no leading zeros, so "0123" would reach the exchange as another customer's 123.
+  for (const zeros of ["0123", "00", "018446744073709551615"]) assert.deepEqual(parseExchangeMemo(zeros), { type: "invalid", reason: "leading_zero" });
   assert.deepEqual(parseExchangeMemo("ABC-123"), { type: "text", value: "ABC-123" });
   assert.deepEqual(parseExchangeMemo("-5"), { type: "text", value: "-5" });
   assert.deepEqual(parseExchangeMemo("1.5"), { type: "text", value: "1.5" });

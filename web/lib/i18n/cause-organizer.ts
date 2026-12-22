@@ -294,7 +294,6 @@ export const CAUSE_ORGANIZER_COPY = {
   "Saved in this browser's local preview. It has not been published and no transaction was sent.": ["Naka-save sa local preview ng browser na ito. Hindi pa ito na-publish at walang transaction na naipadala.", "Tersimpan di pratinjau lokal browser ini. Belum diterbitkan dan belum ada transaksi yang dikirim.", "Đã lưu trong bản xem trước trên trình duyệt này. Chưa được đăng và chưa có giao dịch nào được gửi."],
   "Open {title}": ["Buksan ang {title}", "Buka {title}", "Mở {title}"],
   "Funding": ["Nangangalap", "Penggalangan", "Đang gây quỹ"],
-  "0 USDC": ["0 USDC", "0 USDC", "0 USDC"],
   "raised": ["nalikom", "terkumpul", "đã quyên góp"],
   "Link": ["Link", "Tautan", "Liên kết"],
   "Copy link": ["Kopyahin ang link", "Salin tautan", "Sao chép liên kết"],
@@ -431,6 +430,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Proof opens after the goal is reached or the deadline passes.": ["Puwede nang mag-upload ng proof kapag naabot ang goal o lumampas ang deadline.", "Bukti bisa diunggah setelah target tercapai atau tenggat lewat.", "Phần bằng chứng mở khi đạt mục tiêu hoặc đã qua hạn chót."],
   "Proof for stage {n} opens on {date}.": ["Magbubukas ang proof para sa stage {n} sa {date}.", "Bukti untuk tahap {n} dibuka pada {date}.", "Bằng chứng cho giai đoạn {n} mở vào {date}."],
   "Upload your proof for stage {n} first.": ["I-upload muna ang proof mo para sa stage {n}.", "Unggah dulu buktimu untuk tahap {n}.", "Hãy tải bằng chứng cho giai đoạn {n} trước."],
+  "If no proof is posted by {date}, refunds open.": ["Kapag walang na-post na proof hanggang {date}, magbubukas ang refund.", "Jika bukti belum diunggah sampai {date}, refund dibuka.", "Nếu đến {date} vẫn chưa có bằng chứng, việc hoàn tiền sẽ mở."],
   "Upload your proof of delivery first.": ["I-upload muna ang proof of delivery mo.", "Unggah dulu bukti penyaluranmu.", "Hãy tải bằng chứng trao tặng lên trước."],
   "Waiting for donor ratings: {rated} of {needed}.": ["Hinihintay ang ratings ng donor: {rated} sa {needed}.", "Menunggu penilaian donatur: {rated} dari {needed}.", "Đang chờ người quyên góp đánh giá: {rated}/{needed}."],
   "Nothing is in escrow yet. Donations land there first.": ["Wala pang laman ang escrow. Doon muna napupunta ang donations.", "Belum ada dana di escrow. Donasi masuk ke sana dulu.", "Ký quỹ chưa có tiền. Tiền quyên góp sẽ vào đây trước."],
@@ -577,7 +577,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "The cause could not be edited.": ["Hindi ma-edit ang fundraiser.", "Galang dana gagal diubah.", "Không sửa được mục đích."],
 
   // Organizer Updates and the per-cause Donations list (source Updates32e, PostUpdate32f, Donations32g).
-  "Updates show on your cause page, in its Activity tab.": ["Lalabas ang updates sa page ng fundraiser mo, sa Aktibidad tab.", "Kabar terbaru muncul di halaman galang danamu, di tab Aktivitas.", "Cập nhật sẽ hiện trên trang mục đích của bạn, trong thẻ Hoạt động."],
+  "Updates show on your cause page, in its Proof tab.": ["Lalabas ang updates sa page ng fundraiser mo, sa Proof tab.", "Kabar terbaru muncul di halaman galang danamu, di tab Bukti.", "Cập nhật sẽ hiện trên trang mục đích của bạn, trong thẻ Bằng chứng."],
   "New update": ["Bagong update", "Kabar baru", "Cập nhật mới"],
   "No updates yet": ["Wala pang update", "Belum ada kabar", "Chưa có cập nhật"],
   "Donors like to hear how it's going.": ["Gusto ng mga donor na malaman ang progress.", "Donatur senang tahu perkembangannya.", "Người quyên góp luôn muốn biết tình hình."],
@@ -591,7 +591,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Keep it": ["Huwag i-delete", "Biarkan saja", "Giữ lại"],
   "Your update": ["Update mo", "Kabarmu", "Cập nhật của bạn"],
   "Donors see the edited update on your cause page.": ["Makikita ng mga donor ang na-edit na update sa page ng fundraiser mo.", "Donatur akan melihat kabar yang sudah diubah di halaman galang danamu.", "Người quyên góp sẽ thấy bản cập nhật đã sửa trên trang mục đích."],
-  "Donors see it in the Activity tab of your cause page.": ["Makikita ito ng mga donor sa Aktibidad tab ng page ng fundraiser mo.", "Donatur bisa melihatnya di tab Aktivitas halaman galang danamu.", "Người quyên góp sẽ thấy trong thẻ Hoạt động của trang mục đích."],
+  "Donors see it in the Proof tab of your cause page.": ["Makikita ito ng mga donor sa Proof tab ng page ng fundraiser mo.", "Donatur bisa melihatnya di tab Bukti halaman galang danamu.", "Người quyên góp sẽ thấy trong thẻ Bằng chứng của trang mục đích."],
   "Post update": ["I-post ang update", "Kirim kabar", "Đăng cập nhật"],
   "Save update": ["I-save ang update", "Simpan kabar", "Lưu cập nhật"],
   "Update posted": ["Na-post ang update", "Kabar terkirim", "Đã đăng cập nhật"],

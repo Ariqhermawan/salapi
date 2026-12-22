@@ -102,7 +102,7 @@
 .causeTabs { position: sticky; top: 0; z-index: 2; flex: none; display: grid; grid-template-columns: repeat(3, auto); gap: 4px; padding: 4px; border-radius: 999px; background: var(--sl-surface-alt); box-shadow: 0 0 0 6px var(--sl-base); }
 .causeTabs button { min-width: 0; height: 38px; padding: 0 4px; overflow: hidden; border: 0; border-radius: 999px; background: none; color: var(--sl-sub); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; transition: background-color .2s, color .2s, box-shadow .2s; }
 .causeTabs button:hover { color: var(--sl-ink); }
-.causeTabs button[aria-selected="true"] { background: var(--sl-surface); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
+.causeTabs button[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-card-shadow); }
 .causeTabs button:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
 .causePane { flex: none; display: grid; gap: 12px; min-width: 0; }
 .causeWait { margin: 12px 4px; font-size: 14px; line-height: 20px; color: var(--sl-sub); }

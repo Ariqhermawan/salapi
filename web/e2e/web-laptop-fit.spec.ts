@@ -93,3 +93,21 @@ test("Phone version never covers Home's content on a laptop", async ({ page, bas
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(page.getByTestId("web-phone-version")).toHaveCSS("position", "fixed");
 });
+
+test("a link to nothing is one card in the middle of a computer's window, and the phone keeps its page", async ({ page, baseURL }) => {
+  await web(page, baseURL!, "vi");
+  for (const path of ["/no-such-page", "/cause/v3-999999", "/organizer/no_such_organizer"]) {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(path);
+    const card = page.locator("[data-web-missing]");
+    await expect(card, path).toBeVisible({ timeout: 30_000 });
+    const box = (await card.boundingBox())!;
+    expect(box.width, path).toBe(560);
+    expect(Math.abs(box.x + box.width / 2 - 640), path).toBeLessThanOrEqual(1);
+    expect(box.y, path).toBeGreaterThanOrEqual(24);
+    // Clear of the dock, whose + starts 96 px above the window's edge.
+    expect(box.y + box.height, path).toBeLessThanOrEqual(720 - 96);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await card.boundingBox())!.width, path).toBe(390);
+  }
+});

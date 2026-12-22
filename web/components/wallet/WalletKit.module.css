@@ -122,7 +122,7 @@
 .preset:active:not(:disabled) { scale: 0.96; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .segmented button { height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
-.segmented button:is([aria-selected='true'], [aria-pressed='true']) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.segmented button:is([aria-selected='true'], [aria-pressed='true']) { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:active:not(:disabled) { scale: 0.96; }
 
 /* Method rows (MethodCard, BrandMarks). */

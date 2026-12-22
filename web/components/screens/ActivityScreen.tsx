@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightUpLine, RiArrowUpLine, RiDoorLockBoxLine, RiGift2Line, RiGroupLine, RiHandHeartLine, RiSendPlaneLine, RiWalletLine } from "@remixicon/react";
 import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
@@ -63,52 +63,16 @@ const emptyFilterCopy = {
   withdraw: "noWithdrawals",
 } as const;
 
-// Historical project evidence. These are never inserted into personal history.
-const TRAIL = [
-  {
-    title: "Deploy disaster vault",
-    detail: "A test contract deployed on Stellar Testnet.",
-    method: "Deploy disaster vault",
-    hash: "1bed6a16e6b6b2a8fddf3c8e247764f77f80bc18f58cd019bec225e60d891d12",
-    icon: "deploy",
-  },
-  {
-    title: "Register @juandelacruz",
-    detail: "A human-readable username registered.",
-    method: "Register @juandelacruz",
-    hash: "00d0861463b124d7ec83b1cb5ef65f4b13579167127b8acede5c01362f8bf913",
-    icon: "register",
-  },
-  {
-    title: "Initialize the vault",
-    detail: "Initial contract configuration.",
-    method: "Initialize(admin, token)",
-    hash: "f49b815b47b052ba12f288c64c1e11e336b9a6a1afaf5d359db08b928e20beb1",
-    icon: "deploy",
-  },
-  {
-    title: "Contribute 5 XLM",
-    detail: "Testnet funds contributed to the project pool.",
-    method: "Contribute 5 XLM",
-    hash: "618dedd72dd1ba49f7432dc33e237007da5280c857d00e4eff6164247ad0cd66",
-    icon: "fund",
-  },
-  {
-    title: "Set disaster mode",
-    detail: "Disaster mode enabled for the test deployment.",
-    method: "set_disaster(true)",
-    hash: "7ecdeaf152745257b1d0f619503f6f59971068ad1a3bf7dd8499a08295608d0a",
-    icon: "mode",
-  },
-  {
-    title: "Disburse 2 XLM",
-    detail: "Testnet funds released from the pool.",
-    method: "Disburse 2 XLM",
-    hash: "1115f685287faf7b508e97d378df5f4ccb1ccc302d007b2190776ad0c986a837",
-    icon: "payout",
-  },
+// Public proof (owner decision, 22 Dec 2026, docs/product/plan-v42.md): four rows the team picks, each opening the
+// explorer. Never inserted into personal history. Both amounts were read from Horizon on 22 Dec 2026 (cause v4-1); the
+// contracts are CONTRACTS.causeCampaignV4Usdc and disasterV4Usdc (scripts/wallet-activity-ui.test.mts keeps them the same).
+const EXPLORER = "https://stellar.expert/explorer/testnet";
+const PUBLIC_PROOF = [
+  { title: "proofRelease", note: "proofReleaseNote", path: "tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546" },
+  { title: "proofFee", note: "proofFeeNote", path: "tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba" },
+  { title: "proofCause", note: "proofCauseNote", path: "contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55" },
+  { title: "proofVault", note: "proofVaultNote", path: "contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75" },
 ] as const;
-const highlights = [TRAIL[0], TRAIL[1], TRAIL[3], TRAIL[5]];
 
 function nativeAmount(stroops: string) {
   const units = BigInt(stroops);
@@ -811,9 +775,15 @@ export default function ActivityScreen() {
           className={`${styles.creamPanel} ${styles.proofPanel}`}
         >
           <p className={styles.proofIntro}>{m("Project receipts, not your transactions.")}</p>
-          {/* Source Activity55: one card of four plain rows, none of them tappable, then How Salapi works. */}
+          {/* Source Activity55's one card of four rows, then How Salapi works; here each row opens its record. */}
           <ul className={styles.proofRows} aria-label={m("Project receipts, not your transactions.")}>
-            {highlights.map(row => <li key={row.hash}>{moneyMessage(locale, row.title)}</li>)}
+            {PUBLIC_PROOF.map(row => <li key={row.path}>
+              <a href={`${EXPLORER}/${row.path}`} target="_blank" rel="noreferrer">
+                <span><strong>{h(row.title)}</strong><small>{h(row.note)}</small></span>
+                <RiArrowRightUpLine size={18} aria-hidden="true" />
+                <span className="sr-only">{h("opensExplorer")}</span>
+              </a>
+            </li>)}
           </ul>
           <Link href="/learn" className={styles.projectDocs}>
             {h("howSalapiWorks")} {Ico.chev({ size: 13, c: T.action })}

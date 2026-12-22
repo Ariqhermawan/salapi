@@ -15,7 +15,7 @@ export default function ManageCauseNotFound() {
   const { locale } = useT();
   const c = causeOrganizerCopy(locale);
   const back = useGoBack("/causes");
-  return <div className={styles.screen}>
+  return <div className={styles.screen} data-web-wide="" data-web-missing="">
     <CauseScreenHeader title={c("Cause")} onBack={back} backLabel={c("Back")} />
     <section className={styles.empty}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
