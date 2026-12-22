@@ -296,3 +296,35 @@ for (const locale of LOCALES) {
     });
   });
 }
+
+// The web version's Donate on a computer (Ariq, 22 Dec 2026, "Dua sisi dengan foto"): the cause on the left, the form on
+// the right with its bar right under it, one page in every laptop's window. Sending and Thank you keep the phone column.
+test.describe("a gift in the web version's two sides", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  for (const [locale, width, height] of [["en", 1440, 900], ["en", 1280, 600], ["tl", 1024, 768], ["tl", 1280, 600], ["id", 1366, 650], ["vi", 1280, 600]] as const) {
+    test(`Donate does not scroll at ${width}x${height} in ${locale}`, async ({ page, baseURL }) => {
+      await page.setViewportSize({ width, height });
+      await answerGift(page, baseURL!, locale);
+      await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+      await page.goto("/donate/v3-90001?amount=5", { waitUntil: "domcontentloaded", timeout: 45_000 });
+      const confirm = page.getByTestId("cause-v2-confirm-donation"), side = page.getByTestId("web-donate-cause");
+      await expect(confirm).toBeEnabled({ timeout: 30_000 });
+      await expect(side.getByRole("heading", { name: "Harness cause for flow navigation" })).toBeVisible();
+      const [cause, bar, last] = await Promise.all([side, page.locator("[data-web-donate] [data-pay]"), page.getByTestId("cause-v2-show-username")].map(part => part.boundingBox()));
+      expect(cause).toMatchObject({ x: 0, y: 0, height });
+      expect(bar!.x, "the bar is in the form's column").toBeGreaterThan(cause!.width);
+      expect(Math.round(bar!.y - (last!.y + last!.height)), "right under the form").toBeLessThanOrEqual(12);
+      await expect.poll(() => onePage(page), { timeout: 10_000 }).toBe("ok");
+      // Over the balance the card says so and offers Add money.
+      await page.getByTestId("cause-v2-donation-amount").fill("90");
+      await expect(page.locator("[data-shortfall]")).toBeVisible();
+      await expect.poll(() => onePage(page), { message: "over the balance", timeout: 10_000 }).toBe("ok");
+
+      await page.getByTestId("cause-v2-donation-amount").fill("70");
+      await confirm.click();
+      await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
+      await expect(side).toHaveCount(0);
+      expect((await page.locator(".sl-app-frame").boundingBox())!.width, "Thank you is the phone column").toBe(480);
+    });
+  }
+});

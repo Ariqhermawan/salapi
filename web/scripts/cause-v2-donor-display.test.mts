@@ -272,6 +272,8 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
       if (name === "@/components/wallet/WalletKit") return { PoweredBy: named("PoweredBy") };
       // Thank you opens in place after Confirm: the address change is recorded like a route.
       if (name === "@/components/RouteMotion") return { replaceInPlace: (path: string) => calls.routes.push(path) };
+      if (name === "@/components/WebView") return { useWebLayoutShown: () => false };
+      if (name === "@/components/web/WebDonateCause") return { default: () => null };
       if (name.endsWith(".module.css")) return cssModule;
       if (name === "@/lib/i18n/cause-seed-content") return causeSeedContent;
       // A closed sheet leaves at once here (no slide-out timer in this harness).

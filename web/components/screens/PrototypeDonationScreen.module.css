@@ -563,3 +563,48 @@
   /* Over the balance, the shortfall line names the balance ("more than your Salapi balance of $15.00"), with Add money. */
   :global(html[data-web-popup="donate"]) .donate .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
 }
+
+/* The web version's Donate on a computer (Ariq, 22 Dec 2026, "Dua sisi dengan foto"): the cause on the left
+   (components/web/WebDonateCause.tsx), this form on the right as wide as Send's and Tip's, its bar right under it. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-donate][data-donate][data-one-page] { --donate-side: clamp(480px, 42%, 640px); position: relative; box-sizing: border-box; min-height: 100dvh; --donate-pad: clamp(24px, calc(24px + (100vw - 1024px) * .1), 48px); padding: 28px var(--donate-pad) 32px calc(100% - var(--donate-side) + var(--donate-pad)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] > .header { position: static; margin: 0 0 8px; padding: 0; background: none; backdrop-filter: none; }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > * { position: static; }
+}
+/* One page in a laptop's window too: the whole form (the tip's row and "Donate anonymously" included) is 824 px at its full
+   sizes. Shorter windows take the room from the spacing, the big figures and a little of the type, never a line: --k is
+   1px at 824 px and 0px at 570 px, so each value runs from its smallest to its full size. --more is what a state adds:
+   over the balance (that line names the balance, so the balance's own line goes, as in the popup) or "Claim a username". */
+@media (min-width: 1024px) and (max-height: 863.98px) and (pointer: fine) {
+  :global(html[data-view="web"]) .screen[data-web-donate] { --more: 0px; --k: clamp(0px, calc((100dvh - 570px - var(--more)) / 254), 1px); }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.claimLink) { --more: 18px; }
+  :global(html[data-view="web"]) .screen[data-web-donate]:has(.amountCard > .error[data-shortfall]) { --more: 40px; }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard:has(> .error[data-shortfall]) > .balanceLine { display: none; }
+  :global(html[data-view="web"]) .screen[data-web-donate][data-donate][data-one-page] { gap: calc(5px + 3 * var(--k)); padding-top: calc(6px + 22 * var(--k)); padding-bottom: calc(8px + 24 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] > .header { min-height: calc(40px + 8 * var(--k)); margin-bottom: calc(0px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard { padding-block: calc(6px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard label { line-height: calc(20px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput { min-height: calc(40px + 16 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput > span { font-size: calc(28px + 8 * var(--k)); line-height: calc(34px + 10 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountInput input { font-size: calc(38px + 10 * var(--k)); line-height: calc(40px + 16 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard > .error { margin-top: calc(2px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .presets { margin-top: calc(6px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .presets button { height: calc(28px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .amountCard > .balanceLine { margin-top: calc(4px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .breakdown { padding-block: calc(0px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .row { min-height: calc(40px + 16 * var(--k)); padding-block: calc(1px + 7 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowIcon, .person) { width: calc(32px + 8 * var(--k)); height: calc(32px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowMain strong, .value, .showName strong) { font-size: calc(15px + 1 * var(--k)); line-height: calc(20px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] :is(.rowMain, .showName) small { font-size: calc(13px + 1 * var(--k)); line-height: calc(16px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .value small { font-size: calc(11px + 1 * var(--k)); line-height: calc(14px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .causeReceives :is(.rowMain strong, .value) { font-size: calc(17px + 3 * var(--k)); line-height: calc(22px + 6 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .tipLine { margin-top: calc(4px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .tipPill { height: calc(24px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .showName { padding-block: calc(5px + 7 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel { gap: calc(4px + 4 * var(--k)); padding-top: calc(6px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal strong { font-size: calc(15px + 1 * var(--k)); line-height: calc(20px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal small { font-size: calc(12px + 1 * var(--k)); line-height: calc(16px + 2 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .payTotal > b { font-size: calc(26px + 4 * var(--k)); line-height: calc(32px + 4 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .webDock > .payPanel > button { height: calc(44px + 8 * var(--k)); min-height: calc(44px + 8 * var(--k)); }
+  :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar], :global(html[data-view="web"]) .screen[data-web-donate] .person [data-account-avatar] > * { width: calc(32px + 8 * var(--k)) !important; height: calc(32px + 8 * var(--k)) !important; }
+}

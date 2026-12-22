@@ -7,9 +7,14 @@ import { keptCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useT } from "@/components/I18nProvider";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useWebLayoutShown } from "@/components/WebView";
+import { WebDonatePhoto } from "@/components/web/WebDonateCause";
 import donate from "@/components/screens/PrototypeDonationScreen.module.css";
 import cause from "@/components/cause/CauseSource.module.css";
 import styles from "./RouteLoading.module.css";
+
+/** The two sides Donate has on a computer in the web version (CauseV2DonationScreen), so the form lands where its cards shimmer. */
+const WEB_SIDES = { "data-donate": "", "data-one-page": "", "data-web-wide": "", "data-web-donate": "" };
 
 /** Donate while the server reads the cause's verified record: the header (Back works) and the form's cards shimmer.
  *  Opened from the cause page, the header names that cause at once (owner decision 5; since K2, 19 Dec 2026, Donate has
@@ -23,7 +28,9 @@ export default function DonateLoading() {
   const card = typeof params?.id === "string" ? keptCauseCard(params.id) : null;
   const pathname = usePathname() ?? "";
   const review = pathname.endsWith("/review");
-  return <div className={donate.screen} data-testid="donate-loading">
+  const web = useWebLayoutShown();
+  return <div className={donate.screen} data-testid="donate-loading" {...(web ? WEB_SIDES : null)}>
+    {web && <WebDonatePhoto cover={card?.cover ?? null} loading />}
     <header className={donate.header}>
       <button type="button" aria-label={t("Back")} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <div className={donate.headerText}><h1>{review ? t("Review donation") : t("Donate")}</h1>{card ? <p>{card.title}</p> : <SkeletonLine width="60%" />}</div>

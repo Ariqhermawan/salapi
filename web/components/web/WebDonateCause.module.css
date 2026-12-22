@@ -1,0 +1,14 @@
+/* The cause beside the web version's Donate (WebDonateCause.tsx): its photo fills the left of the window, its title and
+   figures white at the foot over a dark scrim. PrototypeDonationScreen.module.css places it and the form beside it. */
+.panel { position: absolute; inset: 0 auto 0 0; width: calc(100% - var(--donate-side)); overflow: hidden; color: #fff; }
+.panel:not([data-photo], :global(.sl-skel)) { background: url('/illustrations/home-card-pattern.webp') center / cover no-repeat, radial-gradient(90% 70% at 0% 0%, var(--sl-white-16), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
+.panel:global(.sl-skel) { border-radius: 0; }
+/* The photo and the words hold still in the window while a long form scrolls beside them. */
+.panel > img { position: sticky; top: 0; display: block; width: 100%; height: 100dvh; object-fit: cover; }
+.stage { position: sticky; top: 0; display: grid; align-content: end; justify-items: start; height: 100dvh; box-sizing: border-box; padding: 40px 40px 36px; font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.panel[data-photo] > .stage { margin-top: -100dvh; background: linear-gradient(180deg, rgb(14 18 27 / .18), transparent 30%, transparent 45%, rgb(14 18 27 / .82)); }
+.stage h2 { max-width: 620px; margin: 14px 0 8px; font-size: 34px; font-weight: 600; line-height: 40px; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.stage p { margin: 0; font-size: 16px; line-height: 22px; opacity: .92; }
+.bar { width: 100%; height: 6px; margin: 14px 0 8px; overflow: hidden; border-radius: 99px; background: rgb(255 255 255 / .32); }
+.bar > i { display: block; height: 100%; border-radius: inherit; background: #fff; }
+.facts { font-variant-numeric: tabular-nums; }

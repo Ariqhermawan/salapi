@@ -60,6 +60,8 @@ import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/Sen
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { replaceInPlace } from "@/components/RouteMotion";
+import { useWebLayoutShown } from "@/components/WebView";
+import WebDonateCause from "@/components/web/WebDonateCause";
 import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type PasskeyWindow } from "@/lib/passkey-approval";
 
 /** The prepared donation that Donate confirms at once. */
@@ -214,6 +216,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const organizerPhoto = display?.organizerPhotoUrl || organizerRead?.photoUrl || null;
   const ownPhoto = useOwnAccountPhoto(step === "success");
   const inPopup = useSyncExternalStore(noSubscribe, inDonatePopup, () => false);
+  const web = useWebLayoutShown();
+  // Where the bottom bar goes on the web version's two sides: under the form, not pinned to the window.
+  const [webDock, setWebDock] = useState<HTMLDivElement | null>(null);
   const [amount, setAmount] = useState(() => initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "");
   const [auth, setAuth] = useState<Auth>("checking");
   const [recovery, setRecovery] = useState<"checking" | "ready" | "blocked">("checking");
@@ -802,6 +807,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   </div>;
 
   const form = step === "amount" && !showSending && !usdcBlocked && !short;
+  // The web version on a computer (Ariq, 22 Dec 2026): the cause's photo on the left, this same form on the right with its
+  // bar right under it. Sending and Thank you keep the phone column.
+  const webSide = web && step === "amount" && !showSending;
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={styles.slot}><button type="button" className={styles.info}
     aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden="true" /></button></span>;
   // "incl. $1.50 tip" with the tip's amount in blue: the sentence is split where the amount goes.
@@ -815,7 +823,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
 
   return <>
     <div className={`${styles.screen} ${showSending ? styles.sendingScreen : step === "success" ? styles.successScreen : form ? styles.donate : ""}`}
-      data-testid={`cause-v2-donate-${showSending ? "sending" : step}`} data-one-page={showSending ? undefined : ""} data-donate="">
+      data-testid={`cause-v2-donate-${showSending ? "sending" : step}`} data-one-page={showSending ? undefined : ""} data-donate=""
+      data-web-wide={webSide ? "" : undefined} data-web-donate={webSide ? "" : undefined}>
+      {webSide && <WebDonateCause campaign={campaign} cover={cover} place={display?.place} usdc={usdcCause} now={now} />}
       {step === "amount" && !showSending && header(t("Donate"), campaign.title)}
 
       {/* Figma 48a: "Powered by Stellar" leads; no header, no back and no button. Thank you or the status replaces it. */}
@@ -915,6 +925,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
         {spending.status === "unavailable" && auth === "signedIn" && <p className={styles.error} role="alert">
           {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
         {recoveryError && <p className={styles.error} role="alert">{recoveryError}</p>}
+        {webSide && <div ref={setWebDock} className={styles.webDock} />}
       </>}
 
       {step === "success" && <section key={thanks ? "thanks" : "status"} ref={thanksRef} className={styles.success} data-testid="cause-v2-donation-status">
@@ -1003,7 +1014,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
         disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine) || handlePending || checking}
         aria-busy={busy || undefined} onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
-    </div>, frame)}
+    </div>, webDock ?? frame)}
 
     {frame && !showSending && !form && createPortal(<div className={source.ctaBar} data-solo="">
       {step === "amount" ? usdcBlocked ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-enable-usdc"
@@ -1017,7 +1028,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           : !tx ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={toCause}>{t("Back to cause")}</button>
             : <button type="button" className={`${source.btn} ${source.btnPrimary}`} disabled={busy || auth !== "signedIn"} aria-busy={busy || undefined} onClick={() => void checkStatus()}>
               {busy ? t("Checking…") : t("Check status")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
-    </div>, frame)}
+    </div>, webDock ?? frame)}
 
     <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"}
       inStages={campaign.config.recurring && campaign.stages.length > 1} />
