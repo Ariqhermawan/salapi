@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   RiArrowDownLine,
   RiArrowDownSLine,
@@ -63,49 +63,32 @@ const BALANCE_CURRENCIES: { id: BalanceCurrency; name: string }[] = [
   { id: "IDR", name: "Indonesian Rupiah" },
   { id: "VND", name: "Vietnamese Dong" },
 ];
-const FIAT_LOCALES: Record<Extract<BalanceCurrency, "PHP" | "IDR" | "VND">, Locale> = { PHP: "tl", IDR: "id", VND: "vi" };
-const BALANCE_CURRENCY_KEY = "salapi_home_balance_currency.v1";
+/** The balance is shown in the app's one Currency (I18nProvider: Settings, Send, Donate, tip and Vault read the same one). */
+const BALANCE_LOCALES: Record<UsdcBalanceCurrency, Locale> = { USDC: "en", PHP: "tl", IDR: "id", VND: "vi" };
+const CURRENCY_BALANCES: Record<Locale, UsdcBalanceCurrency> = { en: "USDC", tl: "PHP", id: "IDR", vi: "VND" };
+/** XLM is not a Currency: only a wallet that is not USDC, and the prototype, may look at the balance in it. */
+const XLM_VIEW_KEY = "salapi_home_xlm_view.v1";
 /** Below one XLM available, a USDC wallet's second line turns into a warning to contact support (DESIGN.md §1.5). It
  *  names no XLM: a USDC user never sees XLM, since network fees are Salapi's to cover (owner decision, 7 Dec 2026). */
 const LOW_FEE_STROOPS = 10_000_000n;
-const balanceCurrencyListeners = new Set<() => void>();
-let balanceCurrencyMemory: BalanceCurrency = "USDC";
 
-function isBalanceCurrency(value: string | null): value is BalanceCurrency {
-  return BALANCE_CURRENCIES.some(currency => currency.id === value);
-}
-
-function readBalanceCurrency(): BalanceCurrency {
-  try {
-    const saved = window.localStorage.getItem(BALANCE_CURRENCY_KEY);
-    if (isBalanceCurrency(saved)) balanceCurrencyMemory = saved;
-  } catch { /* Keep the in-memory choice when storage is unavailable. */ }
-  return balanceCurrencyMemory;
-}
-
-function subscribeBalanceCurrency(notify: () => void) {
-  balanceCurrencyListeners.add(notify);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== BALANCE_CURRENCY_KEY && event.key !== null) return;
-    balanceCurrencyMemory = isBalanceCurrency(event.newValue) ? event.newValue : "USDC";
-    for (const listener of balanceCurrencyListeners) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    balanceCurrencyListeners.delete(notify);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
-function saveBalanceCurrency(currency: BalanceCurrency) {
-  balanceCurrencyMemory = currency;
-  try { window.localStorage.setItem(BALANCE_CURRENCY_KEY, currency); }
-  catch { /* The current page can still use the in-memory choice. */ }
-  for (const listener of balanceCurrencyListeners) listener();
-}
-
-function useHomeBalanceCurrency(): BalanceCurrency {
-  return useSyncExternalStore(subscribeBalanceCurrency, readBalanceCurrency, () => "USDC");
+/** Whether this browser looks at the balance in XLM. It is kept with the Currency it was picked over, so a new Currency
+ *  picked in Settings shows on the card too, and ends it. */
+function useXlmView(currency: Locale): [boolean, (on: boolean) => void] {
+  const [pickedOver, setPickedOver] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    let kept: string | null = null;
+    try {
+      kept = window.localStorage.getItem(XLM_VIEW_KEY);
+      if (kept !== null && kept !== currency) window.localStorage.removeItem(XLM_VIEW_KEY);
+    } catch { /* The card shows the Currency. */ }
+    setPickedOver(kept === currency ? kept : null);
+  }, [currency]);
+  return [pickedOver === currency, on => {
+    setPickedOver(on ? currency : null);
+    try { if (on) window.localStorage.setItem(XLM_VIEW_KEY, currency); else window.localStorage.removeItem(XLM_VIEW_KEY); }
+    catch { /* Still works for this visit. */ }
+  }];
 }
 
 /** A ledger amount the server sent as digits (XLM stroops or USDC units, both i64 on Stellar); null when absent or malformed. */
@@ -140,12 +123,11 @@ function formatUsdcChipFigure(units: bigint): string {
 function usdcDisplay(units: bigint, currency: UsdcBalanceCurrency, prices: MarketPriceResult): string | null {
   if (currency === "USDC") return formatUsdcChipFigure(units);
   if (units === 0n) return `≈ ${zeroDisplay(currency)}`;
-  return formatUsdcLocal(units, prices, FIAT_LOCALES[currency]);
+  return formatUsdcLocal(units, prices, BALANCE_LOCALES[currency]);
 }
 
 /** The balance currencies a USDC wallet offers: every one but XLM. */
 type UsdcBalanceCurrency = Exclude<BalanceCurrency, "XLM">;
-const usdcBalanceCurrency = (currency: BalanceCurrency): UsdcBalanceCurrency => currency === "XLM" ? "USDC" : currency;
 
 function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurrency, prices: MarketPriceResult): string | null {
   // A browse surface never prints more than two XLM decimals (source `xlm(cents, 2)`; lib/format-stroops-display.ts).
@@ -155,7 +137,7 @@ function displayEstimate(stroops: string, amount: bigint, currency: BalanceCurre
     const estimate = estimateUsdc(stroops, prices);
     return estimate === null ? null : formatUsdcFigure(estimate);
   }
-  return formatMarketValue(stroops, prices, FIAT_LOCALES[currency]);
+  return formatMarketValue(stroops, prices, BALANCE_LOCALES[currency]);
 }
 
 function formatUsdQuote(amount: number): string {
@@ -239,12 +221,12 @@ function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode 
 export type HomeOrganizerParts = { balanceLabel: string; list: ReactNode };
 
 export default function PrototypeHomeScreen({ liveData, web, organizer }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts; organizer?: HomeOrganizerParts }) {
-  const { locale } = useT();
+  const { locale, currency: chosenCurrency, setCurrency } = useT();
   const { prices, loading: pricesLoading, refresh: refreshPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(prices);
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const homeRef = useRef<HTMLDivElement>(null);
-  const currency = useHomeBalanceCurrency();
+  const [xlmView, setXlmView] = useXlmView(chosenCurrency);
   const [balanceCents, setBalanceCents] = useState(241_226);
   const [newNotification, setNewNotification] = useState(false);
   // Hide balance, the same choice as You › Security's switch (lib/ui/hide-balance.ts), read before the first paint.
@@ -286,6 +268,14 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
   // A guest's figures are never read: the demo signer's wallet is not theirs ([C25]).
   const walletUsdcUnits = liveData && !liveData.guest ? nativeStroops(liveData.wallet?.usdcUnits) : null;
   const usdcFirst = Boolean(liveData && !liveData.guest && liveData.wallet?.asset === "USDC");
+  // The prototype draws only USDC and XLM.
+  const chosenBalance = liveData ? CURRENCY_BALANCES[chosenCurrency] : "USDC";
+  const currency: BalanceCurrency = xlmView && !usdcFirst ? "XLM" : chosenBalance;
+  const pickBalanceCurrency = (picked: BalanceCurrency) => {
+    setXlmView(picked === "XLM");
+    if (picked !== "XLM") setCurrency(BALANCE_LOCALES[picked]);
+    setCurrencyOpen(false);
+  };
   const xlmAvailable = usdcFirst ? nativeStroops(liveData?.wallet?.xlmAvailableStroops) : null;
   const walletHasBalance = Boolean(liveData && !liveData.guest && !liveData.walletLoading && !liveData.walletError && walletStroops !== null
     && (!usdcFirst || walletUsdcUnits !== null));
@@ -366,8 +356,8 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
               amount: a USDC wallet's plain Testnet line (K11 board), an XLM wallet's way to the switch in Security. */}
           <div className={styles.balanceAmount}>
             <strong aria-label={entry("Balance hidden")} data-home-balance-hidden>•••••</strong>
-            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: usdcFirst ? usdcBalanceCurrency(currency) : currency })} onClick={() => setCurrencyOpen(true)}>
-              {usdcFirst ? usdcBalanceCurrency(currency) : currency}<RiArrowDownSLine size={18} aria-hidden="true" />
+            <button type="button" className={styles.currency} aria-label={entry("Balance shown in {name}. Change", { name: currency })} onClick={() => setCurrencyOpen(true)}>
+              {currency}<RiArrowDownSLine size={18} aria-hidden="true" />
             </button>
           </div>
           {usdcFirst ? <button type="button" className={styles.priceLine} aria-haspopup="dialog" onClick={() => setPricesOpen(true)}>
@@ -378,7 +368,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
             liveData.walletLoading ? <div className={styles.balanceLoading} role="status" aria-busy="true" aria-label={entry("Loading wallet balance")}><span className={styles.balanceSkeleton} aria-hidden="true" /></div> :
               !walletHasBalance || walletStroops === null ? <p className={styles.liveBalanceState} role="status">{copy("Your wallet balance is unavailable.")}</p> :
                 usdcFirst && walletUsdcUnits !== null ? <UsdcFirstBalance units={walletUsdcUnits} xlmAvailable={xlmAvailable} feeLow={feeLow}
-                  currency={usdcBalanceCurrency(currency)} prices={checkedPrices} pricesLoading={pricesLoading} empty={emptyWallet}
+                  currency={chosenBalance} prices={checkedPrices} pricesLoading={pricesLoading} empty={emptyWallet}
                   onCurrency={() => setCurrencyOpen(true)} onPrices={() => setPricesOpen(true)} /> : <>
                 <div className={styles.balanceAmount} data-native-stroops={walletStroops.toString()}>
                   <strong data-home-balance data-balance-currency={currency} aria-live="polite">
@@ -489,7 +479,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
 
     {(!liveData || !liveData.guest) && currencyOpen ? <BottomSheet title={entry("Show balance in")} onClose={() => setCurrencyOpen(false)}>
       <div className={styles.currencyOptions} role="radiogroup" aria-label={entry("Balance currency")}>
-        {(liveData ? usdcFirst ? BALANCE_CURRENCIES.filter(option => option.id !== "XLM") : BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={(usdcFirst ? usdcBalanceCurrency(currency) : currency) === option.id} onClick={() => { saveBalanceCurrency(option.id); setCurrencyOpen(false); }}>
+        {(liveData ? usdcFirst ? BALANCE_CURRENCIES.filter(option => option.id !== "XLM") : BALANCE_CURRENCIES : BALANCE_CURRENCIES.slice(0, 2)).map(option => <button key={option.id} type="button" role="radio" aria-checked={currency === option.id} onClick={() => pickBalanceCurrency(option.id)}>
           <span><Image src={`/home-money/${option.id.toLowerCase()}.svg`} alt="" width={24} height={24} className={styles.currencyIcon} />{option.id} · {option.name}</span><i className={styles.radio} />
         </button>)}
       </div>
