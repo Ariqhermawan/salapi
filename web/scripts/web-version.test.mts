@@ -270,7 +270,7 @@ test("web polish: Vault tile and news card, room for the dock, Activity card wid
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
     /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
   const home = read("../components/web/WebHome.tsx");
-  assert.match(home, /disasterShowcase\(\{ routeId: `\$\{causeKey\}-\$\{disaster\.id\}` \}, disaster\.title\)/);
+  assert.match(home, /disasterShowcase\(\{ routeId: disaster\.routeId \}, disaster\.title\)/);
   assert.match(home, /news === null \? ` \$\{styles\.vaultFill\}` : ""/);
   assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
@@ -448,7 +448,7 @@ test("the web Vault's Donate is on the banner; the story holds only on a control
   assert.doesNotMatch(css, /^\.banner \{[^}]*(cursor|user-select)/m);
   // The cause banner's drag, shared: a press on the photo (not Donate or a button) steps from the disaster on show.
   assert.match(web, /const \{ swipe \} = useSwipe\(by => go\(at \+ by\), target => !target\.closest\("a, button"\)\);/);
-  assert.match(web, /aria-label=\{copy\("Running disasters"\)\} \{\.\.\.\(count > 1 \? swipe : \{\}\)\}/);
+  assert.match(web, /aria-label=\{copy\("Disasters"\)\} \{\.\.\.\(count > 1 \? swipe : \{\}\)\}/);
   // Previous and next either side of the pills, in the four languages.
   const pills = web.slice(web.indexOf("{count > 1 ? <div className={styles.pills}"), web.indexOf("</section>", web.indexOf("styles.pills")));
   assert.match(pills, /^\{count > 1 \? <div className=\{styles\.pills\} role="group" aria-label=\{copy\("Disasters"\)\}>\n\s+<button type="button" className=\{styles\.arrow\} aria-label=\{copy\("Previous disaster"\)\} onClick=\{\(\) => go\(at - 1\)\}>/);
@@ -1020,9 +1020,9 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
 // disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
 test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
   const home = read("../components/web/WebHome.tsx");
-  assert.match(home, /return shown\.find\(item => !item\.showcase\.past\) \?\? shown\[0\] \?\? null;/);
+  assert.match(home, /const first = open\.length \? open : shown;\n {2}return first\.find\(item => !item\.showcase\.past\) \?\? first\[0\] \?\? null;/);
   assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
-  assert.match(home, /\{vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)\}/);
+  assert.match(home, /\{takesDonations\(news\.disaster\) \? vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)/);
   assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
   // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
   assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);

@@ -5,6 +5,8 @@ import {
   causeV2DraftIdFromMetadataUri,
   isActiveDisasterCause,
 } from "../lib/cause-v2-disaster-feed.ts";
+import { disasterStatus, joinDisasterFeeds, takesDonations } from "../lib/featured-disaster.ts";
+import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 
 const activeCause = {
   category: "Disaster relief",
@@ -24,6 +26,48 @@ test("featured response includes only a published, visible, active disaster caus
     { ...activeCause, config: { fundingDeadline: "1000" } },
   ]) assert.equal(isActiveDisasterCause(candidate, 1000n), false);
   assert.equal(isActiveDisasterCause({ ...activeCause, state: "InReview" }, 1000n), true);
+});
+
+test("an illustrated disaster stays while refunds are open, never when hidden or finished", () => {
+  const refundable = { ...activeCause, state: "Refundable" };
+  assert.equal(isActiveDisasterCause(refundable, 1000n), false, "any other cause leaves the Vault when refunds open");
+  assert.equal(isActiveDisasterCause(refundable, 1000n, true), true);
+  for (const candidate of [{ ...refundable, unlisted: true }, { ...refundable, paused: true }, { ...refundable, category: "Medical" },
+    { ...activeCause, state: "Closed" }, { ...activeCause, state: "Released" }, { ...activeCause, config: { fundingDeadline: "1000" } }])
+    assert.equal(isActiveDisasterCause(candidate, 1000n, true), false, JSON.stringify(candidate));
+});
+
+const disaster = (id: string, state: string, fundingDeadline: string | null = "1797854400") => ({ id, title: "Flood", summary: "s", story: "s",
+  location: "Cebu", coverSrc: "/a.jpg", media: [{ url: "/a.jpg", cover: true }], goal: "10", raised: "1", createdAt: "1", state, fundingDeadline,
+  organizer: null, organizerPhoto: null, donors: 1 });
+const feed = (...disasters: ReturnType<typeof disaster>[]) => ({ ok: true as const, featured: disasters[0] ?? null, disasters });
+
+test("the USDC Vault joins its cause contracts' feeds: open disasters first, each by its own route id", () => {
+  const joined = joinDisasterFeeds([{ key: "v3", answer: feed(disaster("6", "AwaitingProof"), disaster("5", "Refundable")) },
+    { key: "v4", answer: feed(disaster("6", "Funding")) }]);
+  assert.ok(joined.ok);
+  assert.deepEqual(joined.disasters.map(item => item.routeId), ["v4-6", "v3-6", "v3-5"]);
+  assert.equal(joined.featured?.routeId, "v4-6");
+  // One feed down: the other's disasters still show. Nothing read and a feed down: unavailable, never "no disaster".
+  const down = { ok: false as const, error: "down" };
+  const half = joinDisasterFeeds([{ key: "v3", answer: down }, { key: "v4", answer: feed(disaster("2", "Funding")) }]);
+  assert.deepEqual(half.ok && half.disasters.map(item => item.routeId), ["v4-2"]);
+  assert.deepEqual(joinDisasterFeeds([{ key: "v3", answer: down }, { key: "v4", answer: feed() }]), down);
+  assert.deepEqual(joinDisasterFeeds([{ key: "v3", answer: feed() }, { key: "v4", answer: feed() }]), { ok: true, featured: null, disasters: [] });
+});
+
+test("a disaster says where its cause stands, and only an open one offers a donation", () => {
+  const status = (item: ReturnType<typeof disaster>, locale: "en" | "tl" | "id" | "vi" = "en") => disasterStatus(item, locale, disasterVaultCopy(locale));
+  assert.equal(status(disaster("1", "Funding")), "Closes 21 Dec");
+  assert.equal(status(disaster("1", "Funding", null)), null);
+  for (const state of ["Scheduled", "AwaitingProof", "InReview", "Approved"]) {
+    assert.equal(status(disaster("1", state)), "Donations closed", state);
+    assert.equal(takesDonations(disaster("1", state)), false);
+  }
+  assert.equal(status(disaster("1", "Refundable")), "Closed · refunds open");
+  assert.equal(takesDonations(disaster("1", "Funding")), true);
+  for (const phrase of ["See this disaster", "Donations closed", "Closed · refunds open"])
+    for (const locale of ["tl", "id", "vi"] as const) assert.notEqual(disasterVaultCopy(locale)(phrase), phrase, `${locale} ${phrase}`);
 });
 
 test("metadata URI must be the canonical HTTPS v2/v3/v4 metadata route on this site, and names its namespace", () => {
