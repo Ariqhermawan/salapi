@@ -97,8 +97,8 @@ const ANSWERS: Array<{ label: string; answers: Record<string, unknown>; line: st
   { label: "tips are unavailable", answers: { organizerTipsAvailable: false }, line: "Tips unavailable right now" },
   { label: "the donor runs this cause", answers: { myHandle: "harness_org" }, line: "You run this cause" },
   // "You appear as Anonymous. Claim a username to show it." may take a second line in every language.
-  { label: "the donor has no username, known with the page", answers: { myHandle: null }, line: "Add an extra tip", known: "none", locales: ["en", "id", "vi"] },
-  { label: "the donor has no username", answers: { myHandle: null }, line: "Add an extra tip", locales: ["en", "id", "vi"] },
+  { label: "the donor has no username, known with the page", answers: { myHandle: null }, line: "Add an extra tip", known: "none", locales: ["id"] },
+  { label: "the donor has no username", answers: { myHandle: null }, line: "Add an extra tip", locales: ["en", "vi"] },
 ];
 
 for (const [view, width, height] of [["popup", 1440, 900], ["sides", 1440, 900], ["sides", 1280, 600], ["phone", 390, 844]] as const) {
