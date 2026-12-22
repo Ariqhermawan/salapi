@@ -229,6 +229,45 @@ export type CauseV5GiftActions = {
   cancelGift(intentId: string): Promise<{ ok: boolean }>;
 };
 
+/** What one donor gets back from a cause, by the contract's own figures. The donor types nothing: the contract knows the amount. */
+export type CauseV5RefundFigures = {
+  routeId: string; title: string;
+  /** Their part of what was never withdrawn. "0" for a donor who already took it before Salapi stopped the cause. */
+  shareUnits: string;
+  /** 1% each off `shareUnits`, or "0" for a cause Salapi stopped. */
+  vaultUnits: string; salapiUnits: string;
+  /** A stopped cause only: their own tips and the organizer fee on their money that no proof had unlocked yet. */
+  incomeUnits: string;
+  /** What reaches their wallet: share - vault - salapi + income. */
+  payoutUnits: string;
+};
+export type CauseV5RefundReview = CauseV5RefundFigures & { ok: true; intentId: string; expiresAt: number };
+export type CauseV5RefundReceipt = CauseV5RefundFigures & { hash: string; at: number };
+/** What became of a confirmed refund, as `CauseV5Gift`: `checking` is looked up and never sent again. */
+export type CauseV5Refund = { state: "confirmed"; receipt: CauseV5RefundReceipt } | { state: "checking"; hash: string | null } | { state: "failed"; hash: string };
+export type CauseV5RefundCode =
+  | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "not_open" | "nothing_to_refund"
+  /** The donor's own wallet cannot receive USDC yet, or Circle froze it. */
+  | "no_trustline" | "unauthorized"
+  /** An earlier refund from this cause has no known outcome yet: show it (`refundStatus`), do not offer a new one. */
+  | "refund_checking" | "expired" | "network_fee";
+export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
+export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
+/** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
+ *  `closesAt` what nobody took goes to the Disaster Vault. */
+export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number };
+
+/** The refund card's `actions`. */
+export type CauseV5RefundActions = {
+  refundStatus(routeId: string): Promise<CauseV5RefundStatus | CauseV5RefundFailure>;
+  prepareRefund(routeId: string): Promise<CauseV5RefundReview | CauseV5RefundFailure>;
+  /** Pays what was reviewed, or more when the contract owes more by then; never less. */
+  confirmRefund(intentId: string): Promise<CauseV5RefundResult>;
+  /** The refund behind a hash. Reads Stellar, never sends. */
+  checkRefund(hash: string): Promise<CauseV5RefundResult>;
+  cancelRefund(intentId: string): Promise<{ ok: boolean }>;
+};
+
 /** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
  *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
 export type CauseV5HomeRow = {

@@ -45,7 +45,7 @@ export function world(setup: Setup = {}) {
   const calls: string[] = [];
   const chain = {
     now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
-    transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
+    transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
     /** The organizer's fee and the tips: held until a proof, then claimable. `proven`: withdrawn when it was posted. */
     income: 0n, claimable: 0n, claimed: 0n, proven: 0n, proofs: [] as Array<{ hash: string; at: bigint }>, incomePayments: [] as bigint[],
     step: "ok" as Outcome, stepSubmits: 0,
@@ -63,6 +63,10 @@ export function world(setup: Setup = {}) {
     /** The signers Horizon lists for any account beside its own key, and the weight of that key. */
     otherSigners: [] as Row[], masterWeight: 1,
     gifts: [] as Array<{ donor: string; amount: bigint; tip: bigint }>, vaultTips: 0n, salapiTips: 0n,
+    /** What the contract owes the donor once refunds are open, what it paid them, and every payout. Each part is paid once. */
+    owed: { share: 0n, income: 0n }, taken: { share: 0n, income: 0n }, refunds: [] as Array<{ donor: string; payout: bigint }>, salapiFees: 0n, vaultFees: 0n,
+    /** Accounts that cannot receive USDC, beside the exchange's own settings. */
+    lines: new Map<string, "no_account" | "no_trustline" | "unauthorized">(),
     /** The donor's own money, and what the contract answers when it refuses. */
     usdc: 1_000n * USD, giftRefusal: "",
     /** Database writes that fail, as "table:insert" or "table:update". */
@@ -181,8 +185,8 @@ export function world(setup: Setup = {}) {
     frozen_at: chain.frozenAt, swept_at: null, unlisted: false,
   });
   /** What the network does with an envelope. `apply` moves the money when it lands. */
-  function submit(outcome: Outcome, hash: string, apply: () => void) {
-    if (outcome === "ok" || outcome === "landed-unseen") { apply(); chain.transactions.set(hash, { status: "SUCCESS", at: Number(chain.now) }); }
+  function submit(outcome: Outcome, hash: string, apply: () => sdk.xdr.ScVal | void) {
+    if (outcome === "ok" || outcome === "landed-unseen") { const value = apply() ?? undefined; chain.transactions.set(hash, { status: "SUCCESS", at: Number(chain.now), value }); }
     if (outcome === "failed") chain.transactions.set(hash, { status: "FAILED", at: Number(chain.now) });
     return outcome === "ok" ? { ok: true, hash, value: null } : { ok: false, hash, error: "unknown", ...(outcome === "refused" || outcome === "failed" ? {} : { pending: true }) };
   }
@@ -252,7 +256,14 @@ export function world(setup: Setup = {}) {
     const sent = submit(chain.raced ? "failed" : chain.launch, hash, () => { chain.launched.push(cause); });
     return sent.ok ? { ...sent, value: cause.id } : sent;
   }
-  /** `post_proof`, `claim_income` and `donate`, as the contract does them. */
+  /** The contract's `quote`: each part once, 1% + 1% off the share unless the cause was stopped, and income only then. */
+  function refundQuote(donor: string) {
+    const frozen = chain.state === "Frozen", mine = donor === DONOR.publicKey() && (frozen || chain.state === "Refunding");
+    const share = mine && chain.taken.share === 0n ? chain.owed.share : 0n, income = mine && frozen && chain.taken.income === 0n ? chain.owed.income : 0n;
+    const cut = frozen ? 0n : share / 100n;
+    return { share, vault_fee: cut, salapi_fee: cut, income, payout: share - 2n * cut + income };
+  }
+  /** `post_proof`, `claim_income`, `donate` and `refund`, as the contract does them. */
   function submitStep(xdr: string, { method, args }: { method: string; args: sdk.xdr.ScVal[] }) {
     chain.stepSubmits++;
     const hash = sha256(xdr).toString("hex");
@@ -263,6 +274,7 @@ export function world(setup: Setup = {}) {
       return submit("refused", hash, () => {});
     if (chain.step === "ok" || chain.step === "landed-unseen" || chain.step === "failed") chain.sequences.set(transaction.source, sequence + 1n);
     if (method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
+    if (method === "refund" && refundQuote(transaction.source).payout === 0n) return submit("failed", hash, () => {});
     let value: unknown = null;
     const sent = submit(chain.step, hash, () => {
       if (method === "claim_income") { value = chain.claimable; chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
@@ -271,6 +283,12 @@ export function world(setup: Setup = {}) {
         const { vault, salapi, organizer } = tipSplit(tip);
         chain.gifts.push({ donor, amount, tip }); chain.donated += amount; chain.income += organizer; chain.vaultTips += vault; chain.salapiTips += salapi; chain.usdc -= amount + tip;
         return;
+      }
+      if (method === "refund") {
+        const paid = refundQuote(sdk.scValToNative(args[1]) as string);
+        value = paid; chain.taken = { share: chain.taken.share + paid.share, income: chain.taken.income + paid.income };
+        chain.refunds.push({ donor: transaction.source, payout: paid.payout }); chain.vaultFees += paid.vault_fee; chain.salapiFees += paid.salapi_fee; chain.usdc += paid.payout;
+        return sdk.nativeToScVal(paid, { type: Object.fromEntries(Object.keys(paid).map(name => [name, ["symbol", "i128"]])) });
       }
       chain.proofs.push({ hash: Buffer.from(sdk.scValToNative(args[1]) as Uint8Array).toString("hex"), at: chain.now });
       chain.claimable += chain.income; chain.income = 0n; chain.proven = chain.withdrawn;
@@ -311,14 +329,16 @@ export function world(setup: Setup = {}) {
       if (method === "donor") {
         const donor = sdk.scValToNative(args[1]) as string;
         const mine = chain.gifts.filter(gift => gift.donor === donor);
-        return { total: mine.reduce((sum, gift) => sum + gift.amount, 0n), tips: mine.reduce((sum, gift) => sum + gift.tip, 0n) };
+        const taken = donor === DONOR.publicKey() ? chain.taken : { share: 0n, income: 0n };
+        return { total: mine.reduce((sum, gift) => sum + gift.amount, 0n), tips: mine.reduce((sum, gift) => sum + gift.tip, 0n), refunded: taken.share, income_refunded: taken.income };
       }
+      if (method === "refund_quote") return refundQuote(sdk.scValToNative(args[1]) as string);
       throw new Error(`unexpected read ${method}`);
     },
     prewarmSubmission: () => {}, txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
     async prepareContractCallAs(sourceAddress: string, contractId: string, method: string, args: sdk.xdr.ScVal[]) {
-      assert.deepEqual([sourceAddress, contractId], [method === "donate" ? viewer.address : ORGANIZER.publicKey(), IDS.v5]);
-      assert.ok(["withdraw", "post_proof", "claim_income", "donate", "create"].includes(method));
+      assert.deepEqual([sourceAddress, contractId], [method === "donate" || method === "refund" ? viewer.address : ORGANIZER.publicKey(), IDS.v5]);
+      assert.ok(["withdraw", "post_proof", "claim_income", "donate", "refund", "create"].includes(method));
       if (method === "donate" && chain.giftRefusal) throw new Error(chain.giftRefusal);
       const transaction = new TransactionBuilder(new Account(sourceAddress, sequenceOf(sourceAddress).toString()), { fee: "100", networkPassphrase: Networks.TESTNET,
         timebounds: { minTime: 0, maxTime: Number(chain.now) + 120 } }).addOperation(new sdk.Contract(contractId).call(method, ...args)).build();
@@ -362,7 +382,7 @@ export function world(setup: Setup = {}) {
       if (chain.rpcDown) return null;
       const forgotten = chain.forgets === "all" || chain.forgets === "payments" && chain.forwards.some(transaction => hashOf(transaction) === hash);
       const found = forgotten ? undefined : chain.transactions.get(hash);
-      return found ? { status: found.status, createdAt: found.at } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now),
+      return found ? { status: found.status, createdAt: found.at, returnValue: found.value } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now),
         oldestLedgerCloseTime: forgotten ? Number(chain.now) : 0 };
     },
     async readAccountSequence(address: string) { assert.equal(address, CAUSE_WALLET.publicKey()); if (chain.rpcDown) throw new Error("RPC down"); return chain.sequence; },
@@ -390,12 +410,13 @@ export function world(setup: Setup = {}) {
     }
     const address = /\/accounts\/(G[A-Z2-7]{55})$/.exec(url)?.[1];
     assert.ok(address, `unexpected request ${url}`);
-    if (chain.exchange.missing) return json({}, 404);
+    const line = chain.lines.get(address);
+    if (chain.exchange.missing || line === "no_account") return json({}, 404);
     return json({ account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
       signers: [...chain.otherSigners, { key: address, weight: chain.masterWeight, type: "ed25519_public_key" }], thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
       data: chain.exchange.memoRequired ? { "config.memo_required": "MQ==" } : {},
-      balances: [{ asset_type: "native", balance: "5.0000000" }, ...(chain.exchange.trustline ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
-        asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: true }] : [])] });
+      balances: [{ asset_type: "native", balance: "5.0000000" }, ...(chain.exchange.trustline && line !== "no_trustline" ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
+        asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: line !== "unauthorized" }] : [])] });
   }
 
   // ── Reviews ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -487,6 +508,7 @@ export function world(setup: Setup = {}) {
   const views = load<typeof import("../lib/server/causeV5Views.ts")>("lib/server/causeV5Views.ts");
   const proofs = load<typeof import("../lib/server/causeV5Proofs.ts")>("lib/server/causeV5Proofs.ts");
   const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
+  const refunds = load<typeof import("../app/cause-v5-refund-actions.ts")>("app/cause-v5-refund-actions.ts");
   const launches = load<typeof import("../app/cause-v5-create-actions.ts")>("app/cause-v5-create-actions.ts");
   const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
   const { hasLaunchedCauseV5: runsCause, homeListsOwnCauses } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
@@ -504,7 +526,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

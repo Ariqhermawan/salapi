@@ -141,11 +141,22 @@ test("a gift Stellar refused moved nothing and can be reviewed again at once", a
   assert.equal(w.chain.gifts.length, 1);
 });
 
+test("two tabs that reviewed the same gift in the same second hold one transaction: it is sent once and both show it", async () => {
+  const w = world({ owner: GIVER, address: DONOR.publicKey() });
+  const [one, two] = [await review(w), await review(w)];
+  const said = await Promise.all([w.gifts.causeV5ConfirmGift(one.intentId, false), w.gifts.causeV5ConfirmGift(two.intentId, false)]);
+  assert.deepEqual([w.chain.gifts.length, w.chain.stepSubmits, w.tables.cause_campaign_v2_operations.length], [1, 1, 1]);
+  for (const answer of said) assert.ok(answer.ok ? answer.gift.state !== "failed" : answer.code === "gift_checking", JSON.stringify(answer));
+});
+
 test("two devices confirming at once give once, and a Confirm sent twice gives once", async () => {
   const w = giver();
   const [one, two] = [await review(w), await review(w, { amountUsd: "40" })];
-  await Promise.all([w.gifts.causeV5ConfirmGift(one.intentId, false), w.gifts.causeV5ConfirmGift(two.intentId, false)]);
+  const said = await Promise.all([w.gifts.causeV5ConfirmGift(one.intentId, false), w.gifts.causeV5ConfirmGift(two.intentId, false)]);
   assert.equal(w.chain.gifts.length, 1, "both reviews hold the same sequence number");
+  // Neither tab may say "nothing was sent, try again": the donor gave, and would give twice.
+  const [given] = w.tables.cause_campaign_v2_operations.filter(row => row.status === "confirmed");
+  for (const answer of said) assert.ok(answer.ok ? answer.gift.state === "confirmed" ? answer.gift.receipt.hash === given.transaction_hash : answer.gift.state === "checking" : answer.code === "gift_checking", JSON.stringify(answer));
   assert.deepEqual(saved(w).toSorted(), saved(w).length === 2 ? ["confirmed", "failed"] : ["confirmed"]);
   const same = await review(w);
   const answers = await Promise.all([w.gifts.causeV5ConfirmGift(same.intentId, false), w.gifts.causeV5ConfirmGift(same.intentId, false)]);

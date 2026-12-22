@@ -129,13 +129,15 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     refuseClosed(campaign, publicKey);
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
-    // ponytail: read, then save. Two confirms in the same instant can still both pass; each is a gift the donor reviewed.
+    // Read, then save: two confirms in the same instant can both pass. They hold the same sequence number, so one lands.
     if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
     const mark = await donorTotal(contractId, id, publicKey);
     const expected = { source: publicKey, contractId, method: "donate", args: giftArgs(id, publicKey, amount, tip), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
     const gift = await saveGift({ ownerId: intent.ownerId, address: publicKey, contractId, campaignId: id, title: campaign.title,
       organizerFeeBps: campaign.organizerFeeBps, amount, tip, mark, hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops });
+    if (!gift) return { ok: true, gift: await readGift({ ownerId: intent.ownerId, address: publicKey }, { hash }).then(same => same && settleGift(same)).catch(() => null)
+      ?? { state: "checking", hash } };
     // From here the money may move, so a gift is always the answer. A name that cannot be saved leaves the donor Anonymous.
     try {
       if (showUsername === true)
@@ -143,8 +145,10 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       if (sent.ok) return { ok: true, gift: await closeGift(gift, "confirmed", Date.now()) };
       if (!sent.pending) {
-        // Refused before it was sent, or failed on Stellar: nothing moved, and the balances say why.
-        await closeGift(gift, "failed", 0);
+        // Refused before it was sent, or failed on Stellar: this one moved nothing, and the balances say why. When it lost
+        // its number to the donor's other tab, that gift is the answer: "try again" would ask for a second donation.
+        const became = await closeGift(gift, "failed", 0);
+        if (became.state !== "failed") return { ok: true, gift: became };
         return await notTaken(sent.error, publicKey, amount + tip, BigInt(intent.feeStroops));
       }
     } catch (error) { causeV5Failure(error); }
