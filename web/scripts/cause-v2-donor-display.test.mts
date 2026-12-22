@@ -1409,7 +1409,7 @@ test("the cause Activity feed shows one side without the switch when the web pan
   const update = { id: "u1", title: "Lamps up", body: "Four of twelve.", media: [], createdAt: "2026-12-05T02:30:00.000Z" };
   const read = { ...STALE, donations: [donation(3, "@ben_g")], updates: [update] };
   const page = await causePage(sessionStore(), read, 1).html();
-  assert.match(page, /aria-pressed="true">User</, "the cause page keeps its switch");
+  assert.match(page, /aria-pressed="true">Donors</, "the cause page keeps its switch");
   const donors = await causePage(sessionStore(), read, 1, "4", OWNER, { only: "User" }).html();
   assert.doesNotMatch(donors, /aria-pressed/);
   assert.match(donors, /data-testid="cause-activity-donation"/);
