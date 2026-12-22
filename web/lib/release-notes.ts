@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 195,
+    date: "2026-12-22",
+    items: {
+      en: ["On a computer, a link that leads nowhere now opens one clear card in the middle of the window, with the way back in it."],
+      tl: ["Sa computer, ang link na walang pinupuntahan ay nagbubukas na ng isang malinaw na card sa gitna ng window, kasama ang daan pabalik."],
+      id: ["Di komputer, link yang tidak mengarah ke mana pun kini membuka satu kartu yang jelas di tengah jendela, lengkap dengan jalan kembalinya."],
+      vi: ["Trên máy tính, liên kết không dẫn đến đâu giờ mở một thẻ rõ ràng ở giữa cửa sổ, kèm lối quay lại."],
+    },
+  },
+  {
     id: 194,
     date: "2026-12-22",
     items: {
