@@ -354,6 +354,9 @@ async function ratingEligibility(deployment: CauseDeployment, campaignIdValue: u
   const { contractId, campaign } = await readCauseV2Campaign(deployment, campaignIdValue);
   if (campaign.state !== "InReview" || campaign.currentStage >= campaign.stages.length)
     throw new Error("This payout is not open for donor ratings.");
+  // An organizer never rates their own cause (docs/product/plan-v42.md), nor does the wallet it pays.
+  if (walletAddress === campaign.config.creator || walletAddress === campaign.config.beneficiary)
+    throw new Error("You can't rate your own cause.");
   const stage = campaign.stages[campaign.currentStage];
   const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(walletAddress)]);
   if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.stages)

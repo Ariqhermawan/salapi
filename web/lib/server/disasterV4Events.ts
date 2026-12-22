@@ -7,6 +7,7 @@ import { causeDeployment } from "@/lib/server/causeDeployments";
 import { vaultDeploymentForAction } from "@/lib/server/vaultDeployments";
 import { readDisasterV4Activity } from "@/lib/server/disasterV4Activity";
 import { withVaultContributorIdentities } from "@/lib/server/vaultContributors";
+import { withVaultCauseTitles } from "@/lib/server/vaultCauseTitles";
 
 /**
  * A pinned Disaster Vault's recent public events, by vault key: the same for every viewer (no session, no per-user
@@ -23,8 +24,9 @@ export async function readDisasterV4Events(vaultKey: unknown, since = 0) {
     const causeV4 = (vault.splitCauseKey && causeDeployment(vault.splitCauseKey)?.contractId) || undefined;
     const activity = await readDisasterV4Activity(new rpc.Server(RPC_URL, { timeout: 15000 }),
       { vaultId: id, causeV2Id: causeV2, causeV4Id: causeV4, sacId: vault.tokenSac, tipRouterId: vault.tipRouter }, since);
-    // Direct contributors by @username and photo, as the source names them; best effort, never holds the feed.
-    const events = await withVaultContributorIdentities(activity.events);
+    // Direct contributors by @username and photo, as the source names them, and causes by title; best effort, side by side.
+    const [named, titled] = await Promise.all([withVaultContributorIdentities(activity.events), withVaultCauseTitles(activity.events, vault.causeKey)]);
+    const events = named.map((event, index) => ({ ...titled[index], ...event }));
     return { ok: true as const, ...activity, events, asset: vault.asset, causeKey: vault.causeKey };
   } catch { return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." }; }
 }

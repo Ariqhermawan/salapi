@@ -150,7 +150,7 @@ export async function sendCauseForward({ withdrawalId, ownerId }: { withdrawalId
   if (error || !wallet) throw new Error(UNAVAILABLE);
   const memo = parseExchangeMemo(row.memo);
   if (memo.type === "invalid") throw new Error(UNAVAILABLE);
-  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, wallet.public_key]);
+  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, wallet.public_key], row.arrive);
   if (refusal) throw new CauseV5Refusal(refusal);
   const payment = { source: wallet.public_key as string, destination: row.destination, amountStroops: row.arrive, memo };
   const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence: row.forwardSequence });

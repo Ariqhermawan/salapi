@@ -141,6 +141,7 @@ export const WALLET_PARITY_COPY = {
   "Numeric ID": ["Numeric ID", "ID angka", "ID số"],
   "The memo must be 28 bytes or fewer.": ["Hanggang 28 bytes lang ang memo.", "Memo maksimal 28 byte.", "Memo phải từ 28 byte trở xuống."],
   "Enter a valid numeric Stellar memo ID.": ["Maglagay ng tamang numeric Stellar memo ID.", "Masukkan ID memo Stellar berupa angka yang valid.", "Nhập ID memo Stellar dạng số hợp lệ."],
+  "This wallet needs a memo. Copy the memo from the receiving app and add it.": ["Kailangan ng wallet na ito ng memo. Kopyahin ang memo mula sa receiving app at idagdag ito.", "Wallet ini butuh memo. Salin memo dari aplikasi penerima lalu isi di sini.", "Ví này cần memo. Hãy sao chép memo từ ứng dụng nhận và điền vào."],
   "Check the address and the memo. A withdrawal can’t be reversed.": ["I-check ang address at memo. Hindi na mababawi ang withdrawal.", "Cek lagi alamat dan memo. Penarikan tidak bisa dibatalkan.", "Kiểm tra kỹ địa chỉ và memo. Lệnh rút không thể hoàn tác."],
   "Amount · USD · {amount} available": ["Amount · USD · {amount} available", "Jumlah · USD · {amount} tersedia", "Số tiền · USD · khả dụng {amount}"],
   "Amount · USD": ["Amount · USD", "Jumlah · USD", "Số tiền · USD"],

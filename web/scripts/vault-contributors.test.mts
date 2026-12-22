@@ -47,7 +47,7 @@ test("the Vault feed resolves contributors on the server and the row renders @us
   const actions = readFileSync(new URL("../lib/server/disasterV4Events.ts", import.meta.url), "utf8");
   const server = readFileSync(new URL("../lib/server/vaultContributors.ts", import.meta.url), "utf8");
   const controls = readFileSync(new URL("../components/DisasterControls.tsx", import.meta.url), "utf8");
-  assert.match(actions, /const events = await withVaultContributorIdentities\(activity\.events\);/);
+  assert.match(actions, /await Promise\.all\(\[withVaultContributorIdentities\(activity\.events\), withVaultCauseTitles\(activity\.events, vault\.causeKey\)\]\);/);
   assert.match(actions, /\{ ok: true as const, \.\.\.activity, events,/);
   // One two-way registry batch; photos only for the wallets it names.
   assert.match(server, /readRegistryHandles\(wallets, /);

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Asset, Networks, StrKey } from "@stellar/stellar-sdk";
+import { DISASTER_FEEDS } from "../lib/featured-disaster.ts";
 import { USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "../lib/wallet-activity.ts";
 import { CAUSE_V2_WASM_HASH, USDC_SAC, VAULT_V4_WASM_HASH } from "./usdc-deploy-args.mts";
 import { IDS, loadRegistry, pinnedRegistry, pinnedUsdcIds, source } from "./usdc-registry-fixture.mts";
@@ -99,6 +100,11 @@ test("registry pairing: v3's 1% fee funds usdc-v4, both on the USDC SAC; v2 stay
   const v4 = registry.causes.requireCauseDeployment("v4");
   assert.deepEqual({ vaultKey: v4.vaultKey, tokenSac: v4.tokenSac, version: v4.version, split: usdcVault?.splitCauseKey },
     { vaultKey: "usdc-v4", tokenSac: IDS.usdcSac, version: 3, split: "v4" });
+  // The Vault and the web Home list disasters from every cause contract that pays this vault: until 22 Dec 2026 they read
+  // v3 only, so an urgent cause made on v4 never showed. A new cause contract goes into DISASTER_FEEDS too. Cause v5 is
+  // listed nowhere while SALAPI_CAUSE_V5 is `off`: it joins these feeds with its lists, before that switch reaches everyone.
+  assert.deepEqual([...DISASTER_FEEDS.v3], Array.from(registry.causes.pinnedCauseDeployments())
+    .filter(entry => entry.vaultKey === "usdc-v4" && entry.key !== "v5").map(entry => entry.key));
   assert.equal(registry.vaults.vaultDeploymentByContract(VAULT)?.key, "usdc-v4");
   // The app's own USDC SAC (the literal CONTRACTS.tokenUsdcSac re-exports), not the fixture compared with itself:
   // Circle's Testnet USDC, recomputed from its issuer, and the token both USDC entries above were read with.

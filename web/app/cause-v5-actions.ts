@@ -118,7 +118,7 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
     const cause = await readOrganizerCause(input.routeId);
     const { campaign, contractId, wallet } = cause;
     const terms = withdrawTerms(cause, destination, input.grossUnits, input.note);
-    const refusal = await destinationRefusal(destination, ownWallets(cause));
+    const refusal = await destinationRefusal(destination, ownWallets(cause), terms.toCause);
     if (refusal) throw new CauseV5Refusal(refusal);
     // The contract pays the cause wallet, so its account and USDC line must exist before the money can move.
     await ensureCauseWalletReadyFor({ causeWallet: campaign.causeWallet, contractId, campaignId: campaign.id });
@@ -175,7 +175,7 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
     if (wallet.address !== intent.walletAddress || contractId !== review.contractId || campaign.withdrawalCount !== review.index
       || terms.first !== review.first || terms.note !== review.note) throw new CauseV5Refusal("expired");
     // The exchange account may have changed since the review: money it cannot take must not leave the cause.
-    const refusal = await destinationRefusal(review, ownWallets(cause));
+    const refusal = await destinationRefusal(review, ownWallets(cause), terms.toCause);
     if (refusal) throw new CauseV5Refusal(refusal);
     const { signing } = await getConfirmSigning(intent);
     const expected = { source: wallet.address, contractId, method: "withdraw", feeStroops: intent.feeStroops,

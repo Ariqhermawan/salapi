@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  CONTRACT_SELF_EXTEND_BELOW, contractTtlKeeperMode, planContractTtl, TTL_ALERT_BELOW, TTL_EXTEND_BELOW, TTL_EXTEND_TO, type TtlEntry,
+  CONTRACT_SELF_EXTEND_BELOW, contractTtlKeeperMode, contractTtlSteps, planContractTtl, TTL_ALERT_BELOW, TTL_EXTEND_BELOW, TTL_EXTEND_TO, type TtlEntry,
 } from "../lib/contract-ttl-plan.ts";
 
 // Contract TTL keeper policy (docs/operations/contract-ttl.md). Pure: no request leaves the process.
@@ -49,6 +49,17 @@ test("the policy stays far above every tracked contract's own self-extend line a
   assert.match(keeper, /\{ label: "Cause v5 · USDC", id: CONTRACTS\.causeCampaignV5Usdc, data: "cause" \}/);
   assert.ok(CONTRACT_SELF_EXTEND_BELOW < TTL_ALERT_BELOW && TTL_ALERT_BELOW < TTL_EXTEND_BELOW && TTL_EXTEND_BELOW < TTL_EXTEND_TO);
   assert.ok(TTL_EXTEND_TO < 3_110_400, "Testnet maxEntryTTL is 3,110,400 ledgers");
+});
+
+test("a run serves every instance and code before any campaign entry, however many campaigns are due", () => {
+  const due = [...Array.from({ length: 1_100 }, (_, n) => entry(`campaign ${n}`, 0, false)), entry("cause code", 1_500_000), entry("router code", 0)];
+  const steps = contractTtlSteps(planContractTtl(due, LATEST));
+  assert.equal(steps.length, 3);
+  assert.deepEqual(steps.slice(0, 2).map(step => [step.restore, labels(step.entries)]), [[true, ["router code"]], [false, ["cause code", "router code"]]]);
+  assert.ok(steps[2].restore && steps[2].entries.length === 50 && steps[2].entries.every(item => !item.required));
+  // A quiet day still fits one transaction: instances, code and campaigns together.
+  const quiet = contractTtlSteps(planContractTtl([entry("campaign 1", 300_000, false), entry("cause code", 1_500_000)], LATEST));
+  assert.deepEqual(quiet.map(step => [step.restore, labels(step.entries)]), [[false, ["campaign 1", "cause code"]]]);
 });
 
 test("only Production with CONTRACT_TTL_KEEPER_MODE=extend pays rent", () => {

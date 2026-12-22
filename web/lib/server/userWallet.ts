@@ -79,6 +79,8 @@ async function walletOwner(authenticatedOnly: boolean, privileged = false): Prom
   if (user === null) return guest();
   if (typeof user?.id !== "string" || !user.id)
     throw new Error("Authentication is unavailable. No transaction was submitted.");
+  // Salapi has no anonymous accounts, so an anonymous session never gets a wallet or the demo signer.
+  if (user.is_anonymous === true) throw new Error("Sign in to prepare your personal Testnet wallet.");
   // Privileged signer controls require an actual, nonanonymous Auth owner.
   // These checks never change the intentional getSigner's guest-demo behavior.
   if (privileged && (user.is_anonymous !== false || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.id)))

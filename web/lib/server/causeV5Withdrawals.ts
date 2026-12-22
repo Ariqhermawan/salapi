@@ -157,7 +157,7 @@ async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
   const outcome = forwardOutcome(answer, { forwardSequence: row.forwardSequence, forwardMaxTime: row.forwardMaxTime }, after);
   if (outcome.status === "checking") return row;
   return outcome.status === "held"
-    ? advance(row, { status: "held", forward_sequence: outcome.sequence?.toString() ?? null })
+    ? advance(row, { status: "held", forward_sequence: outcome.sequence.toString() })
     : advance(row, { status: "forwarded", forwarded_at: new Date(answer?.status === "SUCCESS" ? answer.at : Date.now()).toISOString() });
 }
 
@@ -182,6 +182,6 @@ export async function publicCauseV5Withdrawals(contractId: string, campaign: Cau
     if (rows.length !== campaign.withdrawalCount || rows.reduce((sum, row) => sum + row.gross, 0n) !== campaign.withdrawn) return null;
     return rows.map(row => ({ index: row.index, grossUnits: row.gross.toString(), arriveUnits: row.arrive.toString(),
       vaultUnits: row.vault.toString(), salapiUnits: row.salapi.toString(), organizerUnits: row.organizer.toString(),
-      note: row.note, at: row.at, hash: row.withdrawHash }));
+      note: row.note, at: row.at, hash: row.withdrawHash, forwarded: row.status === "forwarded" }));
   } catch { return null; }
 }

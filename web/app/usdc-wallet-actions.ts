@@ -227,6 +227,8 @@ export async function prepareWalletUsdcWithdrawal(input: {
     ]);
     if (!senderAccount) return { ok: false as const, error: "Your wallet is not active on Testnet yet." };
     if (!recipientAccount) return { ok: false as const, error: "That Stellar wallet is not active on Testnet yet." };
+    if (recipientAccount.memoRequired && memoType === "none")
+      return { ok: false as const, error: "This wallet needs a memo. Copy the memo from the receiving app and add it." };
     const feeUsdc = feeAccount ? testnetUsdcBalance(feeAccount) : null;
     if (!feeUsdc?.trustline || !feeUsdc.authorized)
       return { ok: false as const, error: "The configured withdrawal fee wallet is not ready to receive Circle-issued USDC." };
