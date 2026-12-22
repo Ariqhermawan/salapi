@@ -37,6 +37,8 @@ export type ConfirmationIntentAction =
   | "cause_v2_update_goal"
   | "cause_v2_claim_fee"
   | "cause_v5_withdraw"
+  | "cause_v5_proof"
+  | "cause_v5_claim"
   | "recurring_campaign_create"
   | "recurring_campaign_donate"
   | "recurring_campaign_submit_proof"

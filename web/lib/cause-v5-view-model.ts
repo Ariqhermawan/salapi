@@ -1,7 +1,7 @@
 import { withdrawClosesAt, type CauseV5Campaign } from "./cause-campaign-v5.ts";
 import { withdrawRule, type WithdrawRule } from "./cause-v5-money.ts";
 import type {
-  CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
+  CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
 } from "./cause-v5-view.ts";
 import { destinationKey, withdrawalInFlight, withdrawalState, type CauseV5WithdrawalRow } from "./cause-v5-withdrawal.ts";
 import { ledgerMs } from "./ledger-time.ts";
@@ -9,9 +9,9 @@ import { ledgerMs } from "./ledger-time.ts";
 // Turns a parsed Cause v5 record into what the screens read (lib/cause-v5-view.ts). Amounts only ever change from bigint
 // to a digit string here.
 
-/** The cause as anyone may see it. `withdrawals` is null when the list could not be read, unless there are none. */
+/** The cause as anyone may see it. A null list could not be read; a cause that has none says so either way. */
 export function causeV5PublicView(campaign: CauseV5Campaign,
-  { photoUrl, withdrawals }: { photoUrl: string | null; withdrawals: CauseV5PublicWithdrawal[] | null }): CauseV5PublicView {
+  { photoUrl, withdrawals, proofs }: { photoUrl: string | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null }): CauseV5PublicView {
   return {
     routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl,
     network: "testnet", state: campaign.state, unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
@@ -21,6 +21,7 @@ export function causeV5PublicView(campaign: CauseV5Campaign,
     organizerFeeBps: campaign.organizerFeeBps, proofCount: campaign.proofCount,
     lastProofAt: campaign.lastProofAt === null ? null : ledgerMs(campaign.lastProofAt),
     withdrawals: campaign.withdrawalCount === 0 ? [] : withdrawals,
+    proofs: campaign.proofCount === 0 ? [] : proofs,
   };
 }
 
@@ -67,7 +68,8 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
     && !verifiedDestinations(rows).has(key ?? "") ? "arrival_not_confirmed" : null;
 }
 
-function proofBlock(campaign: CauseV5Campaign, { rows, openReport }: CauseV5OrganizerInput): CauseV5BlockReason | null {
+/** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step. */
+export function proofBlock(campaign: CauseV5Campaign, { rows, openReport }: Pick<CauseV5OrganizerInput, "rows" | "openReport">): CauseV5BlockReason | null {
   if (rows === null || openReport === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
   if (campaign.state === "Closed") return "withdrawals_closed";
@@ -76,7 +78,7 @@ function proofBlock(campaign: CauseV5Campaign, { rows, openReport }: CauseV5Orga
   return openReport ? "open_report" : null;
 }
 
-function claimBlock(campaign: CauseV5Campaign, { rows }: CauseV5OrganizerInput): CauseV5BlockReason | null {
+export function claimBlock(campaign: CauseV5Campaign, { rows }: Pick<CauseV5OrganizerInput, "rows">): CauseV5BlockReason | null {
   if (rows === null) return "unavailable";
   if (campaign.incomeClaimable > 0n) return null;
   return campaign.incomeHeld > 0n && campaign.state !== "Frozen" ? "proof_needed" : "nothing_to_claim";

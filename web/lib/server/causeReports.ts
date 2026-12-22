@@ -144,7 +144,7 @@ function vaultNgoSubjectFor(form: FormData): { type: "ngo"; id: string } | null 
   return { type: "ngo", id: ids[0] };
 }
 
-async function normalizedEvidence(files: File[]): Promise<Buffer[] | null> {
+export async function normalizedEvidence(files: File[]): Promise<Buffer[] | null> {
   const output: Buffer[] = [];
   try {
     for (const file of files) {

@@ -5,27 +5,31 @@ import { withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
   CauseV5AddressCode, CauseV5DestinationInput, CauseV5Failure, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
 } from "@/lib/cause-v5-view";
-import { verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
+import { claimBlock, proofBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
+import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
-import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { usdcLineState } from "@/lib/server/causeUsdcLines";
+import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet, type StoredConfirmationIntent } from "@/lib/server/confirmationIntent";
 import {
   NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP, NETWORK_FEE_SPONSOR_UNAVAILABLE,
-  prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs,
+  prepareContractCallAs, preparedContractCallHashAs, sc, submitPreparedContractCallAs,
 } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
 
 /*
- * What an organizer can do with their Cause v5 cause: take money out to their exchange. Every action signs in, checks
- * the organizer and reads the contract again itself; what the screen sends is only a request.
+ * What an organizer can do with their Cause v5 cause: take money out to their exchange, show donors what it bought, and
+ * take the fee and tips that proof unlocks. Every action signs in, checks the organizer and reads the contract again
+ * itself; what the screen sends is only a request.
  *
- * A withdrawal is saved with its hash before it is submitted, and so is the payment to the exchange after it. An
- * outcome nobody saw is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
+ * Every payment is saved with its hash before it is submitted, the one to the exchange included. An outcome nobody saw
+ * is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
  */
 
 const NETWORK_FEE: readonly string[] = [NETWORK_FEE_SPONSOR_UNAVAILABLE, NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP];
@@ -131,6 +135,13 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
   } catch (error) { return failureOn(input?.routeId, error); }
 }
 
+/** The saved review, usable once. A used, expired or foreign one is "expired"; a signed-out viewer stays signed out. */
+function consumed(intentId: string, action: "cause_v5_withdraw" | "cause_v5_proof" | "cause_v5_claim"): Promise<StoredConfirmationIntent> {
+  return consumeConfirmationIntent(intentId, action).catch(error => {
+    throw record(error) && error.code === "guest" ? error : new CauseV5Refusal("expired");
+  });
+}
+
 /** Records what Stellar says about an open row. `landed`: Stellar already confirmed it, so a node that has not seen it
  *  yet is asked again for a few seconds. */
 async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: boolean): Promise<CauseV5WithdrawalRow> {
@@ -155,9 +166,7 @@ async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<
 export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5ViewResult> {
   let routeId: string | undefined;
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v5_withdraw").catch(error => {
-      throw record(error) && error.code === "guest" ? error : new CauseV5Refusal("expired");
-    });
+    const intent = await consumed(intentId, "cause_v5_withdraw");
     const review = savedReview(intent.payload);
     routeId = review.routeId;
     const cause = await readOrganizerCause(routeId);
@@ -217,6 +226,8 @@ export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResu
   try {
     const cause = await readOrganizerCause(routeId);
     const open = cause.rows?.find(row => row.campaignId === cause.campaign.id && withdrawalInFlight(row));
+    // A saved proof or claim is settled here too; the contract's own figures already say what became of it.
+    await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id);
     if (!open || open.status === "held") return { ok: true, view: organizerCauseV5View(cause) };
     await settled(open, cause.campaign.causeWallet, false);
     return await latest(routeId);
@@ -231,4 +242,107 @@ export async function causeV5MarkSeen(withdrawalId: string): Promise<CauseV5View
     if (!await markWithdrawalSeen(own.row.id, own.row.ownerId)) throw new CauseV5Refusal("checking");
     return await latest(routeId);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+// ── Proof, and the fee and tips it unlocks ─────────────────────────────────────────────────────────────────────────
+
+type StepReview = { routeId: string; contractId: string; proofHash: string | null; withdrawals: number; proofs: number; claimable: string };
+
+/** What a proof or a claim was reviewed on: another withdrawal, proof or claim since then asks for a new review. */
+function stepReview(routeId: string, { contractId, campaign }: OrganizerCause, proofHash: string | null): StepReview {
+  return { routeId, contractId, proofHash, withdrawals: campaign.withdrawalCount, proofs: campaign.proofCount, claimable: campaign.incomeClaimable.toString() };
+}
+
+/** The organizer's cause for a proof or a claim, refused while an earlier one's outcome is unknown. */
+async function stepCause(routeId: unknown): Promise<OrganizerCause> {
+  const cause = await readOrganizerCause(routeId);
+  if (await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id)) throw new CauseV5Refusal("checking");
+  return cause;
+}
+
+/** Signs, saves and submits a reviewed step, then says what became of it. */
+async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const intent = await consumed(intentId, kind === "proof" ? "cause_v5_proof" : "cause_v5_claim");
+    const payload = record(intent.payload) ? intent.payload : {};
+    if (typeof payload.routeId !== "string") throw new CauseV5Refusal("expired");
+    routeId = payload.routeId;
+    const cause = await stepCause(routeId);
+    const { wallet, contractId, campaign } = cause;
+    const block = kind === "proof" ? proofBlock(campaign, cause) : claimBlock(campaign, cause);
+    if (block) throw new CauseV5Refusal(block);
+    const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
+    const now: Record<string, unknown> = stepReview(routeId, cause, proofHash);
+    if (wallet.address !== intent.walletAddress || (kind === "proof") !== (proofHash !== null)
+      || Object.keys(now).some(key => now[key] !== payload[key])) throw new CauseV5Refusal("expired");
+    const { signing } = await getConfirmSigning(intent);
+    const expected = { source: wallet.address, contractId, feeStroops: intent.feeStroops, ...stepCall(campaign.id, proofHash) };
+    const step = await saveOrganizerStep({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaign,
+      action: kind === "proof" ? "submit_proof" : "claim_fee", hash: preparedContractCallHashAs(signing, intent.transactionXdr, expected),
+      transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops, ...(proofHash ? { proofHash } : { amount: campaign.incomeClaimable }) });
+    // From here it may have landed, so only Stellar's answer counts, never an error.
+    let status: OrganizerStepStatus = "submitting";
+    try {
+      const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+      for (let tries = sent.ok ? SETTLE_TRIES : 1; tries > 0 && status === "submitting"; tries--) {
+        status = await settleOrganizerStep(step);
+        if (status === "submitting" && tries > 1) await new Promise(resolve => setTimeout(resolve, SETTLE_PAUSE_MS));
+      }
+    } catch (error) { failure(error); }
+    if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
+    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+function stepCall(campaignId: bigint, proofHash: string | null) {
+  return proofHash === null ? { method: "claim_income", args: [sc.u64(campaignId)] }
+    : { method: "post_proof", args: [sc.u64(campaignId), sc.bytes(Buffer.from(proofHash, "hex"))] };
+}
+
+/** Saves the review of a step on the cause just read. */
+async function prepareStep(routeId: string, cause: OrganizerCause, proofHash: string | null) {
+  const { wallet, contractId, campaign } = cause;
+  const { method, args } = stepCall(campaign.id, proofHash);
+  const prepared = await prepareContractCallAs(wallet.address, contractId, method, args);
+  const intent = await createConfirmationIntent({ action: proofHash === null ? "cause_v5_claim" : "cause_v5_proof",
+    payload: stepReview(routeId, cause, proofHash), transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+  return { ok: true as const, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt) };
+}
+
+export async function causeV5PrepareProof(form: FormData): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure> {
+  let routeId: string | undefined;
+  try {
+    const value = form instanceof FormData ? form.get("routeId") : null;
+    if (typeof value !== "string") throw new CauseV5Refusal("not_found");
+    const cause = await stepCause(value);
+    routeId = value;
+    const block = proofBlock(cause.campaign, cause);
+    if (block) throw new CauseV5Refusal(block);
+    const photos = await proofPhotos(form);
+    if (!photos) throw new CauseV5Refusal("invalid_photos");
+    const { wallet, contractId, campaign } = cause;
+    const hash = await saveProof({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaignId: campaign.id, photos });
+    return await prepareStep(value, cause, hash);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5ConfirmProof(intentId: string): Promise<CauseV5ViewResult> {
+  return takeStep(intentId, "proof");
+}
+
+export async function causeV5PrepareShare(routeId: string): Promise<{ ok: true; intentId: string; expiresAt: number; amountUnits: string } | CauseV5Failure> {
+  try {
+    const cause = await stepCause(routeId);
+    const block = claimBlock(cause.campaign, cause);
+    if (block) throw new CauseV5Refusal(block);
+    // It is paid to the Personal wallet, which must be able to hold USDC.
+    const line = await usdcLineState(cause.campaign.creator);
+    if (line !== "ok") throw new CauseV5Refusal(line);
+    return { ...await prepareStep(routeId, cause, null), amountUnits: cause.campaign.incomeClaimable.toString() };
+  } catch (error) { return failureOn(routeId, error); }
+}
+
+export async function causeV5ConfirmShare(intentId: string): Promise<CauseV5ViewResult> {
+  return takeStep(intentId, "claim");
 }

@@ -116,7 +116,8 @@ export async function markWithdrawalSeen(id: string, ownerId: string): Promise<C
   return row.seen ? row : await advance(row, { seen_at: new Date().toISOString() }) ?? readWithdrawal(id, ownerId);
 }
 
-async function chainAnswer(hash: string): Promise<ChainAnswer> {
+/** What Stellar says about one saved hash; null when it could not be asked. */
+export async function chainAnswer(hash: string): Promise<ChainAnswer> {
   const result = await readTransactionForReceipt(hash);
   if (!result) return null;
   if (result.status === "NOT_FOUND") return { status: "NOT_FOUND", ledgerTime: BigInt(result.latestLedgerCloseTime) };

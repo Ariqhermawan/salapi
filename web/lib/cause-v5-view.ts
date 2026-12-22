@@ -28,6 +28,9 @@ export type CauseV5PublicWithdrawal = {
   hash: string;
 };
 
+/** What the organizer posted after a withdrawal: public paths of its photos, or none when Salapi does not hold them. */
+export type CauseV5PublicProof = { index: number; at: number; photos: string[] };
+
 /** Public: the cause page, lists and Home. The goal percentage is `donatedUnits` (gross) over `goalUnits`. */
 export type CauseV5PublicView = {
   /** `v5-12`. */
@@ -56,6 +59,8 @@ export type CauseV5PublicView = {
   lastProofAt: number | null;
   /** Newest first. Null when the list could not be read: say so, never "no withdrawals". */
   withdrawals: CauseV5PublicWithdrawal[] | null;
+  /** Newest first, the newest 20. Null when the list could not be read. */
+  proofs: CauseV5PublicProof[] | null;
 };
 
 /** The organizer's saved exchange address (the last one used). Verified per organizer, address and memo together. */
