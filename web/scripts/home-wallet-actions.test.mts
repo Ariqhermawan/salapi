@@ -57,7 +57,7 @@ function render(locale: Locale, liveData?: LiveData) {
       if (name === "@/lib/prototype-causes") return { PROTOTYPE_CAUSES: [] };
       if (name === "@/lib/local-preview") return { previewReferralNoticeIsNew: () => false, previewUsdcBalanceCents: () => 241_226 };
       if (name === "@/lib/home-campaigns") return { openHomeCauses: () => [] };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
+      if (name === "@/components/I18nProvider") return { useT: () => ({ locale, currency: "en", setCurrency() {} }) };
       if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
       if (name === "@/lib/i18n/home-entry") return { entryCopy };
       if (name === "@/lib/entry-toast") return { showToast: (text: string) => homeToasts.push(text) };

@@ -229,3 +229,44 @@ for (const currency of ["id", "vi", "tl"] as const) for (const [width, height] o
       await page.unrouteAll({ behavior: "ignoreErrors" });
     }
   });
+
+// Ariq, 23 Dec 2026: rupiah picked on Home's balance pill left Settings, Send and Donate in USD. Home kept a currency of its
+// own; now there is one, and what the pill last kept becomes it once.
+test("rupiah once picked on Home's pill opens Donate in rupiah, and USD picked later in Settings stays USD", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("seeded")) return;
+    localStorage.setItem("seeded", "1"); localStorage.setItem("salapi_home_balance_currency.v1", "IDR");
+  });
+  await open(page, baseURL, "donate", { currency: "" });
+  await expect(page.getByText("Amount · IDR", { exact: true })).toBeVisible();
+  const kept = () => page.evaluate(() => [localStorage.getItem("salapi_currency"), localStorage.getItem("salapi_home_balance_currency.v1")]);
+  expect(await kept()).toEqual(["id", null]);
+  // The next page already comes from the server in rupiah.
+  expect((await page.context().cookies()).find(cookie => cookie.name === "salapi_currency")?.value).toBe("id");
+  await page.goto("/settings/currency");
+  await expect(page.getByRole("radio", { name: /Rupiah/ })).toBeChecked();
+  await page.getByRole("radio", { name: /US Dollar/ }).click();
+  await page.goto(PATH.donate);
+  await expect(page.getByText("Amount · USD", { exact: true })).toBeVisible();
+  expect(await kept()).toEqual(["en", null]);
+});
+
+test("a Currency picked in another tab shows here at once, and digits already typed keep the currency they were typed in", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { field } = await open(page, baseURL, "donate", { currency: "en" });
+  await expect(page.getByText("Amount · USD", { exact: true })).toBeVisible();
+  const settings = await page.context().newPage();
+  await settings.goto("/settings/currency");
+  await settings.getByRole("radio", { name: /Rupiah/ }).click();
+  await expect(page.getByText("Amount · IDR", { exact: true })).toBeVisible();
+  await type(field, "200000", "200.000");
+  await settings.getByRole("radio", { name: /Philippine Peso/ }).click();
+  await expect(field).toHaveValue("200.000");
+  await expect(page.getByText("Amount · IDR", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "≈ 12.50 USDC", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Type in USD", exact: true }).click();
+  await expect(field).toHaveValue("12.50");
+  await page.getByRole("button", { name: "Type in PHP", exact: true }).click();
+  await expect(field).toHaveValue("725");
+});

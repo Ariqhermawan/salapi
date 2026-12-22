@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 217,
+    date: "2026-12-23",
+    items: {
+      en: ["One currency everywhere: pick rupiah, pesos or dong on your Home balance and Settings, Send, Donate, tips and the Disaster Vault follow at once, and the other way round."],
+      tl: ["Iisang currency sa lahat: piliin ang piso, rupiah o dong sa balanse mo sa Home at susunod agad ang Settings, Send, Donate, tip at Disaster Vault, at pabalik din."],
+      id: ["Satu mata uang di semua tempat: pilih rupiah, peso, atau dong di saldo Beranda, dan Pengaturan, Kirim, Donasi, tip, serta Disaster Vault langsung ikut. Begitu juga sebaliknya."],
+      vi: ["Một loại tiền ở mọi nơi: chọn rupiah, peso hoặc đồng ở số dư Trang chủ, Cài đặt, Gửi tiền, Quyên góp, tip và Disaster Vault đổi theo ngay, và ngược lại."],
+    },
+  },
+  {
     id: 216,
     date: "2026-12-23",
     items: {
