@@ -127,7 +127,7 @@ function loadScreen({
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
       if (dependency === "@/components/WebView") return { useWebView: () => webLayout, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
       if (dependency === "@/components/welcome/WelcomeProvider") return { useWelcome: () => ({ open: false, dismiss() {}, reopen() {} }) };
-      if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
+      if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
       if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
@@ -168,7 +168,7 @@ function loadScreen({
   });
   if (serverNoSession === undefined) return screen.default;
   const Screen = screen.default;
-  return function PageLoad() { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen)); };
+  return function PageLoad(props: object) { return React.createElement(hint.SessionCookieHint, { none: serverNoSession }, React.createElement(Screen, props)); };
 }
 
 // Initial render uses real React hooks and SSR. Transition tests additionally
@@ -732,6 +732,21 @@ for (const locale of LOCALES) {
     assert.ok(!html.includes(accountCopy(locale).profileLoading));
   });
 }
+// 22 Dec 2026: a guest's Profile was one card on an empty page. The invitation is drawn only for someone known to be a
+// guest, with one Sign in on each layout: the blue card's on a phone, the invitation's own on a computer.
+test("a guest's Profile says what signing in shows; the settings page and someone who may be signed in never see it", () => {
+  type Props = { view?: "settings" | "profile" };
+  const render = (options: Parameters<typeof loadScreen>[0], props: Props = { view: "profile" }) =>
+    renderToStaticMarkup(React.createElement(loadScreen(options) as React.ComponentType<Props>, props));
+  const phone = render({ serverNoSession: true });
+  assert.match(phone, /<div class="screen sl-stagger" data-guest="" data-one-page="">/);
+  assert.match(phone, /<section data-guest-giving=""><\/section>/, "no second Sign in on a phone");
+  const web = render({ serverNoSession: true, webLayout: true });
+  assert.match(web, /data-web-you="" data-guest="">/);
+  assert.match(web, /<section data-guest-giving=""><div>Sign in<\/div><\/section>/);
+  for (const html of [render({ serverNoSession: true }, {}), render({ serverNoSession: false }), render({ serverNoSession: false, webLayout: true })])
+    assert.doesNotMatch(html, /data-guest-giving|data-guest=""|data-one-page/);
+});
 test("a page load with a session cookie, or without Supabase, keeps the server's HTML neutral", () => {
   const held = renderToStaticMarkup(React.createElement(loadScreen({ serverNoSession: false })));
   profileState(held, "loading");
