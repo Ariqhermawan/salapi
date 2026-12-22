@@ -12,6 +12,7 @@ import * as vaultActivityAmounts from "../lib/vault-activity-amounts.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as splitStroops from "../lib/split-stroops.ts";
 import * as disasterVaultI18n from "../lib/i18n/disaster-vault.ts";
+import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 import * as organizerProfileI18n from "../lib/i18n/organizer-profile.ts";
 import * as vaultFlow from "../lib/vault-flow.ts";
 import * as vaultKey from "../lib/vault-key.ts";
@@ -73,7 +74,7 @@ function modules(options: Options, extra: Record<string, unknown>) {
     "@/lib/xlm-dollars": xlmDollars,
     "@/lib/format-stroops": formatStroops, "@/lib/format-stroops-display": formatStroopsDisplay,
     "@/lib/vault-activity-amounts": vaultActivityAmounts, "@/lib/market-prices": marketPrices, "@/lib/split-stroops": splitStroops,
-    "@/lib/i18n/disaster-vault": disasterVaultI18n, "@/lib/i18n/organizer-profile": organizerProfileI18n, "@/lib/vault-flow": vaultFlow,
+    "@/lib/i18n/disaster-vault": disasterVaultI18n, "@/lib/i18n/cause-seed-content": causeSeedContent, "@/lib/i18n/organizer-profile": organizerProfileI18n, "@/lib/vault-flow": vaultFlow,
     "@/lib/vault-key": vaultKey, "@/lib/usdc-money": usdcMoney, "@/lib/vault-usdc": vaultUsdc, "@/lib/money": money,
     "@/lib/vault-confirmed-contributions": confirmedContributions,
     "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, run: async (task: () => unknown) => task() }) },

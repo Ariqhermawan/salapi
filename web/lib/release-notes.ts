@@ -8,6 +8,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 191,
+    date: "2026-12-22",
+    items: {
+      en: ["The Disaster Vault keeps showing a disaster after its donations close, with where it stands now: proof due, in review or refunds open.", "Latest gifts name the cause each gift came from, with its photo."],
+      tl: ["Nananatili sa Disaster Vault ang isang sakuna kahit sarado na ang donations, kasama ang lagay nito ngayon: hinihintay ang proof, nire-review o bukas ang refund.", "Nakalagay na sa Pinakabagong ambag kung saang fundraiser galing ang bawat isa, kasama ang larawan."],
+      id: ["Disaster Vault tetap menampilkan bencana setelah donasinya ditutup, lengkap dengan statusnya sekarang: menunggu bukti, sedang ditinjau, atau refund dibuka.", "Sumbangan terbaru kini menyebut asal galang dananya, lengkap dengan fotonya."],
+      vi: ["Disaster Vault vẫn hiện thảm họa sau khi ngừng nhận quyên góp, kèm tình trạng hiện tại: chờ bằng chứng, đang xem xét hoặc đã mở hoàn tiền.", "Khoản ủng hộ mới nhất ghi rõ mục đích của từng khoản, kèm ảnh."],
+    },
+  },
+  {
+    id: 190,
+    date: "2026-12-22",
+    items: {
+      en: ["On a phone, cause cards show more of each title and the whole goal, and the small tabs are easier to tap.", "On a computer, the two tabs in Activity open again when you click them."],
+      tl: ["Sa phone, mas buo na ang pamagat at buo ang goal sa mga fundraiser card, at mas madaling i-tap ang maliliit na tab.", "Sa computer, bumubukas na ulit ang dalawang tab sa Activity kapag na-click."],
+      id: ["Di HP, kartu galang dana menampilkan judul lebih lengkap dan target yang utuh, dan tab kecil lebih mudah diketuk.", "Di komputer, dua tab di Aktivitas kini terbuka lagi saat diklik."],
+      vi: ["Trên điện thoại, thẻ gây quỹ hiện tiêu đề đầy đủ hơn và trọn mục tiêu, còn các tab nhỏ dễ chạm hơn.", "Trên máy tính, hai tab trong Hoạt động lại mở được khi bạn nhấp vào."],
+    },
+  },
+  {
     id: 189,
     date: "2026-12-22",
     items: {

@@ -151,7 +151,7 @@ function harness(options: Options = {}) {
     } }, registry.env);
   const patchedSdk = { ...sdk, rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } };
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
-    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}) }, registry.env),
+    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}) }, registry.env),
     "@/lib/server/marketPrices": { async getMarketPrices(input: { forceRefresh?: boolean }) {
       calls.prices += 1;
       assert.equal(input?.forceRefresh, true, "the XLM vault reads a fresh quote");
@@ -588,8 +588,9 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
   assert.match(source("../app/vault/success/[id]/page.tsx"), /disasterV4ContributionReceipt\(id, ANY_PINNED_VAULT\)/);
   // #209 → PR-10: "Cause #N" only under the rollout (or on the USDC vault); "Cause v2 #N" stays the off-path literal.
   const controls = source("../components/DisasterControls.tsx");
-  assert.match(controls, /causeFee \? \(plainCauseLabel \? t\("Cause #\{id\}", \{ id: event\.causeId as string \}\) : `Cause v2 #\$\{event\.causeId\}`\)/);
-  assert.match(controls, /const causeLink = causeFee \? `\/cause\/\$\{"causeKey" in event && event\.causeKey === "v4" \? "v4" : causeKey\}-\$\{event\.causeId\}` : null;/);
+  assert.match(controls, /title \? title : causeFee \? \(plainCauseLabel \? t\("Cause #\{id\}", \{ id: event\.causeId as string \}\) : `Cause v2 #\$\{event\.causeId\}`\)/);
+  assert.match(controls, /const route = causeFee \? `\$\{"causeKey" in event && event\.causeKey === "v4" \? "v4" : causeKey\}-\$\{event\.causeId\}` : null;/);
+  assert.match(controls, /const causeLink = route \? `\/cause\/\$\{route\}` : null;/);
   const screen = source("../components/screens/TransparencyScreen.tsx");
   assert.match(screen, /contribute: contributeOffered = true, rollout = false/);
   assert.match(screen, /const plainCauseLabel = rollout \|\| usdc;/);
