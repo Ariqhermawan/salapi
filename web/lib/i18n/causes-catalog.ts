@@ -26,7 +26,6 @@ export const CAUSES_CATALOG_COPY = {
   "Nothing in these filters matches. Try all causes.": ["Walang tugma sa mga filter na ito. Tingnan ang lahat ng fundraiser.", "Tidak ada yang cocok dengan filter ini. Coba lihat semua galang dana.", "Không có kết quả phù hợp với bộ lọc. Hãy xem tất cả mục đích."],
   "Try another status or category.": ["Subukan ang ibang status o category.", "Coba status atau kategori lain.", "Thử trạng thái hoặc danh mục khác."],
   "Try another word or category.": ["Subukan ang ibang keyword o category.", "Coba kata atau kategori lain.", "Thử từ khóa hoặc danh mục khác."],
-  "Try another word.": ["Subukan ang ibang keyword.", "Coba kata lain.", "Thử từ khóa khác."],
   "Causes could not load": ["Hindi ma-load ang mga fundraiser", "Galang dana tidak dapat dimuat", "Không thể tải các mục đích"],
   "The Causes catalog is unavailable. Refresh and try again.": ["Hindi available ang listahan ng fundraiser. I-refresh at subukan ulit.", "Katalog galang dana belum bisa dibuka. Muat ulang dan coba lagi.", "Chưa mở được danh sách mục đích. Hãy tải lại và thử lại."],
   "Market estimate unavailable": ["Walang market estimate", "Estimasi pasar belum tersedia", "Chưa có ước tính thị trường"],

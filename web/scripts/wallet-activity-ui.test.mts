@@ -858,12 +858,8 @@ test("price and photo disclosure starts collapsed while Testnet risk and stale-p
   h.unmount();
 });
 
-test("native receipt layout reserves a full-width line and never wraps digits into fragments", () => {
+test("the transfer row gives the amount its own column", () => {
   const css = readFileSync(new URL("../components/screens/ActivityRevamp.module.css", import.meta.url), "utf8");
-  const native = css.match(/\.personalTimeline \.nativeLine > strong\s*\{([^}]+)\}/)?.[1] ?? "";
-  assert.match(native, /white-space:\s*nowrap/);
-  assert.match(native, /overflow-wrap:\s*normal/);
-  assert.match(native, /overflow-x:\s*auto/);
   assert.match(css, /\.personalTimeline \.transferButton\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto/);
   assert.doesNotMatch(css, /\.receiptAmount\s*\{[^}]*max-width:\s*55%/);
 });

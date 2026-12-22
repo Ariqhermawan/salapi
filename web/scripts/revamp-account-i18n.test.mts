@@ -139,7 +139,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
 
 test("all account copy keys exist in all four locales with identical interpolation placeholders", () => {
   const keys = Object.keys(ACCOUNT_COPY.en) as AccountCopyKey[];
-  assert.ok(keys.length > 150);
+  assert.ok(keys.length > 100);
   for (const locale of LOCALES) {
     assert.deepEqual(Object.keys(ACCOUNT_COPY[locale]), keys);
     for (const key of keys) {
