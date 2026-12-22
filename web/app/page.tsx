@@ -60,7 +60,7 @@ const lastPublic: { catalog: HomeCatalogState | null; recent: HomeRecent | null;
 function keptWallet(owner: string | null) {
   const kept = readCached<HomeWalletOverview>(owner, PRIVATE_KEYS.homeWallet)?.value;
   if (!kept || kept.ownerId !== owner) return null;
-  try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle, organizer: kept.organizer === true }; } catch { return null; }
+  try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle, organizer: kept.organizer ? owner : null }; } catch { return null; }
 }
 type KeptHandle = { ownerId: string; handle: string | null };
 /** The account's @username as Home last read it (null: it has none), or undefined when this device has no answer. A money
@@ -88,9 +88,9 @@ function LiveHome() {
   // account as a guest for a moment).
   const [handle, setHandle] = useState<string | null | undefined>(() =>
     initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : noSessionCookie || !supabaseConfigured() ? null : undefined);
-  // Someone with a Cause v5 cause: their causes take the place of the picks. `ownCauses` is null until they are read.
-  const [organizer, setOrganizer] = useState(initialWallet?.organizer ?? false);
-  const [ownCauses, setOwnCauses] = useState<CauseV5HomeRow[] | null>(null);
+  // The account that runs a Cause v5 cause: its causes take the place of the picks, read for that account only.
+  const [organizer, setOrganizer] = useState<string | null>(initialWallet?.organizer ?? null);
+  const [ownCauses, setOwnCauses] = useState<{ owner: string; rows: CauseV5HomeRow[] } | null>(null);
   const [ownFailed, setOwnFailed] = useState(false);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
@@ -166,13 +166,13 @@ function LiveHome() {
       if (owner && answer.ownerId !== owner) {
         if (answer.ownerId === undefined) throw new Error("Authentication is unavailable.");
         clearPrivateCache();
-        setOrganizer(false); setOwnCauses(null);
+        setOrganizer(null); setOwnCauses(null);
         setHandle(null); setWallet(null); setWalletError("Your wallet balance is unavailable.");
         return;
       }
       const { wallet: state, handle: name } = answer;
       setHandle(name);
-      setOrganizer(answer.organizer === true);
+      setOrganizer(answer.organizer && answer.ownerId || null);
       try {
         setWallet(requireWalletState(state));
         // The name on its own key (kept with the same answer the card keeps), so a money write leaves it.
@@ -295,15 +295,15 @@ function LiveHome() {
     void loadCatalog();
     void loadVault(giftAt);
   }, [giftAt, loadCatalog, loadVault]);
-  // The organizer's own rows, again with every gift. One failed read leaves the rows already drawn; with none drawn, Home
-  // is the one everyone has until the next visit.
+  // The organizer's own rows, again with every gift. One failed read leaves the rows already drawn; with none drawn, or
+  // none to draw (a launch still on its way), Home is the one everyone has.
   useEffect(() => {
     if (!organizer) return;
     let active = true;
     void causeV5OwnedCauses().catch(() => null).then(own => {
       if (!active) return;
       setOwnFailed(!own?.ok);
-      if (own?.ok) setOwnCauses(own.rows);
+      if (own?.ok) setOwnCauses({ owner: organizer, rows: own.rows });
     });
     return () => { active = false; };
   }, [organizer, giftAt]);
@@ -329,7 +329,9 @@ function LiveHome() {
   const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault}
     causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
-  const own = organizer && !guest && (ownCauses || !ownFailed) ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownCauses} total={ownCauses?.length ?? 0} /> } : undefined;
+  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : null;
+  const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
+    ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownRows} total={ownRows?.length ?? 0} /> } : undefined;
   const home = <PrototypeHomeScreen web={web} organizer={own} liveData={{
     guest,
     handle: handle ?? null,

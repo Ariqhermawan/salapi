@@ -192,8 +192,11 @@ test("the contract's own limits are checked here first, in bytes", async () => {
   assert.ok(Buffer.byteLength(cause.summary) <= 280 && long.startsWith(cause.summary) && !cause.summary.includes("\uFFFD"), "cut between characters");
   assert.equal((await w.views.publicCauseV5(8n))?.page?.story, long);
   for (const [form, expected] of [[{ recurring: true, stages: [{ title: "One", amountCents: 25_000, dueAt: "2027-02-20T00:00:00Z" }, { title: "Two", amountCents: 25_000, dueAt: "2027-02-25T00:00:00Z" }] }, /Recurring/],
-    [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const)
-    assert.match(await errorOf(wizard({}, form).launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+    [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const) {
+    const refused = wizard({}, form);
+    assert.match(await errorOf(refused.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+    if (!("title" in form)) assert.equal(refused.tables.cause_wallets.length, 1, "no wallet is made for a cause that cannot launch");
+  }
 });
 
 test("nothing moves when the network fee cannot be paid, and a lost page write is finished later", async () => {

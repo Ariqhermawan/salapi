@@ -6,7 +6,7 @@ import { requireCauseDeployment } from "@/lib/server/causeDeployments";
 import { KYC_BEFORE_LAUNCH, kycReady, refuseLaunchWithoutKyc } from "@/lib/server/causeKyc";
 import { markCauseV1Failed, markCauseV1Submitted, readCauseV1PublishDraft, savePreparedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
 import { contractClock, createArgs, signCreatePermit, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
-import { LAUNCH_FAILED, LAUNCH_PENDING, launchMetadata, LaunchRefusal, launchTerms, onlyOwnKey, publishLaunch, readLaunch, settleLaunch,
+import { LAUNCH_FAILED, LAUNCH_PENDING, launchDeadline, launchMetadata, LaunchRefusal, launchTerms, onlyOwnKey, publishLaunch, readLaunch, settleLaunch,
   type CauseV5LaunchResult, type LaunchRow } from "@/lib/server/causeV5Launch";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5CreateFor, causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -88,6 +88,7 @@ export async function causeV5PrepareCreate(ownerId: unknown, draftId: unknown): 
     const draft = await readCauseV1PublishDraft(wallet.ownerId, row.draftId, contractId);
     if (!draft.ok) throw new LaunchRefusal(draft.error);
     const [now] = await Promise.all([contractClock(contractId), refuseSharedWallet(wallet.address), refuseForeignName(draft.formData.payout, wallet.address)]);
+    launchDeadline(draft.formData, now);
     // Made last: an account with a cause wallet cannot be deleted, so a refused launch must not leave one behind.
     const { publicKey: causeWallet } = await causeWalletForDraft(row);
     const { json, hash } = launchMetadata(draft, causeWallet, now);
