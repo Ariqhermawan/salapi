@@ -87,7 +87,8 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     };
     return query;
   };
-  let deleteError: Error | null = new Error("down");
+  let deleteError: Error | null = new Error("down"), marked = true;
+  const calls: string[] = [];
   const storage = { from: (bucket: string) => ({
     async list(prefix: string) {
       const names = [...files].filter(file => file.startsWith(`${bucket}/${prefix}/`)).map(file => file.slice(`${bucket}/${prefix}/`.length).split("/"));
@@ -96,18 +97,24 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     async remove(paths: string[]) { for (const file of paths) files.delete(`${bucket}/${file}`); return { error: null }; },
   }) };
   const { deleteMyAccount } = loadModule<{ deleteMyAccount(): Promise<unknown> }>("../app/account-delete-actions.ts", {
-    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage, auth: { admin: { deleteUser: async () => ({ error: deleteError }) } } }) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage, auth: { admin: { deleteUser: async () => { calls.push("delete user"); return { error: deleteError }; } } } }) },
     "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { signOut: async () => undefined } }) },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/account-photo": { ACCOUNT_AVATAR_BUCKET: "avatars" }, "@/lib/usdc": { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "I" } },
     "@/lib/server/userWallet": { currentUserId: async () => "u1", loadCustodialSigner: async () => ({ ok: false, reason: "no_wallet" }) },
     "@/lib/server/usdcTreasury": { accountData: async () => null, decimalUnits: () => 0n, treasuryConfig: () => null },
-    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },
+    "@/lib/server/stellar": {}, "@/lib/server/usdcGrants": { rememberGrantIdentity: async (_admin: unknown, id: string) => {
+      calls.push(`mark ${id}`); if (!marked) throw new Error("Grant rows unavailable");
+    } }, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },
   });
   assert.deepEqual(await deleteMyAccount(), { ok: false, code: "unavailable" });
   assert.deepEqual(Object.values(drafts).flat().map(row => row.draft_id), ["other"], "no draft is left that could launch without its files");
-  deleteError = null;
+  deleteError = null; marked = false; calls.length = 0;
+  assert.deepEqual({ ...await deleteMyAccount() as object }, { ok: false, code: "unavailable" });
+  assert.deepEqual(calls, ["mark u1"], "the account stays when its grant row could not be marked");
+  marked = true; calls.length = 0;
   assert.deepEqual(await deleteMyAccount(), { ok: true });
+  assert.deepEqual(calls, ["mark u1", "delete user"]);
   assert.deepEqual([...files], [`${media}/public/other/f.jpg`, `${proof}/normalized/other/g.jpg`]);
 });
 

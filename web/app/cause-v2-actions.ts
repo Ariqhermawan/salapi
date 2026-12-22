@@ -4,7 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Keypair, Networks, StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV2Struct, parseCauseV2OwnedCampaignPage, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { selectCauseV2PayoutKycMode } from "@/lib/cause-v2-kyc-mode";
-import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
+import { causeV2ClaimOpensAt, causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction,
   type CauseV2ManageMethod } from "@/lib/cause-v2-manage";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -772,17 +772,23 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
   } catch (error) { return fail(error, "donate.confirm"); }
 }
 
+/** Checked at Review and again at Confirm. The separate organizer fee opens only after this claim. */
+function refuseEarlyClaim(campaign: CauseV2Campaign, stageIndex: number, now: bigint) {
+  if (causeV2ClaimOpensAt(campaign.stages[stageIndex].approvedAt, now)) throw new Error("A payout opens 24 hours after the third rating.");
+}
+
 export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: unknown = false) {
   try {
     const wallet = await getConfirmationWallet();
     const { deployment, id } = routeCause(routeIdValue);
-    const { contractId, campaign } = await readCauseV2Campaign(deployment, id);
+    const { contractId, campaign, now: ledgerNow } = await readCauseV2Campaign(deployment, id);
     await requireOrganizer(campaign, wallet.address);
     if (campaign.state !== "Approved" && campaign.state !== "TestnetWaived") throw new Error(campaign.state === "Refundable"
       ? "Refunds are open for this stage." : "Three donor ratings are required before claim.");
     const { index, stage } = safeStage(campaign);
     if (!stage.approved || stage.ratingsCount < 3 || stage.released || BigInt(stage.grossFunded) <= 0n)
       throw new Error("This payout stage is not ready to claim.");
+    refuseEarlyClaim(campaign, index, ledgerNow);
     // USDC: every account the claim pays must hold an authorized USDC line, checked before any KYC record is written
     // or anything is prepared, so the claim never traps on chain. Nothing to check for an XLM cause.
     const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, index);
@@ -837,13 +843,14 @@ export async function causeV2ConfirmRelease(intentId: string) {
       || !Number.isInteger(p.stageIndex) || typeof p.amountStroops !== "string"
       || (p.kycMode !== "sumsub" && p.kycMode !== "testnet_waiver")
       || p.testnetWaiverOptIn !== (p.kycMode === "testnet_waiver")) throw new Error("The saved claim review is invalid.");
-    const { contractId, campaign } = await readCauseV2Campaign(deployment, p.campaignId);
+    const { contractId, campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     await requireOrganizer(campaign, signer.publicKey);
     const stageIndex = Number(p.stageIndex);
     if ((campaign.state !== "Approved" && campaign.state !== "TestnetWaived") || !sameSnapshot(p.snapshot, campaign, stageIndex)
       || campaign.currentStage !== stageIndex || !campaign.stages[stageIndex]
       || releasedStroops(deployment, campaign.stages[stageIndex]) !== p.amountStroops)
       throw new Error("Payout stage changed. Refresh and review your claim again.");
+    refuseEarlyClaim(campaign, stageIndex, now);
     // Read again at confirm: a line can be removed or frozen after Review. Nothing is signed when one is missing.
     const lines = await causeReleaseLineRefusal(deployment, contractId, campaign, stageIndex);
     if (lines) return lines;

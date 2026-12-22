@@ -13,7 +13,8 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
  *   1. the sponsor's available XLM (native less its reserve, which counts every reserve it sponsors, and liabilities)
  *      covers the floor NETWORK_FEE_SPONSOR_MIN_XLM plus this fee and any reserve this envelope adds;
  *   2. the wallet has fewer than NETWORK_FEE_SPONSOR_DAILY_LIMIT sponsored envelopes in the last 24 h, and this
- *      envelope's hashes are recorded (reserve_network_fee_sponsorship) before it is submitted.
+ *      envelope's hashes are recorded (reserve_network_fee_sponsorship) before it is submitted;
+ *   3. those envelopes and this one offer at most WALLET_DAILY_FEE_XLM together.
  * Any failure refuses the write. Nothing ever falls back to the user's own XLM.
  */
 
@@ -26,6 +27,13 @@ const STROOPS_PER_XLM = 10_000_000n;
 
 export const DEFAULT_DAILY_LIMIT = 50;
 export const DEFAULT_MIN_XLM = 100n;
+/** New accounts stop at this much, well above the floor for everyone else, so sign-ups never use up what the people who
+ *  already have a wallet need for their own fees (owner decision, 22 Dec 2026). */
+export const NEW_ACCOUNT_MIN_XLM = 1_000n;
+/** The most one wallet's envelopes may offer in 24 h, so a few wallets cannot use up everyone's fees (owner decision,
+ *  22 Dec 2026, for Testnet: the busiest wallet that day had offered 1.7 XLM). Two envelopes at the 10 XLM cap still fit.
+ *  Count it again before Mainnet. */
+export const WALLET_DAILY_FEE_XLM = 20n;
 
 export type SponsoredEnvelopeKind = "fee_bump" | "account" | "trustline" | "signer";
 
@@ -156,10 +164,21 @@ async function sponsorBalanceForCheck(sponsorPublic: string, now: () => number):
   return reused ?? sponsorAvailableStroops(sponsorPublic, now);
 }
 
+/** What the sponsor already offered for this wallet's other envelopes in the last 24 h, in stroops, or null when unread.
+ *  ponytail: move this sum into reserve_network_fee_sponsorship when the figure is worked out again for Mainnet. */
+async function offeredToday(envelope: SponsoredEnvelope, policy: SponsorPolicy, now: () => number): Promise<bigint | null> {
+  try {
+    const { data, error } = await createSupabaseAdmin().from("network_fee_sponsorships").select("fee_stroops")
+      .eq("wallet_address", envelope.walletAddress).neq("outer_hash", envelope.outerHash)
+      .gt("created_at", new Date(now() - 86_400_000).toISOString()).limit(policy.dailyLimit);
+    return error || !Array.isArray(data) ? null : data.reduce((sum, row) => sum + BigInt(row.fee_stroops), 0n);
+  } catch { return null; }
+}
+
 /**
- * Checks the sponsor's floor, then records the envelope against the wallet's daily limit, before anything is signed by
- * the sponsor or submitted. `{ ok: true }` only when both pass; a retry of the identical envelope (same outer hash) is
- * not counted again.
+ * Checks the sponsor's floor and what the wallet's day already offered, then records the envelope against the wallet's
+ * daily limit, before anything is signed by the sponsor or submitted. `{ ok: true }` only when all pass; a retry of the
+ * identical envelope (same outer hash) is not counted again.
  */
 export async function authorizeSponsoredEnvelope(
   envelope: SponsoredEnvelope,
@@ -167,10 +186,13 @@ export async function authorizeSponsoredEnvelope(
   now: () => number = Date.now,
 ): Promise<{ ok: true } | { ok: false; reason: SponsorRefusal }> {
   if (!validEnvelope(envelope)) return { ok: false, reason: "unavailable" };
-  const sponsor = await sponsorBalanceForCheck(envelope.sponsorPublic, now);
-  if (!sponsor) return { ok: false, reason: "unavailable" };
-  const needed = policy.minXlmStroops + envelope.feeStroops + BigInt(envelope.newReserves) * sponsor.baseReserveStroops;
+  const [sponsor, offered] = await Promise.all([sponsorBalanceForCheck(envelope.sponsorPublic, now), offeredToday(envelope, policy, now)]);
+  if (!sponsor || offered === null) return { ok: false, reason: "unavailable" };
+  const accountFloor = NEW_ACCOUNT_MIN_XLM * STROOPS_PER_XLM;
+  const floor = envelope.kind === "account" && accountFloor > policy.minXlmStroops ? accountFloor : policy.minXlmStroops;
+  const needed = floor + envelope.feeStroops + BigInt(envelope.newReserves) * sponsor.baseReserveStroops;
   if (sponsor.availableStroops < needed) return { ok: false, reason: "sponsor_low" };
+  if (offered + envelope.feeStroops > WALLET_DAILY_FEE_XLM * STROOPS_PER_XLM) return { ok: false, reason: "daily_limit" };
   try {
     const { data, error } = await createSupabaseAdmin().rpc("reserve_network_fee_sponsorship", {
       p_wallet_address: envelope.walletAddress,

@@ -82,7 +82,7 @@ export async function disasterEvents() {
       };
     }) };
   } catch {
-    return { ok: false as const, error: "Recent event feed is unavailable. Contract/proposal state remains authoritative." };
+    return { ok: false as const, error: "The Vault's latest activity could not be loaded. Try again in a moment." };
   }
 }
 

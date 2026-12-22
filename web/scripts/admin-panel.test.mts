@@ -1002,7 +1002,7 @@ const gasViewer = { viewerId: adminId, viewerEmail: "admin@salapi.app", appUrl: 
 const SPONSOR = "GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU";
 const gasTx = (over: Partial<GasFeeTx> = {}): GasFeeTx => ({ hash: "a".repeat(64), at: "2026-12-08T10:54:39Z", ok: true, feeStroops: 7_401n, wallet: address, kind: "fee_bump", ...over });
 const gasData = (over: Partial<GasFeeData> = {}): GasFeeData => ({
-  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n,
+  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n, signupFloorStroops: 10_000_000_000n,
   account: { nativeStroops: 99_999_899_266n, availableStroops: 99_989_899_266n, sponsoring: 0, baseReserveStroops: 5_000_000n },
   history: { txs: [gasTx()], truncated: false }, handles: new Map([[address, { userId: otherId, username: "ariqhermawan" }]]),
   recordedRead: true, unlanded: 0, now: new Date("2026-12-08T11:00:00Z"), offset: 0, ...over,
@@ -1049,9 +1049,12 @@ test("gas fee runway counts the reserves new wallets lock, and hides when the hi
 });
 
 test("gas fee warns before signups are refused, and names a missing sponsor or unread records", () => {
-  // 0.3 XLM above the floor: fees still pass, but a new wallet (1 XLM of reserve) is already refused.
+  // 0.3 XLM above the floor, and 900 XLM: fees still pass, but a new wallet is already refused.
+  assert.match(renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 9_010_000_000n, availableStroops: 9_000_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value,
+    /Saldo sponsor menipis: pendaftaran baru berhenti saat sisanya 1\.000 XLM/);
+  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData()).value, /Saldo sponsor menipis/);
   const tight = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 1_003_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value;
-  assert.match(tight, /Saldo sponsor menipis: kurang dari 3,50 XLM di atas batas aman\. Wallet baru butuh reserve 1 XLM/);
+  assert.match(tight, /Saldo sponsor menipis: .*tiap wallet baru mengunci 1 XLM.*tetap dibayari sampai batas aman 100 XLM/);
   assert.match(tight, /class="stat warn"/);
   assert.doesNotMatch(tight, /sudah di batas aman/);
 

@@ -393,7 +393,8 @@ export async function saveCauseV1Draft(expectedOwnerId: unknown, draftIdValue: u
       const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
       if (["published", "submitted"].includes(String(row.status))) throw new Error("A cause being launched or already published cannot be edited as a draft.");
       const { data, error } = await admin.from(tableFor(contractId)).update({ form_data: formData, updated_at: new Date().toISOString() })
-        .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+        .eq("draft_id", draftIdValue).eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+        .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
       if (error || data?.draft_id !== draftIdValue) throw new Error("The cause draft could not be saved.");
       draftId = draftIdValue;
     }
@@ -512,7 +513,7 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue) || !Number.isInteger(coverIndex)) throw new Error("The cause upload is invalid.");
     const contractId = draftContractId(contractIdValue);
     const row = await draftRow(draftIdValue, wallet.ownerId, contractId);
-    if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true || row.status === "published")
+    if (row.creator_wallet !== wallet.address || row.public_acknowledged !== true || ["published", "submitted"].includes(String(row.status)))
       throw new Error("This account cannot finalize the cause files.");
     const publicPlans = ownerPaths(row.public_media, wallet.ownerId, draftIdValue, "public");
     const proofPlans = ownerPaths(row.beneficiary_proofs, wallet.ownerId, draftIdValue, "proof");
@@ -585,7 +586,10 @@ export async function finalizeCauseV1Media(expectedOwnerId: unknown, draftIdValu
     persistenceAttempted = true;
     const { data, error } = await admin.from(tableFor(contractId)).update({ public_media: media, beneficiary_proofs: outputProofs,
       status: "media_uploaded", updated_at: new Date().toISOString() }).eq("draft_id", draftIdValue)
-      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).select("draft_id").maybeSingle();
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address)
+      // Checking the files takes a while: a launch that started meanwhile keeps its row and its files.
+      .in("status", ["draft", "media_uploaded", "prepared", "failed"]).select("draft_id").maybeSingle();
+    if (!error && !data) persistenceAttempted = false;
     if (error || data?.draft_id !== draftIdValue) throw new Error("Cause media verification could not be saved. Refresh the draft.");
     await Promise.all([
       stagingPublicPaths.length ? admin.storage.from(PUBLIC_BUCKET).remove(stagingPublicPaths) : Promise.resolve(null),

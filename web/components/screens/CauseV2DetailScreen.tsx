@@ -16,6 +16,7 @@ import type { MarketPriceResult } from "@/lib/market-prices";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { causeAmountDisplay } from "@/lib/ui/cause-amounts";
+import { isReturnNavigation } from "@/lib/ui/app-navigation";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
@@ -45,6 +46,7 @@ import type { CausePartner } from "@/lib/cause-partner";
 import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -155,7 +157,30 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
   // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
-  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" }); }, [toTabs, web]);
+  // A link to a tab stays at the tabs while the comments and photos above them come in, until the reader touches the page
+  // (10 s at most). After Back or a reload the reader's own place wins.
+  useLayoutEffect(() => {
+    const main = document.getElementById("app-content");
+    if (!toTabs || !main?.firstElementChild) return;
+    const hold = () => {
+      if (isReturnNavigation()) stop();
+      else tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start", behavior: "instant" });
+    };
+    // AppScrollReset starts every new screen at the top, sometimes a moment after this.
+    const reset = () => { if (main.scrollTop === 0) hold(); };
+    const touches = ["wheel", "touchstart", "pointerdown", "keydown", "focusin"];
+    const grown = new ResizeObserver(hold);
+    const timer = window.setTimeout(stop, 10_000);
+    function stop() {
+      grown.disconnect(); window.clearTimeout(timer); main!.removeEventListener("scroll", reset);
+      touches.forEach(touch => window.removeEventListener(touch, stop));
+    }
+    grown.observe(main.firstElementChild);
+    main.addEventListener("scroll", reset, { passive: true });
+    touches.forEach(touch => window.addEventListener(touch, stop, { passive: true }));
+    hold();
+    return stop;
+  }, [toTabs, web]);
 
   const [photo, setPhoto] = useState<number | null>(null);
   // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
@@ -777,7 +802,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>
         <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
         {commentBox}
-        {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
+        {ratingError && <p className={styles.error} role="alert">{balanceMessage(locale, ratingError)}</p>}
         <div className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
           <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={() => setRating(false)}>{t("Not now")}</button>
