@@ -11,7 +11,7 @@ const ORIGIN = "https://salapi.example";
 const NEXT_STATE = { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: { tree: ["app", "test"] }, custom: "keep" };
 class Surface extends EventTarget {
   scrollTop = 0;
-  scrollHeight = 2000;
+  scrollHeight = 2000; dataset: Record<string, string> = {};
   clientHeight = 700;
   firstElementChild = {};
   campaignListReady = true;

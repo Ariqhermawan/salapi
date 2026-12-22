@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 203,
+    date: "2026-12-22",
+    items: {
+      en: ["A link to a cause's Activity, Proof or Reviews now opens right at that tab."],
+      tl: ["Ang link sa Activity, Proof, o Mga review ng isang fundraiser ay diretso nang bumubukas sa tab na iyon."],
+      id: ["Tautan ke Aktivitas, Bukti, atau Ulasan sebuah galang dana kini langsung terbuka di tab itu."],
+      vi: ["Liên kết đến Hoạt động, Bằng chứng hoặc Đánh giá của một mục đích nay mở đúng ngay tab đó."],
+    },
+  },
+  {
     id: 202,
     date: "2026-12-22",
     items: {

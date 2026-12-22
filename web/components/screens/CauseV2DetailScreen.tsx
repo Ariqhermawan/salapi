@@ -155,7 +155,27 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const tabsRef = useRef<HTMLDivElement>(null);
   const toTabs = openReviews || !!asked;
   // On a computer the tabs already sit in the right column, so the page only moves if they are out of view.
-  useLayoutEffect(() => { if (toTabs) tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" }); }, [toTabs, web]);
+  // A link to a tab stays at the tabs while the comments and photos above them come in, until the reader touches the page
+  // (10 s at most). After Back or a reload the reader's own place wins (AppScrollReset).
+  useLayoutEffect(() => {
+    const main = document.getElementById("app-content");
+    if (!toTabs || !main?.firstElementChild) return;
+    const show = () => tabsRef.current?.scrollIntoView({ block: web ? "nearest" : "start" });
+    const touches = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const hold = () => { if (main.dataset.scrollRestored) stop(); else show(); };
+    const grown = new ResizeObserver(hold);
+    const timer = window.setTimeout(stop, 10_000);
+    function stop() {
+      grown.disconnect(); window.clearTimeout(timer); main!.removeEventListener("scroll", hold);
+      touches.forEach(touch => window.removeEventListener(touch, stop));
+    }
+    show();
+    grown.observe(main.firstElementChild);
+    // AppScrollReset starts every new screen at the top, sometimes a moment after this.
+    main.addEventListener("scroll", hold, { passive: true });
+    touches.forEach(touch => window.addEventListener(touch, stop, { passive: true }));
+    return stop;
+  }, [toTabs, web]);
 
   const [photo, setPhoto] = useState<number | null>(null);
   // The cover's photos play as a story (owner, 16 Dec 2026): a new one every 5 s, looping. A swipe moves it; the pause
