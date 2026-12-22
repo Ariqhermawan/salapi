@@ -5,7 +5,6 @@ export const SEEN_KEY = "salapi.whats-new.seen.v1";
 /** Home shows the sheet this long after it appears (owner rule 10 Dec 2026: Home draws whole first). */
 export const WHATS_NEW_DELAY_MS = 800;
 const SHOWN_AT_MOST = 5;
-export const HISTORY_AT_MOST = 20;
 type Store = Pick<Storage, "getItem" | "setItem"> | null;
 
 export function localStore(): Store {

@@ -47,6 +47,15 @@ export const SHELL_COPY = {
   "What's new": ["Ano'ng bago", "Yang baru", "Có gì mới"],
   "See what changed in recent updates": ["Tingnan ang mga binago sa mga bagong update", "Lihat yang berubah di update terbaru", "Xem những thay đổi trong các bản cập nhật gần đây"],
   "You can read this again in Profile > What's new.": ["Mababasa mo ulit ito sa Profile > Ano'ng bago.", "Kamu bisa membacanya lagi di Profil > Yang baru.", "Bạn có thể đọc lại trong Hồ sơ > Có gì mới."],
+  // The history in Settings > What's new (Ariq, 23 Dec 2026).
+  "Last 30 days": ["Huling 30 araw", "30 hari terakhir", "30 ngày qua"],
+  "Loading older notes…": ["Nilo-load ang mga mas lumang update…", "Memuat catatan lama…", "Đang tải các cập nhật cũ hơn…"],
+  "Could not load older notes.": ["Hindi ma-load ang mga mas lumang update.", "Catatan lama gagal dimuat.", "Chưa tải được các cập nhật cũ hơn."],
+  "No updates in the last 30 days.": ["Walang update sa huling 30 araw.", "Tidak ada update dalam 30 hari terakhir.", "Không có cập nhật nào trong 30 ngày qua."],
+  "Pick a date": ["Pumili ng petsa", "Pilih tanggal", "Chọn ngày"],
+  "Previous month": ["Nakaraang buwan", "Bulan sebelumnya", "Tháng trước"],
+  "Next month": ["Susunod na buwan", "Bulan berikutnya", "Tháng sau"],
+  "Show all {n}": ["Ipakita lahat ({n})", "Tampilkan semua ({n})", "Hiện tất cả ({n})"],
   "Got it": ["Sige", "Oke, mengerti", "Đã hiểu"],
   "Close": ["Isara", "Tutup", "Đóng"],
 } as const satisfies Record<string, readonly [string, string, string]>;
