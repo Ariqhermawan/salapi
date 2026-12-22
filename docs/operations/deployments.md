@@ -12,7 +12,7 @@ Stellar Testnet, and the app pins them in `CONTRACTS` (`web/lib/server/stellar.t
 | Disaster Vault v4 · USDC | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | The shared disaster pool |
 | Tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | USDC tips |
 | Username registry | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | `@username` to wallet |
-| Cause v5 · USDC | [`CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`](https://stellar.expert/explorer/testnet/contract/CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK) | Deployed and kept alive, no app screen yet |
+| Cause v5 · USDC | [`CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2`](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2) | Deployed and kept alive, app screens in preview |
 | Cause v2 · XLM | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive: old causes, refunds and payouts |
 
 ## Revamp integration on 26 November 2026
@@ -298,28 +298,30 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
 ```
 
-## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 21 Dec 2026 (pinned, keeper only)
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 23 Dec 2026 (pinned, app screens in preview)
 
-**Status: deployed on Testnet and pinned as `CONTRACTS.causeCampaignV5Usdc` for the TTL keeper; no route or write path uses it yet.** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+**Status: deployed on Testnet and pinned as `CONTRACTS.causeCampaignV5Usdc`; the app screens are in preview (`SALAPI_CAUSE_V5`).** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
 fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
-on 20 Dec 2026: the same token, Vault, Salapi receiver and attestor as Cause v3 · USDC (K14), plus the admin below. The
+on 20 Dec 2026: the same token, Vault and Salapi receiver as Cause v3 · USDC (K14), plus the admin below; and on
+23 Dec 2026 an attestor key of its own, because the contract fixes that key for good and v5 should not share it with v2 to
+v4. That is the only argument that differs from the first deployment of 21 Dec 2026,
+`CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`, which holds no cause (`campaigns` read empty on 23 Dec 2026) and is no
+longer pinned or kept alive. The
 constructor has no setter or upgrade, so these arguments are permanent. The constructor extends the instance and the
-code to the network's maximum TTL, paid once by the deployer: the upload cost 41.9979233 Testnet XLM and the deploy
-1,038.3734492 Testnet XLM on 21 Dec 2026. Stellar CLI v26 could not simulate the constructor deploy with `--build-only`
-("Must provide either --wasm or --wasm-hash"), so the script stopped after the upload; the deploy ran from a copy of the
-script with only that fee simulation removed, and every read-back below passed.
+code to the network's maximum TTL, paid once by the deployer: 7.8421135 Testnet XLM on 23 Dec 2026 (1,038.3734492 on
+21 Dec, during Testnet's rent spike). The WASM was already on Testnet, so nothing was uploaded again.
 
 | Item | Value |
 |---|---|
-| Contract | `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK` |
+| Contract | `CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2` |
 | Source | `contracts/cause-campaign-v5` at `beb79837` (PR #624, 60 unit tests, final independent review DEPLOY-OK); the WASM is CI's `contract-wasm` artifact from run 50674197439 (78,923 bytes) |
 | WASM hash | `5a7a3e64375592e8b5a0d1dae5dcda2f89934f63d4e5d74c93b5ef1933fbdbc3` |
 | Upload transaction | `953fd090ec0794cc516fb2d9fc8a90449e4f2a979322a54bdd2bd25701883838` (ledger 6357124, successful) |
-| Deploy transaction | `e286c3c69a857c7fecdc9f57504e57f17ba847a2d1803c2d74b1b1559219412f` (ledger 6357134, successful) |
-| Constructor arguments (in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `72e5f78c03a394a88329a2856bb0cd8375bb41e1552921cec8314f939772a1c7` (`GBZOL54M…OBN5`; the app signs with `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
-| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v5-deployer-20261221` = `GCFXDCI3BYDY32AZEYEJSANVQPOE4STVK2EP252QPAQ22WQZUQAY7YKT` (it holds no authority over the contract) |
+| Deploy transaction | `ebfa1382fbb9339ec5b1c3343cff0f1f996fde7c93cdae1fb56380c809e8a40a` (ledger 6390788, successful) |
+| Constructor arguments (in `__constructor` order) | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`, `salapi` = `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, `attestor` = `e81360eef2839ed8616fa1ede63e9ea81bdabcf5fe19f64b3a1aa5d72f532dc4` (`GDUBGYHO6KBZ5WDBN6Q63ZR6T2UBXWV46X7BT5SLHINKLVZPKMW4JLJO`, Stellar CLI alias `salapi-cause-v5-attestor-20261222`; the app signs with `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET`, Vercel Production only), `admin` = `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI` (Stellar CLI alias `salapi-cause-v5-admin-20261220`; the app signs with `CAUSE_V5_ADMIN_SECRET`, Vercel Production only) |
+| Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v5-deployer-20261223` = `GCGV2AOXCJVMDVRBMOPBD7ZI224GJFSTYPUSEAXLAMPHO7DK6SL7EW2E` (it holds no authority over the contract) |
 | Pre-deploy checks | 15 PASS, 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`, plus: the admin is not the attestor's account and exists on Testnet, the deployer holds no role, the WASM matches the given sha256) |
-| Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9467533 (3,110,398 ledgers left at ledger 6357135) |
+| Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9501187 (3,110,399 ledgers left at ledger 6390788) |
 | TTL keeper | tracked as "Cause v5 · USDC" in `web/lib/server/contractTtl.ts` (instance, code and `Campaign(1..NextId-1)`) |
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
 | Practice exchange | `GAO7E5NTUCHTMALNXSYW4JKAGYBFYQO5DYWZ4VKJYIODJ4WM6A5HCCIE`, a Testnet account that stands in for an exchange, not a real one. It holds a Circle USDC trustline and asks for a memo (`config.memo_required` = `1`, SEP-29). For `CAUSE_V5_PRACTICE_EXCHANGE`; Salapi's code never needs its key. Read on 22 Dec 2026: the app's address check accepts it with a memo and answers `memo_required` without one |

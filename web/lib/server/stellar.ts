@@ -62,11 +62,11 @@ export const CONTRACTS = {
   causeCampaignV4Usdc: "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
   /**
    * Cause v5 · USDC (withdraw anytime, held organizer income, admin freeze; WASM 5a7a3e64…bc3, version() 5). Deployed
-   * 21 Dec 2026 in tx e286c3c6…412f with the same token, vault, salapi and attestor as causeCampaignV4Usdc plus admin
-   * GDAFWO…RLCI; read back PASS (docs/operations/deployments.md). Pinned for the TTL keeper only: no route or write
-   * path uses it until the v5 app work lands.
+   * 23 Dec 2026 in tx ebfa1382…a40a with the same token, vault and salapi as causeCampaignV4Usdc, an attestor key of its
+   * own (GDUBGYHO…JLJO, CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET) and admin GDAFWO…RLCI; read back PASS
+   * (docs/operations/deployments.md).
    */
-  causeCampaignV5Usdc: "CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK",
+  causeCampaignV5Usdc: "CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2",
   /**
    * Disaster Vault v4 · USDC (WASM 001feb5e…8f74). Deployed 4 Dec 2026 in tx 56ee5ac8…4883 with the three CB76 guardians,
    * token = the USDC SAC, cap_bps 2000, timelock_ledgers 20; starts paused (docs/operations/deployments.md).

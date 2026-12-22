@@ -52,12 +52,13 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, app screens in preview)
+## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, redeployed 23 Dec 2026, app screens in preview)
 
 - **Status:** deployed as
-  `CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK`. The app
+  `CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2`. The app
   screens are in preview: only selected accounts can create a v5 cause, and none
-  has been created yet (read from the contract on 22 Dec 2026).
+  existed when this contract was deployed on 23 Dec 2026. The first deployment
+  (`CBQENVQP…L7OK`) holds no cause and is no longer used.
 - `contracts/cause-campaign-v5` lets the creator take out money at any time.
   Every take-out needs two signatures: the creator's, and a fresh attestor
   permit. The permit is valid for 5 minutes, works once, and is bound to the
@@ -74,17 +75,18 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 - The attestor key is fixed per deployment and cannot be rotated. A leaked key
   stays valid until the causes move to a new deployment. A lost key stops all
   take-outs; donors still get refunds from deadline + 60 days.
-- **Authority (Ariq, 20 Dec 2026): the same as Cause v3 and K14.** Token: the
+- **Authority (Ariq, 20 and 23 Dec 2026): as Cause v3 and K14, with its own
+  attestor.** Token: the
   USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Vault:
   `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`. Salapi receiver:
   `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`. Attestor:
-  `GBZOL54M…OBN5`, the key the app already signs with as
-  `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`.
-- **Blast radius of that one attestor key.** It signs every attestation Cause
-  v2, v3 and v5 accept: KYC passes and Testnet waivers, v2/v3 payout
-  attestations, and v5 create and withdraw permits. The custodial creator keys
-  sit on the same server. Whoever holds that server holds both halves of every
-  gate in all three contracts: every live v5 pool (less 1% + 1%) and all v5
+  `GDUBGYHO…JLJO`, a key only v5 uses; the app signs with it as
+  `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET`.
+- **Blast radius of the attestor keys.** The v5 key signs only v5 create and
+  withdraw permits, so a leaked v2 to v4 key opens nothing here, and the other
+  way round. Both keys and the custodial creator keys still sit on the same
+  server. Whoever holds that server holds both halves of every gate in all
+  these contracts: every live v5 pool (less 1% + 1%) and all v5
   income, plus whatever the v2/v3 attestations unlock. Acceptable on Testnet,
   where the tokens have no value. **Not acceptable on Mainnet:** there the
   attestor must be a separate key, held apart from the app server and the

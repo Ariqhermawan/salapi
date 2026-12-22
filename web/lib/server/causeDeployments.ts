@@ -46,7 +46,7 @@ export type CauseDeployment = Readonly<{
   /** The vault its 1% fee funds (Cause v2 has no vault() getter, so the pairing is pinned here). */
   vaultKey: VaultKey | null;
   /** The server-only seed that signs its KYC pass and Testnet waiver records. */
-  attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET" | "CAUSE_CAMPAIGN_V3_ATTESTOR_SECRET" | null;
+  attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET" | "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET" | null;
   /** CAUSE_V2_TESTNET_KYC_WAIVER defaults on only for a deployment that sets this. */
   testnetKycWaiverDefault: boolean;
 }>;
@@ -72,10 +72,11 @@ function causeDeploymentEntries(): readonly CauseDeployment[] {
     { key: "v4", contractId: CONTRACTS.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v4", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
-    // Cause v5: the same token, vault, fee receiver and attestor again (owner choice, 21 Dec 2026), with its own ABI.
+    // Cause v5: the same token, vault and fee receiver (owner choice, 21 Dec 2026), with its own ABI and its own permit
+    // key: Production never held a working seed for the key v2 to v4 pin, and v5 cannot launch or pay out without one.
     { key: "v5", contractId: CONTRACTS.causeCampaignV5Usdc, wasm: 5, version: 5, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
-      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
+      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
 }
 
