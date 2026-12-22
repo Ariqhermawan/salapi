@@ -20,6 +20,7 @@ import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparati
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
+import { causeV2ProofDue } from "@/lib/cause-v2-view";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -459,10 +460,13 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const reviewAmount = review && review.kind !== "proof" ? exactAmount(review.value.amountStroops) : null;
   const reviewFee = review ? review.value.feeStroops : "0";
   const missing = causeV2ClaimMissing(campaign, kycOpen);
-  const missingText = missing === null ? "" : "due" in missing
+  const proofDue = causeV2ProofDue(campaign);
+  const missingLine = missing === null ? "" : "due" in missing
     ? c(missing.key, { n: missing.stage, date: due(missing.stage - 1) ?? "" })
     : "rated" in missing ? c(missing.key, { rated: missing.rated, needed: CAUSE_V2_RATINGS_NEEDED })
       : "stage" in missing ? c(missing.key, { n: missing.stage }) : c(missing.key);
+  const missingText = missingLine && proofDue
+    ? `${missingLine} ${c("If no proof is posted by {date}, refunds open.", { date: causeDay(new Date(Number(proofDue) * 1000), tag) })}` : missingLine;
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);
   const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent(`/manage/${routeId}/${section === "claim" ? "release" : "payout"}`)}`);
   const uploadedAt = currentStage?.reviewDeadline && currentStage.reviewDeadline !== "0"

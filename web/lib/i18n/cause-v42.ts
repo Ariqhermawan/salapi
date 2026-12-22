@@ -290,6 +290,7 @@ export const CAUSE_V42_COPY = {
   "{amount} was released to the payout wallet after donors rated the proof.": ["Na-release ang {amount} sa payout wallet pagkatapos i-rate ng mga donor ang proof.", "{amount} sudah dicairkan ke dompet pencairan setelah donatur menilai bukti.", "{amount} đã được giải ngân vào ví nhận tiền sau khi người quyên góp đánh giá bằng chứng."],
   "Refunds are open. Donors can claim what is still held, including fees.": ["Open na ang refund. Puwedeng i-claim ng mga donor ang naka-hold pa, kasama ang fees.", "Refund sudah dibuka. Donatur bisa klaim dana yang masih ditahan, termasuk biaya.", "Đã mở hoàn tiền. Người quyên góp có thể nhận lại phần còn giữ, kể cả phí."],
   "Funding closed {date}. The next payout stage is scheduled.": ["Nagsara ang fundraising noong {date}. Naka-schedule na ang susunod na payout stage.", "Penggalangan ditutup {date}. Tahap pencairan berikutnya sudah dijadwalkan.", "Đã đóng gây quỹ ngày {date}. Giai đoạn giải ngân tiếp theo đã được lên lịch."],
+  "If no proof is posted by {date}, refunds open.": ["Kapag walang na-post na proof hanggang {date}, magbubukas ang refund.", "Jika bukti belum diunggah sampai {date}, refund dibuka.", "Nếu đến {date} vẫn chưa có bằng chứng, việc hoàn tiền sẽ mở."],
   "This cause has ended.": ["Tapos na ang fundraiser na ito.", "Galang dana ini sudah berakhir.", "Mục đích này đã kết thúc."],
   "Funding": ["Fundraising", "Menggalang", "Đang gây quỹ"],
   "Paused": ["Naka-pause", "Dijeda", "Tạm dừng"],

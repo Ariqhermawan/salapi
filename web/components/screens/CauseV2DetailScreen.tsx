@@ -21,7 +21,7 @@ import { categorySlug } from "@/lib/donate-catalog";
 import { drawCausePoster } from "@/lib/cause-poster";
 import {
   CAUSE_STATUS_TONE, type StatusLine, causeV2Finished, causeV2FundingOpen, causeV2PayoutSteps, causeV2ProgressPercent, causeV2Reach,
-  causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
+  causeV2ProofDue, causeV2ReleasedStroops, causeV2StageViews, causeV2StatusLine, causeV2StatusWord, causeV2StoryText, type CauseBeneficiaryProof,
 } from "@/lib/cause-v2-view";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2CheckOperation, causeV2ConfirmRating, causeV2IsOrganizer, causeV2PrepareRating,
@@ -251,6 +251,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const released = causeV2ReleasedStroops(campaign);
   // K14: an organizer fee not claimed yet is still in the contract, so donors see it as held.
   const escrow = (BigInt(campaign.escrow) + causeHeldFeeStroops(campaign)).toString();
+  const proofDue = causeV2ProofDue(campaign);
   const standing = causeV2StatusLine(campaign, now, { escrow: amountWords(escrow), released: amountWords(released) });
   const categories = [campaign.category];
   const paused = donationOpen && campaign.paused;
@@ -621,7 +622,8 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         {!standing && staged && <p className={`${styles.reach}`}>{t("Paid out in {n} stages, each after donors rate its proof.", { n: campaign.stages.length })}</p>}
         {standing && <div className={styles.standing} role="status">
           <span className={`${styles.badge} ${styles.chip}`} data-tone={CAUSE_STATUS_TONE[status]}>{t(status)}</span>
-          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} /></p>
+          <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`}><StandingLine line={standing} />
+            {proofDue && <>{" "}<StandingLine line={{ key: "If no proof is posted by {date}, refunds open.", date: proofDue }} /></>}</p>
         </div>}
         {closedCopy && <div className={styles.standing} role="status" data-testid="legacy-xlm-closed">
           <span className={`${styles.badge} ${styles.chip}`} data-tone="faded">{closedCopy.chip}</span>
