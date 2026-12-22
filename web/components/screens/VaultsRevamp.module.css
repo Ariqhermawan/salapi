@@ -99,6 +99,7 @@
 .activityEvent .eventCopy strong { color: inherit; font-size: 12px; }
 .activityEvent .eventCopy > span { color: var(--sl-sub); font-size: 10px; }
 .activityEvent .eventAmount { color: var(--sl-ink); font-size: 12px; font-weight: 650; }
+@media (max-height: 760px) and (max-width: 639px), (max-height: 760px) and (pointer: coarse) { .disasterScreen.prototypeVault { padding-bottom: 8px; } }
 @media (max-width: 380px) { .disasterScreen.prototypeVault { padding-inline: 12px; } .prototypeVault .vaultPageHeader { margin-inline: -12px; } }
 .screen h1,
 .screen h2,

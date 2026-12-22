@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 207,
+    date: "2026-12-22",
+    items: {
+      en: ["Back on a cause returns you to the exact spot you left, below the comments too. The Disaster Vault now fits one screen on shorter phones in every language."],
+      tl: ["Ibinabalik ka na ng Back sa mismong iniwan mong puwesto sa fundraiser, kahit lampas na sa mga komento. Kasya na rin sa isang screen ang Disaster Vault sa mas maiikling phone sa lahat ng wika."],
+      id: ["Tombol Kembali di halaman galang dana kini membawamu tepat ke tempat terakhir, juga di bawah komentar. Disaster Vault kini muat satu layar di HP yang lebih pendek dalam semua bahasa."],
+      vi: ["Nút Quay lại ở trang mục đích nay đưa bạn về đúng chỗ vừa xem, kể cả bên dưới phần bình luận. Disaster Vault nay vừa một màn hình trên điện thoại ngắn hơn ở mọi ngôn ngữ."],
+    },
+  },
+  {
     id: 206,
     date: "2026-12-22",
     items: {
