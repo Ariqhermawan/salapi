@@ -113,13 +113,13 @@ Isi PR: **What** dan **Why**, **Tested** (perintah dan hasilnya), **Not checked*
 
 ### 3.6 CI dan merge
 
-CI berjalan untuk setiap push dan PR:
+CI berjalan sekali untuk setiap commit di PR (menguji gabungan head PR dengan base-nya) dan untuk setiap push ke `main`. Commit baru di PR yang sama membatalkan putaran lama. Branch tanpa PR, atau PR yang sedang konflik dengan `main`, tidak mendapat CI:
 
 | Check | Isi |
 |---|---|
 | `cargo test + WASM build` | Tes semua kontrak (D3, D4, D5 recurring, disaster v4, arisan) dan build WASM |
 | `web type-check` | `tsc`, lint, dan semua suite unit di atas |
-| `web E2E (local)` | Playwright terhadap build Production lokal |
+| `web E2E (local) 1/3`, `2/3`, `3/3` | Playwright terhadap build Production lokal, dibagi tiga; ketiganya wajib hijau |
 | `money-path-integrity` | Pemindai jalur uang dan tes konversi |
 | `Vercel` | Preview deployment |
 
