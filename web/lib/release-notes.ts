@@ -8,6 +8,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 190,
+    date: "2026-12-22",
+    items: {
+      en: ["On a phone, cause cards show more of each title and the whole goal, and the small tabs are easier to tap.", "On a computer, the two tabs in Activity open again when you click them."],
+      tl: ["Sa phone, mas buo na ang pamagat at buo ang goal sa mga fundraiser card, at mas madaling i-tap ang maliliit na tab.", "Sa computer, bumubukas na ulit ang dalawang tab sa Activity kapag na-click."],
+      id: ["Di HP, kartu galang dana menampilkan judul lebih lengkap dan target yang utuh, dan tab kecil lebih mudah diketuk.", "Di komputer, dua tab di Aktivitas kini terbuka lagi saat diklik."],
+      vi: ["Trên điện thoại, thẻ gây quỹ hiện tiêu đề đầy đủ hơn và trọn mục tiêu, còn các tab nhỏ dễ chạm hơn.", "Trên máy tính, hai tab trong Hoạt động lại mở được khi bạn nhấp vào."],
+    },
+  },
+  {
     id: 189,
     date: "2026-12-22",
     items: {
