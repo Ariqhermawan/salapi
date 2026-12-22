@@ -1,0 +1,259 @@
+// Launching a Cause v5 cause from a saved draft, over the fake Stellar and database of scripts/cause-v5-world.mts, with the
+// real draft, cause wallet and permit modules.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
+import { ORGANIZER, OWNER, STRANGER, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { IDS } from "./usdc-registry-fixture.mts";
+
+const NEW = "55555555-5555-4555-8555-555555555555";
+const STORY = "Sixty children in Barangay Malaya share twelve old books. This cause buys a full set for every grade, and a dry shelf to keep them on.";
+const FORM = { title: "A shelf of books for Malaya", story: STORY, category: "Education", beneficiaryKind: "A community", beneficiaryName: "Malaya Elementary", location: "Quezon City",
+  about: "I teach grade three there.", links: "", payout: "books_for_malaya", goalCents: 50_000, fundingDeadline: "2027-03-01T00:00:00.000Z", organizerFeeBps: 300, recurring: false,
+  stages: [{ title: "One-time payout", amountCents: 50_000, dueAt: "" }], budget: [], partner: null };
+
+const photo = (at: number, cover = false) => {
+  const path = `public/${NEW}/${randomUUID()}.jpg`;
+  return { path, url: `https://storage.isolated.invalid/storage/v1/object/public/cause-campaign-v1-media/${path}`, type: "image", mimeType: "image/jpeg", sizeBytes: 1000 + at, sha256: sha256(`photo ${at}`).toString("hex"), cover, width: 1600, height: 1200 };
+};
+/** A world with one finished draft in it. */
+function wizard(setup: Setup = {}, form: Row = {}, photos = 3): World {
+  const w = world(setup);
+  const at = new Date(Number(w.chain.now) * 1000).toISOString();
+  w.tables.cause_campaign_v2_drafts.push({ draft_id: NEW, owner_id: OWNER, contract_id: IDS.v5, creator_wallet: ORGANIZER.publicKey(), beneficiary_wallet: null, campaign_id: null,
+    status: "media_uploaded", form_data: { ...FORM, ...form }, public_media: Array.from({ length: photos }, (_, index) => photo(index, index === 1)), beneficiary_proofs: [], metadata_json: null,
+    metadata_hash: null, transaction_hash: null, public_acknowledged: true, created_at: at, updated_at: at, published_at: null });
+  return w;
+}
+const draft = (w: World) => w.tables.cause_campaign_v2_drafts.find(row => row.draft_id === NEW)!;
+async function review(w: World) {
+  const result = await w.launches.causeV5PrepareCreate(OWNER, NEW);
+  assert.ok(result.ok, JSON.stringify(result));
+  return result;
+}
+const errorOf = async (result: Promise<{ ok: boolean; error?: string; pending?: boolean }>) => { const answer = await result; return answer.ok ? "ok" : `${answer.pending ? "checking: " : ""}${answer.error}`; };
+const PENDING = "checking: Cause launch is still being confirmed. Do not submit it again.";
+const FAILED = "This launch did not go through, so nothing was published. Review it and launch again.";
+
+test("a finished draft becomes one cause with its own wallet, and its page is held to the hash on Stellar", async () => {
+  const w = wizard();
+  const ready = await review(w);
+  assert.equal(await w.runsCause(OWNER), false);
+  assert.deepEqual(ready.launch, { asset: "USDC", title: FORM.title, payout: "books_for_malaya", goalCents: 50_000, organizerFeeBps: 300, networkFeeStroops: "100", payoutNote: null });
+  assert.equal(w.chain.launchSubmits, 0, "a review sends nothing");
+  const done = await w.launches.causeV5ConfirmCreate(ready.intentId);
+  assert.ok(done.ok, JSON.stringify(done));
+  assert.deepEqual([done.routeId, done.draftId, draft(w).status, draft(w).campaign_id, draft(w).transaction_hash], ["v5-8", NEW, "published", "8", done.hash]);
+  assert.deepEqual([await w.runsCause(OWNER), await w.runsCause(STRANGER)], [true, false], "the wallet that runs a cause stays with the server's key");
+  const cause = parseCauseV5Campaign(w.chain.launched[0]);
+  const wallet = w.tables.cause_wallets.find(row => row.draft_id === NEW)!;
+  assert.deepEqual([cause.creator, cause.causeWallet, cause.goal, cause.organizerFeeBps, cause.photoCount, cause.kycWaived, cause.summary],
+    [ORGANIZER.publicKey(), wallet.public_key, 500n * USD, 300, 3, true, STORY]);
+  assert.equal(wallet.state, "pending", "its account is only opened at the first withdrawal");
+  const metadata = JSON.parse(String(draft(w).metadata_json)) as Row;
+  assert.deepEqual([metadata.metadataUri, metadata.goal, metadata.causeWallet, "stages" in metadata, "recurring" in metadata],
+    [`https://salapi.app/api/public/cause-campaign-v5/metadata/${NEW}`, { asset: "USDC", units: "5000000000", usdCents: 50_000 }, wallet.public_key, false, false]);
+  const view = await w.views.publicCauseV5(8n);
+  assert.deepEqual([view?.page?.story, view?.page?.organizer, view?.page?.helps, view?.page?.location, view?.page?.photos.length], [STORY, "books_for_malaya", "Malaya Elementary", "Quezon City", 3]);
+  assert.equal(view?.photoUrl, (draft(w).public_media as Row[])[1].url, "the photo the organizer picked as cover");
+  assert.equal(await w.pages.causeV5Metadata(NEW), draft(w).metadata_json);
+  w.chain.launched[0].metadata_hash = new Uint8Array(32).fill(1);
+  assert.deepEqual([(await w.views.publicCauseV5(8n))?.page, await w.pages.causeV5Metadata(NEW)], [null, null], "text that is not the text on Stellar is not shown");
+});
+
+test("a launch whose answer was lost is found on Stellar, and is never sent again", async () => {
+  for (const forgets of ["none", "all"] as const) {
+    const w = wizard();
+    const { intentId } = await review(w);
+    w.chain.launch = "landed-unseen"; w.chain.forgets = forgets;
+    assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING);
+    assert.equal(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), "This cause is already live.", "a new review looks first");
+    const again = await w.launches.causeV5ConfirmCreate(intentId);
+    const checked = await w.launches.causeV5ReconcileCreate(OWNER, NEW);
+    assert.ok(again.ok && checked.ok);
+    assert.deepEqual([again.routeId, checked.routeId, w.chain.launched.length, w.chain.launchSubmits], ["v5-8", "v5-8", 1, 1]);
+  }
+});
+
+test("a launch nobody has seen stays checking until its envelope has expired, and only then can be reviewed again", async () => {
+  const w = wizard();
+  const { intentId } = await review(w);
+  w.chain.launch = "lost";
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING);
+  assert.equal(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), PENDING.slice("checking: ".length));
+  w.chain.now += 140n;
+  assert.equal(await errorOf(w.launches.causeV5ReconcileCreate(OWNER, NEW)), PENDING);
+  w.chain.rpcDown = true; w.chain.now += 1_000n;
+  assert.equal(await errorOf(w.launches.causeV5ReconcileCreate(OWNER, NEW)), PENDING);
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), PENDING);
+  w.chain.rpcDown = false;
+  w.chain.broken.add("cause_campaign_v2_drafts:read");
+  for (const unread of [w.launches.causeV5ReconcileCreate(OWNER, NEW), w.launches.causeV5ConfirmCreate(intentId)])
+    assert.equal(await errorOf(unread), "This launch could not be checked right now. Check it again in a moment.");
+  w.chain.broken.clear();
+  assert.equal(draft(w).status, "submitted", "what cannot be read decides nothing");
+  assert.equal(await errorOf(w.launches.causeV5ReconcileCreate(OWNER, NEW)), FAILED);
+  w.chain.launch = "ok";
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate((await review(w)).intentId)), "ok");
+  assert.deepEqual([w.chain.launched.length, w.tables.cause_wallets.length], [1, 2], "the same draft keeps its one cause wallet");
+});
+
+test("a draft that was sent is settled first even when an upload put it back to editing", async () => {
+  const w = wizard();
+  const { intentId } = await review(w);
+  w.chain.launch = "landed-unseen";
+  await w.launches.causeV5ConfirmCreate(intentId);
+  draft(w).status = "media_uploaded";
+  assert.notEqual(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), "ok");
+  assert.equal(w.chain.launchSubmits, 1);
+});
+
+test("two launches at once: the one that lost its place asks for one more review, and the saved files can wait", async () => {
+  const w = wizard();
+  w.chain.raced = true;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate((await review(w)).intentId)), FAILED);
+  assert.equal(draft(w).status, "failed");
+  w.chain.raced = false;
+  w.chain.broken.add("cause_campaign_v2_drafts:read");
+  assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), /could not be launched/);
+  w.chain.broken.clear();
+  const [first, second] = [await review(w), await review(w)];
+  assert.equal(first.metadataHash, second.metadataHash);
+  const answers = await Promise.all([w.launches.causeV5ConfirmCreate(first.intentId), w.launches.causeV5ConfirmCreate(second.intentId)]);
+  assert.equal(answers.filter(answer => answer.ok).length, 1);
+  assert.deepEqual([w.chain.launched.length, w.chain.launchSubmits], [1, 2]);
+});
+
+test("a review is dropped when the draft, the wallet or the account behind it changed", async () => {
+  const w = wizard();
+  const { intentId } = await review(w);
+  draft(w).metadata_hash = sha256("other").toString("hex");
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), "Cause launch details changed. Review the launch again.");
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate(randomUUID())), "Cause launch details changed. Review the launch again.");
+  w.viewer.ownerId = STRANGER; w.viewer.address = key(1).publicKey();
+  assert.equal(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), "Your account changed. Refresh and try again.");
+  w.viewer.signedIn = false;
+  assert.equal(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), "Sign in");
+  assert.equal(w.chain.launchSubmits, 0);
+});
+
+test("who may launch: the switch's creators, a checked identity or the Testnet waiver, and a wallet only its own key can move", async () => {
+  const refusals: Array<[Setup, (w: World) => void, RegExp]> = [
+    [{ creators: STRANGER }, () => {}, /not available for your account/],
+    [{ phase: "off" }, () => {}, /not available for your account/],
+    [{ kyc: "none" }, () => {}, /identity check/],
+    [{ waiver: false }, () => {}, /identity check/],
+    [{}, w => { w.chain.otherSigners = [{ key: key(9).publicKey(), weight: 1 }]; }, /can't run a cause yet/],
+    [{}, w => { w.chain.masterWeight = 0; }, /can't run a cause yet/],
+    [{}, w => { w.chain.horizonDown = true; }, /could not be launched right now/],
+    [{}, w => { w.chain.usernameHolder = key(9).publicKey(); }, /username on this cause/],
+    [{ attestorSecret: key(9).secret() }, () => {}, /could not be launched right now/],
+  ];
+  for (const [setup, change, expected] of refusals) {
+    const w = wizard(setup);
+    change(w);
+    assert.match(await errorOf(w.launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+    assert.equal(w.intents.size, 0);
+  }
+  const checked = wizard({ kyc: "approved", phase: "default", creators: "" });
+  assert.equal(await errorOf(checked.launches.causeV5ConfirmCreate((await review(checked)).intentId)), "ok");
+  assert.equal(checked.chain.launched[0].kyc_waived, false, "a real check is not recorded as a waiver");
+});
+
+test("the contract's own limits are checked here first, in bytes", async () => {
+  const long = "Đây là câu chuyện về lớp học ở vùng cao, nơi sáu mươi em nhỏ dùng chung mười hai cuốn sách cũ. ".repeat(6).trim();
+  const w = wizard({}, { story: long }, 7);
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate((await review(w)).intentId)), "ok");
+  const cause = parseCauseV5Campaign(w.chain.launched[0]);
+  assert.ok(Buffer.byteLength(cause.summary) <= 280 && long.startsWith(cause.summary) && !cause.summary.includes("\uFFFD"), "cut between characters");
+  assert.equal((await w.views.publicCauseV5(8n))?.page?.story, long);
+  for (const [form, expected] of [[{ recurring: true, stages: [{ title: "One", amountCents: 25_000, dueAt: "2027-02-20T00:00:00Z" }, { title: "Two", amountCents: 25_000, dueAt: "2027-02-25T00:00:00Z" }] }, /Recurring/],
+    [{ fundingDeadline: "2027-01-16T08:05:00.000Z" }, /1–365 days/], [{ fundingDeadline: "2028-02-01T00:00:00.000Z" }, /1–365 days/], [{ title: "ộ".repeat(31) }, /too long/]] as const)
+    assert.match(await errorOf(wizard({}, form).launches.causeV5PrepareCreate(OWNER, NEW)), expected);
+});
+
+test("nothing moves when the network fee cannot be paid, and a lost page write is finished later", async () => {
+  const w = wizard();
+  w.chain.sponsorRefuses = true;
+  assert.equal(await errorOf(w.launches.causeV5ConfirmCreate((await review(w)).intentId)), "sponsor limit");
+  assert.equal(draft(w).status, "failed");
+  w.chain.sponsorRefuses = false;
+  const { intentId } = await review(w);
+  const submitted = w.chain.launch;
+  assert.equal(submitted, "ok");
+  // The database stops answering right after the launch was sent.
+  const push = w.chain.launched.push.bind(w.chain.launched);
+  w.chain.launched.push = (...rows) => { w.chain.broken.add("cause_campaign_v2_drafts:update"); return push(...rows); };
+  assert.match(await errorOf(w.launches.causeV5ConfirmCreate(intentId)), /^checking: Cause is live on Stellar/);
+  w.chain.broken.clear();
+  const done = await w.launches.causeV5ReconcileCreate(OWNER, NEW);
+  assert.ok(done.ok);
+  assert.deepEqual([done.routeId, w.chain.launched.length], ["v5-8", 1]);
+});
+
+const catalog = async (w: World, query = "?offset=0&scope=browse") => {
+  const response = await w.lists.GET(new Request(`https://salapi.app/api/public/cause-campaign-v5/catalog${query}`));
+  return { status: response.status, edge: response.headers.get("Vercel-CDN-Cache-Control"), body: await response.json() as { ok: boolean; listed?: boolean; page?: { nextOffset: string | null; causes: Row[] } } };
+};
+
+test("an organizer's own list has every cause of theirs with its money, and costs anyone else no read on Stellar", async () => {
+  const w = wizard();
+  assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
+  const mine = await w.actions.causeV5OwnedCauses();
+  assert.ok(mine.ok);
+  assert.deepEqual(mine.rows.map(row => [row.routeId, row.state, row.photoUrl !== null]), [["v5-8", "Open", true], ["v5-7", "Open", false]], "newest first, and one without a readable page is still there");
+  assert.deepEqual([mine.rows[1].poolUnits, mine.rows[1].donatedUnits, mine.rows[1].withdrawnUnits, mine.rows[1].organizerFeeBps],
+    [w.chain.donated.toString(), w.chain.donated.toString(), "0", 300]);
+
+  // More causes than one page of the contract, from other people: still both of this organizer's, each once.
+  const [own] = w.chain.launched;
+  for (let id = 9n; id <= 53n; id++) w.chain.launched.push({ ...own, id, config: { ...own.config as Row, creator: key(90).publicKey() } });
+  const deep = await w.actions.causeV5OwnedCauses();
+  assert.deepEqual(deep.ok && deep.rows.map(row => row.routeId), ["v5-8", "v5-7"]);
+
+  w.chain.rpcDown = true;
+  assert.deepEqual(await w.actions.causeV5OwnedCauses(), { ok: false, code: "unavailable" }, "never an empty list when it could not be read");
+  w.chain.rpcDown = false;
+  w.viewer.signedIn = false;
+  assert.deepEqual(await w.actions.causeV5OwnedCauses(), { ok: false, code: "signed_out" });
+  w.viewer.signedIn = true; w.viewer.ownerId = STRANGER; w.calls.length = 0;
+  assert.deepEqual(await w.actions.causeV5OwnedCauses(), { ok: true, rows: [] });
+  assert.ok(!w.calls.some(call => call.startsWith("read:")), "no read on Stellar");
+  const off = wizard({ phase: "off" });
+  off.calls.length = 0;
+  assert.deepEqual([await off.actions.causeV5OwnedCauses(), off.calls], [{ ok: true, rows: [] }, []], "off: nothing at all is read");
+});
+
+test("the public catalog answers by the switch only: not there while off, unlisted in preview, the cards once it is default", async () => {
+  assert.deepEqual([(await catalog(wizard({ phase: "off" }))).status], [404]);
+  const w = wizard({ phase: "default" });
+  assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
+  const own = w.chain.launched[0];
+  Object.assign(own, { donated: 25n * USD, donor_count: 2 });
+  const page = await catalog(w);
+  assert.deepEqual([page.status, page.body.listed, page.body.page?.nextOffset, page.edge?.startsWith("max-age=60")], [200, true, null, true]);
+  // v5-7's page is not in the database here, so no card is made up for it.
+  assert.deepEqual(page.body.page?.causes.map(({ id, title, creatorUsername, location, state, paused, goal, total, netTotal, donorCount, recurring }) =>
+    ({ id, title, creatorUsername, location, state, paused, goal, total, netTotal, donorCount, recurring })),
+    [{ id: "8", title: FORM.title, creatorUsername: "books_for_malaya", location: "Quezon City", state: "Funding", paused: false, goal: "5000000000", total: "250000000", netTotal: "250000000", donorCount: 2, recurring: false }]);
+  const shown = async (change: Row, query?: string) => { Object.assign(own, { state: ["Open"], unlisted: false, frozen_at: null, donated: 25n * USD }, change); return (await catalog(w, query)).body.page?.causes.map(cause => cause.state); };
+  assert.deepEqual([await shown({ unlisted: true }), await shown({ state: ["Frozen"], frozen_at: 1n }), await shown({ state: ["Ended"], donated: 0n }), await shown({ state: ["Refunding"] }), await shown({ state: ["Paused"] })],
+    [[], [], [], ["Closed"], ["Funding"]]);
+  assert.deepEqual([await shown({ state: ["Paused"] }, "?offset=0"), await shown({ state: ["Ended"] }, "?offset=0"), await shown({}, "?offset=0")], [[], [], ["Funding"]], "Home lists only what takes gifts now");
+
+  // Pages follow the contract's ids, twenty at a time, with nothing twice and nothing skipped.
+  for (let id = 9n; id <= 47n; id++) w.chain.launched.push({ ...own, id });
+  const asked = async (offset: number) => { w.calls.length = 0; const { body } = await catalog(w, `?offset=${offset}&scope=browse`); return [body.page?.nextOffset, w.calls.filter(call => call === "read:campaigns").length]; };
+  assert.deepEqual([await asked(0), await asked(20), await asked(40), await asked(60)], [["20", 1], ["40", 2], [null, 2], [null, 1]]);
+  const ids = async (offset: number) => (await catalog(w, `?offset=${offset}&scope=browse`)).body.page?.causes.map(cause => cause.id);
+  assert.deepEqual([await ids(0), await ids(20), await ids(40)], [[], ["8"], []], "a cause whose page is another cause's is left out");
+
+  for (const query of ["?offset=-1", "?offset=1.5", "?offset=0&offset=20", "?scope=all", "?viewer=me", "?fresh=xyz"]) assert.equal((await catalog(w, query)).status, 400, query);
+  assert.equal((await catalog(w, "?fresh=0a1b2c3d")).edge, null, "the tab that just gave is never answered from, or kept on, the edge");
+  w.chain.rpcDown = true;
+  const down = await catalog(w);
+  assert.deepEqual([down.status, down.edge], [503, null]);
+  const preview = await catalog(wizard());
+  assert.deepEqual([preview.status, preview.body.listed, preview.body.page?.causes, preview.edge], [200, false, [], null]);
+});

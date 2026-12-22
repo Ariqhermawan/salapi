@@ -2,9 +2,11 @@ import "server-only";
 
 import { parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { projectCauseV1CatalogCause } from "@/lib/server/causeCampaignV1";
 import { projectCauseV2CatalogCause } from "@/lib/server/causeCampaignV2";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
+import { causeV5PageOf } from "@/lib/server/causeV5Pages";
 
 /*
  * The cover behind a donation's Activity row and receipt card (source `ActivityCard`: "a gift to a cause sits on the
@@ -22,9 +24,10 @@ export async function readDonationCoverPublications(contractId: string, campaign
 }
 
 /** The verified cover of this campaign, or null. `raw` is the campaign Activity read on-chain. */
-export function verifiedDonationCover(causeVersion: 1 | 2 | 3 | 4, contractId: string, raw: unknown, stored: DonationCoverPublication | undefined): string | null {
+export function verifiedDonationCover(causeVersion: 1 | 2 | 3 | 4 | 5, contractId: string, raw: unknown, stored: DonationCoverPublication | undefined): string | null {
   if (!stored) return null;
   try {
+    if (causeVersion === 5) return causeV5PageOf(parseCauseV5Campaign(raw), stored)?.photos[0] ?? null;
     const projected = causeVersion === 1 ? projectCauseV1CatalogCause(parseCauseV1Campaign(raw), stored, contractId)
       : projectCauseV2CatalogCause(parseCauseV2Campaign(raw), stored, contractId);
     return projected?.coverSrc ?? null;

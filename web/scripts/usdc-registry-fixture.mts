@@ -59,6 +59,7 @@ export type Registry = {
   env: Record<string, string | undefined>;
   stellar: Record<string, unknown>;
   rollout: typeof import("../lib/server/usdcRollout.ts");
+  causeV5Rollout: typeof import("../lib/server/causeV5Rollout.ts");
   causes: typeof import("../lib/server/causeDeployments.ts");
   vaults: typeof import("../lib/server/vaultDeployments.ts");
   vaultKey: typeof import("../lib/vault-key.ts");
@@ -97,13 +98,14 @@ export function loadRegistry(options: { env?: Record<string, string | undefined>
   const routes = run<Registry["routes"]>(compile(options.bareIdGrace === false
     ? routeSource.replace(GRACE, "export const CAUSE_ACTION_BARE_ID_GRACE = false;") : routeSource), {}, env);
   const rollout = run<Registry["rollout"]>(compile(source("../lib/server/usdcRollout.ts")), {}, env);
+  const causeV5Rollout = run<Registry["causeV5Rollout"]>(compile(source("../lib/server/causeV5Rollout.ts")), { "@/lib/server/usdcRollout": rollout }, env);
   const causes = run<Registry["causes"]>(compile(causeSource), {
-    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey, "@/lib/cause-deployment": routes,
+    "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/server/causeV5Rollout": causeV5Rollout, "@/lib/vault-key": vaultKey, "@/lib/cause-deployment": routes,
   }, env);
   const vaults = run<Registry["vaults"]>(compile(vaultSource), {
     "@/lib/server/stellar": stellar, "@/lib/server/usdcRollout": rollout, "@/lib/vault-key": vaultKey,
   }, env);
-  return { env, stellar, rollout, causes, vaults, vaultKey, routes };
+  return { env, stellar, rollout, causeV5Rollout, causes, vaults, vaultKey, routes };
 }
 
 /** The registry exactly as production loads it after PR-06: the USDC ids pinned in lib/server/stellar.ts. */

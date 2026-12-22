@@ -1,0 +1,176 @@
+"use server";
+
+import { causeV5RouteId } from "@/lib/cause-deployment";
+import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import type { CauseV5Gift, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftInput, CauseV5GiftResult, CauseV5GiftReview } from "@/lib/cause-v5-view";
+import { readAccountBalances } from "@/lib/server/accountSpending";
+import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { closeGift, donorTotal, giftFigures, readGift, saveGift, settleGift } from "@/lib/server/causeV5Gifts";
+import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { nowSeconds } from "@/lib/server/causeV5Views";
+import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
+import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, sc, submitPreparedContractCallAs } from "@/lib/server/stellar";
+import { getConfirmSigning } from "@/lib/server/userWallet";
+import { NETWORK_FEE_ESTIMATE_STROOPS } from "@/lib/spend-check";
+import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
+import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
+
+/*
+ * Give to a Cause v5 cause: the gift and the organizer's tip in one payment (contract `donate`). The typed dollars are the
+ * USDC, exactly; no price is read. The gift is saved with its hash before it is submitted, and from then on only Stellar
+ * says what became of it: an unknown outcome is looked up, never sent again.
+ */
+
+const MIN_GIFT_CENTS = 100n;
+const MAX_CENTS = 100_000_000_00n;
+
+class GiftRefusal extends Error {
+  constructor(readonly code: CauseV5GiftCode) { super(`Cause v5 gift: ${code}`); }
+}
+
+function giftFailure(error: unknown): CauseV5GiftFailure {
+  if (error instanceof GiftRefusal) return { ok: false, code: error.code };
+  const { code } = causeV5Failure(error);
+  if (code === "not_owner") return { ok: false, code: "no_wallet" };
+  return { ok: false, code: code === "signed_out" || code === "network_fee" || code === "expired" || code === "not_found" ? code : "unavailable" };
+}
+
+/** Typed dollars to USDC units; `min` cents or a refusal. Empty text is zero, which only a tip may be. */
+function typedUnits(value: unknown, min: bigint, code: "invalid_amount" | "invalid_tip"): bigint {
+  const text = typeof value === "string" ? value.trim() : null;
+  if (text === null || !/^(?:\d{1,9}(?:\.\d{1,2})?)?$/.test(text)) throw new GiftRefusal(code);
+  const [whole, fraction = ""] = text.split(".");
+  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  if (cents < min || cents > MAX_CENTS) throw new GiftRefusal(code);
+  return usdCentsToUsdcUnits(cents);
+}
+
+function routeOf(value: unknown): { routeId: string; id: bigint } {
+  const route = causeV5RouteId(value);
+  if (!route || causeV5Phase() === "off") throw new GiftRefusal("not_found");
+  return { routeId: `v5-${route.id}`, id: route.id };
+}
+
+/** Whether the cause takes this donor's gift now. The contract checks the same again. */
+function refuseClosed(campaign: CauseV5Campaign, donor: string): void {
+  if (campaign.causeWallet === donor) throw new GiftRefusal("own_wallet");
+  if (campaign.state === "Paused") throw new GiftRefusal("paused");
+  if (campaign.state !== "Open" || nowSeconds() >= campaign.deadline) throw new GiftRefusal("closed");
+}
+
+const giftArgs = (id: bigint, donor: string, amount: bigint, tip: bigint) => [sc.u64(id), sc.addr(donor), sc.i128(amount), sc.i128(tip)];
+
+/** Why Stellar would not take the payment, from the donor's balances read again. The contract's codes are never decoded. */
+async function notTaken(message: string, address: string, amountUnits: bigint, fee: bigint): Promise<CauseV5GiftFailure> {
+  if (networkFeeRefused(message)) return { ok: false, code: "network_fee" };
+  const now = await readAccountBalances(address).catch(() => null);
+  const failure = usdcContractSubmitFailure(message, { amountUnits, feeStroops: now?.ok && now.networkFeeSponsored ? 0n : fee,
+    usdc: now?.ok ? now.usdc ?? null : null, xlm: now?.ok ? now.balance : null });
+  return "code" in failure ? failure : giftFailure(new Error(message));
+}
+
+export async function causeV5PrepareGift(input: CauseV5GiftInput): Promise<CauseV5GiftReview | CauseV5GiftFailure> {
+  try {
+    if (!record(input)) throw new GiftRefusal("not_found");
+    const { routeId, id } = routeOf(input.routeId);
+    const amount = typedUnits(input.amountUsd, MIN_GIFT_CENTS, "invalid_amount"), tip = typedUnits(input.tipUsd, 0n, "invalid_tip");
+    const wallet = await getConfirmationWallet();
+    const { contractId } = await verifiedCauseV5();
+    // Together, because each is a round trip. They are read in order below, so the first refusal still decides.
+    const causeRead = readCauseV5(id), openRead = readGift(wallet, { campaignId: id }), balancesRead = readAccountBalances(wallet.address);
+    const preparing = prepareContractCallAs(wallet.address, contractId, "donate", giftArgs(id, wallet.address, amount, tip));
+    for (const read of [causeRead, openRead, balancesRead, preparing]) read.catch(() => {});
+    const cause = await causeRead;
+    if (!cause) throw new GiftRefusal("unavailable");
+    refuseClosed(cause.campaign, wallet.address);
+    const open = await openRead;
+    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
+    const balances = await balancesRead;
+    if (!balances.ok || balances.ownerId !== wallet.ownerId || !balances.usdc) return usdcBalanceUnavailableResult();
+    const { usdc, balance: xlm, networkFeeSponsored } = balances;
+    const check = (fee: bigint) => usdcSpendCheck({ amountUnits: amount + tip, usdc, xlm, feeStroops: networkFeeSponsored ? 0n : fee });
+    const before = check(NETWORK_FEE_ESTIMATE_STROOPS);
+    if (!before.ok) return usdcShortfallResult(before);
+    let prepared: Awaited<typeof preparing>;
+    try { prepared = await preparing; }
+    catch (error) { return await notTaken(error instanceof Error ? error.message : "", wallet.address, amount + tip, NETWORK_FEE_ESTIMATE_STROOPS); }
+    const withFee = check(BigInt(prepared.feeStroops));
+    if (!withFee.ok) return usdcShortfallResult(withFee);
+    const intent = await createConfirmationIntent({ action: "cause_v5_donate", expectedWallet: wallet, transactionXdr: prepared.transactionXdr,
+      feeStroops: prepared.feeStroops, payload: { kind: "cause_v5_donate", routeId, contractId, donor: wallet.address, asset: "USDC", token: cause.campaign.token,
+        title: cause.campaign.title, organizerFeeBps: cause.campaign.organizerFeeBps, amountUnits: amount.toString(), tipUnits: tip.toString() } });
+    return { ok: true, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt), ...giftFigures(routeId, cause.campaign.title, amount, tip) };
+  } catch (error) { return giftFailure(error); }
+}
+
+export async function causeV5ConfirmGift(intentId: string, showUsername: boolean): Promise<CauseV5GiftResult> {
+  try {
+    const intent = await consumedReview(intentId, "cause_v5_donate");
+    if (intent.used) {
+      // Say what that Confirm did. When it cannot be read, never "try again"; when nothing was saved, nothing was sent.
+      const earlier = await readGift({ ownerId: intent.ownerId, address: intent.walletAddress }, { transactionXdr: intent.transactionXdr })
+        .then(gift => gift && settleGift(gift)).catch((): CauseV5Gift => ({ state: "checking", hash: null }));
+      if (!earlier) throw new GiftRefusal("expired");
+      return { ok: true, gift: earlier };
+    }
+    const review = record(intent.payload) ? intent.payload : {};
+    const { id } = routeOf(review.routeId);
+    const units = /^(?:0|[1-9]\d{0,18})$/;
+    if (typeof review.amountUnits !== "string" || typeof review.tipUnits !== "string" || !units.test(review.amountUnits) || !units.test(review.tipUnits))
+      throw new GiftRefusal("expired");
+    const amount = BigInt(review.amountUnits), tip = BigInt(review.tipUnits);
+    const { publicKey, signing } = await getConfirmSigning(intent);
+    prewarmSubmission();
+    const [cause, open] = await Promise.all([readCauseV5(id), readGift({ ownerId: intent.ownerId, address: publicKey }, { campaignId: id })]);
+    if (!cause) throw new GiftRefusal("unavailable");
+    const { campaign, contractId } = cause;
+    refuseClosed(campaign, publicKey);
+    if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
+      || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
+    // ponytail: read, then save. Two confirms in the same instant can still both pass; each is a gift the donor reviewed.
+    if (open && (await settleGift(open)).state === "checking") throw new GiftRefusal("gift_checking");
+    const mark = await donorTotal(contractId, id, publicKey);
+    const expected = { source: publicKey, contractId, method: "donate", args: giftArgs(id, publicKey, amount, tip), feeStroops: intent.feeStroops };
+    const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
+    const gift = await saveGift({ ownerId: intent.ownerId, address: publicKey, contractId, campaignId: id, title: campaign.title,
+      organizerFeeBps: campaign.organizerFeeBps, amount, tip, mark, hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops });
+    // From here the money may move, so a gift is always the answer. A name that cannot be saved leaves the donor Anonymous.
+    try {
+      if (showUsername === true)
+        await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: id.toString(), transactionHash: hash, showUsername: true });
+      const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+      if (sent.ok) return { ok: true, gift: await closeGift(gift, "confirmed", Date.now()) };
+      if (!sent.pending) {
+        // Refused before it was sent, or failed on Stellar: nothing moved, and the balances say why.
+        await closeGift(gift, "failed", 0);
+        return await notTaken(sent.error, publicKey, amount + tip, BigInt(intent.feeStroops));
+      }
+    } catch (error) { causeV5Failure(error); }
+    return { ok: true, gift: { state: "checking", hash } };
+  } catch (error) { return giftFailure(error); }
+}
+
+export async function causeV5CheckGift(hash: string): Promise<CauseV5GiftResult> {
+  try {
+    if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash) || causeV5Phase() === "off") throw new GiftRefusal("not_found");
+    const gift = await readGift(await getConfirmationWallet(), { hash });
+    if (!gift) throw new GiftRefusal("not_found");
+    return { ok: true, gift: await settleGift(gift) };
+  } catch (error) { return giftFailure(error); }
+}
+
+export async function causeV5PendingGift(routeId: string): Promise<{ ok: true; gift: CauseV5Gift | null } | CauseV5GiftFailure> {
+  try {
+    const { id } = routeOf(routeId);
+    const open = await readGift(await getConfirmationWallet(), { campaignId: id });
+    const gift = open && await settleGift(open);
+    return { ok: true, gift: gift?.state === "failed" ? null : gift };
+  } catch (error) { return giftFailure(error); }
+}
+
+export async function causeV5CancelGift(intentId: string): Promise<{ ok: boolean }> {
+  try { return { ok: await cancelConfirmationIntent(intentId, "cause_v5_donate") }; }
+  catch { return { ok: false }; }
+}
