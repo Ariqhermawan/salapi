@@ -84,8 +84,10 @@ test("Phone version never covers Home's content on a laptop", async ({ page, bas
     await page.goto("/");
     const button = page.getByTestId("web-phone-version");
     await expect(button).toBeVisible({ timeout: 30_000 });
-    // In the page's own flow, not over it.
+    // In the page's own flow, not over it, and last: under the week's causes whether or not the LIVE strip has a row.
     await expect(button).toHaveCSS("position", "static");
+    expect(await button.evaluate(node => [...node.parentElement!.children].filter(el => el !== node && el.getBoundingClientRect().height > 0)
+      .every(el => el.getBoundingClientRect().bottom <= node.getBoundingClientRect().top)), "the last part of the page").toBe(true);
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
   await expect(page.getByTestId("web-phone-version")).toHaveCSS("position", "fixed");

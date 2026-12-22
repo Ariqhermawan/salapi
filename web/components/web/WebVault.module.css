@@ -1,7 +1,7 @@
 /* The web version's Disaster Vault (canvas board C-Vault, owner decision 16 Dec 2026), in the Cause page's language.
    Shown on a computer only (globals.css [data-web-only]); Light and Dark read the app's tokens. No room of its own under
    the page: the shell already keeps 104 px under it for the dock (globals.css [data-web-wide]). */
-.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 27vw, 420px); column-gap: clamp(20px, 2.2vw, 32px); align-items: start;
+.page { display: grid; grid-template-columns: minmax(0, 1fr) clamp(372px, 27vw, 420px); column-gap: clamp(20px, 2.2vw, 32px); align-items: start;
   width: var(--web-col); margin: 0 auto; padding: 24px 0 0; color: var(--sl-ink); font-family: var(--font-sans); }
 /* One screen (owner, 16 Dec 2026): the column ends where the shell's 104 px for the dock starts (24 + 100dvh - 128 + 104),
    and the banner takes what the rows under it leave. A window too short for that scrolls, as before. */

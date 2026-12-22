@@ -135,9 +135,10 @@
 .phoneSwitch { position:fixed; left:24px; bottom:24px; z-index:21; display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border:1px solid var(--sl-line); border-radius:999px; background:var(--sl-surface); color:var(--sl-ink); font-size:14px; font-weight:500; box-shadow:var(--sl-card-shadow); }
 .phoneSwitch:hover { color:var(--sl-primary); }
 /* Its longest word (vi, 178 px) needs a 210 px gutter beside the 1296 px column. Narrower, it covered LIVE and the first
-   cause (22 Dec 2026), so it closes the page instead, in the middle under the week's causes. */
+   cause (22 Dec 2026), so it closes the page instead, in the middle under the week's causes: row 8, or
+   it took the LIVE strip's row while that is empty. */
 @media (max-width:1720px) {
-  .phoneSwitch { position:static; grid-column:1 / -1; justify-self:center; margin-top:12px; }
+  .phoneSwitch { position:static; grid-area:8 / 1 / auto / -1; justify-self:center; margin-top:12px; }
   /* Not shown while the causes are read: their list would push it down the page. */
   .lead[aria-hidden] ~ .phoneSwitch { visibility:hidden; }
 }
