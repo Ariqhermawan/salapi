@@ -476,13 +476,15 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const opensAt = view?.owner && claimable && currentStage ? causeV2ClaimOpensAt(currentStage.approvedAt, BigInt(view.now)) : null;
   const waitText = opensAt && ready ? c("You can claim from {date}. A payout opens 24 hours after the third rating, so donors have time to report a problem.",
     { date: formatCauseDate(opensAt, locale, { withYear: false, withTime: true }) }) : "";
-  // The wait can end while the page is open: coming back to it reads the cause again.
+  // The wait can end while the page is open: at that time, or on coming back to the page, the cause is read again.
+  const opensInMs = opensAt && view ? Number(BigInt(opensAt) - BigInt(view.now)) * 1000 : 0;
   useEffect(() => {
-    if (!opensAt) return;
+    if (!opensInMs) return;
     const reread = () => void causeV2ReadPayout(routeId).then(result => { if (result.ok) setView(result); });
+    const timer = window.setTimeout(reread, opensInMs + 6_000); // one ledger later
     window.addEventListener("focus", reread);
-    return () => window.removeEventListener("focus", reread);
-  }, [opensAt, routeId]);
+    return () => { window.clearTimeout(timer); window.removeEventListener("focus", reread); };
+  }, [opensInMs, routeId]);
   const missingText = missingLine && proofDue && ready
     ? `${missingLine} ${c("If no proof is posted by {date}, refunds open.", { date: formatCauseDate(proofDue, locale, { withYear: false, withTime: true }) })}` : missingLine;
   const ratings = Math.min(currentStage?.ratingsCount ?? 0, CAUSE_V2_RATINGS_NEEDED);

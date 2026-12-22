@@ -45,6 +45,7 @@ import type { CausePartner } from "@/lib/cause-partner";
 import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { localizeSeedCampaign } from "@/lib/i18n/cause-seed-content";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -777,7 +778,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         </div>
         <p className={styles.rtWord} aria-live="polite">{t(RATING_WORDS[ratingStars] as Exclude<typeof RATING_WORDS[number], "">)}</p>
         {commentBox}
-        {ratingError && <p className={styles.error} role="alert">{ratingError}</p>}
+        {ratingError && <p className={styles.error} role="alert">{balanceMessage(locale, ratingError)}</p>}
         <div className={styles.sheetActions} style={{ marginTop: 12 }}>
           <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={ratingBusy} onClick={() => void sendRating()}>{ratingBusy ? t("Sending…") : t("Send rating")}</button>
           <button type="button" className={`${styles.btn} ${styles.btnSecondary}`} disabled={ratingBusy} onClick={() => setRating(false)}>{t("Not now")}</button>

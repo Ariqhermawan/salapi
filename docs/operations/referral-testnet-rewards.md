@@ -116,5 +116,4 @@ curl -s -H "Authorization: Bearer $CRON_SECRET" https://salapi.app/api/cron/admi
 - Referral qualification uses the current market estimate, so a referred account's qualifying state can change with the XLM/USDC quote.
 - An unknown Horizon outcome stays pending. The treasury lease is then left to expire, about 3 minutes, so nothing else is built on the same sequence meanwhile.
 - A wallet whose custodial key cannot be decrypted keeps a `pending` row. Each sweep tries it again and then moves it to the back of the queue (`updated_at`), so it never blocks other wallets.
-- An account deleted by hand in Supabase Auth, or before this rule went live, leaves no fingerprint: the same Google account can then get the grant once more.
 - Local development has no treasury, so both paths stay unavailable there.

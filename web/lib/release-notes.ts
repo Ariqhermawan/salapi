@@ -15,7 +15,7 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       en: ["The 100 Testnet USDC welcome gift is given once per Google account, also if you delete your account and sign up again. Privacy explains the one-way code Salapi keeps for this.", "Organizers can claim a stage 24 hours after the third rating, so donors have time to report a problem."],
       tl: ["Isang beses lang ibinibigay ang 100 Testnet USDC na welcome gift sa bawat Google account, kahit burahin mo ang account mo at mag-sign up ulit. Ipinapaliwanag sa Privacy ang one-way code na itinatago ng Salapi para rito.", "Puwedeng i-claim ng organizer ang isang stage 24 oras pagkatapos ng ikatlong rating, para may oras ang donors na mag-report ng problema."],
       id: ["Hadiah sambutan 100 USDC Testnet diberikan sekali per akun Google, juga kalau kamu menghapus akun lalu mendaftar lagi. Halaman Privasi menjelaskan kode satu arah yang disimpan Salapi untuk ini.", "Penggalang bisa mengklaim satu tahap 24 jam setelah penilaian ketiga, supaya donatur sempat melaporkan masalah."],
-      vi: ["Quà chào mừng 100 USDC Testnet chỉ được tặng một lần cho mỗi tài khoản Google, kể cả khi bạn xóa tài khoản rồi đăng ký lại. Trang Quyền riêng tư giải thích mã một chiều mà Salapi giữ cho việc này.", "Người tổ chức có thể nhận tiền của một giai đoạn sau 24 giờ kể từ đánh giá thứ ba, để người quyên góp kịp báo cáo vấn đề."],
+      vi: ["Quà chào mừng 100 USDC Testnet chỉ được tặng một lần cho mỗi tài khoản Google, kể cả khi bạn xóa tài khoản rồi đăng ký lại. Trang Quyền riêng tư giải thích mã một chiều mà Salapi giữ cho việc này.", "Người tổ chức có thể nhận tiền của một giai đoạn 24 giờ sau đánh giá thứ ba, để người quyên góp kịp báo cáo vấn đề."],
     },
   },
   {

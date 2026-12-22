@@ -10,6 +10,7 @@ import * as money from "../lib/money.ts";
 import { moneyMessage } from "../lib/i18n/revamp-money.ts";
 import { walletMessage } from "../lib/i18n/wallet-parity.ts";
 import { causeOrganizerText } from "../lib/i18n/cause-organizer.ts";
+import { balanceMessage } from "../lib/i18n/insufficient-balance.ts";
 
 // Network fee sponsorship (docs/usdc-migration/FEE-SPONSORSHIP.md). Isolated fixtures only: no request leaves the
 // process, no key below is real, and nothing is ever submitted to a network.
@@ -494,15 +495,22 @@ test("policy: one wallet's envelopes offer at most 20 XLM in 24 hours, however h
 test("the sponsor's refusals read in four languages wherever a write can be refused", () => {
   const { api } = setup(ON);
   for (const refusal of [api.NETWORK_FEE_SPONSOR_DAILY_LIMIT, api.NETWORK_FEE_SPONSOR_UNAVAILABLE, api.NETWORK_FEE_SPONSOR_FEE_CAP])
-    for (const text of [moneyMessage, walletMessage, causeOrganizerText]) {
+    for (const text of [moneyMessage, walletMessage, causeOrganizerText, balanceMessage]) {
       assert.equal(text("en", refusal), refusal);
       assert.equal(new Set((["en", "tl", "id", "vi"] as const).map(locale => text(locale, refusal))).size, 4, refusal);
     }
 });
 
 test("the TTL keeper and the treasury pay for themselves: neither goes through the sponsor or its limits", () => {
-  for (const file of ["contractTtl.ts", "usdcTreasury.ts"])
-    assert.doesNotMatch(readFileSync(new URL(`../lib/server/${file}`, import.meta.url), "utf8"), /@\/lib\/server\/(?:stellar|networkFeeSponsor)"|network_fee_sponsorships/, file);
+  // From stellar.ts, which holds the sponsored submit, they may take addresses and settings only.
+  const settings = ["CONTRACTS", "disasterV4Id", "FRIENDBOT", "RPC_URL"];
+  for (const file of ["contractTtl.ts", "usdcTreasury.ts", "usdcGrants.ts", "referralPayouts.ts"]) {
+    const source = readFileSync(new URL(`../lib/server/${file}`, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /networkFeeSponsor"|network_fee_sponsorships|import\(/, file);
+    for (const [, names] of source.matchAll(/import \{([^}]*)\} from "[^"]*\/stellar";/g))
+      for (const name of names.split(",").map(part => part.trim()).filter(Boolean)) assert.ok(settings.includes(name), `${file} takes ${name}`);
+    assert.doesNotMatch(source.replace(/import \{[^}]*\} from "[^"]*\/stellar";/g, ""), /\/stellar"/, file);
+  }
 });
 
 test("policy: a warmed sponsor read stands in once, for that sponsor, at most 5 s old; otherwise the check reads live", async () => {

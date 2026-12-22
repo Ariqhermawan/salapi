@@ -165,8 +165,7 @@ async function sponsorBalanceForCheck(sponsorPublic: string, now: () => number):
 }
 
 /** What the sponsor already offered for this wallet's other envelopes in the last 24 h, in stroops, or null when unread.
- *  ponytail: a read of its own next to the reservation, whose count stays the hard limit. Move the sum into
- *  reserve_network_fee_sponsorship when Mainnet needs one figure for both. */
+ *  ponytail: move this sum into reserve_network_fee_sponsorship when the figure is worked out again for Mainnet. */
 async function offeredToday(envelope: SponsoredEnvelope, policy: SponsorPolicy, now: () => number): Promise<bigint | null> {
   try {
     const { data, error } = await createSupabaseAdmin().from("network_fee_sponsorships").select("fee_stroops")

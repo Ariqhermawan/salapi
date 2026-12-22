@@ -90,7 +90,8 @@ Order for each envelope (`submitUserSigned` in `stellar.ts`, `authorizeSponsored
    day (693 envelopes of 105 wallets): the median offer was 0.012 XLM, the 99th percentile 0.237, the highest 0.615, and
    the most one wallet offered in 24 h was 1.726 XLM over 33 envelopes. So it is about 11 times the busiest wallet, and
    two envelopes at the 10 XLM cap still fit. The daily TTL keeper (its own Friendbot payer per run) and the treasury
-   (grants and referral rewards, its own key and sequence) submit without the sponsor, so neither is counted.
+   (grants and referral rewards, its own key and sequence) submit without the sponsor, so neither is counted. An account
+   that does not exist yet when its grant runs is still created by the sponsor, as at sign-in.
 5. Only then does the sponsor sign the fee-bump, and it is submitted once.
 
 A refusal answers before anything is submitted, with copy that says nothing was sent:
