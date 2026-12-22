@@ -59,12 +59,16 @@ export async function settleOrganizerStep(step: OrganizerStep): Promise<Organize
     const read = await readCauseV5(step.campaignId).catch(() => null);
     if (read) status = stepMark(step.action, read.campaign) > step.mark ? "confirmed" : "failed";
   }
-  if (status === "submitting") return status;
+  if (status !== "submitting") await closeOrganizerStep(step, status);
+  return status;
+}
+
+/** Records how a step ended. "failed" without asking Stellar is only for one that was certainly never sent. */
+export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed" | "failed"): Promise<void> {
   const now = new Date().toISOString();
   const { error } = await createSupabaseAdmin().from(TABLE).update({ status, updated_at: now, confirmed_at: now })
     .eq("operation_id", step.id).in("status", ["submitting", "pending"]);
   if (error) throw new Error("The cause step could not be saved.");
-  return status;
 }
 
 /** Settles this organizer's open steps on one cause. True while the outcome of any of them is still unknown. */

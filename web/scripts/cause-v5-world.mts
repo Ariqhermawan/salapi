@@ -48,6 +48,8 @@ export function world(setup: Setup = {}) {
     withdraw: "ok" as Outcome, forward: "ok" as Outcome, forwards: [] as Transaction[], withdrawSubmits: 0, rpcDown: false, horizonDown: false,
     /** Hashes the RPC does not know, as after its few days of history: every one, or only the exchange payments. */
     forgets: "none" as "none" | "payments" | "all",
+    /** The fee sponsor refuses before anything is sent. */
+    sponsorRefuses: false,
     exchange: { memoRequired: false, trustline: true, missing: false, limit: "922337203685.4775807", ...setup.exchange },
     /** Ledgers the RPC node that reads the account is behind. */
     behind: 0n,
@@ -82,7 +84,10 @@ export function world(setup: Setup = {}) {
   const storage = { from: (bucket: string) => {
     assert.equal(bucket, "cause-campaign-v2-proof", "proof photos are kept in the private bucket");
     return {
-      async upload(path: string, bytes: Uint8Array) { files.set(path, new Uint8Array(bytes)); return { data: { path }, error: null }; },
+      async upload(path: string, bytes: Uint8Array, options: { upsert?: boolean }) {
+        if (files.has(path) && !options.upsert) return { data: null, error: { message: "already there" } };
+        files.set(path, new Uint8Array(bytes)); return { data: { path }, error: null };
+      },
       async download(path: string) { const bytes = files.get(path); return bytes ? { data: new Blob([bytes as BlobPart]), error: null } : { data: null, error: { message: "missing" } }; },
     };
   } };
@@ -97,7 +102,7 @@ export function world(setup: Setup = {}) {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
       if (inserted && name !== "cause_v5_withdrawals") {
-        const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), ...inserted };
+        const row: Row = { operation_id: randomUUID(), proof_id: randomUUID(), created_at: new Date(Number(chain.now) * 1000).toISOString(), ...inserted };
         rows.push(row);
         return { data: [row], error: null };
       }
@@ -122,6 +127,7 @@ export function world(setup: Setup = {}) {
       neq(column: string, value: unknown) { filters.push(row => row[column] !== value); return query; },
       in(column: string, values: unknown[]) { filters.push(row => values.includes(row[column])); return query; },
       lt(column: string, value: number) { filters.push(row => Number(row[column]) < value); return query; },
+      gte(column: string, value: string) { filters.push(row => String(row[column]) >= value); return query; },
       is(column: string, value: unknown) { filters.push(row => row[column] === value); return query; },
       order(column: string) { newest = column; return query; },
       limit(count: number) { limit = count; return query; },
@@ -185,6 +191,7 @@ export function world(setup: Setup = {}) {
     chain.stepSubmits++;
     const hash = sha256(xdr).toString("hex");
     assert.equal(tables.cause_campaign_v2_operations.at(-1)?.transaction_hash, hash, "the hash is saved before the step is submitted");
+    if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
     if (method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
     return submit(chain.step, hash, () => {
       if (method === "claim_income") { chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }

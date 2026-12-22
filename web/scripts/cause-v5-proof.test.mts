@@ -91,9 +91,14 @@ test("a photo the team removed is gone, and a photo that is not the proven one i
   assert.equal(await w.proofs.publicProofPhoto(7n, hash, "0"), null);
   w.files.delete(path);
   assert.equal(await w.proofs.publicProofPhoto(7n, hash, "0"), null);
+  await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
+  await withdraw(w, { ...FIRST, grossUnits: (20n * USD).toString(), note: "More books" });
+  await done(w.actions.causeV5ConfirmProof(await proof(w))); // the very same picture, on a later proof
+  assert.ok(await w.proofs.publicProofPhoto(7n, w.chain.proofs[1].hash, "0"));
+  assert.equal(await w.proofs.publicProofPhoto(7n, hash, "0"), null, "a later proof never brings a removed photo back");
   assert.equal(await w.proofs.publicProofPhoto(8n, hash, "0"), null, "another cause does not hold this proof");
   w.chain.proofs.push({ hash: "ab".repeat(32), at: w.chain.now });
-  assert.deepEqual((await w.views.publicCauseV5(7n))?.proofs?.map(posted => posted.photos.length), [0, 1], "a proof posted elsewhere shows without photos");
+  assert.deepEqual((await w.views.publicCauseV5(7n))?.proofs?.map(posted => posted.photos.length), [0, 1, 1], "a proof posted elsewhere shows without photos");
 });
 
 test("a step nobody saw land is looked up, never sent again", async () => {
@@ -132,6 +137,36 @@ test("a step that never landed waits for its expiry, then can be reviewed again"
   w.chain.step = "ok"; w.chain.rpcDown = false;
   await done(w.actions.causeV5ConfirmShare(await share(w)));
   assert.deepEqual(w.chain.incomePayments, [FEE + TIPS]);
+});
+
+test("a fee the sponsor refuses is told as it is, and the step can be reviewed again at once", async () => {
+  const w = await withdrawn();
+  w.chain.sponsorRefuses = true;
+  assert.equal(await code(w.actions.causeV5ConfirmProof(await proof(w))), "network_fee");
+  assert.deepEqual(operations(w), [["submit_proof", "failed"]]);
+  w.chain.sponsorRefuses = false;
+  await done(w.actions.causeV5ConfirmProof(await proof(w)));
+});
+
+test("made-up proof links never reach Stellar, and one organizer prepares at most twenty proofs a day", async () => {
+  const w = await withdrawn();
+  const reads = () => w.calls.filter(call => call === "read:campaign" || call === "read:proofs").length;
+  const before = reads();
+  assert.equal(await w.proofs.publicProofMetadata(7n, "cd".repeat(32)), null);
+  assert.equal(await w.proofs.publicProofPhoto(7n, "cd".repeat(32), "0"), null);
+  assert.equal(reads(), before);
+  assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(10), await photo(10)]))), "ok", "one picture chosen twice");
+  for (let count = 1; count < 20; count++) await proof(w);
+  assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(10)]))), "unavailable");
+  for (const row of w.tables.cause_campaign_v2_proofs) row.created_at = "2026-01-01T00:00:00.000Z";
+  await proof(w);
+});
+
+test("a wallet signed by a passkey is told before it picks photos", async () => {
+  const w = await withdrawn();
+  w.tables.wallets[0].custody = "turnkey";
+  assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(10)]))), "passkey_wallet");
+  assert.equal(await code(w.actions.causeV5PrepareShare("v5-7")), "passkey_wallet");
 });
 
 test("a review that no longer fits the cause sends nothing", async () => {

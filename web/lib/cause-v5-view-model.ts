@@ -70,7 +70,8 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
 }
 
 /** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step. */
-export function proofBlock(campaign: CauseV5Campaign, { rows, openReport }: Pick<CauseV5OrganizerInput, "rows" | "openReport">): CauseV5BlockReason | null {
+export function proofBlock(campaign: CauseV5Campaign, { rows, openReport, passkey }: Pick<CauseV5OrganizerInput, "rows" | "openReport" | "passkey">): CauseV5BlockReason | null {
+  if (passkey) return "passkey_wallet";
   if (rows === null || openReport === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
   if (campaign.state === "Closed") return "withdrawals_closed";
@@ -79,7 +80,8 @@ export function proofBlock(campaign: CauseV5Campaign, { rows, openReport }: Pick
   return openReport ? "open_report" : null;
 }
 
-export function claimBlock(campaign: CauseV5Campaign, { rows }: Pick<CauseV5OrganizerInput, "rows">): CauseV5BlockReason | null {
+export function claimBlock(campaign: CauseV5Campaign, { rows, passkey }: Pick<CauseV5OrganizerInput, "rows" | "passkey">): CauseV5BlockReason | null {
+  if (passkey) return "passkey_wallet";
   if (rows === null) return "unavailable";
   if (campaign.incomeClaimable > 0n) return null;
   return campaign.incomeHeld > 0n && campaign.state !== "Frozen" ? "proof_needed" : "nothing_to_claim";

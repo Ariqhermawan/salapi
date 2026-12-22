@@ -10,7 +10,7 @@ import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlig
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
-import { organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
+import { closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
@@ -282,14 +282,18 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
       action: kind === "proof" ? "submit_proof" : "claim_fee", hash: preparedContractCallHashAs(signing, intent.transactionXdr, expected),
       transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops, ...(proofHash ? { proofHash } : { amount: campaign.incomeClaimable }) });
     // From here it may have landed, so only Stellar's answer counts, never an error.
-    let status: OrganizerStepStatus = "submitting";
+    let status: OrganizerStepStatus = "submitting", feeRefused = false;
     try {
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+      // The sponsor refused the fee before anything was sent, so it can be reviewed again at once.
+      feeRefused = !sent.ok && NETWORK_FEE.includes(sent.error);
+      if (feeRefused) await closeOrganizerStep(step, status = "failed");
       for (let tries = sent.ok ? SETTLE_TRIES : 1; tries > 0 && status === "submitting"; tries--) {
         status = await settleOrganizerStep(step);
         if (status === "submitting" && tries > 1) await new Promise(resolve => setTimeout(resolve, SETTLE_PAUSE_MS));
       }
     } catch (error) { failure(error); }
+    if (feeRefused) throw new CauseV5Refusal("network_fee");
     if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
     return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
