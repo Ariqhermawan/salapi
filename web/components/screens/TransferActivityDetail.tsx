@@ -56,7 +56,7 @@ function CategoryMark({ category }: { category?: string }) {
   return <Icon size={20} aria-hidden />;
 }
 
-function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string; below?: ReactNode }) {
+export function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string; below?: ReactNode }) {
   const [status, setStatus] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
     if (!status) return;

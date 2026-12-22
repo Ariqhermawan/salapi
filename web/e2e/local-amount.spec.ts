@@ -131,6 +131,23 @@ test("an extra tip on Donate is typed in PHP as well: ₱58 is a $1 tip, a payme
   await expect(page.getByTestId("cause-v2-you-pay-local").getByRole("img", { name: "≈ ₱638.00", exact: true })).toBeVisible();
 });
 
+test("the tip opens in USD where the donation was switched to USD, and in the Currency setting where it was not", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { field } = await open(page, baseURL, "donate", { currency: "id" });
+  const tip = page.getByTestId("cause-v2-tip-pill"), sheet = page.getByRole("dialog", { name: "Add an extra tip" });
+  // Ariq, 23 Dec 2026: the donation was in USD, and its tip still asked for rupiah.
+  await page.getByRole("button", { name: "Type in USD", exact: true }).click();
+  await field.fill("5");
+  await tip.click();
+  await expect(sheet.getByRole("button", { name: "Type in IDR", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Gone, not only on its way out: it keeps what it holds until then.
+  await expect(page.getByTestId("cause-v2-tip-sheet")).toHaveCount(0);
+  await page.getByRole("button", { name: "Type in IDR", exact: true }).click();
+  await tip.click();
+  await expect(sheet.getByRole("button", { name: "Type in USD", exact: true })).toBeVisible();
+});
+
 test("a tip typed in VND is prepared as the exact dollars its Review shows", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { field, sent } = await open(page, baseURL, "tip", { currency: "vi" });

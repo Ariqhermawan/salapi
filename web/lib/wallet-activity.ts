@@ -428,3 +428,29 @@ export function normalizeWalletActivity(records: unknown, address: string): Wall
   }
   return items;
 }
+
+/** What one confirmed transaction moved, as its public receipt shows it (/tx/<hash>, components/screens/TxDetailScreen.tsx). */
+export type PublicTransaction = { createdAt: string; memo: string | null; moves: { from: string; to: string; amountStroops: string; asset: WalletActivityAsset }[] };
+
+/**
+ * Horizon's operations of one transaction (`/transactions/<hash>/operations?join=transactions`) as its USDC and XLM
+ * transfers, in order. Null when it failed, is another transaction's, or moved neither: the receipt then shows no figure.
+ * A token that only calls itself USDC is never one of them (assetOf).
+ */
+export function publicTransaction(records: unknown, hash: string): PublicTransaction | null {
+  if (!Array.isArray(records) || !records.length) return null;
+  const moves: PublicTransaction["moves"] = [];
+  for (const raw of records) {
+    if (!object(raw) || raw.transaction_hash !== hash || raw.transaction_successful !== true) return null;
+    const found: unknown[] = raw.type === "payment" ? [raw]
+      : raw.type === "invoke_host_function" && Array.isArray(raw.asset_balance_changes) ? raw.asset_balance_changes.filter(change => object(change) && change.type === "transfer") : [];
+    for (const move of found as RecordValue[]) {
+      const asset = assetOf(move), amountStroops = activityXlmToStroops(move.amount);
+      if (asset && amountStroops && publicAddress(move.from) && publicAddress(move.to)) moves.push({ from: move.from, to: move.to, amountStroops, asset });
+    }
+  }
+  const [first] = records as RecordValue[], transaction = object(first.transaction) ? first.transaction : {};
+  if (!moves.length || typeof first.created_at !== "string" || !Number.isFinite(Date.parse(first.created_at))) return null;
+  const memo = (transaction.memo_type === "id" || transaction.memo_type === "text") && typeof transaction.memo === "string" && transaction.memo ? transaction.memo : null;
+  return { createdAt: first.created_at, memo, moves };
+}

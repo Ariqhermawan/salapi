@@ -54,12 +54,13 @@ test("a USDC movement is exact dollars: to the cent on lists, every unit on rece
   assert.equal(usdc("102500000", "list"), "$10.25");
   assert.equal(usdc("4461538462", "list"), "$446.15");
   assert.equal(usdc("4461550000", "list"), "$446.15", "half a cent is not rounded up");
-  assert.equal(usdc("4461599999", "list"), "$446.15");
+  assert.equal(usdc("4461599900", "list"), "$446.15");
+  assert.equal(usdc("4461599999", "list"), "$446.16", "a contract's rounding dust reads as its cent");
   // Receiving 0.015 USDC shows $0.01, never $0.02.
   assert.equal(usdc("150000", "list"), "$0.01");
   assert.equal(usdc("12345678900000", "list"), "$1,234,567.89");
   assert.equal(usdc("1", "list"), "< $0.01");
-  assert.equal(usdc("99999", "list"), "< $0.01");
+  assert.equal(usdc("99900", "list"), "< $0.01");
   assert.equal(usdc("100000", "list"), "$0.01");
   // Receipts: every significant unit, at least two decimals.
   assert.equal(usdc("1", "exact"), "$0.0000001");
@@ -155,7 +156,7 @@ test("a USDC cause is exact dollars: no ≈, raisedEstimate false, never an XLM 
     // The prototype's own cards are USDC causes: "862.07 USDC" raised of "1,540.00", now exact.
     assert.deepEqual(card, { raisedCents: 86_207, targetCents: 154_000, raisedDisplay: "862.07 USDC", targetDisplay: "1,540.00", raisedEstimate: false });
     assert.deepEqual(plain(amounts.causeTickerAmount("52500000", prices as never, "USDC")), { text: "$5.25", estimate: false });
-    assert.deepEqual(plain(amounts.causeTickerAmount("52599999", prices as never, "USDC")), { text: "$5.25", estimate: false }, "toward zero");
+    assert.deepEqual(plain(amounts.causeTickerAmount("52599900", prices as never, "USDC")), { text: "$5.25", estimate: false }, "toward zero");
     assert.deepEqual(plain(amounts.causeTickerAmount("50000000", prices as never, "USDC")), { text: "$5.00", estimate: false }, "two decimals on a list");
     for (const figure of [detail.raisedDisplay, detail.targetDisplay, card.raisedDisplay, card.targetDisplay]) assert.doesNotMatch(String(figure), /≈|XLM/);
   }
@@ -182,7 +183,7 @@ test("Disaster Vault rows: XLM by default exactly as before, USDC in exact dolla
   assert.equal(vaultRowAmount("20000001", "out", "USDC"), "−$2.00");
   // Below a cent: no sign in front of "< $0.01".
   assert.equal(vaultRowAmount("1", "in", "USDC"), "< $0.01");
-  assert.equal(vaultRowAmount("99999", "out", "USDC"), "< $0.01");
+  assert.equal(vaultRowAmount("99900", "out", "USDC"), "< $0.01");
   // Toward zero, never more than moved or held: a row and a partner share.
   assert.equal(vaultRowAmount("150000", "in", "USDC"), "+$0.01");
   assert.equal(vaultShareLabel(999950000n, 999950000n, "and", "USDC"), "$99.99");

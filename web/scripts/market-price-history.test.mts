@@ -275,7 +275,7 @@ test("bigint math: the row shows the list figure (toward zero) and never its XLM
     usdAtTime: usdUnits === null ? null : { usdUnits, source: "market", pricedAt: "2026-12-03T05:00:00.000Z" } });
   // Owner decision (7 Dec 2026): a USDC viewer's XLM row is dollars only; the verdict carries no XLM figure at all.
   assert.deepEqual(value("12345678"), { usd: "$1.23" });
-  assert.deepEqual(value("12399999"), { usd: "$1.23" }, "a list never shows more than the value");
+  assert.deepEqual(value("12399900"), { usd: "$1.23" }, "a list never shows more than the value");
   assert.deepEqual(value("0", "1"), { usd: "< $0.01" }, "a real movement never reads $0.00");
   assert.deepEqual(value(null), { usd: null }, "no price at the time: the caller says Value unavailable");
   assert.deepEqual(activityValueAtTime({ amountStroops: "1", asset: XLM_ACTIVITY_ASSET, usdAtTime: { usdUnits: "1.5" } as never })?.usd, null);

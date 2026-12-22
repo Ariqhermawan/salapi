@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+// A withdrawal to an exchange, a refund and a reward open /tx/<hash>. On 23 Dec 2026 it named only the hash: not how much
+// moved, nor where to. Horizon is answered here with what it said of that withdrawal, under made-up wallets.
+
+const hash = "7e2fa92feabc65c33a38e4e9a70ea8655bb0067f374eb380b6abe74c8b806e5f";
+const cause = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", exchange = "GAOSAZ6EU2JPRNIEU4J24J4EDYVJ5RCS4QRQVE4TEUW4AUEUFMQW45AX";
+const payment = { type: "payment", transaction_hash: hash, transaction_successful: true, created_at: "2026-12-22T22:34:32Z", from: cause, to: exchange,
+  amount: "31.5000003", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  transaction: { memo_type: "id", memo: "238605902" } };
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "Horizon is answered by the test");
+});
+
+test("a withdrawal's receipt shows the amount, both wallets, the memo and the date, and fits the phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ json: { _embedded: { records: [payment] } } }));
+  await page.goto(`/tx/${hash}`);
+  const moves = page.getByTestId("tx-moves");
+  await expect(page.getByText("$31.50", { exact: true })).toBeVisible({ timeout: 30_000 });
+  for (const text of ["From", "To", "Memo", "238605902", "Date"]) await expect(moves.getByText(text, { exact: true })).toBeVisible();
+  await expect(moves.getByRole("button", { name: /recipient/i })).toContainText(exchange.slice(-4));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "no sideways scroll").toBeLessThanOrEqual(0);
+});
+
+test("a record that cannot be read leaves the receipt as it was: its ID and the explorer, with no figure", async ({ page }) => {
+  await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ status: 404, json: { status: 404 } }));
+  await page.goto(`/tx/${hash}`);
+  await expect(page.getByText(/^The explorer provides transaction status/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("tx-moves")).toHaveCount(0);
+  await expect(page.locator(`a[href$="/tx/${hash}"]`).first()).toBeVisible();
+});

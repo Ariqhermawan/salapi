@@ -6,6 +6,7 @@ import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeUnitsPercent } from "../lib/cause-trending.ts";
 import { causeV1ProgressPercent } from "../lib/cause-v1-detail.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
+import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { causeProgressPercent } from "../lib/cause-v2-disaster-feed.ts";
 import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDaysLeft, causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, causeV2ProgressPercent, causeV2Reach,
@@ -23,7 +24,7 @@ import { usdcSendDraft } from "../lib/send-asset.ts";
 import { spendLimit, spendShortfall, usdCentsFloor, xlmCeil2, xlmFloor2 } from "../lib/spend-check.ts";
 import { receiptMoveAllowed } from "../lib/transaction-receipt.ts";
 import { usdcSpendCheck } from "../lib/usdc-spend-check.ts";
-import { formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatXlmAvailableAmount, localTextToUsdcCents, usdCentsToText,
+import { formatUsdcAvailable, formatUsdcExact, formatUsdcFees, formatUsdcList, formatXlmAvailableAmount, localTextToUsdcCents, usdCentsToText,
   usdcUnitsToLocalText, usdTextToCents, usdTextToUsdcUnits } from "../lib/usdc-money.ts";
 import { rememberVaultContribution, steadyVaultMonths, withConfirmedVaultContributions } from "../lib/vault-confirmed-contributions.ts";
 import { bucketVaultMonths, causeFeeStatus, mergeLedgerRows, vaultMonthsFrom, vaultMonthsSince, vaultOpening, type VaultLedgerRow,
@@ -245,13 +246,22 @@ rule("a typed amount becomes the same money digit for digit, and reads back the 
 
 rule("a list or an available balance never shows more than there is, nor a cent less; a fee never shows less", 4_000, draw => {
   const units = draw.amount(20);
-  const downToTheCent = (text: string) => { const gap = units - unitsShown(text); assert.ok(gap >= 0n && gap < 100_000n, `${text} for ${units}`); };
-  if (units >= 100_000n) downToTheCent(formatUsdcList(units)); else assert.equal(formatUsdcList(units), "< $0.01");
+  // A list forgives a contract's rounding dust, up to 99 units (lib/usdc-money.ts); a limit never does.
+  const downToTheCent = (text: string, dust = 0n) => { const gap = units - unitsShown(text); assert.ok(gap >= -dust && gap < 100_000n - dust, `${text} for ${units}`); };
+  if (units > 99_900n) downToTheCent(formatUsdcList(units), 99n); else assert.equal(formatUsdcList(units), "< $0.01");
   downToTheCent(formatUsdcAvailable(units));
   downToTheCent(formatXlmAvailableAmount(units));
   downToTheCent(xlmFloor2(units));
   const over = unitsShown(xlmCeil2(units)) - units;
   assert.ok(over >= 0n && over < 100_000n);
+});
+
+rule("a withdrawal's breakdown adds up on screen, each fee within a cent of its own amount", 4_000, draw => {
+  const gross = draw.amount(16), bps = draw.int(0, 10) * 50, { toCause, vault, salapi, organizer } = withdrawSplit(gross, bps), fees = [vault, salapi, organizer];
+  const texts = formatUsdcFees(toCause, fees), shown = texts.map(text => text.startsWith("<") ? 0n : unitsShown(text));
+  const kept = formatUsdcList(toCause), whole = formatUsdcList(gross);
+  assert.equal((kept.startsWith("<") ? 0n : unitsShown(kept)) + shown.reduce((sum, value) => sum + value, 0n), whole.startsWith("<") ? 0n : unitsShown(whole), `${whole} is ${kept} + ${texts.join(" + ")}`);
+  fees.forEach((fee, index) => { const gap = shown[index] - fee; assert.ok(gap > -100_000n && gap < 100_000n, `${texts[index]} for ${fee}`); });
 });
 
 /** A price as the feed sends it: up to seventeen decimals, as a number. */

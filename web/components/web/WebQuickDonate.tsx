@@ -57,7 +57,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   // Kalimantan). WebCauseLinks passes catalog rows as read; Home's rows are already localized, and twice is harmless.
   // A gift confirmed anywhere (the landing snapshot's push) reads the cause again past the warm copies, so its figures and
   // Recent donations follow it (Galeri v2.6); a failed read keeps what shows.
-  const giftAt = useLiveGiftAt("quick-live");
+  const liveAt = useLiveGiftAt("quick-live");
+  // A Cause v5 is not in that snapshot while SALAPI_CAUSE_V5 is `preview`, so this popup's own gift asks for the read
+  // (Ariq, 23 Dec 2026: the photo side still said 0% of goal beside Thank you).
+  const [gaveV5, setGaveV5] = useState(false);
+  const giftAt = gaveV5 ? `${liveAt}+` : liveAt;
   const [fresh, setFresh] = useState<HomeCause | null>(null);
   useEffect(() => {
     if (!giftAt) return;
@@ -149,7 +153,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
       if (now) {
         setStep(now);
         setSending(frameSending(frame.current));
-        if (now === "success" && !gave.current) { gave.current = true; refreshMoneyReads(); router.refresh(); }
+        if (now === "success" && !gave.current) { gave.current = true; setGaveV5(!!causeV5RouteId(cause.id)); refreshMoneyReads(); router.refresh(); }
         return;
       }
       window.clearInterval(timer);

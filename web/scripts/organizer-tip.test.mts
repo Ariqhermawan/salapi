@@ -447,7 +447,7 @@ test("totals add up per asset, and the tip just made is listed at once for its a
   assert.equal(tip.tipTotalText({ count: 2, xlmStroops: "200000000", usdcUnits: "75009999", partial: false }), "$7.50 + 20 XLM");
   assert.equal(tip.tipTotalText({ count: 0, xlmStroops: "0", usdcUnits: "0", partial: false }), "$0.00");
   // USDC rounds down to the cent on a list; XLM reads as Activity writes it.
-  assert.equal(tip.tipAmountText({ asset: "USDC", amountUnits: "19999999" }), "$1.99");
+  assert.equal(tip.tipAmountText({ asset: "USDC", amountUnits: "19999900" }), "$1.99");
   assert.equal(tip.tipAmountText({ asset: "XLM", amountUnits: "123456789" }), "12.3456789 XLM");
 
   const store = new Map<string, string>();

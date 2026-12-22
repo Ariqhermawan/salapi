@@ -868,7 +868,9 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
 // this page's money reads; the Vault's Contribute popup reads the balance again on its Thank you.
 test("web popups: the page behind reads again once the gift goes through", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /if \(now === "success" && !gave\.current\) \{ gave\.current = true; refreshMoneyReads\(\); router\.refresh\(\); \}/);
+  assert.match(quick, /if \(now === "success" && !gave\.current\) \{ gave\.current = true; setGaveV5\(!!causeV5RouteId\(cause\.id\)\); refreshMoneyReads\(\); router\.refresh\(\); \}/);
+  // Ariq, 23 Dec 2026: beside Thank you the photo side still said 0% of goal for a Cause v5, which the live snapshot leaves out.
+  assert.match(quick, /const giftAt = gaveV5 \? `\$\{liveAt\}\+` : liveAt;/);
   assert.match(quick, /if \(gave\.current\) \{ refreshMoneyReads\(\); router\.refresh\(\); \}\n {4}closeRef\.current\(\);/);
   const contribute = read("../components/web/WebContribute.tsx");
   assert.match(contribute, /if \(!gave\.current && doc\?\.querySelector\('\[data-testid="vault-contribute-done"\]'\)\) \{\n {10}gave\.current = true;\n {10}refreshMoneyReads\(\);/);

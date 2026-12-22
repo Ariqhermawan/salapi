@@ -12,6 +12,8 @@ export type PrototypeCause = {
   avatar?: string;
   organizerRating?: string | null;
   organizerRatingCount?: number;
+  /** The rating is still being read, or could not be: the card then says nothing about it, never "No ratings yet". */
+  organizerRatingUnread?: boolean;
   pick?: { createdAt: string; now: string; goal: string; netTotal: string; recentDonorCount: number | null;
     /** Trending inputs and the deadline (Almost there's tie-break), from the verified catalog row. */
     recentDonors72h?: number | null; recentNetTotal?: string | null; recentDonorHeat?: number | null; fundingDeadline?: string };

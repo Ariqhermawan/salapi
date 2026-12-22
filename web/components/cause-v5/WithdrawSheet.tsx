@@ -12,7 +12,7 @@ import { MIN_WITHDRAW, withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { addressFromQr, cameraNeedsReload, qrInPhoto, scanWithCamera, type CameraProblem } from "@/lib/qr-read";
-import { formatUsdcAvailable, formatUsdcList } from "@/lib/usdc-money";
+import { formatUsdcAvailable, formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { cx, ends, ExchangeMark, lastFour, useCauseV5 } from "./parts";
 import styles from "./CauseV5.module.css";
 
@@ -306,6 +306,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     const min = formatUsdcAvailable(MIN_WITHDRAW);
     const sent = view.withdrawals.find(row => row.first && row.state === "arrived" && row.address === address);
     const parts = plan.gross === null ? null : withdrawSplit(plan.gross, view.organizerFeeBps);
+    const [vault, salapi, fee] = parts ? formatUsdcFees(parts.toCause, [parts.vault, parts.salapi, parts.organizer]) : [];
     const percent = view.organizerFeeBps / 100;
     const ready = plan.gross !== null && note.trim() !== "";
     body = <>
@@ -316,7 +317,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
             <small>{ends(address)} · {memo ? t("memo {memo}", { memo }) : t("no memo")}</small></span>
           <button type="button" className={styles.link} disabled={busy} onClick={() => { setDraft({ exchange: draft.exchange, address: "", memo: "", noMemo: false }); setTouched(false); setFromQr(false); setProblem(null); setStep("address"); }}>{t("Change")}</button>
         </div>
-        {sent ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("First {amount} arrived", { amount: formatUsdcAvailable(sent.arriveUnits) })}</p> : null}
+        {sent ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("First {amount} arrived", { amount: formatUsdcList(sent.arriveUnits) })}</p> : null}
       </section>
       <div className={styles.group}>
         <label className={kit.fieldLabel} style={{ margin: 0 }} htmlFor={limits.onlyAll ? undefined : `${ids}amount`}>{t("How much do you need now?")}</label>
@@ -341,12 +342,12 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <span className={styles.count} aria-hidden>{note.length}/{NOTE_MAX}</span>
       </div>
       {parts && plan.gross !== null ? <div className={styles.breakdown}>
-        <button type="button" aria-expanded={split} onClick={() => setSplit(!split)}><span>{t("{ex} receives", { ex })} <b>{formatUsdcAvailable(plan.arrive)}</b></span><span className={styles.linkText}>{split ? t("Hide breakdown") : t("See breakdown")}</span></button>
+        <button type="button" aria-expanded={split} onClick={() => setSplit(!split)}><span>{t("{ex} receives", { ex })} <b>{formatUsdcList(plan.arrive)}</b></span><span className={styles.linkText}>{split ? t("Hide breakdown") : t("See breakdown")}</span></button>
         {split ? <dl>
           <div><dt>{t("Taken from donations")}</dt><dd>{formatUsdcList(plan.gross)}</dd></div>
-          <div><dt>{t("1% to the Disaster Vault")}</dt><dd>{formatUsdcList(parts.vault)}</dd></div>
-          <div><dt>{t("1% to Salapi")}</dt><dd>{formatUsdcList(parts.salapi)}</dd></div>
-          {percent > 0 ? <div><dt>{t("Your {percent}% fee, held until you add photos", { percent })}</dt><dd>{formatUsdcList(parts.organizer)}</dd></div> : null}
+          <div><dt>{t("1% to the Disaster Vault")}</dt><dd>{vault}</dd></div>
+          <div><dt>{t("1% to Salapi")}</dt><dd>{salapi}</dd></div>
+          {percent > 0 ? <div><dt>{t("Your {percent}% fee, held until you add photos", { percent })}</dt><dd>{fee}</dd></div> : null}
         </dl> : null}
       </div> : null}
       {problem ? <Problem tone="warning">{problemText(t, problem, ex, address)}</Problem> : null}
@@ -356,15 +357,16 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   } else if (step === "review" && review) {
     // What was prepared, never what the fields hold now.
     const { address, memo } = review;
-    const arrive = formatUsdcAvailable(review.arriveUnits);
-    const fees = { vault: formatUsdcList(review.vaultUnits), salapi: formatUsdcList(review.salapiUnits), fee: formatUsdcList(review.organizerUnits) };
+    const arrive = formatUsdcList(review.arriveUnits);
+    const [vault, salapi, fee] = formatUsdcFees(review.arriveUnits, [review.vaultUnits, review.salapiUnits, review.organizerUnits]);
+    const fees = { vault, salapi, fee };
     const detail = (label: string, hint: string) => <span className={styles.rowLabel}>{label}<small>{hint}</small></span>;
     body = <>
       {review.first ? <section className={styles.notice}><RiInformationLine size={20} aria-hidden /><div>
         <b>{t("First, a small {amount} withdrawal", { amount: arrive })}</b>
         <p>{practice ? `${t("Testnet USDC, no real value. It moves on Stellar as it will on Mainnet.")} ${t("Once it arrives, you can withdraw the rest.")}`
           : t("This is real money from this cause's donations, not test money. It goes to {ex}. Once you see it there, you can withdraw the rest.", { ex })}</p>
-        {earlier ? <p>{t("The first {amount} already went to {address} and Salapi can't bring it back. A new address starts with another {next} from this cause.", { amount: formatUsdcAvailable(earlier.arriveUnits), address: ends(earlier.address), next: arrive })}</p> : null}
+        {earlier ? <p>{t("The first {amount} already went to {address} and Salapi can't bring it back. A new address starts with another {next} from this cause.", { amount: formatUsdcList(earlier.arriveUnits), address: ends(earlier.address), next: arrive })}</p> : null}
       </div></section> : null}
       <Rows label={t("Check before you send")}>
         <ListRow label={t("To")} value={<span className={styles.toRow}><ExchangeMark exchange={draft.exchange} practice={practice} size={24} />{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</span>} />

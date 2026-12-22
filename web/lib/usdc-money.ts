@@ -83,16 +83,36 @@ export function usdTextToUsdcUnits(input: unknown): bigint | null {
   return cents === null ? null : usdCentsToUsdcUnits(cents);
 }
 
+/** Contracts round every fee down, so a whole-cent amount can come out a few units short (4.4599999 for 4.46). Up to 99
+ *  units, under a thousandth of a cent, a list reads it as that cent (Ariq, 23 Dec 2026). */
+const ROUNDING_DUST = 99n;
+const listCents = (amount: bigint) => (amount + ROUNDING_DUST) / USDC_UNITS_PER_CENT;
+const listText = (cents: bigint, amount: bigint) => amount > 0n && cents === 0n ? `< ${dollars(1n)}` : dollars(cents);
+
 /**
  * The amount on a list (Activity rows, cards, the ticker, vault rows, posters and held or raised totals): "$12.50",
  * rounded toward zero to the cent, so a list never shows more than was sent, held or raised (0.015 USDC reads "$0.01",
- * $99.995 raised reads "$99.99", never "$100.00"). An amount above zero but below one cent reads "< $0.01", so a real
- * movement never shows as "$0.00". A receipt shows every unit instead (`formatUsdcExact`).
+ * $99.995 raised reads "$99.99", never "$100.00"), but for a contract's rounding dust (above). An amount above zero but
+ * below one cent reads "< $0.01", so a real movement never shows as "$0.00". A receipt shows every unit instead
+ * (`formatUsdcExact`).
  */
 export function formatUsdcList(value: bigint | string): string {
   const amount = units(value);
-  if (amount > 0n && amount < USDC_UNITS_PER_CENT) return `< ${dollars(1n)}`;
-  return dollars(amount / USDC_UNITS_PER_CENT);
+  return listText(listCents(amount), amount);
+}
+
+/**
+ * The fees taken out of one amount, so that a breakdown adds up on screen: what is left (`kept`) and the fees together
+ * read exactly the figure on `kept + fees`. `kept` keeps its own list figure; the cents its fees' fractions add up to go
+ * to the largest fractions, the first on a tie, so every fee is within one cent of its exact amount.
+ */
+export function formatUsdcFees(kept: bigint | string, fees: readonly (bigint | string)[]): string[] {
+  const left = units(kept), parts = fees.map(fee => units(fee));
+  const cents = parts.map(part => part / USDC_UNITS_PER_CENT);
+  let over = Number(listCents(parts.reduce((sum, part) => sum + part, left)) - listCents(left) - cents.reduce((sum, part) => sum + part, 0n));
+  const rest = (index: number) => parts[index] % USDC_UNITS_PER_CENT;
+  for (const index of parts.map((_, at) => at).sort((a, b) => Number(rest(b) - rest(a)) || a - b)) if (over-- > 0) cents[index] += 1n;
+  return cents.map((value, index) => listText(value, parts[index]));
 }
 
 /** What is available, and limits: floored to the cent, so it never names an amount that would be refused. */

@@ -7,6 +7,7 @@
 import type { ReactNode } from "react";
 import { WebCauseCard } from "@/components/web/WebCauseParts";
 import type { PrototypeCause } from "@/lib/prototype-causes";
+import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import styles from "./WebCreatePreview.module.css";
 
 export type WebCreatePreviewProps = {
@@ -23,12 +24,15 @@ export type WebCreatePreviewProps = {
   goalCents: number;
   daysLeft?: number;
   organizer: string;
+  /** The organizer's wallet, once the session names it: their rating shows as it will on the cause's card. */
+  wallet: string | null;
   place: string;
 };
 
-export default function WebCreatePreview({ eyebrow, title, category, categoryArt, photos, goalCents, daysLeft, organizer, place }: WebCreatePreviewProps) {
+export default function WebCreatePreview({ eyebrow, title, category, categoryArt, photos, goalCents, daysLeft, organizer, wallet, place }: WebCreatePreviewProps) {
+  const rating = usePublicOrganizerRatings([wallet]).get(wallet ?? "");
   // A cause on its first day: nothing raised, no donors yet, taking gifts.
-  const cause: PrototypeCause = { id: "preview", title, category, organizer, place, image: photos[0], photos, raised: 0,
+  const cause: PrototypeCause = { id: "preview", title, category, organizer, organizerRating: rating?.figure, organizerRatingCount: rating?.count, organizerRatingUnread: !rating, place, image: photos[0], photos, raised: 0,
     target: goalCents, donors: 0, daysLeft, organizerFeeBps: 0, status: "Funding",
     pick: { createdAt: "0", now: "0", goal: "0", netTotal: "0", recentDonorCount: null } };
   return <aside className={styles.panel} data-web-only="" aria-label={eyebrow}>
