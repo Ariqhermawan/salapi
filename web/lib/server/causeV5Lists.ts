@@ -1,0 +1,98 @@
+import "server-only";
+
+import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
+import { causeTrendStats } from "@/lib/cause-trending";
+import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import { causeDeployment } from "@/lib/server/causeDeployments";
+import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
+import { causeV5PageOf, causeV5Pages } from "@/lib/server/causeV5Pages";
+import { record } from "@/lib/server/causeV5Request";
+import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
+import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
+import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+
+/*
+ * The lists a Cause v5 cause is in: its organizer's own (Home and Your causes), and the public catalog once
+ * SALAPI_CAUSE_V5 is `default`. Both read the contract, so a cause that holds money is never missing from its
+ * organizer's list because a page about it could not be read.
+ */
+
+const PAGE = CAUSE_V2_CATALOG_PAGE_SIZE;
+
+/** `campaigns(before, limit)`: newest first, their ids one after another. `newest` is the first one's id. */
+async function readPage(contractId: string, before: bigint, limit = PAGE): Promise<{ newest: bigint; campaigns: CauseV5Campaign[] }> {
+  const rows = await readContract(contractId, "campaigns", [sc.u64(before), sc.u32(limit)]);
+  if (!Array.isArray(rows)) throw new Error("The Cause v5 list is unavailable.");
+  const [first] = rows as unknown[], newest = first === undefined ? 0n : record(first) && typeof first.id === "bigint" ? first.id : null;
+  if (newest === null) throw new Error("The Cause v5 list is unavailable.");
+  const token = causeDeployment("v5")?.tokenSac;
+  return { newest, campaigns: (rows as unknown[]).flatMap(row => {
+    try { const campaign = parseCauseV5Campaign(row); return campaign.token === token ? [campaign] : []; } catch { return []; }
+  }) };
+}
+
+/** Every cause this account launched, newest first, hidden and ended ones too: any of them may still hold money. */
+export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
+  // Asked first, from the database: someone who never launched one costs no read on Stellar.
+  if (!await hasLaunchedCauseV5(ownerId)) return [];
+  const { contractId } = await verifiedCauseV5();
+  const first = await readPage(contractId, 0n);
+  // ponytail: one read per 20 causes ever launched, side by side; give the drafts table an index by organizer past a few hundred.
+  const older: Array<ReturnType<typeof readPage>> = [];
+  for (let before = first.newest - BigInt(PAGE) + 1n; before > 1n; before -= BigInt(PAGE)) older.push(readPage(contractId, before));
+  const mine = [first, ...await Promise.all(older)].flatMap(page => page.campaigns).filter(campaign => campaign.creator === wallet);
+  const pages = await causeV5Pages(contractId, mine);
+  return mine.map(campaign => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
+    state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
+    poolUnits: campaign.pool.toString(), withdrawnUnits: campaign.withdrawn.toString() }));
+}
+
+const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";
+
+/** Whether a public list shows it. `browse` also keeps ended causes that raised something, as the earlier lists do. */
+function listed(campaign: CauseV5Campaign, browse: boolean): boolean {
+  if (campaign.unlisted || campaign.state === "Frozen") return false;
+  return browse ? open(campaign) || campaign.donated > 0n : campaign.state === "Open";
+}
+
+/** The card row the Causes lists already draw. Raised is what donors gave: a v5 gift is whole, its fees come later. */
+function catalogCause(campaign: CauseV5Campaign, row: Awaited<ReturnType<typeof readPublishedCausesByCampaign>>[number]): CauseV2CatalogCause | null {
+  const page = causeV5PageOf(campaign, row);
+  if (!page?.photos.length) return null;
+  const donated = campaign.donated.toString();
+  return { id: campaign.id.toString(), title: campaign.title, category: campaign.category, summary: campaign.summary,
+    creatorWallet: campaign.creator, creatorUsername: null, location: page.location, coverSrc: page.photos[0],
+    media: row.media.map(({ url, type, sha256, cover }) => ({ url, type, sha256, cover: cover === true })),
+    createdAt: campaign.createdAt.toString(), fundingDeadline: campaign.deadline.toString(), goal: campaign.goal.toString(), goalUsdCents: null,
+    total: donated, netTotal: donated, state: open(campaign) ? "Funding" : "Closed", paused: campaign.state === "Paused",
+    donorCount: campaign.donorCount, recentDonorCount: null, recurring: false };
+}
+
+/** One page of the public catalog, in the shape of the v3 and v4 ones. `offset` counts causes from the newest. */
+export async function publicCauseV5Catalog(offset: number, browse: boolean): Promise<CauseV2CatalogResult> {
+  try {
+    const { contractId } = await verifiedCauseV5();
+    const [now, first] = await Promise.all([readContract(contractId, "clock"), readPage(contractId, 0n, offset ? 1 : PAGE)]);
+    if (typeof now !== "bigint" || now <= 0n) throw new Error("The Cause v5 clock is unavailable.");
+    const before = first.newest - BigInt(offset) + 1n;
+    const { campaigns } = offset === 0 ? first : before > 1n ? await readPage(contractId, before) : { campaigns: [] };
+    const shown = campaigns.filter(campaign => listed(campaign, browse));
+    const [published, trending] = shown.length ? await Promise.all([readPublishedCausesByCampaign(contractId, shown.map(campaign => campaign.id.toString())),
+      readCauseV2Trending(contractId)]) : [[], null];
+    const causes = shown.flatMap(campaign => {
+      const row = published.find(item => item.campaignId === campaign.id.toString()), cause = row && catalogCause(campaign, row);
+      return cause ? [cause] : [];
+    });
+    const names = new Map(await Promise.all([...new Set(causes.map(cause => cause.creatorWallet))].map(async wallet =>
+      [wallet, await readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]).catch(() => null)] as const)));
+    return { ok: true, page: { contractId, now: now.toString(), nextOffset: before > BigInt(PAGE) + 1n ? String(offset + PAGE) : null,
+      causes: causes.map(cause => {
+        const name = names.get(cause.creatorWallet), trend = trending && cause.state === "Funding" && !cause.paused
+          ? causeTrendStats(trending.donations.get(cause.id), cause.creatorWallet, +trending.asOf) : null;
+        return { ...cause, creatorUsername: typeof name === "string" && /^[a-z0-9_]{3,32}$/.test(name) ? name : null,
+          ...(trend ? { recentDonorCount: trend.donors7d, recentDonors72h: trend.donors72h, recentNetTotal: trend.net7d, recentDonorHeat: trend.heat } : {}) };
+      }) } };
+  } catch { return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." }; }
+}

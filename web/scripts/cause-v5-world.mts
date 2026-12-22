@@ -448,6 +448,7 @@ export function world(setup: Setup = {}) {
     "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", {}),
     "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
+    "next/cache": { unstable_cache: (read: unknown) => read },
     "@stellar/stellar-sdk": { ...sdk, TransactionBuilder: Builder, rpc: { ...sdk.rpc, Server } },
   };
   const nodeRequire = createRequire(import.meta.url);
@@ -479,7 +480,8 @@ export function world(setup: Setup = {}) {
   const launches = load<typeof import("../app/cause-v5-create-actions.ts")>("app/cause-v5-create-actions.ts");
   const pages = load<typeof import("../lib/server/causeV5Pages.ts")>("lib/server/causeV5Pages.ts");
   const { hasLaunchedCauseV5: runsCause } = load<typeof import("../lib/server/causeV5Launch.ts")>("lib/server/causeV5Launch.ts");
-  return { actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  const lists = load<typeof import("../app/api/public/cause-campaign-v5/catalog/route.ts")>("app/api/public/cause-campaign-v5/catalog/route.ts");
+  return { lists, actions, gifts, launches, pages, runsCause, views, proofs, chain, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

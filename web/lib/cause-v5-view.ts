@@ -215,8 +215,14 @@ export type CauseV5GiftActions = {
   cancelGift(intentId: string): Promise<{ ok: boolean }>;
 };
 
-/** Home: one row per cause. */
-export type CauseV5HomeRow = { routeId: string; title: string; photoUrl: string | null; poolUnits: string; withdrawnUnits: string };
+/** Home and Your causes: one row per cause of the signed-in organizer. `withdrawSplit(pool, organizerFeeBps).toCause` is
+ *  what would reach their exchange. */
+export type CauseV5HomeRow = {
+  routeId: string; title: string; photoUrl: string | null; state: CauseV5State; organizerFeeBps: number;
+  donatedUnits: string; goalUnits: string; poolUnits: string; withdrawnUnits: string;
+};
+/** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
+export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };
 
 /** Inline errors of the address and memo sheet. */
 export type CauseV5AddressCode =

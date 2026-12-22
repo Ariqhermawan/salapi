@@ -3,7 +3,7 @@
 import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
-  CauseV5AddressCode, CauseV5DestinationInput, CauseV5Failure, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
+  CauseV5AddressCode, CauseV5DestinationInput, CauseV5Failure, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
 } from "@/lib/cause-v5-view";
 import { claimBlock, proofBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
@@ -11,7 +11,9 @@ import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
+import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
@@ -49,6 +51,19 @@ function destinationOf(input: unknown): ExchangeDestination {
   if (!record(input) || input.exchange !== "binance" && input.exchange !== "other" || typeof input.address !== "string"
     || typeof input.memo !== "string") throw new CauseV5Refusal("not_stellar");
   return { exchange: input.exchange, address: input.address.trim(), memo: input.memo.trim() };
+}
+
+/** The signed-in organizer's own Cause v5 causes, for Home and Your causes. While the switch is off: none, and nothing is read. */
+export async function causeV5OwnedCauses(): Promise<CauseV5OwnedResult> {
+  try {
+    if (causeV5Phase() === "off") return { ok: true, rows: [] };
+    const wallet = await getConfirmationWallet();
+    return { ok: true, rows: await ownedCausesV5(wallet.ownerId, wallet.address) };
+  } catch (error) {
+    // Signed in without a wallet: nobody who launched one is ever in that state.
+    if (record(error) && error.code === "no_wallet") return { ok: true, rows: [] };
+    return { ok: false, code: failure(error).code === "signed_out" ? "signed_out" : "unavailable" };
+  }
 }
 
 const ownWallets = ({ campaign }: OrganizerCause) => [campaign.creator, campaign.causeWallet];
