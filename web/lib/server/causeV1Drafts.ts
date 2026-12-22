@@ -306,7 +306,7 @@ function videoSignature(type: string, bytes: Buffer): boolean {
 const MP4_CONTAINERS = new Set(["moov", "trak"]);
 const MP4_METADATA = new Set(["udta", "meta", "uuid"]);
 
-/** An MP4 or MOV without the place, date and device a phone writes into it: those boxes become empty `free` boxes of
+/** An MP4 or MOV without the tags a phone writes into it (place, device, titles): those boxes become empty `free` boxes of
  *  the same size, so every offset in the file, and with it the picture and sound, stays as uploaded. */
 function withoutVideoMetadata(input: Buffer): Buffer {
   const out = Buffer.from(input);
