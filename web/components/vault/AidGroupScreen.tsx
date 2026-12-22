@@ -6,7 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { AID_GROUPS, aidGroupShowcase, googleMapsUrl, showcaseLocale, type AidGroupSlug } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
-import { AidGroupLogo, IllustrationChip } from "./DisasterShowcase";
+import { AidGroupLogo, IllustrationChip, NewsDay } from "./DisasterShowcase";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { causePartnerHost, type CausePartner } from "@/lib/cause-partner";
 import cause from "@/components/cause/CauseSource.module.css";
@@ -52,7 +52,7 @@ export function AidGroupDetails({ slug }: { slug: AidGroupSlug }) {
         <li><RiGlobalLine size={18} aria-hidden="true" /><span><small>{copy("Website")}</small>
           <a href={group.website} target="_blank" rel="noopener noreferrer">{host(group.website)}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>
         {group.work ? <li><RiNewspaperLine size={18} aria-hidden="true" /><span><small>{copy("Their work on this disaster")}</small>
-          <a href={group.work.url} target="_blank" rel="noopener noreferrer">{group.work.headline} · {group.work.date}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li> : null}
+          <a href={group.work.url} target="_blank" rel="noopener noreferrer">{group.work.headline} · <NewsDay day={group.work.date} /><RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li> : null}
         <li><RiMapPin2Line size={18} aria-hidden="true" /><span><small>{copy("Address")}</small>
           <a href={maps} target="_blank" rel="noopener noreferrer" aria-label={`${group.address ?? group.city} · ${copy("Open in Google Maps")}`}>
             {group.address ?? group.city}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>

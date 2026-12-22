@@ -154,6 +154,7 @@ function mount(options: { preview?: boolean; configured?: boolean; locale?: "en"
       if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: coverRule.donationRowCover };
       if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
       if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
+      if (dependency === "./AccountKit") return { useScrolled: () => false };
       if (dependency === "@/components/WebView") return { useWebView: () => options.web ?? false, useWebLayoutShown: () => options.web ?? false };
       if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
         WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
@@ -531,9 +532,16 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.click("Public proof");
   assert.match(text(h.tree), /Project receipts, not your transactions/);
-  // Source Activity55: the archive is four plain rows, none tappable, and never the account's own history.
-  assert.match(text(h.tree), /Deploy disaster vault/);
-  assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
+  // Owner decision, 22 Dec 2026: four records the team picks, each opening the explorer, never the account's own history.
+  const proof = nodes(h.tree).filter(node => String(node.props.href ?? "").startsWith("https://stellar.expert/explorer/testnet/"));
+  assert.equal(proof.length, 4);
+  assert.ok(proof.every(node => node.props.target === "_blank" && node.props.rel === "noreferrer"));
+  // The same two transactions Docs shows, and the contracts the app pins.
+  const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const pinned = (name: string) => new RegExp(`^  ${name}: "([A-Z0-9]{56})"`, "m").exec(read("lib/server/stellar.ts"))?.[1];
+  const ids = proof.map(node => String(node.props.href).split("/").at(-1));
+  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV4Usdc"), pinned("disasterV4Usdc")]);
+  for (const hash of ids.slice(0, 2)) assert.ok(read("components/screens/DocsScreen.tsx").includes(`${hash}`), String(hash));
   h.unmount();
 });
 test("local preview uses only local receipts without Auth or live actions", async () => {

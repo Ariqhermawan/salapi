@@ -28,8 +28,8 @@ test("Cause v1 source tabs and empty states fit a 390×844 viewport", async ({ p
 
   await page.getByRole("tab", { name: "Activity" }).click();
   await expect(page.getByText("No confirmed donations yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Organizer" }).click();
-  await expect(page.getByText("Organizer updates aren’t published with this cause yet.")).toBeVisible();
+  // One row of tabs: the Donors and Organizer switch under it is gone (owner, 22 Dec 2026).
+  await expect(page.getByRole("button", { name: "Donors" })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("cause-v1-activity-390x844.png") });
 
   await page.getByRole("tab", { name: "Proof" }).click();

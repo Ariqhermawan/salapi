@@ -88,7 +88,7 @@ test("the Vault pool, a featured Causes card's raised figure and share, and the 
   assert.match(vault, /\{usdc \? <><img className=\{vault\.usdcMark\} src="\/home-money\/usdc\.svg" alt="" width=\{26\} height=\{26\} \/><MoneyFlow value=\{formatUsdcList\(state\.balance\)\} \/><\/>\s+: marketEstimate \? <>≈ <MoneyFlow key=\{currency\} value=\{marketEstimate\} \/><\/> : copy\("Market estimate unavailable"\)\}/);
   const causes = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(causes, /return <>\{flow \? <MoneyFlow value=\{figure\} \/> : figure\}/);
-  assert.match(causes, /<b><Raised cause=\{cause\} flow dollars=\{dollars\} \/><\/b>/);
+  assert.match(causes, /<b><Raised cause=\{cause\} flow \/><\/b>/);
   // The bar's label already says the share to assistive tech, so the rolling copy is hidden from it (as on Home).
   assert.match(causes, /\{target && <strong aria-hidden="true"><MoneyFlow value=\{`\$\{percent\(cause\)\}%`\} \/><\/strong>\}/);
   assert.match(causes, /<span style=\{\{ translate: `\$\{\(Math\.min\(100, percent\(cause\)\) - 100\)\.toFixed\(2\)\}% 0` \}\} \/>/);

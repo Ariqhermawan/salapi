@@ -1,7 +1,9 @@
 // Self-serve account deletion (Google Play's account-deletion rule; owner decisions 12 Dec 2026: the wallet's Testnet
-// USDC goes back to the treasury first, organizers are deleted by request at hallo@salapi.app). No imports, so the
+// USDC goes back to the treasury first, organizers are deleted by request at hallo@salapi.app). Type imports only, so the
 // order of the steps is tested on its own (scripts/account-deletion.test.mts); app/account-delete-actions.ts wires
 // the real Supabase and Stellar calls in.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type AccountDeletionCode = "signed_out" | "organizer" | "sweep_failed" | "unavailable";
 export type AccountDeletionResult = { ok: true } | { ok: false; code: AccountDeletionCode };
@@ -22,6 +24,30 @@ export type AccountDeletionDeps = {
   /** Deletes the Auth user; every row keyed to it cascades, including the encrypted wallet key. */
   deleteUser(userId: string): Promise<boolean>;
 };
+
+// "prepared" too: its launch may already be on the network while the row waits for the receipt.
+const LAUNCHED = ["prepared", "submitted", "published"];
+/** PostgREST and Postgres for "this table does not exist": the Cause v5 migrations may not be applied yet. */
+const NO_TABLE = new Set(["PGRST205", "42P01"]);
+
+/**
+ * Launched causes, plus any Cause v5 cause wallet, even of a draft whose launch failed: that wallet's row blocks the
+ * account's deletion in the database (on delete restrict), so it has to answer "organizer" before any money moves.
+ * Throws when a count cannot be read. The wallet lookup selects a row on purpose: a head count of a missing table comes
+ * back with neither a count nor an error code.
+ */
+export async function launchedCauseCount(admin: SupabaseClient, userId: string): Promise<number> {
+  let total = 0;
+  for (const table of ["cause_campaign_v1_drafts", "cause_campaign_v2_drafts"]) {
+    const { count, error } = await admin.from(table).select("draft_id", { count: "exact", head: true })
+      .eq("owner_id", userId).in("status", LAUNCHED);
+    if (error || count == null) throw new Error("Cause lookup failed");
+    total += count;
+  }
+  const wallets = await admin.from("cause_wallets").select("draft_id").eq("owner_id", userId).limit(1);
+  if (wallets.error ? !NO_TABLE.has(wallets.error.code) : !Array.isArray(wallets.data)) throw new Error("Cause wallet lookup failed");
+  return total + (wallets.data?.length ?? 0);
+}
 
 export async function deleteAccount(userId: string, deps: AccountDeletionDeps): Promise<AccountDeletionResult> {
   if (await deps.launchedCauseCount(userId) > 0) return { ok: false, code: "organizer" };

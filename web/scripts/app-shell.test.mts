@@ -43,6 +43,13 @@ test("the scroller keeps a pinned bar's room once, and only while that bar is dr
   // Bars whose screens keep less than the bar's room are marked, so the shell keeps it for them.
   for (const path of ["../components/UsernameOnboarding.tsx", "../components/screens/HeardScreen.tsx", "../components/VaultParts.tsx"])
     assert.match(read(path), /createPortal\(<div className=\{styles\.(?:ctaBar|cta)\} data-dock>/, path);
+  // On a computer both entry steps are a card on Sign in's stage: their button follows the field, so no bar is pinned.
+  for (const path of ["../components/UsernameOnboarding.tsx", "../components/screens/HeardScreen.tsx"]) {
+    assert.match(read(path), /\{web && <div className=\{styles\.webActions\}>/, path);
+    assert.match(read(path), /\{!web && layer && createPortal\(/, path);
+    assert.match(read(path), /return web \? <WebEntryCard>\{screen\}<\/WebEntryCard> : screen;/, path);
+  }
+  assert.match(read("../components/web/WebEntryCard.tsx"), /dynamic\(\(\) => import\("@\/components\/web\/WebSignInStage"\)\)/, "the phone never loads the stage");
   // Create keeps its own 112 px for Continue, so its bar is not marked and the room is kept once.
   assert.match(read("../components/screens/PrototypeCreateCauseScreen.module.css"), /\n\.screen \{[^}]*padding:16px 16px 112px;/);
   assert.doesNotMatch(read("../components/screens/PrototypeCreateCauseScreen.tsx"), /data-dock/);

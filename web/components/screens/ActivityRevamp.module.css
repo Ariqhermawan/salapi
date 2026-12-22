@@ -755,7 +755,8 @@
 /* Prototype v4 Activity: a floating page title, segmented tabs, and a plain
    list. Wallet identity stays available in account settings, not as a banner. */
 .screen { padding: 0 16px 24px; color: var(--sl-ink); }
-.header { position: sticky; top: -1px; z-index: 4; display: block; margin: 0; padding: 18px 0 14px; background: color-mix(in srgb, var(--sl-canvas) 80%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+/* The shared top bar (AccountKit ScreenHeader): its title sits 24 px down, and the blur comes only once it scrolls. */
+.header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; min-height: 48px; margin: 0 -16px 8px; padding: 0 16px 0 20px; }
 .header h1 { margin: 0; color: var(--sl-ink); font-size: 28px; font-weight: 550; letter-spacing: -.02em; line-height: 36px; }
 .header p, .walletRow { display: none; }
 .tabs { gap: 4px; padding: 4px; margin: 0 0 14px; border: 0; border-radius: 10px; background: var(--sl-surface-alt); }
@@ -849,13 +850,12 @@
 /* v4.2 parity (Activity55, ActivityCard, EmptyState; index.css, activity-receipts.css and the type
    step-up in ariq-review.css). No headline or refresh button over the list; one small card a
    transaction with the kind, who, amount (dollars when a fresh price exists, XLM under it) and date. */
-.header { padding: 12px 4px 12px; }
 .header h1 { font-size: 24px; font-weight: 500; letter-spacing: 0; line-height: 32px; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 10px; background: var(--sl-fill); }
 .tab { position: relative; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
 .tab::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
 .tab:active { scale: .96; }
-.tab[aria-selected="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.tab[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .activityFilters { display: flex; gap: 8px; margin: 0 -16px 16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .activityFilters button { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, box-shadow 150ms ease, scale 150ms ease-out; }
 .activityFilters button:active { scale: .96; }
@@ -876,9 +876,12 @@
   .showAll:hover { background: var(--sl-surface-alt); }
 }
 
-/* Public proof (source Activity55): one `.rows` card of plain title rows, no links. */
+/* Public proof (source Activity55's `.rows` card): each row opens its record on the explorer (owner, 22 Dec 2026). */
 .proofRows { margin: 12px 0 0; padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
-.proofRows li { display: flex; align-items: center; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; }
+.proofRows a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; text-decoration: none; }
+.proofRows strong, .proofRows small { display: block; font-weight: inherit; }
+.proofRows small { color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; }
+.proofRows svg { flex: none; color: var(--sl-primary); }
 .proofRows li + li { border-top: 1px solid var(--sl-line); }
 /* Source `.link` under the card: "How Salapi works ›" at 16/24 Medium, left, with a 44 px tap area. */
 .proofPanel .projectDocs { justify-content: flex-start; gap: 2px; min-height: 44px; margin-top: 12px; padding: 0 4px; color: var(--sl-primary); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
@@ -935,7 +938,7 @@
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity]) { --act-rail: 0px; --act-side: 0px; --act-gap: 0px; }
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 300px; --act-side: 320px; --act-gap: 24px; }
   :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); row-gap: 24px; width: var(--web-col); height: 100dvh; margin: 0 auto; padding: 24px 0 20px; overflow: hidden; }
-  :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; z-index: auto; display: flex; align-items: center; height: 56px; padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; } /* a grid item keeps its z-index: 4 without a position, and its box covered the tabs (no click) */
+  :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; z-index: auto; height: 56px; padding: 0; margin: 0; } /* a grid item keeps its z-index without a position, and its box covered the tabs (no click) */
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 280px; margin: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }

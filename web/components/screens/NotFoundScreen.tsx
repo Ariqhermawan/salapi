@@ -9,7 +9,7 @@ import { EmptyState, accountKitStyles as kit } from "./AccountKit";
  *  in the person's language and offers Home in one tap, instead of Next's English default page. */
 export default function NotFoundScreen() {
   const { locale } = useT();
-  return <div className={kit.screen} data-testid="not-found">
+  return <div className={kit.screen} data-testid="not-found" data-web-wide="" data-web-missing="">
     <EmptyState art="missing" headingLevel={1} title={shellCopy(locale, "This page doesn't exist")} line={shellCopy(locale, "Check the link, or go back to Home.")}>
       <Link className={`${kit.btn} ${kit.btnPrimary}`} href="/app">{shellCopy(locale, "Go to Home")}</Link>
     </EmptyState>

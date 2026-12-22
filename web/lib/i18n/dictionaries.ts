@@ -14,7 +14,7 @@ const en = {
     amountPeso: "amount in ₱",
     notReady: "Not set up yet. Provisioning…",
   },
-  nav: { home: "Home", send: "Send", vaults: "Vaults", activity: "Activity", learn: "Learn", profile: "Profile" },
+  nav: { home: "Home", send: "Send", vaults: "Vaults", activity: "Activity", learn: "Learn", profile: "Profile", main: "Main navigation" },
   home: {
     greeting: "Hi 👋",
     tagline:
@@ -1006,7 +1006,7 @@ const tl: Dict = {
     amountPeso: "halaga sa ₱",
     notReady: "Hindi pa ready. Sine-setup pa…",
   },
-  nav: { home: "Home", send: "Padala", vaults: "Vault", activity: "Aktibidad", learn: "Alamin", profile: "Profile" },
+  nav: { home: "Home", send: "Padala", vaults: "Vault", activity: "Aktibidad", learn: "Alamin", profile: "Profile", main: "Pangunahing navigation" },
   home: {
     greeting: "Kumusta 👋",
     tagline:
@@ -1993,7 +1993,7 @@ const id: Dict = {
     amountPeso: "jumlah dalam ₱",
     notReady: "Belum siap. Lagi disiapkan…",
   },
-  nav: { home: "Beranda", send: "Kirim", vaults: "Vault", activity: "Aktivitas", learn: "Pelajari", profile: "Profil" },
+  nav: { home: "Beranda", send: "Kirim", vaults: "Vault", activity: "Aktivitas", learn: "Pelajari", profile: "Profil", main: "Navigasi utama" },
   home: {
     greeting: "Halo 👋",
     tagline:
@@ -2978,7 +2978,7 @@ const vi: Dict = {
     amountPeso: "số tiền (₱)",
     notReady: "Chưa sẵn sàng. Đang thiết lập…",
   },
-  nav: { home: "Trang chủ", send: "Gửi", vaults: "Két", activity: "Hoạt động", learn: "Tìm hiểu", profile: "Hồ sơ" },
+  nav: { home: "Trang chủ", send: "Gửi", vaults: "Két", activity: "Hoạt động", learn: "Tìm hiểu", profile: "Hồ sơ", main: "Điều hướng chính" },
   home: {
     greeting: "Xin chào 👋",
     tagline:

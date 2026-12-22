@@ -262,7 +262,7 @@ SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 ## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (pinned)
 
 **Status: deployed and read back on Stellar Testnet on 20 Dec 2026, and pinned in code** as
-`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes use it since that day. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
 money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
 release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
 (outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
@@ -282,8 +282,10 @@ event's organizer value is 0. Ariq named the constructor arguments on 20 Dec 202
 | Deployer | new Friendbot account, Stellar CLI alias `salapi-cause-v3-deployer-20261220` = `GDKV4EWIH6P52ER3MIN5GD6T2UCRZVF7AUHFRY6DPIOTNNWVUF2VJRZW` (it holds no authority over the contract) |
 | Pre-deploy checks | 15 PASS · 0 FAIL (`verify-usdc-deployments.mts --predeploy cause`: vault token USDC, its three guardians, fee receiver trustline, attestor funded) |
 | Read-back | 27 PASS · 0 FAIL · 0 WARN, after the TTL extension (instance runs this WASM, `version()` 3, `token()`, `payout_attestation_key()`, storage Token / Vault / Salapi / Attestor, `NextId` 1, vault pairing) |
-| TTL | code and instance extended by 3,000,000 ledgers ([`d6040dd6…a7d`](https://stellar.expert/explorer/testnet/tx/d6040dd676e36b7e1017cccc1bf7d020132142661ef22567f38e2fd9dc6bda7d), [`4d2b4da6…a90`](https://stellar.expert/explorer/testnet/tx/4d2b4da60e5f6f37c8e4c8493d9494996757219a22f6d949059f2536fdc53a90)): live until ledger about 9,343,060 (about 173 days). Add it to the daily keeper ([contract-ttl.md](contract-ttl.md)) when it is pinned |
+| TTL | code and instance extended by 3,000,000 ledgers ([`d6040dd6…a7d`](https://stellar.expert/explorer/testnet/tx/d6040dd676e36b7e1017cccc1bf7d020132142661ef22567f38e2fd9dc6bda7d), [`4d2b4da6…a90`](https://stellar.expert/explorer/testnet/tx/4d2b4da60e5f6f37c8e4c8493d9494996757219a22f6d949059f2536fdc53a90)): live until ledger about 9,343,060 (about 173 days). The daily keeper ([contract-ttl.md](contract-ttl.md)) tracks it |
 | Script | `scripts/deploy-cause-campaign-v3-usdc-testnet.sh` (dry run unless `--execute`) |
+| First release | [`3b5f8b54…0546`](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) (2026-12-20T06:24:46Z, cause `v4-1`): 50.22 USDC to the recipient, 0.54 to the Vault, 0.54 to Salapi |
+| First fee claim | [`37cd650f…52ba`](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) (2026-12-20T06:25:51Z): 2.70 USDC to the organizer, in its own transaction |
 
 Read-back command (from `web/`):
 
@@ -320,6 +322,7 @@ script with only that fee simulation removed, and every read-back below passed.
 | Read-back | all PASS: `version()` 5, `config()` = token, vault, salapi, attestor, `admin()` = `GDAFWO…RLCI`, instance runs this WASM, instance live until ledger 9467533 (3,110,398 ledgers left at ledger 6357135) |
 | TTL keeper | tracked as "Cause v5 · USDC" in `web/lib/server/contractTtl.ts` (instance, code and `Campaign(1..NextId-1)`) |
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
+| Practice exchange | `GAO7E5NTUCHTMALNXSYW4JKAGYBFYQO5DYWZ4VKJYIODJ4WM6A5HCCIE`, a Testnet account that stands in for an exchange, not a real one. It holds a Circle USDC trustline and asks for a memo (`config.memo_required` = `1`, SEP-29). For `CAUSE_V5_PRACTICE_EXCHANGE`; Salapi's code never needs its key. Read on 22 Dec 2026: the app's address check accepts it with a memo and answers `memo_required` without one |
 
 ## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
 
@@ -345,7 +348,7 @@ setter or upgrade, so the arguments below are permanent; any change is a new dep
 | Script | `scripts/deploy-tip-router-testnet.sh` (dry run unless `--execute`) |
 
 Refusals, as contract errors (never the SAC's #10, #11 or #13): #1 not a positive amount or nothing left for the
-organizer, #2 arithmetic, #3 tipper is the organizer, #4 either side is a fee receiver, the token or the router, #5 not
+organizer, #2 tipper is the organizer, #3 either side is a fee receiver, the token or the router, #4 arithmetic, #5 not
 configured. TTL: each tip extends the instance to 500,000 ledgers (about 29 days) once fewer than 100,000 remain. After
 about four weeks with no tip, the instance or its code may need `stellar contract extend` (or a restore) before the next
 tip; the app then answers with the simulation's error and nothing moves. That happened on 15-16 Dec 2026 (the rent was above the fee
@@ -888,80 +891,11 @@ current D2 deployment above.
 
 ---
 
-## Visual evidence — live testnet app, captured 2026-05-30
+## Screenshot pass of 30 May 2026
 
-Reviewers don't have to take our word for the on-chain trail — they can also
-see the running UI. The screenshots below were captured directly against the
-live production deploy at `https://salapi-blond.vercel.app` using
-[vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser)
-(a native Rust CDP CLI). Each flow is captured at two viewports so
-mobile-first behavior and desktop layout are both visible.
-
-**Reproduce locally:**
-
-```bash
-npm install -g agent-browser   # one-time, native Rust binary
-agent-browser install          # auto-detects existing Chrome
-node scripts/capture-evidence.mjs   # writes evidence/*.png
-```
-
-The script visits 7 routes × 2 viewports = 14 PNGs in `evidence/`, no auth
-required for any of them (all flows render the unauthenticated state of
-each screen).
-
-<table>
-<thead>
-<tr><th>#</th><th>Flow</th><th>Route</th><th>Mobile · 375×812</th><th>Desktop · 1440×900</th></tr>
-</thead>
-<tbody>
-<tr><td>1</td><td>Home / V7 dashboard</td><td><code>/</code></td>
-<td><img src="evidence/01-home-mobile.png" width="180"></td>
-<td><img src="evidence/01-home-desktop.png" width="360"></td></tr>
-<tr><td>2</td><td>Disaster Vault — public ledger</td><td><code>/transparency</code></td>
-<td><img src="evidence/02-disaster-public-mobile.png" width="180"></td>
-<td><img src="evidence/02-disaster-public-desktop.png" width="360"></td></tr>
-<tr><td>3</td><td>Vaults overview</td><td><code>/vaults</code></td>
-<td><img src="evidence/03-vaults-mobile.png" width="180"></td>
-<td><img src="evidence/03-vaults-desktop.png" width="360"></td></tr>
-<tr><td>4</td><td>Paluwagan — rotating savings</td><td><code>/paluwagan</code></td>
-<td><img src="evidence/04-paluwagan-mobile.png" width="180"></td>
-<td><img src="evidence/04-paluwagan-desktop.png" width="360"></td></tr>
-<tr><td>5</td><td>Smart Savings vault</td><td><code>/savings</code></td>
-<td><img src="evidence/05-savings-mobile.png" width="180"></td>
-<td><img src="evidence/05-savings-desktop.png" width="360"></td></tr>
-<tr><td>6</td><td>Send by @username</td><td><code>/send</code></td>
-<td><img src="evidence/06-send-mobile.png" width="180"></td>
-<td><img src="evidence/06-send-desktop.png" width="360"></td></tr>
-<tr><td>7</td><td>Salapi Circles (Build-Award preview)</td><td><code>/circles</code></td>
-<td><img src="evidence/07-circles-mobile.png" width="180"></td>
-<td><img src="evidence/07-circles-desktop.png" width="360"></td></tr>
-</tbody>
-</table>
-
-### What the screenshots prove
-
-- **Day-30 SOW scope is shipped, not just compiled.** All 5 day-30 flows
-  (Disaster public ledger, Vaults overview, Paluwagan, Smart Savings, Send
-  by @username) render the real UI on the live production URL — not a
-  staging or local instance.
-- **Mobile-first is honest.** The mobile column is captured at iPhone X
-  dimensions (375×812). No screen relies on desktop hover or breakpoint
-  tricks to be usable.
-- **Brand consistency.** Every screen ships the same nav shell (Home /
-  Vaults / center action / Activity / You) and "Powered by Stellar"
-  attribution — the crypto-invisible thesis isn't just on the home page.
-- **Build-Award vision is in the codebase.** `/circles` exists and renders
-  (row 7), labelled as the Build-Award expansion of the Disaster Vault
-  primitive.
-
-### Post-deploy smoke test (operational)
-
-The same browser primitive backs a post-deploy smoke test that runs at the
-end of `scripts/sync-vercel-env.mjs`. After Vercel reports `READY`,
-`scripts/vercel-check.mjs` invokes `scripts/post-deploy-smoke.mjs` against
-the production alias, asserts the hero text renders, and exits non-zero on
-`Application error` / `500` / `404` / missing brand. This closes the
-silent failure mode where a build is green but the page is broken.
+Seven screens were captured on the live app on 30 May 2026. The 14 pictures were never committed to this repository, so
+this page no longer links them, and most of those screens have been replaced since. The README shows the app as it is
+today.
 
 ---
 

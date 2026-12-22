@@ -21,6 +21,7 @@ import * as stroopsDisplay from "../lib/format-stroops-display.ts";
 import * as marketPrices from "../lib/market-prices.ts";
 import * as usdcMoney from "../lib/usdc-money.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
+import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
@@ -32,7 +33,7 @@ const compile = (path: string) => ts.transpileModule(source(path), {
 
 function load<T>(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
   const exports = {} as T;
-  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, process: { env }, require(name: string) {
+  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, setTimeout, clearTimeout, process: { env }, require(name: string) {
     if (name === "server-only") return {};
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (Object.hasOwn(modules, name)) return modules[name];
@@ -46,13 +47,19 @@ test("route ids: a prefix names the deployment, a bare number is returned as { b
   assert.deepEqual(routeIds.parseCauseRouteId("v2-12"), { key: "v2", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v1-12"), { key: "v1", id: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("v4-12"), { key: "v4", id: 12n }, "K14 split claims");
+  assert.deepEqual(routeIds.parseCauseRouteId("v5-12"), { key: "v5", id: 12n }, "Cause v5, withdraw anytime");
   assert.deepEqual(routeIds.parseCauseRouteId("12"), { bare: 12n });
   assert.deepEqual(routeIds.parseCauseRouteId("18446744073709551615"), { bare: 18446744073709551615n });
-  for (const bad of ["0", "012", "v3-0", "v3-012", "v5-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
+  for (const bad of ["0", "012", "v3-0", "v3-012", "v6-1", "V3-1", "v3-", "v3-18446744073709551616", "v3-1/2", " 1", "", 12, null])
     assert.equal(routeIds.parseCauseRouteId(bad), null, String(bad));
   assert.deepEqual(routeIds.causeV2RouteId("v3-12"), { key: "v3", id: "12", routeId: "v3-12" });
   assert.equal(routeIds.causeV2RouteId("12"), null, "a bare id is never a Cause v2-WASM route by itself");
   assert.equal(routeIds.causeV2RouteId("v1-12"), null);
+  // Cause v5 has its own ABI: no Cause v2 page, link rule or action takes its id; only causeV5RouteId does.
+  assert.equal(routeIds.causeV2RouteId("v5-12"), null);
+  assert.equal(routeIds.causeActionRouteId("v5-12"), null);
+  assert.deepEqual(routeIds.causeV5RouteId("v5-12"), { id: 12n, routeId: "v5-12" });
+  for (const other of ["12", "v4-12", "v5-0", "v5-012", "v5-18446744073709551616", "", null]) assert.equal(routeIds.causeV5RouteId(other), null, String(other));
   assert.equal(routeIds.causeRouteId("v3", 12n), "v3-12");
   assert.equal(routeIds.causeApiNamespace("v3"), "cause-campaign-v3");
   assert.equal(routeIds.causeApiNamespace("v2"), "cause-campaign-v2");
@@ -129,7 +136,8 @@ test("[C21] the harness: a v3 twin and a phase cookie, on dev and CI servers onl
 });
 
 type Reads = Array<{ reader: string; key: string | null; id?: unknown }>;
-function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null }) {
+function publicRoutes(registry: Registry, harnessModule: Record<string, unknown> = { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
+  catalog?: () => Promise<unknown>) {
   const reads: Reads = [];
   const reader = (name: string, answer: unknown) => async (...args: unknown[]) => {
     // The deployment is passed on its own, or inside the detail options ({ allowUnlisted, deployment }).
@@ -142,7 +150,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
   const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("../lib/server/causePublicRoutes.ts", {
     "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {
-      publicCauseV2Catalog: reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
+      publicCauseV2Catalog: catalog ?? reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
       publicCauseV2FeaturedDisaster: reader("featured", { ok: true, featured: null }), publicCauseV2Metadata: reader("metadata", { ok: false, error: "x" }),
       publicCauseV2Proof: reader("proof", { ok: false, error: "x" }), publicCauseV2ProofImage: reader("image", { ok: false, error: "x" }),
     }),
@@ -180,6 +188,42 @@ test("[C8] public API with the rollout off: v3 answers unlisted and empty withou
   registry.env.SALAPI_USDC_ROLLOUT = "preview";
   registry.env.SALAPI_USDC_ROLLOUT_OWNERS = "11111111-1111-4111-8111-111111111111";
   assert.equal((await (await api.causeCatalogGET(get("/x"), "v3")).json() as { listed: boolean }).listed, false);
+});
+
+test("/causes draws the USDC list in its HTML: only as the main list, whole, and never waiting on a slow read", async () => {
+  const { api, reads } = publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }));
+  const first = await api.firstCausesList();
+  assert.deepEqual(Array.from(first ?? [], set => [set.source, set.listing.role, set.listing.listed, set.now, set.causes.length]),
+    [["v3", "current", true, "1", 1], ["v4", "current", true, "1", 1]]);
+  assert.deepEqual(reads.map(read => `${read.reader}:${read.key}`), ["catalog:v3", "catalog:v4"], "the API's own snapshots");
+  // The rollout off: the earlier causes are the main list, which the screen reads itself. Nothing is read here.
+  const off = publicRoutes(pinnedRegistry());
+  assert.equal(await off.api.firstCausesList(), null);
+  assert.deepEqual(off.reads, []);
+  // A failed read, a list with more pages, or a read slower than the wait leaves the screen to its own read.
+  for (const answer of [async () => ({ ok: false, error: "x" }), async () => { throw new Error("x"); },
+    async () => ({ ok: true, page: { contractId: "C", now: "1", nextOffset: "20", causes: [] } }), () => new Promise(() => {})])
+    assert.equal(await publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer).api.firstCausesList(), null);
+});
+
+test("/causes: its HTML carries the list for a guest who opens the address, never for a signed-in person or a tab tap", async () => {
+  const LIST = [{ source: "v3" }];
+  const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>("../app/causes/page.tsx", {
+    "next/headers": { headers: async () => new Headers(request) }, "@/components/screens/CauseV1CausesScreen": { default: () => null },
+    "@/components/screens/PrototypeCausesScreen": { default: () => null }, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/causePublicRoutes": { firstCausesList: async () => LIST },
+    "@/lib/supabase/client": { hasAuthCookie: (cookies: string) => cookies.includes("auth-token=") } });
+  let request: Record<string, string> = {};
+  for (const [headers, first] of [
+    [{ accept: "text/html,application/xhtml+xml" }, LIST],
+    [{ accept: "text/html", cookie: "salapi_locale=id" }, LIST],
+    [{ accept: "text/html", cookie: "sb-x-auth-token=1" }, null],
+    [{ accept: "*/*", rsc: "1" }, null],
+    [{}, null],
+  ] as const) {
+    request = headers;
+    assert.equal((await page.default()).props.first, first, JSON.stringify(headers));
+  }
 });
 
 test("[C8] public API in `default`: v3 is the main list and Cause v1/v2 are the earlier causes; unpinned answers 404", async () => {
@@ -261,10 +305,13 @@ test("[C21] the phase cookie lists the harness causes from the server's own rule
   assert.equal((await quiet.api.causeCatalogGET(get("/x"), "v3")).status, 404);
 });
 
+type SharePreview = { title: string; description: string; openGraph: { title: string; images: Array<{ url: string }> }; twitter: { images: Array<{ url: string }> } };
 const GUIUAN = "Tarps, rice and water for 60 storm-hit families in Guiuan";
 const showcaseModule = load("../lib/disaster-showcase.ts", {});
 const seedContent = load("../lib/i18n/cause-seed-content.ts", { "../disaster-showcase.ts": showcaseModule });
-function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string) {
+const COVER = "https://media.example.test/storage/v1/object/public/causes/cover.jpg";
+function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string,
+  published?: { coverSrc: string; story: string }) {
   const reads: Array<{ key: string; id: string }> = [];
   const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
   const Detail = () => null;
@@ -280,8 +327,9 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
         reads.push({ key: options.deployment.key, id });
         return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: id === "6" ? GUIUAN : `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
       },
-      async publicCauseV2Display() { return undefined; },
+      async publicCauseV2Display() { return published; },
     },
+    "@/lib/ui/optimized-media": { isOptimizableMedia: (src: string) => src.startsWith("https://media.example.test/"), optimizedMediaUrl },
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
     "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
@@ -317,9 +365,17 @@ test("[C18] `/cause/<n>` stays a D4 campaign redirect; `v2-N` reads Cause v2 and
   const plain = { type: "website", siteName: "Salapi", title: "Cause 5 · Salapi", images: [{ url: "/opengraph-image.png" }] };
   assert.deepEqual(JSON.parse(JSON.stringify(await app.metadata("v3-5"))), { title: "Cause 5 · Salapi", openGraph: plain,
     twitter: { card: "summary_large_image", title: "Cause 5 · Salapi", images: [{ url: "/twitter-image.png" }] } });
+  // With a verified publication the preview shows the cause's own photo, small enough for a chat, and a cause without a
+  // summary is introduced by its story; the logo above is only for a cause whose photo could not be verified.
+  const photo = await causePage(pinnedRegistry(), {}, undefined, null, undefined, { coverSrc: COVER, story: "First paragraph.\n\nSecond." })
+    .metadata("v3-5") as SharePreview;
+  assert.equal(photo.description, "First paragraph.");
+  for (const card of [photo.openGraph, photo.twitter]) assert.deepEqual(JSON.parse(JSON.stringify(card.images)), [{ url: optimizedMediaUrl(COVER, 1080), alt: "Cause 5" }]);
   // An illustrated disaster (lib/disaster-showcase.ts) names its illustration in the tab and share preview, as its page
-  // does, in the viewer's language; the chain title never shows.
-  const haze = await app.metadata("v3-6") as { title: string; description: string; openGraph: { title: string } };
+  // does, in the viewer's language and with its own cover; the chain title never shows.
+  const haze = await app.metadata("v3-6") as SharePreview;
+  assert.match(haze.openGraph.images[0].url, /^\/disasters\/karhutla-kalbar-2026\//);
+  assert.equal(haze.twitter.images[0].url, haze.openGraph.images[0].url);
   assert.equal(haze.title, "Masks and clean water for families in the West Kalimantan haze · Salapi");
   assert.equal(haze.openGraph.title, haze.title);
   assert.match(haze.description, /West Kalimantan/);

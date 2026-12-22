@@ -50,6 +50,8 @@ async function mount(page: Page, width = 390) {
       '@/lib/ui/useGoBack': { useGoBack: () => () => { fixture.backs++; } },
       '@/lib/analytics': { track(event) { fixture.tracked.push(event); } },
       '@/components/I18nProvider': { useT: () => ({ locale: 'en' }) },
+      '@/components/WebView': { useWebLayoutShown: () => false },
+      '@/components/web/WebEntryCard': { __esModule: true, default: () => null },
       './screens/EntryFlow.module.css': { __esModule: true, default: new Proxy({}, {get: (_, key) => key}) },
       '@/lib/supabase/client': { createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
         fixture.mounts++;

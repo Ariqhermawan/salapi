@@ -17,8 +17,10 @@ export type CauseV5Capability = { allowed: true } | { allowed: false; reason: Ca
 export type CauseV5PublicWithdrawal = {
   index: number;
   grossUnits: string;
-  /** What left for the exchange: gross less 1% Vault, 1% Salapi and the organizer fee held. */
+  /** What the organizer gets: gross less 1% Vault, 1% Salapi and the organizer fee held. */
   arriveUnits: string;
+  /** Whether that has reached their exchange. Until then it is in the cause's own wallet: never say it was paid out. */
+  forwarded: boolean;
   vaultUnits: string;
   salapiUnits: string;
   organizerUnits: string;

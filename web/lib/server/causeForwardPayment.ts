@@ -14,7 +14,7 @@ import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib
  * payments with memos, not contract transfers. No Salapi fee operation: the contract took its fees before the money
  * reached the cause wallet. Amounts are USDC stroops (7 decimals) as bigint.
  *
- * Built unsigned. The signer (lib/server/causeWallet.ts, later PR) signs only what parsedCauseForwardPayment accepts for
+ * Built unsigned. The signer (lib/server/causeWallet.ts) signs only what parsedCauseForwardPayment accepts for
  * a confirmed withdrawal row. The inner transaction is a plain classic Transaction with a G source, fee BASE_FEE and one
  * operation, so stellar.ts's submitUserSigned can wrap it in the sponsor's fee-bump like any user write; while fees are
  * sponsored the network then also knows it by the fee-bump's hash, which that path reports as `hash` beside `innerHash`.
@@ -53,10 +53,12 @@ function valid({ source, destination, amountStroops, memo }: CauseForwardPayment
 
 /**
  * Builds the unsigned forward on the cause wallet's current sequence. `maxTimeSeconds` is how long from now the
- * envelope stays valid (1 to 300). Returns the hash so the caller can record it before anything is submitted.
+ * envelope stays valid (1 to 300). `expectedSequence` is the number a repeated payment must reuse: any other current
+ * sequence refuses, so the old envelope and the new one can never both land. Returns the hash so the caller can record
+ * it before anything is submitted.
  */
 export async function prepareCauseForwardPayment(
-  { maxTimeSeconds, ...payment }: CauseForwardPayment & { maxTimeSeconds: number },
+  { maxTimeSeconds, expectedSequence = null, ...payment }: CauseForwardPayment & { maxTimeSeconds: number; expectedSequence?: bigint | null },
 ): Promise<PreparedCauseForwardPayment> {
   if (isLocalPreview) throw new Error("Local preview cannot prepare Testnet transactions.");
   if (!valid(payment) || typeof maxTimeSeconds !== "number" || maxTimeSeconds % 1 !== 0
@@ -64,7 +66,10 @@ export async function prepareCauseForwardPayment(
   const srv = new rpc.Server(RPC_URL);
   if ((await srv.getNetwork()).passphrase !== Networks.TESTNET)
     throw new Error("The configured Stellar RPC is not connected to Testnet.");
-  const builder = new TransactionBuilder(await srv.getAccount(payment.source), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+  const account = await srv.getAccount(payment.source);
+  if (expectedSequence !== null && BigInt(account.sequenceNumber()) + 1n !== expectedSequence)
+    throw new Error("The cause wallet moved on since the last attempt. Nothing was sent.");
+  const builder = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
     .addOperation(Operation.payment({
       destination: payment.destination,
       asset: new Asset(STELLAR_TESTNET_USDC.code, STELLAR_TESTNET_USDC.issuer),

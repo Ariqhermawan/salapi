@@ -279,7 +279,8 @@ function UpdatesPanel({ handle, items, loading, causes, onRetry, c, locale }: { 
         const href = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id) : `/cause/${route}`;
         const card = causes.find(cause => cause.href === href)?.card;
         const photo = item.media?.find(media => media.type === "image")?.url ?? card?.image;
-        return <li key={item.id}><Link href={href}>
+        // The update itself is in the cause's Proof tab.
+        return <li key={item.id}><Link href={item.cause.version === "v1" ? causeV1DetailPath(item.cause.id, { tab: "proof" }) : `${href}?tab=proof`}>
           {photo ? <MediaImg src={photo} alt="" sizes="72px" maxWidth={256} loading="lazy" />
             : <span className={styles.updateThumb} aria-hidden="true"><ImageSquare size={20} /></span>}
           <span className={styles.updateCopy}>
@@ -591,7 +592,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     track.scrollTo({ left: slide.offsetLeft - (first?.offsetLeft ?? 0), behavior: reduce ? "instant" : "smooth" });
   }
 
-  if (unavailable) return <div className={styles.screen}>
+  if (unavailable) return <div className={styles.screen} data-web-wide="" data-web-missing="">
     <CauseScreenHeader title={c("Organizer")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyCard} role="alert">
       <h2>{c("This organizer can't be loaded right now.")}</h2>

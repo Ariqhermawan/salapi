@@ -3,6 +3,8 @@
 import { RiStarFill } from "@remixicon/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
+import type { CauseV2Activity } from "@/lib/cause-v2-activity";
+import CausePayoutLink from "./CausePayoutLink";
 import { useCauseCopy } from "./useCauseCopy";
 import styles from "./CauseSource.module.css";
 
@@ -15,10 +17,12 @@ const readProofs = new Map<string, Proof>();
  * the public proof route when it mounts. The cause page's Proof tab and the web Activity's cause panel show the same
  * card; `children` closes it (the cause page's Rate this cause).
  */
-export default function CauseProofOfDelivery({ campaign, namespace, className, children }: {
+export default function CauseProofOfDelivery({ campaign, namespace, activity, className, children }: {
   campaign: Pick<CauseV2Campaign, "id" | "stages" | "config">;
   /** The cause's public API namespace (lib/cause-deployment causeApiNamespace). */
   namespace: string;
+  /** The cause's Activity read, for the transaction behind "Funds released". */
+  activity?: CauseV2Activity | PromiseLike<CauseV2Activity>;
   className?: string;
   children?: ReactNode;
 }) {
@@ -76,7 +80,7 @@ export default function CauseProofOfDelivery({ campaign, namespace, className, c
               {t("Proof hash")} · {proof.proofHash}</a>
           </> : <p className={`${styles.paraSm} ${styles.sub}`}>{proof === "unavailable"
             ? t("The proof is anchored on Stellar and its public image is syncing.") : t("Loading proof…")}</p>}
-          <p className={`${styles.paraXs} ${styles.sub}`} style={{ marginTop: 6 }}>{stage.released ? t("Funds released")
+          <p className={`${styles.paraXs} ${styles.sub}`} style={{ marginTop: 6 }}>{stage.released ? <>{t("Funds released")}<CausePayoutLink activity={activity} action="release" stageIndex={index} /></>
             : stage.approved ? t("Donors approved this proof") : t("{n} of 3 donor ratings", { n: Math.min(stage.ratingsCount, 3) })}</p>
         </li>;
       })}</ol>}

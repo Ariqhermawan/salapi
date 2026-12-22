@@ -1,6 +1,6 @@
 /**
- * The Activity tab of a Cause v2 page (prototype `ActivityTimeline`): confirmed Salapi donations and the organizer's
- * Updates. Pure and network free, so the rules are tested on their own:
+ * A Cause v2 page's confirmed Salapi donations (Activity tab) and the organizer's updates (Proof tab), from the
+ * prototype's `ActivityTimeline`. Pure and network free, so the rules are tested on their own:
  * - a donation is listed only from a confirmed `donate` operation whose receipt names this cause, with the gross
  *   stroops verified when it was confirmed on Stellar;
  * - a donor reads "Anonymous" (`donor: null`) unless that donation has an opt-in row from the same owner AND that
@@ -15,9 +15,13 @@ export type CauseV2ActivityDonation = {
 };
 export type CauseV2ActivityMedia = { url: string; type: "image" | "video" };
 export type CauseV2ActivityUpdate = { id: string; title: string; body: string; media: CauseV2ActivityMedia[]; createdAt: string };
+/** A payout the organizer made in the app: the stage's release, or its organizer fee claim (K14). */
+export type CauseV2Payout = { action: "release" | "claim_fee"; stageIndex: number; transactionHash: string };
 export type CauseV2Activity = {
   donations: CauseV2ActivityDonation[]; donationsAvailable: boolean;
   updates: CauseV2ActivityUpdate[]; updatesAvailable: boolean;
+  /** Confirmed payouts with their Stellar transaction; left out when none was read. */
+  payouts?: CauseV2Payout[];
 };
 
 export const CAUSE_V2_ACTIVITY_DONATIONS = 50;
@@ -75,6 +79,19 @@ export function causeV2DonationRows(campaignId: string, operations: unknown, dis
     });
   }
   return rows.sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));
+}
+
+/** The transaction behind each released stage and claimed fee, from confirmed operations whose receipt names this cause. */
+export function causeV2PayoutRows(campaignId: string, operations: unknown): CauseV2Payout[] {
+  if (!Array.isArray(operations)) return [];
+  return operations.flatMap((row): CauseV2Payout[] => {
+    if (!record(row) || row.status !== "confirmed" || row.campaign_id !== campaignId || (row.action !== "release" && row.action !== "claim_fee")
+      || typeof row.transaction_hash !== "string" || !HASH.test(row.transaction_hash) || !record(row.receipt) || row.receipt.action !== row.action
+      || row.receipt.campaignId !== campaignId) return [];
+    const stageIndex = row.receipt.stageIndex;
+    return typeof stageIndex === "number" && Number.isInteger(stageIndex) && stageIndex >= 0
+      ? [{ action: row.action, stageIndex, transactionHash: row.transaction_hash }] : [];
+  });
 }
 
 /** A media item is kept only when it is a public object in this deployment's own storage. */

@@ -301,15 +301,15 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
   // Read story opens Quick donate on the full story (Galeri v2.6, WebCauseLinks `data-quick-story`).
   assert.match(parts, /<Link href=\{href\} className=\{`\$\{styles\.btn\} \$\{styles\.btnLine\}`\} data-quick-story prefetch=\{false\} title=\{webCopy\(locale, "Read story"\)\} aria-label=\{webCopy\(locale, "Read story"\)\}>/);
   assert.match(parts, /<Link href=\{`\/organizer\/\$\{handle\}`\} className=\{styles\.org\} prefetch=\{false\}>/);
-  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow dollars \/><\/b>/);
+  assert.match(parts, /<b className=\{styles\.big\}><Raised cause=\{cause\} flow \/><\/b>/);
   assert.match(parts, /if \(cause\.raised > seen && inDollars\(cause\)\) setGift\(\{ cents: cause\.raised - seen, at: cause\.raised \}\);/);
   assert.match(parts, /onEdge=\{count > 1 \? by => go\(by, true\) : undefined\}/);
   assert.match(parts, /disabled=\{count < 2\}/);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /quickOpen = open !== null;/);
-  // A USDC figure reads in dollars wherever the web layout is on screen, as on Home and organizers.
+  // A USDC figure reads in dollars on every card (owner, 22 Dec 2026); only the web layout's goal names the asset.
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
-  assert.match(screen, /const figure = \(dollars && usdcAsDollars\(text\)\) \|\| text;/);
-  assert.equal((screen.match(/const dollars = useWebLayoutShown\(\);/g) ?? []).length, 2);
+  assert.match(screen, /const figure = usdcAsDollars\(text\) \|\| text;/);
+  assert.equal((screen.match(/const web = useWebLayoutShown\(\);/g) ?? []).length, 2);
 });
 
 
@@ -591,7 +591,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}>/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);
@@ -615,7 +615,7 @@ test("web Home: the held LIVE row takes the strip's place, and the lead's place 
   assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) > :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
   assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold="">\{tag\}<\/div>/);
   const web = read("../components/web/WebHome.tsx");
-  assert.match(web, /<\/section> : waiting \? <section className=\{styles\.lead\} data-web-only aria-hidden="true" \/> : null\}/);
+  assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only aria-hidden="true" \/> : null\}/);
   assert.match(read("../app/page.tsx"), /waiting=\{catalog\.status === "loading"\} \/> : undefined;/);
 });
 

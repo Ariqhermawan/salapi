@@ -192,7 +192,7 @@ function tipActions(options: { handle?: string | null; confirm?: unknown; status
         payload: { network: "Testnet", username: "readers_club", sender: tipper, recipient: organizer, amountStroops: "50000000", context: tip.tipContext(organizer, false) },
       } : options.intent; },
     },
-    "@/lib/server/transactionReceipts": { async beginSendReceipt(_secret: string, _xdr: string, call: { source: string }, review: { intentId: string; ownerId: string }) { return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash: "0".repeat(64) }; }, async finishSendReceipt() {}, async checkOwnSendReceipt() { return null; }, async latestUnresolvedSendReceipt() { return null; } },
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": { async beginSendReceipt(_secret: string, _xdr: string, call: { source: string }, review: { intentId: string; ownerId: string }) { return { intentId: review.intentId, ownerId: review.ownerId, wallet: call.source, hash: "0".repeat(64) }; }, async finishSendReceipt() {}, async checkOwnSendReceipt() { return null; }, async latestUnresolvedSendReceipt() { return null; } },
     "@/lib/server/organizerTips": {
       async organizerTipsReady() { return options.ready ?? true; },
       async isSavedTransaction(xdr: string, networkHash: string) { calls.saved.push(networkHash); return xdr === "saved-xdr" && networkHash === (options.preparedHash === undefined ? hash : options.preparedHash); },

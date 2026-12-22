@@ -73,7 +73,7 @@ test("[C8] nothing a public route runs reads a per-user rollout choice; public r
   }
   // The registries keep the per-user choices apart from what public lists may read.
   const registry = source("../lib/server/causeDeployments.ts");
-  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+return !isUsdcCauseRouteKey\(deployment\.key\) \|\| usdcListedPublicly\(phase\);/);
+  assert.match(registry, /export function causeDeploymentListed\(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): boolean \{\n\s+if \(deployment\.key === "v5"\) return false;\n\s+return !isUsdcCauseRouteKey\(deployment\.key\) \|\| usdcListedPublicly\(phase\);/);
   assert.match(registry, /export function causeDeploymentListingRole\(deployment: Pick<CauseDeployment, "key">,\n\s+phase: UsdcRolloutPhase = usdcRolloutPhase\(\)\): CauseDeploymentRole \{\n\s+return isUsdcCauseRouteKey\(deployment\.key\) \|\| !usdcListedPublicly\(phase\) \? "current" : "archive";/);
 });
 
@@ -137,7 +137,7 @@ function causeActions(path: string, registry: Registry, intent: Intent | null, r
     }),
     "@/lib/server/causeDeployments": registry.causes,
     // prewarmSubmission only starts reads (lib/server/stellar.ts); it signs, writes and submits nothing.
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": strict("stellar", { txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
       prewarmSubmission: () => {}, ...stellar }),
     ...extra,
   };
@@ -318,7 +318,7 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
     } });
     return exports;
   };
-  const shared = { "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
+  const shared = { "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule };
   const pool = run("../lib/server/disasterV4Pool.ts", shared);
   const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool,

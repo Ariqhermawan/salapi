@@ -20,7 +20,7 @@ const READ_LIMIT = ORGANIZER_ACTIVITY_LIMIT * 3;
  */
 export async function readOrganizerActivity(wallet: string, causes: OrganizerCause[]): Promise<OrganizerActivityItem[] | null> {
   if (isLocalPreview || !supabaseAdminConfigured()) return null;
-  const contracts = new Map(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.contractId
+  const contracts = new Map(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.key !== "v5" && deployment.contractId
     && deployment.opsTable === "cause_campaign_v2_operations" ? [[deployment.contractId, deployment.key] as const] : []));
   const ids = [...contracts.keys()];
   try {

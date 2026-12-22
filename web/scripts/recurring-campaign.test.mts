@@ -241,3 +241,10 @@ test("D5 rules and public Testnet contract are discoverable from the app", () =>
   assert.match(docs, /contributions fill scheduled payout stages in order/);
   assert.match(docs, /mode=recurring/);
 });
+
+test("Docs keeps the tip router among the contracts in use, named in all four languages", () => {
+  const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+  const active = /const ACTIVE: DocsContract\[\] = \[([\s\S]*?)\n\];/.exec(read("../app/docs/page.tsx"))?.[1] ?? "";
+  assert.match(active, /\["tips", CONTRACTS\.tipRouterUsdc\]/);
+  assert.equal(read("../lib/i18n/docs.ts").match(/^ {6}tips: \["/gm)?.length, 4);
+});

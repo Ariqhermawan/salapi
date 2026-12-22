@@ -66,7 +66,7 @@
 .tabs button[aria-selected="true"] .tabTop svg { color: #fff; }
 .layout { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .layout button { min-height: 36px; border-radius: 6px; color: var(--sl-sub); }
-.layout button[aria-pressed="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.layout button[aria-pressed="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .layout { width: fit-content; margin: 0 0 8px auto; }
 .layout button { display: grid; width: 40px; place-items: center; }
 .sectionHeader { margin: 8px 4px 12px; }

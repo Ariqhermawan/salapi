@@ -7,7 +7,8 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiBookOpenLine, RiFireFill, RiFlag
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
 import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
-import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ratingLabel, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { causeHref, goalDisplay, percent, Raised, raisedLine, raisedText, ratingFor, ReasonLine } from "@/components/screens/PrototypeCausesScreen";
+import { ratingLabel } from "@/components/ui/OrganizerRating";
 import { useQuickDonateOpen } from "@/components/web/WebCauseLinks";
 import { useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import type { WebHighlightKind } from "@/lib/donate-catalog";
@@ -148,7 +149,7 @@ function MoneyBox({ cause, foot }: { cause: PrototypeCause; foot: string }) {
   return <div className={styles.money} data-gift={gift ? "" : undefined}>
     <div className={styles.fig}>
       <span className={styles.amt}>
-        <b className={styles.big}><Raised cause={cause} flow dollars /></b>
+        <b className={styles.big}><Raised cause={cause} flow /></b>
         <span className={styles.of}>
           <span className={styles.ofWas}>{raisedLine(locale, cause, target, true)}</span>
           <span className={styles.ofGift} aria-live="polite">{gift ? webCausesCopy(locale, "+{amount} just now", { amount: dollars(gift.cents) }) : ""}</span>
