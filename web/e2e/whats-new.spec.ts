@@ -142,6 +142,8 @@ test("the history: the calendar jumps to a day over the new year, its date stays
   await pick.click();
   await dayButton(page, BUSY).click();
   expect(await heading(page, BUSY)).toEqual({ fromTop: 0, focused: true });
+  // Beside each date, the version that day ended on.
+  await expect(sheet(page).locator(`[data-date="${BUSY}"] h3`)).toHaveText(`${long(BUSY)} · v4.2.60`);
   await expect(sheet(page).getByText("Busy day 5")).toBeAttached();
   await expect(sheet(page).getByText("Busy day 6")).toHaveCount(0);
   await sheet(page).getByRole("button", { name: "Show all 7" }).click();

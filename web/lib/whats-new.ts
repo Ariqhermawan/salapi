@@ -13,6 +13,12 @@ export function localStore(): Store {
 
 const latestId = (notes: readonly ReleaseNote[]) => notes[0]?.id ?? 0;
 
+/** The version people see (owner, 23 Dec 2026: a number a person can read, never a commit code): v4.2 plus the newest
+ *  release note's number. It goes up by itself with every change people can notice, and stays the same for a deployment
+ *  that brings no note. The deployed commit (lib/app-version.ts) is for the team only. */
+export const releaseVersion = (id: number): string => `v4.2.${id}`;
+export const APP_VERSION = releaseVersion(latestId(RELEASE_NOTES));
+
 /** Read once per start. With no mark yet, someone who used Salapi before (`returning`: the start came from an update,
  *  or this browser is already signed in) has the newest note left unread; anyone else is new, so everything counts as
  *  read and nothing shows. Later starts return the mark as it is. */

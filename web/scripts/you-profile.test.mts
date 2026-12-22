@@ -61,8 +61,8 @@ test("You is a profile: header, compact card, counts and Your giving; the rows s
   const settings = readFileSync(new URL("../app/settings/page.tsx", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
   const panel = readFileSync(new URL("../components/SettingsPanel.tsx", import.meta.url), "utf8");
-  assert.match(page, /<SettingsScreen version=\{appVersion\(\)\} view="profile" header=\{<YouHeader \/>\} \/>/);
-  assert.match(settings, /<SettingsScreen version=\{appVersion\(\)\} \/>/, "/settings keeps every row");
+  assert.match(page, /<SettingsScreen view="profile" header=\{<YouHeader \/>\} \/>/);
+  assert.match(settings, /<SettingsScreen \/>/, "/settings keeps every row");
   assert.match(panel, /<SettingsScreen inPanel \/>/, "the panel keeps every row");
   assert.match(screen, /\{profileView \? null : <>\n\s+\{\/\* Salapi app first/, "the profile view draws no settings rows");
   assert.match(screen, /profileView && accountRows \? <YouProfileExtras/);

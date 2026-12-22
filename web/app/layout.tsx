@@ -34,7 +34,8 @@ import { VIEWPORT_BOOT_SCRIPT } from "@/lib/ui/viewport-size";
 import { OfflineOverlay, SkipLink, TopFade, UpdateStrip } from "@/components/AppShell";
 import { WhatsNewOnHome } from "@/components/WhatsNewSheet";
 import UsernameOnHome from "@/components/UsernameOnHome";
-import { appBuild, appVersion } from "@/lib/app-version";
+import { appBuild } from "@/lib/app-version";
+import { APP_VERSION } from "@/lib/whats-new";
 import { GOOGLE_RETURN_BOOT_SCRIPT } from "@/lib/auth/google-own-domain";
 import { UsdcSignInOfferProvider } from "@/components/UsdcSignInOffer";
 import { SessionCookieHint } from "@/components/SessionCookieHint";
@@ -189,7 +190,7 @@ export default async function RootLayout({
                   </main>
                   <SuccessFeedback />
                   <BottomNav />
-                  <Suspense fallback={null}><UpdateStrip stamp={{ version: appVersion(), build: appBuild() }} /></Suspense>
+                  <Suspense fallback={null}><UpdateStrip stamp={{ version: APP_VERSION, build: appBuild() }} /></Suspense>
                   <WhatsNewOnHome />
                   <UsernameOnHome />
                   <OfflineOverlay />
