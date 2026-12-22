@@ -502,6 +502,10 @@ export const DISASTER_VAULT_COPY = {
   "Turn sound off": ["I-off ang tunog", "Matikan suara", "Tắt âm thanh"],
   "In the news · {n}": ["Nasa balita · {n}", "Di berita · {n}", "Trên báo chí · {n}"],
   "Donate straight to this disaster": ["Direktang mag-donate dito", "Donasi langsung ke bencana ini", "Góp thẳng cho thiên tai này"],
+  // A disaster whose cause no longer takes donations (22 Dec 2026): it stays in the Vault, and nothing offers a Donate.
+  "See this disaster": ["Tingnan ang sakunang ito", "Lihat bencana ini", "Xem thiên tai này"],
+  "Donations closed": ["Sarado na ang donasyon", "Donasi ditutup", "Đã ngừng nhận quyên góp"],
+  "Closed · refunds open": ["Sarado · bukas ang refund", "Ditutup · refund dibuka", "Đã đóng · đang mở hoàn tiền"],
   "Video": ["Video", "Video", "Video"],
   "{n} photos": ["{n} larawan", "{n} foto", "{n} ảnh"],
   "Aid groups:": ["Mga aid group:", "Lembaga bantuan:", "Nhóm cứu trợ:"],
@@ -559,7 +563,6 @@ export const DISASTER_VAULT_COPY = {
   // The web version (owner, 16 Dec 2026, board C-Vault): the title's count and the banner's story.
   "1 disaster running": ["1 sakuna ang tumatakbo", "1 bencana berjalan", "1 thiên tai đang diễn ra"],
   "{n} disasters running": ["{n} sakuna ang tumatakbo", "{n} bencana berjalan", "{n} thiên tai đang diễn ra"],
-  "Running disasters": ["Mga sakunang tumatakbo", "Bencana yang berjalan", "Các thiên tai đang diễn ra"],
   "Play": ["I-play", "Putar", "Phát"],
   // The banner's arrows either side of the pills (tester #27, 19 Dec 2026: "Cuma satu slide?").
   "Previous disaster": ["Nakaraang sakuna", "Bencana sebelumnya", "Thiên tai trước"],

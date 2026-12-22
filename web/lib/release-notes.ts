@@ -8,13 +8,23 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 191,
+    id: 192,
     date: "2026-12-22",
     items: {
       en: ["On a laptop, the Disaster Vault's title no longer covers the organizer's name, the Phone version button no longer covers Home's list, and the organizer page lines up with every other page.", "With the Tab key, a button never hides behind the menu."],
       tl: ["Sa laptop, hindi na natatakpan ng pamagat sa Disaster Vault ang pangalan ng organizer, hindi na natatakpan ng button na Bersyon sa phone ang listahan sa Home, at kapantay na ng ibang page ang page ng organizer.", "Sa Tab key, wala nang button na nakatago sa likod ng menu."],
       id: ["Di laptop, judul di Disaster Vault tidak lagi menutupi nama organizer, tombol Versi ponsel tidak lagi menutupi daftar di Beranda, dan halaman organizer kini sejajar dengan halaman lain.", "Dengan tombol Tab, tidak ada lagi tombol yang tersembunyi di balik menu."],
       vi: ["Trên laptop, tiêu đề ở Disaster Vault không còn che tên người tổ chức, nút Phiên bản điện thoại không còn che danh sách ở Trang chủ, và trang người tổ chức thẳng hàng với các trang khác.", "Khi dùng phím Tab, không còn nút nào bị khuất sau menu."],
+    },
+  },
+  {
+    id: 191,
+    date: "2026-12-22",
+    items: {
+      en: ["The Disaster Vault keeps showing a disaster after its donations close, with where it stands now: proof due, in review or refunds open.", "Latest gifts name the cause each gift came from, with its photo."],
+      tl: ["Nananatili sa Disaster Vault ang isang sakuna kahit sarado na ang donations, kasama ang lagay nito ngayon: hinihintay ang proof, nire-review o bukas ang refund.", "Nakalagay na sa Pinakabagong ambag kung saang fundraiser galing ang bawat isa, kasama ang larawan."],
+      id: ["Disaster Vault tetap menampilkan bencana setelah donasinya ditutup, lengkap dengan statusnya sekarang: menunggu bukti, sedang ditinjau, atau refund dibuka.", "Sumbangan terbaru kini menyebut asal galang dananya, lengkap dengan fotonya."],
+      vi: ["Disaster Vault vẫn hiện thảm họa sau khi ngừng nhận quyên góp, kèm tình trạng hiện tại: chờ bằng chứng, đang xem xét hoặc đã mở hoàn tiền.", "Khoản ủng hộ mới nhất ghi rõ mục đích của từng khoản, kèm ảnh."],
     },
   },
   {
