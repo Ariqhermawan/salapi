@@ -107,11 +107,12 @@ Daftar suite yang dijalankan CI ada di `.github/workflows/ci.yml`.
 | Rute dan berkas di peta fitur masih ada | `npm run test:rules` |
 | Nominal uang tidak lewat float | `npm run test:money`, `check-money-path.mjs` |
 | Setiap `scripts/*.test.mts` dijalankan CI | `npm run test:rest` |
+| Tes tidak menyimpan daftar modul buatan tangan | `scripts/app-require.test.mts` |
 | Rahasia tidak masuk commit | hook `pre-commit`, CI `secret-scan` |
 
 Jebakan tes yang sering muncul:
 
-- Tes lama yang gagal dengan "Unexpected import" punya daftar modul buatan tangan. Pindahkan ke pemuat yang mengikuti import sendiri: `web/e2e/screen-modules.ts` (browser) atau `web/scripts/seed/app-modules.ts` (Node).
+- Tes lama yang gagal dengan "Unexpected import" punya daftar modul buatan tangan. Pindahkan ke pemuat yang mengikuti import sendiri: `web/scripts/app-require.ts` (Node) atau `web/e2e/screen-modules.ts` (browser), lalu coret namanya dari `web/scripts/app-require-to-convert.txt`.
 - Tes sering mengunci teks Inggris persis dan jumlah data (misalnya jumlah cause). Perbarui tes bila teks atau jumlahnya memang sengaja berubah.
 
 **Cek di browser** untuk perubahan UI: `npm run look -- /username --web --dark --locale id` mengambil screenshot ke `web/out/look` dengan server sendiri dan mencetak galat halaman. Default: HP, Light, Inggris. Layar yang butuh data live (misalnya daftar kampanye Testnet) tidak bisa dites di lokal tanpa env, jadi cek di Production setelah deploy.
