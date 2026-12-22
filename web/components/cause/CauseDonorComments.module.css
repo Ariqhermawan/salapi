@@ -11,7 +11,7 @@
 .card small { overflow: hidden; color: var(--sl-sub); font: 400 13px/18px var(--font-sans); text-overflow: ellipsis; white-space: nowrap; }
 .card > i { display: grid; flex: none; width: 44px; height: 44px; place-items: center; border-radius: 999px; background: linear-gradient(145deg, #476cff, #2f55f0); color: #fff; box-shadow: 0 6px 14px -6px rgb(47 85 240 / 0.6); }
 .card:active { transform: scale(0.98); }
-.card[data-asking] { visibility: hidden; opacity: 0; }
+.card[data-place] { grid-area: 1 / 1; visibility: hidden; }
 .card:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) { .card:hover { background: var(--sl-surface-alt); } }
 .sheet { display: grid; gap: 12px; }
@@ -22,9 +22,11 @@
 .meta { display: flex; justify-content: space-between; gap: 12px; margin: -4px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
 .count { flex: none; font-variant-numeric: tabular-nums; }
 .error { margin: 0; color: var(--sl-warning-base); font: 400 12px/16px var(--font-sans); }
-.note { display: flex; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--sl-fill); text-align: left; animation: noteIn 240ms ease-out; }
+/* The posted comment, in the card's own place and as tall as it: one line here, all of it on the cause page. */
+.note { display: flex; grid-area: 1 / 1; min-width: 0; box-sizing: border-box; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 16px; background: var(--sl-fill); text-align: left; animation: noteIn 240ms ease-out; }
 .note small { color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
-.note p { margin: 2px 0 0; color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note p { margin: 2px 0 0; color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note > div { min-width: 0; }
 @keyframes noteIn { from { opacity: 0; transform: translateY(6px); } }
 .row { margin-top: 8px; }
 .bubble { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--sl-fill); color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow-wrap: anywhere; }

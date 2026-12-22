@@ -221,6 +221,7 @@ const GIFT_ANSWERS: Record<string, unknown> = {
   causeV2ReadPendingOperation: { ok: true, pending: null },
   causeV2CancelDonation: { ok: true },
   myHandle: "rina_p",
+  organizerTipsAvailable: true,
   causeV2PrepareDonation: { ok: true, intentId: "intent-one-page", campaignId: "90001", routeId: "v3-90001",
     contractId: "CAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGGJH", title: "Harness cause for flow navigation", asset: "USDC",
     // The harness cause's 5% organizer fee, split as the contract does (Donate refuses a prepared gift that differs).

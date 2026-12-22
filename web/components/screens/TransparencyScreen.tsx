@@ -605,7 +605,7 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
               {!usdc && amountStroops !== null ? <>≈ {formatXlmDisplay(amountStroops.toString(), 2)} XLM</> : null}
               {/* A USDC contributor sees no XLM (owner decision, 7 Dec 2026); "Paid by Salapi" only while Salapi pays the fee. */}
               {feeSponsored && !shownError ? <span data-testid="vault-usdc-fee-sponsored">{copy("Network fee · Paid by Salapi")}</span>
-                : usdc && !spendingShown && spending.status === "loading" ? <span aria-hidden="true">&nbsp;</span> : null}
+                : usdc && !shownError ? <span aria-hidden="true">&nbsp;</span> : null}
               {shownError ? <span className={parts.amountError} role="status" data-shortfall={shownReason}>{shownError === "insufficient"
                 ? shownLine : copy("Enter $1 or more.")}</span> : null}
               {offerAddMoney ? <span style={{ display: "block", marginTop: 4 }}><button type="button" className={parts.link} onClick={addMoney}>{copy("Add money")}</button></span> : null}

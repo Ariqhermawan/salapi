@@ -87,10 +87,10 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   const fees = page.getByTestId("cause-v2-donate-fees");
   await expect(fees).toContainText("@harness_org");
   await expect(fees).toContainText("Organizer fee");
-  await expect(fees).toContainText("$0.50");
+  await expect(fees.getByRole("img", { name: "$0.50", exact: true })).toBeVisible();
   await expect(fees).toContainText("Disaster Vault");
   await expect(fees).toContainText("Platform fee");
-  await expect(page.getByTestId("cause-v2-you-pay")).toHaveText("$10.00");
+  await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$10.00", exact: true })).toBeVisible();
   await expect(page.getByText("From Salapi balance", { exact: true })).toBeVisible();
   await expect(page.getByText(/Network fee|You send/)).toHaveCount(0);
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(0);
@@ -173,7 +173,7 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   await sheet.getByRole("button", { name: "Add $1 tip" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(pill).toHaveText("Extra tip $1");
-  await expect(page.getByTestId("cause-v2-you-pay")).toHaveText("$11.00");
+  await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$11.00", exact: true })).toBeVisible();
   await expect(page.getByText("incl. $1 tip")).toBeVisible();
   await page.getByTestId("cause-v2-confirm-donation").click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
@@ -298,7 +298,7 @@ test("an old Review address opens Donate with the amount kept, and prepares noth
   await page.goto("/donate/v3-90001/review?amount=10.00");
   await expect(page).toHaveURL(/\/donate\/v3-90001\?amount=10(\.00)?$/);
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveValue(/^10(\.00)?$/);
-  await expect(page.getByTestId("cause-v2-you-pay")).toHaveText("$10.00");
+  await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$10.00", exact: true })).toBeVisible();
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
   expect(calls.filter(call => /^causeV2(Prepare|Confirm)Donation$/.test(call.name))).toHaveLength(0);
 });

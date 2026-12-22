@@ -117,10 +117,10 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
     ]),
   ];
   // Each part rises in after the one before it (WebHome.module.css .storyIn).
-  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
+  return <div className={styles.storyIn}>{parts.filter(Boolean).map((part, index) => <div key={reading && index > 2 ? "reading" : index} style={{ "--i": index } as CSSProperties}>{part}</div>)}
     {/* Donor comments (Ariq, 17 Dec 2026): the newest three under the story, read only. Outside the parts so no comments
-        (or still loading) leaves no empty row in the grid. */}
-    {/^v[234]-\d+$/.test(cause.id) && <CauseDonorComments key={cause.id} routeId={cause.id} preview={3} />}</div>;
+        (or still loading) leaves no empty row in the grid; read at once, shown after the story they sit under. */}
+    {/^v[234]-\d+$/.test(cause.id) && <div className={styles.storyComments} hidden={reading}><CauseDonorComments key={cause.id} routeId={cause.id} preview={3} /></div>}</div>;
 }
 
 type RecentFeed = { rows: HomePublicDonation[]; fresh: ReadonlySet<string> } | "failed" | null;

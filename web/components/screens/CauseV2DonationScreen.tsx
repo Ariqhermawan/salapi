@@ -1002,9 +1002,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           </figure>
           {/* Donor comments (Ariq, 17 Dec 2026, option C): Add a comment on this very gift opens a sheet; posted, the comment
               shows here under the gift. Done may skip it, and a save that fails leaves the gift confirmed. Since 19 Dec
-              (K4 option B) it is a card right under the gift, as the approved board draws it. */}
-          <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview card className={styles.successComment}
-            who={{ handle, photoUrl: ownPhoto, anonymous: gaveAnonymously ?? undefined }} />
+              (K4 option B) it is a card right under the gift, as the approved board draws it. An organizer has none on their own cause. */}
+          {!ownCause && <CauseDonorCommentButton routeId={routeId} transactionHash={tx} check preview card className={styles.successComment}
+            who={{ handle, photoUrl: ownPhoto, anonymous: gaveAnonymously ?? undefined }} />}
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">{t("View transaction on Stellar")}</a>
           {/* K1: the tip is its own payment, so it has its own line. A tip that was not sent may be sent alone; one that is
               still confirming is only checked; one whose answer was lost offers nothing. The donation is never sent again. */}
