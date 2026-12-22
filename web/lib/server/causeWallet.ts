@@ -2,9 +2,11 @@ import "server-only";
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { parseExchangeMemo } from "@/lib/cause-v5-money";
+import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
+import { destinationRefusal } from "@/lib/server/causeV5Destination";
 import { readWithdrawal, saveForward } from "@/lib/server/causeV5Withdrawals";
 import { setupUsdcTrustlineAs, signedPaymentHash, submitSignedPayment } from "@/lib/server/stellar";
 import { ensureWalletAccount } from "@/lib/server/userWallet";
@@ -136,22 +138,25 @@ const FORWARD_SECONDS = 120;
 /**
  * Sends the exchange payment of a withdrawal whose money is in its cause wallet (`held`), once. The amount, address and
  * memo come from the saved row, and the payment's hashes are saved before it is submitted: a request that loses that
- * save sends nothing. Its outcome is not trusted here, a refusal at sending included: the caller settles the row
- * (lib/server/causeV5Withdrawals.ts), which is also the only thing that makes it `held` again.
+ * save sends nothing. The address is read again first: it may have started to ask for a memo, or lost its USDC line,
+ * since the review. True when Stellar confirmed the payment. Any other outcome is unknown here, a refusal at sending
+ * included: the caller settles the row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held` again.
  */
-export async function sendCauseForward({ withdrawalId, ownerId }: { withdrawalId: string; ownerId: string }): Promise<void> {
+export async function sendCauseForward({ withdrawalId, ownerId }: { withdrawalId: string; ownerId: string }): Promise<boolean> {
   const row = await readWithdrawal(withdrawalId, ownerId);
-  if (row?.status !== "held") return;
+  if (row?.status !== "held") return false;
   const { data: wallet, error } = await db().from(TABLE).select("public_key, secret_cipher").eq("owner_id", ownerId)
     .eq("contract_id", row.contractId).eq("campaign_id", row.campaignId.toString()).eq("state", "ready").maybeSingle();
   if (error || !wallet) throw new Error(UNAVAILABLE);
   const memo = parseExchangeMemo(row.memo);
   if (memo.type === "invalid") throw new Error(UNAVAILABLE);
+  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, wallet.public_key]);
+  if (refusal) throw new CauseV5Refusal(refusal);
   const payment = { source: wallet.public_key as string, destination: row.destination, amountStroops: row.arrive, memo };
   const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence: row.forwardSequence });
   const transaction = parsedCauseForwardPayment(prepared.xdr, { ...payment, hash: prepared.hash });
   transaction.sign(Keypair.fromSecret(secretOf(wallet as { public_key: string; secret_cipher: string })));
   const saved = await saveForward(row, { hash: signedPaymentHash(transaction), innerHash: prepared.hash,
     sequence: prepared.sequence, maxTime: prepared.maxTime });
-  if (saved) await submitSignedPayment(transaction);
+  return saved ? (await submitSignedPayment(transaction)).ok : false;
 }

@@ -1,6 +1,6 @@
 import { causeV5RouteId } from "@/lib/cause-deployment";
-import { publicCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { publicCauseV5 } from "@/lib/server/causeV5Views";
 
 export const dynamic = "force-dynamic";
 

@@ -155,9 +155,9 @@ async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
   }
   const outcome = forwardOutcome(answer, { forwardSequence: row.forwardSequence, forwardMaxTime: row.forwardMaxTime }, after);
   if (outcome.status === "checking") return row;
-  return outcome.status === "forwarded"
-    ? advance(row, { status: "forwarded", forwarded_at: new Date(answer?.status === "SUCCESS" ? answer.at : Date.now()).toISOString() })
-    : advance(row, { status: "held", forward_sequence: outcome.sequence?.toString() ?? null });
+  return outcome.status === "held"
+    ? advance(row, { status: "held", forward_sequence: outcome.sequence?.toString() ?? null })
+    : advance(row, { status: "forwarded", forwarded_at: new Date(answer?.status === "SUCCESS" ? answer.at : Date.now()).toISOString() });
 }
 
 /** Asks Stellar what became of an open withdrawal and records the answer. It never sends anything. */
@@ -168,12 +168,13 @@ export async function settleWithdrawal(row: CauseV5WithdrawalRow, causeWallet: s
 }
 
 /** The withdrawals donors see, newest first, or null when the saved rows and the contract do not agree: the page then
- *  says it could not read them instead of showing a list that leaves money out. */
+ *  says it could not read them instead of showing a list that leaves money out. A row below the contract's own count
+ *  landed (a permit fits one index), even while nobody has asked Stellar about its hash yet. */
 export async function publicCauseV5Withdrawals(contractId: string, campaign: CauseV5Campaign): Promise<CauseV5PublicWithdrawal[] | null> {
   if (campaign.withdrawalCount === 0) return [];
   try {
     const { data, error } = await table().select(COLUMNS).eq("contract_id", contractId).eq("campaign_id", campaign.id.toString())
-      .in("status", ["held", "forwarding", "forwarded"]).order("withdrawal_index", { ascending: false }).limit(MAX_ROWS)
+      .neq("status", "not_withdrawn").lt("withdrawal_index", campaign.withdrawalCount).order("withdrawal_index", { ascending: false }).limit(MAX_ROWS)
       .abortSignal(timeout());
     if (error || !Array.isArray(data)) return null;
     const rows = (data as unknown[]).map(rowOf);

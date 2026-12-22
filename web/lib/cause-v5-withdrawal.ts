@@ -1,4 +1,4 @@
-import type { CauseV5Exchange, CauseV5WithdrawalState } from "./cause-v5-view.ts";
+import type { CauseV5ActionCode, CauseV5Exchange, CauseV5WithdrawalState } from "./cause-v5-view.ts";
 
 // Cause v5 withdrawals: what one saved row may become, and when a payment may be made again. Two payments per row: the
 // contract pays the cause wallet, then the cause wallet pays the exchange. Pure: the reads and the writes are in
@@ -110,4 +110,10 @@ export function withdrawalNote(value: unknown): { ok: true; note: string } | { o
   const note = typeof value === "string" && !/\p{Surrogate}/u.test(value) ? value.trim() : "";
   if (!note) return { ok: false, code: "note_required" };
   return [...note].length <= MAX_NOTE_CHARS ? { ok: true, note } : { ok: false, code: "note_too_long" };
+}
+
+/** Why the server did not do it, as the code the screens put into words. */
+export class CauseV5Refusal extends Error {
+  readonly code: CauseV5ActionCode;
+  constructor(code: CauseV5ActionCode) { super(`Cause v5: ${code}`); this.code = code; }
 }

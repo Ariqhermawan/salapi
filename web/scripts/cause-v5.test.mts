@@ -6,6 +6,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
 import * as campaignV5 from "../lib/cause-campaign-v5.ts";
 import * as viewModel from "../lib/cause-v5-view-model.ts";
+import * as withdrawal from "../lib/cause-v5-withdrawal.ts";
 import * as routeIds from "../lib/cause-deployment.ts";
 import * as memoize from "../lib/server/memoize-success.ts";
 import { IDS, loadRegistry, source, strict, transpiled } from "./usdc-registry-fixture.mts";
@@ -147,14 +148,20 @@ function server(setting: string | undefined, contract: Partial<Record<string, un
         return answers[method];
       } }),
   });
+  const views = load<typeof import("../lib/server/causeV5Views.ts")>("../lib/server/causeV5Views.ts", {
+    "@/lib/cause-deployment": routeIds, "@/lib/cause-v5-view-model": viewModel, "@/lib/cause-v5-withdrawal": withdrawal, "@/lib/server/causeCampaignV5": reader,
+    "@/lib/server/causeV5Rollout": rollout, "@/lib/server/causeV5Destination": strict("destination", {}), "@/lib/server/confirmationIntent": strict("intent", {}),
+    "@/lib/server/causeV5Withdrawals": strict("withdrawals", { publicCauseV5Withdrawals: async () => { reads.push("withdrawals"); return null; } }),
+    "@/lib/supabase/admin": strict("admin", {}),
+  });
   const route = load<typeof import("../app/api/public/cause-campaign-v5/[id]/route.ts")>("../app/api/public/cause-campaign-v5/[id]/route.ts", {
-    "@/lib/cause-deployment": routeIds, "@/lib/server/causeCampaignV5": reader, "@/lib/server/causeV5Rollout": rollout,
+    "@/lib/cause-deployment": routeIds, "@/lib/server/causeV5Views": views, "@/lib/server/causeV5Rollout": rollout,
   });
   const get = async (id: string, search = "") => {
     const response = await route.GET(new Request(`https://salapi.app/api/public/cause-campaign-v5/${id}${search}`), { params: Promise.resolve({ id }) });
     return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
   };
-  return { reads, rollout, reader, get };
+  return { reads, rollout, reader, views, get };
 }
 
 test("the switch: only `preview` and `default` turn Cause v5 on; unset and unknown values are off", () => {
@@ -164,15 +171,15 @@ test("the switch: only `preview` and `default` turn Cause v5 on; unset and unkno
 
 test("while the switch is off nothing about Cause v5 is read, and its public route is not found", async () => {
   for (const setting of [undefined, "off", "anything"]) {
-    const { reads, reader, get } = server(setting);
-    assert.equal(await reader.publicCauseV5(7n), null);
+    const { reads, reader, views, get } = server(setting);
+    assert.equal(await views.publicCauseV5(7n), null);
     await assert.rejects(reader.verifiedCauseV5(), /not available/);
     await assert.rejects(reader.readCauseV5(7n), /not available/);
     assert.equal((await get("7")).status, 404);
     assert.deepEqual(reads, []);
   }
   const local = server("default", {}, true);
-  assert.equal(await local.reader.publicCauseV5(7n), null, "a local preview reads no chain");
+  assert.equal(await local.views.publicCauseV5(7n), null, "a local preview reads no chain");
   assert.deepEqual(local.reads, []);
 });
 
@@ -182,9 +189,9 @@ test("switched on, the route answers the donor view of a verified deployment, ne
   assert.equal(answer.status, 200);
   assert.equal(answer.cache, "no-store");
   assert.equal((answer.body.cause as { routeId: string }).routeId, "v5-7");
-  assert.deepEqual(reads, ["version", "config", "campaign"]);
+  assert.deepEqual(reads, ["version", "config", "campaign", "withdrawals"]);
   await get("7");
-  assert.deepEqual(reads.slice(3), ["campaign"], "the deployment facts are kept for a minute, the cause is not");
+  assert.deepEqual(reads.slice(4), ["campaign", "withdrawals"], "the deployment facts are kept for a minute, the cause is not");
   for (const id of ["0", "x", "v5-7", "007", "18446744073709551616"]) assert.equal((await get(id)).status, 400, id);
   assert.equal((await get("7", "?a=1")).status, 400);
 });

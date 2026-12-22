@@ -1,0 +1,229 @@
+"use server";
+
+import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
+import type {
+  CauseV5AddressCode, CauseV5DestinationInput, CauseV5Failure, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
+} from "@/lib/cause-v5-view";
+import { verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
+import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { signWithdrawPermit, withdrawArgs, type WithdrawPermit } from "@/lib/server/causeV5Attestation";
+import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
+import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
+import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
+import { consumeConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import {
+  NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP, NETWORK_FEE_SPONSOR_UNAVAILABLE,
+  prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs,
+} from "@/lib/server/stellar";
+import { getConfirmSigning } from "@/lib/server/userWallet";
+
+/*
+ * What an organizer can do with their Cause v5 cause: take money out to their exchange. Every action signs in, checks
+ * the organizer and reads the contract again itself; what the screen sends is only a request.
+ *
+ * A withdrawal is saved with its hash before it is submitted, and so is the payment to the exchange after it. An
+ * outcome nobody saw is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
+ */
+
+const NETWORK_FEE: readonly string[] = [NETWORK_FEE_SPONSOR_UNAVAILABLE, NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP];
+/** How often a payment Stellar just confirmed is asked for again, while the RPC node that answers has not seen it yet. */
+const SETTLE_TRIES = 4;
+const SETTLE_PAUSE_MS = 1_000;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function failure(error: unknown): CauseV5Failure {
+  if (error instanceof CauseV5Refusal) return { ok: false, code: error.code };
+  const code = record(error) ? error.code : null;
+  if (code === "guest") return { ok: false, code: "signed_out" };
+  if (code === "no_wallet") return { ok: false, code: "not_owner" };
+  const message = error instanceof Error ? error.message : "";
+  if (NETWORK_FEE.includes(message)) return { ok: false, code: "network_fee" };
+  // The screen only learns "unavailable"; what went wrong is for the log. None of these messages carries a key.
+  console.error("[cause-v5]", message || "unknown error");
+  return { ok: false, code: "unavailable" };
+}
+
+/** The same refusal with the cause as it is now, so a stale screen catches up. */
+async function failureOn(routeId: unknown, error: unknown): Promise<CauseV5Failure> {
+  const failed = failure(error);
+  const view = await readOrganizerCause(routeId).then(organizerCauseV5View, () => null);
+  return view ? { ...failed, view } : failed;
+}
+
+async function latest(routeId: string): Promise<CauseV5ViewResult> {
+  return { ok: true, view: organizerCauseV5View(await readOrganizerCause(routeId)) };
+}
+
+function destinationOf(input: unknown): ExchangeDestination {
+  if (!record(input) || input.exchange !== "binance" && input.exchange !== "other" || typeof input.address !== "string"
+    || typeof input.memo !== "string") throw new CauseV5Refusal("not_stellar");
+  return { exchange: input.exchange, address: input.address.trim(), memo: input.memo.trim() };
+}
+
+const ownWallets = ({ campaign }: OrganizerCause) => [campaign.creator, campaign.causeWallet];
+
+export async function causeV5CheckDestination(input: CauseV5DestinationInput): Promise<{ ok: true } | { ok: false; code: CauseV5AddressCode }> {
+  try {
+    const destination = destinationOf(input);
+    const code = await destinationRefusal(destination, ownWallets(await readOrganizerCause(input.routeId)));
+    return code ? { ok: false, code } : { ok: true };
+  } catch (error) {
+    return { ok: false, code: error instanceof CauseV5Refusal && error.code === "not_stellar" ? "not_stellar" : "unavailable" };
+  }
+}
+
+type WithdrawTerms = { gross: bigint; note: string; first: boolean; vault: bigint; salapi: bigint; organizer: bigint; toCause: bigint };
+
+/** What this organizer may withdraw to this address now, worked out from fresh reads. The amounts are the server's. */
+function withdrawTerms({ campaign, rows, passkey }: OrganizerCause, destination: ExchangeDestination, grossUnits: unknown, noteText: unknown): WithdrawTerms {
+  const block = withdrawBlock(campaign, { rows, passkey, nowSeconds: nowSeconds() }, destination);
+  if (block) throw new CauseV5Refusal(block);
+  const verified = verifiedDestinations(rows ?? []).has(destinationKey(destination.address, destination.memo));
+  const rule = withdrawRule({ pool: campaign.pool, verified, organizerFeeBps: campaign.organizerFeeBps });
+  const gross = typeof grossUnits === "string" && /^[1-9]\d{0,18}$/.test(grossUnits) ? BigInt(grossUnits) : 0n;
+  if (rule.kind === "none" || (rule.kind === "test" ? gross !== rule.gross : gross < rule.min || gross > rule.max)) throw new CauseV5Refusal("invalid_amount");
+  const written = rule.kind === "test" ? { ok: true as const, note: FIRST_WITHDRAWAL_NOTE } : withdrawalNote(noteText);
+  if (!written.ok) throw new CauseV5Refusal(written.code);
+  return { gross, note: written.note, first: rule.kind === "test", ...withdrawSplit(gross, campaign.organizerFeeBps) };
+}
+
+type SavedReview = ExchangeDestination & { routeId: string; contractId: string; index: number; grossUnits: string; note: string; first: boolean;
+  maxTime: string; permit: WithdrawPermit };
+
+/** The review as Prepare saved it. Its digest was checked when it was consumed; this only gives it its type back. */
+function savedReview(value: unknown): SavedReview {
+  const permit = record(value) ? value.permit : null;
+  if (!record(value) || !record(permit) || typeof value.routeId !== "string" || typeof value.contractId !== "string" || typeof value.index !== "number"
+    || typeof value.grossUnits !== "string" || typeof value.note !== "string" || typeof value.first !== "boolean"
+    || typeof value.maxTime !== "string" || !/^[1-9]\d{0,18}$/.test(value.maxTime)
+    || typeof permit.issuedAt !== "string" || typeof permit.nonce !== "string" || typeof permit.signature !== "string") throw new CauseV5Refusal("expired");
+  return { ...destinationOf(value), routeId: value.routeId, contractId: value.contractId, index: value.index, grossUnits: value.grossUnits,
+    note: value.note, first: value.first, maxTime: value.maxTime,
+    permit: { issuedAt: permit.issuedAt, nonce: permit.nonce, signature: permit.signature } };
+}
+
+export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promise<CauseV5WithdrawReview | CauseV5Failure> {
+  try {
+    const destination = destinationOf(input);
+    const cause = await readOrganizerCause(input.routeId);
+    const { campaign, contractId, wallet } = cause;
+    const terms = withdrawTerms(cause, destination, input.grossUnits, input.note);
+    const refusal = await destinationRefusal(destination, ownWallets(cause));
+    if (refusal) throw new CauseV5Refusal(refusal);
+    // The contract pays the cause wallet, so its account and USDC line must exist before the money can move.
+    await ensureCauseWalletReadyFor({ causeWallet: campaign.causeWallet, contractId, campaignId: campaign.id });
+    const call = { contractId, campaignId: campaign.id, gross: terms.gross, index: campaign.withdrawalCount, note: terms.note };
+    const permit = await signWithdrawPermit(call, (await verifiedCauseV5()).attestor);
+    const prepared = await prepareContractCallAs(wallet.address, contractId, "withdraw", withdrawArgs(call, permit));
+    const review: SavedReview = { ...destination, routeId: input.routeId, contractId, index: call.index, grossUnits: terms.gross.toString(),
+      note: terms.note, first: terms.first, maxTime: prepared.maxTime, permit };
+    const intent = await createConfirmationIntent({ action: "cause_v5_withdraw", payload: review, transactionXdr: prepared.transactionXdr,
+      feeStroops: prepared.feeStroops, expectedWallet: wallet });
+    return { ok: true, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt), first: terms.first, note: terms.note,
+      grossUnits: terms.gross.toString(), arriveUnits: terms.toCause.toString(), vaultUnits: terms.vault.toString(),
+      salapiUnits: terms.salapi.toString(), organizerUnits: terms.organizer.toString() };
+  } catch (error) { return failureOn(input?.routeId, error); }
+}
+
+/** Records what Stellar says about an open row. `landed`: Stellar already confirmed it, so a node that has not seen it
+ *  yet is asked again for a few seconds. */
+async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: boolean): Promise<CauseV5WithdrawalRow> {
+  for (let tries = landed ? SETTLE_TRIES : 1; ; tries--) {
+    const now = await settleWithdrawal(row, causeWallet);
+    if (now.status !== row.status || tries <= 1) return now;
+    await new Promise(resolve => setTimeout(resolve, SETTLE_PAUSE_MS));
+  }
+}
+
+/** Pays the exchange once from a `held` row and records the outcome. */
+async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<CauseV5WithdrawalRow> {
+  const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId });
+  const now = await readWithdrawal(row.id, row.ownerId);
+  return now?.status === "forwarding" ? settled(now, causeWallet, landed) : now ?? row;
+}
+
+export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const intent = await consumeConfirmationIntent(intentId, "cause_v5_withdraw").catch(error => {
+      throw record(error) && error.code === "guest" ? error : new CauseV5Refusal("expired");
+    });
+    const review = savedReview(intent.payload);
+    routeId = review.routeId;
+    const cause = await readOrganizerCause(routeId);
+    const { campaign, contractId, wallet } = cause;
+    const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
+    if (wallet.address !== intent.walletAddress || contractId !== review.contractId || campaign.withdrawalCount !== review.index
+      || terms.first !== review.first || terms.note !== review.note) throw new CauseV5Refusal("expired");
+    const { signing } = await getConfirmSigning(intent);
+    const expected = { source: wallet.address, contractId, method: "withdraw", feeStroops: intent.feeStroops,
+      args: withdrawArgs({ contractId, campaignId: campaign.id, gross: terms.gross, index: review.index, note: terms.note }, review.permit) };
+    const withdrawHash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
+    const row = await saveWithdrawal({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaignId: campaign.id, index: review.index,
+      gross: terms.gross, arrive: terms.toCause, vault: terms.vault, salapi: terms.salapi, organizer: terms.organizer, note: terms.note, first: terms.first,
+      practice: practiceExchange(wallet.ownerId)?.address === review.address, exchange: review.exchange, destination: review.address, memo: review.memo,
+      withdrawHash, withdrawMaxTime: BigInt(review.maxTime),
+      withdrawInnerHash: Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex") });
+    if (!row) throw new CauseV5Refusal("withdrawal_in_flight");
+    // From here the money may move, so whatever happens next is told by the saved row, never by an error.
+    try {
+      const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+      const now = await settled(row, campaign.causeWallet, sent.ok);
+      if (now.status === "held") await forward(now, campaign.causeWallet);
+    } catch (error) { failure(error); }
+    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+/** One of the signed-in organizer's own withdrawals with its cause, both read fresh. */
+async function ownWithdrawal(withdrawalId: unknown): Promise<{ row: CauseV5WithdrawalRow; routeId: string; cause: OrganizerCause }> {
+  const wallet = await getConfirmationWallet();
+  const row = typeof withdrawalId === "string" ? await readWithdrawal(withdrawalId, wallet.ownerId) : null;
+  if (!row) throw new CauseV5Refusal("not_found");
+  const routeId = `v5-${row.campaignId}`;
+  const cause = await readOrganizerCause(routeId);
+  if (cause.contractId !== row.contractId) throw new CauseV5Refusal("not_found");
+  return { row, routeId, cause };
+}
+
+export async function causeV5SendAgain(withdrawalId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const own = await ownWithdrawal(withdrawalId);
+    routeId = own.routeId;
+    // Held money of a frozen cause stays in its cause wallet until the owner decides where it goes.
+    if (own.cause.campaign.frozenAt !== null) throw new CauseV5Refusal("frozen");
+    const { causeWallet } = own.cause.campaign;
+    const row = await settled(own.row, causeWallet, false);
+    const now = row.status === "held" ? await forward(row, causeWallet) : row;
+    if (now.status !== "forwarded")
+      throw new CauseV5Refusal(now.status === "held" ? "not_sent" : now.status === "not_withdrawn" ? "not_found" : "checking");
+    return await latest(routeId);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResult> {
+  try {
+    const cause = await readOrganizerCause(routeId);
+    const open = cause.rows?.find(row => row.campaignId === cause.campaign.id && withdrawalInFlight(row));
+    if (!open || open.status === "held") return { ok: true, view: organizerCauseV5View(cause) };
+    await settled(open, cause.campaign.causeWallet, false);
+    return await latest(routeId);
+  } catch (error) { return failure(error); }
+}
+
+export async function causeV5MarkSeen(withdrawalId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const own = await ownWithdrawal(withdrawalId);
+    routeId = own.routeId;
+    if (!await markWithdrawalSeen(own.row.id, own.row.ownerId)) throw new CauseV5Refusal("checking");
+    return await latest(routeId);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
