@@ -39,6 +39,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { passkeyWalletHostRoute, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { googleWebClientId } from "@/lib/auth/google-identity";
+import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -194,6 +195,12 @@ export async function proxy(request: NextRequest) {
   }
 
   const wantsCsp = shouldSetCsp(request.nextUrl.pathname);
+  // A page opened by someone who never chose a language (a shared cause link) comes in their phone's language: set on the
+  // request before its headers are copied below, so the first HTML is in it, and on the response (withCsp) for the browser,
+  // readable by I18nProvider. A choice, the cookie or the one in localStorage, always wins. Not on the admin host.
+  const phoneLocale = wantsCsp && !isAdminHost(hostHeaderName(request.headers.get("host"))) && !isLocale(request.cookies?.get(LOCALE_COOKIE)?.value)
+    ? localeFromAcceptLanguage(request.headers.get("accept-language")) : null;
+  if (phoneLocale) request.cookies.set(LOCALE_COOKIE, phoneLocale);
   const googleSignIn = wantsCsp && googleSignInPage(request.nextUrl.pathname, isAdminHost(hostHeaderName(request.headers.get("host"))),
     request.cookies?.get("salapi_e2e_google")?.value === "1");
   const nonce = wantsCsp
@@ -210,6 +217,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const withCsp = (res: NextResponse) => {
+    if (phoneLocale) res.cookies.set(LOCALE_COOKIE, phoneLocale, { path: "/", maxAge: 31536000, sameSite: "lax" });
     if (wantsCsp) {
       res.headers.set("Content-Security-Policy", csp);
       res.headers.set("Permissions-Policy", request.nextUrl.pathname === "/you/kyc-tier"
