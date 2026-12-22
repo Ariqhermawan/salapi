@@ -265,3 +265,38 @@ test("a first visit gets the phone's language; a choice, another host and a file
     "https://salapi.app/landing", "https://salapi.app/api/market-prices", "https://salapi.app/icon-512.png"])
     assert.equal((await visit("id-ID", "", url)).kept, undefined, url);
 });
+
+// A signed-in person whose session is refreshed on this request: the proxy rebuilds the response for the new tokens, and the
+// language has to survive that rebuild, in the page's request and in the browser.
+test("a signed-in first visit keeps both the refreshed session and the phone's language", async () => {
+  const exported = {} as { proxy(request: NextRequest): Promise<NextResponse> };
+  type Jar = { cookies: { getAll(): unknown[]; setAll(cookies: { name: string; value: string; options: object }[], headers: Record<string, string>): void } };
+  runInNewContext(code, {
+    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: "production" } },
+    require(name: string) {
+      if (name === "next/server") return { NextResponse };
+      if (name === "@supabase/ssr") return { createServerClient: (_url: string, _key: string, { cookies }: Jar) => ({ auth: { async getClaims() {
+        cookies.setAll([{ name: "sb-project-id-auth-token", value: "fresh", options: { path: "/" } }], { "Cache-Control": "private, no-store" });
+      } } }) };
+      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://project-id.supabase.co", SUPABASE_ANON: "", supabaseConfigured: () => true };
+      if (name === "@/lib/local-preview") return { isLocalPreview: false };
+      if (name === "@/lib/passkey-wallet") return passkeyWallet;
+      if (name === "@/lib/admin-host") return adminHost;
+      if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
+      if (name === "@/lib/i18n/config") return i18nConfig;
+      throw new Error("Unexpected proxy dependency: " + name);
+    },
+  });
+  const visit = async (cookie: string) => {
+    const response = await exported.proxy(new NextRequest("https://salapi.app/cause/v3-14", { headers: new Headers({ host: "salapi.app", "accept-language": "id-ID,id;q=0.9", cookie }) }));
+    return { page: response.headers.get("x-middleware-request-cookie") ?? "", cookies: response.cookies };
+  };
+  const first = await visit("sb-project-id-auth-token=old");
+  assert.match(first.page, /sb-project-id-auth-token=fresh/);
+  assert.match(first.page, /salapi_locale=id/);
+  assert.equal(first.cookies.get("sb-project-id-auth-token")?.value, "fresh");
+  assert.equal(first.cookies.get("salapi_locale")?.value, "id");
+  const chosen = await visit("sb-project-id-auth-token=old; salapi_locale=en");
+  assert.match(chosen.page, /salapi_locale=en/);
+  assert.equal(chosen.cookies.get("salapi_locale"), undefined, "the language they chose is not touched");
+});
