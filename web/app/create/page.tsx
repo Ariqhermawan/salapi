@@ -19,6 +19,7 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   // No Suspense around the screen: this page is rendered per request (it reads searchParams), so useSearchParams needs
   // none, and its empty fallback showed a blank screen while Create's code loaded on a tab tap (owner's recording,
   // 10 Dec 2026). Without it the screen before stays until Create is ready, and Create rises in as it is pushed.
+  if (isLocalPreview && versionValue === "v5") return <PrototypeCreateCauseScreen version={2} deploymentKey="v5" initialCategory={category} />;
   if (isLocalPreview) return <PrototypeCreateCauseScreen initialCategory={category} />;
   // New Cause v1 donations are closed, so a new v1 cause could never be given to: the legacy v1 wizard (and a v1
   // draft's return link) opens the Cause v2 wizard instead. A v1 draft id means nothing to v2, so it is dropped.
@@ -40,8 +41,9 @@ export default async function CreateCausePage({ searchParams }: { searchParams: 
   try { deployment = currentCauseDeployment(ownerId); } catch { deployment = null; }
   const contractId = deployment?.contractId ?? null;
   const start = harnessCreateStart(query.draft) ?? await createStart(wallet, contractId, query);
-  return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring"}
-    contractId={contractId} version={version} initialCategory={category} deploymentKey={deployment?.key === "v3" || deployment?.key === "v4" ? deployment.key : "v2"}
+  const key = deployment?.key === "v3" || deployment?.key === "v4" || deployment?.key === "v5" ? deployment.key : "v2";
+  return <PrototypeCreateCauseScreen live initialRecurring={kind === "recurring" && key !== "v5"}
+    contractId={contractId} version={version} initialCategory={category} deploymentKey={key}
     initialDraft={start.draft} initialKyc={start.kyc} kycRequired={kycReady()} />;
 }
 
