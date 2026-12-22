@@ -21,15 +21,13 @@ import { causeTickerAmount } from "@/lib/ui/cause-amounts";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import { readWebCauseV5Gifts } from "@/lib/web-cause-v5";
 import { localizeQuickStory, readQuickStory, storyParagraphs, type QuickStoryRead } from "@/lib/web-quick-story";
+import { formatUsdcList } from "@/lib/usdc-money";
 import styles from "./WebHome.module.css";
 
 const DAY = 86_400;
 /** How long the story waits for Recent donations, so both show in one step. */
 const RECENT_WAIT_MS = 2_000;
 const RECEIVER = { Community: RiGroupLine, Person: RiUserHeartLine, Organization: RiBuilding2Line } as const;
-
-/** Cents of a USDC amount in stroops (7 decimals), toward zero, as dollars: "$312.62". */
-const usdc = (stroops: string) => `$${(Number(BigInt(stroops) / 100_000n) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** The organizer as every web card shows them: photo, @handle, then "Organizer · ★ rating" (or No ratings yet; its place
  *  stays empty while the rating is read, as OrganizerRatingSlot). */
@@ -105,7 +103,7 @@ export function QuickStoryArticle({ cause, shot, organizer, recent = null, ready
     !receiver && feeBps !== null ? <CauseFeeRow key="fee" bps={feeBps} info={false} className={causeFactsStyles.feeAlone} /> : null,
     <div key="money" className={styles.storyMoney}>
       <div className={styles.storyFig}>
-        {dollars ? <span><b><MoneyFlow value={usdc(cause.netTotal)} /></b>
+        {dollars ? <span><b><MoneyFlow value={formatUsdcList(cause.netTotal)} /></b>
           <small>{causesCopy(locale, "raised of {goal}").replace("{goal}", goal)}</small></span> : <span />}
         <em>{share}%</em>
       </div>

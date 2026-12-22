@@ -56,7 +56,8 @@ function CategoryMark({ category }: { category?: string }) {
   return <Icon size={20} aria-hidden />;
 }
 
-function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string; below?: ReactNode }) {
+export function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below, whole = false }: { label: string; value: string; copyLabel: string; copiedLabel: string; failedLabel: string; below?: ReactNode;
+  /** Never shortened: a memo is compared digit by digit with the exchange's. */ whole?: boolean }) {
   const [status, setStatus] = useState<"copied" | "failed" | null>(null);
   useEffect(() => {
     if (!status) return;
@@ -69,7 +70,7 @@ function CopyRow({ label, value, copyLabel, copiedLabel, failedLabel, below }: {
       try { await navigator.clipboard.writeText(value); setStatus("copied"); }
       catch { setStatus("failed"); }
     }}>
-      <span>{shortened(value)}</span>{status === "copied" ? <RiCheckLine size={16} aria-hidden /> : <RiFileCopyLine size={16} aria-hidden />}
+      <span style={whole ? { overflowWrap: "anywhere" } : undefined}>{whole ? value : shortened(value)}</span>{status === "copied" ? <RiCheckLine size={16} aria-hidden /> : <RiFileCopyLine size={16} aria-hidden />}
     </button>
     <span className="sr-only" aria-live="polite">{status === "copied" ? copiedLabel : status === "failed" ? failedLabel : ""}</span>
   </div>;

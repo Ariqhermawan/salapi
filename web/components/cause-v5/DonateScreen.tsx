@@ -284,7 +284,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   /** The tip's amount: a sheet on the phone, a dialog over the web version's Donate popup, which answers in a message ("" for none). */
   const openTip = () => {
     if (!inPopup || !cause.organizer) { setTipOpen(true); return; }
-    window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: cause.organizer, initial: tipDraft?.usd ?? "", typed: tipTyped, photoUrl: organizerPhoto, whereItGoes: tipNoteText },
+    window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: cause.organizer, initial: tipDraft?.usd ?? "", typed: tipTyped || field.unit, photoUrl: organizerPhoto, whereItGoes: tipNoteText },
       window.location.origin);
   };
   useEffect(() => {
@@ -519,7 +519,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
 
     <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"} escrow={false} v5={v} />
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
-      {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped}
+      {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped || field.unit}
         whereItGoes={tipNoteText} onAdd={addTip} onNoTip={() => { setTipChosen(NO_TIP_AMOUNT); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
     </CauseSheet>
     <CauseSheet open={claiming} onClose={() => { if (!claimBusy.current) endClaim(null); }} title={t("Choose a username")} closeLabel={t("Close")}>

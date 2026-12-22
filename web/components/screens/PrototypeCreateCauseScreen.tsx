@@ -487,6 +487,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [about, setAbout] = useState(restored?.about ?? (live ? "" : "Forty children use the hall after school. I volunteer there on weekends."));
   const [links, setLinks] = useState(restored?.links ?? "");
   const [payout, setPayout] = useState(live ? "" : "meis_family");
+  const [wallet, setWallet] = useState<string | null>(null);
   const [proofFiles, setProofFiles] = useState<Photo[]>(restored?.proofFiles ?? []);
   const [photos, setPhotos] = useState<Photo[]>(restored?.photos ?? []);
   const [goal, setGoal] = useState(restored?.goal ?? (live ? "" : recurringSetup?.goal ?? "862.07"));
@@ -579,6 +580,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       }
       setOwnerId(session.ownerId);
       setPayout(session.username ?? "");
+      setWallet(session.walletAddress);
       let savedDraft: Extract<Awaited<ReturnType<typeof causeV1ReadDraft>>, { ok: true }> | null = null;
       if ("requested" in opened) {
         const saved = opened.requested;
@@ -1391,7 +1393,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     {frame && !actionsInCard && createPortal(<div className={styles.cta}>{action}</div>, frame)}
     {actionsInCard && <WebCreatePreview eyebrow={c("Preview · how donors will see it")} title={title.trim() || c("Your cause title")}
       category={categoryLabel(category)} categoryArt={<CategoryArt name={category} size={24} />} photos={previewPhotos}
-      goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")}
+      goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")} wallet={wallet}
       place={location.trim()} />}
     <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
       vaultLabel={c("If the goal is reached")} vaultLink={false} escrow={!v5} />

@@ -14,7 +14,7 @@ import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type S
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
-import { formatUsdcAvailable, formatUsdcList } from "@/lib/usdc-money";
+import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { cx, ends, lastFour, receiptHref, useCauseV5 } from "./parts";
 import ProofSheet from "./ProofSheet";
@@ -55,7 +55,8 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const practice = view.network === "testnet";
   const ex = exchangeName(t, last?.exchange ?? view.destination?.exchange ?? "binance", practice);
   const percent = view.organizerFeeBps / 100;
-  const money = formatUsdcAvailable;
+  // Nothing here is a limit someone types against: the contract moves each of these amounts whole.
+  const money = formatUsdcList;
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
   const steps = shownSteps(view);
   // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
@@ -105,7 +106,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const saidElsewhere: CauseV5BlockReason[] = ["nothing_to_withdraw", "withdrawal_in_flight", "arrival_not_confirmed", "nothing_withdrawn", "nothing_new_to_prove", "proof_needed", "nothing_to_claim"];
   const blocked = (step: "withdraw" | "proof" | "claim") => { const can = view.can[step]; return can.allowed || saidElsewhere.includes(can.reason) ? null : <p className={cx(styles.small, styles.warn)}>{blockLine(can.reason, step)}</p>; };
 
-  const amountOf = (row: CauseV5Withdrawal) => formatUsdcAvailable(row.arriveUnits);
+  const amountOf = (row: CauseV5Withdrawal) => money(row.arriveUnits);
   const receipt = (row: CauseV5Withdrawal) => row.hash ? <Link className={styles.link} href={receiptHref(row.hash)}>{t("See receipt")}</Link> : null;
 
   /** U3, U8's way in, and the states where the money is between the cause and the exchange. */
@@ -144,9 +145,10 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const reached = arrivedSince(practice ? view.withdrawals : view.withdrawals.filter(row => row.state !== "sent"), null);
   const all = pool > 0n && !over ? withdrawSplit(pool, view.organizerFeeBps) : null;
   // The big figure is what reaches the exchange (Ariq, 22 December 2026); the line under it says what donors gave.
+  const [fees, share] = all ? formatUsdcFees(all.toCause, [all.vault + all.salapi, all.organizer]) : [];
   const reaches = all ? percent > 0
-    ? t("From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi), share: formatUsdcList(all.organizer), percent })
-    : t("From {donations} in donations. {fees} is fees.", { donations: money(pool), fees: formatUsdcList(all.vault + all.salapi) }) : null;
+    ? t("From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.", { donations: money(pool), fees, share, percent })
+    : t("From {donations} in donations. {fees} is fees.", { donations: money(pool), fees }) : null;
   const empty = pool === 0n && withdrawn === 0n;
   const figure = <div className={styles.figure}><small>{over ? t("Donations left") : t("Still to withdraw")}</small><b>{money(over ? pool : all?.toCause ?? 0n)}</b></div>;
 
@@ -252,7 +254,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     </WalletSheet>
     <WalletSheet open={sheet === "share"} title={t("Move your share to Personal")} labelledBy="v5-share" closeLabel={t("Close")} closeDisabled={busy === "share"} onClose={() => setSheet(null)}
       footer={<WalletButton busy={busy === "share"} disabled={!ready} onClick={() => void moveShare()}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>}>
-      <p className={kit.paraSm}>{t("{amount} moves from this cause to your Personal wallet.", { amount: formatUsdcList(claimable) })}</p>
+      <p className={kit.paraSm}>{t("{amount} moves from this cause to your Personal wallet.", { amount: money(claimable) })}</p>
       {problem ? <p className={cx(styles.small, styles.warn)} role="alert">{problemText(t, problem, ex)}</p> : null}
     </WalletSheet>
     {last ? <WalletSheet open={sheet === "help"} title={t("Not in {ex} yet?", { ex })} labelledBy="v5-help" closeLabel={t("Close")} onClose={() => setSheet(null)} footer={<>

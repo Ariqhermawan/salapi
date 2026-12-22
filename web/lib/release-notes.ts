@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 220,
+    date: "2026-12-23",
+    items: {
+      en: ["A withdrawal's receipt now shows how much was sent, where it went and the memo, not only its transaction code.", "Donation and withdrawal figures now add up to the cent, and an extra tip opens in the currency you chose for the donation."],
+      tl: ["Makikita na sa resibo ng withdrawal kung magkano ang ipinadala, saan ito napunta, at ang memo, hindi lang ang transaction code.", "Tugma na hanggang sentimo ang mga halaga ng donasyon at withdrawal, at bubukas ang dagdag na tip sa currency na pinili mo para sa donasyon."],
+      id: ["Struk penarikan kini menampilkan jumlah yang dikirim, tujuannya, dan memonya, bukan hanya kode transaksi.", "Angka donasi dan penarikan kini pas sampai ke sen, dan tip tambahan terbuka dalam mata uang yang kamu pilih untuk donasinya."],
+      vi: ["Biên nhận rút tiền giờ cho thấy số tiền đã gửi, nơi nhận và memo, không chỉ mã giao dịch.", "Các con số quyên góp và rút tiền giờ khớp đến từng xu, và tip thêm mở theo loại tiền bạn đã chọn cho khoản quyên góp."],
+    },
+  },
+  {
     id: 219,
     date: "2026-12-23",
     items: {

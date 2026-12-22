@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   MAX_I128_UNITS, MAX_I64_UNITS, MAX_USD_CENTS, USDC_UNITS_PER_CENT, USDC_UNITS_PER_DOLLAR,
-  formatUsdcAvailable, formatUsdcExact, formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, formatXlmList,
+  formatUsdcAvailable, formatUsdcExact, formatUsdcFees, formatUsdcList, formatUsdcLocal, formatXlmAvailableAmount, formatXlmList,
   usdCentsToUsdcUnits, usdTextToCents, usdTextToUsdcUnits, usdcUnitsToCents, usdcUnitsToCentsExact, usdcUnitsToXlmStroopsEstimate,
   localTextToUsdcCents, usdCentsToText, usdcUnitsToLocalText,
 } from "../lib/usdc-money.ts";
@@ -115,12 +115,12 @@ test("list amounts round toward zero to the cent (never more than moved), and be
   assert.equal(formatUsdcList(0n), "$0.00");
   assert.equal(formatUsdcList(1n), "< $0.01");
   assert.equal(formatUsdcList(50_000n), "< $0.01");
-  assert.equal(formatUsdcList(99_999n), "< $0.01");
+  assert.equal(formatUsdcList(99_900n), "< $0.01");
   assert.equal(formatUsdcList(100_000n), "$0.01");
   assert.equal(formatUsdcList(149_999n), "$0.01");
   // 0.015 USDC received reads $0.01, never $0.02.
   assert.equal(formatUsdcList(150_000n), "$0.01");
-  assert.equal(formatUsdcList(199_999n), "$0.01");
+  assert.equal(formatUsdcList(199_900n), "$0.01");
   assert.equal(formatUsdcList(200_000n), "$0.02");
   assert.equal(formatUsdcList(125_000_000n), "$12.50");
   assert.equal(formatUsdcList("125000000"), "$12.50");
@@ -128,16 +128,28 @@ test("list amounts round toward zero to the cent (never more than moved), and be
   assert.equal(formatUsdcList(124_949_999n), "$12.49");
   // $999.995 raised is not $1,000.00.
   assert.equal(formatUsdcList(9_999_950_000n), "$999.99");
-  assert.equal(formatUsdcList(9_999_999_999n), "$999.99");
+  assert.equal(formatUsdcList(9_999_999_900n), "$999.99");
   assert.equal(formatUsdcList(10_000_000_000n), "$1,000.00");
-  // Never more than the units: the list figure in units is at most the amount.
-  for (const amount of [100_000n, 150_000n, 124_999_999n, 9_999_950_000n, MAX_I128_UNITS]) {
+  // A contract's rounding dust, up to 99 units: the organizer's $4.46 of 23 Dec 2026 came out as 4.4599999 and read $4.45.
+  assert.equal(formatUsdcList(44_599_999n), "$4.46");
+  assert.equal(formatUsdcList(24_999_999n), "$2.50");
+  assert.equal(formatUsdcList(99_901n), "$0.01");
+  // Otherwise never more than the units: the list figure in units is at most the amount.
+  for (const amount of [100_000n, 150_000n, 124_999_900n, 9_999_950_000n, MAX_I128_UNITS]) {
     const cents = BigInt(formatUsdcList(amount).replace(/[$,]/g, "").replace(".", ""));
     assert.ok(cents * 100_000n <= amount, `${amount}`);
   }
   assert.equal(formatUsdcList(12_345_678_900_000n), "$1,234,567.89");
   assert.equal(formatUsdcList(900_719_925_474_099_300_000n), "$90,071,992,547,409.93");
   assert.equal(formatUsdcList(MAX_I128_UNITS), MAX_LIST);
+});
+
+test("the fees of a withdrawal add up to what it took, on screen", () => {
+  // Cause v5-1, 23 Dec 2026: $33.87 taken read $31.50 + $0.33 + $0.33 + $1.69, two cents short.
+  assert.equal(formatUsdcList(338_709_677n), "$33.87");
+  assert.deepEqual([formatUsdcList(315_000_003n), ...formatUsdcFees(315_000_003n, [3_387_096n, 3_387_096n, 16_935_482n])], ["$31.50", "$0.34", "$0.34", "$1.69"]);
+  assert.deepEqual(formatUsdcFees(465_000_000n, [5_000_000n, 5_000_000n, 25_000_000n]), ["$0.50", "$0.50", "$2.50"]);
+  assert.deepEqual(formatUsdcFees(490_000n, [5_000n, 5_000n, 0n]), ["$0.01", "< $0.01", "$0.00"]);
 });
 
 test("available amounts are floored to the cent, so a limit never names more than is held", () => {
@@ -148,10 +160,11 @@ test("available amounts are floored to the cent, so a limit never names more tha
   assert.equal(formatUsdcAvailable(124_999_999n), "$12.49");
   assert.equal(formatUsdcAvailable(125_000_000n), "$12.50");
   assert.equal(formatUsdcAvailable("1234567899999999"), "$123,456,789.99");
-  // A list and "available" both floor; they differ only below a cent, where a list reads "< $0.01" for a real movement.
-  assert.equal(formatUsdcList(199_999n), "$0.01");
+  // A list and "available" both floor; they differ below a cent, where a list reads "< $0.01" for a real movement, and in
+  // a contract's rounding dust, which a limit never rounds up: that cent could not be paid.
+  assert.equal(formatUsdcList(199_999n), "$0.02");
   assert.equal(formatUsdcAvailable(199_999n), "$0.01");
-  assert.equal(formatUsdcList(99_999n), "< $0.01");
+  assert.equal(formatUsdcList(99_900n), "< $0.01");
   assert.equal(formatUsdcAvailable(99_999n), "$0.00");
   assert.equal(formatUsdcAvailable(MAX_I128_UNITS), MAX_LIST);
 });

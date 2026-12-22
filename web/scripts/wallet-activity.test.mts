@@ -113,6 +113,24 @@ test("native account creation funding and path source/destination values are dis
   assert.equal(activity.normalizeWalletActivity([path], other)[0].amountStroops, "95000000");
 });
 
+test("a public receipt shows what one confirmed transaction moved, and nothing it cannot vouch for", () => {
+  const hash = "7".repeat(64), cause = "G" + "A".repeat(55), exchange = "G" + "B".repeat(55), contract = "C" + "A".repeat(55);
+  const usdc = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER };
+  const op = { transaction_hash: hash, transaction_successful: true, created_at: "2026-12-22T22:34:32Z", transaction: { memo_type: "id", memo: "238605902" } };
+  const payment = { ...op, ...usdc, type: "payment", from: cause, to: exchange, amount: "31.5000003" };
+  assert.deepEqual(activity.publicTransaction([payment], hash), { createdAt: "2026-12-22T22:34:32Z", memo: "238605902",
+    moves: [{ from: cause, to: exchange, amountStroops: "315000003", asset: activity.USDC_ACTIVITY_ASSET }] });
+  // A contract call: each transfer it made, and no memo.
+  const call = { ...op, transaction: { memo_type: "none" }, type: "invoke_host_function", asset_balance_changes: [
+    { ...usdc, type: "transfer", from: contract, to: cause, amount: "4.4599999" }, { ...usdc, type: "mint", to: cause, amount: "9.0000000" }] };
+  assert.deepEqual(activity.publicTransaction([call], hash), { createdAt: "2026-12-22T22:34:32Z", memo: null,
+    moves: [{ from: contract, to: cause, amountStroops: "44599999", asset: activity.USDC_ACTIVITY_ASSET }] });
+  // Failed, another transaction's, someone else's "USDC", nothing moved, or not Horizon's answer: no figure.
+  for (const records of [[{ ...payment, transaction_successful: false }], [{ ...payment, transaction_hash: "8".repeat(64) }],
+    [{ ...payment, asset_issuer: exchange }], [{ ...op, type: "set_options" }], [], null, {}, [null], [{ ...payment, created_at: "soon" }]])
+    assert.equal(activity.publicTransaction(records, hash), null);
+});
+
 test("malformed provider receipts are errors, not an apparently empty wallet", () => {
   for (const change of [{ id: "not-a-number" }, { transaction_hash: "not-a-hash" }, { created_at: "bad-date" }, { transaction_successful: undefined }, { amount: "1.00000001" }])
     assert.throws(() => activity.normalizeWalletActivity([record(change)], address));

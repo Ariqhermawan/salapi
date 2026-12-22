@@ -811,7 +811,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const openTip = () => {
     if (busy || !organizerHandle) return;
     if (inPopup && window.parent !== window) {
-      window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: organizerHandle, initial: tipDraft?.usd ?? "", typed: tipTyped, photoUrl: organizerPhoto },
+      window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: organizerHandle, initial: tipDraft?.usd ?? "", typed: tipTyped || field.unit, photoUrl: organizerPhoto },
         window.location.origin);
       return;
     }
@@ -1100,7 +1100,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
 
     {/* K1 on a phone: the tip's amount in a bottom sheet over Donate (the web popup opens its own dialog, see openTip). */}
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
-      {organizerHandle && <DonateTipBody t={t} handle={organizerHandle} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped}
+      {organizerHandle && <DonateTipBody t={t} handle={organizerHandle} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped || field.unit}
         onAdd={value => { addTip(value); setTipOpen(false); }} onNoTip={() => { setTipChosen(NO_TIP_AMOUNT); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
     </CauseSheet>
 

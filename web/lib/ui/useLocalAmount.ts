@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import type { Locale } from "@/lib/i18n/config";
-import { isLocalCurrency, localLimit, localMinimum, localTextToUsd, LOCAL_DRAFT, QUICK_LOCAL, readTypedTag, typedTag, type LocalCurrency } from "@/lib/local-amount";
+import { isLocalCurrency, localLimit, localMinimum, localTextToUsd, LOCAL_DRAFT, QUICK_LOCAL, readTypedTag, typedTag, TYPED_USD, type LocalCurrency } from "@/lib/local-amount";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usdcSendDraft } from "@/lib/send-asset";
 import { CURRENCY } from "@/lib/ui/currency";
@@ -28,7 +28,7 @@ export function useLocalAmount(enabled: boolean, start?: Partial<AmountCarried>)
   // A carried local amount comes back as it was typed only where that currency is still the setting; else its dollars do.
   const [carried] = useState(() => { const typed = readTypedTag(start?.typed); return typed && typed.local === offered ? typed : null; });
   const [text, setText] = useState(carried?.text ?? start?.amount ?? "");
-  const [typeIn, setTypeIn] = useState<Locale | null>(carried?.local ?? (start?.amount ? "en" : null));
+  const [typeIn, setTypeIn] = useState<Locale | null>(carried?.local ?? (start?.amount || start?.typed === TYPED_USD ? "en" : null));
   // From Donate's tap or the Vault's Review on: these dollars, at this rate, whatever the quote does meanwhile.
   const [held, setHeld] = useState<{ usd: string; prices: MarketPriceResult; at: number } | null>(null);
   // A tap that found no fresh rate: the field says so until one comes.
@@ -99,6 +99,8 @@ export function useLocalAmount(enabled: boolean, start?: Partial<AmountCarried>)
       const dollars = localTextToUsd(value, prices, local, at);
       return { label, text: value, off: available !== null && dollars !== "" && unitsOf(dollars) > available };
     }) : null,
+    /** `typed` for an empty field opened from this one (Donate's tip): USD where this one was switched to it. */
+    unit: offered && !local ? TYPED_USD : "",
     /** What a link or a kept form carries of the amount now. */
     carried: carry(text, local),
   };

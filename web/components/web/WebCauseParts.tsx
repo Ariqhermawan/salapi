@@ -88,10 +88,10 @@ function OrganizerRow({ cause }: { cause: PrototypeCause }) {
   const body = <>
     <AccountAvatar name={cause.organizer.replace(/^@/, "").replaceAll("_", " ")} photoUrl={cause.avatar ?? null} size={36} alt="" />
     <span><b>{cause.organizer}</b>
-      <small>{webCopy(locale, "Organizer")} · {rating
+      <small>{webCopy(locale, "Organizer")}{cause.organizerRatingUnread ? null : <> · {rating
         ? <><RiStarFill size={14} aria-hidden="true" /><span aria-hidden="true">{rating.figure}{rating.count ? ` (${rating.count.toLocaleString("en-US")})` : ""}</span>
           <span className="sr-only">{ratingLabel(locale, rating)}</span></>
-        : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</small></span>
+        : <><RiStarLine size={14} aria-hidden="true" />{webCopy(locale, "No ratings yet")}</>}</>}</small></span>
   </>;
   return handle ? <Link href={`/organizer/${handle}`} className={styles.org} prefetch={false}>{body}</Link> : <span className={styles.org}>{body}</span>;
 }

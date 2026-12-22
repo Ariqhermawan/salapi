@@ -7,7 +7,7 @@ import { RiHeart3Line } from "@remixicon/react";
 import MediaImage from "@/components/ui/MediaImage";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
-import { formatUsdcAvailable } from "@/lib/usdc-money";
+import { formatUsdcList } from "@/lib/usdc-money";
 import { useCauseV5 } from "./parts";
 import styles from "./HomeCauses.module.css";
 
@@ -32,8 +32,8 @@ export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | n
         <span className={styles.words}>
           <b>{row.title}</b>
           <span className={styles.money}>
-            <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{formatUsdcAvailable(has(row) ? withdrawSplit(BigInt(row.withdrawableUnits), row.organizerFeeBps).toCause : 0n)}</strong></span>
-            <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.withdrawnUnits) > 0n ? undefined : ""}>{formatUsdcAvailable(row.withdrawnUnits)}</strong></span>
+            <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{formatUsdcList(has(row) ? withdrawSplit(BigInt(row.withdrawableUnits), row.organizerFeeBps).toCause : 0n)}</strong></span>
+            <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.withdrawnUnits) > 0n ? undefined : ""}>{formatUsdcList(row.withdrawnUnits)}</strong></span>
           </span>
         </span>
       </Link></li>)}

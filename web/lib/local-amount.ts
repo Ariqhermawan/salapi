@@ -48,6 +48,8 @@ export function localMinimum(prices: MarketPriceResult, local: LocalCurrency, no
   return text === null ? null : formatLocalText(text, local);
 }
 
+/** Carried in place of a tag when dollars were chosen over the Currency setting: a field opened from that one starts in USD. */
+export const TYPED_USD = "usd";
 /** How a link or a kept form carries what was typed, "id-200000", beside the exact dollars it made. The dollars alone are
  *  always a valid amount: whoever does not know this tag reads dollars, never local digits as dollars. */
 export const typedTag = (text: string, local: LocalCurrency | null): string | undefined => local && /\d/.test(text) ? `${local}-${text}` : undefined;
