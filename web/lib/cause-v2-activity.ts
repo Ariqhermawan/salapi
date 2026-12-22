@@ -1,6 +1,6 @@
 /**
- * The Activity tab of a Cause v2 page (prototype `ActivityTimeline`): confirmed Salapi donations and the organizer's
- * Updates. Pure and network free, so the rules are tested on their own:
+ * A Cause v2 page's confirmed Salapi donations (Activity tab) and the organizer's updates (Proof tab), from the
+ * prototype's `ActivityTimeline`. Pure and network free, so the rules are tested on their own:
  * - a donation is listed only from a confirmed `donate` operation whose receipt names this cause, with the gross
  *   stroops verified when it was confirmed on Stellar;
  * - a donor reads "Anonymous" (`donor: null`) unless that donation has an opt-in row from the same owner AND that

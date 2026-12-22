@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 201,
+    date: "2026-12-22",
+    items: {
+      en: ["On the phone, cause cards show the amount raised in dollars.", "A cause's page now has one row of tabs: donations and comments in Activity, the organizer's updates in Proof.", "In Dark, the tab you are on is easier to see."],
+      tl: ["Sa phone, nakasulat na sa dolyar ang nalikom sa mga card ng fundraiser.", "Isang hanay na lang ang mga tab sa page ng fundraiser: mga donation at comment sa Activity, mga update ng organizer sa Proof.", "Sa Dark, mas madali nang makita kung nasaang tab ka."],
+      id: ["Di ponsel, kartu galang dana kini menulis dana terkumpul dalam dolar.", "Halaman galang dana kini punya satu baris tab: donasi dan komentar di Aktivitas, kabar dari penggalang dana di Bukti.", "Di tema gelap, tab yang sedang dibuka lebih mudah terlihat."],
+      vi: ["Trên điện thoại, thẻ gây quỹ nay ghi số tiền đã nhận bằng đô la.", "Trang gây quỹ nay chỉ có một hàng tab: các khoản quyên góp và bình luận ở Hoạt động, cập nhật từ người tổ chức ở Bằng chứng.", "Ở chế độ Tối, bạn dễ thấy mình đang ở tab nào hơn."],
+    },
+  },
+  {
     id: 200,
     date: "2026-12-22",
     items: {

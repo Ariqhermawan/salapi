@@ -126,7 +126,7 @@ a.organizer:active { scale: 0.98; }
 .segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--sl-fill); }
 .segmented button::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
 .segmented button { position: relative; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font: 500 16px/24px var(--font-sans); transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
-.segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.segmented button:is([aria-selected="true"], [aria-pressed="true"]) { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .segmented button:active:not(:disabled) { scale: 0.96; }
 .causeTabs { margin: 12px 0; scroll-margin-top: 104px; }
 /* Four tabs since donor comments (17 Dec 2026): equal widths while every label fits, a long label (vi "Bằng chứng", tl
@@ -136,6 +136,9 @@ a.organizer:active { scale: 0.98; }
 .sourceSwitch { margin-bottom: 12px; }
 .feed { display: grid; gap: 4px; margin-bottom: 12px; padding: 16px; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
 /* Activity feed (prototype .ca-*): donor rows by day on a rail, organizer updates, the Details rows. */
+/* The organizer's updates among the Proof tab's cards. */
+.proofNews { margin-top: 12px; }
+.proofNews > .feed { margin: 0; padding: 20px; border-radius: 20px; }
 .caHead { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 4px; }
 .caHead > div { min-width: 0; flex: 1; }
 .labelLg { margin: 0; font: 500 18px/24px var(--font-sans); letter-spacing: -0.015em; }

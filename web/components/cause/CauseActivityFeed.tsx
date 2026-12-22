@@ -21,12 +21,13 @@ const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const usd = (amount: string) => `$${Number(amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
- * The Activity tab of a cause (prototype `ActivityTimeline`): a switch of User and Organizer, then the confirmed
- * donations grouped by day or the organizer's updates, in one card. Donors read "Anonymous" unless that donation showed
+ * One side of a cause's activity (prototype `ActivityTimeline`), in one card: the confirmed donations grouped by day
+ * (the Activity tab) or the organizer's updates (the Proof tab). The prototype's switch between them is gone (owner,
+ * 22 Dec 2026). Donors read "Anonymous" unless that donation showed
  * their @username (Review's toggle, on by default for a donor with one since 4 Dec 2026). Days and times are written in
  * the viewer's own zone once the page hydrates.
  */
-export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only }: {
+export default function CauseActivityFeed({ causeId, routeId, donorCount, activity, organizer, onRefresh, refreshing = false, asset = "XLM", dollarsOnly = false, only: source }: {
   /** The Cause v2 id: a donation this tab just confirmed to it is listed even when the page is a copy from before it. */
   causeId?: string;
   /** The cause's route id (`v3-12`): donor comments show under their donation, and the viewer's own rows can take one. */
@@ -42,14 +43,12 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   /** A USDC viewer on an XLM cause (owner decision, 7 Dec 2026): only the dollar value at the time of the donation, or
    *  "Value unavailable", never its XLM. */
   dollarsOnly?: boolean;
-  /** One side only, without the switch (the web Activity's cause panel puts each in a tab of its own). */
-  only?: "User" | "Organizer";
+  /** Which side: donations or updates. */
+  only: "User" | "Organizer";
 }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
   const ready = useClientReady();
-  const [picked, setSource] = useState<"User" | "Organizer">("User");
-  const source = only ?? picked;
   const [detail, setDetail] = useState<CauseV2ActivityDonation | null>(null);
   const [justDonated, setJustDonated] = useState<CauseV2ActivityDonation | null>(null);
   const router = useRouter();
@@ -82,10 +81,6 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
   const days = ready ? causeV2ActivityDays(donations, iso => formatCauseDate(seconds(iso), locale).toLocaleUpperCase()) : [];
 
   return <>
-    {only ? null : <div className={`${styles.segmented} ${styles.sourceSwitch}`} role="group" aria-label={t("Activity source")}>
-      {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={source === item}
-        onClick={() => setSource(item)}>{t(item === "User" ? "Donors" : item)}</button>)}
-    </div>}
     <div className={styles.feed} data-testid="cause-activity-feed">
       {source === "User" && donations.length > 0 && <header className={styles.caHead}>
         <div>
@@ -132,9 +127,9 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
         </div>
       </section>)}
 
-      {source === "Organizer" && updates.length === 0 && <div className={styles.empty}>
-        <h3>{activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</h3>
-      </div>}
+      {source === "Organizer" && <header className={styles.caHead}><h3 className={styles.labelLg}>{t("Updates from the organizer")}</h3></header>}
+      {source === "Organizer" && updates.length === 0 && <p className={`${styles.paraSm} ${styles.sub}`}>
+        {activity.updatesAvailable ? t("No updates yet") : t("Updates couldn't be loaded right now.")}</p>}
       {source === "Organizer" && updates.length > 0 && <div className={styles.caRail}>
         {updates.map(update => <article key={update.id} className={styles.caItem} data-testid="cause-activity-update">
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><RiMegaphoneLine size={18} /></span>

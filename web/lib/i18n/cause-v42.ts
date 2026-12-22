@@ -260,11 +260,11 @@ export const CAUSE_V42_COPY = {
   "From this donation": ["Mula sa donation na ito", "Dari donasi ini", "Từ khoản quyên góp này"],
   "Network": ["Network", "Jaringan", "Mạng"],
   "See the vault": ["Tingnan ang vault", "Lihat vault", "Xem quỹ"],
-  "Activity source": ["Source ng activity", "Sumber aktivitas", "Nguồn hoạt động"],
   "No donations listed yet": ["Wala pang nakalistang donation", "Belum ada donasi yang tercantum", "Chưa có khoản quyên góp nào trong danh sách"],
   "No donations yet": ["Wala pang donation", "Belum ada donasi", "Chưa có khoản quyên góp"],
   "1 donor gave, confirmed on Stellar. Each donation will be listed here.": ["1 donor ang nag-donate, confirmed sa Stellar. Dito ililista ang bawat donation.", "1 donatur sudah berdonasi, terkonfirmasi di Stellar. Tiap donasi akan muncul di sini.", "1 người đã quyên góp, xác nhận trên Stellar. Từng khoản sẽ hiện ở đây."],
   "{n} donors gave, confirmed on Stellar. Each donation will be listed here.": ["{n} donor ang nag-donate, confirmed sa Stellar. Dito ililista ang bawat donation.", "{n} donatur sudah berdonasi, terkonfirmasi di Stellar. Tiap donasi akan muncul di sini.", "{n} người đã quyên góp, xác nhận trên Stellar. Từng khoản sẽ hiện ở đây."],
+  "Updates from the organizer": ["Mga update mula sa organizer", "Kabar dari penggalang dana", "Cập nhật từ người tổ chức"],
   "No updates yet": ["Wala pang update", "Belum ada kabar terbaru", "Chưa có cập nhật"],
   "Poster saved": ["Na-save ang poster", "Poster tersimpan", "Đã lưu poster"],
   "Poster saved. Share it from your photos.": ["Na-save ang poster. I-share mo ito mula sa photos mo.", "Poster tersimpan. Bagikan dari galeri fotomu.", "Đã lưu poster. Chia sẻ từ thư viện ảnh nhé."],
@@ -303,7 +303,6 @@ export const CAUSE_V42_COPY = {
   "Activity": ["Activity", "Aktivitas", "Hoạt động"],
   "Proof": ["Proof", "Bukti", "Bằng chứng"],
   "Reviews": ["Mga review", "Ulasan", "Đánh giá"],
-  "Donors": ["Mga donor", "Donatur", "Người quyên góp"],
   "Donor ratings": ["Donor ratings", "Penilaian donatur", "Đánh giá của người quyên góp"],
   "After the goal is reached or the deadline passes.": ["Kapag naabot ang goal o lumipas ang deadline.", "Setelah target tercapai atau tenggat lewat.", "Sau khi đạt mục tiêu hoặc hết hạn."],
   "At least 3 donors rate the proof.": ["Kahit 3 donor man lang ang mag-rate ng proof.", "Minimal 3 donatur menilai buktinya.", "Ít nhất 3 người quyên góp đánh giá bằng chứng."],
@@ -340,7 +339,7 @@ export const CAUSE_V42_COPY = {
   "If the organizer can't prove delivery in time, whatever is still held, including their share, comes back to you.": ["Kung hindi mapatunayan ng organizer sa tamang oras na naihatid ang tulong, babalik sa iyo ang lahat ng naka-hold pa, kasama ang share nila.", "Kalau penggalang dana tidak bisa membuktikan penyaluran tepat waktu, dana yang masih ditahan, termasuk bagian mereka, kembali ke kamu.", "Nếu người tổ chức không chứng minh kịp thời là đã trao, mọi khoản còn giữ, kể cả phần của họ, sẽ được trả lại cho bạn."],
   "Fair pay keeps helpers going": ["Sa patas na bayad, tuloy ang pagtulong", "Imbalan yang adil bikin penolong terus membantu", "Trả công xứng đáng để người giúp tiếp tục"],
   "For many organizers, helping is their daily work. A small, visible share lets them support their own families while they help others, and inspires more people to start.": ["Para sa maraming organizer, araw-araw nilang trabaho ang pagtulong. Sa maliit at malinaw na share, nasusuportahan nila ang sarili nilang pamilya habang tumutulong sa iba, at nahihikayat ang mas maraming tao na magsimula.", "Bagi banyak penggalang dana, membantu adalah pekerjaan sehari-hari. Bagian kecil yang transparan membantu mereka menghidupi keluarga sambil membantu orang lain, dan menginspirasi lebih banyak orang untuk ikut memulai.", "Với nhiều người tổ chức, giúp đỡ là công việc hằng ngày. Một phần nhỏ, minh bạch giúp họ lo cho gia đình trong khi giúp người khác, và truyền cảm hứng cho nhiều người bắt đầu."],
-  // Activity tab: donor list and organizer updates. On Review "Donate anonymously" starts unticked, so a donor with a
+  // Activity tab: the donor list. On Review "Donate anonymously" starts unticked, so a donor with a
   // @username is shown by it; ticked, or without a username, they read Anonymous (owner decision, 7 Dec 2026).
   "Donate anonymously": ["Mag-donate bilang anonymous", "Donasi sebagai anonim", "Quyên góp ẩn danh"],
   // The box's line names what each state shows (owner decision, 9 Dec 2026).

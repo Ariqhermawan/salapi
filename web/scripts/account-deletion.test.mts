@@ -76,7 +76,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
   const from = (table: string) => {
     let rows = drafts[table] ?? [], removing = false;
     const query: Record<string, unknown> = {
-      select: () => query, or: () => query,
+      select: () => query, or: () => query, limit: () => query,
       delete: () => { removing = true; return query; },
       eq: (key: string, value: string) => { rows = rows.filter(row => row[key] === value); return query; },
       in: (key: string, values: string[]) => { rows = rows.filter(row => values.includes(row[key])); return query; },
@@ -102,7 +102,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     "@/lib/account-photo": { ACCOUNT_AVATAR_BUCKET: "avatars" }, "@/lib/usdc": { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "I" } },
     "@/lib/server/userWallet": { currentUserId: async () => "u1", loadCustodialSigner: async () => ({ ok: false, reason: "no_wallet" }) },
     "@/lib/server/usdcTreasury": { accountData: async () => null, decimalUnits: () => 0n, treasuryConfig: () => null },
-    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount },
+    "@/lib/server/stellar": {}, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },
   });
   assert.deepEqual(await deleteMyAccount(), { ok: false, code: "unavailable" });
   assert.deepEqual(Object.values(drafts).flat().map(row => row.draft_id), ["other"], "no draft is left that could launch without its files");

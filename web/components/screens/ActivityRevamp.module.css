@@ -855,7 +855,7 @@
 .tab { position: relative; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
 .tab::after { position: absolute; inset: -8px 0; content: ""; } /* a 44 px tap area over the 28 px pill */
 .tab:active { scale: .96; }
-.tab[aria-selected="true"] { background: var(--sl-base); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
+.tab[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-segmented-shadow); }
 .activityFilters { display: flex; gap: 8px; margin: 0 -16px 16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
 .activityFilters button { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, box-shadow 150ms ease, scale 150ms ease-out; }
 .activityFilters button:active { scale: .96; }
