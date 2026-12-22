@@ -249,7 +249,7 @@ export const CIRCLES_COPY = {
   "Check your cause and amount.": ["I-check ang fundraiser at halaga mo.", "Cek lagi galang dana dan nominalmu.", "Kiểm tra lại mục đích và số tiền."],
   "Confirming saves a simulated donation in this browser tab only, so you can follow its example updates. It does not send tokens, email or a network request.": ["Pag nag-confirm ka, mase-save ang simulated donation sa browser tab na ito lang para masundan mo ang sample updates. Walang ise-send na token, email o network request.", "Kalau dikonfirmasi, donasi simulasi disimpan di tab browser ini saja supaya kamu bisa mengikuti kabar contohnya. Tidak ada token, email, atau permintaan jaringan yang dikirim.", "Khi xác nhận, khoản quyên góp mô phỏng chỉ được lưu trong tab này để bạn theo dõi cập nhật mẫu. Không gửi token, email hay yêu cầu mạng nào."],
   "Confirm local demo": ["I-confirm ang local demo", "Konfirmasi demo lokal", "Xác nhận demo cục bộ"],
-  "Change amount": ["Palitan ang halaga", "Ubah nominal", "Đổi số tiền"],
+  "Change amount": ["Palitan ang halaga", "Ubah jumlah", "Đổi số tiền"],
   "Your example preference": ["Ang sample preference mo", "Pilihan contohmu", "Lựa chọn mẫu của bạn"],
   "No payment. No guaranteed launch date. This amount is not a committed donation.": ["Walang payment. Walang siguradong launch date. Hindi committed na donation ang halagang ito.", "Tanpa pembayaran. Tanggal peluncuran belum pasti. Nominal ini bukan komitmen donasi.", "Không thanh toán. Chưa chắc chắn ngày ra mắt. Số tiền này không phải cam kết quyên góp."],
   "Hear when Circles is ready.": ["Malalaman mo kapag ready na ang Circles.", "Dapat kabar saat Circles siap.", "Nhận tin khi Circles sẵn sàng."],

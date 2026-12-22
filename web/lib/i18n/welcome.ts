@@ -33,7 +33,7 @@ export const WELCOME_COPY = {
     "Ví của bạn được tạo khi bạn đăng nhập, không cần ghi lại cụm từ khôi phục.",
   ],
   "Back": ["Bumalik", "Kembali", "Quay lại"],
-  "Choose an amount": ["Pumili ng halaga", "Pilih nominal", "Chọn số tiền"],
+  "Choose an amount": ["Pumili ng halaga", "Pilih jumlah", "Chọn số tiền"],
   "Previous photo": ["Naunang larawan", "Foto sebelumnya", "Ảnh trước"],
   "Next photo": ["Susunod na larawan", "Foto berikutnya", "Ảnh tiếp theo"],
 } as const satisfies Record<string, readonly [string, string, string]>;

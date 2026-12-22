@@ -867,7 +867,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   async function prepareLaunch() {
     // A draft saved before this check opens on the step that says what to shorten, not on a refused launch.
-    if (titleTooLong || stageTooLong) { go(titleTooLong ? 1 : 4); return; }
+    if (titleTooLong || stageTooLong) { editStep(titleTooLong ? 1 : 4); return; }
     if (!live) { setReviewOpen(true); return; }
     if (saving || !ownerId || !draftId) return;
     if (!payout) { setLiveError(c("Set a Salapi username for your wallet before launching this cause.")); return; }

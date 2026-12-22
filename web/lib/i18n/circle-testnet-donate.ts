@@ -79,7 +79,7 @@ const messages = {
     vi: "Hai người duyệt được chỉ định phải phê duyệt đúng bằng chứng trước khi giải ngân. Nếu không được duyệt đúng hạn, quy tắc hoàn tiền của hợp đồng sẽ áp dụng. Không đảm bảo việc trao hỗ trợ ngoài đời thực." },
   "Waiting for Testnet…": { id: "Menunggu Testnet…", tl: "Naghihintay sa Testnet…", vi: "Đang chờ Testnet…" },
   "Confirm Testnet donation": { id: "Konfirmasi donasi Testnet", tl: "I-confirm ang Testnet donation", vi: "Xác nhận quyên góp Testnet" },
-  "Change amount": { id: "Ubah nominal", tl: "Palitan ang halaga", vi: "Đổi số tiền" },
+  "Change amount": { id: "Ubah jumlah", tl: "Palitan ang halaga", vi: "Đổi số tiền" },
   "Donation amount in USD": { id: "Jumlah donasi dalam USD", tl: "Halaga ng donation sa USD", vi: "Số tiền quyên góp bằng USD" },
   "Token amount": { id: "Jumlah token", tl: "Halaga ng token", vi: "Số lượng token" },
   "Enter a positive USD amount. The fixed Testnet conversion must produce at least one stroop.": { id: "Masukkan nominal USD lebih dari nol. Hasil konversi tetap Testnet minimal satu stroop.", tl: "Maglagay ng USD amount na higit sa zero. Dapat hindi bababa sa isang stroop ang resulta ng fixed Testnet conversion.", vi: "Nhập số USD lớn hơn 0. Quy đổi Testnet cố định phải ra ít nhất một stroop." },
