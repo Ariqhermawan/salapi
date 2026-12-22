@@ -34,6 +34,7 @@ const sources = {
   "./spend-check.ts": compile("lib/spend-check.ts"),
   "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
   "./market-prices.ts": compile("lib/market-prices.ts"),
+  "./market-price-history.ts": compile("lib/market-price-history.ts"),
   balance: compile("components/AvailableWalletBalance.tsx"),
   badge: compile("components/CampaignDonationBadge.tsx"),
 };
