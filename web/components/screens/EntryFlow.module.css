@@ -14,8 +14,8 @@
   --font: var(--font-geist-sans), Outfit, system-ui, sans-serif;
 }
 /* The source screen is its own scroller and fills the phone; here the route wrapper is, so it is let fill too. */
-:global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
-:global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }
+:global(.sl-main):has(> :global(.sl-state-enter) > :is(.screen, .webEntry)) { display: flex; flex-direction: column; }
+:global(.sl-main) > :global(.sl-state-enter):has(> :is(.screen, .webEntry)) { display: flex; flex: 1 0 auto; flex-direction: column; }
 .screen {
   position: relative; box-sizing: border-box; display: flex; flex: 1 0 auto; flex-direction: column;
   padding: 16px 16px 24px; color: var(--text-strong-950); font-family: var(--font);
@@ -129,10 +129,18 @@
 
 /* The web version on a computer: the screen inside Sign in's card (components/web/WebEntryCard). Its button follows the
    field instead of the window's foot, so there is no pinned bar to keep room for and no room left for a doodle. */
-.webActions { display: grid; margin-top: 16px; }
-.screen[data-web-card] { flex: 0 0 auto; padding: 28px 32px 32px; }
-.screen[data-web-card] .header { position: static; margin: 0 0 16px; padding: 0; }
-.screen[data-web-card] .shortDoodle { display: none; }
+@media (min-width:1024px) and (pointer:fine) {
+  .webActions { display: grid; margin-top: 16px; }
+  .screen[data-web-card] { flex: 0 0 auto; padding: 28px 32px 32px; }
+  .screen[data-web-card] .header { position: static; margin: 0 0 16px; padding: 0; }
+  .screen[data-web-card] .shortDoodle { display: none; }
+}
+/* The server draws the card for anyone with the web version's cookie; on a phone or a narrow window it is the phone screen
+   from the first paint, and its pinned bar comes with the page's JS, as without the cookie. */
+@media not all and (min-width:1024px) and (pointer:fine) {
+  .webActions { display: none; }
+  .webEntry, .webEntryCard { display: flex; flex: 1 0 auto; flex-direction: column; }
+}
 
 .invited { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 12px; padding: 4px 12px 4px 10px; border-radius: 999px; background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font); }
 .status { padding: 0 4px; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
