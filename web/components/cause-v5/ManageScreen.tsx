@@ -251,7 +251,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <ol className={kit.stepsList}><li>{t("Withdraw what you need now")}</li><li>{t("Add photos of what it bought")}</li><li>{t("Move your share to your Personal wallet")}</li></ol>
     </WalletSheet>
     <WalletSheet open={sheet === "share"} title={t("Move your share to Personal")} labelledBy="v5-share" closeLabel={t("Close")} closeDisabled={busy === "share"} onClose={() => setSheet(null)}
-      footer={<WalletButton busy={busy === "share"} onClick={() => void moveShare()}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>}>
+      footer={<WalletButton busy={busy === "share"} disabled={!ready} onClick={() => void moveShare()}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>}>
       <p className={kit.paraSm}>{t("{amount} moves from this cause to your Personal wallet.", { amount: formatUsdcList(claimable) })}</p>
       {problem ? <p className={cx(styles.small, styles.warn)} role="alert">{problemText(t, problem, ex)}</p> : null}
     </WalletSheet>

@@ -2,10 +2,11 @@ import "server-only";
 
 import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { tipSplit } from "@/lib/cause-v5-money";
-import type { CauseV5Gift, CauseV5GiftFigures } from "@/lib/cause-v5-view";
+import type { CauseV5Gift, CauseV5GiftFigures, CauseV5PublicGift } from "@/lib/cause-v5-view";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
+import { publicCauseV2Donations } from "@/lib/server/causeV2Activity";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { formatUsdcExact } from "@/lib/usdc-money";
@@ -110,4 +111,12 @@ export async function readGift({ ownerId, address }: GiftOwner, by: Lookup): Pro
   const { data, error } = await found.order("created_at", { ascending: false }).limit(1).abortSignal(timeout());
   if (error || !Array.isArray(data)) throw new Error("The saved gifts could not be read.");
   return data.length ? giftOf(data[0]) : null;
+}
+
+/** The newest gifts to one cause for its public page, by the rules every cause has: Anonymous unless the donor chose
+ *  otherwise. Null when they could not be read. */
+export async function publicCauseV5Gifts(contractId: string, campaignId: bigint): Promise<CauseV5PublicGift[] | null> {
+  const { ok, donations } = await publicCauseV2Donations(contractId, campaignId.toString());
+  return ok ? donations.map(gift => ({ hash: gift.transactionHash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? null,
+    amountUnits: gift.grossStroops, at: Date.parse(gift.confirmedAt) })) : null;
 }

@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import CauseCreateLiveScreen from "@/components/screens/CauseCreateLiveScreen";
-import { causeActionRouteId } from "@/lib/cause-deployment";
+import { causeActionRouteId, causeV5RouteId } from "@/lib/cause-deployment";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdcExact } from "@/lib/usdc-money";
 import { isLocalPreview } from "@/lib/local-preview";
 import { publicCauseV2Detail, publicCauseV2Display } from "@/lib/server/causeCampaignV2";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 import { causeDeployment } from "@/lib/server/causeDeployments";
+import { publicCauseV5 } from "@/lib/server/causeV5Views";
+import { usdcUnitsToCentsExact } from "@/lib/usdc-money";
 
 export const metadata = { title: "Your cause is live · Salapi" };
 
@@ -15,6 +17,8 @@ export const metadata = { title: "Your cause is live · Salapi" };
  *  their deployment; a bare id is Cause v2, explicitly, as before v3 existed [C18]. */
 export default async function CreatedCausePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: raw } = await params;
+  const v5 = causeV5RouteId(raw);
+  if (v5 && !isLocalPreview) return <CreatedCauseV5 {...v5} />;
   const route = causeActionRouteId(raw, true);
   const deployment = route ? causeDeployment(route.key) : null;
   if (!route || !deployment || isLocalPreview) redirect("/create");
@@ -31,4 +35,17 @@ export default async function CreatedCausePage({ params }: { params: Promise<{ i
     organizer={organizer.payoutUsername ? `@${organizer.payoutUsername}` : null} goalCents={organizer.goalUsdCents}
     goalFallback={deployment.asset === "USDC" ? formatUsdcExact(campaign.goal) : `${formatStroops(campaign.goal)} XLM`}
     endsAt={Number.isFinite(deadline.getTime()) ? deadline.toISOString() : null} />;
+}
+
+/** The organizer's own Cause v5 cause just launched. Its page is null while SALAPI_CAUSE_V5 is off. */
+async function CreatedCauseV5({ id, routeId }: { id: bigint; routeId: string }) {
+  const wallet = await requireOrganizerSession(`/create/live/${routeId}`);
+  const cause = await publicCauseV5(id);
+  if (!cause || !wallet.ok || wallet.address !== cause.creator) redirect("/create");
+  const causeHref = `/cause/${routeId}`, goalCents = usdcUnitsToCentsExact(cause.goalUnits);
+  const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
+  return <CauseCreateLiveScreen causeHref={causeHref} link={new URL(causeHref, site.origin).href}
+    title={cause.title} category={cause.category} coverSrc={cause.photoUrl} summary={cause.summary}
+    organizer={cause.page?.organizer ? `@${cause.page.organizer}` : null} goalCents={goalCents === null ? null : Number(goalCents)}
+    goalFallback={formatUsdcExact(cause.goalUnits)} endsAt={new Date(cause.deadlineAt).toISOString()} />;
 }

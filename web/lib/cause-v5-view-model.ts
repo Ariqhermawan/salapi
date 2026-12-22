@@ -1,7 +1,7 @@
 import { withdrawClosesAt, type CauseV5Campaign } from "./cause-campaign-v5.ts";
 import { withdrawRule, type WithdrawRule } from "./cause-v5-money.ts";
 import type {
-  CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5Page, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
+  CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5Page, CauseV5PublicGift, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
 } from "./cause-v5-view.ts";
 import { destinationKey, withdrawalInFlight, withdrawalState, type CauseV5WithdrawalRow } from "./cause-v5-withdrawal.ts";
 import { ledgerMs } from "./ledger-time.ts";
@@ -11,7 +11,8 @@ import { ledgerMs } from "./ledger-time.ts";
 
 /** The cause as anyone may see it. A null list could not be read; a cause that has none says so either way. */
 export function causeV5PublicView(campaign: CauseV5Campaign,
-  { page, withdrawals, proofs }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null }): CauseV5PublicView {
+  { page, withdrawals, proofs, gifts }: { page: CauseV5Page | null; withdrawals: CauseV5PublicWithdrawal[] | null; proofs: CauseV5PublicProof[] | null;
+    gifts: CauseV5PublicGift[] | null }): CauseV5PublicView {
   return {
     routeId: `v5-${campaign.id}`, title: campaign.title, category: campaign.category, summary: campaign.summary, photoUrl: page?.photos[0] ?? null, page,
     network: "testnet", state: campaign.state, unlisted: campaign.unlisted, kycWaived: campaign.kycWaived,
@@ -22,6 +23,7 @@ export function causeV5PublicView(campaign: CauseV5Campaign,
     lastProofAt: campaign.lastProofAt === null ? null : ledgerMs(campaign.lastProofAt),
     withdrawals: campaign.withdrawalCount === 0 ? [] : withdrawals,
     proofs: campaign.proofCount === 0 ? [] : proofs,
+    gifts: campaign.donorCount === 0 ? [] : gifts,
   };
 }
 

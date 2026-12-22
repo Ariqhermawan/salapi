@@ -58,7 +58,9 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
       const prepared = await actions.prepareProof(form);
       const result = !prepared.ok ? prepared
         : await actions.confirmProof(prepared.intentId).catch(() => readBack(actions, view.routeId, now => now.proofCount > view.proofCount));
-      if (result.ok) { setPhotos([]); setReceipt(null); onDone(result.view); } else setProblem(result.code === "checking" ? "unknown" : result.code);
+      // An answer that is still "checking" may come with a page that already has the proof: then it is saved.
+      const saved = result.ok || (result.view?.proofCount ?? 0) > view.proofCount ? result.view : undefined;
+      if (saved) { setPhotos([]); setReceipt(null); onDone(saved); } else if (!result.ok) setProblem(result.code === "checking" ? "unknown" : result.code);
     } catch { setProblem("unavailable"); } finally { setBusy(null); }
   }
 

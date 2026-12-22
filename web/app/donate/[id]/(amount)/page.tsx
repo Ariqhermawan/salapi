@@ -6,6 +6,7 @@ import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { causeV2DonateAmount } from "@/lib/cause-v2-route";
 import PrototypeDonationScreen from "@/components/screens/PrototypeDonationScreen";
 import CauseV2DonationRoute from "@/components/screens/CauseV2DonationRoute";
+import CauseV5DonateRoute from "@/components/cause-v5/DonateRoute";
 
 export const metadata = { title: "Donate · Salapi" };
 
@@ -15,6 +16,7 @@ export default async function DonateAliasPage({ params, searchParams }: { params
   // Sample causes are a local-preview fixture; production has no donate step for them.
   if (isLocalPreview && PROTOTYPE_CAUSES.some(cause => cause.id === id))
     return <PrototypeDonationScreen id={id} step="amount" amount={typeof amount === "string" ? amount : ""} />;
+  if (id.startsWith("v5-")) return <CauseV5DonateRoute id={id} query={await searchParams} />;
   if (/^v[234]-/.test(id))
     return <CauseV2DonationRoute routeId={id} step="amount" amount={causeV2DonateAmount(amount)} transactionHash={typeof tx === "string" ? tx : undefined} />;
   // Cause v1 is closed to new donations (2 Dec 2026): its page keeps the record, refunds and payouts.

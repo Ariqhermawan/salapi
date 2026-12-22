@@ -21,10 +21,12 @@ export const DONATE_TIP_RESULT = "salapi:donate-tip-result";
  * payment after the donation confirms. The phone opens it in a bottom sheet (CauseSheet), the web Donate popup in a
  * dialog in the middle of the window (components/web/WebQuickDonate.tsx), so both draw this same body.
  */
-export default function DonateTipBody({ t, handle, photoUrl, initial, onAdd, onNoTip, onClose }: {
+export default function DonateTipBody({ t, handle, photoUrl, initial, whereItGoes, onAdd, onNoTip, onClose }: {
   t: CauseCopy; handle: string; photoUrl: string | null;
   /** The tip already added ("1.50"), or "" for none. */
   initial: string;
+  /** A Cause v5's own explanation: its tip is in the donation's payment, not one of its own. */
+  whereItGoes?: string;
   onAdd: (usd: string) => void; onNoTip: () => void; onClose: () => void;
 }) {
   const [text, setText] = useState(initial);
@@ -54,7 +56,7 @@ export default function DonateTipBody({ t, handle, photoUrl, initial, onAdd, onN
       <button type="button" className={styles.info} aria-label={t("Where does a tip go?")} aria-expanded={why}
         onClick={() => setWhy(open => !open)}><RiInformationFill size={18} aria-hidden="true" /></button>
     </p>
-    {why && <p className={styles.why}>{t("The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.")}</p>}
+    {why && <p className={styles.why}>{whereItGoes ?? t("The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.")}</p>}
     <button type="button" className={styles.add} data-testid="cause-v2-tip-add" disabled={!draft}
       onClick={() => { if (draft) onAdd(draft.usd); }}>{draft ? t("Add {amount} tip", { amount: `$${draft.usd.replace(/\.00$/, "")}` }) : t("Add an extra tip")}</button>
     <button type="button" className={styles.none} data-testid="cause-v2-tip-none" onClick={onNoTip}>{t("No tip")}</button>
