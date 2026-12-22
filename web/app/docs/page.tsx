@@ -17,6 +17,7 @@ const ACTIVE: DocsContract[] = [
   ["causesSplit", CONTRACTS.causeCampaignV4Usdc],
   ["causesUsdc", CONTRACTS.causeCampaignV3Usdc],
   ["vaultUsdc", CONTRACTS.disasterV4Usdc],
+  ["tips", CONTRACTS.tipRouterUsdc],
   ["usernames", CONTRACTS.usernameRegistry],
   ["usdc", CONTRACTS.tokenUsdcSac],
 ];
