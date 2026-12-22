@@ -179,13 +179,13 @@ test("the stamp route sends this deployment's notes above ?since, and none witho
   assert.deepEqual(unreadNotes(RELEASE_NOTES[0].id), [], "an app on this build gets no notes back");
 });
 
-test("the update card is Catatu's: versions, What's new folded open in the card, Later and Update; opened notes are read on Update", () => {
+test("the update card is Catatu's: versions, What's new folded open in the card, Later and Update; opened notes are read", () => {
   const shell = read("../components/AppShell.tsx");
   const card = shell.slice(shell.indexOf("export function UpdateStrip"), shell.indexOf("export function TopFade"));
   assert.match(card, /const \[notesOpen, setNotesOpen\] = useState\(false\);/, "folded at first, as Catatu's card");
-  assert.match(card, /if \(notesSeen\.current && notes\.length\) markRead\(localStore\(\), notes\);\s*return appUpdate\.apply\(\);/,
-    "only notes opened in the card are read; unopened ones still reach Home's What's new");
-  assert.match(card, /const toggleNotes = \(open: boolean\) => \{ if \(open\) notesSeen\.current = true; setNotesOpen\(open\); \};/);
+  assert.match(card, /const toggleNotes = \(open: boolean\) => \{ if \(open\) markRead\(localStore\(\), notes\); setNotesOpen\(open\); \};/,
+    "notes opened in the card are read, even when a tab tap loads the newer build instead of Update");
+  assert.equal(card.split("markRead(").length, 2, "unopened ones still reach Home's What's new");
   assert.match(card, /aria-expanded=\{notesOpen\} aria-controls=\{notesId\}/);
   assert.match(card, /event\.key !== "Escape" \|\| !notesOpen\) return;\s*event\.preventDefault\(\);\s*toggleNotes\(false\);\s*more\.current\?\.focus\(\);/);
   assert.match(card, /shellCopy\(locale, notesOpen \? "Hide details" : "What's new"\)/);
@@ -202,4 +202,6 @@ test("the update card is Catatu's: versions, What's new folded open in the card,
   assert.match(css, /\.strip \{[^}]*max-width: 440px;[^}]*margin-inline: auto;/, "one card width on a phone and in the web version");
   assert.match(css, /\.cardBody \{ min-height: 0; overflow-y: auto;/, "only the middle scrolls");
   assert.match(css, /\.cardFoot \{ flex: none;/, "Update stays in view");
+  assert.match(read("../components/web/WebHome.module.css"), /\.phoneSwitch \{ position:static; z-index:auto;/, "the web Home's Phone version button stays under the card");
+  assert.match(read("../components/WhatsNewSheet.tsx"), /note\.date !== notes\[i - 1\]\?\.date \? <h3/, "one date for the notes of one day");
 });

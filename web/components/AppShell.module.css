@@ -19,12 +19,13 @@
 .offlinePage { display: grid; place-items: center; min-height: calc(100svh - 160px); padding: 0 24px; }
 
 /* The update card (owner, 17 Dec 2026: "kaya gini" with Catatu's update card; it replaces the source's `.up-strip`):
-   on Home only, 8 px above the tab bar, over Home and never moving it. Mark, status and title; the installed build and
+   on Home only, just above the tab bar, over Home and never moving it; on a phone it reaches past Home's last card, so
+   no dark corner of the Vault shows under it. Mark, status and title; the installed build and
    the one the update brings; "What's new" folding the notes open in the card; then a fixed foot with Later and Update.
    Only the middle scrolls, so Update is always in view. One width on a phone and in the web version. */
 .strip {
-  position: absolute; z-index: 19; left: 16px; right: 16px; bottom: calc(12px + 64px + 14px + 8px + env(safe-area-inset-bottom, 0px));
-  max-width: 440px; max-height: calc(100% - 12px - 64px - 14px - 8px - env(safe-area-inset-bottom, 0px) - 56px); margin-inline: auto;
+  position: absolute; z-index: 19; left: 10px; right: 10px; bottom: calc(12px + 64px + 14px + 4px + env(safe-area-inset-bottom, 0px));
+  max-width: 440px; max-height: calc(100% - 12px - 64px - 14px - 4px - env(safe-area-inset-bottom, 0px) - 56px); margin-inline: auto;
   display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 24px;
   background: radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--sl-primary) 10%, transparent), transparent 64%), var(--sl-surface);
   color: var(--sl-ink); box-shadow: var(--sl-alert-shadow);

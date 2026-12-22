@@ -88,8 +88,8 @@ export function OfflinePage() {
 /** "Update notification" (source `UpdateStrip`, review of 2026-11-16, comment 16), drawn as Catatu's update card
  *  (owner, 17 Dec 2026): on Home only, just above the tab bar, when a newer build is out. It floats over Home and never
  *  changes Home's layout. It shows the installed build and the one the update brings, and "What's new" opens the
- *  notes the newer build sent (folded at first, as Catatu; Esc folds them again). Notes opened here count as read once
- *  Update is tapped, so Home's What's new never repeats them. It also starts the checks. */
+ *  notes the newer build sent (folded at first, as Catatu; Esc folds them again). Notes opened here count as read,
+ *  so Home's What's new never repeats them, however the newer build is loaded. It also starts the checks. */
 export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const { locale } = useT();
   const pathname = usePathname();
@@ -98,8 +98,6 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   const state = useAppUpdate();
   const [previewDone, setPreviewDone] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
-  /** Whether the notes were opened in the card at all: only then are they read. */
-  const notesSeen = useRef(false);
   const notesId = useId();
   const titleId = useId();
   const more = useRef<HTMLButtonElement>(null);
@@ -130,15 +128,11 @@ export function UpdateStrip({ stamp }: { stamp: BuildStamp }) {
   if (!home || !online && !preview || !preview && state !== "ready") return null;
   const notes = preview ? [] : appUpdate.notes();
   const update = () => {
-    if (!preview) {
-      // Notes opened in the card are read: after the reload, Home's What's new does not show them a second time.
-      if (notesSeen.current && notes.length) markRead(localStore(), notes);
-      return appUpdate.apply();
-    }
+    if (!preview) return appUpdate.apply();
     setPreviewDone(true);
     showToast(shellCopy(locale, "Updated to version {version}", { version: stamp.version }));
   };
-  const toggleNotes = (open: boolean) => { if (open) notesSeen.current = true; setNotesOpen(open); };
+  const toggleNotes = (open: boolean) => { if (open) markRead(localStore(), notes); setNotesOpen(open); };
   return <section className={styles.strip} aria-labelledby={titleId} data-testid="update-strip"
     onKeyDown={event => {
       if (event.key !== "Escape" || !notesOpen) return;

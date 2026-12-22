@@ -15,13 +15,13 @@ import styles from "./WhatsNewSheet.module.css";
 
 const INTL: Record<string, string> = { en: "en", tl: "fil", id: "id", vi: "vi" };
 
-/** The release notes as dated lists in the reader's language, as text, never as HTML. The What's new sheet and the
+/** The release notes as dated lists in the reader's language, as text, never as HTML; notes of one day share its date. The What's new sheet and the
  *  update card (UpdateStrip) both draw them; the card sets `--sl-notes-size` and `--sl-notes-line` for its smaller text. */
 export function ReleaseNoteList({ notes }: { notes: readonly ReleaseNote[] }) {
   const { locale } = useT();
   const date = new Intl.DateTimeFormat(INTL[locale] ?? "en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  return notes.map(note => <section key={note.id} className={styles.release}>
-    <h3 className={styles.date}>{date.format(new Date(`${note.date}T00:00:00Z`))}</h3>
+  return notes.map((note, i) => <section key={note.id} className={styles.release}>
+    {note.date !== notes[i - 1]?.date ? <h3 className={styles.date}>{date.format(new Date(`${note.date}T00:00:00Z`))}</h3> : null}
     <ul className={styles.items}>
       {(note.items[locale] ?? note.items.en).map(item => <li key={item}>{item}</li>)}
     </ul>

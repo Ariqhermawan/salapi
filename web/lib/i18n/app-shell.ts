@@ -10,7 +10,6 @@ export const SHELL_COPY = {
   "Still offline. Check your connection.": ["Offline pa rin. I-check ang connection mo.", "Masih offline. Cek koneksimu, ya.", "Vẫn đang offline. Kiểm tra kết nối mạng nhé."],
   "Update ready": ["May update na", "Update tersedia", "Đã có bản cập nhật"],
   "Update": ["I-update", "Update", "Cập nhật"],
-  "Dismiss": ["Isara", "Tutup", "Đóng"],
   "No release notes for this update.": ["Walang release notes ang update na ito.", "Update ini tidak membawa catatan rilis.", "Bản cập nhật này không có ghi chú phát hành."],
   "Installed {version}": ["Naka-install: {version}", "Terpasang {version}", "Đã cài {version}"],
   "A new version of Salapi": ["Bagong version ng Salapi", "Versi baru Salapi", "Phiên bản mới của Salapi"],
