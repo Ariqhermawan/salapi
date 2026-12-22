@@ -1,8 +1,10 @@
 # Workflow pengembangan Salapi untuk Claude
 
-Panduan ini dibaca otomatis oleh Claude Code di repo ini, baik di mesin Ariq maupun Farrel. Isinya cara memperbaiki bug, mengimplementasikan fitur, push, merge, deploy, dan memverifikasi di Production. Semua langkah sudah dipakai dan terbukti jalan (PR #81 dan #82, 28 November 2026), dan fakta CI di bawah dicek terhadap `main` pada 8 Desember 2026.
+Panduan ini dibaca otomatis oleh Claude Code di repo ini, baik di mesin Ariq maupun Farrel. Isinya **cara bekerja**: dari memahami masalah sampai memverifikasi di Production.
 
-Pasangannya adalah [docs/product/plan-v42.md](docs/product/plan-v42.md), rencana produk redesign v4.2: backlog per layar, acceptance rule, matriks QA, dan status tiap flow. File ini menjelaskan **cara bekerja**, plan menjelaskan **apa yang dibangun dan sejauh mana**. §2 mengangkat aturan plan yang tidak boleh dilanggar tanpa membaca seluruh plan lebih dulu.
+Pasangannya adalah [docs/product/plan-v42.md](docs/product/plan-v42.md), rencana produk redesign v4.2: apa yang dibangun dan sejauh mana (backlog per layar, acceptance rule, matriks QA, status tiap flow).
+
+Kesalahan yang terulang dijadikan pemeriksa (§3.4), bukan aturan baru di sini. File ini hanya untuk hal yang butuh pertimbangan: izin, urutan kerja, dan keputusan produk.
 
 ## 0. Prinsip yang tidak boleh dilanggar
 
@@ -30,7 +32,7 @@ cp .env.example .env.local               # isi nilainya dari Ariq, jangan di-com
 
 ## 2. Aturan produk v4.2
 
-Rencana produk lengkap ada di [docs/product/plan-v42.md](docs/product/plan-v42.md): backlog per layar, acceptance rule, matriks QA, progres per flow, dan checkpoint rilis. Baca bagian yang relevan sebelum menyentuh sebuah layar atau flow. Aturan di bawah berlaku untuk semua pekerjaan produk dan hanya berubah lewat keputusan baru dari Ariq yang ditulis ke plan.
+Baca bagian plan yang relevan sebelum menyentuh sebuah layar atau flow. Aturan di bawah berlaku untuk semua pekerjaan produk dan hanya berubah lewat keputusan baru dari Ariq yang ditulis ke plan.
 
 - **Source v4.2 adalah spesifikasi, bukan referensi.** Port markup, CSS, design token, komponen, aset, motion, state transition, dan flow dari source secara langsung. Adapter tipis hanya untuk mengganti batas router/store dengan Next.js, Supabase, wallet, Stellar, atau sandbox. Jangan menyederhanakan, menafsirkan ulang, mengubah urutan, atau mempertahankan layar lama yang berbeda dari source. Bila source dan backend lama bertentangan, backend/API/schema/kontrak yang mengikuti flow source.
 - **Light, Dark, dan Device.** Ketiga pilihan Appearance didukung seperti di source; Device mengikuti setelan ponsel. Token Light dan Dark source sama-sama golden, dan parity ledger serta screenshot mencakup kedua tema.
@@ -41,7 +43,7 @@ Rencana produk lengkap ada di [docs/product/plan-v42.md](docs/product/plan-v42.m
 - **Decision gate tidak boleh diisi asumsi.** Pertanyaan produk yang belum dijawab (refund dan timeout Cause, quorum/entropy draw Arisan, pembagian NGO Disaster Vault, referral payout, identitas donor di ticker, security toggle) dijawab dulu oleh Ariq, ditulis ke plan, baru diturunkan ke UI, test, Learn/Terms, dan kontrak.
 - **Definisi selesai.** Satu screen atau flow selesai jika **(1)** setiap state dan interaksinya tercatat di parity ledger, **(2)** screenshot pada ukuran yang sama tidak punya selisih yang belum dijelaskan source, **(3)** E2E dimulai dari entry point yang benar dan memverifikasi final state, **(4)** seluruh aksi yang terlihat aktif memakai backend, wallet, kontrak, dan provider sungguhan di environment yang sesuai, dan **(5)** data/transaksi cocok dengan chain atau provider.
 
-Progres per flow pada checkpoint 2 Desember 2026: Cause 65%, Arisan 61%, Send 73%, Activity 76%, Disaster Vault 62%. Bukti dan gate berikutnya ada di plan. Perbarui angkanya di plan, bukan di file ini.
+Progres per flow, bukti, dan gate berikutnya dicatat di plan, bukan di file ini.
 
 ## 3. Alur bug fix dan fitur
 
@@ -64,7 +66,7 @@ Satu topik per PR, diff sekecil mungkin. Nama branch yang dipakai di repo: `feat
 **Kerja paralel.** Ariq dan Farrel sering menjalankan beberapa sesi Claude sekaligus di repo yang sama. Supaya tidak bentrok:
 
 - **Cek dulu siapa yang sedang mengerjakan file itu.** Jalankan `git worktree list`, `gh pr list`, dan `gh pr view <n> --json files` untuk setiap PR terbuka. Jangan sentuh file yang sedang diubah PR atau sesi lain. Konflik bisa dicek lebih awal dengan `git merge-tree --write-tree HEAD <branch-lain>`.
-- **Waspadai file yang hampir selalu ikut berubah.** `web/lib/release-notes.ts` dan file `web/lib/i18n/*.ts` diubah 29 commit di `main` sejak 8 Desember. Gabungkan `main` terbaru sesaat sebelum mengeditnya, dan sekali lagi sebelum merge.
+- **Waspadai file yang hampir selalu ikut berubah.** `web/lib/release-notes.ts` dan file `web/lib/i18n/*.ts`. Gabungkan `main` terbaru sesaat sebelum mengeditnya, dan sekali lagi sebelum merge.
 - **Satu sesi, satu worktree.** Jangan mengedit checkout utama atau worktree sesi lain. Jangan pakai `git stash` polos, karena stack stash dipakai bersama oleh semua worktree. Jangan jalankan `git worktree prune`, karena perintah itu menyentuh worktree semua sesi. Jangan force-push atau rebase branch yang sudah di-push.
 - **Server lokal pakai port sendiri.** Contohnya `npm run dev -- -p 3101`. Matikan server berdasarkan port setelah memastikan prosesnya `next`. Jangan mematikan semua proses node, karena server sesi lain ikut mati.
 - **Simpan handoff lewat PR.** Catatan, handoff, dan screenshot yang tidak di-commit hilang saat worktree dibersihkan. Simpan handoff ke `docs/handoff/` lewat PR.
@@ -145,6 +147,8 @@ gh run list --branch <branch> --limit 3           # ambil ID run CI
 gh run watch <run-id> --exit-status
 ```
 
+`main` dikunci di GitHub: merge ditolak, juga untuk admin, sampai check di atas (kecuali `Vercel`) hijau dan branch memuat ujung `main`. Karena itu jangan pakai `[skip ci]` di PR. Jangan melonggarkan kuncinya tanpa Ariq.
+
 Merge hanya kalau:
 
 1. Semua check hijau untuk **head yang sama** dengan yang akan di-merge.
@@ -183,11 +187,9 @@ Lalu:
 
 ### 3.9 Data kampanye Testnet (Circles QA)
 
-- **Katalog Circles ditutup di Production sejak 2 Desember 2026 (keputusan owner).** `/circles`, semua `/circles/*`, dan `/campaigns` tanpa `id`/`mode=testnet`/`mode=recurring` di-redirect ke `/causes`; hanya `NEXT_PUBLIC_LOCAL_PREVIEW=1` yang masih merender katalog contoh. Kampanye D4 QA yang terhubung tetap bisa dibuka di `/campaigns?id=N`. Tabel `circles_testnet_campaigns` dan datanya tidak dihapus. Poin di bawah menjelaskan data lama itu.
-- Cause contoh di katalog bisa menerima donasi XLM Testnet lewat kampanye D4 yang dihubungkan di tabel `circles_testnet_campaigns`. Judul on-chain-nya selalu `QA Circles: <slug>` dan tidak bisa diubah.
-- **UI tidak boleh menampilkan judul on-chain itu.** Setiap layar yang menampilkan kampanye yang terhubung harus memakai judul dan foto cause dari mapping yang terverifikasi (`circleLinks`), bukan dari pencocokan judul.
-- Kampanye baru dibuat dengan `web/scripts/qa-circles-wallets.mts` (5 wallet per organizer, didanai Friendbot) dan `web/scripts/qa-circles-provision.mts` dengan `circleSlugs`. Satu set wallet per organizer, jangan satu wallet untuk beberapa organizer.
-- Slug baru butuh migrasi yang memperluas check constraint `circle_slug` sebelum baris mapping bisa dimasukkan. Masukkan mapping setelah kode yang mengenal slug itu live.
+- Katalog Circles ditutup di Production sejak 2 Desember 2026. Baca [circles-testnet-data.md](docs/operations/circles-testnet-data.md) sebelum menyentuh data atau kampanye lamanya.
+- UI tidak boleh menampilkan judul on-chain `QA Circles: <slug>`; pakai judul dan foto dari mapping `circleLinks`.
+- Satu set wallet per organizer, jangan satu wallet untuk beberapa organizer.
 - Batch transaksi Testnet (donasi massal, akun fixture) butuh izin Ariq, manifest yang dibekukan, satu penulis, dan berhenti total kalau ada hasil yang tidak jelas.
 
 ## 4. Keputusan yang masih terbuka
@@ -198,14 +200,12 @@ Hal-hal di bawah belum punya satu jawaban. Jangan memilih sendiri diam-diam: pak
 - **Ukuran PR.** §3.2 meminta satu topik per PR dengan diff sekecil mungkin, tetapi sprint port terakhir (PR #120) membundel Home, Cause, Sumsub, Notifications, Activity, Send, dan Vault sekaligus. Pecah per flow bila masih mungkin; kalau terpaksa membundel satu sprint port, sebutkan alasannya di PR.
 - **Cause v1 ditutup untuk donasi baru.** Keputusan 2 Desember 2026 mengarahkan pengguna ke katalog Cause v2. Riwayat, refund, receipt tertunda, dan payout v1 tetap tersedia, dan kontrak v1 immutable sehingga blokirnya hanya di aplikasi. Kampanye QA Circles di §3.9 adalah jalur D4 legacy, jadi pastikan jalur yang kamu sentuh memang masih dipakai sebelum menambah data baru di sana.
 - **Staging.** Plan mensyaratkan Supabase, wallet, kontrak, dan provider sandbox staging yang terpisah dari Production. Environment itu belum ada di workflow ini, jadi sebutkan environment yang kamu pakai pada setiap bukti.
-- **Env Production Vercel.** Kontrak Cause v2 dipin di kode lewat registry `web/lib/server/causeDeployments.ts`, tidak dipilih lewat env: `v2` adalah `CONTRACTS.causeCampaignV2` (XLM) dan `v3` adalah `CONTRACTS.causeCampaignV3Usdc` (USDC). Keduanya memakai attestor yang sama, jadi app menandatangani keduanya dengan `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`. Payout Cause end-to-end masih menunggu owner project memastikan secret itu cocok dengan public key yang dipin di kontrak. Waiver KYC Testnet aktif bila `CAUSE_V2_TESTNET_KYC_WAIVER` bernilai `1`; bila tidak di-set, waiver hanya aktif untuk `v2` dan `v3`; nilai kosong atau nilai lain mematikannya. Jangan mengirim secret lewat chat.
-- **Env USDC (server-only).** USDC sudah aktif di Production sejak 7 Desember 2026: `SALAPI_USDC_ROLLOUT=default` (semua pengguna memakai USDC; kontrak XLM menjadi arsip yang tetap melayani refund, payout, proof, dan riwayat) dan `USDC_GRANT_MODE=signup` (setiap pendaftar baru mendapat 100 USDC Testnet, sekali per akun Google). Status dan langkah yang masih terbuka ada di [docs/usdc-migration/README.md](docs/usdc-migration/README.md) dan [CONTEXT.md](docs/usdc-migration/CONTEXT.md). Mengubah atau mematikannya adalah keputusan Ariq dan Farrel. Rollback dilakukan dengan mengganti env lalu redeploy build terbaru, jangan dengan Instant Rollback Vercel (DESIGN.md §3.7). Arti tiap nilai:
-  - `SALAPI_USDC_ROLLOUT` (`web/lib/server/usdcRollout.ts`): `off` default, juga untuk nilai lain, berarti XLM seperti biasa. `preview` memberi USDC hanya ke user id di `SALAPI_USDC_ROLLOUT_OWNERS`; di Production, daftar kosong berarti `off`. `default` memberi USDC ke semua orang dan menjadikan Cause v2 serta vault `legacy-v4` arsip.
-  - Grant 100 USDC Testnet (`web/lib/server/usdcGrants.ts`): `USDC_GRANT_MODE=signup` langsung mulai memberi grant ke wallet baru, termasuk lewat Vercel Cron `/api/cron/usdc-grants` setiap 10 menit (`web/vercel.json`; `.github/workflows/usdc-grants.yml` tinggal cadangan manual). Nilai lain berarti `off`, dan deployment Preview atau Development selalu `off`. Setelan lain: `USDC_GRANT_SINCE` (kosong berarti app tidak memberi grant ke wallet mana pun), `USDC_GRANT_DAILY_CAP` (default 200), `USDC_GRANT_TREASURY_MIN_XLM` (50), `USDC_GRANT_EPOCH` (1), dan `USDC_GRANT_REFERRAL_RESERVE` (200). Nilai yang salah format mematikan grant.
-  - `REFERRAL_REWARD_TREASURY_SECRET` dan `REFERRAL_REWARD_TREASURY_PUBLIC` (`web/lib/server/usdcTreasury.ts`) adalah treasury yang membayar grant dan referral. Treasury hanya dipakai bila secret cocok dengan public key.
-  - Isi env grant dan treasury hanya di environment Production Vercel. Deployment Preview tidak boleh memegangnya.
-  - Kontrak USDC sudah di-deploy pada 4 Desember 2026 dan dipin di kode (`CONTRACTS.causeCampaignV3Usdc` dan `CONTRACTS.disasterV4Usdc`), dengan catatan di [docs/operations/deployments.md](docs/operations/deployments.md). `scripts/deploy-disaster-v4-usdc-testnet.sh` dan `scripts/deploy-cause-campaign-v2-usdc-testnet.sh` (dry run kecuali `--execute`) hanya untuk deploy ulang dengan otoritas yang ditentukan Ariq. `web/scripts/verify-usdc-deployments.mts` memverifikasinya.
-- **Env sponsor fee jaringan (server-only).** Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR_MODE=on` dengan batas fee `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS`, sejak 22 Desember 2026 malam `1000000000` (100 XLM per transaksi, karena sewa data Testnet melonjak; sebelumnya 10 lalu 2,5 XLM). Akun sponsor `GB7IAQ…RJDU` membayar fee transaksi pengguna yang disiapkan dan dikonfirmasi (fee-bump) selama di bawah batas fee, 50 transaksi, dan 200 XLM per wallet per 24 jam (dua batas per wallet itu berlaku bersamaan). Pendaftaran baru berhenti saat akun sponsor tinggal 1.000 XLM. Di atas batas itu transaksi ditolak tanpa terkirim dan tidak pernah dibebankan ke XLM pengguna. Langkah trustline di layar referral belum disponsori. Sponsor juga membayar reserve akun wallet baru dan trustline dari Enable USDC manual, jadi wallet baru yang dibuat saat sign-in mulai dengan 0 XLM. Reserve wallet baru sudah terbukti di Production pada 8 Desember 2026: sign-up @sopranos mulai dengan 0 XLM, lalu pendaftaran username dan Send-nya dibayar sponsor. Donasi v3 dari wallet 0 XLM juga sudah terbukti pada 9 Desember 2026 (1 USDC dari @sopranos, fee dibayar sponsor). Enable USDC manual dari wallet 0 XLM belum diverifikasi. Trustline dari grant 100 USDC tetap disponsori treasury, dan akun yang belum ada saat grant berjalan dibuat oleh sponsor seperti saat sign-in, bukan Friendbot. Rincian, bukti, dan pertanyaan yang masih terbuka ada di [docs/usdc-migration/FEE-SPONSORSHIP.md](docs/usdc-migration/FEE-SPONSORSHIP.md). Mengubah atau mematikannya adalah keputusan Ariq, dikoordinasikan dengan Farrel yang meminta fitur ini. Wallet 0 XLM sudah ada sejak 8 Desember 2026, jadi mematikannya membuat wallet itu tidak bisa membayar fee.
+
+**Setelan Production.** Arti dan nilai terakhir tiap env ada di [production-settings.md](docs/operations/production-settings.md). Aturannya:
+
+- Mengubah atau mematikan USDC (`SALAPI_USDC_ROLLOUT`, `USDC_GRANT_*`) adalah keputusan Ariq dan Farrel. Sponsor fee (`NETWORK_FEE_SPONSOR_*`) adalah keputusan Ariq, dikoordinasikan dengan Farrel; mematikannya membuat wallet 0 XLM tidak bisa membayar fee.
+- Rollback: ganti env lalu redeploy build terbaru, jangan Instant Rollback Vercel.
+- Env grant dan treasury hanya di environment Production, tidak pernah di Preview. Jangan mengirim secret lewat chat.
 
 ## 5. Format laporan ke Ariq
 
@@ -216,25 +216,3 @@ Tiga poin pendek, satu kalimat per poin:
 - **Bukti** · Link PR dan link Production atau receipt Testnet.
 
 Simpan log, hash, dan rincian teknis di PR. Status yang dipakai: direncanakan, sedang berjalan, selesai, terverifikasi.
-
-## 6. Checklist cepat
-
-- [ ] Reproduksi dan temukan akar masalah. Daftar semua layar dan pemanggil yang terdampak.
-- [ ] Baca bagian plan untuk layar/flow ini; tidak ada decision gate yang masih kosong.
-- [ ] Branch baru dari `origin/main` terbaru, di worktree sendiri. Tidak ada PR terbuka atau sesi lain yang menyentuh file yang sama (§3.2 Kerja paralel).
-- [ ] Implementasi minimal, 4 bahasa diperbarui, tidak ada "QA" yang terlihat.
-- [ ] Parity ledger dan screenshot pada ukuran yang sama untuk setiap state yang disentuh.
-- [ ] `tsc`, lint, suite terdampak, lalu semua suite CI lulus di lokal. Cek di browser untuk UI.
-- [ ] Commit dan PR dengan Tested dan Not checked.
-- [ ] CI hijau untuk head yang sama, base masih ujung `main`, tidak ada PR yang bertabrakan.
-- [ ] Merge, deploy Production `success`, CI `main` hijau, E2E deployed dicek.
-- [ ] Migrasi dan data Production diterapkan dengan urutan yang aman (dan izin Ariq bila mengubah data).
-- [ ] Semua layar terdampak dicek di salapi.app.
-- [ ] Laporan Hasil, Tes, Bukti.
-
-## 7. Prompt siap kirim ke Claude
-
-> Ikuti alur di `CLAUDE.md` untuk tugas ini, dan baca bagian yang relevan di `docs/product/plan-v42.md` sebelum menyentuh layar atau flow apa pun. Mulai dari `origin/main` terbaru di branch baru. Reproduksi dulu dan cari akar masalahnya, termasuk semua layar yang menampilkan data yang sama. Implementasikan perubahan minimal, jalankan `tsc`, lint, dan suite tes CI yang terdampak, lalu cek di browser. Buka PR dengan catatan Tested dan Not checked. Tunggu CI hijau untuk head yang sama, pastikan base masih ujung `main`, merge, cek deploy Production dan CI `main`, lalu verifikasi di salapi.app. Tanya saya dulu sebelum migrasi yang mengubah data Production, deploy kontrak, atau apa pun yang menyentuh pembayaran. Laporkan dalam format Hasil, Tes, Bukti.
->
-> **Tugas kali ini**
-> [Bug atau fitur, layar yang terdampak, link atau screenshot, dan batasan seperti "lokal dulu" atau "jangan deploy".]
