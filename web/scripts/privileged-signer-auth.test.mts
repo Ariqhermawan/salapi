@@ -1,43 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
+import { Keypair } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
-import * as arisanGatherings from "../lib/arisan-gatherings.ts";
-import * as money from "../lib/money.ts";
-import * as spendCheck from "../lib/spend-check.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const publicKey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
 const verified = { id: ownerId, is_anonymous: false };
 type Reply = { data: { user: unknown }; error: unknown };
 const valid: Reply = { data: { user: verified }, error: null };
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const walletCode = compile("../lib/server/userWallet.ts");
-const authorizationCode = compile("../lib/server/arisanAuthorization.ts");
-const actionCode = compile("../app/actions.ts");
-function load<T>(code: string, dependencies: Record<string, unknown>): T {
-  const container = { exports: {} as T };
-  runInNewContext(code, { module: container, exports: container.exports, Buffer, process: { env: {} }, console,
-    fetch: () => { throw Error("No network allowed"); },
-    require: (name: string) => { if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); assert.ok(name in dependencies, `Unexpected import ${name}`); return dependencies[name]; },
-  });
-  return container.exports;
-}
 function setup(replies: Reply[]) {
   const sequence = [...replies];
   const calls = { auth: 0, publicReads: 0, custodyReads: 0, decrypts: 0, invokes: 0 };
   const forbid = () => { throw Error("No provisioning/funding/demo access allowed"); };
-  const shared = {
-    "server-only": {},
-    "@stellar/stellar-sdk": { StrKey, Keypair: { random: forbid, fromSecret: () => ({ publicKey: () => publicKey }) } },
+  const load = appRequire({ stubs: {
+    "@stellar/stellar-sdk": { Keypair: { random: forbid, fromSecret: () => ({ publicKey: () => publicKey }) } },
     "@supabase/supabase-js": { isAuthSessionMissingError },
-    "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
     "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => {
       calls.auth++; const reply = sequence.shift(); assert.ok(reply, "Unexpected extra auth lookup"); return reply;
@@ -53,32 +31,17 @@ function setup(replies: Reply[]) {
         } };
       } }) };
     } }) },
-    "@/lib/server/walletReadiness": { ensureTestnetAccount: forbid },
+    "@/lib/server/walletReadiness": { ensureTestnetAccount: forbid, ensureTestnetAccountRead: forbid },
     "@/lib/server/walletCrypto": { encryptSecret: forbid, decryptSecret: () => { calls.decrypts++; return "isolated-secret"; } },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { demoPublic: forbid },
-  };
-  const wallet = load<{ getAuthenticatedSigner(): Promise<{ demo: boolean; publicKey: string }> }>(walletCode, shared);
-  const authorization = load(authorizationCode, shared);
-  const actions = load<{ arisanLeave(id: number): Promise<{ ok: boolean; pending?: boolean; hash?: string }> }>(actionCode, {
-    "@stellar/stellar-sdk": { StrKey },
-    "@/lib/server/userWallet": wallet, "@/lib/server/arisanAuthorization": authorization,
-    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
-    "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": { arisanRoomsId: () => "isolated-room",
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} },
+    "@/lib/server/stellar": { demoPublic: forbid, createSponsoredAccountAs: forbid, arisanRoomContractId: () => "isolated-room",
       sc: { u32: (value: unknown) => value, addr: (value: unknown) => value },
       invokeAs: async () => { calls.invokes++; return { ok: false, pending: true, hash: "a".repeat(64), error: "Pending" }; },
       txLink: (hash: string) => `https://isolated.invalid/${hash}`,
     },
-    "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "./disaster-actions": {}, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/arisan-list": {}, "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {},
-    "@/lib/spend-check": spendCheck,
-    "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
-    // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": {},
-    // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
-    "@/lib/server/homeUsdcBalance": {},
-    "@/lib/server/walletActivity": {}, "@/lib/server/arisanCommitment": {}, "@/lib/server/confirmationIntent": {},
-  });
+  }, globals: { process: { env: {} }, fetch: () => { throw Error("No network allowed"); } } });
+  const wallet = load<{ getAuthenticatedSigner(): Promise<{ demo: boolean; publicKey: string }> }>("@/lib/server/userWallet");
+  const actions = load<{ arisanLeave(id: number): Promise<{ ok: boolean; pending?: boolean; hash?: string }> }>("@/app/actions");
   return { calls, wallet, actions };
 }
 const unsafe: Reply[] = [

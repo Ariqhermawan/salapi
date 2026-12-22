@@ -60,12 +60,15 @@ export function createSeedIdentity(organizer: SeedOrganizer, signer: () => Promi
   };
 
   const accountWallet = { async readAccountWallet() { return wallet; } };
+  // A script has no cookie session. App code that asks for one gets its own "unavailable" path, never a guest or an owner.
+  const supabaseServer = { async createSupabaseServer() { throw new Error("A script run has no signed-in request."); } };
 
   return {
     overrides: {
       "lib/server/confirmationIntent": confirmationIntent,
       "lib/server/userWallet": userWallet,
       "lib/server/accountWallet": accountWallet,
+      "lib/supabase/server": supabaseServer,
     },
     pendingIntents: () => intents.size,
   };

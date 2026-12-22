@@ -1,19 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runInNewContext } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
 import * as disaster from "../lib/disaster.ts";
-import * as money from "../lib/money.ts";
 import * as spendCheck from "../lib/spend-check.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
-import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as vaultUsdc from "../lib/vault-usdc.ts";
-import * as moneyModule from "../lib/money.ts";
-import * as walletActivity from "../lib/wallet-activity.ts";
-import ts from "typescript";
-import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
 import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
-import { pinnedRegistry, pinnedUsdcIds, IDS, source, strict, transpiled, type Registry } from "./usdc-registry-fixture.mts";
+import { appRequire } from "./app-require.ts";
+import { pinnedRegistry, pinnedUsdcIds, IDS, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md §2 PR-10: the USDC Disaster Vault becomes current for the viewers the rollout picks, and CB76 becomes the
 // archive. Every test runs the real registry with the ids PR-06 pinned. The hard rule: with SALAPI_USDC_ROLLOUT unset,
@@ -59,16 +52,7 @@ const sc = { u64: (value: bigint) => sdk.nativeToScVal(value, { type: "u64" }), 
   i128: (value: bigint) => sdk.nativeToScVal(value, { type: "i128" }), addr: (value: string) => new sdk.Address(value).toScVal(),
   str: (value: string) => sdk.nativeToScVal(value, { type: "string" }), sym: (value: string) => sdk.nativeToScVal(value, { type: "symbol" }) };
 
-function run(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined>, stellarSdk: unknown = sdk) {
-  const exports = {} as Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
-  runInNewContext(transpiled(path), { exports, Buffer, Error, URLSearchParams, process: { env }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@stellar/stellar-sdk") return stellarSdk;
-    if (!(name in modules)) throw new Error(`Unexpected import ${name} in ${path}`);
-    return modules[name];
-  } });
-  return exports;
-}
+type Actions = Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
 
 function horizonAccount(wallet: string, state: "ok" | "none" | "frozen" | "full") {
   const balances: Record<string, unknown>[] = [{ asset_type: "native", balance: "100.0000000" }];
@@ -85,7 +69,7 @@ function harness(options: Options = {}) {
     submits: 0, prices: 0, balances: 0, sessions: 0, horizon: [] as string[] };
   const balance = (xlm: string) => ({ nativeStroops: xlm, reserveStroops: "0", liabilitiesStroops: "0", availableStroops: xlm, checkedAt: "2026-12-05T00:00:00.000Z" });
   const stellar = strict("stellar", {
-    sc, RPC_URL: "https://soroban-testnet.stellar.org", disasterId: () => null,
+    ...registry.stellar, sc, RPC_URL: "https://soroban-testnet.stellar.org", disasterId: () => null,
     stroopsToPesos: (value: bigint) => Number(value) / 1e7 * 6.5, fmtPeso: (value: number) => `₱${value}`,
     txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
     async readContract(contractId: string, method: string) {
@@ -130,17 +114,18 @@ function harness(options: Options = {}) {
     async currentWalletPublicKey() { return options.wallet === undefined ? signer : options.wallet; },
     async getAuthenticatedSigner() { return { demo: false, publicKey: signer, secret: "fixture" }; },
   };
-  const shared = { "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/vault-key": registry.vaultKey, "@/lib/server/vaultDeployments": registry.vaults, "@/lib/server/memoize-success": memoizeSuccessModule, "@/lib/server/usdcRollout": registry.rollout };
-  const pool = run("../lib/server/disasterV4Pool.ts", shared, registry.env);
-  const viewer = run("../lib/server/vaultViewer.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
+  // One loader, so the pool, the viewer, the line checks and the actions share one registry over the pinned ids.
+  const load = appRequire({ globals: { process: { env: registry.env } }, stubs: {
+    "@stellar/stellar-sdk": { rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } },
+    "@/lib/server/actionErrors": { noteActionFailure() {} },
+    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} },
+    "@/lib/server/stellar": stellar,
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/userWallet": userWallet,
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harnessPhase ?? null },
-    "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true } }, registry.env);
-  // The real USDC line reader (lib/server/usdcWallet.ts testnetUsdcBalance / usdcLineHeadroomUnits) over fixture accounts.
-  const usdcModule = run("../lib/usdc.ts", { "./wallet-activity": walletActivity }, registry.env);
-  const usdcWallet = run("../lib/server/usdcWallet.ts", { "@/lib/money": moneyModule, "@/lib/usdc": usdcModule }, registry.env);
-  const lines = run("../lib/server/vaultUsdcLines.ts", { "@/lib/vault-usdc": vaultUsdc, "@/lib/server/vaultDeployments": registry.vaults,
-    "@/lib/server/usdcWallet": { ...usdcWallet,
+    "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true },
+    // The real USDC line reader (testnetUsdcBalance / usdcLineHeadroomUnits) over fixture accounts.
+    "@/lib/server/usdcWallet": {
       async readTestnetAccount(wallet: string) {
         calls.horizon.push(wallet);
         const state = (calls.invokes.length && options.accountsAfter ? options.accountsAfter : options.accounts)?.[wallet];
@@ -148,28 +133,24 @@ function harness(options: Options = {}) {
         if (state === null) return null;
         return horizonAccount(wallet, state ?? "ok");
       },
-    } }, registry.env);
-  const patchedSdk = { ...sdk, rpc: { ...sdk.rpc, Server: class { async getTransaction(hash: string) { return options.receipts?.get(hash) ?? { status: "NOT_FOUND" }; } } } };
-  const api = run("../app/disaster-v4-actions.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/userWallet": userWallet,
-    "@/lib/disaster": disaster, "@/lib/money": money, "@/lib/server/disasterV4Events": run("../lib/server/disasterV4Events.ts", { ...shared, "@/lib/server/disasterV4Pool": pool, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultContributors": strict("vaultContributors", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}) }, registry.env),
+    },
+    "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}),
     "@/lib/server/marketPrices": { async getMarketPrices(input: { forceRefresh?: boolean }) {
       calls.prices += 1;
       assert.equal(input?.forceRefresh, true, "the XLM vault reads a fresh quote");
       return { status: "fresh", assets: { xlm: { prices: { usd: 0.25 } } } };
     } },
-    "@/lib/server/accountSpending": accountSpending, "@/lib/spend-check": spendCheck,
-    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}), "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/vaultViewer": viewer, "@/lib/server/vaultUsdcLines": lines,
+    "@/lib/server/accountSpending": accountSpending,
+    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {}),
     // The contributor's @username, read beside the submit so Activity can list the contribution at once.
     "@/lib/server/vaultContributors": { async withVaultContributorIdentities(events: { counterparty: string }[]) {
       return events.map(event => ({ ...event, contributor: { handle: "nek_ijah", photoUrl: null } }));
     } },
-    "@/lib/vault-usdc": vaultUsdc, "@/lib/usdc-money": usdcMoney, "@/lib/usdc-spend-check": usdcSpend }, registry.env, patchedSdk);
-  return { api, viewer, pool, lines, calls, registry };
+  } });
+  return { api: load<Actions>("@/app/disaster-v4-actions"), viewer: load<Actions>("@/lib/server/vaultViewer"), pool: load<Actions>("@/lib/server/disasterV4Pool"), calls };
 }
 
 const line = (availableUnits = "100000000", trustline = true, authorized = true): Line => ({ trustline, authorized, availableUnits });
-/** Objects built inside the isolated module context have that context's prototypes: compare their plain data. */
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 test("registry: the current vault is CB76 for everyone while off, the USDC vault only for preview owners (and everyone in default)", () => {
@@ -456,7 +437,7 @@ test("[C3] NGO payouts: CB76 always; the USDC vault only where it is visible, ea
     const registry = pinnedRegistry();
     const horizon: string[] = [];
     const read: string[] = [];
-    const api = run("../app/ngo-actions.ts", {
+    const api = appRequire({ globals: { process: { env: registry.env } }, stubs: {
       "@/app/disaster-v4-actions": { async disasterV4Proposals(_before: string, vaultKey: string) {
         read.push(vaultKey);
         if (!(vaultKey in byVault)) throw new Error(`${vaultKey} must not be read`);
@@ -467,7 +448,7 @@ test("[C3] NGO payouts: CB76 always; the USDC vault only where it is visible, ea
       "@/lib/server/vaultViewer": { async viewerRolloutPhase() { return view.phase; }, async viewerVaultKey() { return view.current ?? "legacy-v4"; },
         async viewerGuardsVault() { return view.guardian === true; } },
       "@/lib/server/vaultUsdcLines": { async usdcLineState(address: string) { horizon.push(address); return accounts[address] === "none" ? "no_trustline" : "ok"; } },
-    }, registry.env);
+    } })<Actions>("@/app/ngo-actions");
     return { api, horizon, read };
   };
   const legacy = { "legacy-v4": { ok: true, proposals: [release("2", wallet, partnerOk2)] } };
@@ -555,19 +536,15 @@ test("[C30] /vault opens the USDC vault only to its guardians, its assigned part
 });
 
 test("/vault renders the chosen vault, sends a guest to sign in with the same link, and passes `rollout`", async () => {
-  const code = ts.transpileModule(source("../app/vault/(home)/page.tsx"), { fileName: "page.tsx",
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const render = async (choice: unknown, query: Record<string, string>) => {
-    const exports = {} as { default(input: { searchParams: Promise<Record<string, string>> }): Promise<{ props: Record<string, unknown> }> };
     let redirected: string | null = null;
-    runInNewContext(code, { exports, URLSearchParams, Object, require(name: string) {
-      if (name === "next/navigation") return { redirect(url: string) { redirected = url; throw new Error("NEXT_REDIRECT"); } };
-      if (name === "react/jsx-runtime") return { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) };
-      if (name === "@/components/screens/TransparencyScreen") return { default: "TransparencyScreen" };
-      if (name === "@/lib/server/vaultViewer") return { vaultPageChoice: async () => choice };
-      throw new Error(`Unexpected page import ${name}`);
-    } });
-    try { return { element: await exports.default({ searchParams: Promise.resolve(query) }), redirected }; }
+    const { default: Page } = appRequire({ stubs: {
+      "next/navigation": { redirect(url: string) { redirected = url; throw new Error("NEXT_REDIRECT"); } },
+      "react/jsx-runtime": { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) },
+      "@/components/screens/TransparencyScreen": { default: "TransparencyScreen" },
+      "@/lib/server/vaultViewer": { vaultPageChoice: async () => choice },
+    } })<{ default(input: { searchParams: Promise<Record<string, string>> }): Promise<{ props: Record<string, unknown> }> }>("@/app/vault/(home)/page");
+    try { return { element: await Page({ searchParams: Promise.resolve(query) }), redirected }; }
     catch (error) { if ((error as Error).message !== "NEXT_REDIRECT") throw error; return { element: null, redirected }; }
   };
   const guest = await render({ kind: "sign-in" }, { vault: "usdc-v4", partner: "storm-2026" });

@@ -4,27 +4,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as memoizeSuccessModule from "../lib/server/memoize-success.ts";
-import * as causeDeploymentModule from "../lib/cause-deployment.ts";
-import * as causeV2ViewModule from "../lib/cause-v2-view.ts";
+import { appRequire } from "./app-require.ts";
 import { causeNoticeEntryId, causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
 import * as photo from "../lib/account-photo.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
-}).outputText;
-function load<T>(path: string, modules: Record<string, unknown>, extra: Record<string, unknown> = {}): T {
-  const exports = {} as T;
-  runInNewContext(compile(path), { exports, URL, Response, Promise, Date, ...extra, require(name: string) {
-    if (name === "server-only") return {};
-    if (!(name in modules)) throw new Error(`Unexpected dependency ${name}`);
-    return modules[name];
-  } });
-  return exports;
-}
+const load = <T,>(path: string, stubs: Record<string, unknown>) => appRequire({ stubs, globals: { process: { env: {} } } })<T>(path);
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
   let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; });
@@ -40,7 +25,7 @@ function supabaseServer() {
   const mod = load<{ createSupabaseServer(): Promise<{ auth: { getUser(jwt?: string): Promise<{ data: { user: { id: string } | null }; error: unknown }> } }> }>(
     "../lib/supabase/server.ts", {
       "next/headers": { cookies: async () => request },
-      "./env": { SUPABASE_URL: "https://project.supabase.invalid", SUPABASE_ANON: "anon" },
+      "@/lib/supabase/env": { SUPABASE_URL: "https://project.supabase.invalid", SUPABASE_ANON: "anon" },
       "@supabase/ssr": { createServerClient(_url: string, _key: string, options: { cookies: { getAll(): { name: string; value: string }[] } }) {
         return { auth: { async getUser(jwt?: string) {
           const cookies = options.cookies.getAll().map(cookie => `${cookie.name}=${cookie.value}`).join(";");
@@ -121,9 +106,6 @@ test("the vault's deployment check is kept for its reads (one version + config r
         reads.push(`${id}:${method}`);
         return method === "version" ? 4 : { signers, token: "SAC", cap_bps: 2000, timelock_ledgers: 20 };
       } },
-      "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/server/vaultDeployments": {},
-      "@/lib/server/memoize-success": memoizeSuccessModule,
     });
   const vault = { key: "legacy-v4", contractId: "CVAULT", tokenSac: "SAC", asset: "XLM", causeKey: "v2" };
   await Promise.all([pool.disasterV4DeploymentRead(vault), pool.disasterV4DeploymentRead(vault)]);
@@ -151,7 +133,6 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
   let answer: Record<string, unknown> = { ok: true, events: [], counts: { contributions: 0, payouts: 0 }, complete: true, windowDays: 7 };
   const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/disaster-vault/events/route.ts", {
     "@/lib/server/disasterV4Events": { async readDisasterV4Events(key: unknown, since: unknown) { asked.push(key); sinces.push(since); return answer; } },
-    "@/lib/vault-key": { isVaultKey: (value: unknown) => value === "legacy-v4" || value === "usdc-v4" },
   });
   for (const query of ["", "?vault=", "?vault=CVAULT", "?vault=legacy-v4&vault=usdc-v4", "?vault=legacy-v4&viewer=me",
     "?vault=legacy-v4&at=soon", "?vault=legacy-v4&at=12345678901234", "?vault=legacy-v4&at=1&at=2"])
@@ -178,9 +159,8 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
   const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+    // The fixtures are already in their parsed shape, here and in the donated ids below.
     "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
-    "@/lib/cause-v2-view": causeV2ViewModule,
-    "@/lib/cause-deployment": causeDeploymentModule,
     "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
@@ -281,10 +261,7 @@ function photoHarness() {
   const signed: string[] = [];
   const bucket = { async createSignedUrl(path: string) { signed.push(path); return { data: { signedUrl: `https://storage.invalid/${path}?token=${signed.length}` }, error: null }; } };
   const mod = load<{ readAccountPhoto(): Promise<{ ok: boolean; profile?: { photoUrl: string | null; ownerId: string } }> }>("../lib/server/accountPhoto.ts", {
-    "node:crypto": { randomUUID: () => "00000000-0000-4000-8000-000000000099" },
     "@supabase/supabase-js": { isAuthSessionMissingError: () => false },
-    "@/lib/account-photo": photo,
-    "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/env": { supabaseConfigured: () => true },
     "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: current }, error: null }) } }) },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ storage: { from: () => bucket } }) },

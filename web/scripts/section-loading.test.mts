@@ -1,15 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { memoizeSuccess } from "../lib/server/memoize-success.ts";
 import { FEATURED_DISASTER_UNAVAILABLE, validFeaturedDisaster } from "../lib/featured-disaster.ts";
 import { homeVaultBalance } from "../lib/home-vault.ts";
 import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 
 // Owner feedback (4 Dec 2026): sections load on their own and nothing makes the whole screen wait. These tests pin the
@@ -17,60 +15,34 @@ import { keepCauseCard, keptCauseCard } from "../lib/ui/cause-card-handoff.ts";
 // keeps a failure or a stale quote, and the SDK-free Vault split.
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
 /**
- * The real shared-snapshot module over a stand-in `unstable_cache` (Next's data cache is not available outside a server):
- * by default a pass-through, so each call reaches the reader; `keep` remembers what the wrapped read returned.
+ * A stand-in `unstable_cache` (Next's data cache is not available outside a server): by default a pass-through, so each
+ * call reaches the reader; `keep` remembers what the wrapped read returned.
  */
-function snapshotModule(keep?: Map<string, unknown>) {
-  const exports = {} as typeof import("../lib/server/publicCatalogSnapshot.ts");
-  const unstable_cache = (read: (...args: unknown[]) => Promise<unknown>, keyParts: string[]) => async (...args: unknown[]) => {
+const nextCache = (keep?: Map<string, unknown>) => ({
+  unstable_cache: (read: (...args: unknown[]) => Promise<unknown>, keyParts: string[]) => async (...args: unknown[]) => {
     const key = JSON.stringify([keyParts, args]);
     if (keep?.has(key)) return keep.get(key);
     const value = await read(...args);
     keep?.set(key, value);
     return value;
-  };
-  runInNewContext(compile("../lib/server/publicCatalogSnapshot.ts"), { exports, Error,
-    require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "next/cache") return { unstable_cache };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return exports;
-}
-function route(path: string, dependencies: Record<string, unknown>) {
-  const exports = {} as { GET(request: Request): Promise<Response> };
-  runInNewContext(compile(path), { exports, URL, Response,
-    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
-  });
-  return exports.GET;
-}
+  },
+});
+const route = (path: string, stubs: Record<string, unknown>) =>
+  appRequire({ stubs: { "next/cache": nextCache(), ...stubs } })<{ GET(request: Request): Promise<Response> }>(path).GET;
 /**
  * The Cause v2-WASM routes are thin wrappers over lib/server/causePublicRoutes.ts: that module runs for real here, with
  * Cause v2 pinned and listed (the rollout off) and only the named reader stubbed.
  */
 function causeRoute(path: string, reader: string, read: () => Promise<unknown>) {
-  const handlers = {} as Record<string, unknown>;
   const v2 = { key: "v2", contractId: "CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z" };
-  const dependencies: Record<string, unknown> = {
-    "server-only": {}, "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
-    "@/lib/home-campaigns": {},
+  return route(path, {
     "@/lib/server/causeCampaignV2": new Proxy({}, { get: (_target, name) => name === reader ? read : () => { throw new Error(`Unexpected ${String(name)}`); } }),
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v2" ? v2 : null,
       causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3", causeDeploymentListingRole: () => "current" },
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null, causeV2HarnessCatalogPage: () => null },
     "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: read }, "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" },
-    "@/lib/server/publicCatalogSnapshot": snapshotModule(),
-  };
-  runInNewContext(compile("../lib/server/causePublicRoutes.ts"), { exports: handlers, URL, Response, Buffer,
-    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
   });
-  return route(path, { "@/lib/server/causePublicRoutes": handlers });
 }
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: Error) => void;
@@ -132,7 +104,7 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
     const get = module === "@/lib/server/causeCampaignV2" ? causeRoute(path, name, async () => result)
       : route(path, { [module]: { [name]: async () => result }, "@/lib/server/causeDeployments": { causeDeploymentListed: () => true,
         causeDeploymentListingRole: () => "current" }, "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => null },
-      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" }, "@/lib/server/publicCatalogSnapshot": snapshotModule() });
+      "@/lib/server/usdcRollout": { usdcRolloutPhase: () => "off" } });
     const good = await get(new Request("https://fixture.invalid/api/catalog"));
     assert.equal(good.status, 200);
     assert.equal(good.headers.get("Cache-Control"), "no-store");
@@ -151,7 +123,8 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
 
 test("a public catalog snapshot keeps only verified answers, per key and arguments, and answers a failure as before", async () => {
   const kept = new Map<string, unknown>();
-  const { publicCatalogSnapshot, CATALOG_EDGE_CACHE, CATALOG_SNAPSHOT_SECONDS } = snapshotModule(kept);
+  const { publicCatalogSnapshot, CATALOG_EDGE_CACHE, CATALOG_SNAPSHOT_SECONDS } =
+    appRequire({ stubs: { "next/cache": nextCache(kept) } })<typeof import("../lib/server/publicCatalogSnapshot.ts")>("@/lib/server/publicCatalogSnapshot");
   assert.equal(CATALOG_EDGE_CACHE, "max-age=60, stale-while-revalidate=86400");
   assert.equal(CATALOG_SNAPSHOT_SECONDS, 60);
   let answer: { ok: boolean; error?: string } = { ok: false, error: "down" };

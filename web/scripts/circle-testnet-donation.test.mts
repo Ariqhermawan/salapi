@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { circleDonationAmount, circleDonationTerms, circleUsdDonationAmount, parseCircleDonation } from "../lib/circles/donation.ts";
 import type { CircleTestnetCampaignResult } from "../lib/circles/testnet.ts";
-import { legacyXlmModule } from "./legacy-xlm-fixture.mts";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const hash = "a".repeat(64);
@@ -34,30 +31,23 @@ test("review key binds contract, campaign, recipients, reviewers, cut and deadli
   assert.notEqual(circleDonationTerms({ ...ready, circleId: "other" }), key);
 });
 
-const compile = ts.transpileModule(readFileSync(new URL("../app/circle-donation-actions.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 type Options = { preview?: boolean; identity?: unknown; identityAfter?: unknown; mapping?: CircleTestnetCampaignResult; wallet?: string | null; walletError?: boolean; signer?: { publicKey: string; secret: string; demo: boolean }; signerError?: boolean; outcome?: unknown; throws?: boolean };
 function setup(options: Options = {}) {
   const calls = { identity: 0, mapping: 0, wallet: 0, signer: 0, invokes: [] as unknown[][] };
-  const exports = {} as { donateCircleTestnet(value: unknown): Promise<{ ok: boolean; pending?: boolean; hash?: string; ownerId?: string; error?: string }> };
   const db = { select() { return db; }, eq(_column: string, value: string) { assert.equal(value, ownerId); return db; }, async maybeSingle() { calls.wallet++; return { error: options.walletError ? {} : null, data: options.wallet === null ? null : { public_key: options.wallet ?? "saved-wallet" } }; } };
-  runInNewContext(compile, { exports, require(name: string) {
-    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-    if (name === "@/lib/server/legacyXlmDonations") return legacyXlmModule();
-    if (name === "@/lib/circles/donation") return { circleDonationAmount, circleDonationTerms, parseCircleDonation };
-    if (name === "@/lib/campaign") return { campaignError: () => "Definitive Testnet failure" };
-    if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => {
+  // An empty env keeps the legacy XLM donation gate (lib/server/legacyXlmDonations.ts) open.
+  const actions = appRequire({ globals: { process: { env: {} } }, stubs: {
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/server/circlesSignup": { resolveCirclesSignupIdentity: async () => {
       calls.identity++; return calls.identity > 1 && options.identityAfter ? options.identityAfter : options.identity ?? { status: "verified", ownerId };
-    } };
-    if (name === "@/lib/server/circlesTestnet") return { readCircleTestnetCampaign: async (slug: string) => { calls.mapping++; assert.equal(slug, "tino-relief"); return options.mapping ?? ready; } };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "wallets"); return db; } }) };
-    if (name === "@/lib/server/userWallet") return { getAuthenticatedSigner: async () => { calls.signer++; if (options.signerError) throw Error("Auth failed"); return options.signer ?? { publicKey: "saved-wallet", secret: "isolated-not-a-secret", demo: false }; } };
-    if (name === "@/lib/server/stellar") return { sc: { u64: (v: unknown) => v, addr: (v: unknown) => v, i128: (v: unknown) => v }, txLink: (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`,
-      invokeAs: async (...args: unknown[]) => { calls.invokes.push(args); if (options.throws) throw Error("Lost result"); return options.outcome ?? { ok: true, hash }; } };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
-  return { calls, run: exports.donateCircleTestnet };
+    } },
+    "@/lib/server/circlesTestnet": { readCircleTestnetCampaign: async (slug: string) => { calls.mapping++; assert.equal(slug, "tino-relief"); return options.mapping ?? ready; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "wallets"); return db; } }) },
+    "@/lib/server/userWallet": { getAuthenticatedSigner: async () => { calls.signer++; if (options.signerError) throw Error("Auth failed"); return options.signer ?? { publicKey: "saved-wallet", secret: "isolated-not-a-secret", demo: false }; } },
+    "@/lib/server/stellar": { sc: { u64: (v: unknown) => v, addr: (v: unknown) => v, i128: (v: unknown) => v },
+      invokeAs: async (...args: unknown[]) => { calls.invokes.push(args); if (options.throws) throw Error("Lost result"); return options.outcome ?? { ok: true, hash }; } },
+  } })<{ donateCircleTestnet(value: unknown): Promise<{ ok: boolean; pending?: boolean; hash?: string; ownerId?: string; error?: string }> }>("@/app/circle-donation-actions");
+  return { calls, run: actions.donateCircleTestnet };
 }
 
 for (const status of ["guest", "unavailable", "unverified"]) test(`${status} is rejected before wallet or submission`, async () => {

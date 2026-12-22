@@ -4,8 +4,8 @@
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
-type Filter = { kind: "eq" | "in"; key: string; value: unknown };
-type Result = { data: unknown; error: { message: string } | null };
+type Filter = { kind: "eq" | "in" | "gte"; key: string; value: unknown };
+type Result = { data: unknown; error: { message: string } | null; count?: number };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
   cause_campaign_v2_drafts: () => ({
@@ -32,9 +32,12 @@ export function createMemorySupabase() {
     let order: { key: string; ascending: boolean } | null = null;
     let limit: number | null = null;
     let range: [number, number] | null = null;
+    let counting: { head?: boolean } | null = null;
     const project = (row: Row) => !columns || columns === "*" ? { ...row }
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
+      // Only ISO timestamps are compared with gte, and those sort as text.
+      : filter.kind === "gte" ? typeof row[filter.key] === "string" && String(row[filter.key]) >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
       const rows = table(name);
@@ -59,16 +62,18 @@ export function createMemorySupabase() {
     }
     const finish = (rows: Row[], mode: "many" | "single" | "maybe"): Result => {
       const data = rows.map(project);
+      if (counting) return { data: counting.head ? null : data, error: null, count: rows.length };
       if (mode === "many") return { data: operation === "select" || columns ? data : null, error: null };
       if (data.length > 1 || mode === "single" && data.length !== 1) return { data: null, error: { message: "Expected one row" } };
       return { data: data[0] ?? null, error: null };
     };
     const builder = {
-      select(value = "*") { columns = value; return builder; },
+      select(value = "*", options?: { count?: "exact"; head?: boolean }) { columns = value; if (options?.count) counting = options; return builder; },
       insert(value: Row) { operation = "insert"; payload = value; return builder; },
       update(value: Row) { operation = "update"; payload = value; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },
+      gte(key: string, value: string) { filters.push({ kind: "gte", key, value }); return builder; },
       order(key: string, options?: { ascending?: boolean }) { order ??= { key, ascending: options?.ascending !== false }; return builder; },
       limit(value: number) { limit = value; return builder; },
       range(from: number, to: number) { range = [from, to]; return builder; },

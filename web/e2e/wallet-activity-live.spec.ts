@@ -1,8 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import ts from "typescript";
+import { join } from "node:path";
+import { pageModules } from "../scripts/app-require.ts";
 
 // Real Activity component, refresh transport and ledger watcher. Auth, ledger
 // signals and confirmed pages are isolated fixtures, not actual transactions.
@@ -12,55 +11,34 @@ const counterparty = "GCBKRBBNTQ2YA7U7SOC2NTZCCACFIIQCLKKO2FJYL5WJP5QVYH6UNDHL";
 const coverPath = "/circles/generated/tino-relief.png";
 const campaignTitle = "Tino survivors, Cebu - rebuild a fishing barangay";
 const explorerReceipt = `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`;
-const require = createRequire(join(process.cwd(), "package.json"));
-const compile = (path: string) => ts.transpileModule(readFileSync(join(process.cwd(), path), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
-const pkg = (name: string, file: string) => readFileSync(join(dirname(require.resolve(`${name}/package.json`)), "cjs", file), "utf8");
-const sources = {
-  react: pkg("react", "react.production.js"), "react/jsx-runtime": pkg("react", "react-jsx-runtime.production.js"),
-  "react-dom": pkg("react-dom", "react-dom.production.js"), "react-dom/client": pkg("react-dom", "react-dom-client.production.js"), scheduler: pkg("scheduler", "scheduler.production.js"),
-  "@/lib/wallet-activity": compile("lib/wallet-activity.ts"),
-  // A movement's amount is written from its asset: USDC through the exact USDC formatters (PR-07).
-  "./usdc-money.ts": compile("lib/usdc-money.ts"),
-  "./format-stroops-display.ts": compile("lib/format-stroops-display.ts"),
-  "./market-prices.ts": compile("lib/market-prices.ts"),
-  "@/lib/ui/wallet-activity-read": compile("lib/ui/wallet-activity-read.ts"),
-  // Its Check Activity lookup (findOwnVaultContribution) matches with this pure helper.
-  "@/lib/vault-confirmed-contributions": compile("lib/vault-confirmed-contributions.ts"),
-  // The real stale-while-revalidate cache Activity keeps its first page in (lib/ui/private-cache.ts).
-  "@/lib/ui/private-cache": compile("lib/ui/private-cache.ts"),
-  "@/lib/ui/watchWalletActivity": compile("lib/ui/watchWalletActivity.ts"),
-  // Sheets stay 200 ms while they slide out (source BottomSheet).
-  "@/lib/ui/useExitDelay": compile("lib/ui/useExitDelay.ts"),
-  // The list-shaped skeleton Activity shows while it has no kept page.
-  "@/components/ui/LoadingSkeleton": compile("components/ui/LoadingSkeleton.tsx"),
-  "@/lib/i18n/revamp-money": compile("lib/i18n/revamp-money.ts"),
-  "./sponsor-refusals.ts": compile("lib/i18n/sponsor-refusals.ts"),
-  "@/lib/i18n/wallet-activity": compile("lib/i18n/wallet-activity.ts"),
-  "@/lib/i18n/activity-receipts": compile("lib/i18n/activity-receipts.ts"),
-  "@/lib/activity-receipt": compile("lib/activity-receipt.ts"),
-  // The web version's kind filters and wording; this phone-width page never draws the web table (useWebLayoutShown false).
-  "@/lib/web-activity": compile("lib/web-activity.ts"),
-  "./activity-receipt.ts": compile("lib/activity-receipt.ts"),
-  "@/lib/i18n/web-version": compile("lib/i18n/web-version.ts"),
-  "@/lib/i18n/circles-content": compile("lib/i18n/circles-content.ts"),
-  "@/lib/i18n/cause-seed-content": compile("lib/i18n/cause-seed-content.ts"),
-  "@/lib/disaster-showcase": compile("lib/disaster-showcase.ts"),
-  "@/lib/vault-campaign-cover": compile("lib/vault-campaign-cover.ts"),
-  // A donation's verified cover is drawn with the real lazy MediaImg (and its resizing rule).
-  "@/components/ui/MediaImg": compile("components/ui/MediaImg.tsx"),
-  // Next inlines NEXT_PUBLIC_SUPABASE_URL; this page has none, so no photo here is a public-bucket one to resize.
-  "@/lib/ui/optimized-media": `const process={env:{}};\n${compile("lib/ui/optimized-media.ts")}`,
-  "@/lib/inbox": compile("lib/inbox.ts"),
-  "./cause-date.ts": compile("lib/cause-date.ts"),
-  "@/lib/cause-deployment": compile("lib/cause-deployment.ts"),
-  "@/lib/i18n/inbox": compile("lib/i18n/inbox.ts"),
-  "./circles/seed": compile("lib/circles/seed.ts"),
-  "./organizers": compile("lib/circles/organizers.ts"),
-  "./ActivityReceiptSheet": compile("components/screens/ActivityReceiptSheet.tsx"),
-  screen: compile("components/screens/ActivityScreen.tsx"),
-};
+// The page's own scope has `f` (the fixture), `auths`, `priceSnapshot` and `React()`. Everything not named here is the real module.
+const modules = pageModules(["@/components/screens/ActivityScreen", "@/lib/wallet-activity", "react", "react-dom/client"], {
+  "@remixicon/react": `new Proxy({},{get:()=>()=>null})`,
+  "next/link": `{default:p=>React().createElement('a',p,p.children)}`,
+  "next/image": `{default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})}`,
+  "next/navigation": `{useRouter:()=>({replace(){},push(){},prefetch(){}}),useSearchParams:()=>new URLSearchParams()}`,
+  "@/components/ui/VaultGift": `{VaultGiftShareSheet:()=>null}`,
+  // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
+  "@/components/screens/TransferActivityDetail": `{default:()=>null}`,
+  "@/components/WebView": `{useWebView:()=>false,useWebLayoutShown:()=>false}`,
+  "@/components/screens/AccountKit": `{useScrolled:()=>false}`,
+  "@/components/web/WebActivity": `{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null}`,
+  "@/components/SessionCookieHint": `{useNoSessionCookie:()=>false}`,
+  "@/components/AccountAvatar": `{default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))}`,
+  "@/components/MarketPricesProvider": `{useMarketPrices:()=>({prices:priceSnapshot})}`,
+  "@/components/XlmDisplayProvider": `{useXlmDollarsOnly:()=>false}`,
+  "@/components/I18nProvider": `{useT:()=>({currency:'en',locale:'en'})}`,
+  "@/lib/ui/useGoBack": `{useGoBack:()=>()=>{}}`,
+  "@/lib/ui/currency": `{formatLocal:String}`,
+  "@/lib/local-preview": `{isLocalPreview:false,PREVIEW_WALLET:{}}`,
+  "@/lib/local-preview-history": `{listPreviewTransfers:()=>{throw Error('No preview records')}}`,
+  "@/lib/supabase/env": `{supabaseConfigured:()=>true}`,
+  "@/lib/supabase/client": `{createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})}`,
+  "@/components/ui/kit": `{Ico:new Proxy({},{get:()=>()=>null}),T:{action:'#4666e5'},IconButton:p=>React().createElement('button',{'aria-label':p.ariaLabel,onClick:p.onClick},p.children),PoweredByStellar:()=>React().createElement('p',null,'Powered by Stellar')}`,
+  "@/components/ui/icons": `{Ico:new Proxy({},{get:()=>()=>null})}`,
+  // Both sheets are on this page as plain CSS, so the receipt's class names carry a prefix.
+  "@/components/screens/ActivityReceiptSheet.module.css": `{default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})}`,
+});
 const readCss = (name: string) => readFileSync(join(process.cwd(), `components/screens/${name}.module.css`), "utf8");
 const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}`;
 async function mount(page: Page, width = 390, stream = true, withQuote = false) {
@@ -76,45 +54,8 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     const priceSnapshot=${withQuote}
       ? {status:'fresh',source:'CoinGecko',fetchedAt:quoteTime,assets:{xlm:{prices:{usd:0.2},updatedAt:quoteTime},usdc:{prices:{usd:1},updatedAt:quoteTime}}}
       : {status:'unavailable',source:'CoinGecko'};
-    const auths=new Set(),cache={},modules={${Object.entries(sources).map(([id, code]) => `${JSON.stringify(id)}:(module,exports,require)=>{${code}\n}`).join(",")}};
-    function require(id){if(id in stubs)return stubs[id];if(cache[id])return cache[id].exports;if(!modules[id])throw Error('Unexpected dependency '+id);const m=cache[id]={exports:{}};modules[id](m,m.exports,require);return m.exports;}
-    const React=()=>require('react');
-    const stubs={
-      '@remixicon/react':new Proxy({},{get:()=>()=>null}),
-      get './i18n/wallet-activity.ts'(){return require('@/lib/i18n/wallet-activity')},
-      get './i18n/activity-receipts.ts'(){return require('@/lib/i18n/activity-receipts')},
-      get './i18n/circles-content.ts'(){return require('@/lib/i18n/circles-content')},
-      get './i18n/cause-seed-content.ts'(){return require('@/lib/i18n/cause-seed-content')},
-      get '../disaster-showcase.ts'(){return require('@/lib/disaster-showcase')},
-      get './i18n/inbox.ts'(){return require('@/lib/i18n/inbox')},
-      get './cause-deployment.ts'(){return require('@/lib/cause-deployment')},
-      'next/link':{__esModule:true,default:p=>React().createElement('a',p,p.children)},
-      'next/image':{__esModule:true,default:({fill,unoptimized,style,...p})=>React().createElement('img',{...p,style:fill?{position:'absolute',inset:0,width:'100%',height:'100%',...style}:style})},
-      'next/navigation':{useRouter:()=>({replace(){},push(){},prefetch(){}}),useSearchParams:()=>new URLSearchParams()},
-      '@/components/ui/VaultGift':{VaultGiftShareSheet:()=>null},
-      // The web version's receipt panel (only with the web cookie on a computer); this phone page never draws it.
-      './TransferActivityDetail':{__esModule:true,default:()=>null},
-      '@/components/WebView':{useWebView:()=>false,useWebLayoutShown:()=>false},
-      './AccountKit':{useScrolled:()=>false},
-      '@/components/web/WebActivity':{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null},
-      '@/components/SessionCookieHint':{useNoSessionCookie:()=>false},
-      '@/components/AccountAvatar':{__esModule:true,default:p=>React().createElement('span',{'aria-label':p.alt},p.name.slice(0,1))},
-      '@/components/MarketPricesProvider':{useMarketPrices:()=>({prices:priceSnapshot})},
-      '@/components/XlmDisplayProvider':{useXlmDollarsOnly:()=>false},
-      '@/components/I18nProvider':{useT:()=>({currency:'en',locale:'en'})},
-      '@/lib/ui/useGoBack':{useGoBack:()=>()=>{}},
-      '@/lib/ui/currency':{formatLocal:String},
-      '@/lib/local-preview':{isLocalPreview:false,PREVIEW_WALLET:{}},
-      get './local-preview.ts'(){return stubs['@/lib/local-preview']},
-      '@/lib/local-preview-history':{listPreviewTransfers:()=>{throw Error('No preview records')}},
-      '@/lib/supabase/env':{supabaseConfigured:()=>true},
-      '@/lib/supabase/client':{createSupabaseBrowser:()=>({auth:{getUser:async()=>({data:{user:f.owner?{id:f.owner}:null}}),onAuthStateChange(cb){auths.add(cb);return {data:{subscription:{unsubscribe:()=>auths.delete(cb)}}}}}})},
-      '@/components/ui/kit':{Ico:new Proxy({},{get:()=>()=>null}),T:{action:'#4666e5'},IconButton:p=>React().createElement('button',{'aria-label':p.ariaLabel,onClick:p.onClick},p.children),PoweredByStellar:()=>React().createElement('p',null,'Powered by Stellar')},
-      '@/components/ui/icons':{Ico:new Proxy({},{get:()=>()=>null})},
-      './ActivityRevamp.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
-      './LoadingSkeleton.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>key})},
-      './ActivityReceiptSheet.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})},
-    };
+    const auths=new Set(),React=()=>require('react');
+    ${modules}
     f.item=(id,amount='10000000')=>({id:id+':payment',hash:'a'.repeat(64),createdAt:'2026-10-08T09:00:00Z',direction:'received',amountStroops:amount,counterparty:'${counterparty}',kind:'payment',asset:require('@/lib/wallet-activity').XLM_ACTIVITY_ASSET,fee:{status:'unavailable'}});
     f.items=Array.from({length:12},(_,i)=>f.item(String(200-i)));
     f.items[2].fee={status:'available',amountStroops:'321',payer:'${wallet}',paidByWallet:true,transactionHash:'a'.repeat(64),feeBump:false};
@@ -129,7 +70,7 @@ async function mount(page: Page, width = 390, stream = true, withQuote = false) 
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{f.clipboard=value;}}});
     f.incoming=()=>{f.items=[f.item('300','70000000'),...f.items];for(const s of f.streams)if(!s.closed)s.onmessage?.()};
     f.auth=id=>{f.owner=id;for(const cb of auths)cb(id?'SIGNED_IN':'SIGNED_OUT',id?{user:{id}}:null)};
-    require('react-dom/client').createRoot(document.getElementById('fixture-root')).render(React().createElement(require('screen').default));
+    require('react-dom/client').createRoot(document.getElementById('fixture-root')).render(React().createElement(require('@/components/screens/ActivityScreen').default));
   ` });
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
   await page.clock.runFor(250);

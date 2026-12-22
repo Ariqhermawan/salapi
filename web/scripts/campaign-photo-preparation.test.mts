@@ -1,19 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import * as media from "../lib/campaign-media.ts";
+import { appRequire } from "./app-require.ts";
 
-const compiled = ts.transpileModule(readFileSync(new URL("../lib/ui/campaign-photo-preparation.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const utility = {} as typeof import("../lib/ui/campaign-photo-preparation");
-runInNewContext(compiled, { exports: utility, File, Blob, Uint8Array, DataView, Set, Error, globalThis, require(dependency: string) {
-  if (dependency === "../campaign-media") return media;
-  throw new Error(`Unexpected dependency ${dependency}`);
-} });
+const utility = appRequire()<typeof import("../lib/ui/campaign-photo-preparation.ts")>("@/lib/ui/campaign-photo-preparation");
 
 function png(width = 1600, height = 900, marker = 0) {
   const bytes = new Uint8Array(45), view = new DataView(bytes.buffer);

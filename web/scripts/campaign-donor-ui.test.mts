@@ -1,17 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import { activityStroopsToXlm } from "../lib/wallet-activity.ts";
+import { appRequire } from "./app-require.ts";
 import type { CampaignDonorEntry, CampaignDonorFeedResult } from "../lib/campaign-donor.ts";
 import type { Locale } from "../lib/i18n/config.ts";
-import { estimateUsdc, validateMarketPrices, type MarketPriceResult } from "../lib/market-prices.ts";
-import { formatIllustrativeUsd } from "../lib/money.ts";
-import * as xlmDollars from "../lib/xlm-dollars.ts";
+import type { MarketPriceResult } from "../lib/market-prices.ts";
+import { VALUE_UNAVAILABLE } from "../lib/xlm-dollars.ts";
 
 const unavailablePrices: MarketPriceResult = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
 function prices(xlmUsd = .25, status: "fresh" | "stale" = "fresh", age = 0): MarketPriceResult {
@@ -35,9 +31,6 @@ function deferred<T>() { let resolve!: (value: T) => void, reject!: (error: unkn
 async function flush() { for (let n = 0; n < 12; n++) await Promise.resolve(); }
 type Effect = { callback: () => void | (() => void); deps: readonly unknown[]; cleanup?: () => void };
 type FeedProps = { campaignId: string; refreshKey?: string | number };
-const compiled = ts.transpileModule(readFileSync(new URL("../components/CampaignDonorActivity.tsx", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
 // Executes the real component's hooks, handlers and JSX with isolated server
 // actions. This is not browser/Gmail/Supabase E2E evidence.
 /** `dollarsOnly`: the viewer's money is USDC (owner decision, 7 Dec 2026); `atTime`: each gift's dollars at its time by
@@ -48,38 +41,25 @@ function setup(locale: Locale = "en", initialPrices: MarketPriceResult = unavail
   const calls: { id: string; cursor: string | undefined; result: ReturnType<typeof deferred<CampaignDonorFeedResult>> }[] = [];
   let index = 0, props: FeedProps = { campaignId: "1" };
   let marketPrices = initialPrices;
-  const exports = {} as { default: (props: FeedProps) => React.ReactElement };
-  runInNewContext(compiled, { exports, Date, Set, JSON,
-    require(name: string) {
-      if (name === "react") return {
+  const { default: Feed } = appRequire({ stubs: {
+      react: {
         useId: () => "fixture-donor-title",
         useState(initial: unknown) { const position = index++; if (!(position in cells)) cells[position] = initial; return [cells[position], (value: unknown) => { cells[position] = typeof value === "function" ? value(cells[position]) : value; }]; },
         useRef(initial: unknown) { const position = index++; return cells[position] ?? (cells[position] = { current: initial }); },
         useEffect(callback: Effect["callback"], deps: readonly unknown[]) { const position = index++, previous = effects.get(position); if (!previous || deps.some((value, i) => !Object.is(value, previous.deps[i]))) waiting.set(position, { callback, deps }); },
-      };
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name.startsWith("@phosphor-icons/react/dist/csr/")) return new Proxy({ __esModule: true }, {
-        get: (_target, key) => key === "__esModule" ? true : () => React.createElement("span", { "data-icon": name.split("/").at(-1), "aria-hidden": true }),
-      });
-      if (name === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; width: number; height: number }) => React.createElement("img", props) };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: marketPrices }) };
-      if (name === "@/lib/market-prices") return { estimateUsdc, validateMarketPrices };
-      if (name === "@/lib/money") return { formatIllustrativeUsd };
-      if (name === "@/lib/wallet-activity") return { activityStroopsToXlm };
-      if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => dollarsOnly };
-      if (name === "@/lib/xlm-dollars") return xlmDollars;
-      if (name === "@/lib/ui/useXlmValuesAtTime") return { useXlmValuesAtTime(movements: { key: string; stroops: string; at: unknown }[], enabled: boolean) {
+      },
+      "next/image": { default: (props: { src: string; alt: string; width: number; height: number }) => React.createElement("img", props) },
+      "@/components/I18nProvider": { useT: () => ({ locale }) },
+      "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: marketPrices }) },
+      "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
+      "@/lib/ui/useXlmValuesAtTime": { useXlmValuesAtTime(movements: { key: string; stroops: string; at: unknown }[], enabled: boolean) {
         for (const item of movements) valued.push({ stroops: item.stroops, at: item.at, enabled });
         return { figure: (key: string) => key in atTime ? atTime[key] : undefined };
-      } };
-      if (name === "@/lib/ui/public-read") return { readPublicCampaignDonors(id: string, cursor?: string) { const result = deferred<CampaignDonorFeedResult>(); calls.push({ id, cursor, result }); return result.promise; } };
-      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      throw Error(`Unexpected import ${name}`);
-    },
-  });
+      } },
+      "@/lib/ui/public-read": { readPublicCampaignDonors(id: string, cursor?: string) { const result = deferred<CampaignDonorFeedResult>(); calls.push({ id, cursor, result }); return result.promise; } },
+  } })<{ default: (props: FeedProps) => React.ReactElement }>("@/components/CampaignDonorActivity");
   function render(next = props) {
-    props = next; index = 0; const tree = exports.default(props);
+    props = next; index = 0; const tree = Feed(props);
     for (const [position, effect] of waiting) { effects.get(position)?.cleanup?.(); effects.set(position, { ...effect, cleanup: effect.callback() || undefined }); }
     waiting.clear(); return tree;
   }
@@ -251,7 +231,7 @@ for (const locale of ["en", "id", "tl", "vi"] as const) test(`${locale}: the dol
   await ready(h);
   const html = h.html();
   assert.doesNotMatch(html, /XLM/);
-  assert.ok(html.includes(xlmDollars.VALUE_UNAVAILABLE[locale]));
+  assert.ok(html.includes(VALUE_UNAVAILABLE[locale]));
 });
 test("a viewer on XLM keeps the exact XLM and the illustrative estimate, and nothing is valued", async () => {
   const valued: { stroops: string; at: unknown; enabled: boolean }[] = [];

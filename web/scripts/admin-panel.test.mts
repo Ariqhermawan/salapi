@@ -2,13 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type SnapshotState } from "../lib/admin-users.ts";
 import { ADMIN_FILTER_SCRIPT, adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
 import { renderAdminUserDetail, renderAdminUserMissing } from "../lib/admin-detail-view.ts";
-import type { WalletActivityItem } from "../lib/wallet-activity.ts";
+import { USDC_TESTNET_ISSUER, type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { escapeHtml, html } from "../lib/admin-html.ts";
 import { adminHostRoute, hostHeaderName } from "../lib/admin-host.ts";
 import { adminUsersXlsx, crc32, excelMonth, excelWib, xlsxFilename } from "../lib/admin-xlsx.ts";
@@ -201,26 +201,18 @@ test("the panel is only reachable as / on the admin host, and /admin is 404 ever
   }
 });
 
-// readAdminAccess runs with mocked auth, transpiled like the other server-module tests.
-const accessSource = ts.transpileModule(readFileSync(new URL("../lib/server/adminAccess.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+// readAdminAccess runs with mocked auth.
 type AccessOptions = { preview?: boolean; configured?: boolean; admin?: boolean; ids?: string; user?: unknown; authError?: unknown; authThrows?: unknown };
 async function access(o: AccessOptions = {}) {
-  const api = {} as { readAdminAccess(): Promise<{ status: string; userId?: string; email?: string | null }> };
-  runInNewContext(accessSource, { exports: api, Error, process: { env: { SALAPI_ADMIN_USER_IDS: o.ids ?? adminId } }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@supabase/supabase-js") return { isAuthSessionMissingError };
-    if (name === "@/lib/local-preview") return { isLocalPreview: o.preview ?? false };
-    if (name === "@/lib/supabase/env") return { supabaseConfigured: () => o.configured ?? true, supabaseAdminConfigured: () => o.admin ?? true };
-    if (name === "@/lib/admin-users") return { parseAdminIds };
-    if (name === "@/lib/supabase/server") return { async createSupabaseServer() { return { auth: { async getUser() {
+  return appRequire({ globals: { process: { env: { SALAPI_ADMIN_USER_IDS: o.ids ?? adminId } } }, stubs: {
+    "@supabase/supabase-js": { isAuthSessionMissingError },
+    "@/lib/local-preview": { isLocalPreview: o.preview ?? false },
+    "@/lib/supabase/env": { supabaseConfigured: () => o.configured ?? true, supabaseAdminConfigured: () => o.admin ?? true },
+    "@/lib/supabase/server": { async createSupabaseServer() { return { auth: { async getUser() {
       if (o.authThrows) throw o.authThrows;
       return { data: { user: o.user === undefined ? { id: adminId, email: "owner@example.com", is_anonymous: false } : o.user }, error: o.authError ?? null };
-    } } }; } };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
-  return api.readAdminAccess();
+    } } }; } },
+  } })<{ readAdminAccess(): Promise<{ status: string; userId?: string; email?: string | null }> }>("@/lib/server/adminAccess").readAdminAccess();
 }
 
 test("only a listed, non-anonymous user ID gets admin; everything else fails closed", async () => {
@@ -249,15 +241,11 @@ test("missing sessions ask to sign in; outages and previews are unavailable, nev
 });
 
 // adminDirectory runs with mocked Supabase, registry and Horizon.
-const directorySource = ts.transpileModule(readFileSync(new URL("../lib/server/adminDirectory.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 type HorizonReply = { status: number; body?: unknown } | "throw";
 type DirectoryOptions = { pages?: unknown[][]; listError?: boolean; wallets?: { user_id: string; public_key: unknown }[]; walletError?: boolean;
   handles?: Record<string, unknown>; horizon?: Record<string, HorizonReply> };
 function directory(o: DirectoryOptions = {}) {
   const calls = { list: 0, columns: [] as string[], fetched: [] as string[] };
-  const api = {} as { loadAdminDirectory(): Promise<unknown>; loadAccountRows(users: AdminAuthUser[]): Promise<AdminAccountRow[]> };
   const supabase = {
     auth: { admin: { async listUsers({ page }: { page: number }) {
       calls.list++;
@@ -281,21 +269,16 @@ function directory(o: DirectoryOptions = {}) {
     if (reply === "throw") throw Error("network");
     return { status: reply.status, ok: reply.status >= 200 && reply.status < 300, async json() { return reply.body; } };
   }
-  runInNewContext(directorySource, { exports: api, Error, Map, Promise, Array, URL, AbortSignal, setTimeout, clearTimeout, fetch, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@stellar/stellar-sdk") return { StrKey };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => supabase };
-    if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, HORIZON: "https://horizon-testnet.stellar.org", sc: { addr: (x: string) => x },
+  const api = appRequire({ globals: { process: { env: {} }, fetch }, stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => supabase },
+    "@/lib/server/stellar": { sc: { addr: (x: string) => x },
       async readContract(_id: string, method: string, [owner]: string[]) {
         assert.equal(method, "username_of");
         const value = o.handles?.[owner] ?? Error("Error(Contract, #3)");
         if (value instanceof Error) throw value;
         return value;
-      } };
-    if (name === "@/lib/username-onboarding") return { USERNAME_PATTERN: /^[a-z0-9_]{3,32}$/ };
-    if (name === "@/lib/admin-users") return { sentTransactionCount };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+      } },
+  } })<{ loadAdminDirectory(): Promise<unknown>; loadAccountRows(users: AdminAuthUser[]): Promise<AdminAccountRow[]> }>("@/lib/server/adminDirectory");
   return { api, calls };
 }
 const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -536,9 +519,6 @@ test("the activation panel reports snapshot state honestly, and tx sort needs a 
 });
 
 // adminSnapshot runs with a mocked directory loader and Supabase.
-const snapshotSource = ts.transpileModule(readFileSync(new URL("../lib/server/adminSnapshot.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 function snapshotModule(o: { rows?: AdminAccountRow[]; stored?: Record<string, unknown>[]; failWrite?: boolean } = {}) {
   const calls = { upserts: [] as unknown[][], conflict: [] as unknown[] };
   const stored = o.stored ?? [];
@@ -555,20 +535,16 @@ function snapshotModule(o: { rows?: AdminAccountRow[]; stored?: Record<string, u
     };
     return chain;
   };
-  const api = {} as { writeAccountSnapshot(now?: Date): Promise<unknown>; readSnapshotState(): Promise<unknown> };
-  runInNewContext(snapshotSource, { exports: api, Error, Map, Promise, Number, String, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/admin-users") return { wibDay: (iso: string) => new Date(Date.parse(iso) + 7 * 3600e3).toISOString().slice(0, 10) };
-    if (name === "@/lib/server/adminDirectory") return {
+  const api = appRequire({ stubs: {
+    "@/lib/server/adminDirectory": {
       async loadAdminDirectory() { return { users: (o.rows ?? []).map(r => r.user), walletCount: 0 }; },
       async loadAccountRows() { return o.rows ?? []; },
-    };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(table: string) {
+    },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) {
       assert.equal(table, "admin_account_snapshots");
       return { ...query(), upsert(records: unknown[], options: unknown) { calls.upserts.push(records); calls.conflict.push(options); return Promise.resolve({ error: o.failWrite ? Error("db") : null }); } };
-    } }) };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+    } }) },
+  } })<{ writeAccountSnapshot(now?: Date): Promise<unknown>; readSnapshotState(): Promise<unknown> }>("@/lib/server/adminSnapshot");
   return { api, calls };
 }
 
@@ -599,30 +575,22 @@ test("reading snapshots returns the latest day and the newest one at least a wee
   assert.equal(await snapshotModule().api.readSnapshotState(), null);
 });
 
-const cronSource = ts.transpileModule(readFileSync(new URL("../app/api/cron/admin-snapshot/route.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 test("the snapshot cron runs only with the exact bearer secret and no query string", async () => {
   const secret = "s".repeat(40);
   let runs = 0;
   const health = { mode: "off", treasury: { configured: true, ok: true, usdcAvailableUnits: "160000000000", usdcAuthorized: true, xlmAvailableStroops: "71000000000", numSponsoring: 3 },
     grants: { ok: true, epoch: 1, open: 0, failed: 0, paid24h: 2 } };
-  const load = (env: Record<string, string | undefined>) => {
-    const api = {} as { GET(request: Request): Promise<Response> };
-    runInNewContext(cronSource, { exports: api, URL, Buffer, Response, console: { error() {} }, process: { env }, require(name: string) {
-      if (name === "node:crypto") return { timingSafeEqual: (a: Buffer, b: Buffer) => a.equals(b) };
-      if (name === "@/lib/server/adminSnapshot") return { async writeAccountSnapshot() { runs++; return { ok: true, day: "2026-11-20", written: 1, skipped: 0 }; } };
+  const load = (env: Record<string, string | undefined>) =>
+    appRequire({ globals: { process: { env }, console: { error() {} } }, stubs: {
+      "@/lib/server/adminSnapshot": { async writeAccountSnapshot() { runs++; return { ok: true, day: "2026-11-20", written: 1, skipped: 0 }; } },
       // [C30] The shared treasury and the 100 USDC grant counts ride along, read-only; a failed read never fails the snapshot.
-      if (name === "@/lib/server/usdcGrants") return { async readUsdcGrantHealth() {
+      "@/lib/server/usdcGrants": { async readUsdcGrantHealth() {
         if (env.GRANT_HEALTH_THROWS) throw Error("Fixture Horizon outage");
         return health;
-      } };
+      } },
       // Browser agents copied from live Auth sessions ride along too; null (no table yet) never fails the snapshot.
-      if (name === "@/lib/server/userDevices") return { async captureSessionDevices() { return env.DEVICES_MISSING ? null : 4; } };
-      throw Error(`Unexpected dependency ${name}`);
-    } });
-    return api.GET;
-  };
+      "@/lib/server/userDevices": { async captureSessionDevices() { return env.DEVICES_MISSING ? null : 4; } },
+    } })<{ GET(request: Request): Promise<Response> }>("@/app/api/cron/admin-snapshot/route").GET;
   const get = load({ CRON_SECRET: secret });
   const call = (auth?: string, query = "") => get(new Request(`https://salapi.app/api/cron/admin-snapshot${query}`, { headers: auth ? { authorization: auth } : {} }));
   assert.equal((await call()).status, 401);
@@ -698,12 +666,8 @@ test("directory emails open the detail page; unknown ids get a not-found page", 
 });
 
 // adminUserDetail runs with mocked account rows, Horizon, wallet history and Supabase.
-const detailSource = ts.transpileModule(readFileSync(new URL("../lib/server/adminUserDetail.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 function detailModule(o: { wallet?: string | null; horizon?: { status: number; body?: unknown }; tables?: Record<string, Record<string, unknown>[] | "error">; history?: "error" } = {}) {
   const filters: string[] = [];
-  const api = {} as { loadAdminUserDetail(user: AdminAuthUser): Promise<unknown> };
   const table = (name: string) => {
     const data = o.tables?.[name] ?? [];
     const result = data === "error" ? { data: null, error: Error("db") } : { data, error: null };
@@ -714,24 +678,20 @@ function detailModule(o: { wallet?: string | null; horizon?: { status: number; b
     chain.then = (resolve: (value: unknown) => void) => resolve(result); // awaited without limit()
     return chain;
   };
-  runInNewContext(detailSource, { exports: api, Error, Map, Promise, Number, String, BigInt, URL, AbortSignal, async fetch(url: URL) {
+  const api = appRequire({ globals: { process: { env: {} }, async fetch(url: URL) {
     const reply = o.horizon ?? { status: 404 };
     assert.equal(String(url), `https://horizon-testnet.stellar.org/accounts/${o.wallet}`);
     return { status: reply.status, ok: reply.status === 200, async json() { return reply.body; } };
-  }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/server/stellar") return { HORIZON: "https://horizon-testnet.stellar.org" };
-    if (name === "@/lib/wallet-activity") return { USDC_TESTNET_ISSUER: "ISSUER" };
-    if (name === "@/lib/server/adminDirectory") return { async loadAccountRows([target]: AdminAuthUser[]) {
+  } }, stubs: {
+    "@/lib/server/adminDirectory": { async loadAccountRows([target]: AdminAuthUser[]) {
       return [{ user: target, wallet: o.wallet ? { status: "ok", value: o.wallet } : { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }];
-    } };
-    if (name === "@/lib/server/walletActivity") return { async readWalletActivityPage() { return { ok: true, items: Array.from({ length: 20 }, (_, i) => ({ id: String(i) })) }; } };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from(name: string) {
+    } },
+    "@/lib/server/walletActivity": { async readWalletActivityPage() { return { ok: true, items: Array.from({ length: 20 }, (_, i) => ({ id: String(i) })) }; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(name: string) {
       if (name === "admin_account_snapshots" && o.history === "error") return table("missing-error");
       return table(name);
-    } }) };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+    } }) },
+  } })<{ loadAdminUserDetail(user: AdminAuthUser): Promise<unknown> }>("@/lib/server/adminUserDetail");
   return { api, filters };
 }
 
@@ -740,7 +700,7 @@ test("the detail loader totals donations, dedupes rooms, keeps known balances, a
     wallet: address,
     horizon: { status: 200, body: { id: address, balances: [
       { asset_type: "native", balance: "100.5000000" },
-      { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "ISSUER", balance: "3.0000000" },
+      { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, balance: "3.0000000" },
       { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "FAKE", balance: "999.0000000" },
     ] } },
     tables: {
@@ -1328,18 +1288,12 @@ test("the Excel export adds first device, OS, browser and device count, and the 
 });
 
 // lib/server/userDevices.ts with a mocked Supabase client and next/server's after().
-const userDevicesSource = ts.transpileModule(readFileSync(new URL("../lib/server/userDevices.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 function userDevicesModule(o: { today?: number; rows?: Record<string, unknown>[]; readError?: boolean; rpcError?: boolean; rpcThrows?: boolean } = {}) {
   const calls = { rpc: [] as [string, unknown][], after: [] as (() => Promise<void>)[], ranges: [] as [number, number][], order: [] as string[] };
   const rows = o.rows ?? [];
-  const api = {} as { recordSignInDevice(id: unknown, agent: unknown): boolean; captureSessionDevices(): Promise<number | null>; loadUserDevices(): Promise<UserDevice[] | null> };
-  runInNewContext(userDevicesSource, { exports: api, Error, Promise, String, Number, console: { error() {} }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "next/server") return { after(task: () => Promise<void>) { calls.after.push(task); } };
-    if (name === "@/lib/admin-devices") return { normalizeUserAgent };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({
+  const api = appRequire({ globals: { console: { error() {} } }, stubs: {
+    "next/server": { after(task: () => Promise<void>) { calls.after.push(task); } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({
       rpc(fn: string, args?: unknown) {
         calls.rpc.push([fn, args]);
         if (o.rpcThrows) throw Error("network");
@@ -1364,9 +1318,8 @@ function userDevicesModule(o: { today?: number; rows?: Record<string, unknown>[]
         };
         return chain;
       },
-    }) };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+    }) },
+  } })<{ recordSignInDevice(id: unknown, agent: unknown): boolean; captureSessionDevices(): Promise<number | null>; loadUserDevices(): Promise<UserDevice[] | null> }>("@/lib/server/userDevices");
   return { api, calls };
 }
 
@@ -1531,20 +1484,12 @@ function receiptsModule(o: { tables?: Record<string, Record<string, unknown>[] |
     self.then = (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve(result()).then(resolve, reject);
     return self;
   };
-  const source = ts.transpileModule(readFileSync(new URL("../lib/server/adminReceipts.ts", import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports: Record<string, unknown> = {};
-  const view = { ADMIN_RECEIPT_STATUSES: ["submitting", "pending", "confirmed", "failed", "expired"], ATTENTION_STATUSES: ["submitting", "pending", "failed", "expired"], parseReceiptSearch };
-  runInNewContext(source, { exports, AbortSignal, Promise, Map, Set, Number, String, Array, Object, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/local-preview") return { isLocalPreview: o.preview ?? false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: builder }) };
-    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-    if (name === "@/lib/receipt-export") return { receiptFee: (receipt: Record<string, unknown> | null) => ({ feeChargedStroops: String(receipt?.feeChargedStroops ?? ""), feePayer: String(receipt?.feePayer ?? "") }) };
-    if (name === "@/lib/admin-receipts-view") return view;
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { api: exports as typeof import("../lib/server/adminReceipts.ts"), calls };
+  const api = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: o.preview ?? false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: builder }) },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+  } })<typeof import("../lib/server/adminReceipts.ts")>("@/lib/server/adminReceipts");
+  return { api, calls };
 }
 const storedReceipt = (over: Record<string, unknown> = {}) => ({
   intent_id: receiptId, owner_id: otherId, wallet_address: address, asset: "USDC", method: "transfer", recipient: RECIPIENT,

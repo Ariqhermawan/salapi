@@ -11,7 +11,7 @@ import { USDC_ISSUER, assignUsdcCauses, createSeedRuntime, enterUsdcPreview, org
 
 const pack = JSON.parse(readFileSync(new URL("./seed/causes.json", import.meta.url), "utf8")) as CausePack;
 const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
-const v3 = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
+const v4 = "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55";
 const runSlugs = pack.causes.filter(cause => Object.hasOwn(USDC_ORGANIZERS, cause.slug)).map(cause => cause.slug);
 
 test("the USDC run is the 12 USDC_ORGANIZERS causes, one per simulation account, each fixed to its v2-55..66 organizer", () => {
@@ -184,31 +184,38 @@ test("preflight labels: the app's photo kinds, and the Circle Testnet USDC issue
   assert.ok(source.includes(`USDC_TESTNET_ISSUER = "${USDC_ISSUER}"`));
 });
 
-test("a v3 dry run goes through the app's own create path: v3 contract, USDC token, exact goal, v3 metadata, catalog accepted", async () => {
+// K14 (bbf7a55a, 20 Dec 2026): an account on USDC creates on v4 (split claims); v3 keeps its causes and takes no new ones.
+test("a USDC dry run goes through the app's own create path: v4 contract, USDC token, exact goal, v4 metadata, catalog accepted; v3 takes no new cause", async t => {
+  // The launch review looks up the organizer's USDC line on Horizon; this made-up wallet has no account.
+  const horizon = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
   const saved = { rollout: process.env.SALAPI_USDC_ROLLOUT, owners: process.env.SALAPI_USDC_ROLLOUT_OWNERS };
   process.env.NEXT_PUBLIC_SITE_URL = "https://salapi.app";
   const address = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey();
   const organizer = { ownerId: "00000000-0000-4000-8000-0000000000a3", address, username: "patriciaaquino" };
   const now = BigInt(Math.floor(Date.now() / 1000));
-  const runtime = (deployment: "v2" | "v3") => createSeedRuntime({ mode: "dry-run", organizer, deployment, supabaseUrl: "https://fixture.supabase.co",
+  // The seed CLI and its types still name only v2 and v3; the runtime takes any pinned deployment.
+  const runtime = (deployment: string) => createSeedRuntime({ mode: "dry-run", organizer, deployment: deployment as "v3", supabaseUrl: "https://fixture.supabase.co",
     signer: async () => { throw new Error("no signing in tests"); },
-    offlineChain: (_id, method) => ({ version: 2, token: deployment === "v3" ? usdcSac : "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    offlineChain: (_id, method) => ({ version: deployment === "v4" ? 3 : 2, token: usdcSac,
       clock: now, resolve: address, username_of: organizer.username } as Record<string, unknown>)[method] });
   try {
     delete process.env.SALAPI_USDC_ROLLOUT; delete process.env.SALAPI_USDC_ROLLOUT_OWNERS;
     const cause = pack.causes.find(item => item.slug === "hue-physiotherapy")!;
-    // Outside the preview the app refuses a v3 draft for this account: the seed cannot write to v3 by accident.
-    await assert.rejects(planCause(runtime("v3"), organizer, cause, 0), /Save draft: Cause deployment is not configured/);
+    // Outside the preview the app refuses a USDC draft for this account: the seed cannot write to USDC by accident.
+    for (const deployment of ["v3", "v4"])
+      await assert.rejects(planCause(runtime(deployment), organizer, cause, 0), /Save draft: Cause deployment is not configured/);
     assert.equal(enterUsdcPreview([organizer.ownerId]), "preview");
-    const plan = await planCause(runtime("v3"), organizer, cause, 0);
-    assert.equal(plan.contractId, v3);
+    await assert.rejects(planCause(runtime("v3"), organizer, cause, 0), /Save draft: Cause deployment is not configured/);
+    const plan = await planCause(runtime("v4"), organizer, cause, 0);
+    assert.equal(plan.contractId, v4);
     assert.equal(plan.asset, "USDC");
     assert.equal(plan.create.config.token, usdcSac);
     assert.equal(plan.goalExact, true);
     assert.equal(plan.goalUnits, usdcGoalUnits(cause.goalCents).toString());
-    assert.match(plan.metadataUri, /^https:\/\/salapi\.app\/api\/public\/cause-campaign-v3\/metadata\//);
+    assert.match(plan.metadataUri, /^https:\/\/salapi\.app\/api\/public\/cause-campaign-v4\/metadata\//);
     assert.equal(plan.catalogAccepted, true);
     assert.equal(plan.create.photoCount, 3);
+    assert.deepEqual(horizon.mock.calls.map(call => String(call.arguments[0])), [`https://horizon-testnet.stellar.org/accounts/${address}`]);
     assert.deepEqual(plan.uploads.map(file => file.file), [1, 2, 3].map(n => `photos/${cause.slug}-${n}.jpg`));
     // No "example" label anywhere a donor sees it: the on-chain title and summary are the pack's own text.
     assert.equal(plan.create.title, cause.title);

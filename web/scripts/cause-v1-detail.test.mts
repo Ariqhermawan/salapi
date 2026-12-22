@@ -31,13 +31,19 @@ test("Cause v1 route keeps rate and report return intents with the canonical det
   assert.equal(causeV1DetailPath("21", { report: "1" }), "/cause/v1-21?report=1");
 });
 
-test("Cause v1 donations use the explicit alias and leave legacy numeric donate URLs alone", () => {
+// Cause v1 closed to new donations on 2 Dec 2026 (6d4cf461): only a donation already sent goes back to its result step.
+test("Cause v1 offers no new donation, reopens one already sent on its explicit alias, and leaves legacy numeric donate URLs alone", () => {
   assert.equal(causeV1DonationPath("21"), "/cause/v1-21/donate");
   assert.equal(causeV1DonationPath("21", "review", { amount: "5.00" }), "/cause/v1-21/donate/review?amount=5.00");
   assert.equal(causeV1DonationPath("21", "success", { tx: "a".repeat(64) }), `/cause/v1-21/donate/success?tx=${"a".repeat(64)}`);
   const screen = readFileSync(new URL("../components/screens/CauseV1DetailScreen.tsx", import.meta.url), "utf8");
   const legacyRoute = readFileSync(new URL("../app/donate/[id]/(amount)/page.tsx", import.meta.url), "utf8");
-  assert.match(screen, /onClick=\{\(\) => router\.push\(causeV1DonationPath\(campaign\.id\)\)\}/);
+  assert.equal(screen.match(/causeV1DonationPath\(/g)?.length, 1);
+  assert.match(screen, /router\.replace\(causeV1DonationPath\(campaign\.id, "success", \{ tx: result\.pending\.transactionHash \}\)\)/);
+  assert.match(screen, /New donations to Cause v1 are closed\./);
+  for (const step of ["(amount)", "review", "success"])
+    assert.match(readFileSync(new URL(`../app/donate/[id]/${step}/page.tsx`, import.meta.url), "utf8"),
+      /if \(id\.startsWith\("v1-"\)\) redirect\(causeV1DetailPath\(id\.slice\(3\)\)\);/);
   assert.match(legacyRoute, /PrototypeDonationScreen/);
   assert.doesNotMatch(legacyRoute, /CauseV1DonationScreen/);
 });

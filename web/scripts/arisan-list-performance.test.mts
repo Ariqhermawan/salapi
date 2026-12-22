@@ -11,7 +11,11 @@ const source = readFileSync(new URL("../app/actions.ts", import.meta.url), "utf8
 const tree = ts.createSourceFile("actions.ts", source, ts.ScriptTarget.Latest, true);
 const action = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "arisanList");
 assert.ok(action, "The real arisanList action must exist");
-const actionSource = action.getText(tree);
+const helper = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "configuredArisanV42Id");
+assert.ok(helper, "The real configuredArisanV42Id helper must exist");
+const actionSource = `${helper.getText(tree)}\n${action.getText(tree)}`;
+const WORKERS = "Math.min(4, roomRefs.length)";
+assert.equal(actionSource.split(WORKERS).length, 2, "The serial reference below must really change the worker count");
 type Row = { id: number; isMember: boolean; isHost: boolean; code: string | null };
 type Page = { ready: true; total: number; mine: Row[]; nextCursor: number | null } | { ready: false; error?: string };
 type Kind = "count" | "room" | "members";
@@ -34,10 +38,10 @@ function harness(options: { count?: number; serial?: boolean; verified?: boolean
   // A serial reference uses exactly the same action and validation code, with
   // only its worker count changed to one. This is a scheduling benchmark, not
   // a production latency or RPC-provider performance claim.
-  const selected = options.serial ? actionSource.replace("Math.min(4, page.ids.length)", "Math.min(1, page.ids.length)") : actionSource;
+  const selected = options.serial ? actionSource.replace(WORKERS, "Math.min(1, roomRefs.length)") : actionSource;
   const code = ts.transpileModule(selected, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(code, {
-    exports, isLocalPreview: options.preview ?? false, arisanRoomsId: () => "isolated-contract",
+    exports, isLocalPreview: options.preview ?? false, arisanRoomsId: () => "isolated-contract", arisanRoomsV42Id: undefined,
     currentArisanPublicKey: async () => { identity++; return "isolated-owner"; },
     authenticatedArisanWallet: async () => { authorization++; return options.verified === false
       ? { ok: false } : { ok: true, publicKey: "isolated-owner" }; },

@@ -1,53 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
-import { StrKey } from "@stellar/stellar-sdk";
-import { normalizedUsername, usernameNextPath, OWNER_PATTERN, USERNAME_PATTERN, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { normalizedUsername, usernameNextPath, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
 const otherId = "00000000-0000-4000-8000-000000000002";
 const address = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const otherAddress = "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y";
 const notFound = () => Error("Error(Contract, #3)");
-const source = ts.transpileModule(readFileSync(new URL("../lib/server/usernameOnboarding.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 const copy = (value: unknown) => JSON.parse(JSON.stringify(value));
 type Options = { preview?: boolean; configured?: boolean; admin?: boolean; user?: unknown; authError?: unknown; authThrows?: unknown;
   wallet?: unknown; walletError?: unknown; handles?: unknown[]; signer?: unknown; signerThrows?: boolean; result?: unknown; invokeThrows?: boolean };
 function setup(o: Options = {}) {
   const calls = { auth: 0, reads: 0, signers: 0, invokes: [] as unknown[][], queries: [] as unknown[][], cached: [] as unknown[][] };
   const handles = o.handles ?? [notFound()];
-  const api = {} as { readUsernameStatus(owner: unknown): Promise<UsernameStatus>; saveOnboardingUsername(owner: unknown, value: unknown): Promise<UsernameSaveResult>;
-    ownerWithoutUsername(owner: unknown, timeoutMs?: number): Promise<boolean> };
-  runInNewContext(source, { exports: api, Error, setTimeout, clearTimeout, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@supabase/supabase-js") return { isAuthSessionMissingError };
-    if (name === "@stellar/stellar-sdk") return { StrKey };
-    if (name === "@/lib/username-onboarding") return { OWNER_PATTERN, USERNAME_PATTERN, normalizedUsername };
-    if (name === "@/lib/local-preview") return { isLocalPreview: o.preview ?? false };
-    if (name === "@/lib/supabase/env") return { supabaseConfigured: () => o.configured ?? true, supabaseAdminConfigured: () => o.admin ?? true };
-    if (name === "@/lib/supabase/server") return { async createSupabaseServer() { return { auth: { async getUser() {
+  const api = appRequire({ stubs: {
+    "@supabase/supabase-js": { isAuthSessionMissingError },
+    "@/lib/local-preview": { isLocalPreview: o.preview ?? false },
+    "@/lib/supabase/env": { supabaseConfigured: () => o.configured ?? true, supabaseAdminConfigured: () => o.admin ?? true },
+    "@/lib/supabase/server": { async createSupabaseServer() { return { auth: { async getUser() {
       calls.auth++; if (o.authThrows) throw o.authThrows;
       return { data: { user: o.user === undefined ? { id: ownerId, is_anonymous: false, user_metadata: { username: "spoofed" } } : o.user }, error: o.authError ?? null };
-    } } }; } };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin() { return { from(table: string) { return { select(columns: string) { return { eq(column: string, value: string) {
+    } } }; } },
+    "@/lib/supabase/admin": { createSupabaseAdmin() { return { from(table: string) { return { select(columns: string) { return { eq(column: string, value: string) {
       calls.queries.push([table, columns, column, value]); return { async maybeSingle() { return { data: o.wallet === undefined ? { public_key: address } : o.wallet, error: o.walletError ?? null }; } };
-    } }; } }; } }; } };
-    if (name === "@/lib/server/userWallet") return { async getAuthenticatedSigner() {
+    } }; } }; } }; } },
+    "@/lib/server/userWallet": { async getAuthenticatedSigner() {
       calls.signers++; if (o.signerThrows) throw Error("Private custody details");
       return o.signer ?? { publicKey: address, secret: "fixture-secret-not-a-key", demo: false };
-    } };
-    if (name === "@/lib/server/walletUsernameCache") return { async cacheVerifiedWalletUsername(...args: unknown[]) { calls.cached.push(args); } };
-    if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "registry" }, sc: { addr: (x: string) => x, str: (x: string) => x },
+    } },
+    "@/lib/server/walletUsernameCache": { async cacheVerifiedWalletUsername(...args: unknown[]) { calls.cached.push(args); } },
+    "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "registry" }, sc: { addr: (x: string) => x, str: (x: string) => x },
       async readContract() { const value = handles[Math.min(calls.reads++, handles.length - 1)]; if (value instanceof Error) throw value; if (value === "hang") return new Promise(() => {}); return value; },
       async invokeAs(...args: unknown[]) { calls.invokes.push(args); if (o.invokeThrows) throw Error("Private transport error"); return o.result ?? { ok: true, hash: "a".repeat(64) }; },
-    };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+    },
+  } })<{ readUsernameStatus(owner: unknown): Promise<UsernameStatus>; saveOnboardingUsername(owner: unknown, value: unknown): Promise<UsernameSaveResult>;
+    ownerWithoutUsername(owner: unknown, timeoutMs?: number): Promise<boolean> }>("@/lib/server/usernameOnboarding");
   return { api, calls };
 }
 

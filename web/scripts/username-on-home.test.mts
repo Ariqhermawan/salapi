@@ -1,20 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { ASK_AGAIN_MS } from "../lib/ui/username-ask.ts";
+import { appRequire } from "./app-require.ts";
 
 // Home's "Choose a username" popup (Ariq, 23 Dec 2026): components/UsernameOnHome.tsx decides when,
 // components/UsernameHomeSheet.tsx draws it. The real components run here with a fake Home around them.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(read(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
-const gate = compile("../components/UsernameOnHome.tsx"), sheetSource = compile("../components/UsernameHomeSheet.tsx"), ask = compile("../lib/ui/username-ask.ts");
 const owner = "00000000-0000-4000-8000-000000000001";
 const HOUR = 60 * 60_000;
 type Node = React.ReactElement<Record<string, unknown>>;
@@ -38,30 +32,23 @@ function device({ fullStorage = false } = {}) {
     };
     const window = { localStorage, sessionStorage: {}, location: { search: "" }, setInterval(run: () => void) { tick = run; return 1; }, clearInterval() { tick = null; } };
     const FakeDate = class extends Date { static now() { return clock.now; } };
-    const note = {} as { noteUsernameAsked(): void; usernameAskedToday(): boolean };
-    runInNewContext(ask, { exports: note, window, Date: FakeDate });
-    const component = {} as { default: () => Node | null };
-    runInNewContext(gate, { exports: component, window, URLSearchParams, document: { activeElement: { matches: () => home.typing } },
-      require(name: string) {
-        if (name === "react") return hooks;
-        if (name === "react/jsx-runtime") return jsxRuntime;
-        if (name === "next/navigation") return { usePathname: () => home.path };
-        if (name === "@/lib/app-update") return { appUpdate: { state: () => home.update } };
-        if (name === "@/lib/local-preview") return { isLocalPreview: false };
-        if (name === "@/lib/supabase/client") return { hasAuthCookie: () => home.cookie };
-        if (name === "@/lib/supabase/env") return { supabaseConfigured: () => true };
-        if (name === "@/lib/ui/auto-update") return { readGuards: () => ({ pendingAction: home.pendingAction }) };
-        if (name === "@/lib/ui/home-quiet") return { homeIsQuiet: () => home.quiet };
-        if (name === "@/lib/ui/home-tour") return { HOME_TOUR_KEY: "salapi.home-tour.v1" };
-        if (name === "@/lib/ui/private-cache") return { PRIVATE_KEYS: { homeHandle: "home-handle" }, knownOwner: () => home.owner,
-          readCached: (id: string | null) => id && home.name !== undefined ? { value: { ownerId: id, handle: home.name } } : null };
-        if (name === "@/lib/ui/username-ask") return note;
-        if (name === "@/lib/username-onboarding-client") return { usernameOnboardingReader: { setOwner() {},
-          async read() { reads++; if (home.status === "throws") throw Error("offline"); return { status: home.status, ownerId: owner }; } } };
-        if (name === "@/components/UsernameHomeSheet") { imports++; return { __esModule: true, default: "popup" }; }
-        throw Error(`Unexpected dependency ${name}`);
-      },
-    });
+    const app = appRequire({ stubs: {
+      react: hooks,
+      "next/navigation": { usePathname: () => home.path },
+      "@/lib/app-update": { appUpdate: { state: () => home.update } },
+      "@/lib/local-preview": { isLocalPreview: false },
+      "@/lib/supabase/client": { hasAuthCookie: () => home.cookie },
+      "@/lib/supabase/env": { supabaseConfigured: () => true },
+      "@/lib/ui/auto-update": { readGuards: () => ({ pendingAction: home.pendingAction }) },
+      "@/lib/ui/home-quiet": { homeIsQuiet: () => home.quiet },
+      "@/lib/ui/private-cache": { knownOwner: () => home.owner,
+        readCached: (id: string | null) => id && home.name !== undefined ? { value: { ownerId: id, handle: home.name } } : null },
+      "@/lib/username-onboarding-client": { usernameOnboardingReader: { setOwner() {},
+        async read() { reads++; if (home.status === "throws") throw Error("offline"); return { status: home.status, ownerId: owner }; } } },
+      get "@/components/UsernameHomeSheet"() { imports++; return { default: "popup" }; },
+    }, globals: { window, document: { activeElement: { matches: () => home.typing } }, Date: FakeDate } });
+    const note = app<typeof import("../lib/ui/username-ask.ts")>("@/lib/ui/username-ask");
+    const component = app<{ default: () => Node | null }>("@/components/UsernameOnHome");
     const render = () => { cursor = 0; component.default(); cursor = 0; return component.default(); };
     /** Seconds on Home, a look every two of them. */
     async function wait(seconds: number) { for (let at = 0; at < seconds; at += 2) { clock.now += 2000; tick?.(); for (let n = 0; n < 20; n++) await Promise.resolve(); render(); } }
@@ -136,18 +123,14 @@ test("leaving Home closes it, and an answer that comes after is dropped", async 
 
 function popup() {
   const calls = { closed: 0, kept: [] as unknown[], dropped: [] as string[] }; let ref: { current: unknown } | null = null;
-  const component = {} as { default: (props: Record<string, unknown>) => Node };
-  runInNewContext(sheetSource, { exports: component, require(name: string) {
-    if (name === "react") return { useRef: (initial: unknown) => (ref ??= { current: initial }) };
-    if (name === "react/jsx-runtime") return jsxRuntime;
-    if (name === "@/components/cause/CauseParts") return { CauseSheet: "sheet" };
-    if (name === "@/components/I18nProvider") return { useT: () => ({ locale: "id" }) };
-    if (name === "@/components/UsernameOnboarding") return { __esModule: true, default: "form" };
-    if (name === "@/lib/i18n/home-entry") return { entryCopy };
-    if (name === "@/lib/ui/private-cache") return { PRIVATE_KEYS: { homeHandle: "home-handle", homeWallet: "home-wallet" },
-      writeCached: (...args: unknown[]) => calls.kept.push(args), invalidateCached: (match: (key: string) => boolean) => calls.dropped.push(...["home-wallet", "home-handle", "you-overview"].filter(match)) };
-    throw Error(`Unexpected dependency ${name}`);
-  } });
+  const component = appRequire({ stubs: {
+    react: { useRef: (initial: unknown) => (ref ??= { current: initial }) },
+    "@/components/cause/CauseParts": { CauseSheet: "sheet" },
+    "@/components/I18nProvider": { useT: () => ({ locale: "id" }) },
+    "@/components/UsernameOnboarding": { default: "form" },
+    "@/lib/ui/private-cache": {
+      writeCached: (...args: unknown[]) => calls.kept.push(args), invalidateCached: (match: (key: string) => boolean) => calls.dropped.push(...["home-wallet", "home-handle", "you-overview"].filter(match)) },
+  } })<{ default: (props: Record<string, unknown>) => Node }>("@/components/UsernameHomeSheet");
   const sheet = component.default({ open: true, owner, onClose: () => { calls.closed++; } });
   const form = (sheet.props.children as Node).props.sheet as { unnamed: string; onClaimed(handle: string, sent: boolean): void; onCancel(sent: boolean): void; onBusy(busy: boolean): void };
   return { sheet, form, calls, close: sheet.props.onClose as () => void };

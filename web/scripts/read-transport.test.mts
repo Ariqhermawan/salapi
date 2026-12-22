@@ -1,55 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { StrKey } from "@stellar/stellar-sdk";
-import { canonicalDonorCampaignId, campaignDonorCursor } from "../lib/campaign-donor.ts";
-import { isInternalD4Campaign } from "../lib/campaign-discovery.ts";
+import { appRequire } from "./app-require.ts";
 
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const circleHelpers = {} as { canonicalCircleTestnetSlug(input: unknown): string | null };
-runInNewContext(compile("../lib/circles/testnet.ts"), { exports: circleHelpers, require(name: string) {
-  if (name === "@stellar/stellar-sdk") return { StrKey };
-  if (name === "./seed") return { SEED_CIRCLES: [{ id: "tino-relief" }, { id: "cats-recovery" }] };
-  throw new Error(`Unexpected circle validator dependency ${name}`);
-} });
-const { canonicalCircleTestnetSlug } = circleHelpers;
 type Read = (...args: unknown[]) => Promise<unknown>;
-function route(path: string, dependencies: Record<string, unknown>) {
-  const exports = {} as { GET(request: Request): Promise<Response> };
-  runInNewContext(compile(path), { exports, URL, Response,
-    require(name: string) { if (!(name in dependencies)) throw new Error(`Unexpected dependency ${name}`); return dependencies[name]; },
-  });
-  return exports.GET;
-}
-/** The organizer-profile branch of /api/public/campaigns (`?creator=G…`): its shared snapshot is the real module with
- *  the page read and the snapshot wrapper replaced. */
-function creatorDependencies(read: Read) {
-  const snapshot = { CATALOG_EDGE_CACHE: "max-age=60, stale-while-revalidate=86400",
-    publicCatalogSnapshot: (_key: string[], fn: (...args: unknown[]) => Promise<unknown>) => fn };
-  const d4 = {} as Record<string, unknown>;
-  runInNewContext(compile("../lib/server/d4CreatorCampaigns.ts"), { exports: d4, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/app/campaign-actions") return { publicCampaignState: read };
-    if (name === "@/lib/server/publicCatalogSnapshot") return snapshot;
-    if (name === "@/lib/campaign-discovery") return { isInternalD4Campaign };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { "@/lib/server/d4CreatorCampaigns": d4, "@/lib/server/publicCatalogSnapshot": snapshot };
+/** A route over stand-ins for what it reads; the shared D4 snapshot is the real module without its cache. */
+function route(path: string, stubs: Record<string, unknown>) {
+  return appRequire({ stubs: { "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], fn: Read) => fn }, ...stubs } })<{ GET(request: Request): Promise<Response> }>(path).GET;
 }
 function setup(kind: "campaigns" | "circles" | "donors" | "photo", value: unknown = { ok: true }) {
   const calls: unknown[][] = [];
   const read: Read = async (...args) => { calls.push(args); return value; };
   const api = kind === "campaigns" ? route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: read },
-    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) }, ...creatorDependencies(read) })
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) } })
     : kind === "circles" ? route("../app/api/public/circles-testnet/route.ts", {
-      "@/lib/server/circlesTestnet": { readCircleTestnetCampaign: read }, "@/lib/circles/testnet": { canonicalCircleTestnetSlug },
+      "@/lib/server/circlesTestnet": { readCircleTestnetCampaign: read },
       "@/lib/server/campaignDonors": { readCampaignDonorSummary: async () => ({ ok: false, code: "unavailable" }) } })
     : kind === "donors" ? route("../app/api/public/campaign-donors/route.ts", {
-      "@/lib/server/campaignDonors": { readCampaignDonors: read }, "@/lib/campaign-donor": { canonicalDonorCampaignId, campaignDonorCursor } })
+      "@/lib/server/campaignDonors": { readCampaignDonors: read } })
     : route("../app/api/account/photo/route.ts", { "@/lib/server/accountPhoto": { readAccountPhoto: read } });
   return { calls, get: (query = "") => api(new Request(`https://fixture.invalid/api/${kind}${query}`)) };
 }
@@ -68,7 +36,6 @@ test("discovery mapping read starts beside the ledger page, without delaying led
   const get = route("../app/api/public/campaigns/route.ts", {
     "@/app/campaign-actions": { publicCampaignState: ledger },
     "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: () => { started.push("mapping"); return pending; }, circleDiscoveryLinks: () => ({}) },
-    ...creatorDependencies(ledger),
   });
   const response = get(new Request("https://fixture.invalid/api/public/campaigns"));
   assert.deepEqual(started, ["ledger", "mapping"]); release([]);
@@ -91,7 +58,7 @@ test("an organizer's D4 causes come in one request, from one shared read of ever
     return { ok: true, contractId: "fixed", now: "9", campaigns: all.slice(start, start + 10) };
   };
   const get = route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: read },
-    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) }, ...creatorDependencies(read) });
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) } });
   const response = await get(new Request(`https://fixture.invalid/api/public/campaigns?creator=${creator}`));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
@@ -107,8 +74,7 @@ test("an organizer's D4 causes come in one request, from one shared read of ever
   }
   // A failed page is an error, never an empty list that would hide the organizer's earlier causes.
   const failing = route("../app/api/public/campaigns/route.ts", { "@/app/campaign-actions": { publicCampaignState: async () => ({ ok: false, error: "down" }) },
-    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) },
-    ...creatorDependencies(async () => ({ ok: false, error: "down" })) });
+    "@/lib/server/circlesTestnet": { readCircleDiscoveryMappings: async () => [], circleDiscoveryLinks: () => ({}) } });
   assert.equal((await failing(new Request(`https://fixture.invalid/api/public/campaigns?creator=${creator}`))).status, 503);
   // The profile asks that one URL.
   const profile = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
@@ -125,7 +91,6 @@ test("circle summary only follows verified linkage and never replaces confirmed 
   const value = { ok: true, campaign: { id: "6", total: "12345" } };
   const get = route("../app/api/public/circles-testnet/route.ts", {
     "@/lib/server/circlesTestnet": { readCircleTestnetCampaign: async () => value },
-    "@/lib/circles/testnet": { canonicalCircleTestnetSlug },
     "@/lib/server/campaignDonors": { readCampaignDonorSummary: async (...args: unknown[]) => { summaryCalls.push(args); throw Error("private summary failure"); } },
   });
   const response = await get(new Request("https://fixture.invalid/api/circles?circleId=tino-relief"));
@@ -164,12 +129,11 @@ test("GET reader exceptions fail closed without leaked internals", async () => {
 });
 test("public reads use fresh same-origin GETs, no action or cache fallback", async () => {
   const calls: { url: string; options: RequestInit }[] = [];
-  const exports = {} as { readPublicCampaigns(before?: string): Promise<unknown>; readPublicCircleTestnet(id: string): Promise<unknown>; readPublicCampaignDonors(id: string, before?: string): Promise<unknown> };
-  runInNewContext(compile("../lib/ui/public-read.ts"), { exports, AbortSignal, encodeURIComponent,
+  // No runtime SDK, auth or mutation dependency allowed.
+  const api = appRequire({ forbid: ["@/app", "@/components", "@/lib", "@stellar", "@supabase"], globals: {
     fetch: async (url: string, options: RequestInit) => { calls.push({ url, options }); return Response.json({ ok: true }); },
-    require: () => { throw new Error("No runtime SDK, auth or mutation dependency allowed"); },
-  });
-  await Promise.all([exports.readPublicCampaigns("10"), exports.readPublicCircleTestnet("tino-relief"), exports.readPublicCampaignDonors("6", "9")]);
+  } })<typeof import("../lib/ui/public-read.ts")>("@/lib/ui/public-read");
+  await Promise.all([api.readPublicCampaigns("10"), api.readPublicCircleTestnet("tino-relief"), api.readPublicCampaignDonors("6", "9")]);
   assert.deepEqual(calls.map(call => call.url), ["/api/public/campaigns?before=10", "/api/public/circles-testnet?circleId=tino-relief", "/api/public/campaign-donors?campaignId=6&before=9"]);
   for (const { options } of calls) {
     assert.equal(options.method, "GET"); assert.equal(options.credentials, "same-origin"); assert.equal(options.cache, "no-store");
@@ -179,7 +143,7 @@ test("public reads use fresh same-origin GETs, no action or cache fallback", asy
 
 test("AbortSignal.any is filled in before the app runs on browsers that lack it (Chrome < 116, Safari < 17.4)", () => {
   type Signals = { timeout?: typeof AbortSignal.timeout; any?: typeof AbortSignal.any };
-  const load = (signals: Signals) => runInNewContext(compile("../instrumentation-client.ts"), { AbortSignal: signals, AbortController, exports: {} });
+  const load = (signals: Signals) => appRequire({ globals: { AbortSignal: signals } })("@/instrumentation-client");
   const old: Signals = { timeout: AbortSignal.timeout };
   load(old);
   assert.equal(typeof old.any, "function");
@@ -205,7 +169,7 @@ test("the phone's time zone goes to the server in a cookie, so a receipt drawn t
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const run = (cookie: string) => {
     const document = { cookie };
-    runInNewContext(compile("../instrumentation-client.ts"), { AbortSignal, AbortController, Intl, document, exports: {} });
+    appRequire({ globals: { document } })("@/instrumentation-client");
     return document.cookie;
   };
   assert.equal(run(""), `${TIME_ZONE_COOKIE}=${zone}; path=/; max-age=31536000; samesite=lax`);

@@ -1,14 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { Keypair, StrKey } from "@stellar/stellar-sdk";
-import * as money from "../lib/money.ts";
-import * as arisanGatherings from "../lib/arisan-gatherings.ts";
-import { arisanRoomPage } from "../lib/arisan-list.ts";
-import * as spendCheck from "../lib/spend-check.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { Keypair } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 
 const caller = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 31)).publicKey();
 const other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 32)).publicKey();
@@ -39,26 +32,6 @@ type Options = {
 };
 type ActionApi = Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
 
-function compile(path: string) {
-  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-}
-const authorizationCode = compile("../lib/server/arisanAuthorization.ts");
-const actionsCode = compile("../app/actions.ts");
-function load<T>(code: string, dependencies: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
-  const sandboxModule = { exports: {} as T };
-  runInNewContext(code, {
-    module: sandboxModule, exports: sandboxModule.exports, Buffer, console, process: { env: {} },
-    fetch: () => { throw new Error("No external operation is authorized by this test."); },
-    require(name: string) {
-      if (instantTapStub(name, key => dependencies[key])) return instantTapStub(name, key => dependencies[key]); if (!(name in dependencies)) throw new Error(`Unexpected import: ${name}`);
-      return dependencies[name];
-    }, ...globals,
-  });
-  return sandboxModule.exports;
-}
-
 function setup(options: Options = {}) {
   const calls = {
     auth: 0, walletReads: 0, columns: [] as string[], owners: [] as unknown[],
@@ -66,8 +39,15 @@ function setup(options: Options = {}) {
     reads: [] as { method: string; args: unknown[] }[],
     sends: [] as { secret: string; contract: string; method: string; args: unknown[] }[],
   };
-  const authorization = load<{ authenticatedArisanWallet(): Promise<{ ok: boolean; ownerId?: string; publicKey?: string; error?: string }> }>(authorizationCode, {
-    "server-only": {}, "@stellar/stellar-sdk": { StrKey },
+  const rooms = [...(options.rooms ?? [])];
+  const roomIds = [...(options.resolvedRoomIds ?? [])];
+  const results = [...(options.results ?? [])];
+  const defaultRoom: Room = {
+    host: caller, name: "Isolated room", code: "FAM234", member_target: 3, share: 10_000_000n,
+    cadence: "Weekly", first_kocok: now + 720, join_deadline: now + 600,
+    status: "Open", member_count: 1, round: 1,
+  };
+  const load = appRequire({ stubs: {
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
     "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/supabase/server": { createSupabaseServer: async () => {
@@ -98,18 +78,6 @@ function setup(options: Options = {}) {
         } };
       } };
     } }) },
-  });
-  const rooms = [...(options.rooms ?? [])];
-  const roomIds = [...(options.resolvedRoomIds ?? [])];
-  const results = [...(options.results ?? [])];
-  const defaultRoom: Room = {
-    host: caller, name: "Isolated room", code: "FAM234", member_target: 3, share: 10_000_000n,
-    cadence: "Weekly", first_kocok: now + 720, join_deadline: now + 600,
-    status: "Open", member_count: 1, round: 1,
-  };
-  const actions = load<ActionApi>(actionsCode, {
-    "@stellar/stellar-sdk": { StrKey },
-    "@/lib/server/arisanAuthorization": authorization,
     "@/lib/server/userWallet": {
       getSigner: async () => { calls.guestSigners++; throw new Error("Provisioning signer must not run."); },
       getAuthenticatedSigner: async () => {
@@ -119,11 +87,9 @@ function setup(options: Options = {}) {
       },
       currentArisanPublicKey: async () => { calls.identityReads++; return options.viewer === undefined ? caller : options.viewer; },
     },
-    "@/lib/server/walletUsernameCache": { cacheVerifiedWalletUsername: async () => {} },
-    "@/lib/supabase/env": { supabaseConfigured: () => options.configured ?? true, supabaseAdminConfigured: () => options.adminConfigured ?? true },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": {
       CONTRACTS: { tokenXlmSac: "isolated-token", usernameRegistry: "isolated-registry" },
-      arisanRoomsId: () => "isolated-arisan", paluwaganId: () => "isolated-paluwagan",
+      arisanRoomsId: () => "isolated-arisan", arisanRoomContractId: () => "isolated-arisan", paluwaganId: () => "isolated-paluwagan",
       FRIENDS: [friendOne, friendTwo].map((publicKey, index) => ({
         label: `Example ${index + 1}`, pub: () => publicKey,
         secret: () => { calls.friendSecrets++; return `ISOLATED_FRIEND_${index + 1}`; },
@@ -151,19 +117,14 @@ function setup(options: Options = {}) {
       stroopsToPesos: (value: bigint) => Number(value) * 6.5 / 10_000_000,
       fmtPeso: (value: number) => String(value), txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
     },
-    "@/lib/money": money, "@/lib/arisan-gatherings": arisanGatherings, "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
-    "@/lib/arisan-list": { arisanRoomPage }, "./disaster-actions": {},
-    "@/lib/recipient-review": {}, "@/lib/server/xlmDeposit": {}, "@/lib/server/walletActivity": {},
-    "@/lib/server/confirmationIntent": {},
-    "@/lib/spend-check": spendCheck,
     "@/lib/server/accountSpending": { readAccountSpending: async () => ({ ok: false, balance: { availableStroops: "0" } }) },
-    // USDC Send (app/actions.ts, PR-11) loads these; nothing here sends.
-    "@/lib/usdc-spend-check": {}, "@/lib/send-asset": {}, "@/lib/server/usdcSend": {}, "@/lib/server/organizerTips": {}, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/transactionReceipts": {},
-    // Home's USDC fields (walletState, PR-12); nothing here reads a wallet.
-    "@/lib/server/homeUsdcBalance": {},
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => new Uint8Array(32), createArisanCommitment: () => new Uint8Array(32) },
-  }, { Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) } });
-  return { authorization, actions, calls };
+  }, globals: {
+    process: { env: {} }, fetch: () => { throw new Error("No external operation is authorized by this test."); },
+    Date: class extends Date { static now() { return now * 1000; } }, crypto: { getRandomValues: (value: Uint8Array) => value.fill(2) },
+  } });
+  const authorization = load<{ authenticatedArisanWallet(): Promise<{ ok: boolean; ownerId?: string; publicKey?: string; error?: string }> }>("@/lib/server/arisanAuthorization");
+  return { authorization, actions: load<ActionApi>("@/app/actions"), calls };
 }
 const invitation = { code: "FAM234", roomId: 1, memberTarget: 3, shareStroops: "10000000", depositStroops: "30000000", viewer: caller };
 const friendMethods = ["arisanFriendsJoin", "arisanFriendsCommit", "arisanFriendsReveal", "paluwaganFriendsPay"];

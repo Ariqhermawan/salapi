@@ -1,48 +1,21 @@
 import test from "node:test";
-import * as causeCollage from "../lib/cause-collage.ts";
 import assert from "node:assert/strict";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import * as routeIds from "../lib/cause-deployment.ts";
-import * as causeV1Route from "../lib/cause-v1-route.ts";
 import { readCauseV2SavedReceipt } from "../lib/cause-v2-donation-review.ts";
 import { catalogBrowseDone, causeCatalogListing } from "../lib/cause-v2-catalog.ts";
-import * as causeV2Catalog from "../lib/cause-v2-catalog.ts";
-import * as homeCampaigns from "../lib/home-campaigns.ts";
 import { homeListedCatalogs, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
-import { resolveCampaignRouteId } from "../lib/prototype-campaign-route.ts";
 import * as savedCauses from "../lib/saved-causes.ts";
-import * as donateCatalog from "../lib/donate-catalog.ts";
-import * as causeTrending from "../lib/cause-trending.ts";
-import * as organizerRating from "../lib/organizer-rating.ts";
-import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
-import * as causeV5Card from "../lib/cause-v5-card.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
+import { appRequire } from "./app-require.ts";
 import { IDS, loadRegistry, pinnedRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
 
 // DESIGN.md PR-05: the `v3-` route prefix and the cause-campaign-v3 API namespace. With the rollout off (Production
 // today) v3 is addressable by link only, listed nowhere, and every v2 link, bare id and stored key keeps working.
 
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-
-function load<T>(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
-  const exports = {} as T;
-  runInNewContext(compile(path), { exports, URL, Response, Buffer, Error, setTimeout, clearTimeout, process: { env }, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "react/jsx-runtime") return jsxRuntime;
-    if (Object.hasOwn(modules, name)) return modules[name];
-    throw new Error(`Unexpected import ${name} in ${path}`);
-  } });
-  return exports;
+function load<T>(name: string, stubs: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
+  return appRequire({ stubs, globals: { process: { env } } })<T>(name);
 }
 
 test("route ids: a prefix names the deployment, a bare number is returned as { bare } for each caller [C18]", () => {
@@ -113,9 +86,7 @@ function cookies(phase?: string) {
   return { async cookies() { return { get: (name: string) => name === "salapi_e2e_phase" && phase ? { value: phase } : undefined }; } };
 }
 function harness(env: Record<string, string | undefined>, phase?: string) {
-  return load<typeof import("../lib/server/e2eHarness.ts")>("../lib/server/e2eHarness.ts", {
-    "@/lib/cause-deployment": routeIds, "@/lib/wallet-activity": { USDC_TESTNET_SAC: IDS.usdcSac }, "next/headers": cookies(phase),
-  }, env);
+  return load<typeof import("../lib/server/e2eHarness.ts")>("@/lib/server/e2eHarness", { "next/headers": cookies(phase) }, env);
 }
 
 test("[C21] the harness: a v3 twin and a phase cookie, on dev and CI servers only", async () => {
@@ -151,9 +122,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
     return answer;
   };
   const page = { contractId: "C", now: "1", nextOffset: null, causes: [{ id: "1" }] };
-  const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("../lib/server/causePublicRoutes.ts", {
-    "@/lib/cause-v2-recent-donations": { parseTickerCauseIds: (value: string | null) => value ? value.split(",") : null },
-    "@/lib/home-campaigns": homeCampaigns,
+  const api = load<typeof import("../lib/server/causePublicRoutes.ts")>("@/lib/server/causePublicRoutes", {
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", {
       publicCauseV2Catalog: catalog ?? reader("catalog", { ok: true, page }), publicCauseV2Detail: reader("detail", { ok: true, contractId: "C", campaign: {} }),
       publicCauseV2FeaturedDisaster: reader("featured", { ok: true, featured: null }), publicCauseV2Metadata: reader("metadata", { ok: false, error: "x" }),
@@ -161,7 +130,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
     }),
     "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: reader("ticker", { ok: true, page: { now: "1", causes: [] } }) },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/e2eHarness": harnessModule, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/publicCatalogSnapshot": { CATALOG_EDGE_CACHE: "max-age=60, stale-while-revalidate=86400", publicCatalogSnapshot: (_key: string[], read: unknown) => read },
+    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: unknown) => read },
   }, registry.env);
   return { api, reads };
 }
@@ -227,15 +196,13 @@ test("Home draws the same list's open causes in its HTML, as its own read would,
   assert.equal(await publicRoutes(pinnedRegistry()).api.firstHomeCauses(), null);
 });
 
-for (const [path, file, screen, reader] of [["/causes", "../app/causes/page.tsx", "@/components/screens/CauseV1CausesScreen", "firstCausesList"],
-  ["Home", "../app/app/page.tsx", "../page", "firstHomeCauses"]] as const)
+for (const [path, file, screen, reader] of [["/causes", "@/app/causes/page", "@/components/screens/CauseV1CausesScreen", "firstCausesList"],
+  ["Home", "@/app/app/page", "@/app/page", "firstHomeCauses"]] as const)
 test(`${path}: its HTML carries the list for a guest who opens the address, never for a signed-in person or a tab tap`, async () => {
   const LIST = [{ source: "v3" }];
   const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>(file, {
     "next/headers": { headers: async () => new Headers(request) }, [screen]: { default: () => null },
-    "@/components/screens/PrototypeCausesScreen": { default: () => null }, "@/lib/local-preview": { isLocalPreview: false },
-    "@/lib/server/causePublicRoutes": { [reader]: async () => LIST },
-    "@/lib/supabase/client": { hasAuthCookie: (cookies: string) => cookies.includes("auth-token=") } });
+    "@/lib/server/causePublicRoutes": { [reader]: async () => LIST } }, { NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co" });
   let request: Record<string, string> = {};
   for (const [headers, first] of [
     [{ accept: "text/html,application/xhtml+xml" }, LIST],
@@ -330,21 +297,19 @@ test("[C21] the phase cookie lists the harness causes from the server's own rule
 
 type SharePreview = { title: string; description: string; openGraph: { title: string; images: Array<{ url: string }> }; twitter: { images: Array<{ url: string }> } };
 const GUIUAN = "Tarps, rice and water for 60 storm-hit families in Guiuan";
-const showcaseModule = load("../lib/disaster-showcase.ts", {});
-const seedContent = load("../lib/i18n/cause-seed-content.ts", { "../disaster-showcase.ts": showcaseModule });
 const COVER = "https://media.example.test/storage/v1/object/public/causes/cover.jpg";
 function causePage(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null, locale?: string,
   published?: { coverSrc: string; story: string }) {
   const reads: Array<{ key: string; id: string }> = [];
   const navigation = { redirect(path: string): never { throw new Error(`redirect ${path}`); }, notFound(): never { throw new Error("not found"); } };
   const Detail = () => null;
-  const page = load<typeof import("../app/cause/[id]/page.tsx")>("../app/cause/[id]/page.tsx", {
-    react: React, "next/navigation": navigation, "@/lib/local-preview": { isLocalPreview: false },
+  const page = load<typeof import("../app/cause/[id]/page.tsx")>("@/app/cause/[id]/page", {
+    "next/navigation": navigation,
     "@/app/cause/_lib/cause-v5-detail": { default: "CauseV5Detail", causeV5Card: async (id: string) => id === "v5-5" ? { title: "Cause five", description: "Five", cover: COVER } : null },
-    "next/headers": { async cookies() { return { get: (name: string) => name === "salapi_locale" && locale ? { value: locale } : undefined }; } },
-    "@/lib/i18n/cause-seed-content": seedContent, "@/lib/i18n/config": { LOCALE_COOKIE: "salapi_locale" },
-    "@/lib/prototype-campaign-route": { resolveCampaignRouteId }, "@/lib/prototype-causes": { PROTOTYPE_CAUSES: [] },
-    "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-deployment": routeIds,
+    "next/headers": { async cookies() { return { get: (name: string) => {
+      const value = ({ salapi_locale: locale, salapi_e2e_phase: phase } as Record<string, string | undefined>)[name];
+      return value ? { value } : undefined;
+    } }; } },
     "@/lib/server/causeCampaignV1": strict("v1", {}),
     "@/lib/server/causeCampaignV2": {
       async publicCauseV2Detail(id: string, options: { deployment: { key: string; contractId: string; tokenSac: string } }) {
@@ -353,14 +318,11 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
       },
       async publicCauseV2Display() { return published; },
     },
-    "@/lib/ui/optimized-media": { isOptimizableMedia: (src: string) => src.startsWith("https://media.example.test/"), optimizedMediaUrl },
+    "@/lib/ui/optimized-media": { isOptimizableMedia: (src: string) => src.startsWith("https://media.example.test/") },
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
-    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
-    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
-    "@/lib/server/e2eHarness": harness(env, phase), "@/lib/server/causeDeployments": registry.causes,
+    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) },
+    "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/userWallet": { currentUserId: async () => viewer },
-    "@/lib/server/legacyCauseV2": load("../lib/server/legacyCauseV2.ts", { "@/lib/server/causeDeployments": registry.causes }),
-    "@/components/screens/CauseV1DetailScreen": { default: () => null }, "@/components/screens/PrototypeCauseDetailScreen": { default: () => null },
     "@/components/screens/CauseV2DetailScreen": { default: Detail },
   }, env);
   const open = (id: string, query: Record<string, string> = {}) =>
@@ -441,7 +403,7 @@ test("[C17] the Cause v2 page closes Donate for the XLM deployment in `default` 
     assert.equal((await app.open("v3-5")).props.donationsClosed, false, `${label}: v3 keeps Donate`);
   }
   // The rule is the donate route's (#212): it never reads a session, so one answer serves every viewer.
-  const rule = load<typeof import("../lib/server/legacyCauseV2.ts")>("../lib/server/legacyCauseV2.ts",
+  const rule = load<typeof import("../lib/server/legacyCauseV2.ts")>("@/lib/server/legacyCauseV2",
     { "@/lib/server/causeDeployments": pinnedRegistry().causes });
   const { causes } = pinnedRegistry();
   assert.equal(rule.causeV2DonationsClosed(causes.causeDeployment("v2"), "default"), true);
@@ -482,8 +444,8 @@ test("a viewer on USDC sees an XLM cause in dollars only; an XLM viewer and ever
 /** components/screens/CauseV2DetailRoute.tsx (the feedback and report sub-routes) over the registry, as causePage. */
 function detailRoute(registry: Registry, env: Record<string, string | undefined> = {}, phase?: string, viewer: string | null = null) {
   const Detail = () => null;
-  const route = load<typeof import("../components/screens/CauseV2DetailRoute.tsx")>("../components/screens/CauseV2DetailRoute.tsx", {
-    "next/navigation": { notFound(): never { throw new Error("not found"); } },
+  const route = load<typeof import("../components/screens/CauseV2DetailRoute.tsx")>("@/components/screens/CauseV2DetailRoute", {
+    "next/headers": cookies(phase), "next/navigation": { notFound(): never { throw new Error("not found"); } },
     "@/lib/server/causeCampaignV2": {
       async publicCauseV2Detail(id: string, options: { deployment: { contractId: string; tokenSac: string } }) {
         return { ok: true, contractId: options.deployment.contractId, campaign: { id, title: `Cause ${id}`, config: { token: options.deployment.tokenSac } } };
@@ -492,12 +454,9 @@ function detailRoute(registry: Registry, env: Record<string, string | undefined>
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
     "@/lib/server/userWallet": { currentUserId: async () => viewer },
-    "@/lib/server/legacyCauseV2": load("../lib/server/legacyCauseV2.ts", { "@/lib/server/causeDeployments": registry.causes }),
-    "@/lib/server/e2eHarness": harness(env, phase),
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
-    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/cause-v2-activity": { CAUSE_V2_ACTIVITY_EMPTY: {} },
-    "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) }, "@/lib/cause-v2-reviews": { CAUSE_V2_REVIEWS_UNAVAILABLE: {} },
-    "./CauseV2DetailScreen": { default: Detail },
+    "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) },
+    "@/components/screens/CauseV2DetailScreen": { default: Detail },
   }, env);
   return { open: (routeId: string) => route.default({ routeId }) as Promise<{ type: unknown; props: Record<string, unknown> }> };
 }
@@ -621,36 +580,16 @@ test("the Causes catalog reads v1, v2, v3 and v4 and orders them by each page's 
   assert.match(browse, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(route\?\.key \?\? "v1"\)\}\/\$\{route \? route\.id : id\}`/);
 });
 
-/** The Causes screen's catalog reader, compiled with the real catalog helpers and a fetch that answers `answer`. */
-// cause-amounts.ts imports through the "@/" alias, so it is loaded the way the catalog suites load it.
-const causeAmounts = {} as typeof import("../lib/ui/cause-amounts.ts");
-runInNewContext(compile("../lib/ui/cause-amounts.ts"), { exports: causeAmounts, require: (name: string) => name === "@/lib/format-stroops-display"
-  ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
-
 type CatalogResult = { causes: Array<{ source: string; role: string; cause: { id: string } }>; now: string };
+/** The Causes screen's catalog reader, with the real catalog and card helpers and a fetch that answers `answer`. */
 function causesCatalogReader(answer: (url: string) => Response) {
   const seen: string[] = [];
-  const exports = {} as { readCausesCatalog(signal: AbortSignal, options: { archive: boolean; onUsdcMain?: (value: boolean) => void;
-    onMain?: (catalog: unknown) => void; usdcPhase?: boolean; savedIds?: () => Promise<readonly string[] | null> }): Promise<CatalogResult>;
-    catalogCauseViews(catalog: CatalogResult, prices: unknown): Array<{ id: string; title: string; status: string }> };
-  // The real catalog and card helpers, so a row read here can be turned into the card Saved shows.
-  const modules: Record<string, unknown> = {
-    react: React, "react/jsx-runtime": jsxRuntime, "@/components/screens/PrototypeCausesScreen": { default: () => null },
-    "@/components/MarketPricesProvider": {}, "@/lib/market-prices": marketPrices, "@/lib/cause-v2-catalog": causeV2Catalog,
-    "@/lib/cause-deployment": routeIds, "@/lib/donate-catalog": donateCatalog, "@/lib/ui/cause-amounts": causeAmounts,
-    "@/lib/cause-trending": causeTrending, "@/lib/organizer-rating": organizerRating, "@/lib/ui/usePublicAccountPhotos": {},
-    "@/components/XlmDisplayProvider": {}, "@/components/I18nProvider": {}, "@/lib/i18n/cause-seed-content": causeSeedContent,
-    "@/lib/saved-causes": savedCauses, "@/lib/cause-v5-card": causeV5Card, "@/lib/catalog-fresh": catalogFresh, "@/lib/ui/useLiveGiftAt": { useLiveGiftAt: () => "" },
-    "@/lib/for-you": {}, "@/lib/ui/useForYouSignals": {}, "@/lib/cause-collage": causeCollage,
-    "@/components/WebView": { useWebView: () => false }, "next/dynamic": { default: () => () => null }, "@/lib/ui/or-reload": { orReload: () => {} },
-  };
-  runInNewContext(compile("../components/screens/CauseV1CausesScreen.tsx"), { exports, Error, BigInt, Number, Set, Map,
+  const screen = appRequire({ globals: {
     fetch: async (input: RequestInfo | URL) => { seen.push(String(input)); return answer(String(input)); },
-    require(name: string) {
-      if (Object.hasOwn(modules, name)) return modules[name];
-      throw new Error(`Unexpected import ${name}`);
-    } });
-  return { seen, read: exports.readCausesCatalog, views: exports.catalogCauseViews };
+  } })<{ readCausesCatalog(signal: AbortSignal, options: { archive: boolean; onUsdcMain?: (value: boolean) => void;
+    onMain?: (catalog: unknown) => void; usdcPhase?: boolean; savedIds?: () => Promise<readonly string[] | null> }): Promise<CatalogResult>;
+    catalogCauseViews(catalog: CatalogResult, prices: unknown): Array<{ id: string; title: string; status: string }> }>("@/components/screens/CauseV1CausesScreen");
+  return { seen, read: screen.readCausesCatalog, views: screen.catalogCauseViews };
 }
 
 function catalogRow(id: string, createdAt: number) {
@@ -774,12 +713,12 @@ test("Saved in `default` reads just the saved earlier causes by id, in one reque
   assert.deepEqual([...kept.causes].map(row => `${row.source}-${row.cause.id}`), ["v3-3", "v2-2", "v1-1"]);
 });
 
-test("Saved draws a saved Cause v5 by its id, as no catalog lists one; one that is not there is left out", async t => {
+test("Saved draws a saved Cause v5 by its id, as no catalog lists one; one that is not there is left out", async () => {
   const sample = giveView("open"), photos = sample.page!.photos.map(path => `https://media.example${path}`);
   const answer = (id: string) => Response.json({ ok: true, cause: { ...sample, routeId: `v5-${id}`, page: { ...sample.page, photos } } });
-  const { seen, read, views } = causesCatalogReader(savedAnswer("default"));
-  // lib/cause-v5-card.ts runs outside the harness's VM, so its fetch is this realm's.
-  t.mock.method(globalThis, "fetch", async (url: string) => { seen.push(url); return url.endsWith("/7") ? answer("7") : new Response("{}", { status: 404 }); });
+  const catalogs = savedAnswer("default");
+  const { seen, read, views } = causesCatalogReader(url => !url.startsWith("/api/public/cause-campaign-v5/") ? catalogs(url)
+    : url.endsWith("/7") ? answer("7") : new Response("{}", { status: 404 }));
   const result = await read(new AbortController().signal, { archive: true, usdcPhase: true, savedIds: async () => ["v5-7", "v5-8", "v3-3"] });
   assert.deepEqual(seen, [V3_CATALOG, V4_CATALOG, "/api/public/cause-campaign-v5/7", "/api/public/cause-campaign-v5/8"]);
   const card = [...views(result, null)].find(item => item.id === "v5-7");
@@ -830,8 +769,7 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
   const project = (key: string) => (item: { id: string }, stored: { campaignId: string }, contract: string) =>
     stored.campaignId === item.id ? { ...catalogRow(item.id, now - 1), creatorWallet: `G${key}${"A".repeat(54)}`, contract } : null;
   const server = load<{ publicEarlierCauseRows(ids: { v1: string[]; v2: string[] }): Promise<{ ok: boolean; sets?: Array<{ source: string;
-    contractId: string; now: string; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("../lib/server/earlierCauseRows.ts", {
-    "@/lib/local-preview": { isLocalPreview: false },
+    contractId: string; now: string; causes: Array<{ id: string; creatorUsername: string | null }> }> }> }>("@/lib/server/earlierCauseRows", {
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => v1Contract, projectCauseV1CatalogCause: project("1"),
       publicCauseV1Detail: async (id: string) => { reads.push(`v1:${id}`); return v1[id] ? { ok: true, contractId: v1Contract, campaign: v1[id] } : { ok: false } } },
     "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async (deployment: { key: string }) => { assert.equal(deployment.key, "v2"); return v2Contract; },
@@ -863,8 +801,7 @@ test("the earlier-causes route reads only the asked Cause v1 / v2 ids, as the br
   reads.length = 0;
   assert.deepEqual(JSON.parse(JSON.stringify(await server.publicEarlierCauseRows({ v1: [], v2: [] }))), { ok: true, sets: [] });
   assert.equal(reads.length, 0);
-  const route = load<{ GET(request: Request): Promise<Response> }>("../app/api/public/earlier-causes/route.ts", {
-    "@/lib/saved-causes": savedCauses,
+  const route = load<{ GET(request: Request): Promise<Response> }>("@/app/api/public/earlier-causes/route", {
     "@/lib/server/earlierCauseRows": { publicEarlierCauseRows: async (ids: unknown) => { reads.push(JSON.stringify(ids)); return { ok: true, sets: [] }; } },
   });
   const ok = await route.GET(new Request("https://salapi.invalid/api/public/earlier-causes?ids=12,v2-5"));
@@ -945,7 +882,7 @@ test("a USDC cause's public Activity read: v3 only, the page's own data, one sha
   const calls: unknown[] = [];
   let detailOk = true;
   const route = load<{ GET: (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response> }>(
-    "../app/api/public/cause-campaign-v3/[id]/activity/route.ts", {
+    "@/app/api/public/cause-campaign-v3/[id]/activity/route", {
       "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async (id: unknown, options: unknown) => {
         calls.push(["detail", id, options]); return detailOk ? { ok: true, contractId: "CV3", campaign } : { ok: false, error: "Cause unavailable." }; } },
       "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v3" ? { key: "v3" } : null },
@@ -962,8 +899,7 @@ test("a USDC cause's public Activity read: v3 only, the page's own data, one sha
   assert.deepEqual(await answer.json(), { ok: true, campaign, activity });
   assert.equal(answer.headers.get("Cache-Control"), "no-store");
   assert.equal(answer.headers.get("Vercel-CDN-Cache-Control"), "max-age=10, stale-while-revalidate=20");
-  // The options object is the VM's own, so compare by value.
-  assert.equal(JSON.stringify(calls), JSON.stringify([["detail", "14", { allowUnlisted: true, deployment: { key: "v3" } }], ["activity", "CV3", campaign]]));
+  assert.deepEqual(calls, [["detail", "14", { allowUnlisted: true, deployment: { key: "v3" } }], ["activity", "CV3", campaign]]);
   detailOk = false;
   const down = await get("/api/public/cause-campaign-v3/14/activity");
   assert.equal(down.status, 503);

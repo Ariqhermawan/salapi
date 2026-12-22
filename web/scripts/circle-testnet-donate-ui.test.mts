@@ -1,23 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import { circleDonationAmount, circleDonationTerms, circleUsdDonationAmount, type CircleDonationInput, type CircleDonationResult } from "../lib/circles/donation.ts";
-import { campaignDonorComment, type CampaignDonorInput, type CampaignDonorRecordResult } from "../lib/campaign-donor.ts";
+import { circleDonationTerms, circleUsdDonationAmount, type CircleDonationInput, type CircleDonationResult } from "../lib/circles/donation.ts";
+import type { CampaignDonorInput, CampaignDonorRecordResult } from "../lib/campaign-donor.ts";
 import { campaignSplit } from "../lib/campaign-money.ts";
 import { formatStroops } from "../lib/format-stroops.ts";
 import { formatIllustrativeUsd } from "../lib/money.ts";
 import { circleTestnetDonateCopy, type CircleTestnetDonateMessage } from "../lib/i18n/circle-testnet-donate.ts";
-import * as contentCopy from "../lib/i18n/circles-content.ts";
 import type { Circle } from "../lib/circles/types.ts";
 import type { CircleTestnetCampaignResult } from "../lib/circles/testnet.ts";
 import type { SignupIdentityState } from "../lib/ui/useCirclesSignupIdentity.ts";
 import type { SubmissionResult } from "../lib/ui/unresolved-submission.ts";
 import type { Locale } from "../lib/i18n/config.ts";
+import { appRequire } from "./app-require.ts";
 
 const owner = "00000000-0000-4000-8000-000000000001", other = "00000000-0000-4000-8000-000000000002";
 const contract = "CC6D7P35SVCNZLOKTHKDNH4S2ZELYHBP5UO3IWADFORKEF7BCSBY37FU";
@@ -43,11 +41,7 @@ const missingMetadata: CampaignDonorRecordResult = { ok: false, campaignId: "100
 function deferred<T>() { let resolve!: (value: T) => void, reject!: (error: unknown) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 async function flush() { for (let n = 0; n < 20; n++) await Promise.resolve(); }
-const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-}).outputText;
 const source = readFileSync(new URL("../components/CircleTestnetDonate.tsx", import.meta.url), "utf8");
-const code = compile("../components/CircleTestnetDonate.tsx");
 type Options = { locale?: Locale; identity?: SignupIdentityState; mapping?: CircleTestnetCampaignResult | null; mappingLoading?: boolean; locked?: boolean; storedHash?: string | null; guardNull?: boolean; deferMappingRefresh?: boolean; statusResult?: SubmissionResult; statusError?: boolean };
 // Actual component handlers/JSX and exact money/terms helpers execute here.
 // Mapping, Auth, unresolved-submission and action transport boundaries alone
@@ -67,96 +61,73 @@ function setup(options: Options = {}) {
   const Balance = ({ amountStroops, compact }: { amountStroops?: bigint | null; compact?: boolean }) => React.createElement("aside", {
     "data-fixture": "available-balance", "data-compact": compact, "data-requested-stroops": amountStroops?.toString(),
   }, "Available balance");
-  const panelExports = {} as { default: (props: Record<string, unknown>) => React.ReactElement | null };
-  runInNewContext(compile("../components/ui/SubmissionStatusPanel.tsx"), { exports: panelExports,
-    require(name: string) {
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/link") return { __esModule: true, default: (props: { href: string; children: React.ReactNode }) => React.createElement("a", { href: props.href }, props.children) };
-      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      throw Error(`Unexpected actual status-panel dependency ${name}`);
+  const load = appRequire({ stubs: {
+    react: {
+      useState(initial: unknown) { const position = index++; if (!(position in cells)) cells[position] = typeof initial === "function" ? initial() : initial;
+        return [cells[position], (value: unknown) => { cells[position] = typeof value === "function" ? value(cells[position]) : value; }]; },
+      useRef(initial: unknown) { const position = index++; return cells[position] ?? (cells[position] = { current: initial }); },
+      useTransition() { return [transitionPending > 0, (action: () => Promise<unknown>) => {
+        transitionPending++; const pending = Promise.resolve(action()).finally(() => { transitionPending--; }); transitions.push(pending);
+      }]; },
     },
-  });
-  const StatusPanel = panelExports.default;
-  const exports = {} as { default: (props: { circle: Circle }) => React.ReactElement };
-  runInNewContext(code, { exports, Buffer, BigInt, JSON,
-    fetch: () => { throw Error("Network forbidden in isolated UI tests"); },
-    require(name: string) {
-      if (name === "react") return {
-        useState(initial: unknown) { const position = index++; if (!(position in cells)) cells[position] = typeof initial === "function" ? initial() : initial;
-          return [cells[position], (value: unknown) => { cells[position] = typeof value === "function" ? value(cells[position]) : value; }]; },
-        useRef(initial: unknown) { const position = index++; return cells[position] ?? (cells[position] = { current: initial }); },
-        useTransition() { return [transitionPending > 0, (action: () => Promise<unknown>) => {
-          transitionPending++; const pending = Promise.resolve(action()).finally(() => { transitionPending--; }); transitions.push(pending);
-        }]; },
+    "react/jsx-runtime": jsxRuntime,
+    "@/app/circle-donation-actions": { donateCircleTestnet(payload: CircleDonationInput) {
+      const response = deferred<CircleDonationResult>(); donations.push({ payload: structuredClone(payload), response }); return response.promise;
+    } },
+    "@/app/campaign-donor-actions": { campaignDonorRecord(id: string, input: CampaignDonorInput) {
+      calls.order.push("metadata"); const response = deferred<CampaignDonorRecordResult>(); metadata.push({ id, input: structuredClone(input), response }); return response.promise;
+    } },
+    "@/lib/ui/useCircleTestnet": { useCircleTestnet(id: string) {
+      assert.equal(id, circle.id); return { result, loading: options.mappingLoading ?? false, refresh: async () => {
+        calls.mappingRefresh++; calls.order.push("mapping-refresh");
+        if (!options.deferMappingRefresh) return result;
+        const pending = deferred<CircleTestnetCampaignResult | null>(); mappingRefreshes.push(pending); return pending.promise;
+      } };
+    } },
+    "@/lib/ui/useCirclesSignupIdentity": { useCirclesSignupIdentity(reset: () => void) {
+      resetOwner ??= reset; return { identity, refresh: () => { calls.identityRefresh++; }, captureOwnerRevision: () => revision, isCurrentOwner: (captured: number) => alive && captured === revision };
+    } },
+    "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission(context: string, guardOptions?: { keepSuccessLocked?: boolean }) {
+      assert.equal(context, `circle-donate:${circle.id}`);
+      assert.equal(guardOptions?.keepSuccessLocked, true, "Native donation must opt into recoverable success locking");
+      return { locked: guardLocked, state: guardLocked ? { kind: "locked", record: { id: "fixture", hash: guardHash } } : { kind: "clear" }, notice: guardNotice, checking: false,
+        async run(action: () => Promise<CircleDonationResult>) {
+          calls.guardRuns++; if (guardLocked) return null;
+          guardLocked = true;
+          if (options.guardNull) return null;
+          try { const response = await action(); if (response.hash) guardHash = response.hash;
+            if (!(response.ok && guardOptions?.keepSuccessLocked) && (response.ok || !response.pending)) { guardLocked = false; guardHash = null; } return response; }
+          catch { return null; }
+        },
+        async check() {
+          calls.guardChecks++; calls.order.push("guard-check");
+          if (!guardLocked || !guardHash || options.statusError) return false;
+          const response = options.statusResult ?? { ok: true, hash: guardHash };
+          if (response.hash) guardHash = response.hash;
+          if (!(response.ok && guardOptions?.keepSuccessLocked) && !response.pending) { guardLocked = false; guardHash = null; }
+          guardNotice = response.pending ? "Testnet has not returned a definitive result. Retry remains locked." : response.ok
+            ? "Testnet confirms success. The recovery safeguard remains locked until the feature verifies and saves its receipt. Do not send again."
+            : "Testnet reports a definitive failure. Refresh the feature state before another attempt.";
+          return !response.pending;
+        },
+        clearVerified(verifiedHash: string) {
+          calls.clearVerified.push(verifiedHash); calls.order.push("clear-verified");
+          if (!guardOptions?.keepSuccessLocked || !/^[a-f0-9]{64}$/.test(verifiedHash) || !guardLocked || guardHash !== verifiedHash) return false;
+          guardLocked = false; guardHash = null; guardNotice = ""; return true;
+        },
       };
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/link") return { __esModule: true, default: (props: { href: string; children: React.ReactNode }) => React.createElement("a", { href: props.href }, props.children) };
-      if (name === "@/app/circle-donation-actions") return { donateCircleTestnet(payload: CircleDonationInput) {
-        const response = deferred<CircleDonationResult>(); donations.push({ payload: structuredClone(payload), response }); return response.promise;
-      } };
-      if (name === "@/app/campaign-donor-actions") return { campaignDonorRecord(id: string, input: CampaignDonorInput) {
-        calls.order.push("metadata"); const response = deferred<CampaignDonorRecordResult>(); metadata.push({ id, input: structuredClone(input), response }); return response.promise;
-      } };
-      if (name === "@/lib/circles/donation") return { circleDonationAmount, circleDonationTerms, circleUsdDonationAmount };
-      if (name === "@/lib/campaign-donor") return { campaignDonorComment };
-      if (name === "@/lib/ui/useCircleTestnet") return { useCircleTestnet(id: string) {
-        assert.equal(id, circle.id); return { result, loading: options.mappingLoading ?? false, refresh: async () => {
-          calls.mappingRefresh++; calls.order.push("mapping-refresh");
-          if (!options.deferMappingRefresh) return result;
-          const pending = deferred<CircleTestnetCampaignResult | null>(); mappingRefreshes.push(pending); return pending.promise;
-        } };
-      } };
-      if (name === "@/lib/ui/useCirclesSignupIdentity") return { useCirclesSignupIdentity(reset: () => void) {
-        resetOwner ??= reset; return { identity, refresh: () => { calls.identityRefresh++; }, captureOwnerRevision: () => revision, isCurrentOwner: (captured: number) => alive && captured === revision };
-      } };
-      if (name === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission(context: string, guardOptions?: { keepSuccessLocked?: boolean }) {
-        assert.equal(context, `circle-donate:${circle.id}`);
-        assert.equal(guardOptions?.keepSuccessLocked, true, "Native donation must opt into recoverable success locking");
-        return { locked: guardLocked, state: guardLocked ? { kind: "locked", record: { id: "fixture", hash: guardHash } } : { kind: "clear" }, notice: guardNotice, checking: false,
-          async run(action: () => Promise<CircleDonationResult>) {
-            calls.guardRuns++; if (guardLocked) return null;
-            guardLocked = true;
-            if (options.guardNull) return null;
-            try { const response = await action(); if (response.hash) guardHash = response.hash;
-              if (!(response.ok && guardOptions?.keepSuccessLocked) && (response.ok || !response.pending)) { guardLocked = false; guardHash = null; } return response; }
-            catch { return null; }
-          },
-          async check() {
-            calls.guardChecks++; calls.order.push("guard-check");
-            if (!guardLocked || !guardHash || options.statusError) return false;
-            const response = options.statusResult ?? { ok: true, hash: guardHash };
-            if (response.hash) guardHash = response.hash;
-            if (!(response.ok && guardOptions?.keepSuccessLocked) && !response.pending) { guardLocked = false; guardHash = null; }
-            guardNotice = response.pending ? "Testnet has not returned a definitive result. Retry remains locked." : response.ok
-              ? "Testnet confirms success. The recovery safeguard remains locked until the feature verifies and saves its receipt. Do not send again."
-              : "Testnet reports a definitive failure. Refresh the feature state before another attempt.";
-            return !response.pending;
-          },
-          clearVerified(verifiedHash: string) {
-            calls.clearVerified.push(verifiedHash); calls.order.push("clear-verified");
-            if (!guardOptions?.keepSuccessLocked || !/^[a-f0-9]{64}$/.test(verifiedHash) || !guardLocked || guardHash !== verifiedHash) return false;
-            guardLocked = false; guardHash = null; guardNotice = ""; return true;
-          },
-        };
-      } };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack(fallback: string) { assert.equal(fallback, `/circles/${circle.id}`); return () => { calls.backs++; }; } };
-      if (name === "@/lib/format-stroops") return { formatStroops };
-      if (name === "@/lib/money") return { formatIllustrativeUsd };
-      if (name === "@/lib/campaign-money") return { campaignSplit };
-      if (name === "@/components/CircleTestnetSummary") return { __esModule: true, default: dummy("mapping-summary") };
-      if (name === "@/components/AvailableWalletBalance") return { __esModule: true, default: Balance };
-      if (name === "@/components/CampaignDonorActivity") return { __esModule: true, default: dummy("donor-feed") };
-      if (name === "@/components/CampaignUpdateSubscription") return { __esModule: true, default: dummy("updates-subscription") };
-      if (name === "@/components/ui/SubmissionStatusPanel") return { __esModule: true, default: StatusPanel };
-      if (name === "@/components/ui/SuccessMotion") return { __esModule: true, default: (props: { title: string; children: React.ReactNode }) => React.createElement("section", { "data-success-motion": true }, React.createElement("strong", {}, props.title), props.children) };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/lib/i18n/circle-testnet-donate") return { circleTestnetDonateCopy };
-      if (name === "@/lib/i18n/circles-content") return contentCopy;
-      if (name.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      throw Error(`Unexpected dependency ${name}`);
-    },
-  });
-  function render() { index = 0; return exports.default({ circle }); }
+    } },
+    "@/lib/ui/useGoBack": { useGoBack(fallback: string) { assert.equal(fallback, `/circles/${circle.id}`); return () => { calls.backs++; }; } },
+    "@/components/CircleTestnetSummary": { default: dummy("mapping-summary") },
+    "@/components/AvailableWalletBalance": { default: Balance },
+    "@/components/CampaignDonorActivity": { default: dummy("donor-feed") },
+    "@/components/CampaignUpdateSubscription": { default: dummy("updates-subscription") },
+    "@/components/ui/SuccessMotion": { default: (props: { title: string; children: React.ReactNode }) => React.createElement("section", { "data-success-motion": true }, React.createElement("strong", {}, props.title), props.children) },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+  }, globals: { fetch: () => { throw Error("Network forbidden in isolated UI tests"); } } });
+  const { default: StatusPanel } = load<{ default: (props: Record<string, unknown>) => React.ReactElement | null }>("@/components/ui/SubmissionStatusPanel");
+  const { default: Donate } = load<{ default: (props: { circle: Circle }) => React.ReactElement }>("@/components/CircleTestnetDonate");
+  function render() { index = 0; return Donate({ circle }); }
   function nodes(value: unknown): React.ReactElement<Record<string, unknown>>[] {
     if (Array.isArray(value)) return value.flatMap(nodes);
     if (!React.isValidElement<Record<string, unknown>>(value)) return [];
@@ -743,20 +714,10 @@ test("all used native donation strings have explicit translation output in four 
 });
 test("default route chooses native Testnet component outside local preview; preview stays separate", () => {
   for (const preview of [false, true]) {
-    const exports = {} as { default: (props: { circle: Circle }) => React.ReactElement<{ circle: Circle }>; CirclesPreviewDonateScreen: React.ComponentType<{ circle: Circle }> };
     const native = () => null;
-    runInNewContext(compile("../components/screens/CirclesDonateScreen.tsx"), { exports,
-      require(name: string) {
-        if (name === "react/jsx-runtime") return jsxRuntime;
-        if (name === "react") return React;
-        if (name === "@/lib/local-preview") return { isLocalPreview: preview };
-        if (name === "@/components/CircleTestnetDonate") return { __esModule: true, default: native };
-        // Other imports are unused by this route-selection wrapper. If the
-        // local flow is accidentally executed, its missing dependencies fail.
-        if (name.endsWith(".module.css")) return { __esModule: true, default: {} };
-        return {};
-      },
-    });
-    const rendered = exports.default({ circle }); assert.equal(rendered.type, preview ? exports.CirclesPreviewDonateScreen : native); assert.equal(rendered.props.circle, circle);
+    const screen = appRequire({ stubs: { "@/lib/local-preview": { isLocalPreview: preview }, "@/components/CircleTestnetDonate": { default: native } } })<{
+      default: (props: { circle: Circle }) => React.ReactElement<{ circle: Circle }>; CirclesPreviewDonateScreen: React.ComponentType<{ circle: Circle }>;
+    }>("@/components/screens/CirclesDonateScreen");
+    const rendered = screen.default({ circle }); assert.equal(rendered.type, preview ? screen.CirclesPreviewDonateScreen : native); assert.equal(rendered.props.circle, circle);
   }
 });

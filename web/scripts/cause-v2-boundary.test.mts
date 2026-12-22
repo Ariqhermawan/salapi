@@ -13,6 +13,7 @@ import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { checkedCauseV2UpdateText } from "../lib/cause-v2-updates.ts";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSecondsLeft, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
   type CauseV2EditCampaign } from "../lib/cause-v2-edit.ts";
+import { appRequire } from "./app-require.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const ownerWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
@@ -591,27 +592,16 @@ test("the organizer's Donations list reads the confirmed donations with the Anon
 });
 
 test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is connected (owner, 13 Dec 2026)", async () => {
-  const { default: ts } = await import("typescript");
-  const { runInNewContext } = await import("node:vm");
-  const code = ts.transpileModule(source("../lib/server/causeKyc.ts"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const load = (ready: boolean, statuses: Record<string, unknown>) => {
-    const exports: Record<string, unknown> = {};
-    runInNewContext(code, { exports, require(name: string) {
-      if (name === "server-only") return {};
-      if (name === "@/lib/cause-v2-manage") return { CAUSE_KYC_APPLICANT_TYPES: ["individual", "company"], causeKycFromSumsub };
-      if (name === "@/lib/server/circlesSignup") return { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) };
-      // Sumsub by default; the Didit Sandbox provider (NEXT_PUBLIC_KYC_PROVIDER=didit) is only selected where the flag is set.
-      if (name === "@/lib/kyc-provider") return { kycProvider: () => "sumsub" };
-      if (name === "@/lib/server/diditKyc") return { diditKycReady: () => { throw new Error("Didit must not be read"); },
-        readDiditKycStatus: () => { throw new Error("Didit must not be read"); }, readApprovedDiditPassForWallet: () => null };
-      if (name === "@/lib/server/sumsub") return { sumsubReady: () => ready, readApprovedSumsubPassForWallet: async () => null,
-        readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
-          ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } };
-      throw new Error(`Unexpected import ${name}`);
-    } });
-    return exports as { refuseLaunchWithoutKyc: (wallet: { ownerId: string; address: string }) => Promise<void>; KYC_BEFORE_LAUNCH: string };
-  };
+  const load = (ready: boolean, statuses: Record<string, unknown>) => appRequire({ stubs: {
+    "@/lib/server/circlesSignup": { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) },
+    // Sumsub by default; the Didit Sandbox provider (NEXT_PUBLIC_KYC_PROVIDER=didit) is only selected where the flag is set.
+    "@/lib/kyc-provider": { kycProvider: () => "sumsub" },
+    "@/lib/server/diditKyc": { diditKycReady: () => { throw new Error("Didit must not be read"); },
+      readDiditKycStatus: () => { throw new Error("Didit must not be read"); }, readApprovedDiditPassForWallet: () => null },
+    "@/lib/server/sumsub": { sumsubReady: () => ready, readApprovedSumsubPassForWallet: async () => null,
+      readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
+        ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } },
+  } })<typeof import("../lib/server/causeKyc.ts")>("@/lib/server/causeKyc");
   const wallet = { ownerId: "owner", address: ownerWallet };
   const refused = (ready: boolean, individual: unknown, company: unknown = "not_started") =>
     load(ready, { individual, company }).refuseLaunchWithoutKyc(wallet).then(() => false, (error: Error) => error.message);

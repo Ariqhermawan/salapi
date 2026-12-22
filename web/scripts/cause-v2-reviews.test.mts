@@ -1,12 +1,11 @@
 // Cause v2 written reviews (20261204170100_cause_v2_reviews.sql): one optional plain-text comment on a donor's own
 // confirmed on-chain rating. Only a written comment is a public row; its name follows the donor's display choice for
-// that cause. The server module runs in a VM against an in-memory table fake that honours filters, order, limit and
+// that cause. The server module runs against an in-memory table fake that honours filters, order, limit and
 // range: no database, network or session is touched.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { appRequire } from "./app-require.ts";
 import * as stellar from "@stellar/stellar-sdk";
 import * as reviews from "../lib/cause-v2-reviews.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
@@ -188,27 +187,22 @@ function server(options: { account?: Row; tables?: Partial<Tables>; fail?: strin
     return chain;
   } };
   const deployments = options.pinned ?? [{ key: "v2", contractId: contract, wasm: 2 }, { key: "v3", contractId: `C${"B".repeat(55)}`, wasm: 2 }];
-  const exports = {} as typeof import("../lib/server/causeV2Reviews.ts");
-  const code = ts.transpileModule(read("../lib/server/causeV2Reviews.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  runInNewContext(code, { exports, AbortSignal, Date, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/cause-v2-reviews") return reviews;
-    if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => fake };
-    if (name === "@/lib/supabase/env") return { supabaseAdminConfigured: () => true };
-    if (name === "@/lib/server/publicAccountPhoto") return { readPublicAccountPhotos: async (wallets: string[]) => {
+  const api = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: options.preview ?? false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => fake },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async (wallets: string[]) => {
       if (options.photoFails) throw new Error("photo read failed");
       return { complete: true, photos: new Map(wallets.filter(wallet => wallet === raterWallet).map(wallet => [wallet, `/api/public/account-photo/${wallet}?v=1`])) };
-    } };
-    if (name === "@/lib/server/accountWallet") return { readAccountWallet: async () => options.account ?? { ok: true, ownerId: rater, address: raterWallet } };
-    if (name === "@/lib/server/causeDeployments") return {
+    } },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => options.account ?? { ok: true, ownerId: rater, address: raterWallet } },
+    "@/lib/server/causeDeployments": {
       pinnedCauseV2ContractIds: () => deployments.map(entry => entry.contractId),
       causeDeployment: (key: unknown) => deployments.find(entry => entry.key === key) ?? null,
       causeDeploymentByContract: (id: unknown) => deployments.find(entry => entry.contractId === id) ?? null,
-    };
-    throw new Error(`Unexpected dependency ${name}`);
-  } });
-  return { ...exports, writes, reads, tables };
+    },
+  } })<typeof import("../lib/server/causeV2Reviews.ts")>("@/lib/server/causeV2Reviews");
+  return { ...api, writes, reads, tables };
 }
 
 test("only the rater adds a comment, once, after the rating is confirmed and within 24 hours; it is never edited", async () => {
@@ -334,19 +328,13 @@ test("the organizer or the payee of a cause cannot rate it, even with a gift of 
   const campaign = { id: "5", config: { creator, beneficiary: payee }, state: "InReview", currentStage: 0, stages: [{ amount: "1", reviewDeadline: "4102444800", proofHash: "a".repeat(64) }] };
   const prepareAs = async (address: string) => {
     const methods: string[] = [];
-    const mocks: Record<string, Record<string, unknown>> = {
+    const api = appRequire({ globals: { process: { env: {} } }, stubs: {
       "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId: rater, address }), createConfirmationIntent: async () => ({ id: reviewId(1), feeStroops: "100", expiresAt: at(0) }) },
       "@/lib/server/causeDeployments": { causeActionDeployment: () => ({ id: "5", routeId: "v3-5", key: "v3", deployment: { key: "v3", contractId: contract, version: 3 } }) },
       "@/lib/server/causeCampaignV2": { readCauseV2Campaign: async () => ({ contractId: contract, campaign, now: 2n }) },
       "@/lib/server/stellar": { sc: { u64: String, u32: String, addr: String }, readContract: async (_id: string, method: string) => method === "contribution" ? { refunded: false, stages: [31_000_000n] } : null,
         prepareContractCallAs: async (_source: string, _id: string, method: string) => { methods.push(method); return { transactionXdr: "AAAA", feeStroops: "100" }; } },
-      "@stellar/stellar-sdk": stellar as unknown as Record<string, unknown>,
-    };
-    const api = {} as { causeV2PrepareRating(routeId: string, stars: number): Promise<{ ok: boolean; error?: string }>; causeV2ReadRatingStatus(routeId: string): Promise<{ ok: boolean }> };
-    runInNewContext(ts.transpileModule(read("../app/cause-v2-actions.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-      exports: api, Buffer, URL, process: { env: {} },
-      // Every import this path does not use is an inert stub.
-      require: (name: string) => new Proxy(mocks[name] ?? {}, { get: (target, field) => field in target ? target[field as string] : () => undefined }) });
+    } })<{ causeV2PrepareRating(routeId: string, stars: number): Promise<{ ok: boolean; error?: string }>; causeV2ReadRatingStatus(routeId: string): Promise<{ ok: boolean }> }>("@/app/cause-v2-actions");
     return { rating: await api.causeV2PrepareRating("v3-5", 5), status: await api.causeV2ReadRatingStatus("v3-5"), methods };
   };
   for (const own of [creator, payee]) {

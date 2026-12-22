@@ -1,13 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import {
   QUOTE_REFRESH_MS, QUOTE_MAX_AGE_MS, validateMarketPrices, formatMarketValue,
   marketCurrency, type MarketPriceResult,
 } from "../lib/market-prices.ts";
-import * as market from "../lib/market-prices.ts";
+import { appRequire } from "./app-require.ts";
 
 const baseTime = Math.floor(Date.now() / 1000) * 1000;
 const fakeKey = "isolated-demo-key-not-a-credential";
@@ -26,11 +23,6 @@ function providerBody(time = baseTime) {
     "usd-coin": { ...q.assets.usdc.prices, last_updated_at: q.assets.usdc.updatedAt } };
 }
 function json(value: unknown, status = 200) { return new Response(JSON.stringify(value), { status }); }
-function compile(path: string) {
-  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-}
 type ResponseFixture = Response | Error | "hang" | "body-hang";
 function service(options: { responses?: ResponseFixture[]; key?: string; preview?: boolean; immediateTimeout?: boolean; timeoutOnRecovery?: boolean } = {}) {
   let now = baseTime;
@@ -40,9 +32,8 @@ function service(options: { responses?: ResponseFixture[]; key?: string; preview
   const deadlines: number[] = [];
   let cleared = 0;
   let expire: (() => void) | undefined;
-  const sandboxModule = { exports: {} as { getMarketPrices(options?: { forceRefresh?: boolean }): Promise<MarketPriceResult> } };
-  runInNewContext(compile("../lib/server/marketPrices.ts"), {
-    module: sandboxModule, exports: sandboxModule.exports, process: { env }, AbortController, TextDecoder,
+  const api = appRequire({ stubs: { "@/lib/local-preview": { isLocalPreview: options.preview ?? false } }, globals: {
+    process: { env },
     Date: class extends Date { static now() { return now; } },
     setTimeout: (callback: () => void, delay: number) => {
       deadlines.push(delay);
@@ -72,15 +63,8 @@ function service(options: { responses?: ResponseFixture[]; key?: string; preview
       }));
       return item;
     },
-    require: (name: string) => {
-      if (name === "server-only") return {};
-      if (name === "@/lib/local-preview") return { isLocalPreview: options.preview ?? false };
-      if (name === "@/lib/market-prices") return { ...market,
-        validateMarketPrices: (value: unknown, current = now) => validateMarketPrices(value, current) };
-      throw new Error(`Unexpected dependency ${name}`);
-    },
-  });
-  return { api: sandboxModule.exports, calls, env, deadlines, get cleared() { return cleared; },
+  } })<{ getMarketPrices(options?: { forceRefresh?: boolean }): Promise<MarketPriceResult> }>("@/lib/server/marketPrices");
+  return { api, calls, env, deadlines, get cleared() { return cleared; },
     advance(ms: number) { now += ms; }, setTime(value: number) { now = value; } };
 }
 
@@ -385,19 +369,15 @@ test("both stalled headers and body are bounded by the same4s deadline", async (
 });
 
 test("price route returns only safe quote JSON with browser cache disabled and exposesGET only", async () => {
-  const code = compile("../app/api/market-prices/route.ts");
-  const sandboxModule = { exports: {} as { GET(request: Request): Promise<Response> } };
   const calls: { forceRefresh?: boolean }[] = [];
-  runInNewContext(code, { module: sandboxModule, exports: sandboxModule.exports, Response, URL,
-    require: (name: string) => {
-      assert.equal(name, "@/lib/server/marketPrices");
-      return { getMarketPrices: async (options: { forceRefresh?: boolean }) => { calls.push(options); return { status: "unavailable", source: "CoinGecko", reason: "not-configured" }; } };
-    } });
-  const response = await sandboxModule.exports.GET(new Request("https://salapi.app/api/market-prices"));
+  const route = appRequire({ stubs: { "@/lib/server/marketPrices": {
+    getMarketPrices: async (options: { forceRefresh?: boolean }) => { calls.push(options); return { status: "unavailable", source: "CoinGecko", reason: "not-configured" }; },
+  } } })<{ GET(request: Request): Promise<Response> }>("../app/api/market-prices/route.ts");
+  const response = await route.GET(new Request("https://salapi.app/api/market-prices"));
   assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
-  assert.deepEqual(Object.keys(sandboxModule.exports), ["GET"]);
+  assert.deepEqual(Object.keys(route), ["GET"]);
   assert.deepEqual(await response.json(), { status: "unavailable", source: "CoinGecko", reason: "not-configured" });
-  await sandboxModule.exports.GET(new Request("https://salapi.app/api/market-prices?refresh=1"));
+  await route.GET(new Request("https://salapi.app/api/market-prices?refresh=1"));
   assert.deepEqual(calls.map(call => call.forceRefresh), [false, true]);
 });

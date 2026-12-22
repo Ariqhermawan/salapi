@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Fn = (...args: unknown[]) => unknown;
@@ -24,20 +22,14 @@ type Options = {
 };
 
 const files = {
-  i18n: "../components/I18nProvider.tsx",
-  banner: "../components/InstallBanner.tsx",
-  install: "../hooks/useInstallPrompt.ts",
+  i18n: "@/components/I18nProvider",
+  banner: "@/components/InstallBanner",
+  install: "@/hooks/useInstallPrompt",
 };
-const codes = Object.fromEntries(Object.entries(files).map(([name, path]) => [name,
-  ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText,
-])) as Record<keyof typeof files, string>;
-const config = { DEFAULT_LOCALE: "en", LOCALE_COOKIE: "salapi_locale", CURRENCY_COOKIE: "salapi_currency", isLocale: (value: unknown) => ["en", "tl", "id", "vi"].includes(String(value)) };
 const dictionaries = { DICTS: { en: { hello: "Hi {name}" }, id: { hello: "Halo {name}" }, tl: {}, vi: {} } };
 const jsx = (type: unknown, props: Record<string, unknown>) => ({ type, props });
 
-// The real components/hooks run in a VM with isolated browser primitives.
+// The real components/hooks run with isolated browser primitives.
 // Effects and subscriptions are explicit.
 // No browser, network, credentials, persistent storage or server action runs.
 function setup(module: keyof typeof files, options: Options = {}) {
@@ -122,30 +114,23 @@ function setup(module: keyof typeof files, options: Options = {}) {
     get cookie() { if (options.denyCookieRead) throw new Error("Cookie read denied"); return cookie; },
     set cookie(value: string) { if (options.denyCookieWrite) throw new Error("Cookie write denied"); cookie = value; },
   };
-  const sandbox = {
-    exports: {} as Record<string, Fn>, window: browser, document,
-    get localStorage() {
-      if (options.denyStorage) throw new Error("Storage access denied");
-      return {
-        getItem(key: string) { calls.reads++; if (options.denyReads) throw new Error("Read denied"); return storage.get(key) ?? null; },
-        setItem(key: string, value: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.set(key, value); },
-        removeItem(key: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.delete(key); },
-      };
+  const exports = appRequire({ globals: {
+    window: browser, document,
+    // A browser that denies storage throws at each use of the name.
+    localStorage: options.denyStorage ? new Proxy({}, { get() { throw new Error("Storage access denied"); } }) : {
+      getItem(key: string) { calls.reads++; if (options.denyReads) throw new Error("Read denied"); return storage.get(key) ?? null; },
+      setItem(key: string, value: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.set(key, value); },
+      removeItem(key: string) { if (options.denyWrites) throw new Error("Write denied"); calls.writes++; storage.delete(key); },
     },
-    require(name: string) {
-      if (name === "react") return hooks;
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (name === "@/lib/i18n/config") return config;
-      if (name === "@/lib/i18n/dictionaries") return dictionaries;
-      if (name === "next/navigation") return { usePathname: () => options.pathname ?? "/send" };
-      if (name === "@/hooks/useInstallPrompt") return { useInstallPrompt: () => ({ canInstall: options.canInstall ?? true, promptInstall: async () => "dismissed" }) };
-      if (name === "@/components/ui/brand") return { SalapiMark: "SalapiMark" };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ t: (key: string) => key, locale: "en", currency: "tl" }) };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw new Error(`Unexpected dependency: ${name}`);
-    },
-  };
-  runInNewContext(codes[module], sandbox);
+  }, stubs: {
+    react: hooks, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" },
+    "@/lib/i18n/dictionaries": dictionaries,
+    "next/navigation": { usePathname: () => options.pathname ?? "/send" },
+    // The file under test itself is always the real one.
+    "@/hooks/useInstallPrompt": { useInstallPrompt: () => ({ canInstall: options.canInstall ?? true, promptInstall: async () => "dismissed" }) },
+    "@/components/ui/brand": { SalapiMark: "SalapiMark" },
+    "@/components/I18nProvider": { useT: () => ({ t: (key: string) => key, locale: "en", currency: "tl" }) },
+  } })<Record<string, Fn>>(files[module]);
   function render(nextMode = mode) {
     mode = nextMode;
     let attempts = 0;
@@ -156,7 +141,7 @@ function setup(module: keyof typeof files, options: Options = {}) {
     return tree;
   }
   return {
-    exports: sandbox.exports, calls, storage, media, events, document,
+    exports, calls, storage, media, events, document,
     get cookie() { return cookie; },
     get tree() { return tree; },
     mount(callback: () => unknown, nextMode: typeof mode = "client") { root = callback; return render(nextMode); },

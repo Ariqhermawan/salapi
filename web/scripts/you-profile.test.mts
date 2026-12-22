@@ -1,11 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import * as causeV1Route from "../lib/cause-v1-route.ts";
+import { appRequire } from "./app-require.ts";
 import * as youCauses from "../lib/you-causes.ts";
-import * as recipientReview from "../lib/recipient-review.ts";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
@@ -254,12 +251,6 @@ test("You's reads wait on Stellar once, not three times one after another (17 De
   assert.equal(tabs.match(/href=\{causeHref\(cause\.route\)\} prefetch=\{false\}/g)?.length, 2);
 });
 
-/** A value made in the test's VM context, as this realm's plain data (deepEqual compares prototypes). */
-const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
-const compileTs = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-
 type YouCausesExports = { readYouCauses(supported: string[], saved: string[]): Promise<{ ok: boolean; news?: unknown;
   causes?: Array<{ route: string; organizer: { wallet: string; handle: string | null } }> }> };
 
@@ -273,36 +264,29 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
   const feeds: unknown[] = [];
   const query = (data: unknown[]) => { const chain: Record<string, unknown> = new Proxy({}, { get: (_target, prop) =>
     prop === "then" ? (resolve: (value: unknown) => void) => resolve({ data, error: null }) : () => chain }); return chain; };
-  const exports = {} as YouCausesExports;
-  runInNewContext(compileTs("../lib/server/youCauses.ts"), { exports, Promise, JSON, AbortSignal, URL, Map, Set, Array, require(name: string) {
-    if (name === "server-only") return {};
-    if (name === "@/lib/organizer-activity") return { ORGANIZER_ACTIVITY_LIMIT: 20, organizerActivityItems: (input: unknown) => { feeds.push(input); return []; } };
-    if (name === "@/lib/local-preview") return { isLocalPreview: false };
-    if (name === "@/lib/cause-v1-route") return causeV1Route;
-    if (name === "@/lib/you-causes") return youCauses;
-    if (name === "@/lib/recipient-review") return recipientReview;
-    if (name === "@/lib/server/causeCampaignV2") return {
+  const exports = appRequire({ stubs: {
+    "@/lib/organizer-activity": { organizerActivityItems: (input: unknown) => { feeds.push(input); return []; } },
+    "@/lib/server/causeCampaignV2": {
       checkedCauseV2Campaign: (id: bigint) => { calls.push(`campaign ${id}`); return campaign(String(id)); },
       projectCauseV2CatalogCause: (_campaign: unknown, row: { campaignId: string }) => ({ id: row.campaignId, title: `Cause ${row.campaignId}`,
-        coverSrc: null, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) };
-    if (name === "@/lib/server/causeDeployments") return { causeDeployment: (key: string) => ({ key, contractId: `C${key.toUpperCase()}`, asset: key === "v3" ? "USDC" : "XLM" }) };
-    if (name === "@/lib/server/causeV5Rollout") return { causeV5Phase: () => phase };
-    if (name === "@/lib/server/causeCampaignV5") return { readCauseV5: async (id: bigint) => { calls.push(`v5 ${id}`); return await campaign(`v5-${id}`)
-      ? { contractId: "CV5", campaign: { id, title: `Cause v5 ${id}`, creator: "GORG", state: "Open" } } : null; } };
-    if (name === "@/lib/server/causeV5Pages") return { causeV5Pages: async (_contract: string, [{ id }]: Array<{ id: bigint }>) => new Map([[id, { photos: ["/cover.webp"] }]]) };
-    if (name === "@/lib/server/causeV1Drafts") return { readPublishedCausesByCampaign: async (contractId: string, ids: string[]) => {
+        coverSrc: null, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) },
+    "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C${key.toUpperCase()}`, asset: key === "v3" ? "USDC" : "XLM" }) },
+    "@/lib/server/causeV5Rollout": { causeV5Phase: () => phase },
+    "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { calls.push(`v5 ${id}`); return await campaign(`v5-${id}`)
+      ? { contractId: "CV5", campaign: { id, title: `Cause v5 ${id}`, creator: "GORG", state: "Open" } } : null; } },
+    "@/lib/server/causeV5Pages": { causeV5Pages: async (_contract: string, [{ id }]: Array<{ id: bigint }>) => new Map([[id, { photos: ["/cover.webp"] }]]) },
+    "@/lib/server/causeV1Drafts": { readPublishedCausesByCampaign: async (contractId: string, ids: string[]) => {
       calls.push(`rows ${contractId} ${ids.join(",")}`);
       return ids.map(id => ({ campaignId: id, metadataJson: JSON.stringify({ organizer: { wallet: "GORG" } }) }));
-    } };
-    if (name === "@/lib/server/earlierCauseRows") return { publicEarlierCauseRows: async () => ({ ok: true, sets: [] }) };
-    if (name === "@/lib/server/publicCatalogSnapshot") return { publicCatalogSnapshot: (key: string[], read: (...args: unknown[]) => Promise<unknown>) =>
-      async (...args: unknown[]) => { const answer = await read(...args); snapshots.push({ key, args, answer }); return answer; } };
-    if (name === "@/lib/server/stellar") return { CONTRACTS: { usernameRegistry: "CREG" }, sc: { addr: (wallet: string) => wallet },
-      readContract: async (_contract: string, method: string, [wallet]: string[]) => { calls.push(`${method} ${wallet}`); return username(wallet); } };
-    if (name === "@/lib/supabase/admin") return { createSupabaseAdmin: () => ({ from: (table: string) => query(table === "cause_campaign_v2_operations" ? releases : []) }) };
-    if (name === "@/lib/supabase/env") return { SUPABASE_URL: "https://store.example", supabaseAdminConfigured: () => true };
-    throw new Error(`Unexpected dependency: ${name}`);
-  } });
+    } },
+    "@/lib/server/earlierCauseRows": { publicEarlierCauseRows: async () => ({ ok: true, sets: [] }) },
+    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (key: string[], read: (...args: unknown[]) => Promise<unknown>) =>
+      async (...args: unknown[]) => { const answer = await read(...args); snapshots.push({ key, args, answer }); return answer; } },
+    "@/lib/server/stellar": { CONTRACTS: { usernameRegistry: "CREG" }, sc: { addr: (wallet: string) => wallet },
+      readContract: async (_contract: string, method: string, [wallet]: string[]) => { calls.push(`${method} ${wallet}`); return username(wallet); } },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => query(table === "cause_campaign_v2_operations" ? releases : []) }) },
+    "@/lib/supabase/env": { SUPABASE_URL: "https://store.example", supabaseAdminConfigured: () => true },
+  } })<YouCausesExports>("@/lib/server/youCauses");
   return { exports, calls, snapshots, feeds };
 }
 
@@ -318,14 +302,14 @@ test("You's causes come from a shared snapshot per cause, so a first visit need 
   });
   const result = await exports.readYouCauses(["v3-1", "v3-2", "v3-3"], []);
   assert.equal(result.ok, true);
-  assert.deepEqual(plain(result.causes?.map(cause => [cause.route, cause.organizer.handle])), [["v3-1", "organizer"]]);
+  assert.deepEqual(result.causes?.map(cause => [cause.route, cause.organizer.handle]), [["v3-1", "organizer"]]);
   // Each cause is its own entry, keyed by its contract (the data cache outlives deployments); public data only.
   assert.deepEqual(snapshots.map(entry => [entry.key.join(":"), entry.args.join(":")]).sort(),
     [["you-cause-card:1", "v3:CV3:1"], ["you-cause-card:1", "v3:CV3:2"], ["you-cause-card:1", "v3:CV3:3"]]);
   const answer = (id: string) => snapshots.find(entry => entry.args[2] === id)?.answer as { ok: boolean; card: { stages: number } | null };
   // "Not shown" is a kept answer; "not read" is not (publicCatalogSnapshot keeps ok answers only).
-  assert.deepEqual(plain(answer("2")), { ok: true, card: null });
-  assert.deepEqual(plain(answer("3")), { ok: false, card: null });
+  assert.deepEqual(answer("2"), { ok: true, card: null });
+  assert.deepEqual(answer("3"), { ok: false, card: null });
   // A kept card may be served long after it was read, so it holds the stage count and no amount.
   assert.equal(answer("1").card?.stages, 2);
   assert.doesNotMatch(JSON.stringify(answer("1")), /5000000/);
@@ -336,7 +320,7 @@ test("You's causes come from a shared snapshot per cause, so a first visit need 
 test("a cause card names an organizer only when the on-chain record confirms them, and keeps no failed @username", async () => {
   // The published row names GORG, but Stellar says GREAL created it: GREAL's @username is read, never GORG's shown.
   const confirmed = youCausesWith(async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }), { creator: () => "GREAL" });
-  assert.deepEqual(plain((await confirmed.exports.readYouCauses(["v3-7"], [])).causes?.map(cause => cause.organizer)), [{ wallet: "GREAL", handle: "organizer" }]);
+  assert.deepEqual((await confirmed.exports.readYouCauses(["v3-7"], [])).causes?.map(cause => cause.organizer), [{ wallet: "GREAL", handle: "organizer" }]);
   assert.ok(confirmed.calls.includes("username_of GREAL"));
   // The registry's NotFound is no @username (kept); a registry that did not answer shows none and is not kept.
   const notFound = youCausesWith(async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }),
@@ -346,25 +330,25 @@ test("a cause card names an organizer only when the on-chain record confirms the
   const down = youCausesWith(async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }),
     { username: async () => { throw new Error("fetch failed"); } });
   const shown = await down.exports.readYouCauses(["v3-7"], []);
-  assert.deepEqual(plain(shown.causes?.map(cause => cause.organizer)), [{ wallet: "GORG", handle: null }]);
+  assert.deepEqual(shown.causes?.map(cause => cause.organizer), [{ wallet: "GORG", handle: null }]);
   assert.equal((down.snapshots[0].answer as { ok: boolean }).ok, false);
 });
 
 test("a cause that could not be read is left out; when none could, the tab says so instead of an empty list", async () => {
   const some = youCausesWith(async id => { if (id === "1") throw new Error("down"); return { ok: true, contractId: "CV3", campaign: { stages: [] } }; });
-  assert.deepEqual(plain((await some.exports.readYouCauses(["v3-1", "v3-2"], [])).causes?.map(cause => cause.route)), ["v3-2"]);
+  assert.deepEqual((await some.exports.readYouCauses(["v3-1", "v3-2"], [])).causes?.map(cause => cause.route), ["v3-2"]);
   const none = youCausesWith(async () => { throw new Error("down"); });
-  assert.deepEqual(plain(await none.exports.readYouCauses(["v3-1", "v3-2"], [])), { ok: false });
+  assert.deepEqual(await none.exports.readYouCauses(["v3-1", "v3-2"], []), { ok: false });
 });
 
 test("a Cause v5 cause someone gave to or saved is listed beside the others, and is not read while the switch is off", async () => {
   const answers = async (id: string) => { if (id === "v5-9") throw new Error("down"); return { ok: true, contractId: "CV3", campaign: { stages: [] } }; };
   const on = youCausesWith(answers, { phase: "preview" });
-  assert.deepEqual(plain((await on.exports.readYouCauses(["v3-1", "v5-7", "v5-9"], ["v5-7"])).causes), [
+  assert.deepEqual((await on.exports.readYouCauses(["v3-1", "v5-7", "v5-9"], ["v5-7"])).causes, [
     { route: "v3-1", title: "Cause 1", coverSrc: null, organizer: { wallet: "GORG", handle: "organizer" }, done: false },
     { route: "v5-7", title: "Cause v5 7", coverSrc: "/cover.webp", organizer: { wallet: "GORG", handle: "organizer" }, done: false }]);
   const off = youCausesWith(answers);
-  assert.deepEqual(plain((await off.exports.readYouCauses(["v3-1", "v5-7"], [])).causes?.map(cause => cause.route)), ["v3-1"]);
+  assert.deepEqual((await off.exports.readYouCauses(["v3-1", "v5-7"], [])).causes?.map(cause => cause.route), ["v3-1"]);
   assert.equal(off.calls.some(call => call.startsWith("v5 ")), false);
 });
 
@@ -377,7 +361,7 @@ test("News reads a payout's amount on Stellar when it shows it, never from a kep
   }, { releases: [{ contract_id: "CV3", campaign_id: "1", wallet_address: "GORG", action: "release", status: "confirmed" }] });
   const result = await exports.readYouCauses(["v3-1", "v3-4"], []);
   assert.equal(result.ok, true);
-  const causes = (plain(feeds) as Array<{ causes: Array<{ id: string; stageFunded: string[] }> }>)[0].causes;
+  const causes = (feeds as Array<{ causes: Array<{ id: string; stageFunded: string[] }> }>)[0].causes;
   assert.deepEqual(causes.map(cause => [cause.id, cause.stageFunded]), [["1", ["7000000", "0"]], ["4", ["0", "0"]]]);
   assert.equal(reads, 3, "one fresh read, only for the cause with a payout");
 });

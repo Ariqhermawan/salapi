@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import * as domain from "../lib/arisan-funding.ts";
 import * as feePolicy from "../lib/arisan-funding-fees.ts";
-import { arisanRoomPage } from "../lib/arisan-list.ts";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
 const contract = StrKey.encodeContract(Buffer.alloc(32, 51));
@@ -32,20 +30,12 @@ type Options = { preview?: boolean; arisanOpen?: boolean; env?: string; schedule
   result?: unknown; phase?: string; roomCount?: number; listThrowsRoom?: number;
   won?: boolean; committed?: boolean; revealed?: boolean; commitCount?: number;
   infoCadence?: { Weekly: number; Biweekly: number; Monthly: number }; infoFirstCommitWindow?: unknown };
-const compiled = ts.transpileModule(readFileSync(new URL("../app/arisan-funding-actions.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 type Api = Record<string, (...args: unknown[]) => Promise<Record<string, unknown>>>;
 function setup(options: Options = {}) {
   const calls = { auth: 0, signers: 0, reads: [] as string[], sends: [] as { method: string; args: unknown[] }[], core: 0 };
   let currentCore: Core = options.core ?? {};
-  const sandboxModule = { exports: {} as Api };
-  const dependencies = {
-    "@stellar/stellar-sdk": { StrKey },
+  const stubs = {
     "node:crypto": { randomBytes: () => Buffer.alloc(6, 2) },
-    "@/lib/arisan-funding": domain,
-    "@/lib/arisan-funding-fees": feePolicy,
-    "@/lib/arisan-list": { arisanRoomPage },
     "@/lib/local-preview": { isLocalPreview: options.preview ?? false, arisanNewRoomsOpen: options.arisanOpen ?? true },
     "@/lib/server/arisanAuthorization": { authenticatedArisanWallet: async () => {
       const index = calls.auth++;
@@ -58,7 +48,6 @@ function setup(options: Options = {}) {
       return { publicKey: options.signerViewer ?? caller, secret: "ISOLATED_TEST_SECRET", demo: options.signerDemo ?? false };
     } },
     "@/lib/server/arisanCommitment": { deriveArisanSecret: () => Buffer.alloc(32), createArisanCommitment: () => Buffer.alloc(32) },
-    "@/lib/server/arisanFundingReceipt": {},
     "@/lib/server/stellar": {
       arisanRoomsId: () => options.legacyEnv ?? legacy, CONTRACTS: { tokenXlmSac: "native-testnet-sac" },
       sc: Object.fromEntries(["u32", "u64", "addr", "sym", "str", "i128", "bytes", "unitVariant"].map(name => [name, (value: unknown) => value])),
@@ -105,7 +94,6 @@ function setup(options: Options = {}) {
         if (method === "commit_count") return options.commitCount ?? 0;
         if (method === "reveal_count") return 0;
         if (method === "winner_of") return caller;
-        if (instantTapStub(method)) return instantTapStub(method);
         throw new Error(`Unexpected readonly method ${method}`);
       },
       invokeAs: async (_secret: string, id: string, method: string, args: unknown[], policy: unknown) => {
@@ -115,16 +103,12 @@ function setup(options: Options = {}) {
       },
     },
   };
-  runInNewContext(compiled, { module: sandboxModule, exports: sandboxModule.exports, Buffer, console,
+  const api = appRequire({ stubs, globals: {
     process: { env: { ARISAN_INSTALLMENTS_CONTRACT: options.scheduled ? legacy : options.env === undefined ? contract : options.env,
       ARISAN_SCHEDULED_CONTRACT: options.scheduled ? options.scheduledEnv ?? contract : options.scheduledEnv } },
     Date: class extends Date { static now() { return now * 1000; } },
-    require(name: string) {
-      if (!(name in dependencies)) throw new Error(`Unexpected import ${name}`);
-      return dependencies[name as keyof typeof dependencies];
-    },
-  });
-  return { api: sandboxModule.exports, calls };
+  } })<Api>("@/app/arisan-funding-actions");
+  return { api, calls };
 }
 
 test("XLM decimal parsing is exact, bounded and never rounds", () => {
@@ -486,32 +470,22 @@ test("confirmed create with unreadable room remains retry-locked even after RPC 
   const cells: unknown[] = [];
   let cursor = 0, actionCalls = 0;
   const context = "arisan:funding:create-qa";
-  const globals = { window: new EventTarget(), Event,
+  const globals = { window: new EventTarget(),
     crypto: { randomUUID: () => "11111111-1111-4111-8111-111111111111" },
     sessionStorage: { getItem: (key: string) => data.get(key) ?? null,
       setItem: (key: string, value: string) => data.set(key, value), removeItem: (key: string) => data.delete(key) },
   };
-  function load<T>(path: string, dependencies: Record<string, unknown>): T {
-    const compiled = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-    const sandboxModule = { exports: {} as T };
-    runInNewContext(compiled, { ...globals, module: sandboxModule, exports: sandboxModule.exports,
-      require(name: string) { if (instantTapStub(name)) return instantTapStub(name); assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } });
-    return sandboxModule.exports;
-  }
-  const preview = { isLocalPreview: false, arisanNewRoomsOpen: true };
-  const helper = load("../lib/ui/unresolved-submission.ts", { "../local-preview": preview });
   type Guard = { locked: boolean; run(action: () => Promise<Record<string, unknown>>): Promise<unknown>;
     check(): Promise<boolean>; clearVerified(hash: string): boolean };
-  const hook = load<{ useUnresolvedSubmission(context: string, options: { keepSuccessLocked: boolean }): Guard }>("../lib/ui/useUnresolvedSubmission.ts", {
+  const hook = appRequire({ globals, stubs: {
     react: { useState(initial: unknown) { const index = cursor++; if (!(index in cells)) cells[index] = initial;
       return [cells[index], (next: unknown) => { cells[index] = next; }]; },
       useRef(initial: unknown) { const index = cursor++; return cells[index] ?? (cells[index] = { current: initial }); },
       useEffect() { /* This test drives render and storage directly, not browser events. */ } },
-    "@/lib/local-preview": preview, "./unresolved-submission": helper,
+    "@/lib/local-preview": { isLocalPreview: false, arisanNewRoomsOpen: true },
+    "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"), "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
     "@/app/actions": { checkSubmittedTransaction: async () => ({ ok: true, hash }) },
-  });
+  } })<{ useUnresolvedSubmission(context: string, options: { keepSuccessLocked: boolean }): Guard }>("@/lib/ui/useUnresolvedSubmission");
   const render = () => { cursor = 0; return hook.useUnresolvedSubmission(context, { keepSuccessLocked: true }); };
   const backend = setup({ result: { ok: true, hash, value: null } });
   await render().run(async () => { actionCalls++; return backend.api.fundingCreate(createInput); });

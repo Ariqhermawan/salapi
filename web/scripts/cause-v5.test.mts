@@ -1,15 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import * as sdk from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
-import * as campaignV5 from "../lib/cause-campaign-v5.ts";
-import * as viewModel from "../lib/cause-v5-view-model.ts";
-import * as withdrawal from "../lib/cause-v5-withdrawal.ts";
-import * as routeIds from "../lib/cause-deployment.ts";
-import * as memoize from "../lib/server/memoize-success.ts";
-import { IDS, loadRegistry, source, strict, transpiled } from "./usdc-registry-fixture.mts";
+import { causeV5PublicView } from "../lib/cause-v5-view-model.ts";
+import { IDS, loadRegistry, source, strict } from "./usdc-registry-fixture.mts";
 
 // Cause v5 (withdraw anytime): the strict contract reader, its switch, its public route and its id migration. With
 // SALAPI_CAUSE_V5 unset none of it exists for a visitor, and nothing is read on Stellar or in the database for it.
@@ -62,7 +58,7 @@ test("every field is read from its own place, and the donor view keeps each figu
     refunded: 300n, forfeited: 40n, pool: 6_660n, incomeHeld: 62n, feeHeld: 13n, feeBase: 84n, incomeClaimable: 95n, incomeClaimed: 106n,
     proofCount: 3, lastProofAt: 1_700_000_002n, frozenAt: 1_700_000_003n, unlisted: true,
   });
-  assert.deepEqual(viewModel.causeV5PublicView(campaign, { ...UNREAD, page: PAGE }), {
+  assert.deepEqual(causeV5PublicView(campaign, { ...UNREAD, page: PAGE }), {
     routeId: "v5-7", title: campaign.title, category: "Education", summary: campaign.summary, photoUrl: "https://salapi.app/p.jpg", page: PAGE, network: "testnet",
     state: "Frozen", unlisted: true, kycWaived: true, creator: CREATOR, createdAt: 1_700_000_001_000, deadlineAt: 1_700_000_004_000,
     goalUnits: "117", donatedUnits: "9000", donorCount: 4, withdrawnUnits: "2000", poolUnits: "6660", organizerFeeBps: 300, proofCount: 3,
@@ -111,7 +107,7 @@ test("the parser reads every field the contract still writes", () => {
 });
 
 test("the donor view is digit strings and milliseconds; an unread withdrawal list is null, an empty one is empty", () => {
-  const view = viewModel.causeV5PublicView(parseCauseV5Campaign(onChain()), UNREAD);
+  const view = causeV5PublicView(parseCauseV5Campaign(onChain()), UNREAD);
   assert.equal(view.routeId, "v5-7");
   assert.equal(view.donatedUnits, "1000000000");
   assert.equal(view.withdrawnUnits, "250000000");
@@ -121,50 +117,36 @@ test("the donor view is digit strings and milliseconds; an unread withdrawal lis
   assert.equal(view.network, "testnet");
   assert.ok(!JSON.stringify(view).includes(CAUSE_WALLET), "the cause wallet is not part of the donor view");
   const fresh = parseCauseV5Campaign(onChain({ withdrawn: 0n, withdrawal_count: 0 }));
-  assert.deepEqual(viewModel.causeV5PublicView(fresh, UNREAD).withdrawals, []);
+  assert.deepEqual(causeV5PublicView(fresh, UNREAD).withdrawals, []);
   assert.equal(view.gifts, null, "four people gave and their gifts were not read");
-  assert.deepEqual(viewModel.causeV5PublicView(parseCauseV5Campaign(onChain({ donor_count: 0 })), UNREAD).gifts, []);
+  assert.deepEqual(causeV5PublicView(parseCauseV5Campaign(onChain({ donor_count: 0 })), UNREAD).gifts, []);
 });
 
 /** lib/server/causeCampaignV5.ts and its public route over the real registry, with Stellar stubbed. */
 function server(setting: string | undefined, contract: Partial<Record<string, unknown>> = {}, localPreview = false) {
-  const registry = loadRegistry({ pin: { v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_CAUSE_V5: setting } });
+  const { env, stellar } = loadRegistry({ pin: { v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_CAUSE_V5: setting } });
   const reads: string[] = [];
   const answers: Record<string, unknown> = { version: 5, config: [IDS.usdcSac, IDS.usdcVault, SALAPI, new Uint8Array(32).fill(4)], campaign: onChain(), ...contract };
-  const load = <T,>(path: string, modules: Record<string, unknown>): T => {
-    const exports = {} as T;
-    runInNewContext(transpiled(path), { exports, Buffer, Error, Uint8Array, URL, Response, process: { env: registry.env }, require(name: string) {
-      if (name === "server-only") return {};
-      if (Object.hasOwn(modules, name)) return modules[name];
-      throw new Error(`Unexpected import ${name} in ${path}`);
-    } });
-    return exports;
-  };
-  const rollout = registry.causeV5Rollout;
-  const reader = load<typeof import("../lib/server/causeCampaignV5.ts")>("../lib/server/causeCampaignV5.ts", {
-    "@stellar/stellar-sdk": sdk, "@/lib/cause-campaign-v5": campaignV5, "@/lib/cause-v5-view-model": viewModel,
-    "@/lib/local-preview": { isLocalPreview: localPreview }, "@/lib/server/causeDeployments": registry.causes, "@/lib/server/causeV5Rollout": rollout,
-    "@/lib/server/memoize-success": memoize,
-    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, sc: { u64: (value: bigint) => value },
+  const load = appRequire({ globals: { process: { env } }, stubs: {
+    "@/lib/local-preview": { isLocalPreview: localPreview },
+    "@/lib/server/stellar": strict("stellar", { ...stellar, sc: { u64: (value: bigint) => value },
       async readContract(contractId: string, method: string) {
         assert.equal(contractId, IDS.v5);
         reads.push(method);
         if (answers[method] instanceof Error) throw answers[method];
         return answers[method];
       } }),
-  });
-  const views = load<typeof import("../lib/server/causeV5Views.ts")>("../lib/server/causeV5Views.ts", {
-    "@/lib/cause-deployment": routeIds, "@/lib/cause-v5-view-model": viewModel, "@/lib/cause-v5-withdrawal": withdrawal, "@/lib/server/causeCampaignV5": reader,
-    "@/lib/server/causeV5Rollout": rollout, "@/lib/server/causeV5Destination": strict("destination", {}), "@/lib/server/confirmationIntent": strict("intent", {}),
+    "@/lib/server/causeV5Destination": strict("destination", {}), "@/lib/server/confirmationIntent": strict("intent", {}),
     "@/lib/server/causeV5Withdrawals": strict("withdrawals", { publicCauseV5Withdrawals: async () => { reads.push("withdrawals"); return null; } }),
     "@/lib/server/causeV5Proofs": strict("proofs", { publicCauseV5Proofs: async () => { reads.push("proofs"); return []; } }),
     "@/lib/server/causeV5Gifts": strict("gifts", { publicCauseV5Gifts: async () => { reads.push("gifts"); return []; } }),
     "@/lib/server/causeV5Pages": strict("pages", { causeV5Pages: async () => { reads.push("pages"); return new Map([[7n, PAGE]]); } }),
     "@/lib/supabase/admin": strict("admin", {}),
-  });
-  const route = load<typeof import("../app/api/public/cause-campaign-v5/[id]/route.ts")>("../app/api/public/cause-campaign-v5/[id]/route.ts", {
-    "@/lib/cause-deployment": routeIds, "@/lib/server/causeV5Views": views, "@/lib/server/causeV5Rollout": rollout,
-  });
+  } });
+  const rollout = load<typeof import("../lib/server/causeV5Rollout.ts")>("@/lib/server/causeV5Rollout");
+  const reader = load<typeof import("../lib/server/causeCampaignV5.ts")>("@/lib/server/causeCampaignV5");
+  const views = load<typeof import("../lib/server/causeV5Views.ts")>("@/lib/server/causeV5Views");
+  const route = load<typeof import("../app/api/public/cause-campaign-v5/[id]/route.ts")>("@/app/api/public/cause-campaign-v5/[id]/route");
   const get = async (id: string, search = "") => {
     const response = await route.GET(new Request(`https://salapi.app/api/public/cause-campaign-v5/${id}${search}`), { params: Promise.resolve({ id }) });
     return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
@@ -207,20 +189,14 @@ test("Learn and Terms tell only a viewer who sees Cause v5 about it, and ask who
 
 test("Create opens the v5 wizard only for whoever the switch names; everyone else gets today's wizard and its actions", async () => {
   const open = async (setting: string | undefined, user: string, kind?: string) => {
-    const { causes } = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault },
+    const { env, stellar } = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault },
       env: { SALAPI_CAUSE_V5: setting, SALAPI_USDC_ROLLOUT: "default", SALAPI_USDC_ROLLOUT_OWNERS: "owner" } });
-    const modules: Record<string, unknown> = {
-      "next/navigation": strict("navigation", {}), "react/jsx-runtime": { jsx: (_type: unknown, props: unknown) => props },
-      "@/components/screens/PrototypeCreateCauseScreen": { default: "wizard" }, "@/lib/local-preview": { isLocalPreview: false },
-      "@/lib/server/causeDeployments": causes, "@/lib/server/causeKyc": strict("kyc", { kycReady: () => false }), "@/lib/server/causeV1Drafts": strict("drafts", {}),
-      "@/lib/server/e2eHarness": { harnessCreateStart: () => null },
+    const page = appRequire({ globals: { process: { env } }, stubs: {
+      "react/jsx-runtime": { jsx: (_type: unknown, props: unknown) => props },
+      "@/components/screens/PrototypeCreateCauseScreen": { default: "wizard" },
+      "@/lib/server/stellar": strict("stellar", stellar), "@/lib/server/causeKyc": strict("kyc", { kycReady: () => false }), "@/lib/server/causeV1Drafts": strict("drafts", {}),
       "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => ({ ok: true, ownerId: user, address: CREATOR }) },
-    };
-    const page = {} as { default(props: unknown): Promise<Record<string, unknown>> };
-    runInNewContext(transpiled("../app/create/page.tsx"), { exports: page, URLSearchParams, Promise, setTimeout, clearTimeout, require(name: string) {
-      if (Object.hasOwn(modules, name)) return modules[name];
-      throw new Error(`Unexpected import ${name}`);
-    } });
+    } })<{ default(props: unknown): Promise<Record<string, unknown>> }>("@/app/create/page");
     const { deploymentKey, contractId, initialRecurring } = await page.default({ searchParams: Promise.resolve({ kind, version: "v5" }) });
     return { deploymentKey, contractId, initialRecurring };
   };

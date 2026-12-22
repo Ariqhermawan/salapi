@@ -2,39 +2,24 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
+import { fileURLToPath } from "node:url";
 import { VALUE_UNAVAILABLE, atTimeFigure, dollarsOrUnavailable, xlmNowFigure } from "../lib/xlm-dollars.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
+import { appRequire } from "./app-require.ts";
 
 // Owner decision (Farrel, 7 Dec 2026): once a viewer's money is USDC, no screen shows an XLM amount except the network
 // fee. The root layout decides two flags per request (lib/server/xlmDisplay.ts): `viewer` (usdcForUser) and `catalog`
 // (the phase only, [C8]). Both are false in `off` and for a non-owner in `preview`, which therefore read as before.
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const compile = (path: string) => ts.transpileModule(source(path), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-
-function load<T>(path: string, modules: Record<string, unknown>, env: Record<string, string | undefined> = {}): T {
-  const exports = {} as T;
-  runInNewContext(compile(path), { exports, Error, process: { env }, require(name: string) {
-    if (name === "server-only") return {};
-    if (Object.hasOwn(modules, name)) return modules[name];
-    throw new Error(`Unexpected import ${name} in ${path}`);
-  } });
-  return exports;
-}
 
 const OWNER = "7175a32f-0dbc-4ac3-96cf-b95f1f5fead6";
 function flags(env: Record<string, string | undefined>, options: { viewer?: string | null; harness?: "default" | null } = {}) {
-  const rollout = load<typeof import("../lib/server/usdcRollout.ts")>("../lib/server/usdcRollout.ts", {}, env);
   const reads = { session: 0 };
-  const display = load<typeof import("../lib/server/xlmDisplay.ts")>("../lib/server/xlmDisplay.ts", {
-    "@/lib/server/usdcRollout": rollout,
+  const display = appRequire({ globals: { process: { env } }, stubs: {
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harness ?? null },
     "@/lib/server/userWallet": { currentUserId: async () => { reads.session += 1; return options.viewer ?? null; } },
-  }, env);
+  } })<typeof import("../lib/server/xlmDisplay.ts")>("@/lib/server/xlmDisplay");
   return { display, reads };
 }
 
@@ -69,7 +54,7 @@ test("the root layout decides the flags on the server and provides them to every
 });
 
 test("[C8] nothing public or edge-cached reads the per-viewer flags", () => {
-  const root = new URL("../app/api/public/", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("../app/api/public/", import.meta.url));
   const files: string[] = [];
   const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) walk(path); else files.push(path); } };
   walk(root);

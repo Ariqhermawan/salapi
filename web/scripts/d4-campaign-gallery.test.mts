@@ -1,12 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import * as helpers from "../lib/campaign-media.ts";
+import { appRequire } from "./app-require.ts";
+import type * as helpers from "../lib/campaign-media.ts";
 import { campaignGalleryCopy } from "../lib/i18n/campaign-gallery.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
 
@@ -19,9 +17,6 @@ const readResult = (overrides: Partial<helpers.CampaignMediaEnvelope> = {}): hel
   photos, updatedAt: "2026-10-06T00:00:00Z", ownerId: owner, canManage: true, permissionCode: null, ...overrides,
 });
 const fileBatch = (count = 3) => Array.from({ length: count }, (_, index) => new File([`fixture-${index}`], `photo-${index}.jpg`, { type: "image/jpeg" }));
-function compile(path: string) {
-  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-}
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (error: unknown) => void; const promise = new Promise<T>((done, fail) => { resolve = done; reject = fail; }); return { promise, resolve, reject }; }
 async function flush() { for (let index = 0; index < 15; index++) await Promise.resolve(); }
 type Session = { user: { id: string } } | null;
@@ -39,35 +34,32 @@ function hookHarness({ initialOwner = owner as string | null, configured = true,
   const reads: { id: string; response: ReturnType<typeof deferred<helpers.CampaignMediaResult>> }[] = [];
   const writes: { id: string; owner: string; data: FormData; response: ReturnType<typeof deferred<helpers.CampaignMediaResult>> }[] = [];
   const calls = { subscriptions: 0, unsubscribed: 0 };
-  const exports = {} as typeof import("../components/useD4CampaignMedia");
   const equal = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
-  runInNewContext(compile("../components/useD4CampaignMedia.ts"), {
-    exports, FormData, File, queueMicrotask, window: { addEventListener: (name: string, callback: () => void) => listeners.set(name, callback), removeEventListener: (name: string) => listeners.delete(name) },
-    require(dependency: string) {
-      if (dependency === "react") return {
+  const hook = appRequire({
+    globals: { window: { addEventListener: (name: string, callback: () => void) => listeners.set(name, callback), removeEventListener: (name: string) => listeners.delete(name) } },
+    stubs: {
+      react: {
         startTransition(callback: () => void) { callback(); },
         useState(initial: unknown) { const index = stateCursor++; if (index >= state.length) state[index] = initial; return [state[index], (value: unknown) => { state[index] = typeof value === "function" ? value(state[index]) : value; }]; },
         useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); },
         useCallback(value: unknown, deps: unknown[]) { const index = callbackCursor++; if (!callbacks[index] || !equal(callbacks[index].deps, deps)) callbacks[index] = { value, deps }; return callbacks[index].value; },
         useEffect(callback: () => void | (() => void), deps: unknown[]) { const index = effectCursor++; if (!effects[index]) effects[index] = { callback, deps, pending: true }; else if (!equal(effects[index].deps, deps)) effects[index] = { ...effects[index], callback, deps, pending: true }; },
-      };
-      if (dependency === "@/lib/campaign-media") return helpers;
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => configured };
-      if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: typeof authCallback) {
+      },
+      "@/lib/supabase/env": { supabaseConfigured: () => configured },
+      "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { onAuthStateChange(callback: typeof authCallback) {
         calls.subscriptions++; authCallback = callback;
         queueMicrotask(() => callback!("INITIAL_SESSION", sessionOwner ? { user: { id: sessionOwner } } : null));
         return { data: { subscription: { unsubscribe() { calls.unsubscribed++; } } } };
-      } } }) };
-      if (dependency === "@/app/campaign-media-actions") return {
+      } } }) },
+      "@/app/campaign-media-actions": {
         campaignMedia(id: string) { const response = deferred<helpers.CampaignMediaResult>(); reads.push({ id, response }); return response.promise; },
         saveCampaignMedia(id: string, expectedOwner: string, data: FormData) { const response = deferred<helpers.CampaignMediaResult>(); writes.push({ id, owner: expectedOwner, data, response }); return response.promise; },
-      };
-      throw new Error(`Unexpected dependency ${dependency}`);
+      },
     },
-  });
+  })<typeof import("../components/useD4CampaignMedia.ts")>("@/components/useD4CampaignMedia");
   const render = (nextProps = props) => {
     props = nextProps; stateCursor = refCursor = effectCursor = callbackCursor = 0;
-    const result = exports.useD4CampaignMedia(props);
+    const result = hook.useD4CampaignMedia(props);
     for (const effect of effects) if (effect.pending) { effect.cleanup?.(); effect.cleanup = effect.callback(); effect.pending = false; }
     return result;
   };
@@ -163,23 +155,14 @@ const forbidden = () => { throw new Error("Unexpected external boundary"); };
 function componentHarness(locale: typeof LOCALES[number], state: Partial<HookState> = {}) {
   const states: unknown[] = [], refs: { current: unknown }[] = [];
   let stateCursor = 0, refCursor = 0;
-  const exports = {} as { default: (props: React.ComponentProps<typeof import("../components/D4CampaignGallery").default>) => React.ReactElement };
-  runInNewContext(compile("../components/D4CampaignGallery.tsx"), { exports, File, URL, queueMicrotask,
-    require(dependency: string) {
-      if (dependency === "react") return { ...React, useEffect: () => {}, useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; }, useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); } };
-      if (dependency === "react/jsx-runtime") return jsxRuntime;
-      if (dependency === "next/image") return { __esModule: true, default: (props: { src: string; alt: string; onError?: () => void }) => React.createElement("img", { src: props.src, alt: props.alt }) };
-      if (dependency === "@/components/ui/MediaImage") return { __esModule: true, default: (props: { src: string; alt: string }) => React.createElement("img", { src: props.src, alt: props.alt }) };
-      if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (dependency === "@/lib/i18n/campaign-gallery") return { campaignGalleryCopy };
-      if (dependency === "@/lib/campaign-media") return helpers;
-      if (dependency === "@/lib/ui/campaign-photo-preparation") return { prepareCampaignPhotos: forbidden, CampaignPhotoPreparationError: Error };
-      if (dependency === "./useD4CampaignMedia") return { useD4CampaignMedia: () => ({ key: "fixture", result: null, editOwner: null, status: "ready", pending: false, message: null, code: null, reload: forbidden, publish: forbidden, ...state }) };
-      if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      throw new Error(`Unexpected dependency ${dependency}`);
-    },
-  });
-  return { render(props: React.ComponentProps<typeof import("../components/D4CampaignGallery").default> = baseProps) { stateCursor = refCursor = 0; return exports.default(props); } };
+  const Gallery = appRequire({ stubs: {
+    react: { ...React, useEffect: () => {}, useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; }, useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); } },
+    "@/components/ui/MediaImage": { default: (props: { src: string; alt: string }) => React.createElement("img", { src: props.src, alt: props.alt }) },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+    "@/lib/ui/campaign-photo-preparation": { prepareCampaignPhotos: forbidden },
+    "@/components/useD4CampaignMedia": { useD4CampaignMedia: () => ({ key: "fixture", result: null, editOwner: null, status: "ready", pending: false, message: null, code: null, reload: forbidden, publish: forbidden, ...state }) },
+  } })<typeof import("../components/D4CampaignGallery.tsx")>("@/components/D4CampaignGallery").default as (props: React.ComponentProps<typeof import("../components/D4CampaignGallery").default>) => React.ReactElement;
+  return { render(props: React.ComponentProps<typeof import("../components/D4CampaignGallery").default> = baseProps) { stateCursor = refCursor = 0; return Gallery(props); } };
 }
 function elements(tree: unknown): React.ReactElement<Record<string, unknown>>[] {
   if (!React.isValidElement<Record<string, unknown>>(tree)) return Array.isArray(tree) ? tree.flatMap(elements) : [];
@@ -227,31 +210,24 @@ function editorHarness() {
   const preparations: { files: File[]; response: ReturnType<typeof deferred<File[]>> }[] = [];
   const publications: { files: readonly File[]; consent: boolean; response: ReturnType<typeof deferred<boolean>> }[] = [];
   const created: string[] = [], revoked: string[] = [];
-  const exports = {} as { default: (props: typeof baseProps) => React.ReactElement };
-  runInNewContext(compile("../components/D4CampaignGallery.tsx"), { exports, File, queueMicrotask,
-    URL: { createObjectURL() { const url = `blob:fixture-${created.length + 1}`; created.push(url); return url; }, revokeObjectURL(url: string) { revoked.push(url); } },
-    require(dependency: string) {
-      if (dependency === "react") return { ...React,
+  const Gallery = appRequire({
+    globals: { URL: { createObjectURL() { const url = `blob:fixture-${created.length + 1}`; created.push(url); return url; }, revokeObjectURL(url: string) { revoked.push(url); } } },
+    stubs: {
+      react: { ...React,
         useState(initial: unknown) { const index = stateCursor++; if (index >= states.length) states[index] = initial; return [states[index], (value: unknown) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; },
         useRef(initial: unknown) { const index = refCursor++; return refs[index] ?? (refs[index] = { current: initial }); },
         useEffect(callback: () => void | (() => void), deps: unknown[]) { const index = effectCursor++; if (!effects[index]) effects[index] = { deps, callback, pending: true }; else if (deps.length !== effects[index].deps.length || deps.some((value, i) => !Object.is(value, effects[index].deps[i]))) effects[index] = { ...effects[index], deps, callback, pending: true }; },
-      };
-      if (dependency === "react/jsx-runtime") return jsxRuntime;
-      if (dependency === "next/image") return { __esModule: true, default: "img" };
-      if (dependency === "@/components/ui/MediaImage") return { __esModule: true, default: "img" };
-      if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale: "en" }) };
-      if (dependency === "@/lib/i18n/campaign-gallery") return { campaignGalleryCopy };
-      if (dependency === "@/lib/campaign-media") return helpers;
-      if (dependency === "@/lib/ui/campaign-photo-preparation") return { CampaignPhotoPreparationError: Error,
-        prepareCampaignPhotos(files: File[]) { const response = deferred<File[]>(); preparations.push({ files, response }); return response.promise; } };
-      if (dependency === "./useD4CampaignMedia") return { useD4CampaignMedia: () => ({ key: "fixture", editOwner, result: readResult(), status: "ready", pending: false, message: null, code: null, reload: forbidden,
-        publish(files: readonly File[], consent: boolean) { const response = deferred<boolean>(); publications.push({ files, consent, response }); return response.promise; } }) };
-      if (dependency.endsWith(".module.css")) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-      throw new Error(`Unexpected dependency ${dependency}`);
+      },
+      "@/components/ui/MediaImage": { default: "img" },
+      "@/components/I18nProvider": { useT: () => ({ locale: "en" }) },
+      "@/lib/ui/campaign-photo-preparation": {
+        prepareCampaignPhotos(files: File[]) { const response = deferred<File[]>(); preparations.push({ files, response }); return response.promise; } },
+      "@/components/useD4CampaignMedia": { useD4CampaignMedia: () => ({ key: "fixture", editOwner, result: readResult(), status: "ready", pending: false, message: null, code: null, reload: forbidden,
+        publish(files: readonly File[], consent: boolean) { const response = deferred<boolean>(); publications.push({ files, consent, response }); return response.promise; } }) },
     },
-  });
+  })<typeof import("../components/D4CampaignGallery.tsx")>("@/components/D4CampaignGallery").default as (props: typeof baseProps) => React.ReactElement;
   const render = () => {
-    stateCursor = refCursor = effectCursor = 0; const tree = exports.default(baseProps);
+    stateCursor = refCursor = effectCursor = 0; const tree = Gallery(baseProps);
     for (const effect of effects) if (effect.pending) { effect.cleanup?.(); effect.cleanup = effect.callback(); effect.pending = false; }
     return tree;
   };
