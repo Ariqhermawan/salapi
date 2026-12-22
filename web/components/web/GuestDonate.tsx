@@ -13,7 +13,11 @@ import { usdShort } from "@/lib/ui/usd-short";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
 import { causeCopy } from "@/lib/i18n/cause-v42";
 import { welcomeCopy } from "@/lib/i18n/welcome";
+import { amountInput } from "@/lib/ui/amount-input";
+import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
+import { formatLocalText, usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { WELCOME_AMOUNTS } from "@/lib/welcome";
+import TypeInRow from "@/components/wallet/TypeInRow";
 import { GoogleMark } from "@/components/welcome/GoogleMark";
 import styles from "./GuestDonate.module.css";
 
@@ -27,7 +31,7 @@ import styles from "./GuestDonate.module.css";
  * the gift then goes through the signed-in Prepare → Confirm → Reconcile path as any other.
  */
 export default function GuestDonate({ cause, onSignIn, mini = true, heading = true, photo = cause.coverSrc }: {
-  cause: HomeCause; onSignIn: (amount: string) => void;
+  cause: HomeCause; /** The exact dollars, and what was typed when that was a local amount. */ onSignIn: (amount: AmountCarried) => void;
   /** The cause's small card above the amount (the popup on a computer); the phone's sheet shows the cause above instead. */
   mini?: boolean;
   /** The Donate heading over the amount; the phone's Amount sheet names its step instead (Usulan C, 20 Dec 2026). */
@@ -38,9 +42,14 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
   const { locale } = useT();
   const t = causeCopy(locale);
   const field = useId();
-  // The typed text, as on the signed-in Donate: "" until a digit, then whole cents through donateAmountCents.
-  const [amount, setAmount] = useState("");
+  // As on the signed-in Donate: typed in the Currency setting (K10), and `amount` is the exact dollars it makes, "" until
+  // a digit, then whole cents through donateAmountCents.
+  const typed = useLocalAmount(true);
+  const amount = typed.usd;
   const cents = donateAmountCents(amount);
+  const edit = (next: string) => { if (typed.accepts(next, text => DONATE_AMOUNT_DRAFT.test(text))) typed.edit(next); };
+  const figure = amountInput(typed.text, typed.local, edit);
+  const presets = typed.presets(null);
   const ready = cents !== null && cents >= DONATE_MIN_CENTS;
   const short = amount !== "" && !ready;
   const [gate, setGate] = useState(false);
@@ -51,10 +60,10 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
   const goal = figures.goal?.replace(/\.00$/, "") ?? null;
 
   if (gate) return <div className={styles.gate} data-testid="guest-donate-gate">
-    <h3>{welcomeCopy(locale, "Sign in to donate {amount}", { amount: usdShort(amount) })}</h3>
+    <h3>{welcomeCopy(locale, "Sign in to donate {amount}", { amount: typed.local ? formatLocalText(typed.text, typed.local) : usdShort(amount) })}</h3>
     <p>{welcomeCopy(locale, "Your wallet is created when you sign in, with no seed phrase to write down.")}</p>
     <button ref={google} type="button" className={styles.google}
-      onClick={() => { sparkAt(google.current, { color: "#fff" }); onSignIn(amount); }}>
+      onClick={() => { sparkAt(google.current, { color: "#fff" }); onSignIn(typed.carried); }}>
       <span className={styles.gg} aria-hidden="true"><GoogleMark size={16} /></span>{welcomeCopy(locale, "Continue with Google")}</button>
     <button type="button" className={styles.link} onClick={() => setGate(false)}>{welcomeCopy(locale, "Back")}</button>
   </div>;
@@ -71,13 +80,14 @@ export default function GuestDonate({ cause, onSignIn, mini = true, heading = tr
     <div className={styles.amount}>
       {/* Under $1 the field's own line says so, in Donate's error orange: the popup's column has no line to spare (C34). */}
       <label htmlFor={field} className={short ? styles.error : undefined} aria-live="polite">
-        {short ? t("Enter $1 or more.") : welcomeCopy(locale, "Amount · USD")}</label>
-      <AmountTapArea className={styles.big}><span>$</span><input id={field} data-testid="guest-donate-amount" inputMode="decimal"
-        autoComplete="off" placeholder="0" value={amount} style={{ width: `${Math.max(1, amount.length)}ch` }} aria-invalid={short || undefined}
-        onChange={event => { if (DONATE_AMOUNT_DRAFT.test(event.target.value)) setAmount(event.target.value); }} /></AmountTapArea>
-      <div className={styles.chips} role="group" aria-label={welcomeCopy(locale, "Choose an amount")}>
-        {WELCOME_AMOUNTS.map(value => <button key={value} type="button" aria-pressed={cents === value * 100}
-          onClick={() => setAmount(String(value))}>${value}</button>)}
+        {short ? typed.minimum(t("Enter $1 or more.")) : welcomeCopy(locale, "Amount · USD").replace("USD", typed.code)}</label>
+      <AmountTapArea className={styles.big} {...figure.row}><span>{typed.symbol}</span><input id={field} data-testid="guest-donate-amount" inputMode="decimal"
+        autoComplete="off" placeholder="0" {...figure.field} aria-invalid={short || undefined} /></AmountTapArea>
+      <TypeInRow typed={typed} units={cents ? usdCentsToUsdcUnits(BigInt(cents)) : null} typing onFlip={() => typed.flip()} />
+      <div className={styles.chips} role="group" aria-label={welcomeCopy(locale, "Choose an amount")} data-local={presets ? "" : undefined}>
+        {presets ? presets.map(({ label, text }) => <button key={text} type="button" aria-pressed={typed.text === text}
+          onClick={() => edit(text)}>{label}</button>) : WELCOME_AMOUNTS.map(value => <button key={value} type="button" aria-pressed={cents === value * 100}
+          onClick={() => edit(String(value))}>${value}</button>)}
       </div>
     </div>
     <div className={styles.pay}><span>{welcomeCopy(locale, "Pay from")}</span><b>{welcomeCopy(locale, "Salapi balance · after sign-in")}</b></div>

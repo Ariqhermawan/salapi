@@ -6,14 +6,17 @@
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import AmountTapArea from "@/components/ui/AmountTapArea";
 import MoneyFlow from "@/components/ui/MoneyFlow";
+import type { LocalCurrency } from "@/lib/local-amount";
+import { amountInput } from "@/lib/ui/amount-input";
 import styles from "./AmountCard.module.css";
 
 /** True while the amount field has focus. Typing answers at once, so nothing rolls while it is true. */
 const Typing = createContext(false);
 
 /** A figure worked out from the amount (≈ XLM). It rolls with the amount and answers at once while typing. */
-export function Equivalent({ value }: { value: string }) {
-  return <MoneyFlow value={value} animated={!useContext(Typing)} />;
+export function Equivalent({ value, typing }: { value: string; /** The field's focus, outside an AmountCard. */ typing?: boolean }) {
+  const inCard = useContext(Typing);
+  return <MoneyFlow value={value} animated={!(typing ?? inCard)} />;
 }
 
 /** "Lets 5. through": an in-progress amount, up to six digits and two decimals (src/lib/money.ts isAmountDraft). */
@@ -38,28 +41,30 @@ type Props = {
   off?: boolean;
   /** The amount field's own validation: the default lets through what isAmountDraft allows. */
   accept?: (text: string) => boolean;
-  /** The currency sign before the figure: "$" unless the screen types in another currency (Send, K10). */
+  /** The currency sign before the figure: "$" unless the screen types in another currency (K10). */
   symbol?: string;
+  /** The local currency being typed, which groups the digits; null for dollars. */
+  local?: LocalCurrency | null;
 };
 
-export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, accept = isAmountDraft, symbol = "$" }: Props) {
+export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, accept = isAmountDraft, symbol = "$", local = null }: Props) {
   const [typing, setTyping] = useState(false);
+  const figure = amountInput(text, local, next => { if (accept(next)) onChange(next); });
   const input = useRef<HTMLInputElement>(null);
   return <Typing.Provider value={typing}>
     <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
-      <AmountTapArea className={styles.figure} data-amount-row="">
+      <AmountTapArea className={styles.figure} data-amount-row="" {...figure.row}>
         <span className={styles.dollar} aria-hidden>{symbol}</span>
         <span className={styles.field} data-rolling={!typing || undefined}>
-          <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" value={text} placeholder="0"
-            aria-invalid={invalid || undefined} disabled={off} style={{ width: `${Math.max(1, text.length)}ch` }}
-            onChange={event => { if (accept(event.target.value)) onChange(event.target.value); }}
+          <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" placeholder="0"
+            aria-invalid={invalid || undefined} disabled={off} {...figure.field}
             onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
-          {!typing ? <span className={styles.roll} data-empty={text === "" || undefined} aria-hidden><MoneyFlow value={text || "0"} /></span> : null}
+          {!typing ? <span className={styles.roll} data-empty={text === "" || undefined} aria-hidden><MoneyFlow value={figure.shown || "0"} point={figure.point} /></span> : null}
         </span>
       </AmountTapArea>
       {sub ? <div className={styles.sub}>{sub}</div> : null}
-      <div className={styles.presets} role="group" aria-label={presetsLabel}>
+      <div className={styles.presets} role="group" aria-label={presetsLabel} data-local={local ? "" : undefined}>
         {presets.map(preset => <button key={preset.label} type="button" className={styles.preset} aria-pressed={text === preset.text}
           disabled={preset.off} onClick={() => onChange(preset.text)}>{preset.label}</button>)}
       </div>

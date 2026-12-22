@@ -11,9 +11,10 @@ import styles from "./MoneyFlow.module.css";
 
 /** `value` is the text the app's formatter printed; it is shown exactly so (lib/ui/money-flow.ts). `animated={false}`
  *  answers at once, as the amount field does while it has focus. `checking`: a balance being read again after a money
- *  write (useOwnedAccountRead `checking`), drawn dimmed and busy, never as the confirmed figure; the new one then rolls. */
-export default function MoneyFlow({ value, animated = true, checking = false }: { value: string; animated?: boolean; checking?: boolean }) {
-  const parts = moneyFlowParts(value);
+ *  write (useOwnedAccountRead `checking`), drawn dimmed and busy, never as the confirmed figure; the new one then rolls.
+ *  `point`: a point groups thousands though no "Rp" or "₫" is in the text (an amount field in rupiah or dong). */
+export default function MoneyFlow({ value, animated = true, checking = false, point = false }: { value: string; animated?: boolean; checking?: boolean; point?: boolean }) {
+  const parts = moneyFlowParts(value, point);
   const mark = checking ? { "data-checking": "", "aria-busy": true } : {};
   // ponytail: a figure NumberFlow would print differently ("007", "Loading…") stays plain text and does not roll.
   if (!parts) return <span className={styles.money} {...mark}>{value}</span>;

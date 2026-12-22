@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { myHandle } from "@/app/actions";
 import { causeV5CancelGift, causeV5CheckGift, causeV5ConfirmGift, causeV5PendingGift, causeV5PrepareGift } from "@/app/cause-v5-gift-actions";
 import { causeV5RouteId } from "@/lib/cause-deployment";
-import { causeV2DonateAmount } from "@/lib/cause-v2-route";
+import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped } from "@/lib/cause-v2-route";
 import type { CauseV5GiftActions, CauseV5PublicView } from "@/lib/cause-v5-view";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { readAccountWallet } from "@/lib/server/accountWallet";
@@ -29,17 +29,17 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   if (!route) notFound();
   const { routeId } = route;
   const amount = causeV2DonateAmount(typeof query.amount === "string" ? query.amount : undefined);
+  const typed = causeV2DonateTyped(query.typed);
   const tx = typeof query.tx === "string" ? query.tx : "";
   if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1") {
     const { default: Preview } = await import("./GivePreview");
-    return <Preview donate={{ amount, tx }} />;
+    return <Preview donate={{ amount, typed, tx }} />;
   }
   const causeRead = publicCauseV5(route.id);
   const account = await readAccountWallet();
   if (!account.ok && account.code === "guest") {
     if (!await causeRead) notFound();
-    const back = new URLSearchParams(success ? tx ? { tx } : {} : amount ? { amount } : {});
-    redirect(`/signin?${new URLSearchParams({ next: `/donate/${routeId}${success ? "/success" : ""}${back.size ? `?${back}` : ""}` })}`);
+    redirect(`/signin?${new URLSearchParams({ next: causeV2DonatePath(routeId, success ? "success" : "amount", { amount, typed, tx }) })}`);
   }
   const initialReads = success ? null : { spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null,
     handle: account.ok ? myHandle().catch(() => null) : null };
@@ -48,6 +48,6 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   if (!view) notFound();
   // The donor's name is in the first paint when it is back in time (as on the live Donate, Ariq 22 Dec 2026).
   const donorHandle = await inTime(initialReads?.handle);
-  return <DonateScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} transactionHash={tx}
+  return <DonateScreen cause={donateCauseOf(view, serverNow())} actions={ACTIONS} initialAmount={amount} initialTyped={typed} transactionHash={tx}
     donor={account.ok ? account.address : ""} donorHandle={donorHandle} initialReads={initialReads} />;
 }
