@@ -1,3 +1,6 @@
+import type { UsdcBalanceRefusedResult, UsdcTrustlineRefusedResult } from "./spend-check.ts";
+import type { UsdcBalanceUnavailableResult, UsdcShortfallResult } from "./usdc-spend-check.ts";
+
 // What the Cause v5 screens receive from the server, and the actions they call. Types only and client-safe.
 // Every `...Units` value is USDC in 7-decimal units as a digit string (`"150000000"` is $15.00): BigInt for arithmetic,
 // never Number. Times are milliseconds. The screens own every word shown, in 4 languages; the server answers codes.
@@ -30,6 +33,22 @@ export type CauseV5PublicWithdrawal = {
   hash: string;
 };
 
+/** What the organizer posted after a withdrawal: public paths of its photos, or none when Salapi does not hold them. */
+export type CauseV5PublicProof = { index: number; at: number; photos: string[] };
+
+/** What the organizer wrote and uploaded at launch, held to the hash on Stellar. */
+export type CauseV5Page = {
+  story: string;
+  /** The organizer's @username without the @, as it was at launch. */
+  organizer: string | null;
+  /** Who the cause helps, and where. */
+  helps: string;
+  location: string;
+  /** Cover first. */
+  photos: string[];
+  video: string | null;
+};
+
 /** Public: the cause page, lists and Home. The goal percentage is `donatedUnits` (gross) over `goalUnits`. */
 export type CauseV5PublicView = {
   /** `v5-12`. */
@@ -38,6 +57,8 @@ export type CauseV5PublicView = {
   category: string;
   summary: string;
   photoUrl: string | null;
+  /** Null when it could not be read or does not match Stellar: the title, summary and money still can be shown. */
+  page: CauseV5Page | null;
   network: CauseV5Network;
   state: CauseV5State;
   unlisted: boolean;
@@ -58,6 +79,8 @@ export type CauseV5PublicView = {
   lastProofAt: number | null;
   /** Newest first. Null when the list could not be read: say so, never "no withdrawals". */
   withdrawals: CauseV5PublicWithdrawal[] | null;
+  /** Newest first, the newest 20. Null when the list could not be read. */
+  proofs: CauseV5PublicProof[] | null;
 };
 
 /** The organizer's saved exchange address (the last one used). Verified per organizer, address and memo together. */
@@ -153,8 +176,53 @@ export type CauseV5OrganizerView = {
   recordsAvailable: boolean;
 };
 
-/** Home: one row per cause. */
-export type CauseV5HomeRow = { routeId: string; title: string; photoUrl: string | null; poolUnits: string; withdrawnUnits: string };
+/** What the donor typed, in dollars: `"25"`, `"12.50"`. An empty or zero `tipUsd` is no tip. */
+export type CauseV5GiftInput = { routeId: string; amountUsd: string; tipUsd: string };
+
+/** One gift and its tip, in one payment. Nothing is taken from the gift now: the 1% Vault, 1% Salapi and organizer fee
+ *  come off when the organizer withdraws. The tip pays its 1% and 1% at once and the rest waits for a proof. */
+export type CauseV5GiftFigures = {
+  routeId: string; title: string;
+  amountUnits: string; tipUnits: string; tipVaultUnits: string; tipSalapiUnits: string; tipOrganizerUnits: string;
+  /** What leaves the donor's wallet: the gift and the tip. */
+  totalUnits: string;
+};
+export type CauseV5GiftReview = CauseV5GiftFigures & { ok: true; intentId: string; expiresAt: number };
+export type CauseV5GiftReceipt = CauseV5GiftFigures & { hash: string; at: number };
+
+/** What became of a confirmed gift. `checking` is never sent again, and never followed by "try again"; its hash is null
+ *  only when the saved gift itself could not be read. `failed` moved nothing. */
+export type CauseV5Gift = { state: "confirmed"; receipt: CauseV5GiftReceipt } | { state: "checking"; hash: string | null } | { state: "failed"; hash: string };
+export type CauseV5GiftCode =
+  | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "invalid_amount" | "invalid_tip" | "own_wallet"
+  | "paused" | "closed"
+  /** An earlier gift to this cause has no known outcome yet: show it (`pendingGift`), do not offer a new one. */
+  | "gift_checking" | "expired" | "network_fee";
+/** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
+export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode }
+  | UsdcShortfallResult | UsdcBalanceUnavailableResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult;
+export type CauseV5GiftResult = { ok: true; gift: CauseV5Gift } | CauseV5GiftFailure;
+
+/** The donate screen's `actions`. */
+export type CauseV5GiftActions = {
+  prepareGift(input: CauseV5GiftInput): Promise<CauseV5GiftReview | CauseV5GiftFailure>;
+  /** Only an explicit `true` shows the donor's @username. A review already used answers with what it did. */
+  confirmGift(intentId: string, showUsername: boolean): Promise<CauseV5GiftResult>;
+  /** The gift behind a hash (Thank you after a reload, or "check again"). Reads Stellar, never sends. */
+  checkGift(hash: string): Promise<CauseV5GiftResult>;
+  /** The donor's gift to this cause whose outcome is still unknown, or null. */
+  pendingGift(routeId: string): Promise<{ ok: true; gift: CauseV5Gift | null } | CauseV5GiftFailure>;
+  cancelGift(intentId: string): Promise<{ ok: boolean }>;
+};
+
+/** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
+ *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
+export type CauseV5HomeRow = {
+  routeId: string; title: string; photoUrl: string | null; state: CauseV5State; organizerFeeBps: number;
+  donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
+};
+/** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
+export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };
 
 /** Inline errors of the address and memo sheet. */
 export type CauseV5AddressCode =

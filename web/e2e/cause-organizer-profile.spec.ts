@@ -19,7 +19,7 @@ async function harness(page: Page, query = "") {
 
 for (const version of ["v1", "v2"]) {
   test(`the ${version} cause hands the page title to the floating bar without moving the page`, async ({ page }) => {
-    await harness(page, version === "v2" ? "?version=v2&tab=proof" : "");
+    await harness(page, version === "v2" ? "?version=v2" : "");
     const title = page.locator("[data-page-title]");
     const bar = page.locator("[data-cause-floating-header]");
     const echo = bar.locator("[data-cause-bar-title]");

@@ -16,6 +16,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2ReportTarget } from "@/lib/server/causeCampaignV2";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { alertTeamAbout } from "@/lib/server/telegram";
 import { causeReportAlert } from "@/lib/ops-messages";
@@ -128,6 +129,11 @@ async function causeSubject(form: FormData, causeId: string): Promise<{ type: "c
     const published = await publicCauseV2ReportTarget(campaignId, causeDeployment(causeReportDeployment(causeId)));
     if (!published.ok) return "cause_unavailable";
     metadata = { organizer: { wallet: published.organizerWallet }, beneficiary: { wallet: published.beneficiaryWallet } };
+  } else if (causeReportDeployment(causeId) === "v5") {
+    // Nobody but the organizer stands behind a v5 cause. While Cause v5 is off no such cause can be read, so none is reported.
+    const cause = await readCauseV5(BigInt(campaignId)).catch(() => null);
+    if (!cause) return "cause_unavailable";
+    metadata = { organizer: { wallet: cause.campaign.creator } };
   } else {
     const published = await publicCauseV1PublishedDetail(campaignId);
     if (!published.ok) return "cause_unavailable";

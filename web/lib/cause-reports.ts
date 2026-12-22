@@ -33,18 +33,18 @@ export function isCauseReportId(value: unknown): value is string {
 
 /** A report on a Cause v2-WASM cause: `v2-N` (XLM) or `v3-N` / `v4-N` (USDC). A bare id is Cause v1 [C18]. */
 export function isCauseV2ReportId(value: unknown): value is string {
-  return typeof value === "string" && causeReportDeployment(value) !== "v1" && isCauseReportId(value);
+  return typeof value === "string" && ["v2", "v3", "v4"].includes(causeReportDeployment(value)) && isCauseReportId(value);
 }
 
-/** The deployment a report id names: `vN-…` → vN (v2 to v4), a bare id → v1 (its meaning in reports). */
-export function causeReportDeployment(value: string): "v1" | "v2" | "v3" | "v4" {
-  const key = /^(v[234])-/.exec(value)?.[1];
-  return key === "v2" || key === "v3" || key === "v4" ? key : "v1";
+/** The deployment a report id names: `vN-…` → vN (v2 to v5), a bare id → v1 (its meaning in reports). */
+export function causeReportDeployment(value: string): "v1" | "v2" | "v3" | "v4" | "v5" {
+  const key = /^(v[2345])-/.exec(value)?.[1];
+  return key === "v2" || key === "v3" || key === "v4" || key === "v5" ? key : "v1";
 }
 
 export function causeReportCampaignId(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const campaignId = /^v[234]-/.test(value) ? value.slice(3) : value;
+  const campaignId = /^v[2345]-/.test(value) ? value.slice(3) : value;
   return CAUSE_ID.test(campaignId) && BigInt(campaignId) <= (1n << 64n) - 1n ? campaignId : null;
 }
 

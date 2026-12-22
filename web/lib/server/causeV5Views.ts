@@ -7,6 +7,8 @@ import { causeV5OrganizerView, causeV5PublicView } from "@/lib/cause-v5-view-mod
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
+import { causeV5Pages } from "@/lib/server/causeV5Pages";
+import { publicCauseV5Proofs } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { publicCauseV5Withdrawals, readOrganizerWithdrawals } from "@/lib/server/causeV5Withdrawals";
 import { getConfirmationWallet, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -18,8 +20,10 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | null> {
   try {
     const read = await readCauseV5(id);
-    // No v5 cause can exist before the create step ships with the published photos.
-    return read && causeV5PublicView(read.campaign, { photoUrl: null, withdrawals: await publicCauseV5Withdrawals(read.contractId, read.campaign) });
+    if (!read) return null;
+    const [withdrawals, proofs, pages] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
+      causeV5Pages(read.contractId, [read.campaign])]);
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs });
   } catch { return null; }
 }
 
@@ -30,6 +34,9 @@ export type OrganizerCause = {
   /** The organizer's saved withdrawals on every cause of theirs, newest first; null when they could not be read. */
   rows: CauseV5WithdrawalRow[] | null;
   passkey: boolean;
+  /** Somebody reported this cause and the team has not closed the report; null when that could not be read. */
+  openReport: boolean | null;
+  photoUrl: string | null;
 };
 
 /** The wallet's key is on the owner's passkey, so the server cannot sign for it. */
@@ -37,6 +44,12 @@ async function passkeyWallet(ownerId: string): Promise<boolean> {
   const { data, error } = await createSupabaseAdmin().from("wallets").select("custody").eq("user_id", ownerId).maybeSingle();
   if (error || !data) throw new CauseV5Refusal("unavailable");
   return data.custody === "turnkey";
+}
+
+async function reportOpen(routeId: string): Promise<boolean | null> {
+  const { data, error } = await createSupabaseAdmin().from("cause_reports").select("id").eq("cause_id", routeId)
+    .in("status", ["received", "under_review"]).limit(1).abortSignal(AbortSignal.timeout(4_000));
+  return error || !Array.isArray(data) ? null : data.length > 0;
 }
 
 /** The signed-in organizer's own cause, read fresh. Throws a CauseV5Refusal for anyone else, and while the switch is off. */
@@ -47,14 +60,14 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   const read = await readCauseV5(route.id);
   if (!read) throw new CauseV5Refusal("unavailable");
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
-  const [rows, passkey] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null), passkeyWallet(wallet.ownerId)]);
-  return { wallet, ...read, rows, passkey };
+  const [rows, passkey, openReport, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null),
+    passkeyWallet(wallet.ownerId), reportOpen(`v5-${route.id}`).catch(() => null), causeV5Pages(read.contractId, [read.campaign])]);
+  return { wallet, ...read, rows, passkey, openReport, photoUrl: pages.get(route.id)?.photos[0] ?? null };
 }
 
 export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
 
-export function organizerCauseV5View({ wallet, campaign, rows, passkey }: OrganizerCause): CauseV5OrganizerView {
-  // The open-report check comes with the proof step; until then a proof is not offered.
-  return causeV5OrganizerView(campaign, { photoUrl: null, rows, passkey, openReport: null,
+export function organizerCauseV5View({ wallet, campaign, rows, passkey, openReport, photoUrl }: OrganizerCause): CauseV5OrganizerView {
+  return causeV5OrganizerView(campaign, { photoUrl, rows, passkey, openReport,
     practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() });
 }

@@ -25,7 +25,7 @@ type Props = { params: Promise<{ id: string; parts?: string[] }>; searchParams: 
 
 export default async function ManageCauseAliasPage({ params, searchParams }: Props) {
   const { id, parts = [] } = await params;
-  // Cause v5 has no organizer page outside local preview yet: there, sample data stands in for the server's.
+  // Cause v5 has a page of its own (_lib/cause-v5-manage.tsx). In local preview sample data stands in for the server's.
   if (process.env.NEXT_PUBLIC_LOCAL_PREVIEW === "1" && /^v5-\d+$/.test(id)) {
     if (parts.length > 1 || (parts.length === 1 && parts[0] !== "withdraw")) notFound();
     const [{ default: Preview }, { PREVIEW_STATES }, query] = await Promise.all([
@@ -33,6 +33,10 @@ export default async function ManageCauseAliasPage({ params, searchParams }: Pro
     const state = PREVIEW_STATES.find(name => name === query.state) ?? "f0";
     const network = query.net === "mainnet" ? "mainnet" : "testnet";
     return <Preview key={`${state}:${network}`} state={state} network={network} withdraw={parts.length ? { scan: query.scan === "1" } : undefined} />;
+  }
+  if (id.startsWith("v5-")) {
+    const [{ default: CauseV5Manage }, { scan }] = await Promise.all([import("@/app/manage/_lib/cause-v5-manage"), searchParams]);
+    return <CauseV5Manage id={id} parts={parts} scan={scan === "1"} />;
   }
   // `v2-N` (XLM) and `v3-N` (USDC) manage the cause of that deployment [C2]; an unpinned or malformed one is not found.
   if (/^v[234]-/.test(id)) {

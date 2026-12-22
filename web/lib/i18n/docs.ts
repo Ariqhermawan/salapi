@@ -263,7 +263,7 @@ const COPY: Record<Locale, DocsCopy> = {
     evidenceLabel: "Bukti",
     evidence: {
       release: ["Pencairan galang dana, 20 Des 2026", "$50.22 penerima, $0.54 Vault, $0.54 Salapi"],
-      fee: ["Klaim biaya penggalang, 20 Des 2026", "$2.70, di transaksinya sendiri"],
+      fee: ["Klaim bagian penggalang dana, 20 Des 2026", "$2.70, di transaksinya sendiri"],
       payout: ["Arsip: pencairan XLM, 1 Des 2026", "Tiga donatur, bukti, nilai, pencairan"],
       paths: ["Jalur payout dan aturan refund", "Catatan atestasi Cause v2"],
       log: ["Log bukti deployment", "Hash deploy, setup, dan alur uji"],

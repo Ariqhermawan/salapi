@@ -108,7 +108,7 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       const complete = stored.status === "fulfilled" && stored.value.ok && stored.value.complete;
       const usdcLine: UsdcLine = stored.status === "fulfilled" && stored.value.usdcLine
         ? { state: stored.value.usdcLine, own: stored.value.viewerIsWallet } : null;
-      setFeed(failed && rows.length === 0 ? { ok: false, error: "Recent activity could not be loaded." } : { ok: true, payouts: rows, complete, usdcLine });
+      setFeed(failed && rows.length === 0 ? { ok: false, error: "The Vault's latest activity could not be loaded. Try again in a moment." } : { ok: true, payouts: rows, complete, usdcLine });
     });
     return () => { active = false; };
   }, [address, vaultKey]);

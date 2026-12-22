@@ -1,5 +1,7 @@
 import "server-only";
 
+import { usdcRolloutOwners } from "@/lib/server/usdcRollout";
+
 /*
  * SALAPI_CAUSE_V5, the Cause v5 switch (withdraw anytime), server-only. It never selects a contract id: the v5
  * deployment is pinned in code (lib/server/causeDeployments.ts).
@@ -20,4 +22,10 @@ export type CauseV5Phase = "off" | "preview" | "default";
 export function causeV5Phase(): CauseV5Phase {
   const setting = process.env.SALAPI_CAUSE_V5?.trim();
   return setting === "default" || setting === "preview" ? setting : "off";
+}
+
+/** Whether this signed-in user's new causes are Cause v5. Per user: never under app/api/public/** [C8]. */
+export function causeV5CreateFor(userId: string | null): boolean {
+  const phase = causeV5Phase();
+  return !!userId && (phase === "default" || phase === "preview" && usdcRolloutOwners().has(userId));
 }

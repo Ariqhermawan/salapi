@@ -114,7 +114,7 @@ test("only causeWallet.ts, account deletion's row count and the migration name t
   const files = ["app/", "components/", "lib/", "scripts/", "supabase/"].flatMap(sources)
     .filter(path => !["scripts/cause-wallet.test.mts", "scripts/account-deletion.test.mts"].includes(path));
   assert.deepEqual(files.filter(path => /cause_wallets|cause-wallet/.test(read(path))),
-    ["lib/server/accountDeletion.ts", "lib/server/causeWallet.ts", "scripts/cause-v5-withdraw.test.mts", `supabase/migrations/${MIGRATION}`]);
+    ["lib/server/accountDeletion.ts", "lib/server/causeWallet.ts", "scripts/cause-v5-create.test.mts", "scripts/cause-v5-world.mts", `supabase/migrations/${MIGRATION}`]);
   // Account deletion only asks whether the owner has a row; it never reads a key column.
   assert.deepEqual(read("lib/server/accountDeletion.ts").match(/from\("cause_wallets"\)[^;]*;/g),
     ['from("cause_wallets").select("draft_id").eq("owner_id", userId).limit(1);']);

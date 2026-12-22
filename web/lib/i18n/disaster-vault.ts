@@ -83,7 +83,7 @@ export const DISASTER_VAULT_COPY = {
   "Checking the disaster response feed": ["Chine-check ang disaster response feed", "Lagi cek feed tanggap bencana", "Đang kiểm tra bảng tin ứng phó thiên tai"],
   "Disaster response feed unavailable": ["Hindi ma-load ang disaster response feed", "Feed tanggap bencana belum bisa dimuat", "Không tải được bảng tin ứng phó thiên tai"],
   "Published, active Disaster relief causes will appear here with their verified campaign details.": ["Lalabas dito ang mga aktibong disaster relief fundraiser, kasama ang verified na detalye ng campaign nila.", "Galang dana bantuan bencana yang aktif bakal muncul di sini, lengkap dengan detail kampanye yang sudah terverifikasi.", "Các mục đích cứu trợ thiên tai đang hoạt động sẽ hiện ở đây, kèm thông tin chiến dịch đã xác minh."],
-  "The verified disaster response feed is temporarily unavailable. Try again.": ["Hindi muna ma-load ang verified na disaster response feed. Subukan ulit.", "Feed tanggap bencana terverifikasi lagi nggak bisa dibuka. Coba lagi, ya.", "Bảng tin ứng phó thiên tai đã xác minh tạm thời gián đoạn. Vui lòng thử lại."],
+  "The verified disaster response feed is temporarily unavailable. Try again.": ["Hindi muna ma-load ang verified na disaster response feed. Subukan ulit.", "Feed tanggap bencana terverifikasi belum bisa dimuat. Coba lagi.", "Bảng tin ứng phó thiên tai đã xác minh tạm thời gián đoạn. Vui lòng thử lại."],
   "Loading the verified disaster response feed…": ["Nilo-load ang verified na disaster response feed…", "Memuat feed tanggap bencana terverifikasi…", "Đang tải bảng tin ứng phó thiên tai đã xác minh…"],
   "Try again": ["Subukan ulit", "Coba lagi", "Thử lại"],
   "Explore disaster relief causes": ["Tingnan ang mga disaster relief fundraiser", "Lihat galang dana bantuan bencana", "Xem các mục đích cứu trợ thiên tai"],
@@ -253,6 +253,8 @@ export const DISASTER_VAULT_COPY = {
   "Earlier requests": ["Mga naunang request", "Permintaan sebelumnya", "Yêu cầu trước đó"],
   "Market estimate unavailable": ["Walang available na market estimate", "Estimasi harga pasar belum tersedia", "Chưa có giá thị trường ước tính"],
   "Checking contributions…": ["Chine-check ang mga ambag…", "Mengecek kontribusi…", "Đang kiểm tra khoản đóng góp…"],
+  // The Vault's event feed did not answer: Latest gifts, the Activity tab and an aid group's payouts say this.
+  "The Vault's latest activity could not be loaded. Try again in a moment.": ["Hindi ma-load ang pinakabagong activity ng Vault. Subukan ulit mamaya.", "Aktivitas terbaru Vault belum bisa dimuat. Coba lagi sebentar.", "Chưa tải được hoạt động mới nhất của Vault. Vui lòng thử lại sau ít phút."],
   "Contribution history unavailable": ["Hindi ma-load ang history ng ambag", "Riwayat kontribusi belum tersedia", "Chưa tải được lịch sử đóng góp"],
   "Nothing has come in yet": ["Wala pang pumapasok", "Belum ada yang masuk", "Chưa có khoản nào"],
   "Unfortunately, the vault is empty right now.": ["Sa ngayon, wala pang laman ang vault.", "Yah, vault-nya lagi kosong.", "Rất tiếc, quỹ hiện đang trống."],
