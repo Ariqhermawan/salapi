@@ -199,6 +199,26 @@ test("/causes draws the USDC list in its HTML: only as the main list, whole, and
     assert.equal(await publicRoutes(pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } }), undefined, answer).api.firstCausesList(), null);
 });
 
+test("/causes: its HTML carries the list for a guest who opens the address, never for a signed-in person or a tab tap", async () => {
+  const LIST = [{ source: "v3" }];
+  const page = load<{ default: () => Promise<{ props: { first: unknown } }> }>("../app/causes/page.tsx", {
+    "next/headers": { headers: async () => new Headers(request) }, "@/components/screens/CauseV1CausesScreen": { default: () => null },
+    "@/components/screens/PrototypeCausesScreen": { default: () => null }, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/causePublicRoutes": { firstCausesList: async () => LIST },
+    "@/lib/supabase/client": { hasAuthCookie: (cookies: string) => cookies.includes("auth-token=") } });
+  let request: Record<string, string> = {};
+  for (const [headers, first] of [
+    [{ accept: "text/html,application/xhtml+xml" }, LIST],
+    [{ accept: "text/html", cookie: "salapi_locale=id" }, LIST],
+    [{ accept: "text/html", cookie: "sb-x-auth-token=1" }, null],
+    [{ accept: "*/*", rsc: "1" }, null],
+    [{}, null],
+  ] as const) {
+    request = headers;
+    assert.equal((await page.default()).props.first, first, JSON.stringify(headers));
+  }
+});
+
 test("[C8] public API in `default`: v3 is the main list and Cause v1/v2 are the earlier causes; unpinned answers 404", async () => {
   const registry = pinnedRegistry({ env: { SALAPI_USDC_ROLLOUT: "default" } });
   const { api, reads } = publicRoutes(registry);
