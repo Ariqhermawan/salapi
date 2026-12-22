@@ -145,11 +145,11 @@ fi
 
 # --- match ----------------------------------------------------------------------
 # Dotenv files by name: .env, .env.*, env.*, *.env. A template marker anywhere in the name allows it
-# (.env.example, and also its backup .env.local.example.bak). env.ts and the like are code, read by the patterns.
+# (.env.example, and also its backup .env.local.example.bak). env.ts and env.d.ts are code, read by the patterns.
 awk -F '\t' '
 	{ name = $3; sub(/"$/, "", name); sub(/.*\//, "", name); sub(/^"/, "", name) }
 	name ~ /\.(example|sample|template)(\.|$)/ || name ~ /\.dist$/ { next }
-	name ~ /^env\.(d\.)?[cm]?[jt]sx?$/ { next }
+	name ~ /^env\.(d\.)?ts$/ { next }
 	name ~ /^\.?env\./ || name ~ /\.env$/ { print $2 "\t" $3 "\tdotenv file (likely holds real secret values)" }
 ' "$tmp/names" > "$tmp/found" || die 'cannot check the file names'
 

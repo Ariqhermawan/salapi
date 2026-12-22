@@ -2,10 +2,10 @@
 // a throwaway git repo. The secrets are made up and put together here, so that no source line looks like a real one.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const hooks = fileURLToPath(new URL("../../.githooks", import.meta.url));
@@ -29,6 +29,12 @@ const env: Env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))),
   GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(temp, "gitconfig"),
 };
+// From PowerShell a plain "bash" can be WSL's, which reads no Windows path: the tools that come with git go first.
+if (process.platform === "win32") {
+  const tools = resolve(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "../../../usr/bin");
+  env.PATH = [tools, env.PATH ?? env.Path ?? ""].join(delimiter);
+  delete env.Path;
+}
 
 type Files = Record<string, string | Buffer | null | { link: string }>;
 type Finding = [path: string, kind: string];
@@ -146,8 +152,8 @@ test("dotenv files are caught by name, templates and env.ts are not", () => {
   });
   const kind = "dotenv";
   caught(repo, {
-    ".env": "", "web/.env.local": "A=1\n", ".env.local.bak": "A=1\n", "ops/prod.env": "A=1\n", "env.local": "A=1\n", "my app/.env": "A=1\n", "é/.env": "A=1\n",
-  }, [[".env", kind], ["web/.env.local", kind], [".env.local.bak", kind], ["ops/prod.env", kind], ["env.local", kind], ["my app/.env", kind], ["é/.env", kind]]);
+    ".env": "", "web/.env.local": "A=1\n", ".env.local.bak": "A=1\n", "ops/prod.env": "A=1\n", "env.local": "A=1\n", "env.js": "A=1\n", "my app/.env": "A=1\n", "é/.env": "A=1\n",
+  }, [[".env", kind], ["web/.env.local", kind], [".env.local.bak", kind], ["ops/prod.env", kind], ["env.local", kind], ["env.js", kind], ["my app/.env", kind], ["é/.env", kind]]);
   clean(repo, { ".env": null, "web/.env.local": null });
   caught(repo, { "web/.env.example": null, "web/.env": template }, [["web/.env", kind]]); // a pure rename
 });
