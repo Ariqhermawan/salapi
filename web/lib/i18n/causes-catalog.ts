@@ -37,8 +37,9 @@ export const CAUSES_CATALOG_COPY = {
   "No donors yet": ["Wala pang donor", "Belum ada donatur", "Chưa có người quyên góp"],
   "Last day": ["Huling araw", "Hari terakhir", "Ngày cuối"],
   "market estimate": ["tantiya sa merkado", "estimasi pasar", "ước tính thị trường"],
-  // The prototype's card line (translate.ts: "raised of 1,540.00" → "terkumpul dari 1,540.00", "nalikom sa 1,540.00").
-  "raised of {goal}": ["nalikom sa {goal}", "terkumpul dari {goal}", "trên {goal}"],
+  // The card line is 140px wide on a phone: id uses its short form, as Home does (revamp-home.ts); the prototype's
+  // "terkumpul dari 1,450.00" was cut there.
+  "raised of {goal}": ["nalikom sa {goal}", "dari {goal}", "trên {goal}"],
   "of {goal}": ["sa {goal}", "dari {goal}", "trên {goal}"],
   // An earlier XLM cause's card once lists read in dollars and no quote is at hand: the goal alone, after "Value unavailable".
   "Goal {goal}": ["Target {goal}", "Target {goal}", "Mục tiêu {goal}"],
