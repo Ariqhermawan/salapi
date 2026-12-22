@@ -40,6 +40,7 @@ import { useXlmValuesAtTime, type XlmMovement } from "@/lib/ui/useXlmValuesAtTim
 import { dollarsOrUnavailable, xlmNowFigure } from "@/lib/xlm-dollars";
 import { steadyVaultMonths, withConfirmedVaultContributions } from "@/lib/vault-confirmed-contributions";
 import type { VaultCauseFee, VaultMonth } from "@/lib/vault-ledger";
+import { localizeSeedCause, seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 
 type Pool = Awaited<ReturnType<typeof disasterV4State>>;
 type Proposals = Awaited<ReturnType<typeof disasterV4Proposals>>;
@@ -388,14 +389,18 @@ export default function DisasterControls({
     ...contributionEvents.map(event => ({ at: Date.parse(event.time ?? "") || 0, event })),
     ...onTheWay.map(fee => ({ at: Date.parse(fee.time) || 0, fee })),
   ].sort((a, b) => b.at - a.at);
-  const feeRow = (fee: VaultCauseFee) => {
+  const feeRow = (gift: VaultCauseFee) => {
+    const route = `${gift.causeKey ?? causeKey}-${gift.campaignId}`;
+    // The title and cover its cause page shows: a seeded cause in this language, an illustrated disaster as its illustration.
+    const cause = localizeSeedCause({ routeId: route }, { title: gift.causeTitle, coverSrc: gift.causeCover }, locale);
+    const fee = { ...gift, causeTitle: cause.title, causeCover: cause.coverSrc };
     const donor = fee.donor ?? copy("Anonymous");
     const detail = t("1% heading to Vault · {time}", { time: whenOf({ time: fee.time, ledger: 0 }) });
     // No "+": the money has not reached the vault yet.
     const amount = vaultListAmount(fee.vaultFeeUnits, asset) ?? "";
     // Owner (13 Dec 2026): the donor's face (a named donor's public photo or initials; Anonymous keeps the hand) on the
     // cause's own cover, as the Activity tab draws a gift to a cause.
-    return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${fee.causeKey ?? causeKey}-${fee.campaignId}`}
+    return <Link key={fee.id} className={`${styles.vaultActivityRow} ${vault.onTheWay}`} href={`/cause/${route}`}
       data-cover={fee.causeCover ? "" : undefined} aria-label={`${donor}. ${fee.causeTitle}. ${detail}. ${amount}.`}>
       {fee.causeCover && <>
         <MediaImg className={vault.feeCover} src={fee.causeCover} alt="" loading="lazy" decoding="async" aria-hidden="true"
@@ -482,7 +487,10 @@ export default function DisasterControls({
             // #209 → PR-10: "Cause #N" under the USDC rollout (users never see "v3"); "Cause v2 #N" while it is off.
             // A direct contributor the username registry names shows as @username with their photo (lib/vault-contributors.ts).
             const contributor = !causeFee && "contributor" in event ? event.contributor : undefined;
-            const donor = causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
+            // Its cause's title, as the cause page shows it; the number stays only when the title could not be read.
+            const route = causeFee ? `${"causeKey" in event && event.causeKey === "v4" ? "v4" : causeKey}-${event.causeId}` : null;
+            const title = route && "causeTitle" in event && typeof event.causeTitle === "string" ? seedCauseTitle({ routeId: route }, event.causeTitle, locale) : null;
+            const donor = title ? title : causeFee ? (plainCauseLabel ? t("Cause #{id}", { id: event.causeId as string }) : `Cause v2 #${event.causeId}`)
               : tipFee ? copy("A tip") : contributor ? `@${contributor.handle}` : shortAddress(event.counterparty) ?? t("Ledger {n}", { n: event.ledger });
             // Board H4: the row's day and time, and which gifts are a cause's 1% fee.
             const detail = causeFee ? t("1% cause fee · {time}", { time: whenOf(event) }) : tipFee ? copy("1% of a tip · {time}").replace("{time}", () => whenOf(event)) : whenOf(event);
@@ -495,7 +503,7 @@ export default function DisasterControls({
               ? <AccountAvatar name={contributor.handle} photoUrl={contributor.photoUrl} size={36} alt="" />
               : causeFee || tipFee ? <RiHandHeartLine size={18} /> : <RiUser3Line size={18} />}</i>;
             const content = <>{face}<span><strong>{donor}</strong><small>{detail}</small></span><b title={dollarsOnly ? undefined : vaultExactAmount(event.amount, asset) ?? undefined}>{amount}{estimate ? <small className={vault.rowEstimate}>≈ {estimate}</small> : null}</b></>;
-            const causeLink = causeFee ? `/cause/${"causeKey" in event && event.causeKey === "v4" ? "v4" : causeKey}-${event.causeId}` : null;
+            const causeLink = route ? `/cause/${route}` : null;
             return causeLink
               ? <Link key={event.id} className={styles.vaultActivityRow} href={causeLink} aria-label={`${donor}. ${detail}. ${amount}.`}>{content}</Link>
               : event.link

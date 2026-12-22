@@ -44,9 +44,9 @@ test("each news card opens its disaster's cause to donate, in every language (ow
   const card = readFileSync(new URL("../components/vault/DisasterShowcase.tsx", import.meta.url), "utf8");
   // "Disaster 1 · Forest fires" read as a label: the link now says what it does and opens that disaster's cause page,
   // where Donate is (owner: not straight to the amount step).
-  assert.match(screen, /<ShowcaseNewsCard key=\{disaster\.id\} showcase=\{showcase\}\s*href=\{causeHref\(disaster\)\} copy=\{copy\} \/>/);
-  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{causeKey\}-\$\{disaster\.id\}`;/);
-  assert.match(card, /<Link className=\{styles\.more\} href=\{href\}>\s*\{copy\("Donate straight to this disaster"\)\}/);
+  assert.match(screen, /<ShowcaseNewsCard key=\{disaster\.routeId\} showcase=\{showcase\}\s*href=\{causeHref\(disaster\)\} open=\{takesDonations\(disaster\)\} copy=\{copy\} \/>/);
+  assert.match(screen, /const causeHref = \(disaster: FeaturedDisaster\) => `\/cause\/\$\{disaster\.routeId\}`;/);
+  assert.match(card, /<Link className=\{styles\.more\} href=\{href\}>\s*\{copy\(open \? "Donate straight to this disaster" : "See this disaster"\)\}/);
   for (const locale of LOCALES.slice(1)) assert.notEqual(disasterVaultCopy(locale)("Donate straight to this disaster"), "Donate straight to this disaster");
 });
 

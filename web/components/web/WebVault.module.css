@@ -98,6 +98,9 @@
 .news { flex: 1; min-width: 0; }
 .news > section { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 10px; margin: 0; }
 .news > section > h2 { grid-column: 1 / -1; font-size: 15px; line-height: 20px; }
+/* An open disaster's cards take In the news' place: the illustrated disasters are in the banner above, and both sections
+   together would not fit the one screen. */
+.news > section + section { display: none; }
 .news article { align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 14px; }
 .news article > img { width: 52px; height: 52px; border-radius: 10px; }
 .news article > div { gap: 2px; }
