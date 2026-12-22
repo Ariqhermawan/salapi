@@ -8,7 +8,7 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    id: 194,
+    id: 195,
     date: "2026-12-22",
     items: {
       en: ["Open a cause from a shared link and it is in your phone's language right away. Visiting the front page no longer changes the language you picked.", "A Salapi link you share in a chat now shows what it opens: the cause's photo and title, the Disaster Vault, or the organizer's name and photo.", "Create a cause now tells you right away when a title is too long, before you reach the last step."],
@@ -18,13 +18,23 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
   },
   {
-    id: 193,
+    id: 194,
     date: "2026-12-22",
     items: {
       en: ["Before you sign in, Profile now shows what you will find there: the causes you support and the ones you save."],
       tl: ["Bago ka mag-sign in, makikita na sa Profile kung ano ang lalabas doon: ang mga fundraiser na sinusuportahan mo at ang mga na-save mo."],
       id: ["Sebelum masuk, Profil kini menunjukkan apa yang akan ada di sana: galang dana yang kamu dukung dan yang kamu simpan."],
       vi: ["Trước khi bạn đăng nhập, Hồ sơ nay cho biết ở đó sẽ có gì: các mục bạn đã ủng hộ và đã lưu."],
+    },
+  },
+  {
+    id: 193,
+    date: "2026-12-22",
+    items: {
+      en: ["On a laptop, the Disaster Vault's title no longer covers the organizer's name, the Phone version button no longer covers Home's list, and the organizer page lines up with every other page.", "With the Tab key, a button never hides behind the menu."],
+      tl: ["Sa laptop, hindi na natatakpan ng pamagat sa Disaster Vault ang pangalan ng organizer, hindi na natatakpan ng button na Bersyon sa phone ang listahan sa Home, at kapantay na ng ibang page ang page ng organizer.", "Sa Tab key, wala nang button na nakatago sa likod ng menu."],
+      id: ["Di laptop, judul di Disaster Vault tidak lagi menutupi nama organizer, tombol Versi ponsel tidak lagi menutupi daftar di Beranda, dan halaman organizer kini sejajar dengan halaman lain.", "Dengan tombol Tab, tidak ada lagi tombol yang tersembunyi di balik menu."],
+      vi: ["Trên laptop, tiêu đề ở Disaster Vault không còn che tên người tổ chức, nút Phiên bản điện thoại không còn che danh sách ở Trang chủ, và trang người tổ chức thẳng hàng với các trang khác.", "Khi dùng phím Tab, không còn nút nào bị khuất sau menu."],
     },
   },
   {
