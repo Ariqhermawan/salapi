@@ -42,19 +42,32 @@ export function withConfirmedVaultContributions<F extends Feed>(vaultKey: string
 
 type Months = { ok: true; months: VaultMonth[]; partial: boolean };
 
+const higher = (a: string, b: string) => BigInt(a) > BigInt(b) ? a : b;
+
+/** One month from two reads of it. Every figure only grows (money that arrived, money paid out), so the higher one is
+ *  the true one, each on its own; what was collected stays the sum of its parts. */
+function steadyMonth(kept: VaultMonth, read: VaultMonth): VaultMonth {
+  const giftUnits = higher(kept.giftUnits, read.giftUnits), causeFeeUnits = higher(kept.causeFeeUnits, read.causeFeeUnits);
+  const tipFeeUnits = higher(kept.tipFeeUnits, read.tipFeeUnits), openingUnits = higher(kept.openingUnits, read.openingUnits);
+  return { month: read.month, giftUnits, causeFeeUnits, tipFeeUnits, openingUnits, gifts: Math.max(kept.gifts, read.gifts),
+    collectedUnits: (BigInt(giftUnits) + BigInt(causeFeeUnits) + BigInt(tipFeeUnits) + BigInt(openingUnits)).toString(),
+    paidOutUnits: higher(kept.paidOutUnits, read.paidOutUnits) };
+}
+
 /**
  * The months answer to show after `next` arrives. A partial answer (the stored history or the live window could not be
- * read, lib/server/vaultLedger.ts) may be low, so it never lowers a month this tab already showed: on 16 Dec 2026 one
- * read without the live window turned "$853.95 collected in December" into $835.95, the stored rows alone. A month's
- * total only grows (money that arrived; payouts are not taken off), so the higher figure is the true one.
+ * read, lib/server/vaultLedger.ts) may be low or lack whole months, so it never lowers or drops a month this tab already
+ * showed: on 16 Dec 2026 one read without the live window turned "$853.95 collected in December" into $835.95, the
+ * stored rows alone, and one without the stored history knows only the last 7 days.
  */
 export function steadyVaultMonths<F extends Months>(shown: F | null | undefined, next: F): F {
   if (!next.partial || !shown) return next;
-  const before = new Map(shown.months.map(month => [month.month, month]));
-  return { ...next, months: next.months.map(month => {
-    const kept = before.get(month.month);
-    return kept && BigInt(kept.collectedUnits) > BigInt(month.collectedUnits) ? kept : month;
-  }) };
+  const months = new Map(shown.months.map(month => [month.month, month]));
+  for (const read of next.months) {
+    const kept = months.get(read.month);
+    months.set(read.month, kept ? steadyMonth(kept, read) : read);
+  }
+  return { ...next, months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)) };
 }
 
 // ponytail: Horizon's ledger time against this browser's clock. A clock further ahead than this finds nothing and the

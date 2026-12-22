@@ -2,6 +2,7 @@
 // Review and by the server actions before anything is signed. Amounts are integer stroops; nothing here is a float.
 // A USDC amount draws on another asset than its XLM network fee, so USDC flows use lib/usdc-spend-check.ts instead.
 import type { AvailableBalance } from "./available-balance";
+import { parseUsdPerXlm } from "./market-price-history.ts";
 
 export const INSUFFICIENT_BALANCE = "insufficient_balance" as const;
 export const BALANCE_UNAVAILABLE = "balance_unavailable" as const;
@@ -219,10 +220,11 @@ export function isBalanceUnavailable(value: unknown): value is BalanceUnavailabl
 
 const groupedWhole = (value: bigint) => value.toLocaleString("en-US");
 
-/** Whole cents of the dollar value of `stroops` at `usdPerXlm`, floored, from bigint math (the quote as 1e-8 dollars). */
+/** Whole cents of the dollar value of `stroops` at `usdPerXlm`, floored, from the quote's exact digits: the feed sends up
+ *  to 17 decimals, and a quote rounded up to 8 could name a cent more than the balance pays for (marketUsdToStroops). */
 export function usdCentsFloor(stroops: bigint, usdPerXlm: number): bigint | null {
-  if (!Number.isFinite(usdPerXlm) || usdPerXlm <= 0 || stroops < 0n) return null;
-  return stroops * BigInt(Math.round(usdPerXlm * 1e8)) / 10_000_000n / 1_000_000n;
+  const price = parseUsdPerXlm(usdPerXlm);
+  return price && stroops >= 0n ? stroops * price.numerator / (price.denominator * 100_000n) : null;
 }
 
 /** XLM to two decimals, truncated toward zero (a limit never reads higher than it is): 199_999_999 -> "19.99". */
