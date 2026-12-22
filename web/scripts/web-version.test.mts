@@ -591,7 +591,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
   assert.match(panel, /fetch\(`\/api\/public\/\$\{causeApiNamespace\(key\)\}\/\$\{id\}\/activity\$\{at \? `\?at=\$\{at\}` : ""\}`/);
   assert.match(panel, /const giftAt = useLiveGiftAt\("web-activity-cause"\);/);
   // The cause page shows the same Proof of delivery card.
-  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} className=\{styles\.mt3\}>/);
+  assert.match(read("../components/screens/CauseV2DetailScreen.tsx"), /\{tab === "Proof" && <CauseProofOfDelivery campaign=\{campaign\} namespace=\{namespace\} activity=\{activity\} className=\{styles\.mt3\}>/);
   const css = read("../components/web/WebActivity.module.css");
   assert.match(css, /\.history\[data-cause\] \{ overflow-y: auto; scrollbar-width: none; \}/);
   assert.match(css, /\.causeTabs \{ position: sticky; top: 0;/);

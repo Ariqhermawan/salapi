@@ -91,7 +91,7 @@ type ActionOptions = {
 function causeV2Actions(options: ActionOptions = {}) {
   const registry = options.registry ?? off();
   const calls = { reads: [] as string[], prepares: [] as Array<{ contractId: string; method: string; args: unknown[] }>, intents: [] as Array<Record<string, unknown>>,
-    balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]> };
+    balances: 0, prices: 0, submits: 0, prewarms: 0, kyc: 0, queries: [] as Array<[string, ...unknown[]]>, failures: [] as Array<[string, unknown]> };
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
     "@stellar/stellar-sdk": sdk,
@@ -129,7 +129,7 @@ function causeV2Actions(options: ActionOptions = {}) {
       },
     },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+    "@/lib/server/actionErrors": { noteActionFailure(action: string, error: unknown) { calls.failures.push([action, error]); } }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
         str: (value: string) => value, bytes: (value: Uint8Array) => value, bool: (value: boolean) => value },
       async readContract(_contract: string, method: string) {
@@ -198,6 +198,8 @@ test("PR-09: each USDC shortfall is typed and nothing is prepared (no line, froz
   const unread = causeV2Actions({ balances: [{ ok: true, ownerId, balance: xlm("1000000000") }] });
   const unreadable = await unread.api.causeV2PrepareDonation("v3-5", "10.00");
   assert.equal(unreadable.code, "usdc_balance_unavailable");
+  // The team sees a balance Horizon did not answer (lib/action-errors.ts), never whose it was; a shortfall is not one.
+  assert.deepEqual(unread.calls.failures, [["donate.prepare", "Wallet balance read failed: no USDC line"]]);
   assert.deepEqual(unread.calls.intents, []);
   // The prepared transaction's own fee is checked too: 0.2 XLM with 0.15 XLM available.
   const fee = causeV2Actions({ balances: [{ ...funded, balance: xlm("1500000") }], prepare: async () => ({ transactionXdr: "AAAA", feeStroops: "2000000" }) });
@@ -321,7 +323,7 @@ function linesModule(accounts: Record<string, unknown | null | "error">, receive
   const rpc = { Server: class { async getLedgerEntries() { calls.instance += 1; return { entries: [{ val: instance }] }; } } };
   const lines = load("../lib/server/causeUsdcLines.ts", {
     "@stellar/stellar-sdk": { ...sdk, rpc },
-    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
+    "@/lib/cause-usdc-lines": usdcLines, "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { RPC_URL: "https://rpc.invalid" },
     "@/lib/server/usdcWallet": {
       async readTestnetAccount(address: string) {
         calls.horizon.push(address);
@@ -448,7 +450,7 @@ function causeV1Actions(options: PublishOptions = {}) {
     },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": {
       causeCampaignV1Id: () => IDS.v1, causeCampaignV2Id: () => IDS.v2,
       CONTRACTS: { tokenXlmSac: IDS.xlmSac, tokenUsdcSac: IDS.usdcSac, usernameRegistry: "registry" },
       sc: { u64: (value: bigint) => value, u32: (value: number) => value, i128: (value: bigint) => value, addr: (value: string) => value,
@@ -705,7 +707,7 @@ function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCo
     sharp: {}, "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: wallet }) },
-    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
+    "@/lib/server/causeDeployments": preview().causes, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1 },
   });
   return { drafts, rows, log, storage };
 }
@@ -811,7 +813,7 @@ test("PR-08: the catalog projection takes the USDC goal shape only for the USDC 
     "@/lib/cause-v1-route": causeV1Route, "@/lib/cause-v1-detail": causeV1Detail, "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": supabase(), "@/lib/cause-v2-disaster-feed": disasterFeed, "@/lib/disaster-showcase": { disasterShowcase: () => null }, "@/lib/cause-v2-catalog": { CAUSE_V2_CATALOG_PAGE_SIZE: 12 },
     "@/lib/cause-v2-view": { causeV2BeneficiaryProofs: () => [] }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV2Trending": {}, "@/lib/cause-trending": {}, "@/lib/server/causeDeployments": registry.causes,
-    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
+    "@/lib/server/publicAccountPhoto": { readPublicAccountPhotos: async () => ({ complete: true, photos: new Map() }) }, "@/lib/server/memoize-success": memoize, "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { causeCampaignV1Id: () => IDS.v1, CONTRACTS: { tokenXlmSac: IDS.xlmSac } },
   });
   const project = (contractId: string, namespace: string, goal: Record<string, unknown>, ledgerGoal = "25000000000") => {
     const uri = `https://salapi.app/api/public/${namespace}/metadata/${draftId}`;
@@ -855,7 +857,7 @@ test("PR-08: Edit goal on a USDC cause is exact (no quote) and its saved review 
     "@/lib/server/causeDeployments": off().causes,
     "@/lib/server/causeV1Drafts": { async readOwnedPublishedCauseV1Metadata() {
       return { ok: true, metadataHash: "f".repeat(64), metadataJson: JSON.stringify(published), media: [] }; } },
-    "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
+    "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/causeKyc": { async refuseLaunchWithoutKyc() {} }, "@/lib/server/stellar": { sc: { u64: (v: bigint) => v, i128: (v: bigint) => v, str: (v: string) => v, bytes: (v: unknown) => v, u32: (v: number) => v },
       async prepareContractCallsAs() { return { transactionXdr: "AAAA", feeStroops: "100" }; }, txLink: (hash: string) => hash },
   }, off().env);
   const result = await run().causeV2PrepareGoalEdit("v3-5", "30.00");

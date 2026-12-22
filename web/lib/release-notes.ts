@@ -9,6 +9,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 202,
+    date: "2026-12-22",
+    items: {
+      en: ["A cause's page now says when refunds open if no proof is posted.", "Your notifications tell you when your cause's proof is due, and when you can take a donation back.", "Payouts on a cause's page, and the records in Public proof, now open on Stellar."],
+      tl: ["Nakasulat na sa page ng fundraiser kung kailan magbubukas ang refund kapag walang na-post na proof.", "Sasabihin ng notifications mo kung kailan dapat i-post ang proof ng fundraiser mo, at kung kailan puwede mong bawiin ang donation mo.", "Ang mga payout sa page ng fundraiser, at ang mga tala sa Public proof, ay nabubuksan na sa Stellar."],
+      id: ["Halaman galang dana kini menulis kapan refund dibuka bila bukti belum diunggah.", "Notifikasimu memberi tahu batas waktu unggah bukti galang danamu, dan kapan donasimu bisa diambil kembali.", "Pencairan di halaman galang dana dan catatan di Bukti publik kini bisa dibuka di Stellar."],
+      vi: ["Trang gây quỹ nay ghi rõ khi nào mở hoàn tiền nếu không có bằng chứng.", "Thông báo cho bạn biết hạn đăng bằng chứng của mục đích của bạn, và khi nào bạn có thể nhận lại khoản quyên góp.", "Các lần giải ngân trên trang gây quỹ và các mục trong Bằng chứng nay mở được trên Stellar."],
+    },
+  },
+  {
     id: 201,
     date: "2026-12-22",
     items: {

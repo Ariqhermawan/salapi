@@ -430,6 +430,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Proof opens after the goal is reached or the deadline passes.": ["Puwede nang mag-upload ng proof kapag naabot ang goal o lumampas ang deadline.", "Bukti bisa diunggah setelah target tercapai atau tenggat lewat.", "Phần bằng chứng mở khi đạt mục tiêu hoặc đã qua hạn chót."],
   "Proof for stage {n} opens on {date}.": ["Magbubukas ang proof para sa stage {n} sa {date}.", "Bukti untuk tahap {n} dibuka pada {date}.", "Bằng chứng cho giai đoạn {n} mở vào {date}."],
   "Upload your proof for stage {n} first.": ["I-upload muna ang proof mo para sa stage {n}.", "Unggah dulu buktimu untuk tahap {n}.", "Hãy tải bằng chứng cho giai đoạn {n} trước."],
+  "If no proof is posted by {date}, refunds open.": ["Kapag walang na-post na proof hanggang {date}, magbubukas ang refund.", "Jika bukti belum diunggah sampai {date}, refund dibuka.", "Nếu đến {date} vẫn chưa có bằng chứng, việc hoàn tiền sẽ mở."],
   "Upload your proof of delivery first.": ["I-upload muna ang proof of delivery mo.", "Unggah dulu bukti penyaluranmu.", "Hãy tải bằng chứng trao tặng lên trước."],
   "Waiting for donor ratings: {rated} of {needed}.": ["Hinihintay ang ratings ng donor: {rated} sa {needed}.", "Menunggu penilaian donatur: {rated} dari {needed}.", "Đang chờ người quyên góp đánh giá: {rated}/{needed}."],
   "Nothing is in escrow yet. Donations land there first.": ["Wala pang laman ang escrow. Doon muna napupunta ang donations.", "Belum ada dana di escrow. Donasi masuk ke sana dulu.", "Ký quỹ chưa có tiền. Tiền quyên góp sẽ vào đây trước."],

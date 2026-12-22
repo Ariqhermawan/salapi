@@ -2,8 +2,8 @@ import "server-only";
 
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import {
-  CAUSE_V2_ACTIVITY_DONATIONS, CAUSE_V2_ACTIVITY_EMPTY, CAUSE_V2_ACTIVITY_UPDATES, causeV2DonationRows, causeV2UpdateRows,
-  type CauseV2Activity, type CauseV2ActivityDonation,
+  CAUSE_V2_ACTIVITY_DONATIONS, CAUSE_V2_ACTIVITY_EMPTY, CAUSE_V2_ACTIVITY_UPDATES, causeV2DonationRows, causeV2PayoutRows, causeV2UpdateRows,
+  type CauseV2Activity, type CauseV2ActivityDonation, type CauseV2Payout,
 } from "@/lib/cause-v2-activity";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -93,14 +93,26 @@ export async function publicCauseV2Updates(contractId: string, campaign: Pick<Ca
   } catch { return { ok: false as const, updates: [] }; }
 }
 
+/** The Stellar transactions of this cause's payouts. A failed read only leaves out their links. */
+async function publicCauseV2Payouts(contractId: string, campaignId: string): Promise<CauseV2Payout[]> {
+  try {
+    const { data } = await createSupabaseAdmin().from(OPERATIONS).select("campaign_id,action,status,transaction_hash,receipt")
+      .eq("contract_id", contractId).eq("campaign_id", campaignId).eq("status", "confirmed").in("action", ["release", "claim_fee"])
+      .limit(50).abortSignal(timeout());
+    return causeV2PayoutRows(campaignId, data);
+  } catch { return []; }
+}
+
 /** Everything the Activity tab shows, read beside the verified campaign. Never throws. */
 export async function publicCauseV2Activity(contractId: string, campaign: Pick<CauseV2Campaign, "id" | "config">): Promise<CauseV2Activity> {
   // The dev/CI harness cause's fixture donations, when a spec asks for them (null in production).
   const fixture = await harnessCauseV2Activity(contractId);
   if (fixture) return fixture;
   if (isLocalPreview || !supabaseAdminConfigured()) return CAUSE_V2_ACTIVITY_EMPTY;
-  const [donations, updates] = await Promise.all([publicCauseV2Donations(contractId, campaign.id), publicCauseV2Updates(contractId, campaign)]);
-  return { donations: donations.donations, donationsAvailable: donations.ok, updates: updates.updates, updatesAvailable: updates.ok };
+  const [donations, updates, payouts] = await Promise.all([publicCauseV2Donations(contractId, campaign.id), publicCauseV2Updates(contractId, campaign),
+    publicCauseV2Payouts(contractId, campaign.id)]);
+  return { donations: donations.donations, donationsAvailable: donations.ok, updates: updates.updates, updatesAvailable: updates.ok,
+    ...(payouts.length ? { payouts } : {}) };
 }
 
 /**

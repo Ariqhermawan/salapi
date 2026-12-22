@@ -49,6 +49,20 @@ export function feedbackAlert(input: FeedbackAlert): string {
   ].join("\n");
 }
 
+/** Several money actions failed within minutes: which ones and how often. No reason text, person or amount. */
+export function failureBurstAlert(actions: readonly string[], minutes: number, at: Date): string {
+  const counts = new Map<string, number>();
+  for (const action of actions) counts.set(action, (counts.get(action) ?? 0) + 1);
+  return [
+    "<b>🚨 BANYAK AKSI UANG GAGAL</b>",
+    "",
+    `${actions.length} kegagalan dalam ${minutes} menit terakhir:`,
+    ...[...counts].sort((a, b) => b[1] - a[1]).map(([action, count]) => `• ${escapeTelegram(action || "tidak dikenal")}: ${count}`),
+    "",
+    `🕒 ${wibTime(at)} · tabel app_error_logs (pesan berawalan [server])`,
+  ].join("\n");
+}
+
 export type CauseReportAlert = {
   reportId: string;
   causeId: string;
