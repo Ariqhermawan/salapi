@@ -165,15 +165,26 @@ test("the shell's pattern is a lossless WebP, pixel for pixel the PNG, and no st
 test("the page's mesh is the shell's pattern over its mirror image, so its tile repeats down the page without a break", async () => {
   const { default: sharp } = await import("sharp");
   const file = (name: string) => readFileSync(new URL(`../public/illustrations/${name}`, import.meta.url));
-  // A mask reads only the alpha channel; lossless WebP may rewrite the colour of fully transparent pixels.
+  // Lossless WebP may rewrite the colour of fully transparent pixels, so the drawing is compared by its alpha.
   const alpha = (image: ReturnType<typeof sharp>) => image.ensureAlpha().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
   const band = await alpha(sharp(file("home-card-pattern.webp")));
   const mirror = await alpha(sharp(file("home-card-pattern.webp")).flip());
   const page = await alpha(sharp(file("page-pattern.webp")));
   assert.deepEqual([page.info.width, page.info.height], [band.info.width, band.info.height * 2]);
   assert.ok(page.data.equals(Buffer.concat([band.data, mirror.data])), "lossless: the band, then the band flipped upside down");
+  // Light and Dark each draw that same mesh already in the source's colour, one colour throughout.
+  for (const [name, colour] of [["page-pattern-light.webp", [0x33, 0x5c, 0xff]], ["page-pattern-dark.webp", [0x9d, 0xb0, 0xff]]] as const) {
+    assert.ok((await alpha(sharp(file(name)))).data.equals(page.data), `${name} is the same drawing`);
+    const { data } = await sharp(file(name)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let off = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] && colour.some((value, channel) => data[i + channel] !== value)) off++;
+    assert.equal(off, 0, `${name} has one colour`);
+  }
   const globals = source("../app/globals.css");
-  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*url\('\/illustrations\/page-pattern\.webp'\) 0 0 \/ 100% 640px repeat-y/);
+  assert.match(globals, /\.sl-app-frame::before \{[^}]*inset:0;[^}]*background:url\('\/illustrations\/page-pattern-light\.webp'\) 0 0 \/ 100% 640px repeat-y/);
+  assert.match(globals, /\[data-theme="dark"\] \.sl-app-frame::before \{ background-image:url\('\/illustrations\/page-pattern-dark\.webp'\); \}/);
+  // A mask file over a solid colour showed the whole page in that colour until the file arrived (22 Dec 2026).
+  assert.doesNotMatch(globals, /mask:[^;]*url\('\/illustrations\/page-pattern/);
   assert.doesNotMatch(globals, /url\('\/illustrations\/home-card-pattern/);
 });
 
@@ -191,10 +202,12 @@ test("a cause's cover photos play as a story, each photo resized and fetched one
   assert.match(screen, /const storyOn = !showcase && Boolean\(media\.cover\) && storyCount > 1;/);
   // It loops both ways, and the next photo is mounted one step ahead, through MediaImg at a low priority.
   assert.match(screen, /const at = \(\(current\.at < storyCount \? current\.at : 0\) \+ step \+ storyCount\) % storyCount;/);
-  assert.match(screen, /index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
-  // The bar's own 5 s animation moves it on; the pause button and the open gallery hold it.
+  // None is asked for before the cover is in, so the three never share a slow line (22 Dec 2026).
+  assert.match(screen, /\{storyOn && loaded\.has\(0\) && media\.photos\.map\(\(src, index\) => index > 0 && \(index <= slide\.far \+ 1 \|\| index === storyCount - 1\)\s*\? <MediaImg key=\{`\$\{src\}-\$\{index\}`\} className=\{styles\.storySlide\}[^>]*fetchPriority="low"/);
+  assert.match(screen, /if \(image\?\.complete\) photoIn\(0\);/, "a cover that loaded before React started counts");
+  // The bar's own 5 s animation moves it on; the pause button, the open gallery and a next photo still on its way hold it.
   assert.match(screen, /onAnimationEnd=\{event => \{ if \(event\.target === event\.currentTarget\) storyGo\(1\); \}\}/);
-  assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| undefined\}/);
+  assert.match(screen, /data-paused=\{storyPaused \|\| photo !== null \|\| !loaded\.has\(\(storyAt \+ 1\) % storyCount\) \|\| undefined\}/);
   // A tap opens the gallery on the photo shown, never right after a swipe.
   assert.match(screen, /if \(swiped\.current\) \{ swiped\.current = false; if \(event\.detail !== 0\) return; \}\s*setPhoto\(storyOn \? storyAt : 0\);/);
   const css = source("../components/cause/CauseSource.module.css");

@@ -1,11 +1,12 @@
 import "server-only";
 
 import type { CauseV2RouteKey } from "@/lib/cause-deployment";
+import type { UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { parseTickerCauseIds } from "@/lib/cause-v2-recent-donations";
 import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaster, publicCauseV2Metadata, publicCauseV2Proof,
   publicCauseV2ProofImage } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
-import { causeV2HarnessCatalogPage, harnessRolloutPhase } from "@/lib/server/e2eHarness";
+import { causeV2HarnessCatalogPage, harnessDrawsFirstList, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { publicCauseV2TickerPage } from "@/lib/server/causeV2Ticker";
 import { CATALOG_EDGE_CACHE, publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
@@ -52,6 +53,33 @@ function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployme
     catalogSnapshots.set(name, read);
   }
   return read;
+}
+
+/** How long `/causes` waits for its first list. A warm snapshot answers well inside it; a cold Stellar read does not hold
+ *  the page, and the screen reads the list itself behind its grey boxes, as before. */
+const FIRST_LIST_MS = 400;
+
+/**
+ * The causes `/causes` draws in its own HTML: the USDC catalogs (v3, v4) from the snapshots the API answers from, with
+ * the same listing rule. Null when they are not the main list in this phase, or a read fails or is slow.
+ */
+export async function firstCausesList(): Promise<UsdcCatalogSet[] | null> {
+  const { harness, phase } = await requestPhase();
+  if (harness && !await harnessDrawsFirstList()) return null;
+  const read = async (key: "v3" | "v4"): Promise<UsdcCatalogSet> => {
+    const listing = { role: causeDeploymentListingRole({ key }, phase), listed: causeDeploymentListed({ key }, phase) };
+    const harnessPage = causeV2HarnessCatalogPage(key, harness);
+    const deployment = causeDeployment(key);
+    if (!listing.listed || listing.role !== "current" || !harnessPage && !deployment) throw new Error("Not the main list.");
+    const result = harnessPage ? { ok: true as const, page: harnessPage } : await catalogSnapshot(deployment!)(0, true);
+    // ponytail: only a list that fits one page (20 per contract) is drawn early, so nothing moves when later pages
+    // arrive; past that, read the next pages here too.
+    if (!result.ok || result.page.nextOffset !== null) throw new Error("Not a whole list.");
+    return { source: key, listing, causes: result.page.causes, now: result.page.now };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), FIRST_LIST_MS); });
+  return Promise.race([Promise.all([read("v3"), read("v4")]).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
 const featuredSnapshots = new Map<string, () => ReturnType<typeof publicCauseV2FeaturedDisaster>>();

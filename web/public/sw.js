@@ -1,8 +1,8 @@
 // Minimal, conservative service worker — enables PWA install + an offline
 // fallback without interfering with Next.js RSC/navigation.
-const CACHE = "salapi-v4";
+const CACHE = "salapi-v5";
 // The offline screen's drawing is cached too, in its Light and Dark files: it is needed exactly when the network is not there.
-const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.png", "/illustrations/empty-offline-dark.png"];
+const ASSETS = ["/icon.svg", "/icon-maskable.svg", "/manifest.webmanifest", "/illustrations/empty-offline.webp", "/illustrations/empty-offline-dark.webp"];
 
 // Figma 17 (source `Offline17`), for a page opened with no connection at all. The app's own offline screen covers
 // a page that loses the connection later. Self-contained: no network, no account data. It follows the look chosen in
@@ -29,8 +29,8 @@ const OFFLINE_HTML =
   "border-radius:999px;background:linear-gradient(180deg,#2547d0,#4d82ff);color:#fff;font-weight:500;text-decoration:none}" +
   "a:active{scale:.96}" +
   "html[data-theme=dark]{color-scheme:dark}html[data-theme=dark] body{background:#171717;color:#fff}" +
-  "html[data-theme=dark] p{color:#a3a3a3}html[data-theme=dark] img{content:url('/illustrations/empty-offline-dark.png')}</style>" +
-  "<main><img src='/illustrations/empty-offline.png' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
+  "html[data-theme=dark] p{color:#a3a3a3}html[data-theme=dark] img{content:url('/illustrations/empty-offline-dark.webp')}</style>" +
+  "<main><img src='/illustrations/empty-offline.webp' width=240 height=240 alt='' style='display:block;margin:0 auto 16px;opacity:.32'>" +
   "<h1>You're offline</h1><p>Reconnect to use Salapi. Your money is safe on-chain.</p>" +
   "<a href=''>Try again</a></main></html>";
 

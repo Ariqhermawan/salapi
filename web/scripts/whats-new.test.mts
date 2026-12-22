@@ -17,6 +17,7 @@ const NOTES = [note(7), note(6), note(5), note(4), note(3), note(2), note(1)];
 
 test("release notes: ids only go down, dates never go up, every language says as much as English", () => {
   assert.ok(RELEASE_NOTES.length > 0);
+  assert.ok(RELEASE_NOTES.length <= 40, "every first visit downloads this file and Profile shows 20: delete the oldest notes down to 20");
   RELEASE_NOTES.forEach((entry, i) => {
     const next = RELEASE_NOTES[i + 1];
     if (next) {

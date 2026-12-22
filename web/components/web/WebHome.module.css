@@ -2,6 +2,8 @@
    wallet card, actions and LIVE strip (PrototypeHomeScreen.module.css); outside a computer they are hidden
    (globals.css [data-web-only]). Light and Dark read the app's own tokens. */
 .lead { grid-area:lead; position:relative; isolation:isolate; display:flex; min-height:520px; overflow:hidden; border-radius:28px; background:#0e121b; color:#fff; box-shadow:0 24px 48px rgb(14 18 27 / .18); }
+/* The lead's place while the catalog is read: the pale shimmer of every other waiting card, not the photo's dark ground. */
+.leadWaiting { grid-area:lead; min-height:520px; border-radius:28px; }
 .leadShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / 0) 30%, rgb(14 18 27 / .55) 58%, rgb(14 18 27 / .9) 100%); }
 .leadCopy { display:flex; flex-direction:column; justify-content:flex-end; gap:12px; width:100%; padding:84px 32px 52px; }
 /* The hero's tabs and causes (owner, 16 Dec 2026): Trending, Almost there and New over the photo, in the /causes chapter

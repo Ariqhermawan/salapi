@@ -68,7 +68,6 @@ const SOURCE_DARK: Record<string, [source: string, value: string]> = {
   "--sl-segmented-shadow": ["--segmented-shadow", "0 6px 10px #0e121b0f, 0 2px 4px #0e121b08"],
   "--sl-title-end": ["--title-end", "#d1d1d1"],
   "--sl-trust": [".og-trust (ariq-review.css)", "#16224a"],
-  "--sl-pattern": [".phone::before (ariq-review.css)", "#9db0ff"],
   "--sl-field": [".input in Dark (ariq-review.css): --bg-white-0", "#171717"],
   "--sl-field-line": [".input in Dark (ariq-review.css): --bg-soft-200", "#333333"],
   "--sl-toast": [".toast in Dark (ariq-review.css): --bg-soft-200", "#333333"],
@@ -250,15 +249,15 @@ test("the skeleton shimmer and the toast take their Dark colours from tokens", (
 
 test("each empty-state drawing has its -dark file, and Dark swaps every one", () => {
   const dir = new URL("../public/illustrations/", import.meta.url);
-  const drawings = readdirSync(dir).filter(name => /^empty-[a-z]+\.png$/.test(name));
+  const drawings = readdirSync(dir).filter(name => /^empty-[a-z]+\.(?:png|webp)$/.test(name));
   assert.ok(drawings.length >= 10, drawings.join(", "));
   for (const name of drawings) {
-    const darkName = name.replace(".png", "-dark.png");
+    const darkName = name.replace(".", "-dark.");
     assert.ok(existsSync(new URL(darkName, dir)), darkName);
     assert.ok(css.includes(`[data-theme="dark"] img[src*="${name}"] { content: url("/illustrations/${darkName}"); }`), name);
   }
   const sw = read("../public/sw.js");
-  assert.match(sw, /empty-offline-dark\.png/, "the offline screen has its Dark drawing offline too");
+  assert.match(sw, /empty-offline-dark\.webp/, "the offline screen has its Dark drawing offline too");
 });
 
 test("each doodle line drawing has its light-ink -dark file, and Dark swaps every one (sign-in, wallet, vault, manage)", () => {
