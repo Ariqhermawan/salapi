@@ -11,6 +11,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { causeV2Struct } from "@/lib/cause-campaign-v2";
 import { causeV2DraftIdFromMetadataUri, isActiveDisasterCause } from "@/lib/cause-v2-disaster-feed";
+import { disasterShowcase } from "@/lib/disaster-showcase";
 import { causeV2BeneficiaryProofs } from "@/lib/cause-v2-view";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { readPublishedCatalogCause, readPublishedCauseV1Metadata, readPublishedCauseV2CatalogMetadata } from "@/lib/server/causeV1Drafts";
@@ -378,7 +379,7 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         const detail = await (details.get(record.draftId) ?? publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment }));
         if (!detail.ok || detail.contractId !== contractId) continue;
         const campaign = detail.campaign;
-        if (!isActiveDisasterCause(campaign, now)) continue;
+        if (!isActiveDisasterCause(campaign, now, disasterShowcase({ contractId, id: campaign.id }, campaign.title) !== null)) continue;
 
         const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app").origin;
         const ref = causeV2DraftIdFromMetadataUri(campaign.metadataUri, origin);
