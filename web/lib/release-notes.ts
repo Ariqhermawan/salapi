@@ -2,7 +2,7 @@ import type { Locale } from "./i18n/config";
 
 /** What changed, as people using Salapi feel it (owner decision 11 Dec 2026, after Catatu's update popup; plan-v42
  *  "What's new sesudah update"). Newest first. `id` only ever goes up by one: it is what "already read" remembers,
- *  never the build or the version. Add an entry only for a change people can notice, in the PR that ships it, in all
+ *  and the last number of the version people see (v4.2.<id>, lib/whats-new.ts), so there is no version to raise by hand. Add an entry only for a change people can notice, in the PR that ships it, in all
  *  four languages; a deploy with no entry shows no sheet. This file is in every first visit's download, so older
  *  notes move, never deleted, to `public/release-notes/<language>.json`, which Settings > What's new reads for its last 30
  *  days: run `node --experimental-strip-types scripts/archive-release-notes.mts` when scripts/whats-new.test.mts asks. That
@@ -10,6 +10,16 @@ import type { Locale } from "./i18n/config";
 export type ReleaseNote = { id: number; date: string; items: Record<Locale, readonly string[]> };
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
+  {
+    id: 219,
+    date: "2026-12-23",
+    items: {
+      en: ["Salapi's version is now a number you can read, and it goes up with every change listed here. Find yours in Settings, under Check for updates."],
+      tl: ["Madali nang basahin ang version ng Salapi, at tumataas ito sa bawat pagbabagong nakalista rito. Makikita mo ang version mo sa Settings, sa ilalim ng I-check kung may update."],
+      id: ["Versi Salapi kini berupa angka yang mudah dibaca, dan naik setiap ada perubahan yang tercatat di sini. Lihat versimu di Pengaturan, di bawah Cek pembaruan."],
+      vi: ["Phiên bản Salapi giờ là một con số dễ đọc, tăng lên với mỗi thay đổi được ghi ở đây. Xem phiên bản của bạn trong Cài đặt, bên dưới Kiểm tra cập nhật."],
+    },
+  },
   {
     id: 218,
     date: "2026-12-23",

@@ -1,10 +1,10 @@
 import "server-only";
 
-/** The version You shows: the v4.2 release plus the deployed build's commit, read on the server
- *  from the platform's build stamp. A build without one (local) shows the release alone. */
-export function appVersion(): string {
+/** The deployed commit, for the team: `/version.json` and the feedback people send. Never drawn on a screen; people
+ *  see `APP_VERSION` (lib/whats-new.ts). */
+export function appCommit(): string {
   const sha = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").trim().slice(0, 7).toLowerCase();
-  return /^[0-9a-f]{7}$/.test(sha) ? `4.2.0 · ${sha}` : "4.2.0";
+  return /^[0-9a-f]{7}$/.test(sha) ? sha : "local";
 }
 
 /** The deployment's build stamp, compared by the running app against `/version.json` to know a newer build is out

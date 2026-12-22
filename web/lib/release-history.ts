@@ -6,7 +6,8 @@ import type { ReleaseNote } from "./release-notes.ts";
 export const HISTORY_DAYS = 30;
 /** One note in one language. */
 export type HistoryNote = { id: number; date: string; items: readonly string[] };
-export type HistoryDay = { date: string; items: string[] };
+/** `id` is the day's newest note: the version Salapi was at when that day ended. */
+export type HistoryDay = { date: string; id: number; items: string[] };
 
 const DAY_MS = 86_400_000;
 const WIB_OFFSET_MS = 7 * 3_600_000;
@@ -37,9 +38,13 @@ export function historyRange(notes: readonly HistoryNote[], now: number): { from
 /** The dates that have notes, newest first, each with all its points. */
 export function historyDays(notes: readonly HistoryNote[], now: number): HistoryDay[] {
   const { from } = historyRange(notes, now);
-  const days = new Map<string, string[]>();
-  for (const note of notes) if (note.date >= from) days.set(note.date, [...(days.get(note.date) ?? []), ...note.items]);
-  return [...days].map(([date, items]) => ({ date, items })).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const days = new Map<string, HistoryDay>();
+  for (const { id, date, items } of notes) {
+    if (date < from) continue;
+    const day = days.get(date);
+    days.set(date, { date, id: Math.max(id, day?.id ?? 0), items: [...(day?.items ?? []), ...items] });
+  }
+  return [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
 /** A month ("2026-12") as calendar cells, weeks from Sunday as the Create cause calendar: null before the 1st. */
