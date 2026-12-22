@@ -6,7 +6,7 @@ import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { requireCauseDeployment } from "@/lib/server/causeDeployments";
 import { KYC_BEFORE_LAUNCH, kycReady, refuseLaunchWithoutKyc } from "@/lib/server/causeKyc";
 import { markCauseV1Failed, markCauseV1Submitted, readCauseV1PublishDraft, savePreparedCauseV1Metadata } from "@/lib/server/causeV1Drafts";
-import { contractClock, createArgs, signCreatePermit, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
+import { contractClock, createArgs, requirePermitKey, signCreatePermit, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { LAUNCH_FAILED, LAUNCH_PENDING, launchMetadata, LaunchRefusal, launchTerms, onlyOwnKey, publishLaunch, readLaunch, settleLaunch,
   type CauseV5LaunchResult, type LaunchRow } from "@/lib/server/causeV5Launch";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
@@ -96,6 +96,7 @@ export async function causeV5PrepareCreate(ownerId: unknown, draftId: unknown): 
     // Tried first with an address that stands in for the wallet: an account with a cause wallet cannot be deleted, so a
     // launch refused for any reason must not leave one behind.
     launchTo(StrKey.encodeEd25519PublicKey(Buffer.from(attestor, "hex")));
+    requirePermitKey(attestor);
     const { publicKey: causeWallet } = await causeWalletForDraft(row);
     const { json, hash, terms } = launchTo(causeWallet);
     const saved = await savePreparedCauseV1Metadata(wallet.ownerId, row.draftId, wallet.address, json, hash, contractId);

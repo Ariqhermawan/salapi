@@ -43,15 +43,20 @@ const withdrawMessage = ({ contractId, campaignId, gross, index, note }: Withdra
 const createMessage = ({ contractId, creator, causeWallet, metadataHash, testnetWaiver }: CreateTerms): Message => message(CREATE_DOMAIN, contractId, {
   creator: sc.addr(creator), cause_wallet: sc.addr(causeWallet), metadata_hash: sc.bytes(Buffer.from(metadataHash, "hex")), testnet_waiver: sc.bool(testnetWaiver) });
 
+/** The reason goes to the server log only, and names a wrong key by its public address: never the secret. */
 function permitKey(attestor: string): Keypair {
   const { attestorEnv } = requireCauseDeployment("v5");
-  const secret = attestorEnv ? process.env[attestorEnv] : undefined;
-  let key: Keypair | null = null;
-  try { key = secret && secret === secret.trim() ? Keypair.fromSecret(secret) : null; } catch { /* the keyless error below */ }
-  if (!key || Buffer.from(key.rawPublicKey()).toString("hex") !== attestor)
-    throw new Error("Cause v5 permits are not configured.");
+  const secret = attestorEnv ? process.env[attestorEnv]?.trim() : undefined;
+  const refused = (why: string) => new Error(`Cause v5 permits are not configured: ${attestorEnv} ${why}.`);
+  if (!secret) throw refused("is missing");
+  let key: Keypair;
+  try { key = Keypair.fromSecret(secret); } catch { throw refused("is not a Stellar secret key"); }
+  if (Buffer.from(key.rawPublicKey()).toString("hex") !== attestor) throw refused(`belongs to ${key.publicKey()}, not to the key in the contract`);
   return key;
 }
+
+/** Throws when this server cannot sign for the contract, so nothing is made for a launch that cannot go through. */
+export const requirePermitKey = (attestor: string): void => { permitKey(attestor); };
 
 /** The contract's own clock, in seconds. */
 export async function contractClock(contractId: string): Promise<bigint> {

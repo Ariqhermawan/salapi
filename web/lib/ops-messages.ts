@@ -106,7 +106,8 @@ export type DigestStats = {
   gas: { availableStroops: string; paidStroops: string; paidTx: number; unlanded: number | null } | "missing" | "off" | null;
   grants: { paid24h: number; open: number; failed: number } | null;
   treasury: "readable" | "unreadable" | "not configured" | null;
-  errors: { total: number; identities: number; top: string | null; topCount: number } | null;
+  /** `money`: the rows a money action left (lib/action-errors.ts), named apart so page errors never hide them. */
+  errors: { total: number; identities: number; top: string | null; topCount: number; money: { total: number; top: string | null; topCount: number } } | null;
   feedback: { total: number; byKind: Record<string, number> } | null;
   /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
   openFeedback: number | null;
@@ -155,6 +156,9 @@ function heldPayouts(held: { causeId: string; days: number | null }[] | null): s
     sorted.length > shown.length ? `, dan ${num(sorted.length - shown.length)} lagi` : ""}`;
 }
 
+/** Browser-supplied text: one line in code style, so Telegram never turns part of it into a link. */
+const logged = (text: string, count: number) => `<code>${escapeTelegram(clip(text.replace(/\s+/g, " "), 160))}</code> ×${num(count)}`;
+
 export function formatDigest(stats: DigestStats, at: Date): string {
   const day = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "short", year: "numeric" }).format(at);
   const s = stats.signups, v = stats.volume, d = stats.donations, g = stats.gas, e = stats.errors, f = stats.feedback, r = stats.reports;
@@ -194,8 +198,8 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     "",
     "<b>⚠ LOG ERROR APLIKASI</b>",
     e ? `   Total: ${num(e.total)} · ${num(e.identities)} identitas pengguna/perangkat` : `   ${NA}`,
-    // Browser-supplied text: one line in code style, so Telegram never turns part of it into a link.
-    e?.top ? `   Top: <code>${escapeTelegram(clip(e.top.replace(/\s+/g, " "), 160))}</code> ×${num(e.topCount)}` : null,
+    e?.top ? `   Top: ${logged(e.top, e.topCount)}` : null,
+    e?.money.top ? `   Aksi uang gagal: ${num(e.money.total)} · Top: ${logged(e.money.top, e.money.topCount)}` : null,
     e && e.total ? "   Satu log tidak selalu berarti satu transaksi gagal." : null,
     "",
     "<b>💬 FEEDBACK &amp; LAPORAN</b>",
