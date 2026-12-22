@@ -129,7 +129,7 @@ function loadScreen({
       if (dependency === "./useAccountCounts") return { useAccountCounts: () => ({ causes: null, saved: null }) };
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
-      if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
+      if (dependency === "@/components/WhatsNewHistory") return { WhatsNewHistory: () => null };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
       if (dependency === "@/components/YouTabs") return { YouTabs: () => null };
       if (dependency === "@/components/WebView") return { useWebView: () => webCookie, useWebLayoutShown: () => webLayout, WebColumn: ({ children }: { children: unknown }) => children };
@@ -137,7 +137,7 @@ function loadScreen({
       if (dependency === "@/components/YouProfile") return { GuestGiving: ({ action }: { action: React.ReactNode }) => React.createElement("section", { "data-guest-giving": "" }, action), YourGiving: () => null, YouProfileExtras: () => null, YouSocials: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: referralHidden };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
-      if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
+      if (dependency === "@/lib/whats-new") return { localStore: () => null, markRead: forbidden };
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@supabase/supabase-js") return { isAuthSessionMissingError };
       if (dependency === "next/image") return { default: (props: { alt: string }) => React.createElement("span", null, props.alt) };

@@ -146,7 +146,7 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
   const trap = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = sheet.current;
     if (event.key !== "Tab" || !box) return;
-    const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(element => element.offsetParent !== null);
+    const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(element => element.offsetParent !== null && element.tabIndex >= 0);
     if (!items.length) return;
     const first = items[0], last = items[items.length - 1];
     if (event.shiftKey && (document.activeElement === first || document.activeElement === box)) { event.preventDefault(); last.focus(); }

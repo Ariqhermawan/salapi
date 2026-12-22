@@ -104,7 +104,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/lib/i18n/app-shell") return appShell;
       if (dependency === "@/lib/app-update") return { appUpdate: { apply: forbidden, check: forbidden }, useAppUpdate: () => "none" };
       if (dependency === "@/lib/ui/install") return { installHelp: () => "menu", promptInstall: forbidden, useInstallState: () => "hidden" };
-      if (dependency === "@/components/WhatsNewSheet") return { WhatsNewSheet: () => null };
+      if (dependency === "@/components/WhatsNewHistory") return { WhatsNewHistory: () => null };
       // The web version is off here (WebView stub), so its settings page is never drawn.
       if (dependency === "@/components/web/WebSettings") return { default: () => null, WebOptions: () => null, ThemePreview: () => null, webSettingsStyles: {} };
       if (dependency === "@/lib/you-profile") return { givingSummary: () => null };
@@ -113,7 +113,7 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       if (dependency === "@/components/YouProfile") return { YourGiving: () => null, YouProfileExtras: () => null, shareProfile: () => undefined, youCopyFor: () => (phrase: string) => phrase };
       if (dependency === "@/lib/referral") return { REFERRAL_HIDDEN: true };
       if (dependency === "@/lib/release-notes") return { RELEASE_NOTES: [] };
-      if (dependency === "@/lib/whats-new") return { HISTORY_AT_MOST: 20, localStore: () => null, markRead: forbidden };
+      if (dependency === "@/lib/whats-new") return { localStore: () => null, markRead: forbidden };
       if (dependency === "@/components/ui/kit") return kit;
       if (dependency === "@/components/ui/SuccessMotion") return { default: box };
       if (dependency === "@/lib/local-preview") return { isLocalPreview: preview, PREVIEW_WALLET, PREVIEW_RECIPIENT };
