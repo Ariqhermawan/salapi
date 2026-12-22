@@ -58,7 +58,7 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
       <Card style={{ marginBottom: 18 }}>
       <Chip kind="warn">{m("STELLAR TESTNET")}</Chip>
       <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.035em", marginTop: 12 }}>
-        {only ? activityAmountText(only) : t("tx.title")}
+        {only ? activityAmountText(only, "exact") : t("tx.title")}
       </div>
       <p style={{ fontSize: 13, color: T.slate, margin: !valid || tx === null ? "4px 0 14px" : "4px 0 0" }}>
         {t("tx.sub")}
@@ -69,11 +69,11 @@ export default function TxDetailScreen({ hash }: { hash: string }) {
       {valid && tx === undefined && <div className="sl-skel" aria-hidden="true" style={{ height: 146, borderRadius: 20, marginBottom: 18 }} />}
       {tx && <section className={styles.rows} style={{ marginBottom: 18 }} data-testid="tx-moves">
         {tx.moves.map((move, index) => <Fragment key={index}>
-          {!only && <div className={styles.row}><span className={styles.label}>{r("amount")}</span><span>{activityAmountText(move)}</span></div>}
+          {!only && <div className={styles.row}><span className={styles.label}>{r("amount")}</span><span>{activityAmountText(move, "exact")}</span></div>}
           {wallet("from", move.from)}
           {wallet("to", move.to)}
         </Fragment>)}
-        {tx.memo && <CopyRow label={r("memo")} value={tx.memo} copyLabel={r("copy", { what: r("memo") })} copiedLabel={r("copied")} failedLabel={r("copyFailed")} />}
+        {tx.memo && <CopyRow whole label={r("memo")} value={tx.memo} copyLabel={r("copy", { what: r("memo") })} copiedLabel={r("copied")} failedLabel={r("copyFailed")} />}
         <div className={styles.row}><span className={styles.label}>{r("date")}</span>
           <time dateTime={tx.createdAt}>{activityDayLabel(tx.createdAt, locale, undefined, timeZone)}, {new Intl.DateTimeFormat(locale, { timeZone, hour: "numeric", minute: "2-digit", hourCycle: "h23" }).format(new Date(tx.createdAt))}</time></div>
       </section>}
