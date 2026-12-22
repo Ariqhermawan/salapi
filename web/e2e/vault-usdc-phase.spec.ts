@@ -43,7 +43,7 @@ async function fixture(page: Page, path: string, options: { viewer?: string; pha
   await page.route("**/*", async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
-    const feed = /^\/api\/public\/(cause-campaign-v[23])\/featured-disaster$/.exec(pathname);
+    const feed = /^\/api\/public\/(cause-campaign-v[234])\/featured-disaster$/.exec(pathname);
     if (feed) { feeds.push(feed[1]); return route.fulfill({ json: { ok: true, featured: null } }); }
     // The vault feed is a public GET (perf round 3), recorded as the read it replaced, with its vault key.
     if (pathname === "/api/public/disaster-vault/events") {
@@ -156,9 +156,8 @@ test("phase `default` (harness cookie): /vault is the USDC vault in exact dollar
   await expect(row).not.toContainText("≈");
   expect(new Set(keysOf(calls, "disasterV4State"))).toEqual(new Set(["usdc-v4"]));
   expect(new Set(keysOf(calls, "disasterV4Events"))).toEqual(new Set(["usdc-v4"]));
-  // [C19] The USDC vault features only USDC (v3) disaster causes.
-  await expect.poll(() => feeds.length).toBeGreaterThan(0);
-  expect(feeds.every(feed => feed === "cause-campaign-v3")).toBe(true);
+  // [C19] The USDC vault features only USDC disaster causes, from both cause contracts that pay it.
+  await expect.poll(() => [...new Set(feeds)].sort()).toEqual(["cause-campaign-v3", "cause-campaign-v4"]);
   await page.getByText("On-chain records and technical documentation", { exact: true }).click();
   await expect(page.getByRole("link", { name: /Review the earlier vault, its proposals and guardian controls/ })).toHaveAttribute("href", "/vault/legacy-v4");
 });
