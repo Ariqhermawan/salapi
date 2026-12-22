@@ -273,7 +273,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       organizerUnits: routed ? tipRouterSplit(BigInt(reviewed.units)).organizer.toString() : null });
   }
 
-  /** The open USDC review under a fresh intent, as Send's renewReview: the same tip, split and display choice, or nothing
+  /** The open USDC review under a fresh intent, as Send's renewReview: the same payer, tip, split and display choice, or nothing
    *  changes. Nothing is sent. Null when it could not be prepared as reviewed. */
   async function renewReview() {
     const old = review;
@@ -283,7 +283,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     const prepared = await prepareOrganizerTip(handle, { asset: "USDC", usd }, address, old.showUsername).catch(() => null);
     if (!prepared?.ok) return prepared;
     const routed = "routed" in prepared && prepared.routed === true;
-    if (request !== version.current || busy.current || !("amountUnits" in prepared) || prepared.amountUnits !== old.units
+    if (request !== version.current || busy.current || !("amountUnits" in prepared) || prepared.amountUnits !== old.units || prepared.sender !== old.sender
       || prepared.recipient !== address || prepared.showUsername !== old.showUsername || routed !== old.routed) {
       void cancelUsernameSend(prepared.intentId);
       return null;
@@ -291,16 +291,18 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     setReview(current => current === old ? { ...old, intentId: prepared.intentId, feeStroops: prepared.feeStroops, askedAt } : current);
     return prepared;
   }
-  useReviewRefresh(review?.asset === "USDC" && !pending ? review.askedAt : null, () => void renewReview());
+  const renew = useReviewRefresh(review?.asset === "USDC" && !pending ? review.askedAt : null, renewReview);
 
   function confirmTip() {
     const reviewed = review;
     if (!reviewed || busy.current || balanceChecking) return;
     // Past its time (the refresh failed, a phone that slept): never sent. A fresh one is prepared for the tipper to confirm.
     if (reviewed.asset === "USDC" && reviewStale(reviewed.askedAt)) {
+      const request = version.current;
       start(async () => {
         setError("");
-        const renewed = await renewReview();
+        const renewed = await renew();
+        if (request !== version.current) return;
         if (renewed?.ok) { setError(moneyMessage(locale, "Review refreshed. Check the amount and send again.")); return; }
         closeReview();
         if (renewed && isUsdcShortfall(renewed)) { setServerGap({ amount: reviewed.input, usdc: renewed }); return; }

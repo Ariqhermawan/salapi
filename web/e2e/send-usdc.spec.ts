@@ -285,13 +285,12 @@ test("a Review read for longer than its 2 minutes is prepared again: Send uses t
   await page.clock.install();
   // The server's 120 s intents, on the page's clock: each Review has its own id, and an expired one is refused.
   const issued: { id: string; at: number }[] = [];
-  let now = 0, failing = false;
+  let now = 0, payer = sender;
   const wait = async (seconds: number) => { now += seconds; await page.clock.runFor(seconds * 1000); };
   const f = await fixture(page, baseURL, { phase: "default", usdc: "250000000", xlm: XLM_FOR_FEES, quote: "unavailable",
     prepare: args => {
-      if (failing) return { ok: false, error: "The network is busy. Try again." };
       issued.push({ id: `11111111-1111-4111-8111-${String(issued.length + 1).padStart(12, "0")}`, at: now });
-      return { ...preparedFor(args), intentId: issued.at(-1)!.id };
+      return { ...preparedFor(args), sender: payer, intentId: issued.at(-1)!.id };
     },
     confirm: args => now - issued.find(intent => intent.id === args[0])!.at < 120
       ? { ok: true, asset: "USDC", to: address, hash, link, amountUnits: "50000000" }
@@ -308,20 +307,21 @@ test("a Review read for longer than its 2 minutes is prepared again: Send uses t
   expect(f.preparations[1]).toEqual(f.preparations[0]);
   await expect(review).toBeVisible();
   await expect(f.main.getByRole("alert")).toHaveCount(0);
-  // The next refresh fails: Review says nothing and keeps the transfer it has, until that one runs out.
-  failing = true;
-  await wait(110);
-  await expect.poll(() => f.preparations.length).toBe(3);
+  // Another tab signed in as someone else: their wallet never takes this Review over. It keeps the transfer it has, and
+  // says nothing, until that one runs out.
+  payer = address;
+  await wait(95);
+  await expect.poll(() => issued.length).toBe(3);
   await wait(20);
   await expect(review).toBeVisible();
   // Send on a Review past its time never sends it: a fresh one is prepared, and the person taps Send again.
-  failing = false;
+  payer = sender;
   await send.click();
   await expect(f.main.getByRole("alert")).toHaveText("Review refreshed. Check the amount and send again.");
   await expect(review).toBeVisible();
   expect(f.confirmations).toEqual([]);
   await send.click();
   await expect(f.main.getByRole("alert")).toHaveCount(0);
-  expect(f.confirmations).toEqual([[issued[2].id, "USDC"]]);
+  expect(f.confirmations).toEqual([[issued[3].id, "USDC"]]);
   expect(f.unexpected).toEqual([]);
 });

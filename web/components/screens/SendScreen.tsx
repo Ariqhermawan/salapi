@@ -71,8 +71,8 @@ type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: s
   | { asset: "USDC"; amountUnits: string; usdEstimate: null };
 /** `fieldText` is the amount field as reviewed (a shortfall answer is matched to it); `typedLine` says what a local amount
  *  was and the rate that fixed its USDC ("Rp 200.000 at 1 USDC ≈ Rp 18.421"), null when dollars were typed. `askedAt` is
- *  this device's clock when it was prepared (lib/ui/useReviewRefresh). */
-type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null; fieldText: string; typedLine: string | null; askedAt: number };
+ *  this device's clock when it was prepared (lib/ui/useReviewRefresh), `sender` the wallet that pays it. */
+type ReviewedTransfer = ReviewedAmount & { username: string; address: string; input: MoneyInput; marketQuote: AvailableMarketPrices | null; intentId: string | null; feeStroops: string | null; fieldText: string; typedLine: string | null; askedAt: number; sender: string | null };
 type RecipientSuggestion = { username: string; wallet: string };
 type SuggestionState = { prefix: string; status: "loading" | "ready" | "unavailable"; items: RecipientSuggestion[] };
 
@@ -545,10 +545,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           setPhotoLoading(!isLocalPreview);
           if (preparedUsdc) setRecipient({ username: r.username, address: preparedUsdc.recipient, input, asset: "USDC",
             amountUnits: preparedUsdc.amountUnits, usdEstimate: null, marketQuote: null, intentId: preparedUsdc.intentId,
-            feeStroops: preparedUsdc.feeStroops, fieldText, typedLine, askedAt });
+            feeStroops: preparedUsdc.feeStroops, fieldText, typedLine, askedAt, sender: preparedUsdc.sender });
           else setRecipient({ username: r.username, address: prepared?.ok ? prepared.recipient : r.address, input, amountStroops,
             usdEstimate, marketQuote, intentId: prepared?.ok ? prepared.intentId : null,
-            feeStroops: prepared?.ok ? prepared.feeStroops : null, fieldText, typedLine: null, askedAt });
+            feeStroops: prepared?.ok ? prepared.feeStroops : null, fieldText, typedLine: null, askedAt, sender: prepared?.ok ? prepared.sender : null });
         } else setLookupError(r.code === "not_found"
           ? m("@{username} is not registered. Check the spelling or ask the recipient for their exact username.", { username: clean })
           : r.code === "unavailable" ? m("We could not verify this username. This does not mean it is unregistered. Try again.") : moneyMessage(locale, r.error));
@@ -556,7 +556,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     });
   }
 
-  /** The open USDC review under a fresh intent: the same recipient, wallet and exact units, or nothing changes. Nothing is
+  /** The open USDC review under a fresh intent: the same payer, recipient and exact units, or nothing changes (another tab
+   *  may have signed in as someone else, whose wallet must never pay a Review this account opened). Nothing is
    *  sent, and the intent it replaces runs out by itself within seconds. Null when it could not be prepared as reviewed.
    *  ponytail: an XLM review also holds a price quote, which expires on its own and still sends the person back. */
   async function renewReview() {
@@ -568,19 +569,21 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     if (!prepared?.ok) return prepared;
     // Closed, or Send already took the review this one was to replace.
     if (request !== lookupVersion.current || submitting.current || !("asset" in prepared) || prepared.asset !== "USDC"
-      || prepared.amountUnits !== old.amountUnits || prepared.recipient !== old.address) { void cancelUsernameSend(prepared.intentId); return null; }
+      || prepared.sender !== old.sender || prepared.amountUnits !== old.amountUnits || prepared.recipient !== old.address) { void cancelUsernameSend(prepared.intentId); return null; }
     setRecipient(current => current === old ? { ...old, intentId: prepared.intentId, feeStroops: prepared.feeStroops, askedAt } : current);
     return prepared;
   }
-  useReviewRefresh(reviewOpen && !pending && recipient?.asset === "USDC" ? recipient.askedAt : null, () => void renewReview());
+  const renew = useReviewRefresh(reviewOpen && !pending && recipient?.asset === "USDC" ? recipient.askedAt : null, renewReview);
 
   function doSend() {
     if (!recipient || submitting.current || unresolvedRef.current || balanceChecking) return;
     // Past its time (the refresh failed, a phone that slept): never sent. A fresh one is prepared for the person to send.
     if (recipient.asset === "USDC" && reviewStale(recipient.askedAt)) {
+      const request = lookupVersion.current;
       start(async () => {
         setErr("");
-        const renewed = await renewReview();
+        const renewed = await renew();
+        if (request !== lookupVersion.current) return;
         if (renewed?.ok) { setErr("Review refreshed. Check the amount and send again."); return; }
         discardRecipient();
         if (renewed && isUsdcShortfall(renewed)) { keepUsdcShortfall(renewed, recipient.fieldText, recipient.username); return; }
