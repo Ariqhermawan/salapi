@@ -72,4 +72,21 @@
   .review { height:clamp(40px, calc(40px + 8 * (100cqh - 420px) / 100), 48px); }
   .go { position:sticky; bottom:6px; background:var(--sl-canvas); }
 }
+/* K10, in the popup only: an amount in rupiah, dong or pesos has one row more, and Tagalog's lines are the longest. There
+   the small card leaves out what the popup already shows beside it (the @handle, then the title's second line) and Pay
+   from stays on one line, so Donate stays whole at the popup's foot. Dollars in the other languages keep the column. */
+@container quick-frame (max-height: 639.98px) {
+  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b + span:not(.bar) { display:none; }
+  .donate:is(:has(.big[data-local]), :lang(tl)) .pay { font-size:14px; }
+}
+@container quick-frame (max-height: 595px) {
+  .donate:is(:has(.big[data-local]), :lang(tl)) .mini b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+@media (min-height: 800px) {
+  /* The full-height popup whose organizer card takes a second or third line ("Belum ada rating"). */
+  @container quick-frame (max-height: 605px) {
+    .donate { gap:10px; }
+    .donate:is(:has(.big[data-local]), :lang(tl)) .amount { gap:8px; padding-block:12px 14px; }
+  }
+}
 @media (prefers-reduced-motion: reduce) { .chips button, .review, .google { transition:none; } }
