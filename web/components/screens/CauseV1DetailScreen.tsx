@@ -638,7 +638,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
       {tab === "Activity" && <section className={`${styles.card} ${styles.activity}`}>
         <div className={styles.activityTabs} role="group" aria-label="Activity source">
           {(["User", "Organizer"] as const).map(item => <button type="button" key={item} aria-pressed={activitySource === item}
-            onClick={() => setActivitySource(item)}>{item}</button>)}
+            onClick={() => setActivitySource(item)}>{item === "User" ? "Donors" : item}</button>)}
         </div>
         {activitySource === "User" ? <>
           {campaign.donorCount > 0 ? <header className={styles.activityHeader}>

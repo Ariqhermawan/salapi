@@ -39,7 +39,8 @@ export type CauseV5Campaign = {
   pool: bigint;
   /** Organizer fees and net tips waiting for a proof. */
   incomeHeld: bigint;
-  /** The organizer fees within `incomeHeld`. After a freeze it is only the contract's cap on fee refunds. */
+  /** The organizer fees within `incomeHeld`. After a freeze or a sweep it may be more than `incomeHeld`:
+   *  the contract then keeps it only as its cap on fee refunds. */
   feeHeld: bigint;
   /** Taken out since the latest proof: 0 right after one. */
   feeBase: bigint;
@@ -74,11 +75,13 @@ function flag(raw: Record<string, unknown>, field: string): boolean {
   return typeof value === "boolean" ? value : invalid(field);
 }
 
+/** The contract limits a text by its bytes and does not ask for UTF-8. Text that is not UTF-8 arrives here as bytes: it is
+ *  read with replacement characters, because refusing it would hide a cause that holds money. */
 function text(raw: Record<string, unknown>, field: string, min: number, max: number): string {
   const value = raw[field];
-  if (typeof value !== "string") return invalid(field);
-  const bytes = new TextEncoder().encode(value).length;
-  return bytes >= min && bytes <= max ? value : invalid(field);
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  if (!(bytes instanceof Uint8Array) || bytes.length < min || bytes.length > max) return invalid(field);
+  return typeof value === "string" ? value : new TextDecoder().decode(bytes);
 }
 
 function time(raw: Record<string, unknown>, field: string): bigint | null {
