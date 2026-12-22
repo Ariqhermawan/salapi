@@ -63,7 +63,7 @@ async function openQuickDonate(page: Page) {
   }).toPass({ timeout: 60_000 });
   const slot = page.getByTestId("web-quick-guest");
   await expect(slot).toBeVisible();
-  await expect(page.getByTestId("web-quick-donate").getByTestId("web-quick-recent")).toBeVisible();
+  await expect(page.getByTestId("web-quick-donate").getByTestId("web-quick-recent").first()).toBeVisible();
   return slot.evaluate(element => {
     const box = element as HTMLElement;
     const organizer = box.parentElement!.querySelector<HTMLElement>('[data-testid="web-quick-organizer"]');
@@ -170,7 +170,7 @@ for (const [width, height, locale] of SHORT) {
     await page.setViewportSize({ width, height });
     const { frame, organizer } = await openQuickDonate(page);
     // Recent donations stays inside its card: in Tagalog its lines pushed the time and Live past the card's right edge.
-    const feed = await page.getByTestId("web-quick-donate").getByTestId("web-quick-recent").evaluate(card => {
+    const feed = await page.getByTestId("web-quick-donate").getByTestId("web-quick-recent").first().evaluate(card => {
       const edge = card.getBoundingClientRect().right;
       return [...card.querySelectorAll("header span, time")].map(part => edge - part.getBoundingClientRect().right);
     });

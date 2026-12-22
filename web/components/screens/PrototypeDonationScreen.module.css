@@ -433,8 +433,9 @@
 .balanceLine > svg { flex: none; color: var(--sl-soft); }
 .balanceLine strong { color: var(--sl-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .donate .causeReceives, .donate .showName { margin-top: 0; }
-/* On a narrow phone "Cause receives" stays one line in every language: a second line made the page scroll. */
-@media (max-width: 380px) { .donate .causeReceives .rowMain strong { font-size: 17px; } }
+/* On a phone "Cause receives" stays one line in the longer languages too: a second line made the page scroll. */
+@media (max-width: 400px) { :global(html:not([lang="en"])) .donate .causeReceives .rowMain strong { font-size: 17px; } }
+@media (max-width: 380px) { :global(html:not([lang="en"])) .donate .causeReceives .rowMain strong { font-size: 16px; } }
 .row[data-tall] { align-items: flex-start; }
 .row[data-tall] > .slot { margin-top: 2px; }
 .platformIcon { background: #476cff1a; }
