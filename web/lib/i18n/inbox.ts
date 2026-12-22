@@ -33,8 +33,8 @@ export const INBOX_COPY = {
   "Stage {stage} of {stages} · You gave to this stage": ["Stage {stage} of {stages} · Nag-donate ka sa stage na ito", "Tahap {stage} dari {stages} · Kamu ikut donasi di tahap ini", "Giai đoạn {stage}/{stages} · Bạn đã góp cho giai đoạn này"],
   "You gave to this cause": ["Nag-donate ka sa cause na ito", "Kamu ikut donasi di galang dana ini", "Bạn đã góp cho mục đích này"],
   "Post your proof by {date}": ["I-post ang proof mo hanggang {date}", "Unggah buktimu paling lambat {date}", "Đăng bằng chứng chậm nhất {date}"],
-  "Refund open: you can take back {amount}": ["Bukas na ang refund: puwede mong bawiin ang {amount}", "Refund dibuka: kamu bisa ambil kembali {amount}", "Đã mở hoàn tiền: bạn có thể nhận lại {amount}"],
-  "Refund open: you can take back your gift": ["Bukas na ang refund: puwede mong bawiin ang donation mo", "Refund dibuka: kamu bisa ambil kembali donasimu", "Đã mở hoàn tiền: bạn có thể nhận lại khoản quyên góp"],
+  "Refund open: you can take back {amount}": ["Bukas na ang refund mong {amount}", "Refund dibuka: ambil kembali {amount}", "Đã mở hoàn tiền: bạn có thể nhận lại {amount}"],
+  "Refund open: you can take back your gift": ["Bukas na ang refund ng donation mo", "Refund dibuka: ambil kembali donasimu", "Đã mở hoàn tiền: bạn có thể nhận lại khoản quyên góp"],
   "{title} is live": ["Live na ang {title}", "{title} sudah LIVE", "{title} đã mở nhận quyên góp"],
   "Your cause is open for donations": ["Bukas na sa donations ang cause mo", "Galang dana kamu sudah bisa terima donasi", "Mục đích của bạn đã mở nhận quyên góp"],
 } as const satisfies Record<string, readonly [string, string, string]>;
