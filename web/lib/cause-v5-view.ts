@@ -1,3 +1,6 @@
+import type { CauseBudgetLine } from "./cause-budget.ts";
+import type { CausePartner } from "./cause-partner.ts";
+import type { CauseBeneficiaryProof } from "./cause-v2-view.ts";
 import type { UsdcBalanceRefusedResult, UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import type { UsdcBalanceUnavailableResult, UsdcShortfallResult } from "./usdc-spend-check.ts";
 
@@ -47,7 +50,16 @@ export type CauseV5Page = {
   /** Cover first. */
   photos: string[];
   video: string | null;
+  /** The organizer's own budget, which adds up to the goal; [] when they gave none. */
+  budget: CauseBudgetLine[];
+  /** An NGO the organizer named: their claim, not checked by Salapi. */
+  partner: CausePartner | null;
+  /** The public files about who the cause helps. */
+  helpsProofs: CauseBeneficiaryProof[];
 };
+
+/** One public gift. `donor` is "@name" only when that donor chose to show it; null is Anonymous. */
+export type CauseV5PublicGift = { hash: string; donor: string | null; donorPhotoUrl: string | null; amountUnits: string; at: number };
 
 /** Public: the cause page, lists and Home. The goal percentage is `donatedUnits` (gross) over `goalUnits`. */
 export type CauseV5PublicView = {
@@ -81,6 +93,8 @@ export type CauseV5PublicView = {
   withdrawals: CauseV5PublicWithdrawal[] | null;
   /** Newest first, the newest 20. Null when the list could not be read. */
   proofs: CauseV5PublicProof[] | null;
+  /** The newest gifts made in Salapi, tips apart. Null when the list could not be read. */
+  gifts: CauseV5PublicGift[] | null;
 };
 
 /** The organizer's saved exchange address (the last one used). Verified per organizer, address and memo together. */

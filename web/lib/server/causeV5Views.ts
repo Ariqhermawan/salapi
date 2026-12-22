@@ -7,6 +7,7 @@ import { causeV5OrganizerView, causeV5PublicView } from "@/lib/cause-v5-view-mod
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
+import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
 import { causeV5Pages } from "@/lib/server/causeV5Pages";
 import { publicCauseV5Proofs } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -21,9 +22,9 @@ export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | nul
   try {
     const read = await readCauseV5(id);
     if (!read) return null;
-    const [withdrawals, proofs, pages] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
-      causeV5Pages(read.contractId, [read.campaign])]);
-    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs });
+    const [withdrawals, proofs, pages, gifts] = await Promise.all([publicCauseV5Withdrawals(read.contractId, read.campaign), publicCauseV5Proofs(read.contractId, read.campaign),
+      causeV5Pages(read.contractId, [read.campaign]), publicCauseV5Gifts(read.contractId, id)]);
+    return causeV5PublicView(read.campaign, { page: pages.get(id) ?? null, withdrawals, proofs, gifts });
   } catch { return null; }
 }
 

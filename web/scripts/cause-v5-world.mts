@@ -450,7 +450,8 @@ export function world(setup: Setup = {}) {
     "@/lib/server/causeKyc": strict("causeKyc", { KYC_BEFORE_LAUNCH: "Finish the identity check (KYC) in step 2 before you launch.", kycReady: () => setup.kyc !== undefined,
       async refuseLaunchWithoutKyc() { if (setup.kyc === "none") throw new Error("Finish the identity check (KYC) in step 2 before you launch."); } }),
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { causeV2TestnetKycWaiverEnabled: () => setup.waiver ?? true }),
-    "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", {}),
+    "@/lib/server/publicAccountPhoto": strict("publicAccountPhoto", { readPublicAccountPhotosByHandle: async (named: ReadonlyMap<string, string>) =>
+      new Map([...named.keys()].map(name => [name, `https://salapi.app/photo/${name}`])) }),
     "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
     "next/cache": { unstable_cache: (read: unknown) => read },

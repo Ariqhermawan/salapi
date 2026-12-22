@@ -45,6 +45,25 @@ test("one gift and its tip: one payment, every figure exact, and a receipt that 
   assert.deepEqual(await w.gifts.causeV5PendingGift("v5-7"), { ok: true, gift: null });
 });
 
+test("the cause's page lists its gifts, tips apart, and names only a donor who asked for it", async () => {
+  const w = giver();
+  Object.assign(w.tables.wallets.find(row => row.user_id === GIVER)!, { public_key: DONOR.publicKey(), username: "mira" });
+  assert.deepEqual((await w.views.publicCauseV5(7n))?.gifts, [], "a gift made outside Salapi is not listed, and is no error");
+  const named = await receiptOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, true));
+  w.chain.now += 60n;
+  const quiet = await receiptOf(w.gifts.causeV5ConfirmGift((await review(w, { amountUsd: "3", tipUsd: "" })).intentId, false));
+  const gifts = (await w.views.publicCauseV5(7n))?.gifts;
+  assert.deepEqual(gifts, [
+    { hash: quiet.hash, donor: null, donorPhotoUrl: null, amountUnits: "30000000", at: quiet.at },
+    { hash: named.hash, donor: "@mira", donorPhotoUrl: "https://salapi.app/photo/mira", amountUnits: "250000000", at: named.at },
+  ]);
+  assert.ok(![DONOR.publicKey(), GIVER].some(secret => JSON.stringify(gifts).includes(secret)), "neither the wallet nor the account of an Anonymous donor leaves the server");
+  w.chain.broken.add("cause_v2_donor_display:read");
+  assert.deepEqual((await w.views.publicCauseV5(7n))?.gifts?.map(gift => gift.donor), [null, null], "a choice that cannot be read is Anonymous");
+  w.chain.broken.add("cause_campaign_v2_operations:read");
+  assert.equal((await w.views.publicCauseV5(7n))?.gifts, null, "unread, never empty");
+});
+
 test("a gift without a tip, and a donor who did not ask to be named stays Anonymous", async () => {
   for (const tipUsd of ["", "0", "0.00"]) {
     const w = giver();
