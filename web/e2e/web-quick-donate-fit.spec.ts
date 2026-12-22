@@ -26,7 +26,7 @@ function actionNames() {
 }
 
 /** A signed-in donor in the harness (Server Actions answered here); the cause's last gifts at the per-cause cap of two. */
-async function harness(page: Page, baseURL: string, theme: string, locale = "en", more: Record<string, unknown> = {}, currency?: "id" | "vi") {
+async function harness(page: Page, baseURL: string, theme: string, locale = "en", more: Record<string, unknown> = {}, currency?: "id" | "vi" | "tl") {
   const now = Math.floor(Date.now() / 1000);
   await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_e2e_balance", "1000000000"],
     ["salapi_e2e_usdc", currency ? "2500000000" : "150000000"], ["salapi_locale", locale], ...(currency ? [["salapi_currency", currency]] : [])].map(([name, value]) => ({ name, value, url: baseURL })));
@@ -218,13 +218,19 @@ for (const [width, height, locale] of SHORT) {
 
 // K10 (Ariq, 22 Dec 2026): typed in rupiah or dong the popup has one row more, and still nothing scrolls or sinks: a guest's
 // column, then the donor's Donate with a long amount, under the minimum and over the balance.
-for (const [width, height, currency, long] of [[1536, 709, "id", "1500000"], [1366, 620, "vi", "2500000"], [1280, 600, "id", "1500000"]] as const) {
-  test(`Quick donate typed in ${currency === "id" ? "IDR" : "VND"} fits a ${width} × ${height} laptop`, async ({ page, baseURL }) => {
+// As Production shows it (22 Dec 2026): a two-line title, and an organizer whose "Belum ada rating" takes a line more.
+const TITLE = "Lampu surya untuk gang gelap di desa Lombok Tengah", ORGANIZER = "@adityapratama";
+for (const [width, height, currency, long] of [[1440, 900, "id", "10000000"], [1440, 900, "tl", "40000"], [1440, 900, "vi", "15000000"], [1536, 760, "tl", "40000"],
+  [1536, 709, "id", "1500000"], [1536, 709, "tl", "40000"], [1366, 620, "vi", "2500000"], [1280, 600, "id", "1500000"], [1280, 600, "tl", "40000"]] as const) {
+  test(`Quick donate typed in ${{ id: "IDR", vi: "VND", tl: "PHP" }[currency]} fits a ${width} × ${height} laptop`, async ({ page, baseURL }) => {
     test.setTimeout(180_000);
     await harness(page, baseURL!, "light", currency, {}, currency);
     await page.setViewportSize({ width, height });
     const { frame } = await openQuickDonate(page);
     const guest = page.getByTestId("web-quick-guest");
+    await page.getByTestId("web-quick-organizer").locator("strong").evaluate((name, text) => { name.textContent = text; }, ORGANIZER);
+    await guest.locator("b").first().evaluate((title, text) => { title.textContent = text; }, TITLE);
+    frame.height = await guest.evaluate(box => (box as HTMLElement).offsetHeight - 1);
     await expect(guest.getByTestId("type-in-row")).toBeVisible();
     await guest.getByTestId("guest-donate-amount").fill(long);
     const column = await guestFit(page);
@@ -237,7 +243,7 @@ for (const [width, height, currency, long] of [[1536, 709, "id", "1500000"], [13
     const amount = donate.getByTestId("cause-v2-donation-amount");
     await expect(donate.getByTestId("type-in-row")).toBeVisible();
     await expect(donate.getByTestId("cause-v2-confirm-donation")).toBeVisible();
-    for (const [state, text] of [["a long amount", long], ["under the minimum", "5000"], ["over the balance", "9000000"]] as const) {
+    for (const [state, text] of [["a long amount", long], ["under the minimum", currency === "tl" ? "50" : "5000"], ["over the balance", "9000000"]] as const) {
       await amount.fill(text);
       const at = await fit(page);
       expect(at.scroll, `${state}: the frame scrolls (${at.scroll} px in ${at.client})`).toBeLessThanOrEqual(at.client);

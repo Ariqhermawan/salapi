@@ -210,6 +210,10 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
   .quick { height:calc(100dvh - clamp(16px, calc(16px + 16 * (100dvh - 560px) / 90), 32px)); }
   .quickFlow { gap:clamp(4px, calc(4px + 2 * (100dvh - 560px) / 90), 6px); padding-top:clamp(6px, calc(6px + 4 * (100dvh - 560px) / 90), 10px); }
   .org { padding-block:clamp(2px, calc(2px + 2 * (100dvh - 560px) / 90), 4px); }
+  /* "Belum ada rating" keeps to its line, so the organizer's card takes no more of the frame than in English. */
+  .quickFlow .orgCopy em { min-width:0; overflow:hidden; white-space:nowrap; }
+  .quickFlow .orgCopy em > span { overflow:hidden; text-overflow:ellipsis; }
+  .quickFlow .orgCopy em > svg { flex:none; }
   .close { width:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); height:clamp(32px, calc(32px + 8 * (100dvh - 560px) / 90), 40px); }
 }
 
