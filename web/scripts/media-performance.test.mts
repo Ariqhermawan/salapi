@@ -130,7 +130,7 @@ test("the cause page reads the market quote beside the cause record, not after i
   const quote = page.indexOf("const marketRead = getMarketPrices();");
   const cause = page.indexOf("const result = await readCauseV2(route.routeId);");
   assert.ok(quote > 0 && cause > quote, "the quote starts before the cause read is awaited");
-  assert.match(page, /publicCauseV2Display\(result\.campaign, result\.contractId\), marketRead\]\)/);
+  assert.match(page, /readCauseDisplay\(route\.routeId, result\.campaign, result\.contractId\), marketRead\]\)/);
   const v2 = page.slice(page.indexOf("if (route) {"), page.indexOf('if (id.startsWith("v1-"))'));
   assert.equal((v2.match(/= getMarketPrices\(\)/g) ?? []).length, 1, "one quote read per Cause v2 page");
 });
