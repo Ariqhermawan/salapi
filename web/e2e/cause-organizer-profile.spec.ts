@@ -168,7 +168,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(done).toHaveCount(2);
   await expect(done.nth(0)).toContainText("Shelves are up");
   await expect(done.nth(0)).toContainText("Update · A library for new readers");
-  await expect(done.nth(0).getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v2-9");
+  await expect(done.nth(0).getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v2-9?tab=proof");
   // The payout reads the stage's on-chain funded amount, in this viewer's XLM.
   await expect(done.nth(1)).toContainText("Withdrew 4.00 XLM");
   await expect(done.nth(1)).toContainText("Confirmed Testnet");
