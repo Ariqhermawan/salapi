@@ -3,7 +3,8 @@ import { parseCauseRouteId } from "./cause-deployment.ts";
 /** Saved causes: the account's private bookmarks on Cause v1/v2/v3/v4 campaigns.
  *  Ids are the catalog's: "12" for Cause v1 (the bare id keeps that meaning [C18]), "v2-12" for Cause v2 (XLM) and
  *  "v3-12" / "v4-12" for the USDC deployments. The database check accepts v3 since migration 20261204120000 and v4 once
- *  20261220120000 is applied. */
+ *  20261220120000 is applied. A Cause v5 id is refused until its lists ship: before migration 20261222100000 the database
+ *  would refuse the whole import it came in. */
 export const MAX_SAVED_CAUSES = 500;
 /** One import carries at most this many ids from the old browser-only list. */
 export const MAX_SAVED_CAUSE_IMPORT = 100;
@@ -14,7 +15,7 @@ export const LEGACY_SAVED_CAUSES_KEY = "salapi.cause-v1.saved.v1";
 export function savedCauseId(value: unknown): string | null {
   // parseCauseRouteId keeps ids within u64. Cause v1 is saved by its bare id, never as "v1-N".
   const parsed = parseCauseRouteId(value);
-  return parsed && ("bare" in parsed || parsed.key !== "v1") ? value as string : null;
+  return parsed && ("bare" in parsed || parsed.key !== "v1" && parsed.key !== "v5") ? value as string : null;
 }
 
 /** Unique, valid ids in their given order (newest first), at most `limit`. Anything else is dropped. */
