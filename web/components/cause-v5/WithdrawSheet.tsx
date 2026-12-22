@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RiArrowRightSLine, RiCameraOffLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
 import { useWebView } from "@/components/WebView";
 import { ListRow, Rows, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, problemText } from "@/lib/cause-v5-form";
+import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, problemText, withAddress, withdrawalMark } from "@/lib/cause-v5-form";
 import { MIN_WITHDRAW, withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
@@ -34,8 +34,6 @@ function takeDraft(routeId: string): Draft | null {
 }
 
 function firstDraft(view: CauseV5OrganizerView, start: WithdrawStart): Draft {
-  const kept = start.scan ? takeDraft(view.routeId) : null;
-  if (kept) return kept;
   const saved = start.fresh ? null : view.destination;
   const practice = start.fresh || view.network !== "testnet" ? null : view.practiceDestination;
   return { exchange: saved?.exchange ?? "binance", address: saved?.address ?? practice?.address ?? "", memo: saved?.memo ?? practice?.memo ?? "", noMemo: saved ? saved.memo === "" : false };
@@ -49,8 +47,9 @@ export default function WithdrawSheet({ open, ...props }: SheetProps & { open: b
 type SheetProps = {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions; start: WithdrawStart;
   onClose: () => void;
-  /** The withdrawal was confirmed or its outcome is being checked: the page shows it from here. */
-  onSent: (view: CauseV5OrganizerView | null, lost?: boolean) => void;
+  /** The withdrawal was confirmed, or its outcome is being checked: the page shows it from here. `lostUntil` is set when
+   *  the answer never came: until then the request may still arrive, so nothing else may be sent. */
+  onSent: (view: CauseV5OrganizerView | null, lostUntil?: number) => void;
 };
 
 function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { open: boolean }) {
@@ -71,10 +70,13 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [split, setSplit] = useState(false);
-  const [review, setReview] = useState<Extract<CauseV5WithdrawReview, { ok: true }> | null>(null);
+  const [review, setReview] = useState<Extract<CauseV5WithdrawReview, { ok: true }> & { address: string; memo: string } | null>(null);
   const [memoSettled, setMemoSettled] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const memoGroup = useRef<HTMLDivElement>(null);
+  // What was typed before the page loaded again for the camera. The server cannot read it, so it comes after hydration.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { const kept = start.scan ? takeDraft(view.routeId) : null; if (kept) setDraft(kept); }, [start.scan, view.routeId]);
   // A photo filled in the address: what is left to do is the memo, so the photo and its field come into view together.
   useEffect(() => { if (photo) memoGroup.current?.scrollIntoView({ block: "end" }); }, [photo]);
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
@@ -82,8 +84,9 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const practice = view.network === "testnet";
   const ex = exchangeName(t, draft.exchange, practice);
   const address = draft.address.trim();
-  const memo = draft.memo.trim();
   const muxed = isMuxedAddress(address);
+  // An M address carries its memo inside, and its memo field is not shown.
+  const memo = muxed ? "" : draft.memo.trim();
   // Binance never takes USDC on Stellar without a memo. Another exchange may, but the organizer has to say so.
   const memoOptional = practice ? !view.practiceDestination : draft.exchange === "other";
   const memoDone = muxed || memo !== "" || (memoOptional && draft.noMemo);
@@ -93,8 +96,9 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const range = view.rule.kind === "range" ? view.rule : null;
   const plan = range ? amountPlan(amount, range, view.organizerFeeBps) : null;
 
-  const edit = (change: Partial<Draft>) => { setProblem(null); setDraft(now => ({ ...now, ...change })); };
-  const fill = (text: string, qr: boolean) => { edit({ address: addressFromQr(text) }); setTouched(true); setFromQr(qr); setStep("address"); };
+  const edit = (change: Partial<Omit<Draft, "address">>) => { setProblem(null); setDraft(now => ({ ...now, ...change })); };
+  const editAddress = (text: string) => { setProblem(null); setDraft(now => withAddress(now, text)); };
+  const fill = (text: string, qr: boolean) => { editAddress(addressFromQr(text)); setTouched(true); setFromQr(qr); setStep("address"); };
 
   async function paste(field: "address" | "memo") {
     try {
@@ -108,8 +112,9 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   async function choosePhoto(file: File | undefined) {
     if (!file) return;
     setReading(true);
-    const hit = await qrInPhoto(file);
+    const hit = await qrInPhoto(file).catch((): "reader" => "reader");
     setReading(false);
+    if (hit === "reader") { setCamera("reader"); setStep("camera-off"); return; }
     if (!hit) { setStep("no-qr"); return; }
     setPhoto({ url: URL.createObjectURL(file), bottom: hit.bottom }); setMemoSettled(false);
     fill(hit.text, true);
@@ -128,8 +133,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   }
 
   async function prepare(gross: string, noteText: string, back: Step) {
-    const result = await actions.prepareWithdraw({ routeId: view.routeId, exchange: draft.exchange, address, memo: muxed ? "" : memo, grossUnits: gross, note: noteText });
-    if (result.ok) { setReview(result); setStep("review"); return; }
+    const result = await actions.prepareWithdraw({ routeId: view.routeId, exchange: draft.exchange, address, memo, grossUnits: gross, note: noteText });
+    if (result.ok) { setReview({ ...result, address, memo }); setStep("review"); return; }
     setProblem(result.code);
     setStep(isMemoCode(result.code) || ["not_stellar", "no_account", "no_trustline", "unauthorized", "own_wallet"].includes(result.code) ? "address" : back);
   }
@@ -141,7 +146,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
 
   const continueFromAddress = () => run(async () => {
     setTouched(true);
-    const checked = await actions.checkDestination({ routeId: view.routeId, exchange: draft.exchange, address, memo: muxed ? "" : memo });
+    const checked = await actions.checkDestination({ routeId: view.routeId, exchange: draft.exchange, address, memo });
     if (!checked.ok) { setProblem(checked.code); return; }
     if (sameAsSaved) { setStep("amount"); return; }
     if (view.firstRule.kind !== "first") { setProblem("nothing_to_withdraw"); return; }
@@ -154,17 +159,19 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     try {
       const result = await actions.confirmWithdraw(review.intentId);
       if (result.ok) { onSent(result.view); return; }
-      if (result.code === "checking") { onSent(result.view ?? null, true); return; }
+      // Something left the cause, or may have: the page says how it stands, and this button is gone.
+      if (result.view && withdrawalMark(result.view) !== withdrawalMark(view)) { onSent(result.view); return; }
+      if (result.code === "checking" || result.code === "not_sent") { onSent(result.view ?? null, review.expiresAt); return; }
       setProblem(result.code);
       if (result.code === "expired") setStep(review.first ? "address" : "amount");
-    } catch { onSent(null, true); } finally { setBusy(false); }
+    } catch { onSent(null, review.expiresAt); } finally { setBusy(false); }
   };
 
   const shown = !open ? null : addressIssue || memoIssue;
   const titles: Record<Step, string> = {
     address: t("Withdraw to your exchange"), amount: t("Withdraw to your exchange"), review: t("Check before you send"),
     "memo-guide": t("Where do I find the memo?"), "exchange-info": t("Which exchange can I use?"),
-    camera: t("Scan the QR from {ex}", { ex }), "camera-off": camera === "missing" ? t("No camera found") : t("The camera is off"), "no-qr": t("No QR in this photo"),
+    camera: t("Scan the QR from {ex}", { ex }), "camera-off": camera === "missing" ? t("No camera found") : camera === "reader" ? t("The QR reader didn't load") : t("The camera is off"), "no-qr": t("No QR in this photo"),
   };
   const photoButton = (label: string, kind: "primary" | "secondary" = "primary") => <WalletButton kind={kind} busy={reading} leading={<RiImageLine size={20} aria-hidden />} onClick={() => picker.current?.click()}>{label}</WalletButton>;
   const backToAddress = <WalletButton onClick={() => setStep("address")}>{t("Got it")}</WalletButton>;
@@ -181,7 +188,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
           <ExchangeMark exchange={draft.exchange} practice={practice} />
           <span className={styles.text}><small>{t("Your exchange")}</small><b>{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</b></span>
           {practice ? <span className={kit.chip} data-tone="faded">Testnet</span>
-            : <button type="button" className={styles.quiet} onClick={() => edit({ exchange: draft.exchange === "binance" ? "other" : "binance", noMemo: false })}>{draft.exchange === "binance" ? t("Other exchange") : t("Use Binance")}<RiArrowRightSLine size={16} aria-hidden /></button>}
+            : <button type="button" className={styles.quiet} disabled={busy} onClick={() => edit({ exchange: draft.exchange === "binance" ? "other" : "binance", noMemo: false })}>{draft.exchange === "binance" ? t("Other exchange") : t("Use Binance")}<RiArrowRightSLine size={16} aria-hidden /></button>}
           <button type="button" className={styles.round} aria-label={t("Which exchange can I use?")} onClick={() => setStep("exchange-info")}><RiInformationLine size={20} aria-hidden /></button>
         </div>
         {practice ? <p className={styles.small}>{t("Testnet USDC, no real value. It moves on Stellar as it will on Mainnet.")}</p> : null}
@@ -200,7 +207,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <div className={styles.field}>
           <input id={`${ids}address`} className={kit.input} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder={t("Or paste it, starts with G")}
             value={draft.address} disabled={busy} aria-invalid={!!addressIssue || undefined} aria-describedby={`${ids}address-note`}
-            onChange={event => { edit({ address: event.target.value.trim().slice(0, 200) }); setTouched(false); setFromQr(false); }} onBlur={() => setTouched(true)} />
+            onChange={event => { editAddress(event.target.value.trim().slice(0, 200)); setTouched(false); setFromQr(false); }} onBlur={() => setTouched(true)} />
           <button type="button" className={styles.paste} aria-label={t("Paste the address")} disabled={busy} onClick={() => void paste("address")}>{t("Paste")}</button>
         </div>
         <div id={`${ids}address-note`}>
@@ -250,9 +257,10 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     foot = photoButton(t("Use a photo"), "secondary");
   } else if (step === "camera-off") {
     body = <div className={styles.stack}><span className={styles.cameraOff} aria-hidden><RiCameraOffLine size={28} /></span><p className={kit.paraSm}>{camera === "missing" ? t("Salapi can't find a camera on this device. Use a photo of the QR, or paste the address.")
+      : camera === "reader" ? t("Check your connection and try again, or paste the address.")
       : web ? t("Allow the camera for Salapi in your browser's settings, or use a photo of the QR. A photo needs no camera.")
         : t("Allow the camera for Salapi in your phone settings, or use a photo of the QR. A photo needs no camera.")}</p></div>;
-    foot = <>{photoButton(t("Use a photo"))}
+    foot = camera === "reader" ? <WalletButton onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton> : <>{photoButton(t("Use a photo"))}
       {camera === "missing" ? <WalletButton kind="secondary" onClick={() => setStep("address")}>{t("Paste the address instead")}</WalletButton>
         : <WalletButton kind="secondary" onClick={openCamera}>{t("Try the camera again")}</WalletButton>}</>;
   } else if (step === "no-qr") {
@@ -272,7 +280,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
           <ExchangeMark exchange={draft.exchange} practice={practice} />
           <span className={styles.text}><b>{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</b>
             <small>{ends(address)} · {memo ? t("memo {memo}", { memo }) : t("no memo")}</small></span>
-          <button type="button" className={styles.link} onClick={() => { setDraft({ exchange: draft.exchange, address: "", memo: "", noMemo: false }); setTouched(false); setFromQr(false); setProblem(null); setStep("address"); }}>{t("Change")}</button>
+          <button type="button" className={styles.link} disabled={busy} onClick={() => { setDraft({ exchange: draft.exchange, address: "", memo: "", noMemo: false }); setTouched(false); setFromQr(false); setProblem(null); setStep("address"); }}>{t("Change")}</button>
         </div>
         {sent ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("First {amount} arrived", { amount: formatUsdcAvailable(sent.arriveUnits) })}</p> : null}
       </section>
@@ -312,6 +320,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     foot = <WalletButton busy={busy} disabled={!ready} onClick={() => void run(() => prepare(String(plan.gross), note.trim(), "amount"))}>
       {plan.gross === null ? plan.problem === "empty" ? t("Enter an amount to continue") : t("Continue") : !note.trim() ? t("Say what you will buy to continue") : t("Continue")}</WalletButton>;
   } else if (step === "review" && review) {
+    // What was prepared, never what the fields hold now.
+    const { address, memo } = review;
     const arrive = formatUsdcAvailable(review.arriveUnits);
     const fees = { vault: formatUsdcList(review.vaultUnits), salapi: formatUsdcList(review.salapiUnits), fee: formatUsdcList(review.organizerUnits) };
     const detail = (label: string, hint: string) => <span className={styles.rowLabel}>{label}<small>{hint}</small></span>;
@@ -325,7 +335,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
       <Rows label={t("Check before you send")}>
         <ListRow label={t("To")} value={<span className={styles.toRow}><ExchangeMark exchange={draft.exchange} practice={practice} size={24} />{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</span>} />
         <div className={kit.row}>{detail(t("Address"), t("Check the first and last 4"))}<b className={styles.code}><span className="sr-only">{address}</span><span aria-hidden>{ends(address)}</span></b></div>
-        <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={cx(styles.code, memo.length < 13 && styles.memo)}>{muxed || !memo ? t("No memo") : memo}</b></div>
+        <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={cx(styles.code, memo.length < 13 && styles.memo)}>{memo || t("No memo")}</b></div>
         {review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
         <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{arrive}</b></div>
         <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>
@@ -343,7 +353,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     foot = <WalletButton onClick={onClose}>{t("Got it")}</WalletButton>;
   }
 
-  return <WalletSheet open={open} title={titles[step]} labelledBy={`${ids}title`} closeLabel={t("Close")} closeDisabled={busy} onClose={onClose} footer={foot}>
+  return <WalletSheet open={open} title={titles[step]} labelledBy={`${ids}title`} step={step} closeLabel={t("Close")} closeDisabled={busy} onClose={onClose} footer={foot}>
     <div className={styles.sheet} data-step={step} data-web={web || undefined}>{body}
       <input ref={picker} type="file" accept="image/*" hidden onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; void choosePhoto(file); }} />
     </div>

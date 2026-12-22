@@ -1,6 +1,6 @@
 // What the withdraw sheets decide while someone types, before the server checks it again: pure and client-safe.
 import { classifyExchangeAddress, grossForArrival, parseExchangeMemo, withdrawSplit } from "./cause-v5-money.ts";
-import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5OrganizerView, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
+import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 import { otherNetwork } from "./qr-read.ts";
 import { USDC_UNITS_PER_CENT, usdTextToUsdcUnits } from "./usdc-money.ts";
 import type { CauseV5Copy } from "./i18n/cause-v5.ts";
@@ -19,6 +19,28 @@ export function addressProblem(text: string, done: boolean): CauseV5AddressCode 
   return done || otherNetwork(value) || value.length >= FULL_ADDRESS ? "not_stellar" : null;
 }
 
+/** A memo belongs to one address. Another address in its place (typed, pasted, from a QR or a photo) starts without one,
+ *  so an old memo can never send the money to someone else. Correcting a wrong address keeps what was typed. */
+export function withAddress<T extends { address: string; memo: string; noMemo: boolean }>(draft: T, address: string): T {
+  const old = draft.address.trim();
+  return { ...draft, address, ...(isStellarAddress(old) && old !== address.trim() ? { memo: "", noMemo: false } : {}) };
+}
+
+/** The newest withdrawal as it stands. After a lost answer, a different mark is news about that payment; the same mark
+ *  is not: the request may still be on its way. */
+export function withdrawalMark(view: Pick<CauseV5OrganizerView, "withdrawals">): string {
+  const row = view.withdrawals[0];
+  return row ? `${row.id}:${row.state}` : "";
+}
+
+/** A photo or share confirm whose answer was lost: read the cause once. News of it is the answer; anything else stays
+ *  `checking`, never "nothing was sent". */
+export async function readBack(actions: Pick<CauseV5OrganizerActions, "reconcile">, routeId: string, landed: (view: CauseV5OrganizerView) => boolean): Promise<CauseV5ViewResult> {
+  const read = await actions.reconcile(routeId).catch(() => null);
+  if (read?.ok && landed(read.view)) return read;
+  return { ok: false, code: "checking", ...(read?.ok ? { view: read.view } : {}) };
+}
+
 export function memoProblem(memo: string, address: string): CauseV5AddressCode | null {
   const value = memo.trim();
   if (!value) return null;
@@ -31,7 +53,7 @@ const MEMO_CODES = new Set<CauseV5ActionCode>(["memo_required", "memo_invalid", 
 export const isMemoCode = (code: CauseV5ActionCode) => MEMO_CODES.has(code);
 
 /** Every code the server or the form can answer, as a sentence. `ex` is `exchangeName`, `address` what was typed. */
-export function problemText(t: CauseV5Copy, code: CauseV5ActionCode, ex: string, address = ""): string {
+export function problemText(t: CauseV5Copy, code: CauseV5ActionCode | "unknown", ex: string, address = ""): string {
   switch (code) {
     case "not_stellar": {
       const network = otherNetwork(address);
@@ -47,6 +69,7 @@ export function problemText(t: CauseV5Copy, code: CauseV5ActionCode, ex: string,
     case "memo_leading_zero": return t("This memo starts with 0, and a number memo can't. Copy it again from {ex}.", { ex });
     case "memo_with_muxed": return t("This address starts with M, so the memo is already inside it. Leave the memo empty.");
     case "unavailable": return t("Stellar can't be checked right now. Nothing was sent. Try again in a moment.");
+    case "unknown": return t("We lost the connection, so we don't know yet if this worked. Wait a moment, then check this page again.");
     case "expired": return t("This took too long, so nothing was sent. Check it and try again.");
     case "signed_out": return t("Sign in again to continue.");
     case "network_fee": return t("The network fee is too high right now. Nothing was sent. Try again later.");

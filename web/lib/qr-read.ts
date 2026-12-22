@@ -55,7 +55,8 @@ async function qrInCanvas(canvas: HTMLCanvasElement, native: NativeDetector | nu
   return context ? qrInPixels(context.getImageData(0, 0, canvas.width, canvas.height), frame ? FRAME_TIME_MS : PHOTO_TIME_MS) : null;
 }
 
-/** The QR in a photo or a screenshot, or null when there is none (or the file is not a picture this browser opens). */
+/** The QR in a photo or a screenshot, or null when there is none (or the file is not a picture this browser opens).
+ *  Rejects when the decoder could not be downloaded. */
 export async function qrInPhoto(file: Blob): Promise<QrHit | null> {
   let bitmap: ImageBitmap;
   try { bitmap = await createImageBitmap(file); } catch { return null; }
@@ -69,7 +70,8 @@ export async function qrInPhoto(file: Blob): Promise<QrHit | null> {
   } finally { bitmap.close(); }
 }
 
-export type CameraProblem = "blocked" | "missing";
+/** `reader`: the decoder could not be downloaded, so neither the camera nor a photo can be read now. */
+export type CameraProblem = "blocked" | "missing" | "reader";
 
 /** This page was loaded without the camera permission (proxy.ts opens it on the withdraw page only), so a reload of the
  *  withdraw address is needed before the browser will even ask. Browsers without the check ignore that header. */
@@ -98,12 +100,13 @@ export async function scanWithCamera(video: HTMLVideoElement, onText: (text: str
   canvas.width = canvas.height = FRAME_EDGE;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const native = await nativeDetector();
+  try { if (!native) await import("qr/decode.js"); } catch { stop(); return "reader"; }
   const look = async () => {
     if (signal.aborted) return;
     const edge = Math.min(video.videoWidth, video.videoHeight);
     if (edge > 0 && context) {
       context.drawImage(video, (video.videoWidth - edge) / 2, (video.videoHeight - edge) / 2, edge, edge, 0, 0, FRAME_EDGE, FRAME_EDGE);
-      const hit = await qrInCanvas(canvas, native, true);
+      const hit = await qrInCanvas(canvas, native, true).catch(() => null); // The next frame is another try.
       if (signal.aborted) return;
       if (hit) { onText(hit.text); return; }
     }

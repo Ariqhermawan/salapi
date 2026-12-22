@@ -10,7 +10,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, withdrawalMark } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5ActionCode, CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
@@ -24,6 +24,7 @@ import styles from "./CauseV5.module.css";
 /** How often an unknown outcome is read again, and for how long (a payment to the exchange lives at most 5 minutes). */
 const RECONCILE_MS = 5_000;
 const RECONCILE_TRIES = 72;
+const PAYMENT_LIFE_MS = 5 * 60_000;
 
 type Sheet = "history" | "help" | "proof" | "share" | "how" | null;
 
@@ -44,7 +45,11 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart, id: 0, start: { scan: withdraw?.scan } });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState<"send" | "seen" | "share" | "read" | null>(null);
-  const [problem, setProblem] = useState<CauseV5ActionCode | "lost" | null>(null);
+  const [problem, setProblem] = useState<CauseV5ActionCode | "unknown" | null>(null);
+  // A payment whose answer never came. It is over when its row changes, or when it can no longer arrive (`until`): a
+  // read that shows nothing new before that is not an answer, and no second payment may start.
+  const [lost, setLost] = useState<{ mark: string; until: number } | null>(null);
+  const unanswered = lost !== null && withdrawalMark(view) === lost.mark;
 
   const last = view.withdrawals[0] ?? null;
   const practice = view.network === "testnet";
@@ -52,17 +57,19 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const percent = view.organizerFeeBps / 100;
   const money = formatUsdcAvailable;
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
-  const checking = last?.state === "checking" || problem === "lost";
+  const checking = last?.state === "checking" || unanswered;
+  const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
 
-  const take = (result: CauseV5ViewResult) => {
-    if (result.ok) { setView(result.view); setProblem(null); return true; }
-    if (result.view) setView(result.view);
-    setProblem(result.code === "checking" ? null : result.code);
-    return false;
-  };
   async function act(kind: NonNullable<typeof busy>, work: () => Promise<CauseV5ViewResult>): Promise<boolean> {
     setBusy(kind); setProblem(null);
-    try { return take(await work()); } catch { setProblem(kind === "send" ? "lost" : "unavailable"); return false; } finally { setBusy(null); }
+    try {
+      const result = await work();
+      if (result.view) setView(result.view);
+      if (result.ok) return true;
+      if (result.code === "checking" && kind === "send") loseTrack(Date.now() + PAYMENT_LIFE_MS);
+      else setProblem(result.code === "checking" && kind === "share" ? "unknown" : result.code);
+    } catch { if (kind === "send") loseTrack(Date.now() + PAYMENT_LIFE_MS); else setProblem("unavailable"); } finally { setBusy(null); }
+    return false;
   }
 
   // An unknown outcome is read until it is known, and never sent again from here.
@@ -74,7 +81,12 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       if (--left < 0) { window.clearInterval(timer); return; }
-      void reconcile.current(view.routeId).then(result => { if (active && result.ok) { setView(result.view); setProblem(null); } }).catch(() => { /* Read again on the next turn. */ });
+      const asked = Date.now();
+      void reconcile.current(view.routeId).then(result => {
+        if (!active || !result.ok) return;
+        setView(result.view);
+        setLost(now => now && asked > now.until + RECONCILE_MS ? null : now);
+      }).catch(() => { /* Read again on the next turn. */ });
     }, RECONCILE_MS);
     return () => { active = false; window.clearInterval(timer); };
   }, [checking, view.routeId]);
@@ -94,7 +106,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
 
   /** U3, U8's way in, and the states where the money is between the cause and the exchange. */
   const standing = checking ? <Standing tone="wait" icon={<RiTimeLine size={20} aria-hidden />} title={t("Checking with Stellar")}>
-      <p role="status">{problem === "lost" && last?.state !== "checking" ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
+      <p role="status">{unanswered ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
@@ -193,7 +205,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   async function moveShare() {
     const done = await act("share", async () => {
       const prepared = await actions.prepareShare(view.routeId);
-      return prepared.ok ? actions.confirmShare(prepared.intentId) : prepared;
+      if (!prepared.ok) return prepared;
+      const moved = view.share.claimedUnits;
+      return actions.confirmShare(prepared.intentId).catch(() => readBack(actions, view.routeId, now => now.share.claimedUnits !== moved));
     });
     if (done) setSheet(null);
   }
@@ -209,7 +223,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <Step n={2} state={view.steps.proof} done={t("Done")} locked={t("Locked")}>{step2}</Step>
       <Step n={3} state={ready ? "open" : view.steps.share} done={t("Done")} locked={t("Locked")}>{step3}</Step>
     </ol>
-    {problem && problem !== "lost" && sheet === null ? <p className={cx(styles.small, styles.warn, styles.pageProblem)} role="alert">{problemText(t, problem, ex)}</p> : null}
+    {problem && sheet === null ? <p className={cx(styles.small, styles.warn, styles.pageProblem)} role="alert">{problemText(t, problem, ex)}</p> : null}
     {web ? <aside className={styles.aside} data-web-only="">
       <section className={styles.card}>{figure}{reaches ? <p className={styles.small}>{reaches}</p> : null}
         <div className={styles.asideRow}><span>{t("Reached your exchange")}</span><b>{money(reached)}</b></div>
@@ -218,7 +232,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     </aside> : null}
 
     <WithdrawSheet open={flow.open} startId={flow.id} view={view} actions={actions} start={flow.start} onClose={closeWithdraw}
-      onSent={(next, lost) => { if (next) setView(next); setProblem(lost && next?.withdrawals[0]?.state !== "checking" ? "lost" : null); closeWithdraw(); }} />
+      onSent={(next, lostUntil) => { if (lostUntil) loseTrack(lostUntil); if (next) setView(next); setProblem(null); closeWithdraw(); }} />
     <ProofSheet open={sheet === "proof"} view={view} actions={actions} onClose={() => setSheet(null)} onDone={next => { setView(next); setSheet(null); }} />
     <WalletSheet open={sheet === "history"} title={t("Withdrawn so far")} labelledBy="v5-history" closeLabel={t("Close")} onClose={() => setSheet(null)}>{history}</WalletSheet>
     <WalletSheet open={sheet === "how"} title={t("How your share opens")} labelledBy="v5-how" closeLabel={t("Close")} onClose={() => setSheet(null)} footer={<WalletButton onClick={() => setSheet(null)}>{t("Got it")}</WalletButton>}>
@@ -228,7 +242,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
     <WalletSheet open={sheet === "share"} title={t("Move your share to Personal")} labelledBy="v5-share" closeLabel={t("Close")} closeDisabled={busy === "share"} onClose={() => setSheet(null)}
       footer={<WalletButton busy={busy === "share"} onClick={() => void moveShare()}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>}>
       <p className={kit.paraSm}>{t("{amount} moves from this cause to your Personal wallet.", { amount: formatUsdcList(claimable) })}</p>
-      {problem && problem !== "lost" ? <p className={cx(styles.small, styles.warn)} role="alert">{problemText(t, problem, ex)}</p> : null}
+      {problem ? <p className={cx(styles.small, styles.warn)} role="alert">{problemText(t, problem, ex)}</p> : null}
     </WalletSheet>
     {last ? <WalletSheet open={sheet === "help"} title={t("Not in {ex} yet?", { ex })} labelledBy="v5-help" closeLabel={t("Close")} onClose={() => setSheet(null)} footer={<>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnPrimary, styles.linkButton)} href={last.hash ? `/you/feedback?about=payment:${last.hash}` : "/you/feedback"}>{t("Ask Salapi for help")}</Link>

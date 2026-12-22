@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { RiAddLine, RiCloseLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { problemText } from "@/lib/cause-v5-form";
+import { problemText, readBack } from "@/lib/cause-v5-form";
 import type { CauseV5ActionCode, CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
 import { causeOrganizerText } from "@/lib/i18n/cause-organizer";
 import { exchangeName } from "@/lib/i18n/cause-v5";
@@ -27,7 +27,7 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
   const [receipt, setReceipt] = useState<Picked | null>(null);
   const [busy, setBusy] = useState<"photos" | "receipt" | "send" | null>(null);
   const [photoProblem, setPhotoProblem] = useState<string | null>(null);
-  const [problem, setProblem] = useState<CauseV5ActionCode | null>(null);
+  const [problem, setProblem] = useState<CauseV5ActionCode | "unknown" | null>(null);
   const next = useRef(0), urls = useRef(new Set<string>());
   useEffect(() => { const made = urls.current; return () => made.forEach(url => URL.revokeObjectURL(url)); }, []);
 
@@ -53,8 +53,9 @@ export default function ProofSheet({ open, view, actions, onClose, onDone }: {
       if (receipt) form.set("receipt", receipt.file);
       for (const photo of photos) form.append("photos", photo.file);
       const prepared = await actions.prepareProof(form);
-      const result = prepared.ok ? await actions.confirmProof(prepared.intentId) : prepared;
-      if (result.ok) { setPhotos([]); setReceipt(null); onDone(result.view); } else setProblem(result.code);
+      const result = !prepared.ok ? prepared
+        : await actions.confirmProof(prepared.intentId).catch(() => readBack(actions, view.routeId, now => now.proofCount > view.proofCount));
+      if (result.ok) { setPhotos([]); setReceipt(null); onDone(result.view); } else setProblem(result.code === "checking" ? "unknown" : result.code);
     } catch { setProblem("unavailable"); } finally { setBusy(null); }
   }
 

@@ -180,7 +180,7 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
  *  Closed, it stays 200 ms while it slides down, showing what it last held (source BottomSheet), then leaves.
  *  `footer` is held at the bottom while the rest scrolls, so a long sheet always shows its button; `closeLabel` adds
  *  a close button beside the title. Without them the sheet is drawn as before. */
-export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string }) {
+export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
   const mounted = useExitDelay(open);
@@ -225,8 +225,8 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
         <button type="button" className={styles.sheetClose} aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}><RiCloseLine size={20} aria-hidden /></button>
       </div> : <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>}
       {content.footer ? <>
-        {/* Another title is another step: it starts at its top. */}
-        <div key={content.title} className={styles.sheetScroll}>{content.children}</div>
+        {/* Another step starts at its top. */}
+        <div key={step ?? content.title} className={styles.sheetScroll}>{content.children}</div>
         <div className={styles.sheetFoot}>{content.footer}</div>
       </> : content.children}
     </div>

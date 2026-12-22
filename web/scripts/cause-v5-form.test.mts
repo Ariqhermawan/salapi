@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Account, MuxedAccount } from "@stellar/stellar-sdk";
-import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, memoProblem, problemText } from "../lib/cause-v5-form.ts";
+import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
+import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, memoProblem, problemText, readBack, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
@@ -66,6 +66,26 @@ test("a withdrawal that failed or is still checked never counts as money that re
   assert.equal(arrivedSince(sent.withdrawals, sent.withdrawals[0].at), 0n);
   assert.equal(earlierFirst(sent, sent.withdrawals[0].address), null);
   assert.equal(earlierFirst(sent, "G".padEnd(56, "A"))?.id, sent.withdrawals[0].id);
+});
+
+test("another address starts without a memo; correcting a wrong one keeps it", () => {
+  const other = Keypair.random().publicKey();
+  const draft = { exchange: "binance" as const, address: PREVIEW_ADDRESS, memo: "48217730", noMemo: false };
+  assert.equal(withAddress(draft, ` ${PREVIEW_ADDRESS} `).memo, "48217730", "the same account, pasted again");
+  assert.deepEqual(withAddress({ ...draft, noMemo: true }, other), { exchange: "binance", address: other, memo: "", noMemo: false });
+  assert.equal(withAddress({ ...draft, address: "" }, PREVIEW_ADDRESS).memo, "48217730", "the memo was typed first");
+  assert.equal(withAddress({ ...draft, address: "0x8f3a4be19d07c6a2f53e8b1d9473ce05a6b1d2e4" }, PREVIEW_ADDRESS).memo, "48217730");
+});
+
+test("a lost answer is over only when the payment's row changes", async () => {
+  const before = previewView("f1", "testnet"), sending = previewView("checking", "testnet"), sent = previewView("sent", "testnet");
+  assert.equal(withdrawalMark(before), withdrawalMark(previewView("f1", "testnet")));
+  assert.notEqual(withdrawalMark(sending), withdrawalMark(sent));
+  assert.equal(withdrawalMark(previewView("f0", "testnet")), "");
+  const actions = { reconcile: async () => ({ ok: true as const, view: before }) };
+  assert.deepEqual(await readBack(actions, "v5-1", () => true), { ok: true, view: before });
+  assert.deepEqual(await readBack(actions, "v5-1", () => false), { ok: false, code: "checking", view: before });
+  assert.deepEqual(await readBack({ reconcile: async () => { throw new Error("offline"); } }, "v5-1", () => true), { ok: false, code: "checking" });
 });
 
 test("the preview adds up: donated is what is left, what was withdrawn and nothing else", () => {

@@ -5,7 +5,7 @@ import { grossForArrival, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./ca
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
-export const PREVIEW_STATES = ["f0", "empty", "small", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "frozen", "closed", "no-records", "no-fee"] as const;
+export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "frozen", "closed", "no-records", "no-fee"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 /** Valid Stellar addresses nobody holds a key for: the format check needs a real checksum. */
@@ -130,7 +130,14 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
       return { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, first: intent.first, note: intent.note, grossUnits: String(gross),
         arriveUnits: String(parts.toCause), vaultUnits: String(parts.vault), salapiUnits: String(parts.salapi), organizerUnits: String(parts.organizer) };
     }),
-    confirmWithdraw: () => answer(() => { if (intent) withdraw(books, intent.gross, intent.note, intent.first ? "sent" : "arrived", Date.now(), intent); intent = null; }),
+    confirmWithdraw: () => {
+      const asked = intent;
+      intent = null;
+      const land = () => { if (asked) withdraw(books, asked.gross, asked.note, asked.first ? "sent" : "arrived", Date.now(), asked); };
+      if (state !== "lost") return answer(land);
+      setTimeout(land, 12_000); // The answer is lost at once, and the payment lands only after a few reads.
+      return Promise.reject(new Error("lost"));
+    },
     sendAgain: id => answer(() => set(id, books.verified ? "arrived" : "sent")),
     reconcile: () => answer(() => { const last = books.withdrawals[0]; if (books.flag !== "checking" && last?.state === "checking") set(last.id, "sent"); }),
     markSeen: id => answer(() => { set(id, "arrived"); books.verified = true; }),

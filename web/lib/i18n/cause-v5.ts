@@ -181,6 +181,8 @@ export const CAUSE_V5_COPY = {
   "Choose that screenshot here": ["Piliin ang screenshot na iyon dito", "Pilih tangkapan layar itu di sini", "Chọn ảnh chụp đó ở đây"],
   "We fill in the address. You type the memo.": ["Kami ang maglalagay ng address. Ikaw ang magta-type ng memo.", "Alamatnya kami isi. Memonya kamu ketik.", "Chúng tôi điền địa chỉ. Bạn nhập memo."],
   "Choose another photo": ["Pumili ng ibang photo", "Pilih foto lain", "Chọn ảnh khác"],
+  "The QR reader didn't load": ["Hindi nag-load ang QR reader", "Pembaca QR gagal dimuat", "Chưa tải được trình đọc QR"],
+  "Check your connection and try again, or paste the address.": ["I-check ang connection mo at subukan ulit, o i-paste ang address.", "Cek koneksimu lalu coba lagi, atau tempel alamatnya.", "Kiểm tra kết nối rồi thử lại, hoặc dán địa chỉ."],
   "Paste the address instead": ["I-paste na lang ang address", "Tempel alamatnya saja", "Dán địa chỉ thay thế"],
   "The camera is off": ["Naka-off ang camera", "Kamera tidak aktif", "Máy ảnh đang tắt"],
   "Allow the camera for Salapi in your phone settings, or use a photo of the QR. A photo needs no camera.": ["Payagan ang camera para sa Salapi sa settings ng phone mo, o gumamit ng photo ng QR. Hindi kailangan ng camera ang photo.", "Izinkan kamera untuk Salapi di pengaturan HP, atau pakai foto QR. Foto tidak butuh kamera.", "Cho phép Salapi dùng máy ảnh trong cài đặt điện thoại, hoặc dùng ảnh QR. Ảnh không cần máy ảnh."],
@@ -267,6 +269,7 @@ export const CAUSE_V5_COPY = {
   "The network fee is too high right now. Nothing was sent. Try again later.": ["Masyadong mataas ang network fee ngayon. Walang naipadala. Subukan ulit mamaya.", "Biaya jaringan sedang terlalu tinggi. Tidak ada yang dikirim. Coba lagi nanti.", "Phí mạng hiện quá cao. Chưa gửi gì cả. Hãy thử lại sau."],
   "These photos could not be used. Choose other ones.": ["Hindi magamit ang mga photo na ito. Pumili ng iba.", "Foto ini tidak bisa dipakai. Pilih yang lain.", "Không dùng được các ảnh này. Hãy chọn ảnh khác."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì. Hãy thử lại sau giây lát."],
+  "We lost the connection, so we don't know yet if this worked. Wait a moment, then check this page again.": ["Naputol ang connection, kaya hindi pa alam kung natuloy ito. Maghintay sandali, tapos i-check ulit ang page na ito.", "Koneksi terputus, jadi hasilnya belum diketahui. Tunggu sebentar, lalu cek halaman ini lagi.", "Mất kết nối nên chưa biết kết quả. Hãy đợi một chút rồi xem lại trang này."],
   "We lost the connection. Salapi is checking what happened. Don't send it again.": ["Naputol ang connection. Chine-check ng Salapi kung ano ang nangyari. Huwag munang ulitin.", "Koneksi terputus. Salapi sedang mengecek hasilnya. Jangan kirim ulang.", "Mất kết nối. Salapi đang kiểm tra kết quả. Đừng gửi lại."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
