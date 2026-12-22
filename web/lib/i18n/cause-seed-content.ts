@@ -262,7 +262,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["Month 1 formula and rent", "Month 2 formula and rent", "Month 3 formula and rent"],
     },
     tl: {
-      title: "Formula, diaper at upa para sa baby na kambal ni Pak Udin",
+      title: "Formula, diaper at upa para sa kambal ni Pak Udin",
       summary: "Motorbike taxi driver si Pak Udin sa Medan, at nanganak ang asawa niya ng kambal nang anim na linggong maaga noong October.",
       story: "Motorbike taxi driver si Pak Udin sa Medan, at nanganak ang asawa niya ng kambal nang anim na linggong maaga noong October. Malusog na ang mga baby ngayon, pero hindi kaya ng asawa niyang magpasuso nang sapat para sa dalawa, at naubos ng ilang linggong pabalik-balik sa ospital ang ipon niya at ang pambayad sana sa upa. Kapitbahay niya ako at tumutulong ang asawa ko sa mga baby tuwing umaga.\n\nBawat buwan sa susunod na tatlong buwan, sagot ng cause na ito ang infant formula para sa dalawa, mga 14 na lata na $6 ($84), diaper at wipes ($36), at bahagi ng upa sa kuwarto nila ($30). $150 iyon kada buwan at $450 lahat-lahat.\n\nRecurring cause ito na may tatlong buwanang stage, kaya buwan-buwan darating ang tulong at makikita mo kung saan napunta ang bawat buwan bago bayaran ang susunod.\n\nProof sa bawat stage: mga resibo mula sa minimarket para sa formula at diaper, ang resibo ng upa mula sa landlord, at litrato ng mga supply, hindi kailanman ng mukha ng mga baby. Nasa escrow ang pera ng bawat buwan hanggang ma-rate ng mga donor ang proof nito.",
       location: "Medan, North Sumatra, Indonesia",
@@ -322,7 +322,7 @@ export const SEED_CAUSE_CONTENT = {
       stages: ["Month 1 meals", "Month 2 meals", "Month 3 meals"],
     },
     tl: {
-      title: "Pagkain linggo-linggo para sa 30 matatanda sa Penjaringan",
+      title: "Pagkain dalawang beses kada linggo para sa 30 matatanda",
       summary: "Tatlumpung matatanda sa neighborhood namin sa Penjaringan ang mag-isang nakatira o kasama lang ang mga apo, at marami sa kanila ang isang beses lang nakakakain nang maayos sa isang araw.",
       story: "Tatlumpung matatanda sa neighborhood namin sa Penjaringan ang mag-isang nakatira o kasama lang ang mga apo, at marami sa kanila ang isang beses lang nakakakain nang maayos sa isang araw. Mula noong July, ilan sa aming mga nanay ang nagluluto ng tanghalian tuwing Martes at Biyernes sa kusina ko at hinahatid ito bahay-bahay nang naglalakad. Sariling bulsa namin ang gumagastos, at hindi na namin ito kakayanin nang matagal.\n\nBawat meal ay may kanin, gulay, tempeh o tofu, itlog o isda, at prutas, at $1.90 ang gastos namin para gawin ito. Tatlumpung tao, walong meal kada buwan: $456 kada buwan para sa pagkain, dagdag $24 para sa gas sa pagluluto at food containers. $480 iyon kada buwan, o $1,440 para sa tatlong buwan.\n\nRecurring cause ito na may tatlong buwanang stage, at magsisimula ang stage 1 sa unang linggo pagsara ng funding.\n\nProof sa bawat stage: ang mga resibo namin sa palengke, ang delivery list na initials at house number lang ang nakalagay, at mga litrato ng araw ng pagluluto. Nasa escrow ang pera ng bawat buwan hanggang ma-rate ng mga donor ang proof nito.",
       location: "Penjaringan, North Jakarta, Indonesia",
