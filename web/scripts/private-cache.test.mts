@@ -4,6 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { createElement, type ComponentType } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
@@ -589,6 +591,12 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/UsdcFaucetScreen.tsx": [/claimUsdcGrant\(\)\.finally\(invalidateMoneyReads\)/, /enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/ReceiveScreen.tsx": [/await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
+    "../components/cause-v5/DonateScreen.tsx": [/actions\.confirmGift\(review\.intentId, as\)\.finally\(invalidateMoneyReads\)/],
+    "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(review\.intentId\)\.finally\(invalidateMoneyReads\)/],
+    // Every write on an organizer's Cause v5 page (the next test); and once a payment nobody knew the end of is settled, or
+    // the page is left before it is.
+    "../components/cause-v5/ManageScreen.tsx": [/actions: given, withdraw \}/, /const actions = useMemo\(\(\) => droppingMoneyReads\(given, /,
+      /return \(\) => \{ active = false; window\.clearInterval\(timer\); invalidateMoneyReads\(\); \};\n {2}\}, \[checking, view\.routeId\]\);/],
     // Every write behind the shared submission guard (Arisan, Vault, D4 and Circle donations, campaigns).
     "../lib/ui/useUnresolvedSubmission.ts": [/finally \{\s*inFlight\.current = false;[^}]*invalidateMoneyReads\(\);/],
   };
@@ -750,12 +758,27 @@ test("Activity's month shows the last answer kept for it at once, then the read 
     again.reads[0].reply(month(9)); again.reads[1].fail(); await flush();
     assert.equal(again.draw("a", `${ownerA}:2:3`), "failed");
   }
-  // A read that fails leaves the kept month; a newer movement reads past the server's copy, and the read before it is dropped.
+  // A read that fails leaves the kept month while no movement is newer than it.
   const offline = monthRead(cache);
-  offline.draw(); offline.draw("b");
-  assert.deepEqual(offline.reads.map(read => [read.fresh, read.signal.aborted]), [[false, true], [true, false]]);
-  offline.reads[1].fail(); offline.reads[0].reply(month(1)); await flush();
-  assert.deepEqual(offline.draw("b"), [5, true]);
+  offline.draw(); offline.reads[0].fail(); await flush();
+  assert.deepEqual(offline.draw(), [5, true]);
+  // A newer movement reads past the server's copy, and the read before it is dropped. The kept month shows meanwhile; once
+  // that read fails it would leave the movement out, so it is no longer the month, here or on the next visit.
+  const missed = monthRead(cache);
+  missed.draw();
+  assert.deepEqual(missed.draw("b"), [5, true]);
+  assert.deepEqual(missed.reads.map(read => [read.fresh, read.signal.aborted]), [[false, true], [true, false]]);
+  missed.reads[1].fail(); missed.reads[0].reply(month(1)); await flush();
+  assert.equal(missed.draw("b"), "failed");
+  const next = monthRead(cache);
+  assert.deepEqual(next.draw("b"), [5, true]);
+  assert.equal(next.reads[0].fresh, true, "the server's copy can be from before that movement too");
+  next.reads[0].reply({ ok: false, code: "unavailable" }); await flush();
+  assert.equal(next.draw("b"), "failed");
+  assert.equal(next.draw("c"), "failed", "nor while the next movement is read");
+  next.reads[1].reply(month(6)); await flush();
+  assert.deepEqual(next.draw("c"), [6, true]);
+  assert.deepEqual(monthRead(cache).draw("c"), [6, true]);
   // A month cut short stays one that says so.
   const busy = monthRead(cache);
   busy.draw(); busy.reads[0].reply(month(7, { complete: false })); await flush();
@@ -797,6 +820,33 @@ test("a kept month is the account's own, goes with a sign-out or a money write, 
   assert.deepEqual(kept(phone.store), []);
   cache.rememberOwner(ownerA);
   assert.equal(monthRead(cache).draw(), null);
+});
+
+// Review of PR 717, 24 Dec 2026: Home kept "To withdraw $47.50" and drew it again right after all of it was withdrawn.
+test("on an organizer's Cause v5 page every action that can move money drops what Home kept, whatever its outcome", async () => {
+  const cache = tab().load();
+  cache.rememberOwner(ownerA);
+  const lost = () => Promise.reject(Error("lost")), refused = async () => ({ ok: false, code: "checking" });
+  const given = { checkDestination: refused, prepareWithdraw: refused, confirmWithdraw: lost, sendAgain: refused, reconcile: refused, markSeen: refused,
+    prepareProof: refused, confirmProof: refused, prepareShare: lost, confirmShare: refused, somethingNew: refused };
+  // The page itself, with the sheets it hands its actions to standing in: what they get is what a tap runs.
+  const sheets: (typeof given)[] = [];
+  const Sheet = ({ actions }: { actions: typeof given }) => { sheets.push(actions); return null; };
+  const load = appRequire({ stubs: { "@/lib/ui/private-cache": cache, "@/components/I18nProvider": { useT: () => ({ locale: "en" }) }, "@/lib/ui/useGoBack": { useGoBack: () => () => {} }, "next/navigation": { useRouter: () => ({}) },
+    "@/components/cause-v5/WithdrawSheet": { default: Sheet }, "@/components/cause-v5/ProofSheet": { default: Sheet } } });
+  const { previewView } = load<{ previewView(state: string, network: string): unknown }>("@/lib/cause-v5-preview");
+  const { default: ManageScreen } = load<{ default: ComponentType<{ view: unknown; actions: unknown }> }>("@/components/cause-v5/ManageScreen");
+  renderToStaticMarkup(createElement(ManageScreen, { view: previewView("first", "testnet"), actions: given }));
+  assert.equal(sheets.length, 2);
+  const key = cache.PRIVATE_KEYS.ownCauses, dropped: string[] = [];
+  for (const actions of sheets) for (const name of Object.keys(given) as (keyof typeof given)[]) {
+    cache.writeCached(ownerA, key, { ok: true });
+    const answer = await actions[name]().catch(() => "lost");
+    assert.deepEqual(answer, given[name] === lost ? "lost" : { ok: false, code: "checking" }, `${name} answers as it did`);
+    if (!cache.readCached(ownerA, key)) dropped.push(name);
+  }
+  const writes = ["confirmWithdraw", "sendAgain", "confirmProof", "confirmShare", "somethingNew"];
+  assert.deepEqual(dropped, [...writes, ...writes], "an address check, a review or another look at Stellar keeps it; an action nobody named does not");
 });
 
 test("an organizer's causes on Home come from a GET beside the wallet card, and the last ones kept are drawn meanwhile", async () => {

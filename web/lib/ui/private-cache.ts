@@ -318,6 +318,15 @@ export function invalidateMoneyReads() {
 }
 
 /**
+ * A screen's Server Actions, each dropping what `invalidateMoneyReads` drops as it ends, whatever its answer: a lost one
+ * may have moved money too. Only the names in `quiet`, which move none, leave it be, so an action added later drops it.
+ */
+export function droppingMoneyReads<T extends object>(actions: T, quiet: RegExp): T {
+  return Object.fromEntries(Object.entries(actions).map(([name, run]: [string, (...input: unknown[]) => Promise<unknown>]) =>
+    [name, quiet.test(name) ? run : (...input: unknown[]) => run(...input).finally(invalidateMoneyReads)])) as T;
+}
+
+/**
  * Money moved without a write from this device (a payment in, seen by lib/ui/LiveBalance.tsx): every balance and
  * movement on screen reads again, past the server's few-second copy. Unlike a write, nothing is dropped: the kept
  * answers stay on screen until the new reads replace them, so a payment arriving never blanks a form. A read already in

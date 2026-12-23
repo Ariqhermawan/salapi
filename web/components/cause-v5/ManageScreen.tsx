@@ -5,7 +5,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, RiHeart3Line, RiInformationLine, RiLock2Line, RiTimeLine } from "@remixicon/react";
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
@@ -15,6 +15,7 @@ import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
+import { droppingMoneyReads, invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { cx, ends, lastFour, receiptHref, useCauseV5 } from "./parts";
 import ProofSheet from "./ProofSheet";
@@ -25,15 +26,19 @@ import styles from "./CauseV5.module.css";
 const RECONCILE_MS = 5_000;
 const RECONCILE_TRIES = 72;
 const PAYMENT_LIFE_MS = 5 * 60_000;
+/** The actions that move no money: an address check, a review, another look at Stellar, "Yes, I see it". */
+const QUIET = /^(?:check|prepare|reconcile|markSeen)/;
 
 type Sheet = "history" | "help" | "proof" | "share" | "how" | null;
 
-export default function ManageScreen({ view: served, actions, withdraw }: {
+export default function ManageScreen({ view: served, actions: given, withdraw }: {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions;
   /** This is the withdraw address (`/manage/v5-1/withdraw`): the sheet is open, on the camera when `scan`. */
   withdraw?: { scan: boolean };
 }) {
   const { t, moment, clock, day } = useCauseV5();
+  // Home keeps what each cause still holds: here and in the sheets below, a write drops it.
+  const actions = useMemo(() => droppingMoneyReads(given, QUIET), [given]);
   const router = useRouter();
   const goBack = useGoBack("/app");
   const web = useWebView();
@@ -93,7 +98,8 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
         setLost(now => now && asked > now.until + RECONCILE_MS ? null : now);
       }).catch(() => { /* Read again on the next turn. */ });
     }, RECONCILE_MS);
-    return () => { active = false; window.clearInterval(timer); };
+    // Settled, or left before it was: what Home read meanwhile may be from before the payment landed.
+    return () => { active = false; window.clearInterval(timer); invalidateMoneyReads(); };
   }, [checking, view.routeId]);
 
   const openWithdraw = (start: WithdrawStart = {}) => { setSheet(null); setProblem(null); setFlow(now => ({ open: true, id: now.id + 1, start })); };
