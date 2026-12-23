@@ -89,9 +89,33 @@ flowchart LR
 Before real money, Salapi plans to move to wallets that users hold themselves,
 built with [Turnkey](https://www.turnkey.com). The key would stay in Turnkey's
 secure hardware and be used only when the user approves with a passkey, so a
-breach of Salapi's servers would not expose wallet keys. Each wallet would stay a
-classic Stellar account with a `G` address, so a user could send USDC to an
-exchange that supports USDC on Stellar and serves their country. We are
+breach of Salapi's servers would not expose wallet keys.
+
+1. **Salapi prepares** the transaction, unsigned, and keeps it as a review.
+2. **The user approves it** on a separate signing page. That page reads the
+   transaction itself and shows what it will do before it asks for the passkey.
+3. **Turnkey signs** with the user's key. Salapi checks that the signature
+   belongs to exactly this transaction.
+4. **Salapi wraps it** in a fee bump and pays the XLM. A fee bump cannot change
+   the transaction inside, so this needs no access to the user's key.
+5. **Stellar records it.**
+
+- **Moving a wallet keeps its address.** The passkey's key is added to the same
+  Stellar account, then the key on Salapi's server loses its right to sign.
+  Anyone can check both steps on chain.
+- **Still a `G` address.** Each wallet stays a classic Stellar account, so a user
+  could send USDC to an exchange that supports USDC on Stellar and serves their
+  country.
+- **What Salapi would still control:** the key that approves cause payouts, and
+  whether it pays the network fee.
+- **A passkey is the only way in.** Someone who loses every copy of it loses the
+  wallet, and Salapi cannot recover it. More ways to recover are still to be
+  designed.
+
+The code covers sending and donating so far ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+[#583](https://github.com/Ariqhermawan/salapi/pull/583)). It is limited to a list
+of test accounts and is not open to users. The full plan is in
+[the wallet design](noncustodial-wallet/DESIGN.md) (in Indonesian). We are
 confirming with lawyers what this means in Indonesia and the Philippines.
 
 See also: [`SECURITY.md`](../SECURITY.md) for what you still have to trust,

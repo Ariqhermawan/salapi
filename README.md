@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://salapi.app"><b>Live app</b></a> &nbsp;·&nbsp;
   <a href="https://salapi.app/docs"><b>Docs</b></a> &nbsp;·&nbsp;
-  <a href="https://salapi.app/transparency"><b>Transparency</b></a>
+  <a href="docs/how-it-works.md"><b>How it works</b></a>
 </p>
 
 <p align="center">
@@ -22,18 +22,56 @@
 
 # Salapi
 
-Salapi raises money for people, animals and nature on Stellar. An organizer can
-charge 0% to 5% for the work and receive tips, and donors see the split before
-they give. Smart contracts hold the donations. You can also send USDC to someone
-with only their `@username`.
-
-**The more people join, the more people receive help.** That is the goal: when
-organizing can be paid, openly and with a cap, more people can afford to do it.
-A phone, internet and a Google account are enough to start.
+Salapi raises money for people, animals and nature on Stellar. Smart contracts
+hold the donations, donors see where every dollar goes before they give, and the
+person who does the work can be paid for it. A phone, internet and a Google
+account are enough to start.
 
 > [!NOTE]
 > Salapi runs on Stellar Testnet, so every amount is test money. No outside firm
 > has audited the contracts, and you still [trust Salapi's server](#security).
+
+## Why Salapi
+
+<a href="https://salapi.app/landing"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-send-still.webp"><img src="docs/readme/highlight-send.webp" width="400" align="right" alt="A coin flies from New York, then Sydney, then Dubai to a woman on the same globe, labelled @juliet."></picture></a>
+
+### Send across borders by `@username`
+
+Type a name and an amount. No bank details, and no 56-character wallet address to copy. It works the same from any country, and Salapi takes no fee for it.
+
+The USDC arrives in the other person's Salapi wallet. Sending it on to a bank account is not connected yet.
+
+<br clear="all">
+
+<a href="https://salapi.app/landing"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-gas-still.webp"><img src="docs/readme/highlight-gas.webp" width="400" align="left" alt="A driver with one big USDC coin stops at Salapi's fuel pump. XLM coins run into the car, the pump stays at $0, and the driver says: USDC is all I need."></picture></a>
+
+### USDC is all you need
+
+Every Stellar transaction costs a little XLM, like gas. Salapi wraps yours in a [fee bump](https://developers.stellar.org/docs/build/guides/transactions/fee-bump-transactions) and pays that XLM, so nobody has to buy or hold a second coin.
+
+Fee bumps are built into Stellar: one account can pay the fee for a transaction another account has signed. It covers sending, donating, tipping and withdrawing, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md).
+
+<br clear="all">
+
+<a href="https://salapi.app/landing"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-job-still.webp"><img src="docs/readme/highlight-job.webp" width="400" align="right" alt="Driving asks for a vehicle, hosting asks for a spare room, an office job often asks for a diploma. Running a cause asks for a phone."></picture></a>
+
+### A job that starts with a phone
+
+Gig work has an entry price. Driving for Uber or Grab takes a vehicle, and hosting on Airbnb takes a property. Running a cause takes a phone.
+
+Organizers can earn from their time and effort: a fee of 0% to 5% that donors see first, plus tips. That is the new kind of gig work we want to open up. The income is not guaranteed, and on Testnet nobody has earned real money yet.
+
+<br clear="all">
+
+<a href="https://salapi.app/landing"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/highlight-help-still.webp"><img src="docs/readme/highlight-help.webp" width="400" align="left" alt="One organizer with a box inspires three more, and each of them brings a box to a family."></picture></a>
+
+### More organizers, more people helped
+
+**The more people join, the more people receive help.** Someone who sees one organizer do this work, and get paid for it in the open, can start the next cause.
+
+This is the goal Salapi is built around, not a result we can show yet.
+
+<br clear="all">
 
 ## Try it
 
@@ -48,24 +86,54 @@ A $10 donation to a cause with a 5% organizer fee:
 ```mermaid
 flowchart TD
   D["Donor gives $10"] --> C["Cause contract<br/>on Stellar"]
-  C -->|"proof, then<br/>3 donor ratings"| O["Payout"] --> P["Cause $9.30<br/>Organizer $0.50<br/>Vault $0.10<br/>Salapi $0.10"]
+  C -->|"proof, then<br/>3 donor ratings"| O["Payout"] --> P["Cause $9.30<br/>Organizer $0.50<br/>Fixed 2% $0.20"]
   C -->|"deadline<br/>missed"| R["Refund to donors"]
   classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
   class C,O main
 ```
 
-Salapi and the Disaster Vault, a shared relief fund, get 1% each. With no
-organizer fee, the cause gets $9.80. Organizer pay is not guaranteed: it depends
-on what donors give. [How it works](docs/how-it-works.md) has the full rules and
-what we found in the terms of seven other donation platforms.
+The fixed 2% is split in half: one part for Salapi, one for a shared disaster
+fund. With no organizer fee, the cause gets $9.80. [How it works](docs/how-it-works.md)
+has the full rules and what we found in the terms of seven other donation platforms.
+
+## Who holds the keys
+
+Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.turnkey.com).
+
+| | Today, on Testnet | The plan for Mainnet |
+|---|---|---|
+| Your wallet key | On Salapi's server, encrypted | In Turnkey's secure hardware |
+| Who can sign | Salapi's server, after you confirm | Only you, with a passkey |
+| Who pays the XLM | Salapi | Still Salapi |
+| Your address | Starts with `G` | Still starts with `G`, so you can send to an exchange that takes USDC on Stellar |
+
+A payment in the new wallet goes like this:
+
+```mermaid
+flowchart TD
+  A["Salapi prepares<br/>the transaction"] --> B["You approve it<br/>with a passkey"]
+  B --> C["Turnkey signs it<br/>with your key"]
+  C --> D["Salapi adds a fee bump<br/>and pays the XLM"]
+  D --> E["Stellar records it"]
+  classDef you fill:#2547d0,stroke:#2547d0,color:#ffffff
+  class B,C you
+```
+
+The fee bump wraps a transaction you have already signed. It pays the fee and
+cannot change what is inside, so Salapi can cover the XLM without holding your key.
+
+**Where it stands:** built for sending and donating ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
+[#583](https://github.com/Ariqhermawan/salapi/pull/583)), limited to a list of test
+accounts, and not open to users. Salapi would still hold the key that approves
+cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
 
 ## See it in the app
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-fee-dark.webp"><img src="docs/readme/card-fee-light.webp" width="144" alt="The fee, before you give. A cause page explains that the organizer chose the fee, from 0 to 5% of each donation."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-steps-dark.webp"><img src="docs/readme/card-steps-light.webp" width="144" alt="Proof before the payout. A cause lists its payout steps: funding, proof uploaded, at least three donor ratings, then funds released."></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-money-dark.webp"><img src="docs/readme/card-money-light.webp" width="144" alt="What the money bought. A cause lists two withdrawals of 31.50 and 15.00 dollars with their notes, and a photo."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-receipt-dark.webp"><img src="docs/readme/card-receipt-light.webp" width="144" alt="A receipt for every payout. One payout shows 50.22 to the cause, 0.54 to the Disaster Vault and 0.54 to Salapi."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-docs-dark.webp"><img src="docs/readme/card-docs-light.webp" width="144" alt="Contracts you can open. The Docs screen lists each contract with buttons to copy its address or open it."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-receipt-dark.webp"><img src="docs/readme/card-receipt-light.webp" width="144" alt="A receipt for every payout. One payout lists its three transfers: 50.22, 0.54 and 0.54 dollars."></picture>
 </p>
 
 <p align="center"><sub>The live app on 23 December 2026. Demo causes, test money.</sub></p>
@@ -86,24 +154,10 @@ The contracts run on Testnet and cannot be upgraded:
 |---|---|---|
 | Cause, for new causes | [`cause-campaign-v3`](contracts/cause-campaign-v3) | [`CAMC4NZI…PV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) |
 | Cause v5, withdraw any time (preview) | [`cause-campaign-v5`](contracts/cause-campaign-v5) | [`CBGICGUA…JJR2`](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2) |
-| Disaster Vault | [`disaster-v4`](contracts/disaster-v4) | [`CCYTNWES…IU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) |
 | Tip router | [`tip-router`](contracts/tip-router) | [`CCU6V62O…5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) |
 | Username registry | [`username-registry`](contracts/username-registry) | [`CDDINUQX…M4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) |
 
-<details>
-<summary>Full contract IDs to copy</summary>
-
-```text
-Cause               CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55
-Cause v5 (preview)  CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2
-Disaster Vault      CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75
-Tip router          CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW
-Username registry   CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3
-```
-
-Earlier contracts are in [the deployment record](docs/operations/deployments.md).
-
-</details>
+Full IDs and earlier contracts are in [the deployment record](docs/operations/deployments.md).
 
 ## What works today
 
@@ -112,15 +166,14 @@ Earlier contracts are in [the deployment record](docs/operations/deployments.md)
 | Start a cause, donate, tip an organizer | Live on Testnet |
 | Payouts after proof and three donor ratings, refunds when deadlines are missed | Live on Testnet |
 | Send USDC by `@username`, receive it, withdraw it to another Stellar wallet | Live on Testnet |
-| Disaster Vault, a shared relief fund that gets 1% of each cause payout and tip | Live on Testnet |
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
 | Cause v5: organizers withdraw any time, also to an exchange address | Preview, selected accounts |
 | Add money and cash out with GCash, QRIS, bank or card | Not connected yet |
-| Wallets that users hold themselves, and Mainnet | Planned |
+| [Wallets that users hold themselves](#who-holds-the-keys) | Built, limited to test accounts |
+| Mainnet | Planned |
 
 ## Why Stellar
 
-- **People hold only USDC.** Salapi pays the network fee with a Stellar fee bump and opens new accounts with a sponsored reserve, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md).
 - **The rules are public code.** Soroban contracts hold the donations and enforce the split and the refunds.
 - **Usernames work outside Salapi.** Each one is a Stellar federation address, such as [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app).
 - **A route to local cash.** Stellar anchors (SEP-24) are the planned way in and out. None is connected yet.
@@ -134,11 +187,9 @@ Salapi existed before this hackathon. This is the main work merged in the submis
 | Cause v5: contract, app screens, refunds, its own signing key and a full test run | [#624](https://github.com/Ariqhermawan/salapi/pull/624), [#653](https://github.com/Ariqhermawan/salapi/pull/653), [#664](https://github.com/Ariqhermawan/salapi/pull/664), [#673](https://github.com/Ariqhermawan/salapi/pull/673), [#695](https://github.com/Ariqhermawan/salapi/pull/695), [#696](https://github.com/Ariqhermawan/salapi/pull/696) |
 | Organizer fee claimed apart from the cause money, in a new contract | [#611](https://github.com/Ariqhermawan/salapi/pull/611), [#614](https://github.com/Ariqhermawan/salapi/pull/614), [#615](https://github.com/Ariqhermawan/salapi/pull/615) |
 | Payout safety: a 24-hour wait, a hold while a report is open, daily fee limits | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666) |
-| Web version for computers | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474) |
+| Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
-| New landing page that follows one coin from donor to village | [#697](https://github.com/Ariqhermawan/salapi/pull/697) |
-| Faster first visit, and shared links with their own preview | [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
-| Passkey wallet for the Mainnet plan, open to test accounts only | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
+| [Non-custodial wallet](#who-holds-the-keys) with a passkey, limited to test accounts | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
 | Contract keep-alive, and checks that stop repeated mistakes and leaked secrets | [#472](https://github.com/Ariqhermawan/salapi/pull/472), [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
@@ -146,7 +197,7 @@ Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --
 ## Security
 
 - **The contracts enforce** the fee split, the payout rules and the refunds.
-- **You still trust Salapi on Testnet.** One server holds the encrypted wallet keys and Salapi's approval keys. They must be separated before Mainnet.
+- **You still trust Salapi on Testnet.** One server holds the encrypted wallet keys and Salapi's approval keys. [Moving the wallet keys out](#who-holds-the-keys) comes before Mainnet.
 - **Ratings are not proof of delivery.** The contract counts them; it cannot tell whether a photo is true. Organizer identity checks are waived on Testnet.
 
 The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
@@ -156,7 +207,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 1. Finish the Cause v5 preview and open it to everyone.
 2. Connect local cash in and out through a licensed partner or a Stellar anchor sandbox.
 3. Get an independent security review of the contracts.
-4. Move to wallets that users hold themselves, built with [Turnkey](https://www.turnkey.com): a passkey approves each payment, and Salapi's servers no longer hold wallet keys.
+4. Open [the non-custodial wallet](#who-holds-the-keys) to everyone.
 5. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
 ## Run it locally
