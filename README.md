@@ -114,8 +114,8 @@ A payment in the new wallet goes like this:
 flowchart TD
   A["Salapi prepares<br/>the transaction"] --> B["You approve it<br/>with a passkey"]
   B --> C["Turnkey signs it<br/>with your key"]
-  C --> D["Salapi adds a fee bump<br/>and pays the XLM"]
-  D --> E["Stellar records it"]
+  C --> D["Salapi adds<br/>the fee bump"]
+  D --> E["Stellar<br/>records it"]
   classDef you fill:#2547d0,stroke:#2547d0,color:#ffffff
   class B,C you
 ```
