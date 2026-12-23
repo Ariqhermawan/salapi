@@ -55,6 +55,31 @@
   [data-size="home"] .bar { height: 6px; margin-top: 5px; }
   [data-size="home"] .money { margin-top: 1px; }
 }
+/* Too low for a photo over the words (an organizer's Home, whose own causes stand above): the photo stands beside them
+   on a wider card, and the least needed line goes first, the pick's tag and then the organizer's name. The longest title
+   (90 characters) stands whole at every step. Under 152 px the amounts keep to one line: "to go" wraps out of sight
+   whole in a language whose words leave no room for both. */
+@container (max-height: 189.98px) {
+  [data-size="home"] > li:has(> .card) { flex-basis: calc(100% - 28px); }
+  [data-size="home"] > li > .card { position: relative; justify-content: center; padding-left: 116px; }
+  [data-size="home"] .photo { position: absolute; inset: 0 auto 0 0; width: 104px; min-height: 0; border-radius: 16px; }
+  [data-size="home"] .who { height: 22px; margin: 0; }
+  [data-size="home"] .face { scale: .5; transform-origin: 0 100%; box-shadow: none; }
+  [data-size="home"] .name { height: 22px; align-items: center; margin-left: 28px; font-size: 13px; }
+  [data-size="home"] .name.bone { left: 28px; }
+  [data-size="home"] .line { height: 18px; margin-top: 2px; overflow: hidden; }
+  [data-size="home"] .money > * > * { font-size: 13px; letter-spacing: 0; }
+}
+@container (max-height: 151.98px) { [data-size="home"] .money { height: 20px; overflow: hidden; } }
+@container (max-height: 169.98px) { [data-size="home"] .line:has(+ .title[data-long]) { display: none; } }
+@container (max-height: 131.98px) { [data-size="home"] .line { display: none; } }
+@container (max-height: 111.98px) {
+  [data-size="home"] .who { display: none; }
+  [data-size="home"] > li > .card { padding-left: 92px; }
+  [data-size="home"] .photo { width: 82px; }
+  [data-size="home"] .title { margin-top: 0; font-size: 14px; line-height: 17px; }
+  [data-size="home"] .bar { margin-top: 3px; }
+}
 
 /* Loading: the same shape, still under reduced motion (globals .sl-skel). */
 .card[data-skeleton] { cursor: default; }

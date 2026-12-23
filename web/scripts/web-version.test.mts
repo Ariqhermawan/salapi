@@ -616,7 +616,7 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
 // then dropped 541 px; the lead's own place now stands while the catalog is read.
 test("web Home: the held LIVE row takes the strip's place, and the lead's place stands while the catalog is read", () => {
   const home = read("../components/screens/PrototypeHomeScreen.module.css");
-  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) > :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
   assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold=\{causes\.length \? "drawn" : ""\}>\{tag\}<\/div>/);
   const web = read("../components/web/WebHome.tsx");
   assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only aria-hidden="true" \/> : null\}/);

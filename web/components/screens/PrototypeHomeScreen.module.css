@@ -167,7 +167,7 @@
 .home[data-fit="short"] { height:calc((100cqh - 8px) / var(--home-zoom,1)); }
 /* Home fills the scroller's room exactly and never scrolls (source DESIGN.md "Home fits the frame"; ariq-review.css
    `.screen[data-route='home']`). A box 1 px over 100cqh made #app-content scroll by 1 px and drew a bar in the handset. */
-.liveHome[data-fit="full"] { height:100cqh; }
+.liveHome[data-fit="full"] { height:calc(100cqh / var(--home-zoom,1)); }
 .home[data-fit="short"] .greeting { margin-bottom:6px; }
 .home[data-fit="short"] .balance { min-height:108px; padding:10px 16px; }
 .home[data-fit="short"] .balanceAmount { min-height:36px; margin-top:6px; }
@@ -207,7 +207,9 @@
 
 
 .liveHome .actions { padding:8px 0; }
-.liveHome .action { min-height:60px; font-size:12px; line-height:16px; }
+/* One line in every language: "Mag-withdraw" is 80 px of its 82 on a 360 px phone, and a phone whose letters are a little
+   wider broke it at the hyphen, which pushed all of Home down 14 px. */
+.liveHome .action { min-height:60px; font-size:12px; line-height:16px; white-space:nowrap; }
 .liveHome .action + .action::before { top:6px; bottom:auto; height:32px; }
 .liveHome .action > span { width:40px; height:40px; }
 /* In the 390 x 844 handset Home's last row ends at 742 and the tab bar starts at 758 (source DESIGN.md), so Home keeps
@@ -234,12 +236,20 @@
 :global([data-theme="dark"]) .update button:last-child { color: var(--sl-sub); }
 :global([data-theme="dark"]) .xlmIcon { color: var(--sl-sub); }
 :global([data-theme="dark"]) .priceSource b { color: var(--sl-sub); }
-/* An organizer's own causes, under the wallet's actions. A short phone has room for them only: the LIVE strip stays on a
-   tall one. */
+/* An organizer's own causes, under the wallet's actions, whole and first. */
 .organizer { flex:none; margin-top:12px; }
-.home[data-fit="short"]:has(> .organizer) > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; }
-/* Three rows and the strip need 600 px (measured at 390 x 844): below it the strip goes. */
-@container prototype-home-viewport (max-height:600px) { .home:has(> .organizer) > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; } }
+/* What is left under them, measured as it is on this phone, with this many causes, in this language: the LIVE strip
+   (60 px, 50 on a short phone) and Donate (its title, 40 px, and a row of cards: 84 px with the photo beside the words,
+   208 with the photo on top; components/CauseSwipeCard.module.css). The strip gives way to the cards; Donate goes only
+   where not even the low card fits, and the strip then takes that room. Home never scrolls and no card is squashed. */
+.below { container:home-below / size; display:flex; min-height:0; flex:1 1 0; flex-direction:column; }
+.below > section > div:first-child { margin:8px 0 4px; }
+.below ul[data-size="home"] { min-height:0; }
+.below > section > div:first-child > h2 { font-size:20px; line-height:24px; }
+@container home-below (max-height:123.98px) { .below > section { display:none; } }
+/* Where no cause is open, a low row keeps the sentence and leaves the drawing and the buttons out. */
+@container home-below (max-height:247.98px) { .below section[data-empty] > div > :not([role="status"]) { display:none; } }
+@container home-below ((min-height:124px) and (max-height:307.98px)) or (max-height:49.98px) { .below > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; } }
 
 /* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
    (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
@@ -265,8 +275,10 @@
     grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead vault" "lead news" "ticker ticker" "week week"; grid-template-rows:auto auto auto auto auto 1fr auto auto;
   }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:8px 0; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > section[aria-labelledby="prototype-home-causes"] { display:none; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .below { display:contents; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide])[data-fit="short"] > .below > :is([data-live-ticker], [data-live-hold]) { display:none; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) section[aria-labelledby="prototype-home-causes"] { display:none; }
 }
 /* Back hangs in the gutter once it has room, so the mark starts where every web page's title does (globals.css --web-col). */
 @media (min-width:1416px) and (pointer:fine) {

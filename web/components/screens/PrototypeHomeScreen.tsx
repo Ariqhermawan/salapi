@@ -216,9 +216,14 @@ function GuestSignIn({ grant, children }: { grant: boolean; children: ReactNode 
   </Link>;
 }
 
-/** An organizer's own causes (components/cause-v5/HomeCauses.tsx) in place of the phone's cause picks, and what the
+/** An organizer's own causes (components/cause-v5/HomeCauses.tsx), over the phone's cause picks, and what the
  *  wallet card is then called: it leaves the causes' money out, so it is not the "Total balance". Absent for everyone else. */
 export type HomeOrganizerParts = { balanceLabel: string; list: ReactNode };
+
+/** The LIVE strip and Donate: under an organizer's own causes they share the room that is left (`.below`). */
+function Below({ organizer, children }: { organizer: boolean; children: ReactNode }) {
+  return organizer ? <div className={styles.below} data-testid="home-below-causes">{children}</div> : children;
+}
 
 export default function PrototypeHomeScreen({ liveData, web, organizer }: { liveData?: PrototypeHomeLiveData; web?: HomeWebParts; organizer?: HomeOrganizerParts }) {
   const { locale, currency: chosenCurrency, setCurrency } = useT();
@@ -418,6 +423,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
     {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
     {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
 
+    <Below organizer={!!organizer}>
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
       <section className={styles.ticker} aria-label="Sample donation activity">
         <span className={styles.live}><i />SAMPLE</span>
@@ -433,7 +439,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
         </div>
       </section>}
 
-    {organizer ? null : liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
+    {liveData ? <HomeCausePicks causes={openCauses} listed={liveData.catalog.listed ?? null} now={liveData.catalog.now} loading={liveData.catalog.status === "loading"}
       unavailable={liveData.catalog.status === "unavailable"} onRetry={liveData.onRetryCatalog} /> : <section className={styles.causes} aria-labelledby="prototype-home-causes">
       <div className={styles.sectionHeading}>
         <h2 id="prototype-home-causes">{donateTabWord(locale)}</h2>
@@ -459,6 +465,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
         {causes.map((cause, index) => <CauseCard key={cause.id} cause={cause} featured={index === 0} />)}
       </div>}
     </section>}
+    </Below>
 
     {/* K12: once per account after sign-in (components/HomeTour.tsx checks the session; never a guest). */}
     {liveData?.guest ? null : <HomeTour />}

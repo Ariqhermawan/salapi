@@ -99,16 +99,17 @@ export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
   { routeId: "v5-5", state: "Open", donatedUnits: String(usd(0)), goalUnits: String(usd(250)), title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: "0" },
 ];
 
-const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number): HomeCause => ({
+const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number, handle: string, place: string): HomeCause => ({
   id: `v3-${id}`, title, category, coverSrc: `/circles/generated/${photo}.png`, createdAt: String(HOME_NOW - id * 86_400), fundingDeadline: String(HOME_NOW + (10 + id) * 86_400),
   goal: String(usd(goal)), netTotal: String(usd(raised)), recentDonorCount: donors, donorCount: donors, state: "Funding",
+  organizer: { wallet: `G${handle.toUpperCase()}`, handle, place },
 });
 const HOME_NOW = 1_797_900_000;
 /** The public half of Home around the organizer's list, as the live catalog answers. */
 export const PREVIEW_HOME = { status: "ready" as const, listed: true, now: String(HOME_NOW), causes: [
-  homeCause(1, "Clean water for a coastal village in Cebu", "Community", "cebu-community-water", 500, 312, 9),
-  homeCause(2, "School kits for 40 children in Tarlac", "Education", "tarlac-school-kits", 300, 188.5, 6),
-  homeCause(3, "Reading corner for the barangay library", "Education", "barangay-library", 200, 41, 2),
+  homeCause(1, "Clean water for a coastal village in Cebu", "Community", "cebu-community-water", 500, 312, 9, "rico", "Cebu, Philippines"),
+  homeCause(2, "School kits for 40 children in Tarlac", "Education", "tarlac-school-kits", 300, 188.5, 6, "mila", "Tarlac, Philippines"),
+  homeCause(3, "Reading corner for the barangay library", "Education", "barangay-library", 200, 41, 2, "ana", "Bohol, Philippines"),
 ] };
 const homeGift = (id: string, usdc: number, handle: string) => ({ id, amountStroops: String(usd(usdc)), createdAt: String(HOME_NOW - 600), display: { kind: "public_handle" as const, handle } });
 export const PREVIEW_HOME_DONATIONS: HomeRecentDonations = new Map([

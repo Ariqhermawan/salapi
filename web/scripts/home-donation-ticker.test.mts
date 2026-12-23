@@ -267,10 +267,10 @@ test("the strip's styles follow the prototype: 48 px strip, 32 px face, 46 x 32 
   assert.match(css, /\.item:active \{ scale: \.96; \}/);
   assert.match(css, /\.face \{[^}]*width: 32px; height: 32px;[^}]*border-radius: 999px; background: var\(--sl-fill\);/);
   assert.match(css, /\.thumb \{ flex: none; width: 46px; height: 32px; border-radius: 4px; object-fit: cover; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.face \{ width: 28px; height: 28px; font-size: 11px; \}/);
-  assert.match(css, /:global\(\[data-fit="short"\]\) > \.row \.thumb \{ width: 40px; height: 28px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \{ height: 42px; margin-top: 8px; border-radius: 21px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.item \{ height: 42px; gap: 6px; font-size: 13px; line-height: 18px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.face \{ width: 28px; height: 28px; font-size: 11px; \}/);
+  assert.match(css, /:global\(\[data-fit="short"\]\) \.row \.thumb \{ width: 40px; height: 28px; \}/);
   // Hover pauses only where a pointer hovers; focus pauses everywhere.
   assert.match(css, /\.row:focus-within \.track \{ animation-play-state: paused; \}/);
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{ \.row:hover \.track \{ animation-play-state: paused; \} \}/);
