@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import * as youCauses from "../lib/you-causes.ts";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
-import { YOU_COPY } from "../lib/i18n/you-profile.ts";
+import { YOU_COPY, youCopy } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
 
 const USDC = "CUSDC", XLM = "CXLM";
@@ -368,6 +370,25 @@ test("News has the withdrawals and proofs of a supported Cause v5, newest first,
   assert.deepEqual([partial.ok, partial.news, partial.causes?.length], [true, null, 1]);
 });
 
+test("a supported Cause v5 that could not be read is said, in News and in the tabs, never taken for a cause without news", async () => {
+  const news = async ({ campaign }: { campaign: { id: bigint } }) => [{ id: `proof:v5-${campaign.id}:0`, kind: "proof", at: "2026-12-20T00:00:00.000Z" }];
+  const read = async (failed: string[], supported: string[], saved: string[] = [], gone: string[] = []) => {
+    const { exports } = youCausesWith(async id => { if (failed.includes(id)) throw new Error("down"); return gone.includes(id) ? null : { ok: true, contractId: "CV3", campaign: { stages: [] } }; },
+      { phase: "default", v5News: news });
+    const { ok, causes, news: items } = await exports.readYouCauses(supported, saved);
+    return { ok, causes: causes?.map(cause => cause.route), news: (items as Array<{ id: string }> | null | undefined)?.map(item => item.id) ?? null };
+  };
+  // One of several: the others stay listed, and News says it could not be loaded.
+  assert.deepEqual(await read(["v5-8"], ["v5-7", "v5-8"]), { ok: true, causes: ["v5-7"], news: null });
+  // All of them, for someone who gave to nothing else: nothing could be read, as for the earlier causes.
+  assert.deepEqual(await read(["v5-7", "v5-8"], ["v5-7", "v5-8"]), { ok: false, causes: undefined, news: null });
+  // Beside an earlier cause that was read, that one stays.
+  assert.deepEqual(await read(["v5-7"], ["v3-1", "v5-7"]), { ok: true, causes: ["v3-1"], news: null });
+  // News is only about the causes someone gave to, and a cause Stellar says is not there is an answer, not a failure.
+  assert.deepEqual(await read(["v5-9"], ["v5-7"], ["v5-9"]), { ok: true, causes: ["v5-7"], news: ["proof:v5-7:0"] });
+  assert.deepEqual(await read([], ["v5-7", "v5-8"], [], ["v5-8"]), { ok: true, causes: ["v5-7"], news: ["proof:v5-7:0"] });
+});
+
 test("News reads a payout's amount on Stellar when it shows it, never from a kept card", async () => {
   let reads = 0;
   const { exports, feeds } = youCausesWith(async id => {
@@ -402,9 +423,31 @@ test("Your causes: each cause the account started, with its Manage page, first a
   for (const key of ["Started", "Manage", "Manage {title}", "Manage all causes"]) assert.equal((YOU_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
 });
 
-test("Your causes takes every Cause v5 of the account from its own list, hidden and stopped ones too", () => {
+test("Your causes takes every Cause v5 of the account from its own list, hidden and stopped ones too, and says which are public", () => {
   const row = { routeId: "v5-7", title: "Books", photoUrl: null, state: "Frozen", organizerFeeBps: 300, category: "Education", createdAt: 1, donorCount: 2, unlisted: true,
     donatedUnits: "250000000", goalUnits: "5000000000", withdrawableUnits: "0", withdrawnUnits: "0", poolUnits: "250000000" } as const;
-  assert.deepEqual(youCauses.organizedCausesV5([row], "GORG", "ariq"), [{ route: "v5-7", title: "Books", coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: true,
-    asset: "USDC", raised: "250000000", manage: "/manage/v5-7" }]);
+  assert.deepEqual(youCauses.organizedCausesV5([row], "GORG", "ariq", []), [{ route: "v5-7", title: "Books", coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: true,
+    asset: "USDC", raised: "250000000", manage: "/manage/v5-7", offProfile: true }]);
+  const off = (listed: Array<{ version: string; id: string }>) => youCauses.organizedCausesV5([row], "GORG", "ariq", listed as never)[0].offProfile;
+  assert.deepEqual([off([{ version: "v5", id: "7" }]), off([{ version: "v4", id: "7" }, { version: "v5", id: "8" }])], [undefined, true]);
+});
+
+test("Your causes says a cause is on the profile only when the public profile lists it", () => {
+  const { YouTabs } = appRequire({ stubs: {
+    "@/components/WebView": { useWebLayoutShown: () => false },
+    "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
+  } })<typeof import("../components/YouTabs.tsx")>("@/components/YouTabs");
+  const cause = (id: number, over: { offProfile?: true; done?: boolean } = {}) => ({ route: `v5-${id}`, title: `Books ${id}`, coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: false,
+    asset: "USDC" as const, raised: "250000000", manage: `/manage/v5-${id}`, ...over });
+  const words = (...organized: ReturnType<typeof cause>[]) => renderToStaticMarkup(React.createElement(YouTabs, { gifts: [], tabs: { ok: true, causes: [], news: [], saved: [], organized },
+    ownerId: "owner", shown: [], onShown: () => undefined, toast: () => undefined, locale: "en", c: (phrase, vars) => youCopy("en", phrase, vars) })).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.match(words(cause(1), cause(2)), /\|On your profile\|/);
+  assert.doesNotMatch(words(cause(1), cause(2)), /Not on profile/);
+  // One hidden or stopped cause: the line above counts, and that cause's own row says so.
+  const some = words(cause(1), cause(2, { offProfile: true }));
+  assert.match(some, /\|1 of 2 on profile\|/);
+  assert.match(some, /Books 1\|\$25\.00\| · Ongoing\|Manage\|Books 2\|\$25\.00\| · Ongoing · Not on profile\|Manage/);
+  assert.doesNotMatch(some, /On your profile/);
+  // The preview phase: none of them is public. The count is of the whole list, finished causes included.
+  assert.match(words(cause(1, { offProfile: true }), cause(2, { offProfile: true, done: true })), /\|0 of 2 on profile\|/);
 });

@@ -42,7 +42,7 @@ async function organized(counts: Promise<YouCounts>, address: Promise<string | n
   const [{ ownerId, causes }, wallet] = await Promise.all([counts, address]);
   if (!wallet || causes === 0) return [];
   const [read, v5] = await Promise.all([readOrganizedCauses(wallet), ownerId && causeV5Phase() !== "off" ? ownedCausesV5(ownerId, wallet) : []]);
-  return read ? [...organizedCausesV5(v5, wallet, read.handle), ...organizedCauses(read.causes.filter(cause => cause.version !== "v5"), wallet, read.handle)] : null;
+  return read ? [...organizedCausesV5(v5, wallet, read.handle, read.causes), ...organizedCauses(read.causes.filter(cause => cause.version !== "v5"), wallet, read.handle)] : null;
 }
 
 /** You's Your causes, News, Supported and Saved tabs (board Y1v3): the causes it started, the newest supported and saved

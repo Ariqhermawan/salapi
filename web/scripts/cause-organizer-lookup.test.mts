@@ -71,7 +71,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
         }
         if (method === "clock") return 1_800_000_000n;
         count.campaign++;
-        if (contract === "v5") return { id: args[0], creator: "wallet-0", causeWallet: `cause-wallet-${args[0]}`, token: "usdc-token", title: `Books ${args[0]}`, category: "Education",
+        if (contract === "v5") return { id: args[0], creator: "wallet-0", causeWallet: `pass-through-${args[0]}`, token: "usdc-token", title: `Books ${args[0]}`, category: "Education",
           summary: "", createdAt: 1_800_000_000n, deadline: 1_900_000_000n, goal: 500_0000000n, donated: 25_0000000n, donorCount: 2, proofCount: 1, state: "Open", unlisted: false,
           ...options.v5?.(args[0] as bigint) };
         // The v3 deployment holds USDC causes (its own token); v1 and v2 hold XLM ones.
@@ -273,7 +273,7 @@ test("the public profile lists Cause v5 only while its switch is default, and no
   assert.deepEqual(profile!.causes.find(cause => cause.version === "v5"), { version: "v5", asset: "USDC", id: "1", title: "Books 1", category: "Education", location: "Cebu", coverSrc: "/cover.webp", createdAt: "1800000000",
     state: "Funding", paused: false, netTotal: "250000000", goal: "5000000000", goalUsdCents: null, fundingDeadline: "1900000000", donorCount: 2, ratings: { count: 0, sum: 0 }, proofDocumented: true });
   assert.deepEqual(rating, { count: 4, figure: "4.0" });
-  assert.doesNotMatch(JSON.stringify(profile), /cause-wallet/, "the wallet a withdrawal passes through is nobody's profile");
+  assert.doesNotMatch(JSON.stringify(profile), /pass-through/, "the wallet a withdrawal passes through is nobody's profile");
 });
 
 test("two Cause v5 causes with a wallet each are one organizer's, and what the catalog leaves out stays out here", async () => {

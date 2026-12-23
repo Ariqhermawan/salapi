@@ -29,9 +29,9 @@ export type YouTabsResult = ({ ok: true; causes: YouCause[]; news: OrganizerActi
   & { organized?: YouOrganizedCause[] | null };
 /** A cause the account started, for You's "Your causes" tab (owner, 20 Dec 2026: an organizer's causes show on the
  *  profile, as everyone already sees them on the public one). `raised`: its net total in its asset's seven-decimal
- *  units. `manage`: its Manage page. `organized` is [] for an account that started none, null when unread, and
- *  absent from an older server. */
-export type YouOrganizedCause = YouCause & { asset: "XLM" | "USDC"; raised: string; manage: string };
+ *  units. `manage`: its Manage page. `offProfile`: the account's public profile does not list it. `organized` is [] for
+ *  an account that started none, null when unread, and absent from an older server. */
+export type YouOrganizedCause = YouCause & { asset: "XLM" | "USDC"; raised: string; manage: string; offProfile?: true };
 
 /** The rows of "Your causes", newest first as the public profile lists them; a Cause v1 cause keeps its bare route
  *  (`causeHref`), while every Manage page is `/manage/<version>-<id>`. */
@@ -44,10 +44,12 @@ export function organizedCauses(causes: readonly OrganizerCause[], wallet: strin
 }
 
 /** The Cause v5 rows of "Your causes", from the organizer's own list: a cause hidden from the lists, stopped, or opened
- *  while v5 is only a preview is still theirs, so the tab holds as many as its count. */
-export function organizedCausesV5(rows: readonly CauseV5HomeRow[], wallet: string, handle: string | null): YouOrganizedCause[] {
+ *  while v5 is only a preview is still theirs, so the tab holds as many as its count. `listed`: what the public profile
+ *  lists, the one answer to whether a cause is public. */
+export function organizedCausesV5(rows: readonly CauseV5HomeRow[], wallet: string, handle: string | null, listed: readonly OrganizerCause[]): YouOrganizedCause[] {
+  const onProfile = new Set(listed.map(cause => `${cause.version}-${cause.id}`));
   return rows.map(row => ({ route: row.routeId, title: row.title, coverSrc: row.photoUrl, organizer: { wallet, handle }, done: causeDone(row.state),
-    asset: "USDC", raised: row.donatedUnits, manage: `/manage/${row.routeId}` }));
+    asset: "USDC", raised: row.donatedUnits, manage: `/manage/${row.routeId}`, ...(onProfile.has(row.routeId) ? {} : { offProfile: true as const }) }));
 }
 
 /** One row per cause the account gave to, the newest gift first; `firstAt` is its first gift. */

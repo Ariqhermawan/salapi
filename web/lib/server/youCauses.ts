@@ -87,21 +87,23 @@ async function causeV1Set(ids: string[]): Promise<YouCause[]> {
 }
 
 type ReadV5 = { cause: YouCause; read: NonNullable<Awaited<ReturnType<typeof readCauseV5>>> };
+/** As CardAnswer: `card: null` with `ok` is a cause You does not show; without `ok`, one that could not be read. */
+type V5Answer = { route: string; ok: boolean; card: ReadV5 | null };
 
-/** The Cause v5 causes this account gave to or saved, while SALAPI_CAUSE_V5 is on. One that could not be read is left out,
- *  as any other single cause is. */
-async function causeV5Set(ids: string[]): Promise<ReadV5[]> {
-  if (!ids.length || causeV5Phase() === "off") return [];
-  return (await Promise.all(ids.map(async (id): Promise<ReadV5[]> => {
+/** The Cause v5 causes this account gave to or saved, while SALAPI_CAUSE_V5 is on. */
+async function causeV5Set(ids: string[]): Promise<V5Answer[]> {
+  if (causeV5Phase() === "off") return [];
+  return Promise.all(ids.map(async (id): Promise<V5Answer> => {
+    const route = `v5-${id}`;
     try {
       const read = await readCauseV5(BigInt(id));
-      if (!read) return [];
+      if (!read) return { route, ok: true, card: null };
       const { contractId, campaign } = read;
       const [pages, handle] = await Promise.all([causeV5Pages(contractId, [campaign]), usernameOf(campaign.creator).catch(() => null)]);
-      return [{ read, cause: { route: `v5-${id}`, title: campaign.title, coverSrc: pages.get(campaign.id)?.photos[0] ?? null,
-        organizer: { wallet: campaign.creator, handle }, done: causeDone(campaign.state) } }];
-    } catch { return []; }
-  }))).flat();
+      return { route, ok: true, card: { read, cause: { route, title: campaign.title, coverSrc: pages.get(campaign.id)?.photos[0] ?? null,
+        organizer: { wallet: campaign.creator, handle }, done: causeDone(campaign.state) } } };
+    } catch { return { route, ok: false, card: null }; }
+  }));
 }
 
 /** The organizer wallet a published row's metadata names: only a hint for reading its @username early. */
@@ -168,28 +170,34 @@ async function news(reads: Read[]): Promise<OrganizerActivityItem[] | null> {
   } catch { return null; }
 }
 
-/** The causes behind these route ids (checked ones, lib/you-causes.ts), with their organizers' @usernames. */
-async function causeReads(routes: string[]): Promise<{ reads: Read[]; v5: ReadV5[]; causes: YouCause[] }> {
+/** True when causes were asked for and not one of them could be read. */
+const noneRead = (answers: ReadonlyArray<{ ok: boolean; card: unknown }>) => answers.length > 0 && answers.every(answer => !answer.ok && !answer.card);
+
+/** The causes behind these route ids (checked ones, lib/you-causes.ts), with their organizers' @usernames. `unreadV5`: the
+ *  Cause v5 ones that could not be read; there may be news in them. */
+async function causeReads(routes: string[]): Promise<{ reads: Read[]; v5: ReadV5[]; unreadV5: string[]; causes: YouCause[] }> {
   const cards = routes.flatMap(route => {
     const match = /^(v2|v3|v4)-(\d+)$/.exec(route);
     const contractId = match ? causeDeployment(match[1] as "v2" | "v3" | "v4")?.contractId : null;
     return match && contractId ? [causeCard(match[1] as "v2" | "v3" | "v4", contractId, match[2]).catch((): CardAnswer => ({ ok: false, card: null }))] : [];
   });
-  const [answers, v1, v5] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route))),
+  const [answers, v1, v5Answers] = await Promise.all([Promise.all(cards), causeV1Set(routes.filter(route => /^\d+$/.test(route))),
     causeV5Set(routes.flatMap(route => /^v5-(\d+)$/.exec(route)?.[1] ?? []))]);
   // Nothing could be read (Supabase or Stellar down): the tab says so, instead of listing every cause as one it cannot
   // show. A single cause that could not be read is left out, as before.
-  if (cards.length && answers.every(answer => !answer.ok && !answer.card)) throw new Error("You's causes are unavailable.");
-  const reads = answers.flatMap(answer => answer.card ? [answer.card] : []);
-  return { reads, v5, causes: [...reads.map(read => read.cause), ...v5.map(read => read.cause), ...v1] };
+  if (noneRead(answers) || !answers.length && noneRead(v5Answers)) throw new Error("You's causes are unavailable.");
+  const reads = answers.flatMap(answer => answer.card ? [answer.card] : []), v5 = v5Answers.flatMap(answer => answer.card ? [answer.card] : []);
+  return { reads, v5, unreadV5: v5Answers.flatMap(answer => answer.ok ? [] : [answer.route]), causes: [...reads.map(read => read.cause), ...v5.map(read => read.cause), ...v1] };
 }
 
 /** `supported` and `saved`: route ids, newest first (lib/you-causes.ts youCauseRoutes checks them). */
 export async function readYouCauses(supported: string[], saved: string[]): Promise<YouTabsResult> {
   if (isLocalPreview) return { ok: false };
   try {
-    const { reads, v5, causes } = await causeReads([...new Set([...supported, ...saved])]);
+    const { reads, v5, unreadV5, causes } = await causeReads([...new Set([...supported, ...saved])]);
     const wanted = new Set(supported), given = ({ cause }: { cause: YouCause }) => wanted.has(cause.route);
+    // A cause that could not be read may hold a withdrawal or a proof, so News is unread too, not shorter by that cause.
+    if (unreadV5.some(route => wanted.has(route))) return { ok: true, causes, saved, news: null };
     const [earlier, withdrawals] = await Promise.all([news(reads.filter(given)), Promise.all(v5.filter(given).map(({ read }) => causeV5Activity(read))).catch(() => null)]);
     return { ok: true, causes, saved, news: earlier && withdrawals && newestActivity([...earlier, ...withdrawals.flat()]) };
   } catch {
