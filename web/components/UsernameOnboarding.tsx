@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiInformationFill } from "@remixicon/react";
@@ -41,8 +41,26 @@ export type UsernameClaimSheet = {
   /** True while a claim is being written or checked: the flow underneath keeps the sheet open until the answer. */
   onBusy?: (busy: boolean) => void;
   /** Home's popup (components/UsernameOnHome.tsx): the account the registry just said has no name. The field is there at
-   *  once, with no second read, and the way out says "Not now". */
+   *  once, with no second read, and any other account signed in meanwhile closes the popup. */
   unnamed?: string;
+  /** Home's popup draws the claim itself (components/UsernameAtWork.tsx) and stays open to say it worked. */
+  Face?: ComponentType<UsernameClaim>;
+};
+/** The claim as a `Face` shows it. */
+export type UsernameClaim = {
+  text: string;
+  onText: (text: string) => void;
+  /** What is known about the name in the field; `typing`: nothing to say yet. */
+  status: "typing" | "checking" | "available" | "taken" | "invalid" | "failed" | "unknown";
+  busy: boolean;
+  canClaim: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  /** Not now, and Done once claimed. */
+  onClose: () => void;
+  /** Stands in the field's place while the account or a sent claim cannot be read. */
+  recovery: ReactNode | null;
+  /** The registry's name for this account, and the confirmed transaction that registered it when this claim did. */
+  claimed: { handle: string; hash: string | null } | null;
 };
 
 /** Figma v4.0 · 06 Claim username, at `/username` (source `Username06.tsx`). Optional: a signed-in account
@@ -67,6 +85,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const enabled = !isLocalPreview && supabaseConfigured();
   const [state, setState] = useState<State>(isLocalPreview || sheet?.unnamed ? "required" : "idle");
   const [handle, setHandle] = useState<string | null>(null);
+  const [hash, setHash] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [availability, setAvailability] = useState<Availability>("idle");
   const [busy, setBusy] = useState(false);
@@ -84,6 +103,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const submitted = useRef(false);
   const inSheet = sheet !== undefined;
   const unnamed = useRef(sheet?.unnamed);
+  const popupOwner = sheet?.unnamed;
 
   useEffect(() => { setLayer(document.getElementById("phone-layer")); }, []);
   // Offered at the end of a sign-in: whoever goes on without a name is not asked again on Home right after.
@@ -131,8 +151,8 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
         // Token refresh/focus does not repeat registry work; the first answer always settles the screen.
         if (nextOwner === owner.current && !(event === "INITIAL_SESSION" && nextOwner === null)) return;
         owner.current = nextOwner; version.current++; lookup.current++;
-        setText(""); setHandle(null); setError(null); setUncertain(false); setBusy(false); setAvailability("idle"); pendingHash.current = null;
-        if (!nextOwner) { setState("guest"); return; }
+        setText(""); setHandle(null); setHash(null); setError(null); setUncertain(false); setBusy(false); setAvailability("idle"); pendingHash.current = null;
+        if (!nextOwner || (popupOwner && nextOwner !== popupOwner)) { setState("guest"); return; }
         if (unnamed.current === nextOwner) { unnamed.current = undefined; setState("required"); return; }
         setState("checking");
         // Never await inside Supabase's Auth callback.
@@ -141,7 +161,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
       unsubscribe = () => data.subscription.unsubscribe();
     } catch { setState("unavailable"); }
     return () => { invalidate(); owner.current = null; unsubscribe(); };
-  }, [enabled, check]);
+  }, [enabled, check, popupOwner]);
 
   // The sign-in gate (source `Gated`): a guest gets Sign in in this screen's place, and comes back here.
   // In a sheet the flow underneath stays: the sheet says the account could not be read instead of leaving.
@@ -160,7 +180,8 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   }, [sheet, state, handle]);
   // The flow underneath does not close the sheet over a claim that is still being written: its answer would be lost.
   useEffect(() => { sheet?.onBusy?.(busy); }, [sheet, busy]);
-  // Signed out meanwhile (another tab, a session that ended): Home's popup is never a guest's, so it closes.
+  // Signed out or another account meanwhile (another tab, a session that ended): Home's popup is that account's only, so
+  // it closes.
   useEffect(() => { if (sheet?.unnamed && state === "guest") sheet.onCancel(submitted.current); }, [sheet, state]);
 
   const name = cleanHandle(text);
@@ -208,7 +229,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
         invalidateCached(key => key === PRIVATE_KEYS.homeHandle || key === PRIVATE_KEYS.you);
       });
       if (!alive.current || request !== version.current || owner.current !== expected) return;
-      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) { track("sign_up", { method: "username" }); finish(result.handle); }
+      if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) { track("sign_up", { method: "username" }); finish(result.handle, result.hash); }
       else if (!result.ok && result.code === "pending") { pendingHash.current = result.hash ?? null; setUncertain(true); }
       else if (!result.ok && (result.code === "invalid" || result.code === "taken" || result.code === "failed")) {
         setError(result.code);
@@ -227,9 +248,10 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   // No "ready" screen (06b, removed 2026-11-16): a toast says it, and the claim goes back where it began.
   // `next` is set only when a screen asked for the claim (Receive), and that screen opens instead.
   // In a sheet, the "ready" state hands the name back (effect above) and the flow underneath stays.
-  function finish(claimed: string) {
-    setHandle(claimed); setText(claimed); setState("ready"); setUncertain(false); pendingHash.current = null;
-    showToast(e("@{name} is yours", { name: claimed }));
+  // Home's popup says it itself, with the transaction to check it by.
+  function finish(claimed: string, transaction?: string) {
+    setHandle(claimed); setText(claimed); setHash(transaction && /^[0-9a-f]{64}$/i.test(transaction) ? transaction : null); setState("ready"); setUncertain(false); pendingHash.current = null;
+    if (!sheet?.Face) showToast(e("@{name} is yours", { name: claimed }));
     if (inSheet) return;
     if (next) router.replace(next);
     else back();
@@ -240,14 +262,16 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
     locked.current = true; setBusy(true);
     sheet?.onBusy?.(true);
     const expected = owner.current;
+    let sent: string | undefined;
     try {
       if (pendingHash.current) {
         const result = await checkSubmittedTransaction(pendingHash.current);
         if (!alive.current || owner.current !== expected) return;
         if (!result.ok && !("pending" in result && result.pending)) { setUncertain(false); pendingHash.current = null; }
+        if (result.ok) sent = result.hash;
       }
       const confirmed = await check(true);
-      if (confirmed?.status === "ready" && alive.current && owner.current === expected) { track("sign_up", { method: "username" }); finish(confirmed.handle); }
+      if (confirmed?.status === "ready" && alive.current && owner.current === expected) { track("sign_up", { method: "username" }); finish(confirmed.handle, confirmed.handle === valid ? sent : undefined); }
     } catch {
       if (alive.current && owner.current === expected) setState("unavailable");
     } finally { locked.current = false; if (alive.current && owner.current === expected) setBusy(false); sheet?.onBusy?.(false); }
@@ -290,13 +314,18 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
           {fieldHint}
         </>}
       </div>;
+  if (sheet?.Face) return <sheet.Face text={text} onText={value => { setText(value); setError(null); }}
+    status={error ?? (typing ? "typing" : !valid ? "invalid" : availability === "idle" || availability === "unavailable" ? "unknown" : availability)}
+    busy={busy} canClaim={canClaim} onSubmit={event => void claim(event)} onClose={() => sheet.onCancel(submitted.current)}
+    recovery={recovering || state === "checking" || state === "idle" ? card : null}
+    claimed={state === "ready" && handle ? { handle, hash } : null} />;
   if (sheet) return <form id="username-form" className={styles.sheetForm} data-testid="username-sheet" onSubmit={claim} aria-busy={busy || state === "checking"}>
     {lead}
     {card}
     <div className={styles.sheetActions}>
       <button type="submit" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnFull}`} disabled={!canClaim} aria-busy={busy || undefined}>
         {busy ? <span className={styles.spinner} aria-label={c.saving} /> : e("Claim")}</button>
-      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e(sheet.unnamed ? "Not now" : "Cancel")}</button>
+      <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull}`} disabled={busy} onClick={() => sheet.onCancel(submitted.current)}>{e("Cancel")}</button>
     </div>
   </form>;
   const claimButton = <button type="submit" form="username-form" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!canClaim} aria-busy={busy || undefined}>

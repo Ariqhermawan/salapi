@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
+import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { ASK_AGAIN_MS } from "../lib/ui/username-ask.ts";
 import { appRequire } from "./app-require.ts";
 
@@ -127,7 +129,7 @@ function popup() {
     react: { useRef: (initial: unknown) => (ref ??= { current: initial }) },
     "@/components/cause/CauseParts": { CauseSheet: "sheet" },
     "@/components/I18nProvider": { useT: () => ({ locale: "id" }) },
-    "@/components/UsernameOnboarding": { default: "form" },
+    "@/components/UsernameOnboarding": { default: "form" }, "@/components/UsernameAtWork": { default: "at-work" },
     "@/lib/ui/private-cache": {
       writeCached: (...args: unknown[]) => calls.kept.push(args), invalidateCached: (match: (key: string) => boolean) => calls.dropped.push(...["home-wallet", "home-handle", "you-overview"].filter(match)) },
   } })<{ default: (props: Record<string, unknown>) => Node }>("@/components/UsernameHomeSheet");
@@ -138,14 +140,15 @@ function popup() {
 
 test("the sheet cannot be closed while the claim is being sent, and can before and after", () => {
   const { sheet, form, calls, close } = popup();
-  assert.equal(sheet.props.title, "Pilih username"); assert.equal(sheet.props.closeLabel, "Tutup"); assert.equal(form.unnamed, owner);
+  assert.equal(sheet.props.title, "Pilih username kamu"); assert.equal(sheet.props.closeLabel, "Tutup"); assert.equal(form.unnamed, owner);
   form.onBusy(true); close(); assert.equal(calls.closed, 0);
   form.onBusy(false); close(); assert.equal(calls.closed, 1); form.onCancel(false); assert.equal(calls.closed, 2);
 });
 
-test("a claim closes it and hands Home the new name before Home reads again", () => {
-  const { form, calls } = popup(); form.onClaimed("fixture_user", true);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), { closed: 1, kept: [[owner, "home-handle", { ownerId: owner, handle: "fixture_user" }]], dropped: ["home-wallet"] });
+test("a claim leaves it open to say so, and hands Home the new name before Home reads again", () => {
+  const { form, calls, close } = popup(); form.onClaimed("fixture_user", true);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), { closed: 0, kept: [[owner, "home-handle", { ownerId: owner, handle: "fixture_user" }]], dropped: ["home-wallet"] });
+  close(); assert.equal(calls.closed, 1);
   // The key Home listens for, and the kept name it greets by while the fresh read runs.
   const home = read("../app/page.tsx");
   assert.match(home, /keys\.includes\(PRIVATE_KEYS\.homeWallet\)\) void loadWallet\(\)/);
@@ -161,4 +164,23 @@ test("wiring: beside What's new in the layout, its form loaded only for who sees
     assert.notEqual(entryCopy(locale, phrase), phrase, `${locale}: ${phrase}`);
   assert.match(read("../components/EntryToast.module.css"), /html\[data-view="web"\]\) \.toast \{[^}]*width: max-content/, "the toast is as wide as its words on a computer");
   assert.match(read("../components/cause/CauseSource.module.css"), /\n\.sheet:focus \{ outline: none; \}/, "no line around a sheet that opens by itself");
+});
+
+test("the popup's words: four languages, the example marked, and the registry's link when no transaction is this claim's", () => {
+  const { AT_WORK_COPY, atWorkCopy } = appRequire()<typeof import("../lib/i18n/username-at-work.ts")>("@/lib/i18n/username-at-work");
+  for (const [phrase, row] of Object.entries(AT_WORK_COPY)) for (const [n, text] of row.entries()) {
+    assert.ok(text, `${phrase} ${n}`); assert.deepEqual(text.match(/\{\w+\}/g), phrase.match(/\{\w+\}/g), `${phrase}: ${text}`); assert.doesNotMatch(text, /[–—]/);
+  }
+  const draw = (claimed: { handle: string; hash: string | null } | null, locale: Locale) => {
+    const { default: AtWork } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "@/components/UsernameOnboarding": { cleanHandle: (text: string) => text.toLowerCase() } } })
+      <{ default: React.ComponentType<Record<string, unknown>> }>("@/components/UsernameAtWork");
+    return renderToStaticMarkup(React.createElement(AtWork, { text: "Juan", status: "available", canClaim: true, busy: false, recovery: null, claimed, onText() {}, onSubmit() {}, onClose() {} }));
+  };
+  for (const locale of LOCALES) {
+    const asked = draw(null, locale), done = draw({ handle: "juan", hash: "ab".repeat(32) }, locale), had = draw({ handle: "older", hash: null }, locale);
+    for (const html of [asked, done, had]) assert.ok(html.includes(`aria-label="${atWorkCopy(locale, "Example")}"`), locale);
+    assert.doesNotMatch(asked, /stellar\.expert/);
+    assert.match(done, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/(ab){32}"/);
+    assert.match(had, /href="https:\/\/stellar\.expert\/explorer\/testnet\/contract\/C[A-Z0-9]{55}"/); assert.ok(!had.includes("/tx/") && had.includes("@older"));
+  }
 });

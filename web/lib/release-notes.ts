@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 223,
+    date: "2026-12-23",
+    items: {
+      en: ["Choosing your username on Home now shows where it will appear as you type. Once it's yours, you see what the name does, with a link to check it on Stellar Expert."],
+      tl: ["Sa pagpili ng username sa Home, makikita mo na kung saan ito lalabas habang nagta-type ka. Kapag sa iyo na ito, makikita mo kung para saan ang name, kasama ang link para i-check ito sa Stellar Expert."],
+      id: ["Saat memilih username di Beranda, kamu kini langsung melihat di mana nama itu akan muncul. Begitu jadi milikmu, ada penjelasan gunanya dan tautan untuk mengeceknya di Stellar Expert."],
+      vi: ["Khi chọn tên người dùng ở Trang chủ, bạn thấy ngay tên sẽ xuất hiện ở đâu trong lúc gõ. Khi tên đã là của bạn, bạn thấy tên dùng để làm gì, kèm liên kết để kiểm tra trên Stellar Expert."],
+    },
+  },
+  {
     id: 222,
     date: "2026-12-23",
     items: {

@@ -104,7 +104,7 @@ export function CauseSheet({ open, onClose, title, bare = false, children, close
       const active = document.activeElement;
       if (!items.length) { event.preventDefault(); box.focus({ preventScroll: true }); return; }
       const first = items[0], last = items[items.length - 1];
-      if (event.shiftKey ? active === first || active === box || !box.contains(active) : active === last || !box.contains(active)) {
+      if (event.shiftKey ? active === first || !items.some(item => item === active) : active === last || !box.contains(active)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus({ preventScroll: true });
       }
