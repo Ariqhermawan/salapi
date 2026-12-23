@@ -7,8 +7,8 @@ import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-mo
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
-import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
-import { CAUSE_V5_REFUND_COPY } from "../lib/i18n/cause-v5-refund.ts";
+import { CAUSE_V5_GIVE_COPY, CAUSE_V5_GIVE_RENAMED, causeV5GiveCopy, type CauseV5GivePhrase } from "../lib/i18n/cause-v5-give.ts";
+import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy, type CauseV5RefundPhrase } from "../lib/i18n/cause-v5-refund.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
 
@@ -164,10 +164,26 @@ test("Donate never promises a refund: those words are only on a cause whose refu
   const screens = donating + page;
   assert.ok(!donating.includes("cause-v5-refund"));
   for (const english of Object.keys(CAUSE_V5_REFUND_COPY)) assert.ok(page.includes(JSON.stringify(english)), `unused: ${english}`);
+  const renamed: string[] = Object.values(CAUSE_V5_GIVE_RENAMED);
   for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
     assert.doesNotMatch(english, /refund|money back/i);
-    assert.ok(screens.includes(JSON.stringify(english)), `unused: ${english}`);
+    assert.ok(renamed.includes(english) || screens.includes(JSON.stringify(english)), `unused: ${english}`);
   }
+  for (const old of Object.keys(CAUSE_V5_GIVE_RENAMED)) assert.ok(screens.includes(JSON.stringify(old)), `no screen asks by these words any more, delete them: ${old}`);
+});
+
+// Ariq, 24 Dec 2026: a Cause v5 pays one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. The screens drawn
+// with their figures are in e2e/cause-v5-fee.spec.ts.
+test("what a donor reads on a Cause v5, giving or taking money back, never names the Vault or a 1% part", () => {
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const give = causeV5GiveCopy(locale), refund = causeV5RefundCopy(locale);
+    for (const text of [...[...Object.keys(CAUSE_V5_GIVE_COPY), ...Object.keys(CAUSE_V5_GIVE_RENAMED)].map(phrase => give(phrase as CauseV5GivePhrase)),
+      ...Object.keys(CAUSE_V5_REFUND_COPY).map(phrase => refund(phrase as CauseV5RefundPhrase))]) assert.doesNotMatch(text, /vault|\b1%/i, `${locale}: ${text}`);
+    // What nobody takes in the year refunds are open is Salapi's, and the card says so.
+    assert.match(refund("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
+  }
+  for (const name of ["DonateScreen", "DonateAfter", "RefundCard"])
+    assert.doesNotMatch(readFileSync(new URL(`../components/cause-v5/${name}.tsx`, import.meta.url), "utf8"), /Vault|disaster-vault|tile-vault|"vault"|\/vault/, name);
 });
 
 test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the contract's own numbers, in every language", () => {
