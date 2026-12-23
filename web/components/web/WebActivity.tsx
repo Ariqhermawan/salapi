@@ -57,17 +57,18 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
       .catch(() => { if (live) setBalance({ owner, units: null }); });
     return () => { live = false; };
   }, [owner, refreshKey]);
-  // The whole calendar month (owner, 16 Dec 2026), read once here and again when a new movement heads the list; until
-  // it answers, or if it fails, the card shows the loaded rows' month.
-  const range = items.length ? monthRange(items[0].createdAt) : null;
+  // The whole calendar month (owner, 16 Dec 2026): the loaded rows answer when they reach past its first day; otherwise
+  // it is read once here and again when a new movement heads the list. If that fails, the card shows the loaded rows' month.
+  const loaded = activityMonth(items, morePages);
+  const range = loaded?.partial ? monthRange(items[0].createdAt) : null;
   const key = owner && range ? `${owner}:${range.from}:${range.to}` : "";
   const read = useActivityMonth(key, refreshKey);
-  const loaded = activityMonth(items, morePages);
   const full = read !== "failed" ? read : null;
   const month = loaded && full ? { ...loaded, ...full.totals, outUnits: outTotal(full.totals.out), partial: false } : loaded;
   const readFailed = read === "failed";
   // Orchestrator's check of #498: the loaded rows' month showed first, then jumped to the whole month (like $100 coming
-  // in). Until the month read answers, the card's figures wait; the loaded rows stand in only when that read fails.
+  // in). Until the month read answers, the card shows the month this device last read, or its figures wait; the loaded
+  // rows stand in only when that read fails.
   const waiting = Boolean(key) && !full && !readFailed;
   const units = balance?.owner === owner ? balance.units : owner ? usdcOf(readCached<HomeWallet>(owner, PRIVATE_KEYS.homeWallet)?.value) : null;
   const parts = month ? OUT.filter(part => month.out[part.id] > 0n) : [];

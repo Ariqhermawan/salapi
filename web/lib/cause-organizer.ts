@@ -7,15 +7,16 @@ import type { GivingSummary } from "./you-profile";
 import type { YouCause } from "./you-causes";
 
 export type OrganizerCause = Pick<CauseV1CatalogCause, "id" | "title" | "category" | "location" | "coverSrc" | "createdAt" | "state" | "paused" | "netTotal" | "goal" | "fundingDeadline" | "donorCount"> & {
-  version: "v1" | "v2" | "v3" | "v4";
-  /** The deployment's token: v3 is USDC, v1 and v2 XLM. Absent from an older server: XLM. */
+  version: "v1" | "v2" | "v3" | "v4" | "v5";
+  /** The deployment's token: v3 on is USDC, v1 and v2 XLM. Absent from an older server: XLM. */
   asset?: "XLM" | "USDC";
   // Null when the recorded USD goal no longer matches the on-chain goal, which
   // is the only case where a cause's goal is shown in XLM instead of USD.
   goalUsdCents: number | null;
   proofDocumented: boolean;
   ratings: RatingTotals;
-  /** Each stage's on-chain funded amount (what a payout of that stage moved), for the Activity · Organizer feed. */
+  /** Each stage's on-chain funded amount (what a payout of that stage moved), for the Activity · Organizer feed. None on
+   *  Cause v5, which has no stages. */
   stageFunded?: string[];
 };
 

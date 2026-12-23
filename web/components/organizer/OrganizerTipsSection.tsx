@@ -136,7 +136,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         {moreError ? <p className={`${styles.paraXs} ${styles.sub}`} role="status">{c("Older tips could not be loaded.")}</p> : null}
       </>}
     </div>
-    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })}</p>
+    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })}</p>
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
       {detail && <dl className={styles.caRows}>

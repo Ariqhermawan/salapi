@@ -1,0 +1,250 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as sdk from "@stellar/stellar-sdk";
+import { NextRequest, NextResponse } from "next/server.js";
+import { appRequire } from "./app-require.ts";
+import { hiddenVaultRoute, partnerWalletPath, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "../lib/vault-key.ts";
+import { VAULT_CLOSED } from "../lib/vault-usdc.ts";
+import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { AID_GROUPS, DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
+import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
+import { docsCopy } from "../lib/i18n/docs.ts";
+import { usdcFaqCopy } from "../lib/i18n/usdc-faq.ts";
+import { activityContextHref } from "../lib/wallet-activity.ts";
+
+// Owner decision, 24 Dec 2026 (docs/product/plan-v42.md): the Disaster Vault is hidden. One switch, VAULT_HIDDEN
+// (lib/vault-key.ts): everyone goes to Donate but the guardians and assigned partners, who still settle what the pool
+// holds; no new contribution; the 1% is named for what it is for. `false` opens everything again.
+const LOCALES = ["en", "tl", "id", "vi"] as const;
+const guardian = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 4)).publicKey();
+const partner = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21)).publicKey();
+const someone = sdk.Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
+
+class Redirect extends Error { to: string; constructor(to: string) { super(`redirect ${to}`); this.to = to; } }
+type Viewer = { hidden?: boolean; wallet?: string | null; userId?: string | null; cookie?: string; fails?: boolean };
+
+/** The real pages over the real viewer rules; the chain, the session and the screens are stand-ins. */
+function pages({ hidden = true, wallet = null, userId = wallet ? "user" : null, cookie, fails = false }: Viewer = {}) {
+  const props: Record<string, unknown>[] = [];
+  const screen = { __esModule: true, default: (given: Record<string, unknown>) => { props.push(given); return null; } };
+  const load = appRequire({
+    globals: { process: { env: { NODE_ENV: "production", SALAPI_USDC_ROLLOUT: "default", ...(cookie ? { SALAPI_E2E_HARNESS: "1" } : {}) } } },
+    stubs: {
+      "@/lib/vault-key": { VAULT_HIDDEN: hidden },
+      "@/lib/local-preview": { isLocalPreview: false },
+      "@/lib/supabase/env": { supabaseConfigured: () => true },
+      "next/navigation": { redirect: (to: string) => { throw new Redirect(to); }, notFound: () => { throw new Error("not found"); } },
+      "next/headers": { cookies: async () => ({ get: (name: string) => name === cookie ? { value: "1" } : undefined }) },
+      "@/lib/server/userWallet": { currentUserId: async () => userId, currentWalletPublicKey: async () => wallet },
+      "@/lib/server/disasterV4Pool": { disasterV4Deployment: async () => { if (fails) throw new Error("RPC down"); return { cfg: { signers: [guardian] } }; } },
+      "@/lib/server/stellar": { readContract: async (_id: string, method: string, args: string[]) => {
+        if (fails) throw new Error("RPC down");
+        return method === "partner_assignment" && args[0] === "storm-2026" ? { first: partner, second: "G" } : null;
+      }, sc: { str: (value: string) => value } },
+      "@/app/disaster-actions": { disasterLegacyArchive: async () => ({ state: { ok: true, status: {}, config: { signers: [someone] } }, events: { ok: false }, proposals: [], viewer: wallet }) },
+      "@/lib/server/xlmDisplay": { xlmDisplayFlags: async () => ({ viewer: false }) },
+      "@/components/screens/TransparencyScreen": screen, "@/components/screens/DisasterRecipientScreen": screen,
+      "@/components/screens/PrototypeDisasterVaultScreen": { PrototypeDisasterVaultContributeScreen: () => null }, "@/app/vault/legacy-d3/LegacyD3Archive": screen,
+      "@/components/route-loading/VaultLoading": screen,
+    },
+  });
+  /** Where a page sends this viewer, or null with what its screen was given. */
+  return async (page: string, query: Record<string, string> = {}, params: Record<string, string> = {}) => {
+    const { default: Page } = load<{ default: (input: unknown) => Promise<{ props: Record<string, unknown> }> }>(`@/app/${page}/page`);
+    try {
+      const element = await Page({ searchParams: Promise.resolve(query), params: Promise.resolve(params) });
+      return { to: null, props: element.props };
+    } catch (error) {
+      if (error instanceof Redirect) return { to: error.to, props: null };
+      throw error;
+    }
+  };
+}
+const VAULT_PAGES = ["vault/(home)", "vault/contribute", "vault/legacy-v4", "vault/legacy-d3", "ngo/[id]", "transparency"];
+const PARAMS = { id: partner };
+
+test("the switch hides the Vault's own pages and aliases, and nothing beside them", () => {
+  assert.equal(VAULT_HIDDEN, true);
+  assert.equal(VAULT_HIDDEN_HOME, "/causes");
+  for (const path of ["/vault", "/vault/", "/vault?tab=activity", "/vault/contribute", "/vault/legacy-v4", "/vault/legacy-d3#x", "/transparency", `/ngo/${partner}`]) {
+    assert.equal(hiddenVaultRoute(path), true, path);
+    assert.equal(hiddenVaultRoute(path, false), false, `${path} opens again with the switch off`);
+  }
+  // A receipt already sent, the aid groups Donate shows too, Arisan's rooms and Savings are not the Vault's.
+  for (const path of ["/vault/success/abc", "/vault/aid-groups/dompet-dhuafa", "/vaults", "/vaults/room", "/savings", "/causes", "/"])
+    assert.equal(hiddenVaultRoute(path), false, path);
+});
+
+test("a guest, a signed-in viewer and a failed read all end on Donate", async () => {
+  for (const [name, viewer] of Object.entries({ guest: {}, "signed in": { wallet: partner }, "failed read": { wallet: guardian, fails: true } }))
+    for (const page of VAULT_PAGES) assert.equal((await pages(viewer)(page, {}, PARAMS)).to, "/causes", `${name}: ${page}`);
+  assert.equal((await pages()("profiles", { type: "ngo" })).to, "/causes");
+  // The harness cookie opens nothing where the harness is off: production never sets SALAPI_E2E_HARNESS.
+  assert.equal((await pages({ cookie: "salapi_e2e_vault" })("vault/(home)")).to, null);
+  assert.equal((await pages({ cookie: "salapi_e2e_phase" })("vault/(home)")).to, "/causes");
+});
+
+test("a guardian and an assigned partner still settle a payout, with no Contribute; their link signs a guest in first", async () => {
+  const signs = pages({ wallet: guardian }), accepts = pages({ wallet: partner });
+  const home = await signs("vault/(home)");
+  assert.deepEqual([home.to, home.props?.vaultKey, home.props?.contribute], [null, "usdc-v4", false]);
+  assert.equal((await signs("vault/legacy-v4")).to, null);
+  assert.equal((await signs("vault/contribute")).to, "/causes", "nobody contributes");
+  assert.equal((await accepts("vault/(home)", { partner: "storm-2026" })).to, null);
+  assert.equal((await accepts("vault/(home)", { partner: "other" })).to, "/causes");
+  assert.equal((await pages()("vault/(home)", { vault: "usdc-v4", partner: "storm-2026" })).to,
+    `/signin?${new URLSearchParams({ next: "/vault?vault=usdc-v4&partner=storm-2026" })}`);
+  assert.equal((await pages()("vault/legacy-v4", { partner: "storm-2026" })).to, `/signin?${new URLSearchParams({ next: "/vault/legacy-v4?partner=storm-2026" })}`);
+  assert.equal((await pages({ wallet: someone })("vault/legacy-d3")).to, null, "the D3 contract's own signer");
+});
+
+test("an assigned partner opens a partner wallet's page by the reference they came with, and only by it", async () => {
+  const accepts = pages({ wallet: partner });
+  const link = new URL(partnerWalletPath(partner, "storm-2026"), "https://salapi.app");
+  assert.equal(link.pathname, `/ngo/${partner}`);
+  assert.deepEqual([(await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).to, partnerWalletPath(partner)], [null, `/ngo/${partner}`]);
+  for (const query of [{}, { partner: "other" }] as Record<string, string>[]) assert.equal((await accepts("ngo/[id]", query, PARAMS)).to, "/causes");
+  assert.equal((await pages()("ngo/[id]", { partner: "storm-2026" }, PARAMS)).to, `/signin?${new URLSearchParams({ next: link.pathname + link.search })}`);
+  // Both screens a partner reads draw the wallets with that link.
+  for (const file of ["DisasterPartnersV4", "screens/TransparencyScreen"]) {
+    const screen = readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8");
+    assert.match(screen, /href=\{partnerWalletPath\(wallet, /, file);
+    assert.doesNotMatch(screen, /`\/ngo\//, file);
+  }
+});
+
+test("`false` opens every page again, with Contribute", async () => {
+  const visit = pages({ hidden: false, wallet: someone });
+  assert.equal((await visit("vault/(home)")).props?.contribute, true);
+  for (const page of ["vault/contribute", "vault/legacy-v4", "vault/legacy-d3", "ngo/[id]"]) assert.equal((await visit(page, {}, PARAMS)).to, null, page);
+  assert.equal((await visit("transparency")).to, "/vault");
+  assert.equal((await visit("profiles", { type: "ngo" })).to, "/vault?cat=all");
+});
+
+test("the server refuses a new contribution to either vault before it reads or signs anything", async () => {
+  const reads: string[] = [];
+  const never = (name: string) => async () => { reads.push(name); throw new Error(name); };
+  const load = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/userWallet": { getAuthenticatedSigner: never("session"), currentUserId: never("session"), currentWalletPublicKey: never("session") },
+    "@/lib/server/stellar": { readContract: never("chain"), prepareContractCallAs: never("chain"), invokeAs: never("chain") },
+    "@/lib/server/marketPrices": { getMarketPrices: never("price") },
+  } });
+  const { disasterV4Contribute } = load<{ disasterV4Contribute: (input: unknown) => Promise<unknown> }>("@/app/disaster-v4-actions");
+  for (const vaultKey of ["usdc-v4", "legacy-v4", undefined])
+    assert.deepEqual({ ...await disasterV4Contribute({ amountUsd: "5", vaultKey }) as object }, { ok: false, error: VAULT_CLOSED });
+  assert.deepEqual(reads, []);
+  const { refuseLegacyXlmVaultContribution } = load<typeof import("../lib/server/legacyXlmDonations.ts")>("@/lib/server/legacyXlmDonations");
+  for (const phase of ["off", "preview", "default"] as const) assert.throws(() => refuseLegacyXlmVaultContribution(phase), /closed/, phase);
+  assert.doesNotThrow(() => refuseLegacyXlmVaultContribution("off", false));
+  for (const locale of LOCALES) assert.ok(locale === "en" || disasterVaultCopy(locale)(VAULT_CLOSED) !== VAULT_CLOSED, locale);
+});
+
+test("an old link leaves from the proxy with a 307, before any Vault frame", async () => {
+  const visit = async (path: string, { cookie = "", method = "GET", hidden = true, harness = false } = {}) => {
+    const { proxy } = appRequire({ globals: { process: { env: { NODE_ENV: "production", ...(harness ? { SALAPI_E2E_HARNESS: "1" } : {}) } }, Request, Headers, URL }, stubs: {
+      "next/server": { NextResponse }, "@/lib/vault-key": { VAULT_HIDDEN: hidden }, "@/lib/local-preview": { isLocalPreview: false },
+      "@/lib/supabase/env": { SUPABASE_URL: "https://project.supabase.co", SUPABASE_ANON: "", supabaseConfigured: () => false },
+    } })<{ proxy: (request: NextRequest) => Promise<Response> }>("@/proxy");
+    const response = await proxy(new NextRequest(`https://salapi.app${path}`, { method, headers: { host: "salapi.app", cookie } }));
+    return response.status === 307 ? response.headers.get("location")!.replace("https://salapi.app", "") : null;
+  };
+  for (const path of ["/vault", "/vault?tab=activity", "/vault/contribute", "/vault/legacy-v4", "/vault/legacy-d3", "/transparency", `/ngo/${partner}`, "/profiles?type=ngo"])
+    assert.equal(await visit(path), "/causes", path);
+  // The page answers these itself: a signed-in viewer may be a guardian, an invited partner signs in, and an action is no page.
+  assert.equal(await visit("/vault", { cookie: "sb-project-auth-token=x" }), null);
+  assert.equal(await visit("/vault?partner=storm-2026"), null);
+  assert.equal(await visit("/vault", { method: "POST" }), null);
+  assert.equal(await visit("/vault", { cookie: "salapi_e2e_vault=1" }), "/causes", "never in production");
+  assert.equal(await visit("/vault", { cookie: "salapi_e2e_vault=1", harness: true }), null);
+  for (const path of [`/vault/success/${"a".repeat(64)}`, "/vault/aid-groups/dompet-dhuafa", "/causes"]) assert.equal(await visit(path), null, path);
+  assert.equal(await visit("/vault", { hidden: false }), null);
+  assert.equal(await visit("/profiles?type=ngo", { hidden: false }), "/vault?cat=all");
+});
+
+test("a gift already made keeps its receipt: the amount and its Stellar link, no Vault name, balance, invitation or way in", () => {
+  const passthrough = { __esModule: true, default: () => null };
+  const show = (hidden: boolean, asset: "USDC" | "XLM", receipt = true) => {
+    const { default: Screen } = appRequire({ globals: { document: {}, window: { location: { origin: "https://salapi.app" } } }, stubs: {
+      "@/lib/vault-key": { VAULT_HIDDEN: hidden }, // The pinned Done bar is drawn into the phone's layer, which only a browser has.
+      react: { ...React, useSyncExternalStore: () => ({}) }, "react-dom": { createPortal: (node: unknown) => node },
+      "@remixicon/react": new Proxy({}, { get: () => () => null }),
+      "next/navigation": { useRouter: () => ({ replace() {} }), usePathname: () => "/vault/success/a", useSearchParams: () => new URLSearchParams() },
+      "@/app/disaster-v4-actions": { disasterV4State: async () => ({ ok: false }) }, "@/lib/supabase/env": { supabaseConfigured: () => false },
+      "@/components/I18nProvider": { useT: () => ({ locale: "en", currency: "en" }) }, "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
+      "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable" } }) },
+      "@/components/vault/VaultPiggyScene": passthrough, "@/components/ui/MoneyFlow": { __esModule: true, default: ({ value }: { value: string }) => value },
+      "@/lib/ui/useExitFlow": { useExitFlow: () => () => {} },
+    } })<{ default: React.ComponentType<Record<string, unknown>> }>("@/components/screens/VaultContributionReceiptScreen");
+    return renderToStaticMarkup(React.createElement(Screen, { unavailable: false, vaultBalanceStroops: hidden ? null : "900000000",
+      receipt: receipt ? { hash: "a".repeat(64), link: "https://stellar.expert/tx/a", amountStroops: "50000000", asset, vaultKey: "usdc-v4" } : null }));
+  };
+  for (const asset of ["USDC", "XLM"] as const) {
+    const html = show(true, asset);
+    assert.match(html, /You gave [^<]*5[^<]* for disaster relief\./, asset);
+    assert.match(html, /href="https:\/\/stellar\.expert\/tx\/a"/);
+    assert.match(html, />Done</);
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, " "), /vault|Share/i, asset);
+    assert.doesNotMatch(html, /href="\/vault/);
+    assert.match(show(false, asset), /You gave [^<]* to the Disaster Vault\.[\s\S]*Share/, "as before with the switch off");
+  }
+  assert.match(show(true, "USDC", false), /Open Activity/);
+  assert.match(show(false, "USDC", false), /Open the vault/);
+});
+
+test("a disaster's cause shows its aid groups without the pool's 20%, which is not a share of that cause", () => {
+  const show = (hidden: boolean, locale: string) => {
+    const load = appRequire({ globals: { document: {}, window: {} }, stubs: {
+      "@/lib/vault-key": { VAULT_HIDDEN: hidden }, "@remixicon/react": new Proxy({}, { get: () => () => null }),
+      "@/components/I18nProvider": { useT: () => ({ locale }) }, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    } });
+    const { ShowcaseAidGroups } = load<{ ShowcaseAidGroups: React.ComponentType<Record<string, unknown>> }>("@/components/vault/DisasterShowcase");
+    const { AidGroupDetails } = load<{ AidGroupDetails: React.ComponentType<Record<string, unknown>> }>("@/components/vault/AidGroupScreen");
+    return [renderToStaticMarkup(React.createElement(ShowcaseAidGroups, { showcase: DISASTER_SHOWCASES[1], copy: disasterVaultCopy(locale as "en"), locale, className: "", titleClassName: "" })),
+      renderToStaticMarkup(React.createElement(AidGroupDetails, { slug: Object.keys(AID_GROUPS)[0] }))];
+  };
+  const example = { en: /as an example; it has not invited or paid them/, tl: /bilang halimbawa; hindi pa/, id: /sebagai contoh; Salapi belum/, vi: /như một ví dụ; Salapi chưa/ };
+  for (const locale of LOCALES) {
+    const [groups, group] = show(true, locale);
+    for (const html of [groups, group]) assert.doesNotMatch(html, /20\s?%|Vault/, locale);
+    assert.match(group, example[locale], locale);
+    for (const html of show(false, locale)) assert.match(html, /20%/, `${locale}: back with the switch`);
+  }
+});
+
+test("every line the Vault's screens ask for is in their dictionary, for the guardians and partners who still open them", () => {
+  for (const file of ["DisasterControls", "DisasterPartnersV4", "VaultParts", "screens/DisasterRecipientScreen", "screens/TransparencyScreen", "vault/AidGroupScreen",
+    "vault/DisasterShowcase", "vault/VaultPoolPending", "web/WebVault"]) {
+    const phrases = [...readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8").matchAll(/\bcopy\(("(?:[^"\\]|\\.)+")/g)].map(match => JSON.parse(match[1]) as string);
+    assert.ok(phrases.length, file);
+    assert.deepEqual(phrases.filter(phrase => !(phrase in DISASTER_VAULT_COPY)), [], file);
+  }
+});
+
+test("no guide, term, document or row names or links the Vault; the 1% stays in every language", () => {
+  const share = { en: /1% (?:for|to) disaster relief/, tl: /1% (?:para )?sa tulong sa sakuna/, id: /1% untuk bantuan bencana/, vi: /1% cho cứu trợ thiên tai/ };
+  for (const locale of LOCALES) {
+    // Cause v5's own answers are not here: their words change with its next contract.
+    const { rules, contracts, evidence } = docsCopy(locale);
+    const pages = { learn: learnGuidesCopy(locale).guides, terms: legalPage(locale, "terms"), docs: [rules.map(rule => rule.body), rules.map(rule => rule.title), contracts, evidence], faq: usdcFaqCopy(locale) };
+    for (const [name, page] of Object.entries(pages)) {
+      const words = JSON.stringify(page);
+      assert.doesNotMatch(words.replace(/"Base vault[^"]*"/g, ""), /Disaster Vault|\bVault\b|"\/vault"/, `${locale} ${name}`);
+      assert.match(words, share[locale], `${locale} ${name}`);
+    }
+    assert.doesNotMatch(JSON.stringify(legalPage(locale, "privacy")), /Vault/, `${locale} privacy`);
+    assert.equal(learnGuidesCopy(locale, false, false).guides.length, learnGuidesCopy(locale).guides.length + 1, "the Vault's own guide comes back with the switch");
+  }
+  // Fee words outside Cause v5 (its files, and the two phrases in cause-v42 that only its screens read).
+  for (const file of ["fee-stories", "organizer-tip", "cause-organizer", "inbox", "cause-v42"]) {
+    const lines = readFileSync(new URL(`../lib/i18n/${file}.ts`, import.meta.url), "utf8").split("\n").filter(line => /Disaster Vault/.test(line) && !/^\s*(?:\/\/|\*)/.test(line));
+    assert.deepEqual(lines.map(line => line.trim().slice(0, 30)), file === "cause-v42" ? ['"Disaster Vault": ["Disaster V', '"What is the Disaster Vault?":'] : [], file);
+  }
+  const gift = { type: "disaster-contribution", referenceId: null, contractId: "C", title: null } as const;
+  assert.equal(activityContextHref(gift), null);
+  assert.equal(activityContextHref(gift, false, false), "/vault");
+});

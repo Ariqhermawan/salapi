@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, WEB_ENTER_BOOT_SCRIPT, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
@@ -708,7 +710,7 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   // An empty page in between (failed or self payments only) does not end the read early.
   pages.splice(1, 0, []); pageCount = 3;
   const answer = await server.currentWalletActivityMonth(from, to, { fresh: true });
-  assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, complete: true,
+  assert.equal(JSON.stringify(answer), JSON.stringify({ ok: true, ownerId: "owner-1", complete: true,
     ...monthTotalsJson({ ...totals, transfers: 37, out: { ...totals.out, sent: 34000000n } }) }));
   assert.equal(JSON.stringify(seen), JSON.stringify([["cache", `activity-month:owner-1:${from}:${to}`, 5_000, { fresh: true }],
     ["page", "GWALLET", null, { fees: false }], ["withdrawals", "owner-1", 30], ["page", "GWALLET", "1", { fees: false }], ["withdrawals", "owner-1", 0],
@@ -729,16 +731,47 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   const rail = read("../components/web/WebActivity.tsx"), monthRead = read("../lib/ui/useActivityMonth.ts");
   assert.match(rail, /const read = useActivityMonth\(key, refreshKey\);/);
   assert.match(monthRead, /\}, \[key, refreshKey\]\);/);
-  assert.match(monthRead, /if \(!key \|\| !refreshKey\) return;\n\s+const fresh = seenHead\.current !== null && seenHead\.current !== refreshKey;/);
+  assert.match(monthRead, /const fresh = keptMonth\(key\)\?\.head !== refreshKey;/);
   assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
   assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
   assert.match(rail, /\{readFailed && month\.partial \?/);
   // Until it answers the figures wait (no loaded-rows total first); the loaded rows stand in only when the read fails.
+  // A month this device last read shows meanwhile (scripts/private-cache.test.mts).
   assert.match(rail, /const waiting = Boolean\(key\) && !full && !readFailed;/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>\+\{formatUsdcList\(month\.inUnits\)\}<\/b>\}/);
   assert.match(rail, /\{waiting \? <b data-wait="" \/> : <b>−\{formatUsdcList\(month\.outUnits\)\}<\/b>\}/);
   assert.match(rail, /\{waiting \? waitParts\.length \? <div className=\{styles\.monthWait\} aria-hidden="true">/);
   assert.match(rail, /\{month\.xlm && !waiting \?/);
+});
+
+// 24 Dec 2026: the month's card waited for up to ten history pages even when the rows on screen held the whole month.
+test("web Activity month: rows that reach past the month's first day are the whole month, so nothing is read", async () => {
+  const { activityTotals, monthRange } = await import("../lib/web-activity.ts");
+  const usdc = { code: "USDC", issuer: "G", contractId: "C", decimals: 7, network: "testnet" } as const;
+  const { from, to } = monthRange("2026-12-16T05:00:00Z");
+  const move = (id: string, at: number, units: string) => ({ id, hash: "a".repeat(64), fee: { status: "unavailable" }, kind: "soroban-transfer",
+    counterparty: "GPERSON", createdAt: new Date(at).toISOString(), direction: "sent", amountStroops: units, asset: usdc }) as WalletActivityItem;
+  const month = [move("a", to - 60_000, "10000000"), move("b", from + 60_000, "20000000")], before = move("c", from - 1, "990000000");
+  const asked: string[] = [];
+  type Read = ReturnType<typeof import("../lib/ui/useActivityMonth.ts").useActivityMonth>;
+  const rail = (items: WalletActivityItem[], morePages: boolean, answer: Read = null) => {
+    const { WebActivityRail } = appRequire({ stubs: {
+      "@/components/I18nProvider": { useT: () => ({ locale: "en" }) },
+      "@/lib/ui/useActivityMonth": { useActivityMonth: (key: string) => { asked.push(key); return key ? answer : null; } },
+    } })<typeof import("../components/web/WebActivity.tsx")>("@/components/web/WebActivity");
+    return renderToStaticMarkup(React.createElement(WebActivityRail, { items, morePages, filter: "all", onFilter() {}, owner: "owner", refreshKey: "a" }));
+  };
+  const out = (html: string) => /Money out<\/small>(.*?)<\/p>/.exec(html)![1];
+  assert.equal(out(rail([...month, before], true)), "<b>−$3.00</b>", "the row from the month before proves the month is all here");
+  assert.equal(out(rail(month, false)), "<b>−$3.00</b>", "no earlier page is left");
+  assert.deepEqual(asked.splice(0), ["", ""], "the server is not asked");
+  // The month goes on past the loaded rows: their part of it never stands as the month while it is read.
+  assert.equal(out(rail(month, true)), '<b data-wait=""></b>');
+  assert.deepEqual(asked.splice(0), [`owner:${from}:${to}`]);
+  const totals = activityTotals([...month, move("d", from, "50000000")], from, to);
+  assert.equal(out(rail(month, true, { totals, complete: true })), "<b>−$8.00</b>");
+  assert.match(rail(month, true, { totals, complete: false }), /Totals cover this month&#x27;s latest 3 transfers\./, "a month cut short says so, also from this device's copy");
+  assert.match(rail(month, true, "failed"), /Totals cover the transfers loaded so far\./);
 });
 
 // Owner, 16 Dec 2026 ("harusnya ada tab, trending, almosth there sama new … bisa swipe"; "nominal … usdc … orginizer …

@@ -2,12 +2,16 @@ import "server-only";
 
 import { parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { organizerRating } from "@/lib/organizer-rating";
 import type { OrganizerCause, OrganizerReview, PublicCauseOrganizer } from "@/lib/cause-organizer";
 import { projectCauseV1CatalogCause, verifiedCauseV1Deployment } from "@/lib/server/causeCampaignV1";
 import { projectCauseV2CatalogCause, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { publicCauseV5Card } from "@/lib/server/causeV5Lists";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readPublishedOrganizerCauses } from "@/lib/server/causeV1Drafts";
 import { publicD4CreatorCampaigns } from "@/lib/server/d4CreatorCampaigns";
 import { readOrganizerV1Reviews } from "@/lib/server/causeV1RatingReviews";
@@ -36,12 +40,12 @@ let pending = 0;
 let pendingPeek = 0;
 
 /**
- * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM), v3 and v4 (USDC). v3 joins
- * together with per-deployment failure isolation in readProfile [C11]; DESIGN PR-17.
+ * Every pinned deployment whose causes this profile can link to: Cause v1, Cause v2 (XLM), v3 and v4 (USDC), and Cause v5
+ * once its switch lists it (`default`; in `preview` its causes open by link only). v3 joins together with per-deployment
+ * failure isolation in readProfile [C11]; DESIGN PR-17.
  */
 function organizerDeployments(): OrganizerDeployment[] {
-  return pinnedCauseDeployments().filter((deployment): deployment is OrganizerDeployment =>
-    deployment.key === "v1" || deployment.key === "v2" || deployment.key === "v3" || deployment.key === "v4");
+  return pinnedCauseDeployments().filter(deployment => deployment.key !== "v5" || causeV5Phase() === "default");
 }
 
 /**
@@ -58,11 +62,24 @@ export async function createdAnyCause(wallet: string): Promise<boolean | null> {
   } catch { return null; }
 }
 
+/** A Cause v5 cause as the profile lists it: the catalog's own card, so the two never disagree. Its organizer is the wallet
+ *  that launched it, never the cause wallet a withdrawal passes through. ponytail: no ratings until the app can give one. */
+function organizerCauseV5(raw: unknown, row: Publication, id: bigint, wallet: string, deployment: OrganizerDeployment): OrganizerCause | null {
+  const campaign = parseCauseV5Campaign(raw);
+  if (campaign.id !== id || campaign.creator !== wallet || campaign.token !== deployment.tokenSac) return null;
+  const card = publicCauseV5Card(campaign, row);
+  if (!card) return null;
+  const { title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents, fundingDeadline, donorCount } = card;
+  return { version: "v5", asset: deployment.asset, id: card.id, title, category, location, coverSrc, createdAt, state, paused, netTotal, goal, goalUsdCents,
+    fundingDeadline, donorCount, ratings: { count: 0, sum: 0 }, proofDocumented: campaign.proofCount > 0 };
+}
+
 async function verifyCauses(wallet: string, deployment: OrganizerDeployment, publications: Publication[]): Promise<VerifiedCauses> {
   if (!publications.length || !deployment.contractId) return { now: 0n, causes: [] };
   const contractId = deployment.contractId;
   const version = deployment.key;
-  const verified = await (deployment.wasm === 1 ? verifiedCauseV1Deployment() : verifiedCauseDeployment(deployment));
+  const verified = await (deployment.wasm === 1 ? verifiedCauseV1Deployment() : deployment.wasm === 5 ? verifiedCauseV5().then(v5 => v5.contractId)
+    : verifiedCauseDeployment(deployment));
   if (verified !== contractId) throw new Error("Cause deployment changed.");
   const now = await readContract(contractId, "clock");
   if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause clock is unavailable.");
@@ -72,6 +89,7 @@ async function verifyCauses(wallet: string, deployment: OrganizerDeployment, pub
       const id = parseCauseV1Id(row.campaignId);
       if (id === null) return null;
       const raw = await readContract(contractId, "campaign", [sc.u64(id)]);
+      if (deployment.wasm === 5) return organizerCauseV5(raw, row, id, wallet, deployment);
       // By WASM version, not route key: v3 is a Cause v2-WASM deployment too.
       const v2 = deployment.wasm === 2 ? parseCauseV2Campaign(raw) : null;
       const cause = v2 ?? parseCauseV1Campaign(raw);

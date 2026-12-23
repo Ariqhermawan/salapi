@@ -1,5 +1,6 @@
 "use client";
 
+import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -52,6 +53,23 @@ async function readOwnedJson(path: string, fresh: boolean): Promise<unknown> {
     headers: freshHeaders(fresh), signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw Error("Unavailable");
   return response.json();
+}
+
+type OwnCauses = { ok: true; ownerId: string; rows: CauseV5HomeRow[] };
+const ownCausesOf = (owner: string) => (value: unknown): value is OwnCauses => ownedBy(owner)(value) && Array.isArray((value as OwnCauses).rows);
+
+/** The organizer's own causes as Home last read them on this device, or null. */
+export function keptOwnCauses(owner: string | null): CauseV5HomeRow[] | null {
+  const kept = readCached<unknown>(owner, PRIVATE_KEYS.ownCauses)?.value;
+  return owner && ownCausesOf(owner)(kept) ? kept.rows : null;
+}
+/** Read again, and kept for the next visit even when Home was left meanwhile. */
+export async function readOwnCauses(owner: string): Promise<CauseV5HomeRow[]> {
+  const since = Date.now();
+  const value = await readOwnedJson(PRIVATE_KEYS.ownCauses, false);
+  if (!ownCausesOf(owner)(value)) throw Error("Unavailable");
+  writeCached(owner, PRIVATE_KEYS.ownCauses, value, { since });
+  return value.rows;
 }
 
 /**

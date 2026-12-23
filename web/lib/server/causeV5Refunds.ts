@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { CauseV5Refund, CauseV5RefundFigures } from "@/lib/cause-v5-view";
-import { causesGivenTo, closePayment, earlierPayment, paymentOutcome, readPayment, savedUnits, savePayment, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
+import { closePayment, earlierPayment, givenCauses, paymentOutcome, readPayment, savedUnits, savePayment, settledInTurn, tookItsNumber, type GiftOwner, type SavedPayment } from "@/lib/server/causeV5Gifts";
 import { withdrawClosesAt } from "@/lib/cause-campaign-v5";
 import { fee, FEE_BPS } from "@/lib/cause-v5-money";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
@@ -9,7 +9,6 @@ import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
 import { donorPart } from "@/lib/server/causeV5Returns";
-import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 
 /*
@@ -36,29 +35,18 @@ export async function refundQuote(contractId: string, campaign: { id: bigint; ti
   return { routeId: `v5-${campaign.id}`, title: campaign.title, ...quoteOf(await readContract(contractId, "refund_quote", [sc.u64(campaign.id), sc.addr(donor)])) };
 }
 
-/** How many of a wallet's causes are asked at the same time. */
-const AT_ONCE = 40;
-
 /** Every refund this wallet can take now, in the figures its refund card shows: the contract's and, from a stopped cause, their
  *  part of the withdrawal that never left its wallet. `complete`: false when a read failed, so one may be missing here. */
-export async function openRefunds(donor: GiftOwner): Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }> {
-  if (causeV5Phase() === "off") return { refunds: [], complete: true };
-  const causes = await causesGivenTo(donor).catch(() => null);
-  let complete = causes !== null;
-  const ask = async (id: bigint) => {
-    const cause = await readCauseV5(id);
-    if (!cause) throw new Error("The cause is unavailable.");
-    const { contractId, campaign } = cause;
-    if (!withdrawalsOver(campaign)) return [];
+export async function openRefunds(donor: GiftOwner, given = givenCauses(donor)): Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }> {
+  const { causes, complete } = await given;
+  let whole = true;
+  const read = await settledInTurn(causes.filter(({ campaign }) => withdrawalsOver(campaign)), async ({ contractId, campaign }) => {
     const [{ title, payoutUnits }, part] = await Promise.all([refundQuote(contractId, campaign, donor.address),
-      donorPart(cause, donor.address).catch(() => { complete = false; return null; })]);
+      donorPart({ contractId, campaign }, donor.address).catch(() => { whole = false; return null; })]);
     const units = BigInt(payoutUnits) + (part?.status === "waiting" ? part.units : 0n);
-    return units === 0n ? [] : [{ campaignId: id.toString(), title, payoutUnits: units.toString(), openedAt: withdrawClosesAt(campaign) }];
-  };
-  const read: PromiseSettledResult<Awaited<ReturnType<typeof ask>>>[] = [];
-  for (let from = 0; from < (causes?.length ?? 0); from += AT_ONCE) read.push(...await Promise.allSettled(causes!.slice(from, from + AT_ONCE).map(ask)));
-  return { refunds: read.flatMap(one => one.status === "fulfilled" ? one.value : []),
-    complete: complete && read.every(one => one.status === "fulfilled") };
+    return units === 0n ? [] : [{ campaignId: campaign.id.toString(), title, payoutUnits: units.toString(), openedAt: withdrawClosesAt(campaign) }];
+  });
+  return { refunds: read.values.flat(), complete: complete && whole && read.complete };
 }
 
 /** What this donor already took back from this cause, before fees: their part of it, and of the held tips and fee. */

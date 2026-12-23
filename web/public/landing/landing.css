@@ -91,8 +91,11 @@ button { font: inherit; color: inherit; }
   .device-btn-power { right: -3px; top: 220px; height: 92px; }
 }
 
-/* The pre-script veil draws the same phone and screen blocks as the prototype. A computer only: a phone-sized window
-   has no veil (owner, 10 Dec 2026, "Hapus di HP"), so its rules start at 640 px. */
+/* The veil over a page that is still loading. A computer only: a phone-sized window has no veil (owner, 10 Dec 2026,
+   "Hapus di HP"), so its rules start at 640 px. On the way to the page with a phone in it (Try with Mobile Version) the
+   veil is that page's light stage and draws the prototype's phone and screen blocks (owner, 17 Dec 2026: night blue, then
+   a sudden light page read as a flash). Every other way, to the web version, the app or the landing itself, passes under
+   the plain night blue: a phone drawn there stood for a page that has none (24 Dec 2026). */
 #lp-veil {
   position: fixed; inset: 0; z-index: 2147483000;
   display: grid; place-items: center; overflow: hidden;
@@ -106,6 +109,8 @@ button { font: inherit; color: inherit; }
   --s: min(1, (var(--vh-n) - 160) / 868);
   --t: 0ms; --floor: 1300ms;
 }
+#lp-veil[data-tone="light"] { background: var(--stage); }
+#lp-veil:not([data-tone="light"]) .lp-veil-art svg { display: none; }
 /* The bar is 72 from 640 wide (2026-12-02): the phone page's phone sits 88 down, 24 over its foot. */
 @media (min-width: 900px) { #lp-veil { --s: min(1, (var(--vh-n) - 112) / 868); padding-top: 64px; } }
 #lp-veil[data-state="on"] {
@@ -115,43 +120,28 @@ button { font: inherit; color: inherit; }
 .lp-veil-art { position: relative; width: calc(414px * var(--s)); height: calc(868px * var(--s)); opacity: 0; }
 .lp-veil-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #lp-veil[data-play] .lp-veil-art { opacity: 1; }
-.lp-veil-line { fill: none; stroke: rgb(213 226 255 / 0.78); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 1; }
-.lp-veil-glass { fill: rgb(213 226 255 / 0.04); }
-.lp-veil-island { fill: rgb(213 226 255 / 0.2); }
-.lp-veil-block { fill: rgb(213 226 255 / 0.1); }
-.lp-veil-block .lp-veil-fine { fill: rgb(213 226 255 / 0.16); }
+.lp-veil-line { fill: none; stroke: rgb(37 71 208 / 0.42); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1 1; }
+.lp-veil-glass { fill: rgb(37 71 208 / 0.03); }
+.lp-veil-island { fill: rgb(37 71 208 / 0.14); }
+.lp-veil-block { fill: rgb(37 71 208 / 0.06); }
+.lp-veil-block .lp-veil-fine { fill: rgb(37 71 208 / 0.1); }
 .lp-veil-glass, .lp-veil-island, .lp-veil-block, .lp-veil-sheen { transform-box: view-box; }
 .lp-veil-sheen { opacity: 0; }
 #lp-veil[data-play="in"] .lp-veil-line { animation: lp-veil-draw calc(var(--floor) * 0.4) cubic-bezier(0.65, 0, 0.35, 1) calc(var(--t) + var(--floor) * 0.1) both; }
 #lp-veil[data-play="in"] :is(.lp-veil-glass, .lp-veil-island) { animation: lp-veil-in calc(var(--floor) * 0.18) cubic-bezier(0.32, 0.72, 0, 1) calc(var(--t) + var(--floor) * 0.4) both; }
 #lp-veil[data-play="in"] .lp-veil-block { animation: lp-veil-rise calc(var(--floor) * 0.18) cubic-bezier(0.32, 0.72, 0, 1) calc(var(--t) + var(--floor) * (0.46 + 0.065 * var(--i))) both; }
 #lp-veil[data-play="in"] .lp-veil-sheen, #lp-veil[data-play="late"] .lp-veil-sheen { opacity: 1; animation: lp-veil-pass 1800ms cubic-bezier(0.65, 0, 0.35, 1) calc(var(--t) + var(--floor) * 1.15) infinite both; }
-#lp-veil[data-play="out"] .lp-veil-block { animation: lp-veil-sink calc(var(--floor) * 0.2) cubic-bezier(0.4, 0, 1, 1) calc(var(--t) + var(--floor) * (0.25 + 0.06 * (4 - var(--i)))) both; }
-#lp-veil[data-play="out"] :is(.lp-veil-glass, .lp-veil-island) { animation: lp-veil-out calc(var(--floor) * 0.15) cubic-bezier(0.4, 0, 1, 1) calc(var(--t) + var(--floor) * 0.5) both; }
-#lp-veil[data-play="out"] .lp-veil-line { animation: lp-veil-undraw calc(var(--floor) * 0.4) cubic-bezier(0.65, 0, 0.35, 1) calc(var(--t) + var(--floor) * 0.55) both; }
 #lp-veil[data-play="late"] .lp-veil-art { animation: lp-veil-in 200ms cubic-bezier(0.32, 0.72, 0, 1) 300ms both; }
 #lp-veil[data-play="late"] .lp-veil-sheen { --t: 0ms; --floor: 400ms; }
 @keyframes lp-veil-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes lp-veil-undraw { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 1; } }
 @keyframes lp-veil-in { from { opacity: 0; } }
-@keyframes lp-veil-out { to { opacity: 0; } }
 @keyframes lp-veil-rise { from { opacity: 0; transform: translateY(10px); } }
-@keyframes lp-veil-sink { to { opacity: 0; transform: translateY(-6px); } }
 @keyframes lp-veil-pass { from { transform: translateY(-260px); } 70%, to { transform: translateY(868px); } }
-/* Try the App's veil is its light stage (owner, 17 Dec 2026: night blue, then a sudden light page read as a flash), so
-   the page fades into the colour it opens in, and back. */
-#lp-veil[data-tone="light"] { background: var(--stage); }
-#lp-veil[data-tone="light"] .lp-veil-line { stroke: rgb(37 71 208 / 0.42); }
-#lp-veil[data-tone="light"] .lp-veil-glass { fill: rgb(37 71 208 / 0.03); }
-#lp-veil[data-tone="light"] .lp-veil-island { fill: rgb(37 71 208 / 0.14); }
-#lp-veil[data-tone="light"] .lp-veil-block { fill: rgb(37 71 208 / 0.06); }
-#lp-veil[data-tone="light"] .lp-veil-block .lp-veil-fine { fill: rgb(37 71 208 / 0.1); }
-#lp-veil[data-tone="light"] stop { stop-color: #2547d0; }
-#lp-veil[data-tone="light"] .lp-veil-text { color: rgb(37 71 208 / 0.8); }
 .lp-veil-text {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   color: rgb(213 226 255 / 0.8); font: 500 16px/24px var(--font-sans); letter-spacing: -0.011em;
 }
+#lp-veil[data-tone="light"] .lp-veil-text { color: rgb(37 71 208 / 0.8); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }

@@ -5,13 +5,13 @@ import type { Locale } from "./config";
  *  Vietnamese]. `{amount}`, `{name}` and `{room}` are filled by `inboxCopy`. */
 export const INBOX_COPY = {
   "Your {amount} donation was confirmed": ["Confirmed na ang {amount} na donation mo", "Donasi {amount} kamu sudah dikonfirmasi", "Khoản quyên góp {amount} của bạn đã được xác nhận"],
-  "Your {amount} reached the Disaster Vault": ["Nakarating sa Disaster Vault ang {amount} mo", "{amount} kamu sudah masuk ke Disaster Vault", "{amount} của bạn đã vào Disaster Vault"],
+  "Your {amount} for disaster relief was confirmed": ["Nakumpirma ang {amount} mo para sa tulong sa sakuna", "{amount} kamu untuk bantuan bencana sudah dikonfirmasi", "{amount} bạn góp cho cứu trợ thiên tai đã được xác nhận"],
   "Your {amount} deposit is locked in {room}": ["Naka-lock na sa {room} ang {amount} na deposit mo", "Setoran {amount} kamu sudah dikunci di {room}", "Khoản cọc {amount} của bạn đã được khóa trong {room}"],
   "Your {amount} deposit is back in your balance": ["Balik na sa balance mo ang {amount} na deposit mo", "Setoran {amount} kamu sudah balik ke saldo", "Khoản cọc {amount} đã được hoàn về số dư của bạn"],
   "You received the {amount} pot": ["Natanggap mo ang pot na {amount}", "Kamu dapat pot {amount}", "Bạn đã nhận quỹ {amount}"],
   "Your {amount} refund arrived": ["Dumating na ang refund mong {amount}", "Refund {amount} kamu sudah masuk", "Bạn đã nhận khoản hoàn tiền {amount}"],
   "{amount} released to you": ["Na-release na sa iyo ang {amount}", "{amount} sudah dicairkan ke kamu", "{amount} đã được giải ngân cho bạn"],
-  "You received {amount} from the Disaster Vault": ["Nakatanggap ka ng {amount} mula sa Disaster Vault", "Kamu dapat {amount} dari Disaster Vault", "Bạn đã nhận {amount} từ Disaster Vault"],
+  "You received {amount} for disaster relief": ["Nakatanggap ka ng {amount} para sa tulong sa sakuna", "Kamu dapat {amount} untuk bantuan bencana", "Bạn đã nhận {amount} cho cứu trợ thiên tai"],
   "Your withdrawal of {amount} was confirmed": ["Confirmed na ang {amount} na withdrawal mo", "Tarik dana {amount} kamu sudah dikonfirmasi", "Lệnh rút {amount} của bạn đã được xác nhận"],
   "Top up of {amount} credited": ["Pasok na ang {amount} na top up mo", "Isi saldo {amount} sudah masuk", "Nạp tiền thành công {amount}"],
   // Salapi's USDC sign-up grant (usdc_grants).
@@ -33,6 +33,12 @@ export const INBOX_COPY = {
   "Stage {stage} of {stages} · You gave to this stage": ["Stage {stage} of {stages} · Nag-donate ka sa stage na ito", "Tahap {stage} dari {stages} · Kamu ikut donasi di tahap ini", "Giai đoạn {stage}/{stages} · Bạn đã góp cho giai đoạn này"],
   "You gave to this cause": ["Nag-donate ka sa cause na ito", "Kamu ikut donasi di galang dana ini", "Bạn đã góp cho mục đích này"],
   "Post your proof by {date}": ["I-post ang proof mo hanggang {date}", "Unggah buktimu paling lambat {date}", "Đăng bằng chứng chậm nhất {date}"],
+  // Cause v5: what donors hear of a withdrawal and its photos, and the organizer's turn. Never where the money went, and
+  // never "withdrawn" for money that is not with the organizer yet. The amount leads: a long title is cut on a phone.
+  "{amount} withdrawn from {title}": ["Na-withdraw ang {amount} mula sa {title}", "{amount} ditarik dari {title}", "Đã rút {amount} từ {title}"],
+  "{amount} on its way to the organizer of {title}": ["Papunta na ang {amount} sa organizer ng {title}", "{amount} dalam perjalanan ke penggalang {title}", "{amount} đang chuyển tới người tổ chức {title}"],
+  "New photos of what {title} bought": ["Bagong photos ng nabili ng {title}", "Foto baru hasil belanja {title}", "Ảnh mới về những gì {title} đã mua"],
+  "Post photos of what the money bought": ["I-post ang photos ng nabili ng pera", "Unggah foto barang yang dibeli", "Đăng ảnh những gì đã mua bằng tiền này"],
   "Refund open: you can take back {amount}": ["Bukas na ang refund mong {amount}", "Refund dibuka: ambil kembali {amount}", "Đã mở hoàn tiền: bạn có thể nhận lại {amount}"],
   "Refund open: you can take back your gift": ["Bukas na ang refund ng donation mo", "Refund dibuka: ambil kembali donasimu", "Đã mở hoàn tiền: bạn có thể nhận lại khoản quyên góp"],
   "{title} is live": ["Live na ang {title}", "{title} sudah LIVE", "{title} đã mở nhận quyên góp"],

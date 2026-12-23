@@ -289,7 +289,10 @@ export type CauseV5RefundActions = {
  *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
 export type CauseV5HomeRow = {
   routeId: string; title: string; photoUrl: string | null; state: CauseV5State; organizerFeeBps: number;
+  category: string; createdAt: number; donorCount: number; unlisted: boolean;
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
+  /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
+  poolUnits: string;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };
