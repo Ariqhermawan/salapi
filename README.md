@@ -47,16 +47,17 @@ A $10 donation to a cause with a 5% organizer fee:
 
 ```mermaid
 flowchart TD
-  D["Donor gives $10"] --> C["Cause contract on Stellar<br/>holds the money"]
-  C --->|"proof, then<br/>3 donor ratings"| P["$9.30 to the cause<br/>$0.50 to the organizer, 5%<br/>$0.10 to the Disaster Vault, 1%<br/>$0.10 to Salapi, 1%"]
+  D["Donor gives $10"] --> C["Cause contract<br/>on Stellar"]
+  C --->|"proof, then<br/>3 donor ratings"| P["Cause $9.30<br/>Organizer $0.50<br/>Vault $0.10<br/>Salapi $0.10"]
   C -->|"deadline<br/>missed"| R["Refund to donors"]
   classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
   class C,P main
 ```
 
-With no organizer fee, the cause gets $9.80. Organizer pay is not guaranteed: it
-depends on what donors give. [How it works](docs/how-it-works.md) has the full
-rules and what we found in the terms of seven other donation platforms.
+Salapi and the Disaster Vault, a shared relief fund, get 1% each. With no
+organizer fee, the cause gets $9.80. Organizer pay is not guaranteed: it depends
+on what donors give. [How it works](docs/how-it-works.md) has the full rules and
+what we found in the terms of seven other donation platforms.
 
 ## See it in the app
 
