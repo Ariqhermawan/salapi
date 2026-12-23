@@ -10,7 +10,7 @@ import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import SubmissionStatusPanel from "@/components/ui/SubmissionStatusPanel";
 import type { disasterV4State } from "@/app/disaster-v4-actions";
-import { VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
+import { partnerWalletPath, VAULT_FACTS, type VaultKey } from "@/lib/vault-key";
 import { formatUsdcExact } from "@/lib/usdc-money";
 import { isVaultUsdcLineRefusal, vaultUsdcLineText } from "@/lib/vault-usdc";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -161,7 +161,7 @@ export default function DisasterPartnersV4({ pool, vaultKey, onRefresh, initialR
         <span className={styles.partnerState} data-accepted={accepted}>{accepted ? copy("Accepted") : copy("Waiting for acceptance")}</span>
       </div>
       <span className={styles.partnerLabel}>{copy("Partner wallet")}{isMine ? ` · ${copy("your wallet")}` : ""}</span>
-      <Link className={styles.wallet} href={`/ngo/${wallet}`}>{wallet}</Link>
+      <Link className={styles.wallet} href={partnerWalletPath(wallet, releaseId)}>{wallet}</Link>
       {needsUsdc && <p className={styles.note} role="status" data-testid="vault-partner-enable-usdc">
         {copy(viewerLine === "unauthorized" ? "Circle has not authorized this wallet's USDC, so the payout could not reach it."
           : "This wallet can't receive USDC yet. Enable USDC before you accept, so the payout can reach it.")}

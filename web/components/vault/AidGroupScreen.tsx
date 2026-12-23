@@ -73,7 +73,8 @@ export function AidGroupDetails({ slug }: { slug: AidGroupSlug }) {
       <span><small>{copy("Got from Salapi")}</small><strong>{copy("Nothing: example only")}</strong></span>
       <small>Testnet</small>
     </section>
-    <p className={styles.foot}>{copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
+    <p className={styles.foot}>{VAULT_HIDDEN ? copy("Facts on this page come from the group's own website. Salapi shows the group as an example; it has not invited or paid them.")
+      : copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
   </>;
 }
 

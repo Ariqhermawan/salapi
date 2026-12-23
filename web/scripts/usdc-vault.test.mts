@@ -576,8 +576,9 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
   // CB76's acceptance links follow the rollout; the "earlier vault" panel shows only where the USDC vault is current.
   assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, rollout\)\}/);
   assert.match(screen, /\{vaultKey === "usdc-v4" && \(contributeOffered \|\| VAULT_HIDDEN\) \? <section/);
-  // A tab switch keeps an explicit vault and its partner reference together (the server serves one only with the other).
-  assert.match(screen, /if \(!params\.has\("vault"\)\) params\.delete\("partner"\);/);
+  // A tab switch keeps an explicit vault and its partner reference together (the server serves one only with the other), and
+  // the reference alone while the Vault is hidden: it is what opens the page for a partner.
+  assert.match(screen, /if \(!VAULT_HIDDEN && !params\.has\("vault"\)\) params\.delete\("partner"\);/);
   // The USDC contribute has no quote gate, no XLM estimate, and its fee line is XLM.
   assert.match(screen, /\{!usdc && !short && quote\.status === "unavailable" \?/);
   assert.match(screen, /\{!usdc && amountStroops !== null \?/);

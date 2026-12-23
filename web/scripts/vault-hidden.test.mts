@@ -6,9 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import * as sdk from "@stellar/stellar-sdk";
 import { NextRequest, NextResponse } from "next/server.js";
 import { appRequire } from "./app-require.ts";
-import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "../lib/vault-key.ts";
+import { hiddenVaultRoute, partnerWalletPath, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "../lib/vault-key.ts";
 import { VAULT_CLOSED } from "../lib/vault-usdc.ts";
-import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { DISASTER_VAULT_COPY, disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
+import { AID_GROUPS, DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
 import { docsCopy } from "../lib/i18n/docs.ts";
@@ -101,6 +102,21 @@ test("a guardian and an assigned partner still settle a payout, with no Contribu
   assert.equal((await pages({ wallet: someone })("vault/legacy-d3")).to, null, "the D3 contract's own signer");
 });
 
+test("an assigned partner opens a partner wallet's page by the reference they came with, and only by it", async () => {
+  const accepts = pages({ wallet: partner });
+  const link = new URL(partnerWalletPath(partner, "storm-2026"), "https://salapi.app");
+  assert.equal(link.pathname, `/ngo/${partner}`);
+  assert.deepEqual([(await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).to, partnerWalletPath(partner)], [null, `/ngo/${partner}`]);
+  for (const query of [{}, { partner: "other" }] as Record<string, string>[]) assert.equal((await accepts("ngo/[id]", query, PARAMS)).to, "/causes");
+  assert.equal((await pages()("ngo/[id]", { partner: "storm-2026" }, PARAMS)).to, `/signin?${new URLSearchParams({ next: link.pathname + link.search })}`);
+  // Both screens a partner reads draw the wallets with that link.
+  for (const file of ["DisasterPartnersV4", "screens/TransparencyScreen"]) {
+    const screen = readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8");
+    assert.match(screen, /href=\{partnerWalletPath\(wallet, /, file);
+    assert.doesNotMatch(screen, /`\/ngo\//, file);
+  }
+});
+
 test("`false` opens every page again, with Contribute", async () => {
   const visit = pages({ hidden: false, wallet: someone });
   assert.equal((await visit("vault/(home)")).props?.contribute, true);
@@ -178,6 +194,35 @@ test("a gift already made keeps its receipt: the amount and its Stellar link, no
   }
   assert.match(show(true, "USDC", false), /Open Activity/);
   assert.match(show(false, "USDC", false), /Open the vault/);
+});
+
+test("a disaster's cause shows its aid groups without the pool's 20%, which is not a share of that cause", () => {
+  const show = (hidden: boolean, locale: string) => {
+    const load = appRequire({ globals: { document: {}, window: {} }, stubs: {
+      "@/lib/vault-key": { VAULT_HIDDEN: hidden }, "@remixicon/react": new Proxy({}, { get: () => () => null }),
+      "@/components/I18nProvider": { useT: () => ({ locale }) }, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    } });
+    const { ShowcaseAidGroups } = load<{ ShowcaseAidGroups: React.ComponentType<Record<string, unknown>> }>("@/components/vault/DisasterShowcase");
+    const { AidGroupDetails } = load<{ AidGroupDetails: React.ComponentType<Record<string, unknown>> }>("@/components/vault/AidGroupScreen");
+    return [renderToStaticMarkup(React.createElement(ShowcaseAidGroups, { showcase: DISASTER_SHOWCASES[1], copy: disasterVaultCopy(locale as "en"), locale, className: "", titleClassName: "" })),
+      renderToStaticMarkup(React.createElement(AidGroupDetails, { slug: Object.keys(AID_GROUPS)[0] }))];
+  };
+  const example = { en: /as an example; it has not invited or paid them/, tl: /bilang halimbawa; hindi pa/, id: /sebagai contoh; Salapi belum/, vi: /như một ví dụ; Salapi chưa/ };
+  for (const locale of LOCALES) {
+    const [groups, group] = show(true, locale);
+    for (const html of [groups, group]) assert.doesNotMatch(html, /20\s?%|Vault/, locale);
+    assert.match(group, example[locale], locale);
+    for (const html of show(false, locale)) assert.match(html, /20%/, `${locale}: back with the switch`);
+  }
+});
+
+test("every line the Vault's screens ask for is in their dictionary, for the guardians and partners who still open them", () => {
+  for (const file of ["DisasterControls", "DisasterPartnersV4", "VaultParts", "screens/DisasterRecipientScreen", "screens/TransparencyScreen", "vault/AidGroupScreen",
+    "vault/DisasterShowcase", "vault/VaultPoolPending", "web/WebVault"]) {
+    const phrases = [...readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8").matchAll(/\bcopy\(("(?:[^"\\]|\\.)+")/g)].map(match => JSON.parse(match[1]) as string);
+    assert.ok(phrases.length, file);
+    assert.deepEqual(phrases.filter(phrase => !(phrase in DISASTER_VAULT_COPY)), [], file);
+  }
 });
 
 test("no guide, term, document or row names or links the Vault; the 1% stays in every language", () => {

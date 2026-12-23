@@ -66,3 +66,11 @@ export const VAULT_FACTS: Readonly<Record<VaultKey, Readonly<{ asset: "XLM" | "U
 export function vaultPartnerPath(vaultKey: VaultKey, rollout: boolean): string {
   return vaultKey === "usdc-v4" ? "/vault?vault=usdc-v4&partner=" : rollout ? "/vault/legacy-v4?partner=" : "/vault?partner=";
 }
+
+/**
+ * A partner wallet's page. While the Vault is hidden it opens for an assigned partner only by the reference they came with
+ * (lib/server/vaultViewer.ts vaultAccess), so a link on a screen a partner reads carries it.
+ */
+export function partnerWalletPath(wallet: string, reference?: string | null): string {
+  return `/ngo/${wallet}${reference ? `?partner=${encodeURIComponent(reference)}` : ""}`;
+}
