@@ -48,7 +48,7 @@ test("the menu stands at the top with the open page marked, goes slim when the p
   await expect(nav.getByRole("button", { name: "Create a cause", exact: true })).toBeVisible();
 });
 
-test("no page's title runs under the menu, in 4 languages from 1024 px up", async ({ page, baseURL }) => {
+test("no page draws anything under the menu, and its title stands level with it, in 4 languages from 1024 px up, in a short window and a tall one", async ({ page, baseURL }) => {
   test.setTimeout(240_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const locale of ["en", "tl", "id", "vi"]) {
@@ -56,17 +56,25 @@ test("no page's title runs under the menu, in 4 languages from 1024 px up", asyn
     for (const path of ["/app", "/causes", "/activity", "/you", "/learn", "/vault", "/notifications", "/saved", "/manage", "/you/account"]) {
       await page.goto(path);
       await expect(page.locator("#app-content :is(h1, [data-testid=home-wordmark])").first(), path).toBeVisible({ timeout: 30_000 });
-      for (const width of [1024, 1240, 1366, 1707]) {
-        await page.setViewportSize({ width, height: 768 });
-        const hit = await menu(page).evaluate(nav => {
-          const bar = nav.getBoundingClientRect();
-          return [...document.querySelectorAll("#app-content :is(h1, a, button, input, [data-testid=home-wordmark])")].filter(node => node.checkVisibility()).flatMap(node => {
-            const words = document.createRange(); words.selectNodeContents(node);
-            return [...(/^(H1|SPAN)$/.test(node.tagName) ? words : node).getClientRects()].some(box => box.width > 1 && box.left < bar.right && box.right > bar.left && box.top < bar.bottom && box.bottom > bar.top)
-              ? [`${node.tagName} ${node.textContent!.trim().slice(0, 40)}`] : [];
+      for (const [width, height] of [1024, 1240, 1366, 1707].flatMap(width => [[width, 768], [width, 960]])) {
+        await page.setViewportSize({ width, height });
+        // Everything drawn (words, pictures, controls, and any box with a fill or a line) keeps out of the menu and 8 px
+        // under it. Donate's short-window rule once pulled its Testnet badge under the menu (23 Dec 2026).
+        const { hit, off } = await menu(page).evaluate(nav => {
+          const bar = nav.getBoundingClientRect(), main = document.querySelector("#app-content")!;
+          const title = [...main.querySelectorAll("h1, [data-testid=home-wordmark]")].find(node => node.checkVisibility())!;
+          const drawn = (node: Element) => { const look = getComputedStyle(node); return /^(IMG|svg|VIDEO|CANVAS|A|BUTTON|INPUT)$/.test(node.tagName) || look.backgroundImage !== "none" || !/^rgba\(.*, 0\)$/.test(look.backgroundColor) || parseFloat(look.borderTopWidth) > 0; };
+          const meets = (box: DOMRect) => box.width > 1 && box.height > 1 && box.left < bar.right && box.right > bar.left && box.top < bar.bottom + 8 && box.bottom > bar.top;
+          const hit = [...main.querySelectorAll("*")].filter(node => !node.contains(title) && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })).flatMap(node => {
+            const words = [...node.childNodes].filter(child => child.nodeType === 3 && child.textContent!.trim()).flatMap(child => { const range = document.createRange(); range.selectNodeContents(child); return [...range.getClientRects()]; });
+            return [...words, ...(drawn(node) ? node.getClientRects() : [])].some(meets) ? [`${node.tagName} ${node.textContent!.trim().slice(0, 40)}`] : [];
           });
+          const words = document.createRange(); words.selectNodeContents(title);
+          const row = words.getBoundingClientRect(), wide = [...words.getClientRects()].some(meets);
+          return { hit: wide ? [`title ${title.textContent}`, ...hit] : hit, off: Math.abs(row.top + row.height / 2 - (bar.top + bar.height / 2)) };
         });
-        expect(hit, `${path} ${locale} ${width}`).toEqual([]);
+        expect(hit, `${path} ${locale} ${width} x ${height}`).toEqual([]);
+        expect(off, `${path} ${locale} ${width} x ${height}: the title is level with the menu`).toBeLessThanOrEqual(2);
         expect(await page.locator("#app-content").evaluate(main => main.scrollWidth - main.clientWidth), `${path} ${locale} ${width} has no sideways scroll`).toBe(0);
       }
     }
@@ -76,7 +84,7 @@ test("no page's title runs under the menu, in 4 languages from 1024 px up", asyn
 test("a screen with no web layout keeps its column under the menu, and the menu is whole and takes a click", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await cookies(page, baseURL!);
-  await page.goto("/profiles");
+  await page.goto("/settings");
   await expect(page.locator("#app-content")).toBeVisible();
   await expect(page.locator("[data-web-wide]")).toHaveCount(0);
   // The menu is wider than the 480 px column and stands over it: a column that clips would hide it (23 Dec 2026).

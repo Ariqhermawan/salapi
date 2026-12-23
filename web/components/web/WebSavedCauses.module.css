@@ -1,7 +1,7 @@
 /* Saved causes in the web version (WebSavedCauses, owner 20 Dec 2026): Donate's page and cards (WebCauses.module.css
    .page sets the column, the colours and the cards' motion), with the web pages' title row and a grid of its own. */
 .page { padding-bottom: 48px; }
-.head { position: relative; display: flex; align-items: baseline; gap: 16px; height: 56px; margin-bottom: 24px; }
+.head { position: relative; display: flex; align-items: center; gap: 16px; height: 56px; margin-bottom: 24px; }
 .head h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
 .head small { color: var(--sl-sub); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .back { display: grid; width: 40px; height: 40px; flex: none; place-items: center; align-self: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); cursor: pointer; }

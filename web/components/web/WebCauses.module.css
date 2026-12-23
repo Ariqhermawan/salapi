@@ -270,11 +270,9 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .stats dd > img { width: 38px; height: 38px; }
 }
 
-/* A laptop's short screen (1366 x 768): a tighter top, so the whole Highlights card sits above the dock. */
+/* A laptop's short screen (1366 x 768): a tighter body, so the whole Highlights card shows. The top row keeps its height
+   in every window: the menu stands in it (app/globals.css), and the badge on the numbers' edge stays clear of the menu. */
 @media (max-height: 820px) {
-  .page { padding-top: 16px; }
-  .head { margin-bottom: 16px; }
-  .head h1 { font-size: 44px; line-height: 52px; }
   .stats { margin-bottom: 16px; padding-block: 18px 10px; }
   .highlights { gap: 10px; }
   .secHead h2 { font-size: 24px; line-height: 30px; }
