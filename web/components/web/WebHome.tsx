@@ -55,8 +55,8 @@ const MAX_DOTS = 12;
  *  (lib/i18n/cause-seed-content.ts). */
 const showcaseOf = (cause: HomeCause) => DISASTER_SHOWCASES.find(item => item.routeId === cause.id && item.photos[0].src === cause.coverSrc);
 
-/** Only a Cause v2 to v4 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
-const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
+/** Only a Cause v2 to v5 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
+const quick = (cause: HomeCause) => /^v[2-5]-/.test(cause.id);
 
 /** Every cause has one place on the page (owner, 23 Dec 2026): the lead; the disaster in the news on its own card; the
  *  week's rows; the cards of More causes; whatever is left moves through the hero under its tags. A tag's best cause goes
@@ -132,7 +132,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   const money = (cause: HomeCause) => {
     const figures = causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, dollarsOnly);
     if (figures.unit === "XLM") return { raised: `${figures.raised} XLM`, goal: `${figures.goal} XLM` };
-    return { raised: figures.raised, goal: figures.goal && /^v[34]-/.test(cause.id) ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
+    return { raised: figures.raised, goal: figures.goal && /^v[345]-/.test(cause.id) ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
   };
   const daysLine = (cause: HomeCause) => {
     const days = causeDaysLeft(cause.fundingDeadline, now);
