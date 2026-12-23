@@ -135,8 +135,9 @@ async function readV1Catalog(signal: AbortSignal): Promise<NamespaceCatalog<Caus
   throw new Error("The Causes catalog has more pages than can be loaded safely. Narrow your search and retry.");
 }
 
-/** One Cause v2-WASM namespace (`v2` XLM, `v3` USDC). An unlisted one answers an empty page that is not read further. */
-async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey): Promise<NamespaceCatalog<CauseV2CatalogCause>> {
+/** One namespace in the Cause v2 row shape (`v2` XLM; `v3`, `v4` and `v5` USDC). An unlisted one answers an empty page that
+ *  is not read further. */
+async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey | "v5"): Promise<NamespaceCatalog<CauseV2CatalogCause>> {
   const causes: CauseV2CatalogCause[] = [];
   const seen = new Set<string>();
   let contractId = "";
@@ -161,7 +162,8 @@ async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey): Promise
     contractId = page.contractId;
     now = page.now;
     for (const cause of page.causes) {
-      if (seen.has(cause.id)) throw new Error("The Cause v2 catalog contains a duplicate cause.");
+      // The pages are kept apart and may be of different ages: a cause launched between them puts one cause on both.
+      if (seen.has(cause.id)) continue;
       seen.add(cause.id);
       causes.push(cause);
     }
@@ -197,13 +199,14 @@ function usdcMain(set: { listing: CauseCatalogListing }, key: "v2" | "v3") {
   return key === "v3" ? set.listing.listed && set.listing.role === "current" : set.listing.role === "archive";
 }
 
-/** The USDC causes: the v3 and v4 (K14) catalogs, read together. Both are listed by the same phase rule, so v3's page
- *  speaks for the pair; either failing fails the pair, so a USDC cause never silently drops out of the main list. */
+/** The USDC causes: the v3, v4 (K14) and v5 catalogs, read together. v3 and v4 are listed by the same phase rule, so v3's
+ *  page speaks for the pair; v5 has its own switch, and its page is empty until that lists it. Any one failing fails them
+ *  all, so a USDC cause never silently drops out of the main list. */
 type UsdcCatalogs = { listing: CauseCatalogListing; sets: CatalogSet[] } | { error: unknown };
 async function readUsdcCatalogs(signal: AbortSignal): Promise<UsdcCatalogs> {
   try {
-    const [v3, v4] = await Promise.all([readV2Catalog(signal, "v3"), readV2Catalog(signal, "v4")]);
-    return { listing: v3.listing, sets: [{ source: "v3", ...v3 }, { source: "v4", ...v4 }] };
+    const [v3, v4, v5] = await Promise.all([readV2Catalog(signal, "v3"), readV2Catalog(signal, "v4"), readV2Catalog(signal, "v5")]);
+    return { listing: v3.listing, sets: [{ source: "v3", ...v3 }, { source: "v4", ...v4 }, { source: "v5", ...v5 }] };
   } catch (error) { return { error }; }
 }
 
@@ -312,10 +315,12 @@ async function readEarlierCauses(signal: AbortSignal, ids: ReturnType<typeof ear
 /** The saved Cause v5 ids, newest saved first. */
 const savedV5Ids = (ids: readonly string[]) => ids.filter(id => causeV5RouteId(id)).slice(0, MAX_EARLIER_SAVED_PER_DEPLOYMENT);
 
-/** The saved Cause v5 causes, each by its id, as no catalog lists one yet (SALAPI_CAUSE_V5 `preview`). One that cannot be
- *  read, or drawn as a card, is left out here, and Saved lists it by its title. */
-async function readSavedV5(signal: AbortSignal, ids: readonly string[]): Promise<CatalogSet> {
-  const views = await Promise.all(savedV5Ids(ids).map(id => fetchCauseV5(id, signal)));
+/** The saved Cause v5 causes the main list does not hold, each by its id: every one while SALAPI_CAUSE_V5 is `preview`,
+ *  then the ones hidden from the lists. One that cannot be read, or drawn as a card, is left out here, and Saved lists it
+ *  by its title. */
+async function readSavedV5(signal: AbortSignal, ids: readonly string[], main: readonly CatalogSet[]): Promise<CatalogSet> {
+  const listed = new Set(main.flatMap(set => set.causes.map(cause => causeRouteId(set.source, cause.id))));
+  const views = await Promise.all(savedV5Ids(ids.filter(id => !listed.has(id))).map(id => fetchCauseV5(id, signal)));
   const causes = views.flatMap(view => { const cause = view && causeV5CatalogCause(view); return catalogCause(cause, true) ? [cause] : []; });
   return { source: "v5", causes, now: "0", listing: { role: "current", listed: true } };
 }
@@ -333,7 +338,7 @@ async function readSavedInUsdcPhase(signal: AbortSignal, options: CatalogReadOpt
   const main = v3.sets;
   const saved = await untilAborted(options.savedIds!(), signal) ?? [];
   const ids = earlierSavedCauseIds(saved);
-  const v5Read = readSavedV5(signal, saved); // never rejects
+  const v5Read = readSavedV5(signal, saved, main); // never rejects
   if (!ids.v1.length && !ids.v2.length) return catalogFromSets([...main, await v5Read]);
   let earlier: CatalogSet[];
   try { earlier = await readEarlierCauses(signal, ids); }

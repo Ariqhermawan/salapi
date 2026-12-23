@@ -24,7 +24,7 @@ const copy = {
   sideFor: ["for", "para sa", "untuk", "cho"],
   // Receipt titles (the top bar of a receipt).
   titleDonation: ["Donation", "Donasyon", "Donasi", "Quyên góp"],
-  titleVault: ["Vault contribution", "Ambag sa Vault", "Kontribusi Vault", "Đóng góp Vault"],
+  titleVault: ["Disaster relief gift", "Ambag sa sakuna", "Donasi bencana", "Đóng góp cứu trợ"],
   titleRoomDeposit: ["Room deposit", "Deposit sa room", "Setoran room", "Tiền góp room"],
   titleRoomRefund: ["Room refund", "Refund ng room", "Refund room", "Hoàn tiền room"],
   titleRefund: ["Refund", "Refund", "Refund", "Hoàn tiền"],
@@ -48,7 +48,7 @@ const copy = {
   to: ["To", "Para sa", "Ke", "Đến"],
   you: ["You", "Ikaw", "Kamu", "Bạn"],
   yourWallet: ["Your wallet", "Wallet mo", "Wallet kamu", "Ví của bạn"],
-  disasterVault: ["Disaster Vault", "Disaster Vault", "Disaster Vault", "Disaster Vault"],
+  disasterVault: ["Disaster relief", "Tulong sa sakuna", "Bantuan bencana", "Cứu trợ thiên tai"],
   causeReceives: ["Cause receives", "Matatanggap ng cause", "Diterima galang dana", "Mục đích nhận được"],
   // A gift's parts, as on donate Review: the share of the gift is printed under each amount.
   organizerFee: ["Organizer fee", "Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],
@@ -113,7 +113,7 @@ const copy = {
   close: ["Close", "Isara", "Tutup", "Đóng"],
   giftAmount: ["I gave {amount}", "Nagbigay ako ng {amount}", "Aku donasi {amount}", "Tôi đã góp {amount}"],
   giftTo: ["to {title}", "sa {title}", "untuk {title}", "cho {title}"],
-  giftVault: ["Includes {amount} for the Disaster Vault", "Kasama ang {amount} para sa Disaster Vault", "Termasuk {amount} untuk Disaster Vault", "Gồm {amount} cho Disaster Vault"],
+  giftVault: ["Includes {amount} for disaster relief", "Kasama ang {amount} para sa tulong sa sakuna", "Termasuk {amount} untuk bantuan bencana", "Gồm {amount} cho cứu trợ thiên tai"],
   // An XLM receipt's dollars at its transaction time (PR-13, DESIGN.md §1.4), never today's price. CoinGecko is a name.
   valueOnDate: ["Value on {date} · CoinGecko", "Halaga noong {date} · CoinGecko", "Nilai pada {date} · CoinGecko", "Giá trị ngày {date} · CoinGecko"],
   // A USDC viewer's earlier XLM movement with no dollar price from its time: never its XLM in place of the dollars

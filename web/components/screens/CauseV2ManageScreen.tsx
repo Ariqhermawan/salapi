@@ -680,7 +680,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <div className={styles.row}><span>{c("Goes to")}</span><strong>{payTo}</strong></div>
             <div className={styles.row}><span>{c("Arrives")}</span><strong>{c("Instantly")}</strong></div>
           </section>
-          <p className={styles.footnote}>{c("Salapi 1% and Disaster Vault 1% ({amount}) leave escrow in the same transaction.", { amount: amount(serviceStroops).primary })}</p>
+          <p className={styles.footnote}>{c("Salapi 1% and disaster relief 1% ({amount}) leave escrow in the same transaction.", { amount: amount(serviceStroops).primary })}</p>
           {campaign.feeClaims && campaign.config.organizerFeeBps > 0 && <p className={styles.footnote}>{c("Your benefit stays apart and opens after this claim. Donors see when you claim it.")}</p>}
           {!view?.kycApproved && view?.testnetKycWaiverEnabled && <label className={styles.waiverOption}>
             <input type="checkbox" checked={testnetWaiverOptIn} onChange={event => setTestnetWaiverOptIn(event.target.checked)} />
@@ -748,7 +748,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     <CauseSheet open={!!review} onClose={() => { if (!loading) { setReview(null); setReceipt(null); } }}
       title={review?.kind === "proof" ? c("Send proof for review?") : review?.kind === "release" ? c("Claim this payout?") : review?.kind === "fee" ? c("Claim your benefit?") : c("Review refund")} closeLabel={c("Close")}>
       {review?.kind === "proof" ? <p className={styles.sheetLine}>{c("{title} · stage {n}. The photo hash and note will be anchored on Stellar.", { title: review.value.title, n: review.value.stageIndex + 1 })}</p>
-        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and the Disaster Vault.", { amount: reviewAmount ?? "", toYou: exactAmount(toYouStroops), to: payTo, service: exactAmount(serviceStroops) })}</p>
+        : review?.kind === "release" ? <p className={styles.sheetLine}>{c("{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and disaster relief.", { amount: reviewAmount ?? "", toYou: exactAmount(toYouStroops), to: payTo, service: exactAmount(serviceStroops) })}</p>
           : review?.kind === "fee" ? <p className={styles.sheetLine}>{c("{amount} goes to your wallet. Donors see this claim on the cause page.", { amount: reviewAmount ?? "" })}</p>
             : review ? <p className={styles.sheetLine}>{c("{amount} to your donor wallet.", { amount: reviewAmount ?? "" })}</p> : null}
       {review?.kind === "release" && campaign.feeClaims && campaign.config.organizerFeeBps > 0 &&

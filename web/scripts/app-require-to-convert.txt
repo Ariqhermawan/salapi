@@ -1,6 +1,5 @@
 scripts/account-details-ui.test.mts
 scripts/account-details.test.mts
-scripts/account-photo-csp.test.mts
 scripts/account-photo-read.test.mts
 scripts/account-spending-support.test.mts
 scripts/activity-receipt-page.test.mts

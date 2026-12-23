@@ -27,7 +27,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Are there fees?", body: [
         "Salapi pays the network fee for your transactions, up to 100 XLM per transaction, and up to 50 transactions or 200 XLM per wallet every 24 hours. Above that limit, or when Salapi can't cover the fee, the transaction is refused and nothing is sent.",
-        "Sending to an @username has no Salapi fee. Withdraw has a $0.25 Salapi fee. Donations include 1% for the Disaster Vault, 1% for Salapi and the organizer fee of 0–5%. Tips include 1% for the Disaster Vault and 1% for Salapi.",
+        "Sending to an @username has no Salapi fee. Withdraw has a $0.25 Salapi fee. Donations include 1% for disaster relief, 1% for Salapi and the organizer fee of 0–5%. Tips include 1% for disaster relief and 1% for Salapi.",
       ] },
       { title: "What are the risks?", body: [], bullets: [
         "Circle, the issuer of USDC, can freeze the USDC at a given address.",
@@ -42,7 +42,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Any Testnet USDC left in your wallet goes back to Salapi first, then the account is deleted. Privacy explains what is deleted and what stays.",
       ] },
       { title: "Are my transactions public?", body: [
-        "Yes. Every transaction is recorded on the Stellar network, and anyone can look it up by wallet address. In the app, a donation to a cause shows your @username unless you choose to donate anonymously. A direct gift to the Disaster Vault always shows your @username, or a short wallet address if you have none.",
+        "Yes. Every transaction is recorded on the Stellar network, and anyone can look it up by wallet address. In the app, a donation to a cause shows your @username unless you choose to donate anonymously.",
       ] },
     ],
   },
@@ -63,7 +63,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "May bayad ba?", body: [
         "Binabayaran ng Salapi ang network fee ng mga transaksyon mo, hanggang 100 XLM bawat transaksyon, at hanggang 50 transaksyon o 200 XLM bawat wallet kada 24 oras. Lampas sa limit na iyon, o kapag hindi kayang bayaran ng Salapi ang fee, tatanggihan ang transaksyon at walang maipapadala.",
-        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw. Kasama sa donation ang 1% para sa Disaster Vault, 1% para sa Salapi at ang 0–5% na organizer fee. Kasama sa tip ang 1% para sa Disaster Vault at 1% para sa Salapi.",
+        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw. Kasama sa donation ang 1% para sa tulong sa sakuna, 1% para sa Salapi at ang 0–5% na organizer fee. Kasama sa tip ang 1% para sa tulong sa sakuna at 1% para sa Salapi.",
       ] },
       { title: "Ano ang mga panganib?", body: [], bullets: [
         "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address.",
@@ -78,7 +78,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Babalik muna sa Salapi ang natitirang Testnet USDC sa wallet mo, saka buburahin ang account. Ipinapaliwanag ng Privacy kung anong data ang binubura at ano ang nananatili.",
       ] },
       { title: "Public ba ang mga transaksyon ko?", body: [
-        "Oo. Nakatala sa Stellar network ang bawat transaksyon, at puwede itong tingnan ng kahit sino gamit ang wallet address. Sa app, ipinapakita ng donation sa cause ang @username mo maliban kung pinili mong mag-donate nang anonymous. Laging ipinapakita ng direktang ambag sa Disaster Vault ang @username mo, o ang pinaikling wallet address kung wala ka nito.",
+        "Oo. Nakatala sa Stellar network ang bawat transaksyon, at puwede itong tingnan ng kahit sino gamit ang wallet address. Sa app, ipinapakita ng donation sa cause ang @username mo maliban kung pinili mong mag-donate nang anonymous.",
       ] },
     ],
   },
@@ -99,7 +99,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Apakah ada biayanya?", body: [
         "Salapi membayar biaya jaringan transaksimu, sampai 100 XLM per transaksi, dan sampai 50 transaksi atau 200 XLM per wallet per 24 jam. Di atas batas itu, atau saat Salapi tidak bisa menanggung biayanya, transaksi ditolak tanpa terkirim.",
-        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana dipotong biaya Salapi $0.25. Donasi dipotong 1% Disaster Vault, 1% Salapi, dan bagian penggalang dana 0–5%. Tip dipotong 1% Disaster Vault dan 1% Salapi.",
+        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana dipotong biaya Salapi $0.25. Donasi dipotong 1% untuk bantuan bencana, 1% untuk Salapi, dan bagian penggalang dana 0–5%. Tip dipotong 1% untuk bantuan bencana dan 1% untuk Salapi.",
       ] },
       { title: "Apa risikonya?", body: [], bullets: [
         "Circle, penerbit USDC, bisa membekukan USDC di alamat tertentu.",
@@ -114,7 +114,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Sisa USDC Testnet di wallet kembali ke Salapi lebih dulu, lalu akun dihapus. Halaman Privasi menjelaskan data apa yang dihapus dan apa yang tetap ada.",
       ] },
       { title: "Apakah transaksi saya publik?", body: [
-        "Ya. Setiap transaksi tercatat di jaringan Stellar dan bisa dilihat siapa saja lewat alamat wallet. Di aplikasi, donasi ke galang dana menampilkan @username kecuali kamu memilih berdonasi secara anonim. Sumbangan langsung ke Disaster Vault selalu menampilkan @username, atau alamat wallet singkat jika kamu tidak punya.",
+        "Ya. Setiap transaksi tercatat di jaringan Stellar dan bisa dilihat siapa saja lewat alamat wallet. Di aplikasi, donasi ke galang dana menampilkan @username kecuali kamu memilih berdonasi secara anonim.",
       ] },
     ],
   },
@@ -135,7 +135,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Có mất phí không?", body: [
         "Salapi trả phí mạng cho các giao dịch của bạn, tối đa 100 XLM mỗi giao dịch, và tối đa 50 giao dịch hoặc 200 XLM mỗi ví trong 24 giờ. Vượt quá giới hạn đó, hoặc khi Salapi không thể trả phí, giao dịch bị từ chối và không có gì được gửi.",
-        "Gửi đến @username không mất phí Salapi. Rút tiền mất phí Salapi $0,25. Mỗi khoản quyên góp gồm 1% cho Disaster Vault, 1% cho Salapi và phí người tổ chức 0–5%. Mỗi khoản tip gồm 1% cho Disaster Vault và 1% cho Salapi.",
+        "Gửi đến @username không mất phí Salapi. Rút tiền mất phí Salapi $0,25. Mỗi khoản quyên góp gồm 1% cho cứu trợ thiên tai, 1% cho Salapi và phí người tổ chức 0–5%. Mỗi khoản tip gồm 1% cho cứu trợ thiên tai và 1% cho Salapi.",
       ] },
       { title: "Có những rủi ro gì?", body: [], bullets: [
         "Circle, đơn vị phát hành USDC, có thể đóng băng USDC tại một địa chỉ nhất định.",
@@ -150,7 +150,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "USDC Testnet còn lại trong ví sẽ được trả về Salapi trước, sau đó tài khoản bị xóa. Trang Quyền riêng tư giải thích dữ liệu nào bị xóa và dữ liệu nào được giữ lại.",
       ] },
       { title: "Giao dịch của tôi có công khai không?", body: [
-        "Có. Mọi giao dịch đều được ghi trên mạng Stellar và ai cũng có thể tra cứu qua địa chỉ ví. Trong ứng dụng, khoản quyên góp cho một mục đích hiển thị @username của bạn, trừ khi bạn chọn quyên góp ẩn danh. Khoản ủng hộ trực tiếp vào Disaster Vault luôn hiển thị @username, hoặc địa chỉ ví rút gọn nếu bạn chưa có.",
+        "Có. Mọi giao dịch đều được ghi trên mạng Stellar và ai cũng có thể tra cứu qua địa chỉ ví. Trong ứng dụng, khoản quyên góp cho một mục đích hiển thị @username của bạn, trừ khi bạn chọn quyên góp ẩn danh.",
       ] },
     ],
   },

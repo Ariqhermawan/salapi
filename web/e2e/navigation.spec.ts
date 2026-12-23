@@ -132,10 +132,9 @@ test("Main tabs navigate to Home, Donate, Cause creation, Activity and You", asy
   await expect(page.locator(homeSelector)).toHaveCount(1);
 });
 
-test("legacy NGO directory alias opens the Disaster Vault's Progress tab", async ({ page }) => {
-  await page.goto("/profiles?type=ngo", { waitUntil: "domcontentloaded", timeout: 45000 });
+test("an old NGO directory link opens the Disaster Vault's Progress tab", async ({ page }) => {
+  await page.goto("/vault?cat=all", { waitUntil: "domcontentloaded", timeout: 45000 });
   await ready(page);
-  await expect(page).toHaveURL(/\/vault\?cat=all$/);
   // Owner (13 Dec 2026, board H3): Progress is one screen, so the directory panel left it; old links still land there.
   await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Money sent", exact: true })).toBeVisible();

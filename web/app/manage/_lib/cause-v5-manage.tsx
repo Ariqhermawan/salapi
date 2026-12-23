@@ -2,8 +2,8 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 import {
-  causeV5CheckDestination, causeV5ConfirmProof, causeV5ConfirmShare, causeV5ConfirmWithdraw, causeV5MarkSeen, causeV5PrepareProof,
-  causeV5PrepareShare, causeV5PrepareWithdraw, causeV5Reconcile, causeV5SendAgain,
+  causeV5CheckDestination, causeV5ConfirmAddress, causeV5ConfirmProof, causeV5ConfirmShare, causeV5ConfirmWithdraw, causeV5MarkSeen,
+  causeV5PrepareAddress, causeV5PrepareProof, causeV5PrepareShare, causeV5PrepareWithdraw, causeV5Reconcile, causeV5SendAgain,
 } from "@/app/cause-v5-actions";
 import ManageScreen from "@/components/cause-v5/ManageScreen";
 import type { CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
@@ -16,7 +16,7 @@ import CauseV5Unreadable from "./CauseV5Unreadable";
 
 const ACTIONS: CauseV5OrganizerActions = {
   checkDestination: causeV5CheckDestination, prepareWithdraw: causeV5PrepareWithdraw, confirmWithdraw: causeV5ConfirmWithdraw, sendAgain: causeV5SendAgain,
-  reconcile: causeV5Reconcile, markSeen: causeV5MarkSeen, prepareProof: causeV5PrepareProof, confirmProof: causeV5ConfirmProof,
+  prepareAddress: causeV5PrepareAddress, confirmAddress: causeV5ConfirmAddress, reconcile: causeV5Reconcile, markSeen: causeV5MarkSeen, prepareProof: causeV5PrepareProof, confirmProof: causeV5ConfirmProof,
   prepareShare: causeV5PrepareShare, confirmShare: causeV5ConfirmShare,
 };
 

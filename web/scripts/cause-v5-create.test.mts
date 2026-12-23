@@ -298,8 +298,7 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.deepEqual([await off.actions.causeV5OwnedCauses(), off.calls], [{ ok: true, rows: [] }, []], "off: nothing at all is read");
 });
 
-test("the public catalog answers by the switch only: not there while off, unlisted in preview, the cards once it is default", async () => {
-  assert.deepEqual([(await catalog(wizard({ phase: "off" }))).status], [404]);
+test("the public catalog answers by the switch only: unlisted while off and in preview, the cards once it is default", async () => {
   const w = wizard({ phase: "default" });
   assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
   const own = w.chain.launched[0];
@@ -327,6 +326,10 @@ test("the public catalog answers by the switch only: not there while off, unlist
   w.chain.rpcDown = true;
   const down = await catalog(w);
   assert.deepEqual([down.status, down.edge], [503, null]);
-  const preview = await catalog(wizard());
-  assert.deepEqual([preview.status, preview.body.listed, preview.body.page?.causes, preview.edge], [200, false, [], null]);
+  for (const phase of ["off", "preview"]) {
+    const unlisted = wizard({ phase });
+    unlisted.calls.length = 0;
+    const { status, body, edge } = await catalog(unlisted);
+    assert.deepEqual([status, body.listed, body.page?.causes, edge, unlisted.calls], [200, false, [], "max-age=10, stale-while-revalidate=20", []], phase);
+  }
 });

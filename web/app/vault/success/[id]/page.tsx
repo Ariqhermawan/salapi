@@ -4,9 +4,9 @@ import { vaultFlowOrigin } from "@/lib/vault-flow";
 import { PrototypeDisasterVaultSuccessScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import { disasterV4ContributionReceipt, disasterV4State } from "@/app/disaster-v4-actions";
 import VaultContributionReceiptScreen from "@/components/screens/VaultContributionReceiptScreen";
-import { ANY_PINNED_VAULT } from "@/lib/vault-key";
+import { ANY_PINNED_VAULT, VAULT_HIDDEN } from "@/lib/vault-key";
 
-export const metadata = { title: "Vault contribution · Salapi" };
+export const metadata = { title: "Disaster relief gift · Salapi" };
 export const dynamic = "force-dynamic";
 
 /** The receipt of one confirmed Vault contribution, read from the chain and
@@ -22,7 +22,7 @@ export default async function DisasterVaultReceiptPage({ params, searchParams }:
   const receipt = await disasterV4ContributionReceipt(id, ANY_PINNED_VAULT);
   if (!receipt.ok && receipt.code === "unauthenticated")
     redirect(`/signin?${new URLSearchParams({ next: `/vault/success/${encodeURIComponent(id)}` })}`);
-  const pool = receipt.ok ? await disasterV4State(receipt.vaultKey) : null;
+  const pool = receipt.ok && !VAULT_HIDDEN ? await disasterV4State(receipt.vaultKey) : null;
   return <VaultContributionReceiptScreen receipt={receipt.ok ? receipt : null} unavailable={!receipt.ok && receipt.code === "unavailable"}
     vaultBalanceStroops={pool?.ok ? pool.status.balance : null} from={from} />;
 }

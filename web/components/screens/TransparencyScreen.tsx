@@ -15,7 +15,7 @@ import TypeInRow from "@/components/wallet/TypeInRow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
-import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
+import { partnerWalletPath, VAULT_FACTS, VAULT_HIDDEN, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
 import { deadlineDay, disasterStatus, lastFeaturedDisaster, takesDonations, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -155,6 +155,8 @@ async function readPartnerAssignment(reference: string, vaultKey: VaultKey, sign
 function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vaultKey: VaultKey }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
+  // The viewer's own reference, not this disaster's: it is the one that lets a partner in.
+  const partnerLink = useSearchParams().get("partner");
   const [result, setResult] = useState<PartnerAssignmentResult | null>(null);
   useEffect(() => {
     // A GET, not the Server Action: Server Actions run one at a time, so this read waited for the pool's to finish.
@@ -173,7 +175,7 @@ function FeaturedPartnerStatus({ reference, vaultKey }: { reference: string; vau
             : <div className={vault.partnerCols}>
               {[assignment.first, assignment.second].map((wallet, index) => {
                 const accepted = index === 0 ? assignment.first_accepted : assignment.second_accepted;
-                return <Link key={wallet} className={vault.partnerCol} href={`/ngo/${wallet}`}>
+                return <Link key={wallet} className={vault.partnerCol} href={partnerWalletPath(wallet, partnerLink)}>
                   <span className={vault.partnerColTop}><span className={vault.partnerMark} aria-hidden="true">{index + 1}</span><RiArrowRightSLine size={18} aria-hidden="true" /></span>
                   <strong>{copy("Partner wallet {n}").replace("{n}", String(index + 1))}</strong>
                   <small>{wallet.slice(0, 7)}…{wallet.slice(-5)}</small>
@@ -513,8 +515,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     params.delete("cat");
     params.delete("ngo");
     // An explicit vault (`?vault=usdc-v4`) is served to a partner only with its reference, so the two stay together;
-    // without one, a tab switch drops the partner link as before.
-    if (!params.has("vault")) params.delete("partner");
+    // without one, a tab switch drops the partner link as before, unless the Vault is hidden: then it is all that opens
+    // this page for the partner, on a reload too.
+    if (!VAULT_HIDDEN && !params.has("vault")) params.delete("partner");
     params.set("tab", tab);
     const query = params.toString();
     // Owner (13 Dec 2026, "motion ... ga smooth"): a tab is a view this screen reads in the browser, so it switches at
@@ -668,8 +671,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     <>
       {/* [C3] The XLM vault (CB76) stays reachable from the USDC one: its pool, proposals, partner payouts and history.
           Only where the USDC vault is the viewer's current vault: a guardian or partner who opened it by its key still
-          has CB76 as their current vault, so it is not "earlier" for them. */}
-      {vaultKey === "usdc-v4" && contributeOffered ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
+          has CB76 as their current vault, so it is not "earlier" for them. While the Vault is hidden nobody contributes, and
+          the guardians who still open it need this way to CB76. */}
+      {vaultKey === "usdc-v4" && (contributeOffered || VAULT_HIDDEN) ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
         <h2 id="legacy-v4-title" style={{ fontSize: 14 }}>{copy("Earlier Disaster Vault · Testnet")}</h2>
         <p>{copy("Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.")}</p>
         <Link className={styles.receiptLink} href="/vault/legacy-v4">

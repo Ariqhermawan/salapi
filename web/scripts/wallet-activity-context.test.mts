@@ -145,7 +145,7 @@ test("refunds never appear as arisan winnings or campaign donations", () => {
 test("Disaster Vault contribution is native XLM with a separate pool purpose", () => {
   const { record, item } = receipt(configured.disaster, "contribute", [addr(), sc(100000000n, "i128")]);
   const context = harness().activityContextFromRecord(item, record, wallet);
-  assert.equal(context?.type, "disaster-contribution"); assert.equal(activityContextHref(context), "/vault");
+  assert.equal(context?.type, "disaster-contribution"); assert.equal(activityContextHref(context, false, false), "/vault");
 });
 
 test("v4 pair-pool contributions and two-recipient payout receipts keep the Disaster Vault route", () => {
@@ -155,7 +155,7 @@ test("v4 pair-pool contributions and two-recipient payout receipts keep the Disa
   const payout = receipt(configured.disasterV4, "execute", [addr(other), sc(4n, "u64")], "received", other);
   const context = h.activityContextFromRecord(payout.item, payout.record, wallet);
   assert.equal(context?.type, "disaster-payout"); assert.equal(context?.referenceId, "4");
-  assert.equal(activityContextHref(context), "/vault");
+  assert.equal(activityContextHref(context, false, false), "/vault");
 });
 
 test("the USDC Disaster Vault's contributions and payouts read as Disaster Vault rows, matched on their asset (PR-10)", () => {
@@ -174,7 +174,7 @@ test("the USDC Disaster Vault's contributions and payouts read as Disaster Vault
   assert.equal(contribution.item.asset.code, "USDC");
   const contributed = h.activityContextFromRecord(contribution.item, contribution.record, wallet, deployments);
   assert.equal(contributed?.type, "disaster-contribution");
-  assert.equal(activityContextHref(contributed), "/vault");
+  assert.equal(activityContextHref(contributed, false, false), "/vault");
   assert.equal(filterWalletActivity([{ ...contribution.item, context: contributed }], "donated").length, 1);
   const payout = usdcReceipt(usdcVault, "execute", [addr(other), sc(4n, "u64")], "received", other);
   const paid = h.activityContextFromRecord(payout.item, payout.record, wallet, deployments);
@@ -211,7 +211,8 @@ test("once the USDC vault is the viewer's current vault, CB76 rows open /vault/l
   const singleAdmin = withContext(configured.disaster, "contribute", [addr(), sc(100000000n, "i128")]);
   const donation = withContext(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]);
   const items = [legacyContribution, legacyPayout, usdcContribution, usdcPayout, singleAdmin, donation];
-  const hrefs = (rows: WalletActivityItem[]) => rows.map(row => activityContextHref(row.context));
+  // Its own links, as they are once the Vault is shown again; scripts/vault-hidden.test.mts covers it hidden.
+  const hrefs = (rows: WalletActivityItem[]) => rows.map(row => activityContextHref(row.context, false, false));
   // Off, or a viewer the switch has not picked: CB76 is current, so the very same rows come back and every link is as today.
   const off = h.markArchivedVaultRows(items, "legacy-v4", deployments);
   assert.equal(off, items);

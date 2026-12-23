@@ -101,7 +101,7 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "passkey_wallet": return t("This is for wallets that sign in with Google or email for now.");
     case "frozen": return t("Salapi stopped this cause. Donors can take back what is left. What you already earned can still be moved.");
     case "under_review": return t("Salapi is checking a report. Withdrawals wait until this is done.");
-    case "open_report": return t("Salapi is checking a report. You can't add photos until this is done.");
+    case "open_report": return t("Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest.");
     default: return t("That didn't work, and nothing was sent. Try again in a moment.");
   }
 }

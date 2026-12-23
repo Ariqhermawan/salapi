@@ -5,7 +5,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, RiHeart3Line, RiInformationLine, RiLock2Line, RiTimeLine } from "@remixicon/react";
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
@@ -13,8 +13,10 @@ import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/componen
 import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
+import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
+import { droppingMoneyReads, invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { cx, ends, lastFour, receiptHref, useCauseV5 } from "./parts";
 import ProofSheet from "./ProofSheet";
@@ -25,15 +27,19 @@ import styles from "./CauseV5.module.css";
 const RECONCILE_MS = 5_000;
 const RECONCILE_TRIES = 72;
 const PAYMENT_LIFE_MS = 5 * 60_000;
+/** The actions that move no money: an address check, a review, another look at Stellar, "Yes, I see it". */
+const QUIET = /^(?:check|prepare|reconcile|markSeen)/;
 
 type Sheet = "history" | "help" | "proof" | "share" | "how" | null;
 
-export default function ManageScreen({ view: served, actions, withdraw }: {
+export default function ManageScreen({ view: served, actions: given, withdraw }: {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions;
   /** This is the withdraw address (`/manage/v5-1/withdraw`): the sheet is open, on the camera when `scan`. */
   withdraw?: { scan: boolean };
 }) {
   const { t, moment, clock, day } = useCauseV5();
+  // Home keeps what each cause still holds: here and in the sheets below, a write drops it.
+  const actions = useMemo(() => droppingMoneyReads(given, QUIET), [given]);
   const router = useRouter();
   const goBack = useGoBack("/app");
   const web = useWebView();
@@ -42,7 +48,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   // A fresh read from the server replaces what an action answered before it.
   if (from !== served) { setFrom(served); setView(served); }
   const canStart = view.can.withdraw.allowed && view.recordsAvailable;
-  const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart, id: 0, start: { scan: withdraw?.scan } });
+  // The camera loads the withdraw address anew, also while naming another address for money that waits in the cause wallet.
+  const waits = withdraw?.scan && view.can.send.allowed && view.withdrawals[0]?.state === "not_sent" ? view.withdrawals[0] : undefined;
+  const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart || !!waits, id: 0, start: { scan: withdraw?.scan, held: waits } });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState<"send" | "seen" | "share" | "read" | null>(null);
   const [problem, setProblem] = useState<ScreenProblem | null>(null);
@@ -60,8 +68,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
   const steps = shownSteps(view);
   // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
-  // It reads as closed a year later, and then only the server's answer tells.
-  const frozen = view.state === "Frozen" || problem === "frozen", over = steps.withdraw === "locked";
+  // It reads as closed a year later, and then `can.send` still says it.
+  const stop = view.can.send.allowed ? null : view.can.send.reason;
+  const frozen = view.state === "Frozen" || stop === "frozen" || problem === "frozen", over = steps.withdraw === "locked";
   const checking = last?.state === "checking" || unanswered;
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
 
@@ -93,18 +102,19 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
         setLost(now => now && asked > now.until + RECONCILE_MS ? null : now);
       }).catch(() => { /* Read again on the next turn. */ });
     }, RECONCILE_MS);
-    return () => { active = false; window.clearInterval(timer); };
+    // Settled, or left before it was: what Home read meanwhile may be from before the payment landed.
+    return () => { active = false; window.clearInterval(timer); invalidateMoneyReads(); };
   }, [checking, view.routeId]);
 
   const openWithdraw = (start: WithdrawStart = {}) => { setSheet(null); setProblem(null); setFlow(now => ({ open: true, id: now.id + 1, start })); };
   const closeWithdraw = () => { setFlow(now => ({ ...now, open: false })); if (withdraw) router.replace(`/manage/${view.routeId}`, { scroll: false }); };
 
-  const blockLine = (reason: CauseV5BlockReason, step: "withdraw" | "proof" | "claim") =>
+  const blockLine = (reason: CauseV5BlockReason) =>
     reason === "withdrawals_closed" ? t("Withdrawals closed on {date}.", { date: day(view.withdrawClosesAt) })
-      : reason === "under_review" && step === "proof" ? problemText(t, "open_report", ex) : problemText(t, reason, ex);
+      : problemText(t, reason, ex);
   /** Reasons the page already says in another way (the step is locked, a card asks, the amount is $0.00). */
   const saidElsewhere: CauseV5BlockReason[] = ["nothing_to_withdraw", "withdrawal_in_flight", "arrival_not_confirmed", "nothing_withdrawn", "nothing_new_to_prove", "proof_needed", "nothing_to_claim"];
-  const blocked = (step: "withdraw" | "proof" | "claim") => { const can = view.can[step]; return can.allowed || saidElsewhere.includes(can.reason) ? null : <p className={cx(styles.small, styles.warn)}>{blockLine(can.reason, step)}</p>; };
+  const blocked = (step: "withdraw" | "proof" | "claim") => { const can = view.can[step]; return can.allowed || saidElsewhere.includes(can.reason) ? null : <p className={cx(styles.small, styles.warn)}>{blockLine(can.reason)}</p>; };
 
   const amountOf = (row: CauseV5Withdrawal) => money(row.arriveUnits);
   const receipt = (row: CauseV5Withdrawal) => row.hash ? <Link className={styles.link} href={receiptHref(row.hash)}>{t("See receipt")}</Link> : null;
@@ -113,15 +123,16 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const standing = checking ? <Standing tone="wait" icon={<RiTimeLine size={20} aria-hidden />} title={t("Checking with Stellar")}>
       <p role="status">{unanswered ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
     </Standing>
-    : last?.state === "not_sent" && frozen ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
+    : last?.state === "not_sent" && (frozen || stop === "under_review") ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
       <p>{t("It is not lost. It is still in this cause's own wallet.")}</p>
-      <p>{t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex })}</p>
+      <p>{frozen ? t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex }) : t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
       <WalletButton busy={busy === "send"} onClick={() => void act("send", () => actions.sendAgain(last.id))}>{t("Send again")}</WalletButton>
       <p>{t("This repeats only the last payment, to the same address.")}</p>
+      <WalletButton kind="secondary" disabled={busy !== null} onClick={() => openWithdraw({ held: last })}>{t("Use a different address")}</WalletButton>
     </Standing>
       : last?.state === "sent" && practice ? <Standing tone="done" icon={<RiCheckLine size={20} aria-hidden />} title={t("{amount} reached the practice exchange", { amount: amountOf(last) })}>
         <p>{t("Checked on Stellar. On Mainnet we will ask if you see it in your own exchange.")}</p>
@@ -211,7 +222,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   </section>;
 
   const history = view.withdrawals.length ? <ul className={styles.history}>{view.withdrawals.map(row => <li key={row.id}>
-      <span className={styles.text}><b>{amountOf(row)} · {moment(row.at)}</b><small>{row.first ? t("First withdrawal, to check the address") : row.note}</small></span>
+      <span className={styles.text}><b>{amountOf(row)} · {moment(row.at)}</b><small>{row.note === FIRST_WITHDRAWAL_NOTE ? t("First withdrawal, to check the address") : row.note}</small></span>
       {row.state === "arrived" || row.state === "sent" ? receipt(row) : <span className={styles.small}>{row.state === "checking" ? t("Checking with Stellar") : row.state === "not_sent" ? t("Not yet") : null}</span>}
     </li>)}</ul> : <p className={styles.small}>{t("No withdrawals yet")}</p>;
 

@@ -297,6 +297,7 @@ export const DISASTER_VAULT_COPY = {
   "Share": ["I-share", "Bagikan", "Chia sẻ"],
   "Copy link": ["Kopyahin ang link", "Salin link", "Sao chép liên kết"],
   "The vault now holds {amount}": ["{amount} na ang laman ng vault", "Isi vault sekarang {amount}", "Quỹ hiện có {amount}"],
+  "You gave {amount} for disaster relief": ["Nagbigay ka ng {amount} para sa tulong sa sakuna", "Kamu menyumbang {amount} untuk bantuan bencana", "Bạn đã góp {amount} cho cứu trợ thiên tai"],
   "You gave {amount} to the Disaster Vault": ["Nag-ambag ka ng {amount} sa Disaster Vault", "Kamu menyumbang {amount} ke Disaster Vault", "Bạn đã góp {amount} vào Disaster Vault"],
   // Board J1 (owner pick, 13 Dec 2026): the contribution receipt.
   "Thank you!": ["Salamat!", "Terima kasih!", "Cảm ơn bạn!"],
@@ -340,6 +341,7 @@ export const DISASTER_VAULT_COPY = {
   "Receipt not found": ["Hindi mahanap ang receipt", "Bukti transaksi tidak ditemukan", "Không tìm thấy biên nhận"],
   "The Testnet receipt could not be read right now. Try again in a moment.": ["Hindi mabasa ang Testnet receipt ngayon. Subukan ulit mamaya.", "Bukti transaksi Testnet belum bisa dibaca sekarang. Coba lagi sebentar, ya.", "Hiện chưa đọc được biên nhận Testnet. Vui lòng thử lại sau giây lát."],
   "This link may be old, or the contribution was made from another wallet.": ["Baka luma na ang link na ito, o galing sa ibang wallet ang ambag.", "Link ini mungkin sudah lama, atau kontribusinya dibuat dari wallet lain.", "Liên kết này có thể đã cũ, hoặc khoản đóng góp được thực hiện từ ví khác."],
+  "Open Activity": ["Buksan ang Aktibidad", "Buka Aktivitas", "Mở Hoạt động"],
   "Open the vault": ["Buksan ang vault", "Buka vault", "Mở quỹ"],
   "and": ["at", "dan", "và"],
   "No contributions in the last {days} days": ["Walang ambag sa huling {days} araw", "Belum ada kontribusi dalam {days} hari terakhir", "Không có khoản đóng góp nào trong {days} ngày qua"],
@@ -348,6 +350,7 @@ export const DISASTER_VAULT_COPY = {
   "See the full record on Stellar Expert": ["Tingnan ang buong record sa Stellar Expert", "Lihat catatan lengkap di Stellar Expert", "Xem toàn bộ lịch sử trên Stellar Expert"],
 
   // The USDC Disaster Vault (DESIGN.md PR-10). The XLM vault's lines above stay as they are.
+  "New contributions are closed for now. Nothing was sent.": ["Sarado muna ang mga bagong ambag. Walang naipadala.", "Kontribusi baru ditutup dulu. Tidak ada dana yang terkirim.", "Tạm đóng nhận đóng góp mới. Chưa có khoản nào được gửi."],
   "The Disaster Vault changed. Review again.": ["May nagbago sa Disaster Vault. I-review ulit.", "Disaster Vault sudah berubah. Cek lagi, ya.", "Disaster Vault vừa thay đổi. Vui lòng xem lại."],
   // NETWORK_FEE_SPONSOR_MODE=on (FEE-SPONSORSHIP.md): Salapi pays the Stellar network fee of a contribution.
   "Network fee · Paid by Salapi": ["Network fee · Sagot ng Salapi", "Biaya jaringan · Ditanggung Salapi", "Phí mạng · Salapi chi trả"],
@@ -470,7 +473,7 @@ export const DISASTER_VAULT_COPY = {
   "See all": ["Tingnan lahat", "Lihat semua", "Xem tất cả"],
   "Open photo {n} of {total}": ["Buksan ang larawan {n} sa {total}", "Buka foto {n} dari {total}", "Mở ảnh {n} trên {total}"],
   "In the news": ["Nasa balita", "Di berita", "Trên báo chí"],
-  "Illustration on Testnet: a real event, real news and real aid groups, so you can picture how the Vault helps. No real money moves, and the aid groups are not Salapi partners yet.": ["Ilustrasyon sa Testnet: totoong pangyayari, totoong balita at totoong aid group, para maisip mo kung paano tumutulong ang Vault. Walang totoong perang gumagalaw, at hindi pa partner ng Salapi ang mga aid group.", "Ilustrasi di Testnet: kejadian nyata, berita nyata, dan lembaga bantuan nyata, supaya kamu bisa membayangkan cara Vault membantu. Tidak ada uang sungguhan yang berpindah, dan lembaga bantuan ini belum menjadi mitra Salapi.", "Minh họa trên Testnet: sự kiện thật, tin tức thật và nhóm cứu trợ thật, để bạn hình dung Vault giúp đỡ thế nào. Không có tiền thật nào được chuyển, và các nhóm cứu trợ chưa phải là đối tác của Salapi."],
+  "Illustration on Testnet: a real event, real news and real aid groups, so you can picture how disaster relief works. No real money moves, and the aid groups are not Salapi partners yet.": ["Ilustrasyon sa Testnet: totoong pangyayari, totoong balita at totoong aid group, para maisip mo kung paano gumagana ang tulong sa sakuna. Walang totoong perang gumagalaw, at hindi pa partner ng Salapi ang mga aid group.", "Ilustrasi di Testnet: kejadian nyata, berita nyata, dan lembaga bantuan nyata, supaya kamu bisa membayangkan cara bantuan bencana bekerja. Tidak ada uang sungguhan yang berpindah, dan lembaga bantuan ini belum menjadi mitra Salapi.", "Minh họa trên Testnet: sự kiện thật, tin tức thật và nhóm cứu trợ thật, để bạn hình dung cứu trợ thiên tai diễn ra thế nào. Không có tiền thật nào được chuyển, và các nhóm cứu trợ chưa phải là đối tác của Salapi."],
   "Video: {label}.": ["Video: {label}.", "Video: {label}.", "Video: {label}."],
   "Aid groups": ["Mga aid group", "Lembaga bantuan", "Nhóm cứu trợ"],
   "20% of the Vault, half each": ["20% ng Vault, tig-kalahati", "20% dari Vault, masing-masing setengah", "20% của Vault, mỗi nhóm một nửa"],
@@ -484,6 +487,7 @@ export const DISASTER_VAULT_COPY = {
   "Open in Google Maps": ["Buksan sa Google Maps", "Buka di Google Maps", "Mở trong Google Maps"],
   "Got from Salapi": ["Natanggap mula sa Salapi", "Diterima dari Salapi", "Đã nhận từ Salapi"],
   "Nothing: example only": ["Wala: halimbawa lang", "Belum ada: hanya contoh", "Chưa có gì: chỉ là ví dụ"],
+  "Facts on this page come from the group's own website. Salapi shows the group as an example; it has not invited or paid them.": ["Galing sa sariling website ng group ang mga detalye sa page na ito. Ipinapakita ito ng Salapi bilang halimbawa; hindi pa sila inimbitahan o binayaran ng Salapi.", "Fakta di halaman ini diambil dari situs web lembaga itu sendiri. Salapi menampilkannya sebagai contoh; Salapi belum mengundang atau membayar mereka.", "Thông tin trên trang này lấy từ trang web của chính nhóm. Salapi hiển thị nhóm như một ví dụ; Salapi chưa mời hay trả tiền cho họ."],
   "Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.": ["Galing sa sariling website ng group ang mga detalye sa page na ito. Ipinapakita ito ng Salapi para maisip mo kung saan mapupunta ang 20%; hindi pa sila inimbitahan o binayaran ng Salapi.", "Fakta di halaman ini diambil dari situs web lembaga itu sendiri. Salapi menampilkannya supaya kamu bisa membayangkan ke mana 20% akan disalurkan; Salapi belum mengundang atau membayar mereka.", "Thông tin trên trang này lấy từ trang web của chính nhóm. Salapi hiển thị nhóm để bạn hình dung 20% sẽ đi đâu; Salapi chưa mời hay trả tiền cho họ."],
   "Pontianak under haze, 26 Aug 2026": ["Pontianak sa ilalim ng usok, 26 Ago 2026", "Pontianak diselimuti kabut asap, 26 Agu 2026", "Pontianak chìm trong khói mù, 26/8/2026"],
   "How the 2004 tsunami spread across the Indian Ocean (USGS simulation)": ["Paano kumalat ang tsunami noong 2004 sa Indian Ocean (simulasyon ng USGS)", "Cara tsunami 2004 menyebar di Samudra Hindia (simulasi USGS)", "Sóng thần năm 2004 lan khắp Ấn Độ Dương ra sao (mô phỏng của USGS)"],

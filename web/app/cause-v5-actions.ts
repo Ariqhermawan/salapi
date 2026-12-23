@@ -1,22 +1,24 @@
 "use server";
 
-import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import { withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
+import { BASE_FEE, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { parseExchangeMemo, withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
-  CauseV5AddressCode, CauseV5DestinationInput, CauseV5Failure, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
+  CauseV5AddressCode, CauseV5AddressInput, CauseV5DestinationInput, CauseV5Failure, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
 } from "@/lib/cause-v5-view";
-import { claimBlock, proofBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
+import { addressBlock, claimBlock, proofBlock, sendBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
-import { signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
+import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
+import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
-import { nowSeconds, organizerCauseV5View, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
-import { markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
+import { nowSeconds, organizerCauseV5View, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
+import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -81,8 +83,8 @@ export async function causeV5CheckDestination(input: CauseV5DestinationInput): P
 type WithdrawTerms = { gross: bigint; note: string; first: boolean; vault: bigint; salapi: bigint; organizer: bigint; toCause: bigint };
 
 /** What this organizer may withdraw to this address now, worked out from fresh reads. The amounts are the server's. */
-function withdrawTerms({ campaign, rows, passkey }: OrganizerCause, destination: ExchangeDestination, grossUnits: unknown, noteText: unknown): WithdrawTerms {
-  const block = withdrawBlock(campaign, { rows, passkey, nowSeconds: nowSeconds() }, destination);
+function withdrawTerms({ campaign, rows, reports, passkey }: OrganizerCause, destination: ExchangeDestination, grossUnits: unknown, noteText: unknown): WithdrawTerms {
+  const block = withdrawBlock(campaign, { rows, reports, passkey, nowSeconds: nowSeconds() }, destination);
   if (block) throw new CauseV5Refusal(block);
   const verified = verifiedDestinations(rows ?? []).has(destinationKey(destination.address, destination.memo));
   const rule = withdrawRule({ pool: campaign.pool, verified, organizerFeeBps: campaign.organizerFeeBps });
@@ -116,10 +118,12 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
     const terms = withdrawTerms(cause, destination, input.grossUnits, input.note);
     const refusal = await destinationRefusal(destination, ownWallets(cause), terms.toCause);
     if (refusal) throw new CauseV5Refusal(refusal);
+    const { attestor } = await verifiedCauseV5();
+    requirePermitKey(attestor);
     // The contract pays the cause wallet, so its account and USDC line must exist before the money can move.
     await ensureCauseWalletReadyFor({ causeWallet: campaign.causeWallet, contractId, campaignId: campaign.id });
     const call = { contractId, campaignId: campaign.id, gross: terms.gross, index: campaign.withdrawalCount, note: terms.note };
-    const permit = await signWithdrawPermit(call, (await verifiedCauseV5()).attestor);
+    const permit = await signWithdrawPermit(call, attestor);
     const prepared = await prepareContractCallAs(wallet.address, contractId, "withdraw", withdrawArgs(call, permit));
     const review: SavedReview = { ...destination, routeId: input.routeId, contractId, index: call.index, grossUnits: terms.gross.toString(),
       note: terms.note, first: terms.first, maxTime: prepared.maxTime, permit };
@@ -141,12 +145,13 @@ async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: b
   }
 }
 
-/** Pays the exchange once from a `held` row and records the outcome. The cause is read again first: held money of a
- *  frozen cause stays in its cause wallet until the owner decides where it goes. */
+/** Pays the exchange once from a `held` row and records the outcome. The cause and the reports on it are read again first:
+ *  while Salapi reviews one, and once it stopped the cause, that money stays in the cause wallet. */
 async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<CauseV5WithdrawalRow> {
   const cause = await readCauseV5(row.campaignId);
   if (!cause) throw new CauseV5Refusal("unavailable");
-  if (cause.campaign.frozenAt !== null) throw new CauseV5Refusal("frozen");
+  const block = sendBlock(cause.campaign, { rows: [row], reports: await readCauseV5Reports(cause.campaign) });
+  if (block) throw new CauseV5Refusal(block);
   const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId });
   const now = await readWithdrawal(row.id, row.ownerId);
   return now?.status === "forwarding" ? settled(now, causeWallet, landed) : now ?? row;
@@ -213,6 +218,59 @@ export async function causeV5SendAgain(withdrawalId: string): Promise<CauseV5Vie
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
+/** Whether this organizer may send the money of a held withdrawal to that address now. `first`: nobody has seen money
+ *  arrive there yet, so the page asks afterwards. */
+async function newAddressTerms({ row, cause }: { row: CauseV5WithdrawalRow; cause: OrganizerCause }, to: ExchangeDestination): Promise<{ first: boolean }> {
+  const block = addressBlock(cause.campaign, cause, row, to);
+  if (block) throw new CauseV5Refusal(block);
+  const refusal = await destinationRefusal(to, ownWallets(cause), row.arrive);
+  if (refusal) throw new CauseV5Refusal(refusal);
+  return { first: !verifiedDestinations(cause.rows ?? []).has(destinationKey(to.address, to.memo)) };
+}
+
+/** Reviews sending money that waits in the cause wallet to another address: all of it, however much (Ariq, 24 Dec 2026).
+ *  The review is kept as a `cause_v5_withdraw` one: it is that withdrawal's own payment, and neither Confirm accepts
+ *  the other's review. The payment is built again, from the saved row, when it is sent. */
+export async function causeV5PrepareAddress(input: CauseV5AddressInput): Promise<CauseV5WithdrawReview | CauseV5Failure> {
+  let routeId: string | undefined;
+  try {
+    const to = destinationOf(input);
+    const own = await ownWithdrawal(input.withdrawalId);
+    routeId = own.routeId;
+    const { row, cause } = own;
+    const { first } = await newAddressTerms(own, to), memo = parseExchangeMemo(to.memo);
+    if (memo.type === "invalid") throw new CauseV5Refusal("memo_invalid");
+    const payment = await prepareCauseForwardPayment({ source: cause.campaign.causeWallet, destination: to.address, amountStroops: row.arrive, memo,
+      maxTimeSeconds: CONFIRMATION_INTENT_TTL_SECONDS, expectedSequence: row.forwardSequence });
+    const intent = await createConfirmationIntent({ action: "cause_v5_withdraw", transactionXdr: payment.xdr, feeStroops: BASE_FEE, expectedWallet: cause.wallet,
+      payload: { ...to, withdrawalId: row.id, from: destinationKey(row.destination, row.memo) } });
+    return { ok: true, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt), first, note: row.note, grossUnits: row.gross.toString(),
+      arriveUnits: row.arrive.toString(), vaultUnits: row.vault.toString(), salapiUnits: row.salapi.toString(), organizerUnits: row.organizer.toString() };
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5ConfirmAddress(intentId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const intent = await consumedReview(intentId, "cause_v5_withdraw");
+    const review = record(intent.payload) ? intent.payload : {};
+    // The first Confirm may have sent it, so for a second one a failed read is never "nothing was sent".
+    const own = await ownWithdrawal(review.withdrawalId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
+    routeId = own.routeId;
+    if (intent.used) throw new CauseV5Refusal("checking");
+    const { row, cause } = own, to = destinationOf(review);
+    const { first } = await newAddressTerms(own, to);
+    // Reviewed for the address on record then: an older review never brings a dropped address back.
+    if (review.from !== destinationKey(row.destination, row.memo)) throw new CauseV5Refusal("expired");
+    const moved = await changeDestination(row, { exchange: to.exchange, destination: to.address, memo: to.memo, first,
+      practice: practiceExchange(row.ownerId)?.address === to.address });
+    if (!moved) throw new CauseV5Refusal("checking");
+    // From here the money may move, so whatever happens next is told by the saved row, never by an error.
+    try { await forward(moved, cause.campaign.causeWallet); } catch (error) { failure(error); }
+    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
 export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResult> {
   try {
     const cause = await readOrganizerCause(routeId);
@@ -261,7 +319,7 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     // A second Confirm of one review may meet the first still on its way, so a failed read is never "nothing was sent".
     const cause = await stepCause(routeId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
     const { wallet, contractId, campaign } = cause;
-    const block = kind === "proof" ? proofBlock(campaign, cause) : claimBlock(campaign, cause);
+    const block = kind === "proof" ? proofBlock(campaign, { ...cause, nowSeconds: nowSeconds() }) : claimBlock(campaign, cause);
     if (intent.used && (!block || block === "unavailable")) throw new CauseV5Refusal("checking");
     if (block) throw new CauseV5Refusal(block);
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
@@ -315,7 +373,7 @@ export async function causeV5PrepareProof(form: FormData): Promise<{ ok: true; i
     if (typeof value !== "string") throw new CauseV5Refusal("not_found");
     const cause = await stepCause(value);
     routeId = value;
-    const block = proofBlock(cause.campaign, cause);
+    const block = proofBlock(cause.campaign, { ...cause, nowSeconds: nowSeconds() });
     if (block) throw new CauseV5Refusal(block);
     const photos = await proofPhotos(form);
     if (!photos) throw new CauseV5Refusal("invalid_photos");
