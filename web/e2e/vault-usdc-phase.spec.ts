@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase";
+import { VAULT_HIDDEN } from "../lib/vault-key";
 
 // DESIGN.md PR-10: the USDC Disaster Vault becomes current, CB76 the archive. The CI E2E server sets no rollout variable,
 // so without the cookie these specs see Production (`off`): /vault and contribute are CB76 in XLM exactly as before.
@@ -250,6 +251,17 @@ test("phase `default`: /vault/legacy-v4 is CB76's archive in dollars only, takes
   await page.getByRole("button", { name: "Confirm control", exact: true }).click();
   await expect(page.getByText("Transaction confirmed.", { exact: false })).toBeVisible();
   expect(calls.filter(call => call.name === "disasterV4Control").map(call => call.args)).toEqual([["Unpause", "legacy-v4"]]);
+});
+
+test("phase `default`: a partner's link to CB76 keeps its reference when they switch tabs while the Vault is hidden", async ({ page, baseURL }) => {
+  await fixture(page, "/vault/legacy-v4?partner=storm-2026", { phase: "default", baseURL });
+  await expect(page.getByRole("tab", { name: "Progress", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: "Activity", exact: true }).click();
+  // The reference is what opens this page for them, so a reload must still name it. With the Vault shown it is dropped, as before.
+  await expect.poll(() => new URL(page.url()).search).toBe(VAULT_HIDDEN ? "?partner=storm-2026&tab=activity" : "?tab=activity");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Earlier Disaster Vault", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Activity", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("phase `default`: contribute is the USDC amount step: exact dollars, no quote notice, no XLM estimate, no XLM fee line", async ({ page, baseURL }) => {

@@ -60,13 +60,13 @@
       if (window.matchMedia?.('(max-width: 639px)').matches) return;
       let since = Number(carry[0]) || 0;
       const floor = Number(carry[1]) || 1300;
-      const play = carry[2] === 'out' ? 'out' : 'in';
       if (Date.now() - since > 5000) since = 0;
       document.body.insertAdjacentHTML('afterbegin',
-        '<div id="lp-veil" data-state="on"' + (document.documentElement.dataset.lp === 'app' ? ' data-tone="light"' : '') + ' data-play="' + (since ? play : 'late') + '"' +
+        '<div id="lp-veil" data-state="on"' + (document.documentElement.dataset.lp === 'app' ? ' data-tone="light"' : '') + ' data-play="' + (since ? 'in' : 'late') + '"' +
         (since ? ' data-since="' + since + '" data-floor="' + floor + '" style="--t:-' + (Date.now() - since) + 'ms;--floor:' + floor + 'ms"' : '') +
         ' role="status">' + art() + '</div>');
 
+      // The phone shows on the light veil alone (landing.css): the one before the page that has a phone in it.
       function art() {
         const blocks = [
           [[28, 78, 32, 32, 10], [68, 86, 148, 16, 8], [354, 78, 32, 32, 16]],
@@ -86,7 +86,7 @@
         const loading = lang === 'id' ? 'Memuat' : lang === 'tl' ? 'Naglo-load' : 'Loading';
         return '<div class="lp-veil-art"><svg viewBox="0 0 414 868" aria-hidden="true">' +
           '<defs><linearGradient id="lp-veil-light" x1="0" y1="0" x2="0" y2="1">' +
-          '<stop offset="0" stop-color="#d5e2ff" stop-opacity="0"/><stop offset=".5" stop-color="#d5e2ff" stop-opacity=".2"/><stop offset="1" stop-color="#d5e2ff" stop-opacity="0"/>' +
+          '<stop offset="0" stop-color="#2547d0" stop-opacity="0"/><stop offset=".5" stop-color="#2547d0" stop-opacity=".2"/><stop offset="1" stop-color="#2547d0" stop-opacity="0"/>' +
           '</linearGradient><clipPath id="lp-veil-blocks">' + clip + '</clipPath></defs>' +
           '<rect class="lp-veil-glass" x="12" y="12" width="390" height="844" rx="44"/>' +
           '<path class="lp-veil-line" pathLength="1" d="M207 1H56A55 55 0 0 0 1 56V812A55 55 0 0 0 56 867H207"/>' +
@@ -235,7 +235,7 @@
   <svg class="paper-edge" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34 L100 0" stroke="#0c1020" stroke-width="4" vector-effect="non-scaling-stroke" fill="none" /></svg>
   <div class="paper"><div class="wrap"><section class="comic" id="comic" aria-label="Follow one coin, a short comic">
     <svg class="lines" aria-hidden="true"></svg>
-    <svg class="trail" aria-hidden="true"><path class="way" /><g class="dots"></g></svg>
+    <svg class="trail" aria-hidden="true"><g class="dots"></g></svg>
 
     <h2 class="a txt big" style="--x:4;--y:7.2;--w:60;--s:7.6cqw;--ms:11.6cqw;--mx:4;--my:15;--mw:94" data-t>Follow one coin.</h2>
 

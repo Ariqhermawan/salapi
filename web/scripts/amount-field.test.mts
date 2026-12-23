@@ -136,18 +136,18 @@ test("MoneyFlow's parts print the formatter's text again, character for characte
 
 // Owner, 13 Dec 2026: Create's goal box showed a "0" that read as a typed value to delete, and its fee preview joined
 // Salapi and the Disaster Vault in one row. The box starts empty; each 1% has its own row, as on Donate's review.
-test("Create's goal box has no 0 placeholder and its preview lists the Vault and platform 1% apart", () => {
+test("Create's goal box has no 0 placeholder and its preview lists the disaster relief and platform 1% apart", () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.doesNotMatch(create, /<input id="cause-goal"[^>]*placeholder=/);
   assert.doesNotMatch(create, /<input id=\{`stage-amount-\$\{index\}`\}[^>]*placeholder=/);
-  assert.match(create, /c\("Disaster Vault · 1%"\)\}<\/dt><dd>\{money\(projection\.vault\)\}/);
+  assert.match(create, /c\("Disaster relief · 1%"\)\}<\/dt><dd>\{money\(projection\.vault\)\}/);
   assert.match(create, /c\("Platform fee · 1%"\)\}<\/dt><dd>\{money\(projection\.salapi\)\}/);
   assert.doesNotMatch(create, /projection\.salapi \+ projection\.vault/);
 });
 
 test("every fee line in Create's preview has Donate's i, opening its own explanation", () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
-  for (const [key, label] of [["organizer", "What is the organizer fee?"], ["vault", "What is the Disaster Vault?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])
+  for (const [key, label] of [["organizer", "What is the organizer fee?"], ["vault", "What is the disaster relief share?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])
     assert.ok(create.includes(`{feeRowInfo("${key}", c("${label}"))}</dd>`), key);
   assert.match(create, /c\("Donors give"\)\}<\/dt><dd>\{money\(projection\.donation\)\}<span className=\{styles\.feeSlot\}/);
   assert.match(create, /start=\{organizerStoryStart\[feeStory\]\}/);
@@ -158,7 +158,7 @@ test("every fee line in Create's preview has Donate's i, opening its own explana
   assert.deepEqual({ story: slides[start.story], cause: slides[start.cause], organizer: slides[start.organizer], platform: slides[start.platform] },
     { story: "work", cause: "split", organizer: "share", platform: "salapi" });
   const organizerCopy = read("../lib/i18n/cause-organizer.ts");
-  for (const label of ["What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
+  for (const label of ["What is the disaster relief share?", "What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
 });
 
 // Owner, 16 Dec 2026: Home's balance rolled when a payment came in, but Quick donate's "Pay from" changed as plain text.

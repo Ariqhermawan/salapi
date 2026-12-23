@@ -642,7 +642,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
   async function shareDonation(donation: DonationReceipt) {
     const url = new URL(`/campaigns?id=${encodeURIComponent(donation.campaignId)}`, window.location.origin).toString();
     const mode = donation.mode === "local" ? "Local preview" : "Stellar Testnet";
-    const text = `${mode}: about $${formatIllustrativeUsd(BigInt(donation.amountStroops))} USD estimate for ${donation.title}. Disaster Vault contribution: $0; D3 is separate.`;
+    const text = `${mode}: about $${formatIllustrativeUsd(BigInt(donation.amountStroops))} USD estimate for ${donation.title}. No part of it goes to the shared disaster relief fund.`;
     if (navigator.share) {
       try { await navigator.share({ title: "Salapi cause donation", text, url }); setDonationShareNotice("Shared"); return; }
       catch (cause) { if (cause instanceof DOMException && cause.name === "AbortError") return; }
@@ -842,7 +842,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       {!standaloneCreate && !id && <header className={styles.hero}><div><span className={styles.eyebrow}>Crowdfunding · Testnet</span><h1>Give with clarity.</h1><p>Choose a cause. See the terms before you give. Funds stay in escrow until proof receives two wallet approvals.</p></div><Image className={styles.doodle} width={112} height={112} src="/illustrations/giving.png" alt="Two people sharing a heart" /></header>}
       {id ? <p className={styles.detailDisclosure}>{isLocalPreview ? "Example data · Local preview · No real donations" : dollarsOnly ? "Stellar Testnet · no fiat payment" : "Stellar Testnet · valueless XLM, no fiat payment"}</p>
         : <p className={styles.previewNote}>{isLocalPreview ? "Example data · Local preview · No real donations" : dollarsOnly ? "Testnet · Managed Salapi wallets" : "Valueless Testnet XLM · Managed Salapi wallets"}</p>}
-      {!standaloneCreate && !id && <div className={styles.toolbar}><Link href="/transparency">{Ico.link({ size: 15 })} Public proof</Link><button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
+      {!standaloneCreate && !id && <div className={styles.toolbar}><button className={styles.textButton} onClick={() => void refresh()} disabled={busy}>{Ico.refresh({ size: 15 })} Refresh</button></div>}
       {!state && <div aria-label="Loading causes" className={styles.skeleton} />}
       {state && !state.ok && <div className={styles.error} role="alert"><strong>Causes could not load.</strong><p>{state.error}</p><button className={styles.textButton} onClick={() => void refresh()}>Try again</button></div>}
       {state?.ok && <>
@@ -866,7 +866,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
       {localDone && <SuccessMotion key={localDone} title={copy.title}>{localDone}</SuccessMotion>}
       {done && !done.donation && <SuccessMotion title="Testnet transaction confirmed"><a href={done.link} target="_blank" rel="noreferrer">View transaction</a>{done.id && <Link href={`/campaigns?id=${done.id}`}>Open created cause #{done.id}</Link>}</SuccessMotion>}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {!standaloneCreate && !id && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These causes have their own rules, separate from Disaster Vault.</p>}
+      {!standaloneCreate && !id && <p className={styles.muted}>If timely approval is incomplete, each donor can claim their full recorded donation after review closes. These causes have their own rules.</p>}
       <footer className={styles.footer}><PoweredByStellar /><small>Public proof on Stellar Testnet.</small></footer>
     </div>
     {initialReport && id ? <CampaignReportSheet campaignId={id} /> : null}
@@ -932,8 +932,8 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
           ? "Local preview only. No wallet is called and no tokens move."
           : "Valueless Testnet XLM only. No fiat payment or USDC transfer."}</p>
         <div>
-          <h2>Separate from Disaster Vault</h2>
-          <p className={styles.donationHint}>This D4 donation does not add funds to the Disaster Vault and has no Salapi platform fee. The vault is a separate D3 action. The creator share is part of the D4 terms and is paid only if the contract releases funds.</p>
+          <h2>No disaster relief share</h2>
+          <p className={styles.donationHint}>This D4 donation does not add to the shared disaster relief fund and has no Salapi platform fee. The creator share is part of the D4 terms and is paid only if the contract releases funds.</p>
           <p className={styles.donationHint}>Funds for cause #{donationReview.campaignId} stay in escrow until two of the three configured wallets approve the same proof. If the review closes without approval, the contract’s refund rules apply. Split amounts are exact in XLM. USD estimates are rounded independently.</p>
         </div>
       </article>
@@ -964,7 +964,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
         <h2>{done.donation.title}</h2>
         <strong className={styles.donationTotal}>≈ {formatIllustrativeUsd(BigInt(done.donation.amountStroops))}</strong>
         <p className={styles.donationSubTotal}>{formatStroops(done.donation.amountStroops)} {done.donation.mode === "local" ? "illustrative XLM · not sent" : "Testnet XLM sent"}</p>
-        <p className={styles.donationHint}>Disaster Vault contribution: $0 from this D4 donation. D3 funding is separate.</p>
+        <p className={styles.donationHint}>No part of this D4 donation goes to the shared disaster relief fund.</p>
       </article>
       {done.donation.mode === "local" ? <article className={styles.donationReviewCard}>
         <h2>Local preview receipt</h2>
@@ -996,7 +996,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
         <dl><div><dt>Cause</dt><dd>#{done.donation.campaignId} · {done.donation.title}</dd></div>
           <div><dt>Beneficiary</dt><dd className={styles.address}>{done.donation.beneficiaryWallet}</dd></div>
           <div><dt>Creator share</dt><dd>{done.donation.creatorCutBps / 100}% · paid only on release</dd></div>
-          <div><dt>Disaster Vault</dt><dd>Separate D3 action · not included</dd></div>
+          <div><dt>Disaster relief</dt><dd>Not included</dd></div>
         </dl>
       </details>
       {done.donation.mode === "testnet" ? <CampaignDonorActivity campaignId={done.donation.campaignId} refreshKey={`${done.donation.hash}:${donorFeedRevision}`} /> : null}

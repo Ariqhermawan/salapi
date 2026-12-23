@@ -208,7 +208,7 @@ test("Create opens the v5 wizard only for whoever the switch names; everyone els
   for (const [setting, user] of [["preview", "owner"], ["default", "other"]] as const)
     assert.deepEqual(await open(setting, user, "recurring"), { deploymentKey: "v5", contractId: IDS.v5, initialRecurring: false });
   const wizard = source("../components/screens/PrototypeCreateCauseScreen.tsx");
-  assert.match(wizard, /const v5 = deploymentKey === "v5";/);
+  assert.match(wizard, /useState<CreateRouteKey>\(restored\?\.routeKey \?\? deploymentKey\);[\s\S]{0,400}const v5 = launchedKey === "v5";/);
   assert.deepEqual(wizard.split("\n").filter(line => /causeV5(?:Prepare|Confirm|Reconcile|Cancel)Create/.test(line)).map(line => line.trim().split(" ")[0]), ["import", "...(v5"],
     "the v5 launch actions are reached only through that check");
 });

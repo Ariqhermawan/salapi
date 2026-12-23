@@ -26,6 +26,8 @@ const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.p
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
 export const USERNAMES = sdk.StrKey.encodeContract(Buffer.alloc(32, 77));
 export const USD = 10_000_000n;
+/** When cause 7 was launched, in the ledger's seconds. */
+export const LAUNCHED = 1_797_900_000n;
 export const FIRST_GROSS = grossForArrival(MIN_WITHDRAW, 300);
 export const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest();
 export const hashOf = (transaction: Transaction) => Buffer.from(transaction.hash()).toString("hex");
@@ -34,13 +36,18 @@ export type Row = Record<string, unknown>;
 /** `late`: sent, and not in a ledger yet. The test lands it with `landLate`, if Stellar would still take it. */
 export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused" | "late";
 export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
+  /** Before 20261224100000: nobody may change where a withdrawal goes. */
+  addressFixed?: boolean;
   practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
   /** Unset: no identity check is connected, as on Production today. */
   kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
 
-/** The columns the migration lets service_role change, and the steps its trigger allows. */
-const UPDATABLE = new Set(["status", "withdrawn_at", "forward_attempts", "forward_hash", "forward_inner_hash", "forward_sequence", "forward_max_time",
-  "forwarded_at", "seen_at", "updated_at"]);
+/** The columns the migrations let service_role change, read from their grants, and the steps their trigger allows. */
+const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address"]
+  .flatMap(name => [...readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replace(/^--.*$/gm, "")
+    .matchAll(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_withdrawals to service_role;/gm)]).flatMap(grant => grant[1].split(/,\s*/)));
+/** What says where a withdrawal goes: the trigger lets it change only while the money waits in the cause wallet. */
+const ADDRESS = ["exchange", "destination", "memo", "practice", "first_to_address"];
 const STEPS: Record<string, string[]> = { withdrawing: ["withdrawing", "held", "not_withdrawn"], held: ["held", "forwarding"],
   forwarding: ["forwarding", "held", "forwarded"], forwarded: ["forwarded"], not_withdrawn: ["not_withdrawn"] };
 const OPEN = ["withdrawing", "held", "forwarding"];
@@ -93,6 +100,8 @@ export function world(setup: Setup = {}) {
     behind: 0n,
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
+    /** Something that happens while a payment to the exchange is being built: its row was read, and not saved yet. */
+    beforePayment: () => {},
     /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
     late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
   };
@@ -119,6 +128,11 @@ export function world(setup: Setup = {}) {
     for (const column of Object.keys(change)) assert.ok(UPDATABLE.has(column), `${column} is not granted`);
     const next = { ...row, ...change };
     assert.ok(STEPS[String(row.status)].includes(String(next.status)), `${row.status} cannot become ${next.status}`);
+    if (ADDRESS.some(column => next[column] !== row[column])) {
+      assert.deepEqual([row.status, next.status], ["held", "held"], "an address changes only while the money waits in the cause wallet");
+      assert.deepEqual(Object.keys(change).filter(column => !ADDRESS.includes(column) && column !== "updated_at"), [], "and nothing else changes with it");
+      next.earlier_addresses = [...row.earlier_addresses as Row[], Object.fromEntries(ADDRESS.map(column => [column, row[column]]))];
+    }
     if (row.status === "held" && next.status === "forwarding") {
       assert.equal(next.forward_attempts, Number(row.forward_attempts) + 1);
       assert.notEqual(next.forward_hash, row.forward_hash);
@@ -144,10 +158,11 @@ export function world(setup: Setup = {}) {
     assert.ok(rows, `unexpected table ${name}`);
     const missing = setup.tableMissing && name === "cause_v5_withdrawals";
     const filters: Array<(row: Row) => boolean> = [];
-    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, newest: string | null = null;
+    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, sorted: { by: string; ascending: boolean } | null = null;
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
+      if (change && "destination" in change && setup.addressFixed) return { data: null, error: { code: "42501", message: "permission denied" } };
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (inserted && name !== "cause_v5_withdrawals") {
         const incoming: Row = inserted;
@@ -162,7 +177,7 @@ export function world(setup: Setup = {}) {
       }
       if (inserted) {
         const row: Row = { id: randomUUID(), status: "withdrawing", withdrawn_at: null, forward_attempts: 0, forward_hash: null, forward_inner_hash: null,
-          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
+          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, earlier_addresses: [], created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
         const same = (other: Row) => other.contract_id === row.contract_id && other.campaign_id === row.campaign_id;
         if (rows.some(other => same(other) && (OPEN.includes(String(other.status)) || other.status !== "not_withdrawn" && other.withdrawal_index === row.withdrawal_index)))
           return { data: null, error: { code: "23505", message: "duplicate" } };
@@ -171,8 +186,8 @@ export function world(setup: Setup = {}) {
       }
       let hits = rows.filter(row => filters.every(filter => filter(row)));
       if (change) for (const row of hits) Object.assign(row, name === "cause_v5_withdrawals" ? guard(row, change) : change);
-      const by = newest;
-      if (by) hits = hits.toSorted((a, b) => String(b[by]).localeCompare(String(a[by]), "en", { numeric: true }));
+      const order = sorted;
+      if (order) hits = hits.toSorted((a, b) => String(a[order.by]).localeCompare(String(b[order.by]), "en", { numeric: true }) * (order.ascending ? 1 : -1));
       return { data: hits.slice(0, limit).map(row => ({ ...row })), error: null };
     };
     const query = {
@@ -183,7 +198,7 @@ export function world(setup: Setup = {}) {
       lt(column: string, value: number) { filters.push(row => Number(row[column]) < value); return query; },
       gte(column: string, value: string) { filters.push(row => String(row[column]) >= value); return query; },
       is(column: string, value: unknown) { filters.push(row => row[column] === value); return query; },
-      order(column: string) { newest = column; return query; },
+      order(column: string, options?: { ascending?: boolean }) { sorted = { by: column, ascending: options?.ascending ?? true }; return query; },
       limit(count: number) { limit = count; return query; },
       insert(row: Row) { inserted = row; return query; },
       upsert(row: Row, options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
@@ -203,7 +218,7 @@ export function world(setup: Setup = {}) {
   const campaign = () => ({
     id: 7n, config: { creator: ORGANIZER.publicKey(), cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: 1_900_000_000n },
     title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
-    metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: 1_797_900_000n, kyc_waived: true,
+    metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: LAUNCHED, kyc_waived: true,
     state: [chain.state], donated: chain.donated, donor_count: 4, tips: 0n, withdrawn: chain.withdrawn, withdrawal_count: chain.count, refunded: 0n, forfeited: 0n,
     income_held: chain.income, fee_held: chain.income, fee_base: chain.withdrawn - chain.proven, income_claimable: chain.claimable, income_claimed: chain.claimed,
     proof_count: chain.proofs.length, last_proof_at: chain.proofs.at(-1)?.at ?? null,
@@ -446,7 +461,7 @@ export function world(setup: Setup = {}) {
   }
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
-    async getAccount(address: string) { return new Account(address, (chain.sequence - chain.behind).toString()); }
+    async getAccount(address: string) { chain.beforePayment(); return new Account(address, (chain.sequence - chain.behind).toString()); }
   }
   async function fakeFetch(url: string) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
@@ -577,9 +592,16 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
+
+/** Somebody reports a cause, now or `at` that second. The team moves it on by changing `status`. */
+export function report(w: World, status: "received" | "under_review" = "received", causeId = "v5-7", at = w.chain.now): Row {
+  const row: Row = { id: randomUUID(), cause_id: causeId, status, created_at: new Date(Number(at) * 1000).toISOString() };
+  w.tables.cause_reports.push(row);
+  return row;
+}
 
 /** The twin of an earlier review, from another tab in the same instant: saved, sent, and dropped on the way to Stellar. */
 export function lostTwin(w: World, intentId: string): void {
@@ -603,6 +625,10 @@ export async function withdraw(w: World, input: Partial<typeof FIRST> = {}): Pro
   assert.ok(result.ok, JSON.stringify(result.ok ? null : result.code));
   return result.view;
 }
+/** The review of sending held money somewhere else, and the newest withdrawal it is about. */
+export const newAddress = (w: World, to: Partial<typeof TO> = {}, withdrawalId = String(w.rows().at(-1)?.id)) => w.actions.causeV5PrepareAddress({ withdrawalId, ...TO, ...to });
 export async function code(result: Promise<{ ok: boolean; code?: CauseV5ActionCode }>) { const answer = await result; return answer.ok ? "ok" : answer.code; }
 export const state = (view: CauseV5OrganizerView | undefined) => view?.withdrawals[0]?.state;
+/** Whether anything read the cause wallet's own row, which is how one is set up for a withdrawal. */
+export const causeWalletOpened = (w: World) => w.calls.includes("db:cause_wallets");
 export const paid = (w: World) => w.chain.exchangePayments.map(payment => payment.amount);

@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { appRequire } from "./app-require.ts";
+import { FIRST_WITHDRAWAL_NOTE } from "../lib/cause-v5-withdrawal.ts";
 import { causeNoticeEntryId, causeNoticeRow, type CauseNotice } from "../lib/inbox.ts";
 import * as photo from "../lib/account-photo.ts";
 
@@ -154,7 +155,8 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
 });
 
 type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown;
-  v5?: () => Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }>; wallet?: () => Promise<{ ownerId: string; address: string }> };
+  v5?: () => Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }>; wallet?: () => Promise<{ ownerId: string; address: string }>;
+  /** Where this account's new causes go, and what Cause v5 has to say to it. */ current?: { key: string; wasm: number; asset: string }; news?: Partial<Record<"own" | "given", unknown>> };
 function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
@@ -162,13 +164,15 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
     // The fixtures are already in their parsed shape, here and in the donated ids below.
     "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
     "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
+    "@/lib/server/causeV5Gifts": { givenCauses: async () => ({ causes: [], complete: true }) },
+    "@/lib/server/causeV5News": { ownCauseNotices: async () => options.news?.own ?? { notices: [], complete: true }, givenCauseNotices: async () => options.news?.given ?? { notices: [], complete: true } },
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
       async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
         return { campaign: options.donated?.[`${deployment.key}-${id}`] ?? { state: "Funding", stages: [], currentStage: 0, id } }; },
     },
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C-${key}`, wasm: 2, asset: key === "v2" ? "XLM" : "USDC" }),
-      currentCauseDeployment: () => ({ key: "v4", wasm: 2, asset: "USDC" }), pinnedCauseDeployments: () => [{ key: "v1", wasm: 1, asset: "XLM" },
+      currentCauseDeployment: () => options.current ?? { key: "v4", wasm: 2, asset: "USDC" }, pinnedCauseDeployments: () => [{ key: "v1", wasm: 1, asset: "XLM" },
         { key: "v2", wasm: 2, asset: "XLM" }, { key: "v3", wasm: 2, asset: "USDC" }, { key: "v4", wasm: 2, asset: "USDC" }, { key: "v5", wasm: 5, asset: "USDC" }] },
     "@/lib/server/confirmationIntent": { getConfirmationWallet: options.wallet ?? (async () => ({ ownerId: ownerA, address: "GWALLET" })) },
     "@/lib/server/stellar": { async readContract(id: string, method: string) { started.push(`read:${method}`);
@@ -245,6 +249,37 @@ test("a Cause v5 refund that is open is a notice, and one that could not be read
   assert.match(screen, /const unavailable = causesUnread \|\| statuses\.includes\("unavailable"\)/);
   assert.match(screen, /if \(result\.complete\) writeCached\(/);
   assert.match(screen, /const refresh = \(\) => \{[^}]*noticesRead\.current = null; setCausesTry\(/);
+});
+
+test("once new causes are Cause v5, the earlier ones still say they are live, beside Cause v5's own news", async () => {
+  const cause = (id: string) => ({ id, title: `Cause ${id}`, state: "Funding", escrow: "0", currentStage: 0, unlisted: false, createdAt: "1790000000", fundingClosedAt: null, lastReleaseAt: null,
+    reviewDeadline: "0", config: { fundingDeadline: "1990000000", recurring: false }, stages: [{ proofHash: null, reviewDeadline: "0", approvedAt: null, dueDate: "0" }] });
+  const live = { kind: "live", deployment: "v5", campaignId: "8", title: "Books", at: "2026-12-20T00:00:00.000Z" }, taken = { ...live, kind: "proved", campaignId: "7", index: 0 };
+  const current = { key: "v5", wasm: 5, asset: "USDC" }, owned = { "C-v3": [cause("6")], "C-v4": [cause("1")] };
+  const read = async (options: Parameters<typeof inbox>[0]) => { const { notices, complete } = await inbox(options).mod.readInboxCauseNotices();
+    return { complete, ids: (JSON.parse(JSON.stringify(notices)) as CauseNotice[]).map(causeNoticeEntryId) }; };
+  assert.deepEqual(await read({ current, owned, news: { own: { notices: [live], complete: true }, given: { notices: [taken], complete: true } } }),
+    { complete: true, ids: ["cause:live:v4-1:0", "cause:live:v5-8:0", "cause:proved:v5-7:0"] });
+  // Whichever half could not be read, the inbox says so instead of an all-clear.
+  for (const half of ["own", "given"] as const) assert.equal((await read({ current, owned, news: { [half]: { notices: [], complete: false } } })).complete, false, half);
+});
+
+test("Cause v5's notices in every language: what left the cause and why, the photos, and the organizer's turn, never where to", () => {
+  const about = { deployment: "v5", campaignId: "7", title: "Books", at: "2026-12-20T00:00:00.000Z" } as const;
+  const out = { kind: "withdrawal", ...about, index: 1, amountUnits: "150000000", note: "Books, first batch", underway: false } as const;
+  const notices = [out, { ...out, underway: true }, { kind: "proved", ...about, index: 0 }, { kind: "proof", ...about, stage: 1, due: null }] satisfies CauseNotice[];
+  assert.deepEqual(notices.map(notice => causeNoticeRow(notice, "en")), [
+    { title: "$15.00 withdrawn from Books", subtitle: "Books, first batch", href: "/cause/v5-7?tab=proof", kind: "live" },
+    { title: "$15.00 on its way to the organizer of Books", subtitle: "Books, first batch", href: "/cause/v5-7?tab=proof", kind: "live" },
+    { title: "New photos of what Books bought", subtitle: "You gave to this cause", href: "/cause/v5-7?tab=proof", kind: "proof" },
+    { title: "Post photos of what the money bought", subtitle: "Books", href: "/manage/v5-7", kind: "proof" },
+  ]);
+  for (const notice of notices) assert.equal(new Set(["en", "id", "tl", "vi"].map(locale => causeNoticeRow(notice, locale).title)).size, 4, notice.kind);
+  assert.equal(new Set(notices.map(causeNoticeEntryId)).size, 3, "a withdrawal keeps its row while it goes from on its way to withdrawn");
+  // The note Salapi writes for the first small withdrawal is read in the viewer's language; an organizer's own is as written.
+  const first = (locale: string) => causeNoticeRow({ ...out, note: FIRST_WITHDRAWAL_NOTE }, locale).subtitle;
+  assert.equal(first("en"), FIRST_WITHDRAWAL_NOTE); assert.equal(new Set(["en", "id", "tl", "vi"].map(first)).size, 4);
+  assert.equal(causeNoticeRow(out, "id").subtitle, "Books, first batch");
 });
 
 test("Notifications asks for cause notices at once, not after /api/account/activity", () => {

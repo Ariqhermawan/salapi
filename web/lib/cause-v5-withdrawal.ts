@@ -6,6 +6,7 @@ import type { CauseV5ActionCode, CauseV5Exchange, CauseV5WithdrawalState } from 
 //
 //   withdrawing -> held | not_withdrawn        the contract's withdraw
 //   held -> forwarding -> forwarded | held     the exchange payment; `held` again only when it provably did not land
+//   held -> held                               another address, named by the organizer; everything else stays
 
 export type CauseV5WithdrawalStatus = "withdrawing" | "not_withdrawn" | "held" | "forwarding" | "forwarded";
 
@@ -24,6 +25,8 @@ export type CauseV5WithdrawalRow = {
   salapi: bigint;
   organizer: bigint;
   note: string;
+  /** Nobody had seen money arrive at `destination` when this was sent there: a small first withdrawal, or held money the
+   *  organizer sent to another address. The screen asks whether it arrived. */
   first: boolean;
   practice: boolean;
   exchange: CauseV5Exchange;

@@ -507,15 +507,16 @@ test("public archive is not mixed into an authenticated wallet's empty history",
   assert.equal(nodes(h.tree).filter((node) => String(node.props.href ?? "").includes("/tx/")).length, 0);
   h.click("Public proof");
   assert.match(text(h.tree), /Project receipts, not your transactions/);
-  // Owner decision, 22 Dec 2026: four records the team picks, each opening the explorer, never the account's own history.
+  // Owner decision, 22 Dec 2026: records the team picks, each opening the explorer, never the account's own history. The
+  // Vault contract's is left out while the Vault is hidden (24 Dec 2026).
   const proof = nodes(h.tree).filter(node => String(node.props.href ?? "").startsWith("https://stellar.expert/explorer/testnet/"));
-  assert.equal(proof.length, 4);
+  assert.equal(proof.length, 3);
   assert.ok(proof.every(node => node.props.target === "_blank" && node.props.rel === "noreferrer"));
   // The same two transactions Docs shows, and the contracts the app pins.
   const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const pinned = (name: string) => new RegExp(`^  ${name}: "([A-Z0-9]{56})"`, "m").exec(read("lib/server/stellar.ts"))?.[1];
   const ids = proof.map(node => String(node.props.href).split("/").at(-1));
-  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV4Usdc"), pinned("disasterV4Usdc")]);
+  assert.deepEqual(ids.slice(2), [pinned("causeCampaignV4Usdc")]);
   for (const hash of ids.slice(0, 2)) assert.ok(read("components/screens/DocsScreen.tsx").includes(`${hash}`), String(hash));
   h.unmount();
 });
@@ -662,7 +663,7 @@ test("personal history names cause donations, arisan winnings and disaster contr
   const h = mount(); h.emitAuth("owner-a"); await h.flush(); h.historyRequests[0].deferred.resolve(pageResult(fixtures)); await h.flush();
   for (const fixture of fixtures) assert.ok(text(h.tree).includes(activityReceipt.cardKindLabel(fixture, "en")));
   assert.deepEqual(fixtures.map(fixture => activityReceipt.cardKindLabel(fixture, "en")), ["Donated", "Payout", "Contributed"]);
-  assert.match(text(h.tree), /Dialysis - 12 sessions/); assert.match(text(h.tree), /Disaster Vault/);
+  assert.match(text(h.tree), /Dialysis - 12 sessions/); assert.match(text(h.tree), /Disaster relief/);
   openReceipt(h.tree, fixtures[0].id); h.render();
   assert.ok(nodes(h.tree).some(node => node.type === "Link" && node.props.href === "/campaigns?id=7"));
   assert.match(text(nodes(h.tree).find(node => node.type === "dialog")), /Cause donation.*Dialysis - 12 sessions/);
@@ -1152,8 +1153,8 @@ test("a drawing per kind for each theme, the side word, and the other person's p
     identities: [{ address: counterparty, handle: "sender_handle", photoUrl: "https://lh3.googleusercontent.com/a/consented-fixture" }] } as WalletActivityResult); await h.flush();
   const card = (id: string) => nodes(h.tree).find(node => node.props["data-activity-receipt-trigger"] === id)!;
   assert.deepEqual([vault, received, sent, tipSent, tipReceived].map(row => card(row.id).props["data-art"]), ["vault", "received", "sent", "tip", "tip"]);
-  // A Disaster Vault contribution reads "for Disaster Vault" with the vault's own drawing, and nobody on it.
-  assert.match(String(card(vault.id).props["aria-label"]), /^Contributed\. for Disaster Vault\. /);
+  // A Disaster Vault contribution reads "for Disaster relief" with the vault's own drawing, and nobody on it.
+  assert.match(String(card(vault.id).props["aria-label"]), /^Contributed\. for Disaster relief\. /);
   const people = (id: string) => nodes(card(id)).filter(node => node.type === "AccountAvatar" || node.type === "RiWalletLine").map(node => node.type === "AccountAvatar" ? [node.props.name, node.props.photoUrl, node.props.size] : "wallet");
   assert.deepEqual(people(vault.id), []);
   assert.match(String(card(received.id).props["aria-label"]), /\. from /); assert.match(String(card(sent.id).props["aria-label"]), /\. to /);

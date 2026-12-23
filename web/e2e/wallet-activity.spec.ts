@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { collectCspViolations } from "./helpers";
+import { VAULT_HIDDEN } from "../lib/vault-key";
 
 // Read-only guest checks. Authenticated history / account-switch fixtures are
 // component tests, not a claim of real-account transfer E2E verification.
@@ -22,10 +23,11 @@ for (const width of [320, 390, 1280]) {
     expect(await main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     await main.getByRole("tab", { name: "Public proof", exact: true }).click();
     await expect(main.getByRole("tabpanel")).toContainText("Project receipts, not your transactions.");
-    // Source Activity55's card of four rows, each opening its record (owner decision, 22 Dec 2026), then How Salapi works.
-    await expect(main.getByRole("tabpanel").getByRole("listitem")).toHaveCount(4);
+    // Source Activity55's card of rows, each opening its record (owner decision, 22 Dec 2026), then How Salapi works. Four
+    // rows, two of them contracts; the Vault's own row waits while the Vault is hidden (24 Dec 2026).
+    await expect(main.getByRole("tabpanel").getByRole("listitem")).toHaveCount(VAULT_HIDDEN ? 3 : 4);
     await expect(main.getByRole("tabpanel").getByRole("link", { name: /Cause paid out: \$50\.22/ })).toHaveAttribute("href", /stellar\.expert\/explorer\/testnet\/tx\/3b5f8b54/);
-    await expect(main.getByRole("tabpanel").locator('a[href*="stellar.expert/explorer/testnet/contract/"]')).toHaveCount(2);
+    await expect(main.getByRole("tabpanel").locator('a[href*="stellar.expert/explorer/testnet/contract/"]')).toHaveCount(VAULT_HIDDEN ? 1 : 2);
     await expect(main.getByRole("tabpanel").getByRole("link", { name: /How Salapi works/ })).toHaveAttribute("href", "/learn");
     await main.getByRole("tab", { name: "My activity", exact: true }).click();
     await expect(main.locator('[data-personal-history-state="signed-out"]')).toBeVisible();

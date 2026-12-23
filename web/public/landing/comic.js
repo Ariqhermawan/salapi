@@ -41,7 +41,7 @@
     "M82 .5 C88 5 78 9 68 12 C56 16 38 14.4 33.4 17.6 C30 22 31.4 34 33 42 C36 53 48 55 54.5 47 C58.5 42 57 55 55.4 61.2 C52 62.6 44.6 60 43 72 C41 94 33 105 24.6 114 C30 123 41 109 47 97 C45.5 90 50 88.8 55 88.6 L82 87.6 C93 87 99 90 97.6 99 C96 116 92 125 70 128.4 C40 132 20 128 16 140 L18 158 C22 171 40 168 46 169.6 C52 172 30 184 25.4 199 C34 178 56 184 66 189 C74 192 82 192 86.4 199 C92 210 74 217 56 218.4 C34 220 3 219 2.6 232 C2.2 250 2.4 262 2.2 274 L2 302 C2 311 20 307.4 38 307.6 C52 307.8 49.2 318 48.8 330 L46.6 348 C45.6 363 12 357 3.4 361 C1.6 368 2 384 5 397 C22 404 70 400 90 403 C98 406 80 407 66 409 C70 420 58 432 44 434 C34 438 36 450 44 454 L93 456",
     "M84 1 C94 6 96 14 90 32 C84 44 50 44 50 62 C50 78 52 90 54 96 C60 128 97 128 98 142 L98.2 213 L98 256 C98 278 97 284 90 290 C76 298 62 298 58 312 C50 332 44 336 46 339 C70 366 99 370 97 386 C98 416 72 427 40 429 C4 432 1 444 2 464 C4 500 1 540 2 565 C3 582 20 576 22 594 L24 636 C30 654 98 646 98 670 C98 688 70 688 42 710 C22 722 10 724 9 736 C16 762 60 746 70 778 C76 792 88 810 92 819 C99 846 98 862 80 866 C60 870 97 872 97 900 C98 940 97 990 96 1052 C92 1062 3 1056 2 1081 C1 1111 3 1141 2 1161 C3 1183 60 1177 88 1182 C99 1186 98 1200 98 1220 L98 1270 C98 1293 92 1289 80 1290 C50 1293 4 1282 2.4 1298 L2 1410 C2 1419 20 1416.5 88 1414.3 C100 1414 98 1508 97 1536 C96 1575 70 1573 88 1585 C101 1592 99 1622 94 1632 C84 1640 52 1630 50 1648 C50 1690 70 1696 90 1699 C99 1706 96 1726 84 1732 C70 1738 54 1738 52 1748",
   ];
-  const lines = $(".lines"), trail = $(".trail"), way = $(".way"), dots = $(".dots"), coin = $("#coin");
+  const lines = $(".lines"), trail = $(".trail"), dots = $(".dots"), coin = $("#coin");
   let seed = 7;
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
   // Frames inked by hand: each side bends a little and the corners overshoot.
@@ -58,11 +58,36 @@
     }).join("");
   }
   const corners = (panel) => panel.dataset[small.matches ? "m" : "d"].split(" ").map((point) => point.split(",").map(Number));
-  let samples = [], total = 0, unit = 1, at = 0, past = 0, fall = 0, from = null;
+  // A way as a table, [length so far, x, y] each 1/64 of a curve, worked out here with plain arithmetic: the browser's own
+  // reading (SVGGeometryElement) measures the whole path again on every call, and the 2,500 calls one drawing of the page
+  // needs froze the landing for 1.5 s (24 Dec 2026). WAY keeps to M, C and L.
+  function measure(path) {
+    const table = [];
+    let x = 0, y = 0, length = 0;
+    const to = (nx, ny) => { length += Math.hypot(nx - x, ny - y); table.push([length, x = nx, y = ny]); };
+    for (const [, command, numbers] of path.matchAll(/([MCL])([^MCL]*)/g)) {
+      const [a, b, c, d, e, f] = numbers.trim().split(/\s+/).map(Number);
+      if (command === "M") { x = a; y = b; to(a, b); }
+      else if (command === "L") to(a, b);
+      else for (let i = 1, x0 = x, y0 = y; i <= 64; i++) {
+        const t = i / 64, u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+        to(k0 * x0 + k1 * a + k2 * c + k3 * e, k0 * y0 + k1 * b + k2 * d + k3 * f);
+      }
+    }
+    return table;
+  }
+  function pointAt(table, length) {
+    let low = 1, high = table.length - 1;
+    while (low < high) { const middle = (low + high) >> 1; if (table[middle][0] < length) low = middle + 1; else high = middle; }
+    const [start, x0, y0] = table[low - 1], [end, x1, y1] = table[low], part = Math.min(1, Math.max(0, (length - start) / (end - start)));
+    return { x: x0 + (x1 - x0) * part, y: y0 + (y1 - y0) * part };
+  }
+  let table = [], samples = [], total = 0, unit = 1, at = 0, past = 0, fall = 0, from = null, drawn = 0;
 
   function drawPage() {
     const narrow = small.matches, height = narrow ? 1812 : 471;
     seed = 7;
+    drawn = comic.clientWidth;
     lines.replaceChildren();
     for (const svg of [lines, trail]) svg.setAttribute("viewBox", `0 0 100 ${height}`);
     for (const panel of $$(".p", comic)) {
@@ -90,14 +115,14 @@
       const edge = (px) => ((left[1] + (right[1] - left[1]) * (px - left[0]) / (right[0] - left[0]) - y) / h * 100).toFixed(2);
       art.style.clipPath = `polygon(-40% -40%, 140% -40%, 140% ${edge(x + w * 1.4)}%, -40% ${edge(x - w * 0.4)}%)`;
     }
-    way.setAttribute("d", WAY[Number(narrow)]);
-    total = way.getTotalLength();
+    table = measure(WAY[Number(narrow)]);
+    total = table.at(-1)[0];
     samples = [];
     let lowest = -Infinity;
-    for (let i = 0; i <= 900; i++) samples.push(lowest = Math.max(lowest, way.getPointAtLength(total * i / 900).y));
+    for (let i = 0; i <= 900; i++) samples.push(lowest = Math.max(lowest, pointAt(table, total * i / 900).y));
     // Every dash is its own little line: when the coin passes, only that dash is painted again, not the whole trail.
     const dash = narrow ? 2.7 : 1, step = narrow ? 5.4 : 1.95;
-    const place = (length) => { const point = way.getPointAtLength(length); return `${point.x.toFixed(2)} ${point.y.toFixed(2)}`; };
+    const place = (length) => { const point = pointAt(table, length); return `${point.x.toFixed(2)} ${point.y.toFixed(2)}`; };
     dots.replaceChildren(...Array.from({ length: Math.floor(total / step) }, (_, i) => {
       const path = document.createElementNS(NS, "path"), start = i * step;
       path.setAttribute("d", `M${place(start)}L${place(start + dash / 2)}L${place(start + dash)}`);
@@ -113,7 +138,7 @@
     const [x, y, size] = (phone.matches ? hs.dataset.coinHp : hs.dataset.coin).split(" ").map(Number), k = panels.width / 600;
     from = { x: panels.left - paper.left + x * k, y: panels.top - paper.top + y * k, scale: size * k / coin.offsetWidth,
       left: page.left - paper.left, top: page.top - paper.top, page: paper.top + scrollY };
-    from.end = from.top + way.getPointAtLength(0).y * unit;
+    from.end = from.top + table[0][2] * unit;
     follow(true);
   }
   const eyeLine = () => innerHeight * (small.matches ? 0.5 : 0.54);
@@ -130,7 +155,7 @@
     return Math.min(1, Math.max(0, (scrollY - start - 2) / Math.max(1, end - start)));
   }
   function placeCoin() {
-    const point = way.getPointAtLength(total * at), ease = fall * fall * (3 - 2 * fall), out = fall > 0.012;
+    const point = pointAt(table, total * at), ease = fall * fall * (3 - 2 * fall), out = fall > 0.012;
     const x = from.left + point.x * unit, y = from.top + point.y * unit;
     coin.style.transform = `translate(${from.x + (x - from.x) * ease}px, ${from.y + (y - from.y) * (0.35 * fall + 0.65 * fall * fall)}px) rotate(${at * total * 9 + (fall - 1) * 360}deg) scale(${from.scale + (1 - from.scale) * Math.min(1, fall * 1.25)})`;
     coin.style.visibility = out ? "visible" : "hidden";
@@ -181,7 +206,8 @@
 
   drawPage();
   addEventListener("scroll", () => follow(false), { passive: true });
-  new ResizeObserver(drawPage).observe(comic);
+  // An observer also answers once as it starts; the page has just been drawn at that width.
+  new ResizeObserver(() => { if (comic.clientWidth !== drawn) drawPage(); }).observe(comic);
   const heroMoved = new ResizeObserver(findHand);
   for (const part of [$(".stage-lp"), $(".lp-copy")]) heroMoved.observe(part);
   const seen = new IntersectionObserver((entries) => entries.forEach(({ target: element, isIntersecting, boundingClientRect }) => {

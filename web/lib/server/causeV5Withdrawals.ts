@@ -95,13 +95,19 @@ export async function saveWithdrawal(row: NewWithdrawal): Promise<CauseV5Withdra
   return rowOf(data);
 }
 
-/** Moves a row on from exactly the status and attempt it was read with. Null when another request moved it first. */
+/** Moves a row on from exactly the status, attempt and address it was read with. Null when another request moved it first. */
 async function advance(row: CauseV5WithdrawalRow, change: Record<string, unknown>): Promise<CauseV5WithdrawalRow | null> {
   const { data, error } = await table().update({ ...change, updated_at: new Date().toISOString() })
     .eq("id", row.id).eq("owner_id", row.ownerId).eq("status", row.status).eq("forward_attempts", row.forwardAttempts)
+    .eq("destination", row.destination).eq("memo", row.memo)
     .select(COLUMNS).maybeSingle();
   if (error) throw new Error("The withdrawal could not be saved.");
   return data ? rowOf(data) : null;
+}
+
+/** Names another address for money that waits in the cause wallet. Null when the row moved: then the old one stands. */
+export function changeDestination(row: CauseV5WithdrawalRow, to: Pick<CauseV5WithdrawalRow, "exchange" | "destination" | "memo" | "practice" | "first">) {
+  return advance(row, { exchange: to.exchange, destination: to.destination, memo: to.memo, practice: to.practice, first_to_address: to.first });
 }
 
 /** Records a signed exchange payment BEFORE it is submitted. Null when the row moved: then nothing may be submitted. */

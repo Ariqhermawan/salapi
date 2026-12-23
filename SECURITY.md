@@ -101,13 +101,15 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   v3 in `web/lib/server/causeUsdcLines.ts`.
 - **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
   a real receipt from noise; the app decides which proof is posted, and one
-  proof unlocks all held income. The app blocks `post_proof` for a cause under
-  report review (Ariq, 21 Dec 2026; built with the v5 app screens, not in the
-  contract PR): organizer wallets are server-held, so a reported organizer
+  proof unlocks all held income. While a report on the cause is open the app
+  posts no proof, for at most 23 days from the oldest open report (Ariq, 21, 23
+  and 24 Dec 2026): organizer wallets are server-held, so a reported organizer
   cannot rush a fake proof through the app to turn held income into
   claimable income before a freeze.
-- **Soft freeze:** the server refuses to sign withdraw permits. It stops
-  take-outs but opens nothing.
+- **Soft freeze:** from the moment the team marks a report as under review until
+  it closes that report, the server signs no withdraw permit and sends nothing on
+  from the cause's wallet (Ariq, 23 Dec 2026). Reports it cannot read stop both
+  too. It stops take-outs but opens nothing.
 - **Admin freeze (Ariq, 20 Dec 2026).** A dedicated Testnet admin account,
   separate from the attestor, is set once in the constructor (`admin()` reads
   it back). Its only power is `freeze(id)`: one way (no unfreeze, a second

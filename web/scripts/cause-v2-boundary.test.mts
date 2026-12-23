@@ -477,8 +477,8 @@ test("Create, Your causes and Manage are signed-in screens and the launched scre
   assert.match(livePage, /wallet\.address !== result\.campaign\.config\.creator\) redirect\("\/create"\)/);
   assert.match(createScreen, /if \(version === 2\) \{ router\.replace\(routeId \? `\/create\/live\/\$\{encodeURIComponent\(routeId\)\}` : causeV2LivePath\(campaignId, launchedKey\)\); return; \}/);
   assert.match(missing, /This cause doesn't exist/);
-  // The organizer fee story matches Cause v2 terms: 0–5% organizer share, Salapi 1%, Disaster Vault 1%.
-  assert.match(feeStory, /Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault/);
+  // The organizer fee story matches Cause v2 terms: 0–5% organizer share, Salapi 1%, disaster relief 1%.
+  assert.match(feeStory, /Up to 5% is your share, 1% keeps Salapi going and 1% goes to disaster relief/);
   assert.doesNotMatch(feeStory.slice(feeStory.indexOf("ORGANIZER_SLIDES"), feeStory.indexOf("export function organizerFeeStory")), /D4|two of the three|0–10%/);
 });
 
