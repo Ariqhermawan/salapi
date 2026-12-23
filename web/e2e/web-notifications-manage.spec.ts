@@ -57,23 +57,31 @@ const cause = (id: number, title: string, category: string, state: string, netTo
   proofHash: null, proofUri: "", ratingsCount: 0, ratingsSum: 0, paused: false, unlisted: false, refundStarted: false,
   config: { creator: "G", beneficiary: "G", token: "C", organizerFeeBps: 0, fundingDeadline: "0", recurring: false }, ...extra,
 });
+// Cause v5 rows as lib/server/causeV5Lists.ts answers them: every cause at once, beside the pages of the earlier kinds.
+const v5 = (id: number, title: string, state: string, donated: string, extra = {}) => ({ routeId: `v5-${id}`, title, photoUrl: null, state, organizerFeeBps: 300, category: "Education",
+  createdAt: (1_796_100_000 + id * 1000) * 1000, donorCount: 4, unlisted: false, donatedUnits: donated, goalUnits: "5000000000", withdrawableUnits: "0", withdrawnUnits: "0", poolUnits: "0", ...extra });
 const OWNED = {
   v1: { ok: true, ownerId: "11111111-1111-4111-8111-111111111111", walletAddress: "G", causes: [], nextBefore: null },
   v2: { ok: true, causes: [], nextBefore: null },
   v3: { ok: true, causes: [cause(7, "School shoes for 40 kids", "Education", "AwaitingProof", "3000000000", "3000000000", 31),
     cause(5, "Rice for flood families", "Disaster relief", "Funding", "0", "2000000000", 0, { paused: true })], nextBefore: "5" },
   v4: { ok: true, causes: [cause(30, "Clean water for San Roque", "Clean water", "Funding", "1234500000", "5000000000", 14)], nextBefore: null },
+  v5: { ok: true, rows: [] },
 };
+const FIVE = { ...OWNED, v5: { ok: true, rows: [v5(5, "Reading lamps for Tarlac", "Open", "250000000"), v5(4, "Uniforms for forty kids", "Ended", "400000000"),
+  v5(3, "Roof for the barangay school", "Refunding", "100000000", { poolUnits: "100000000" }), v5(2, "Chairs for the clinic", "Frozen", "100000000"), v5(1, "Books for San Roque", "Closed", "100000000")] } };
 const GUEST = { v1: { ok: false, error: "Sign in to see your causes.", guest: true }, v2: { ok: false, error: "Sign in to see your causes.", guest: true },
-  v3: { ok: false, error: "Sign in to see your causes.", guest: true }, v4: { ok: false, error: "Sign in to see your causes.", guest: true } };
+  v3: { ok: false, error: "Sign in to see your causes.", guest: true }, v4: { ok: false, error: "Sign in to see your causes.", guest: true }, v5: { ok: false, code: "signed_out" } };
+
+const NONE = { ok: true, causes: [], nextBefore: null }, NOTHING = { v1: NONE, v2: NONE, v3: NONE, v4: NONE };
 
 /** Answers Your causes' one read (readOwnedCausePages) with `value`; the page has no session on these servers. */
-async function answerOwnedCauses(page: Page, value: unknown) {
+async function answerOwnedCauses(page: Page, value: unknown | (() => unknown)) {
   const names = actionNames();
   await page.route("**/*", route => {
     const request = route.request();
     if (request.method() !== "POST" || names.get(request.headers()["next-action"] ?? "") !== "readOwnedCausePages") return route.fallback();
-    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(value)}\n` });
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(typeof value === "function" ? value() : value)}\n` });
   });
 }
 
@@ -106,6 +114,36 @@ test("Your causes on a computer is a grid of cards, three a row, each opening it
 
   await cards.nth(0).click();
   await expect(page).toHaveURL(/\/manage\/v4-30$/);
+});
+
+test("Your causes lists every Cause v5 on a phone and a computer, and says so when they could not be read", async ({ page, baseURL }) => {
+  let answer: unknown = FIVE;
+  await answerOwnedCauses(page, () => answer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/manage");
+  const rows = page.getByRole("region", { name: "Your causes" }).getByRole("button");
+  await expect(rows).toHaveCount(8, { timeout: 30_000 });
+  for (const [index, words] of [["Reading lamps for Tarlac", "25.00 USDC raised", "Live"], ["Uniforms for forty kids", "Ended"], ["Roof for the barangay school", "Refunds open"],
+    ["Chairs for the clinic", "Stopped"], ["Books for San Roque", "Closed"]].entries()) for (const word of words) await expect(rows.nth(index)).toContainText(word);
+  await rows.nth(1).click();
+  await expect(page).toHaveURL(/\/manage\/v5-4$/);
+
+  await webOn(page, baseURL!);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/manage");
+  const web = page.locator("[data-web-manage]"), cards = web.getByRole("region", { name: "Your causes" }).getByRole("link");
+  await expect(cards).toHaveCount(8, { timeout: 30_000 });
+  await expect(cards.nth(0)).toHaveAttribute("href", "/manage/v5-5");
+  await expect(cards.nth(3)).toContainText("Stopped");
+
+  // There may be money in what could not be read: never "No causes yet". Try again asks once more.
+  answer = { ...NOTHING, v5: { ok: false, code: "unavailable" } };
+  await page.goto("/manage");
+  await expect(web.getByRole("heading", { name: "Couldn't load your causes" })).toBeVisible({ timeout: 30_000 });
+  await expect(web.getByText("No causes yet")).toHaveCount(0);
+  answer = { v1: null, v2: null, v3: null, v4: null, v5: FIVE.v5 };
+  await web.getByRole("button", { name: "Try again" }).click();
+  await expect(cards).toHaveCount(5);
 });
 
 test("Your causes signed out keeps the phone's sign-in state, in the web layout", async ({ page, baseURL }) => {

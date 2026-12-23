@@ -266,10 +266,15 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.deepEqual(mine.rows.map(row => [row.routeId, row.state, row.photoUrl !== null]), [["v5-8", "Open", true], ["v5-7", "Open", false]], "newest first, and one without a readable page is still there");
   assert.deepEqual([mine.rows[1].withdrawableUnits, mine.rows[1].donatedUnits, mine.rows[1].withdrawnUnits, mine.rows[1].organizerFeeBps],
     [w.chain.donated.toString(), w.chain.donated.toString(), "0", 300]);
+  // What Your causes sorts by and writes on its cards, from the contract itself (times in milliseconds).
+  const launched = parseCauseV5Campaign(w.chain.launched[0]);
+  assert.deepEqual([mine.rows[0].createdAt, mine.rows[0].category, mine.rows[0].donorCount, mine.rows[0].unlisted, mine.rows[0].poolUnits],
+    [Number(launched.createdAt) * 1000, launched.category, 0, false, "0"]);
   for (const [state, withdrawable] of [["Ended", w.chain.donated], ["Refunding", 0n], ["Frozen", 0n], ["Closed", 0n]] as const) {
     w.chain.state = state;
     const read = await w.actions.causeV5OwnedCauses();
     assert.equal(read.ok && read.rows[1].withdrawableUnits, withdrawable.toString(), `${state}: only what the contract still pays out`);
+    assert.equal(read.ok && read.rows[1].poolUnits, w.chain.donated.toString(), `${state}: what is still in the cause is the donors' or the organizer's`);
   }
   w.chain.state = "Open";
 

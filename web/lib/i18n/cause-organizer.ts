@@ -343,6 +343,8 @@ export const CAUSE_ORGANIZER_COPY = {
   "Paused": ["Naka-pause", "Dijeda", "Tạm dừng"],
   "Hidden from search": ["Hidden sa search", "Disembunyikan dari pencarian", "Ẩn khỏi tìm kiếm"],
   "Ended": ["Tapos na", "Berakhir", "Đã kết thúc"],
+  "Closed": ["Sarado na", "Ditutup", "Đã đóng"],
+  "Stopped": ["Itinigil", "Dihentikan", "Đã dừng"],
   "Awaiting proof": ["Hinihintay ang proof", "Menunggu bukti", "Đang chờ bằng chứng"],
   "In review": ["Nire-review", "Sedang ditinjau", "Đang đánh giá"],
   "Proof approved": ["Approved ang proof", "Bukti disetujui", "Bằng chứng đã được duyệt"],
@@ -709,11 +711,12 @@ export function causeOrganizerCopy(locale: Locale | undefined): CauseOrganizerCo
   return (phrase, vars) => fill(index === -1 ? phrase : CAUSE_ORGANIZER_COPY[phrase][index], vars);
 }
 
+export const isCauseOrganizerPhrase = (text: string): text is CauseOrganizerPhrase => Object.hasOwn(CAUSE_ORGANIZER_COPY, text);
+
 /** A sentence that may come from the server: translated when this dictionary knows it, kept as is otherwise. */
 export function causeOrganizerText(locale: Locale | undefined, text: string): string {
   const index = column(locale);
-  if (index === -1 || !Object.hasOwn(CAUSE_ORGANIZER_COPY, text)) return text;
-  return CAUSE_ORGANIZER_COPY[text as CauseOrganizerPhrase][index];
+  return index === -1 || !isCauseOrganizerPhrase(text) ? text : CAUSE_ORGANIZER_COPY[text][index];
 }
 
 /** A cause category as the reader's language names it. */
