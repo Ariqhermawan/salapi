@@ -12,6 +12,8 @@ import { IDS, loadRegistry, source, strict } from "./usdc-registry-fixture.mts";
 
 const account = (byte: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, byte));
 const CREATOR = account(1), CAUSE_WALLET = account(2), SALAPI = account(3);
+/** The contract's `vault`: a second Salapi wallet (Ariq, 24 December 2026), never the Disaster Vault. */
+const SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 const PAGE = { story: "Sixty children share twelve books.", organizer: "books_for_malaya", helps: "Malaya Elementary", location: "Quezon City", photos: ["https://salapi.app/p.jpg"], video: null,
   budget: [{ item: "Storybooks", qty: 100, unitCents: 500 }], partner: null, helpsProofs: [] };
 const UNREAD = { page: null, withdrawals: null, proofs: null, gifts: null };
@@ -126,7 +128,7 @@ test("the donor view is digit strings and milliseconds; an unread withdrawal lis
 function server(setting: string | undefined, contract: Partial<Record<string, unknown>> = {}, localPreview = false) {
   const { env, stellar } = loadRegistry({ pin: { v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_CAUSE_V5: setting } });
   const reads: string[] = [];
-  const answers: Record<string, unknown> = { version: 5, config: [IDS.usdcSac, IDS.usdcVault, SALAPI, new Uint8Array(32).fill(4)], campaign: onChain(), ...contract };
+  const answers: Record<string, unknown> = { version: 5, config: [IDS.usdcSac, SECOND_FEE_WALLET, SALAPI, new Uint8Array(32).fill(4)], campaign: onChain(), ...contract };
   const load = appRequire({ globals: { process: { env } }, stubs: {
     "@/lib/local-preview": { isLocalPreview: localPreview },
     "@/lib/server/stellar": strict("stellar", { ...stellar, sc: { u64: (value: bigint) => value },
@@ -239,10 +241,10 @@ test("switched on, the route answers the donor view of a verified deployment, ne
 });
 
 test("a deployment or cause that does not match the pinned facts is never shown", async () => {
-  const config = [IDS.usdcSac, IDS.usdcVault, SALAPI, new Uint8Array(32).fill(4)];
+  const config = [IDS.usdcSac, SECOND_FEE_WALLET, SALAPI, new Uint8Array(32).fill(4)];
   const swap = (index: number, value: unknown) => ({ config: config.map((entry, at) => at === index ? value : entry) });
   for (const [name, contract] of Object.entries({
-    version: { version: 3 }, token: swap(0, IDS.xlmSac), vault: swap(1, IDS.legacyVault), receiver: swap(2, IDS.v3), key: swap(3, new Uint8Array(32)),
+    version: { version: 3 }, token: swap(0, IDS.xlmSac), disasterVault: swap(1, IDS.usdcVault), otherWallet: swap(1, SALAPI), receiver: swap(2, IDS.v3), key: swap(3, new Uint8Array(32)),
     short: { config: config.slice(0, 3) }, otherToken: { campaign: onChain({}, { token: IDS.xlmSac }) }, otherId: { campaign: onChain({ id: 8n }) },
     broken: { campaign: onChain({ donated: -1n }) }, down: { campaign: new Error("RPC down") },
   })) assert.equal((await server("default", contract).get("7")).status, 503, name);

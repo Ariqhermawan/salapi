@@ -72,11 +72,12 @@ function causeDeploymentEntries(): readonly CauseDeployment[] {
     { key: "v4", contractId: CONTRACTS.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v4", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
-    // Cause v5: the same token, vault and fee receiver (owner choice, 21 Dec 2026), with its own ABI and its own permit
-    // key: Production never held a working seed for the key v2 to v4 pin, and v5 cannot launch or pay out without one.
+    // Cause v5: the same token, with its own ABI and its own permit key: Production never held a working seed for the key
+    // v2 to v4 pin, and v5 cannot launch or pay out without one. It funds no vault: both of its 1% parts go to Salapi
+    // (Ariq, 24 Dec 2026).
     { key: "v5", contractId: CONTRACTS.causeCampaignV5Usdc, wasm: 5, version: 5, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
-      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
+      vaultKey: null, attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
 }
 

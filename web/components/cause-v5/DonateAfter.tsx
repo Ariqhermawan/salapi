@@ -24,7 +24,6 @@ import { formatUsdcList } from "@/lib/usdc-money";
 /** `lost`: the answer never came and nothing says what the gift did. `error`: the last status check could not be read. */
 export type AfterDonate = (CauseV5Gift & { error?: string }) | { state: "lost" };
 
-const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 /** "$5" or "$12.50", as the live gift card writes it. */
 export const shortUsd = (units: string) => formatUsdcList(units).replace(/\.00$/, "");
 function withChip(text: string, amount: string) {
@@ -117,7 +116,8 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   const draw = useCallback(() => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }),
     donor: !donor ? null : anonymous ? { name: donor, anonymous: true } : { name: donor, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizerName, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster Vault"), line: v("Gets 1% at withdrawal"), art: VAULT_PIG },
+    // The poster always draws a second column (lib/cause-gift-poster.ts); the card on screen has the organizer alone.
+    vault: { label: "Salapi", line: v("Gets 2% at withdrawal") },
   }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t, v]);
   return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed" data-tip={tip ? "" : undefined}>
     <ThanksBadge />
@@ -137,10 +137,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
         <p className={styles.giftAmount}>{withChip(giftLine, given)}</p>
         <p className={styles.giftTitle}>{t("to {title}", { title })}</p>
         <div className={styles.giftFoot}>
-          <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
-          <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-            <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{v("Gets 1% at withdrawal")}</b></span></div>
+          <div style={{ gridColumn: "1 / -1" }}><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
         </div>
       </figcaption>
     </figure>

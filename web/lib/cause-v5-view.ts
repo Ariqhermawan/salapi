@@ -25,7 +25,7 @@ export type CauseV5Capability = { allowed: true } | { allowed: false; reason: Ca
 export type CauseV5PublicWithdrawal = {
   index: number;
   grossUnits: string;
-  /** What the organizer gets: gross less 1% Vault, 1% Salapi and the organizer fee held. */
+  /** What the organizer gets: gross less Salapi's 2% (`vaultUnits` + `salapiUnits`) and the organizer fee held. */
   arriveUnits: string;
   /** Whether that has reached their exchange. Until then it is in the cause's own wallet: never say it was paid out. */
   forwarded: boolean;
@@ -198,8 +198,8 @@ export type CauseV5OrganizerView = {
 /** What the donor typed, in dollars: `"25"`, `"12.50"`. An empty or zero `tipUsd` is no tip. */
 export type CauseV5GiftInput = { routeId: string; amountUsd: string; tipUsd: string };
 
-/** One gift and its tip, in one payment. Nothing is taken from the gift now: the 1% Vault, 1% Salapi and organizer fee
- *  come off when the organizer withdraws. The tip pays its 1% and 1% at once and the rest waits for a proof. */
+/** One gift and its tip, in one payment. Nothing is taken from the gift now: Salapi's 2% and the organizer fee come off
+ *  when the organizer withdraws. The tip pays its 2% (`tipVaultUnits` + `tipSalapiUnits`) at once and the rest waits for a proof. */
 export type CauseV5GiftFigures = {
   routeId: string; title: string;
   amountUnits: string; tipUnits: string; tipVaultUnits: string; tipSalapiUnits: string; tipOrganizerUnits: string;
@@ -239,7 +239,7 @@ export type CauseV5RefundFigures = {
   routeId: string; title: string;
   /** Their part of what was never withdrawn. "0" for a donor who already took it before Salapi stopped the cause. */
   shareUnits: string;
-  /** 1% each off `shareUnits`, or "0" for a cause Salapi stopped. */
+  /** Salapi's 2%, in the contract's two parts of 1% off `shareUnits`: shown added up. "0" for a cause Salapi stopped. */
   vaultUnits: string; salapiUnits: string;
   /** A stopped cause only: their own tips and the organizer fee on their money that no proof had unlocked yet. */
   incomeUnits: string;
@@ -259,7 +259,7 @@ export type CauseV5RefundCode =
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
 export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
 /** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
- *  `closesAt` what nobody took goes to the Disaster Vault. */
+ *  `closesAt` what nobody took goes to Salapi. */
 export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number };
 
 /** The refund card's `actions`. */
