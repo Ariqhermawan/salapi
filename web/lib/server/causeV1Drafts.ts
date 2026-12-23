@@ -1009,6 +1009,51 @@ export function causeV2DraftCopyId(sourceDraftId: string, toContractId: string) 
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/** A launch sent longer ago than this can no longer land (its envelope is good for minutes), and Create opens past it. */
+const LAUNCH_IN_FLIGHT_MS = 86_400_000;
+
+/**
+ * The draft Create goes on with from a deployment this account created on before, or null. `contractIds` is newest first:
+ * where the account creates now, then the earlier ones. Without a draft id: a launch in flight first (its transaction is
+ * checked before anything else), else, while nothing is started where the account creates now, the newest started draft.
+ * With one (a link): that draft, in any status. A draft that was already continued on a later deployment is never picked
+ * again: its copy is, so one cause never becomes two.
+ */
+export async function readEarlierCauseDraft(expectedOwnerId: unknown, contractIds: string[], draftIdValue: string | null) {
+  const wallet = await walletFor(expectedOwnerId);
+  const { admin } = adminOrThrow();
+  const read = async (draftIds: string[] | null) => {
+    const own = admin.from(V2_TABLE).select("draft_id, contract_id, status, updated_at, form_data, public_media, beneficiary_proofs")
+      .eq("owner_id", wallet.ownerId).eq("creator_wallet", wallet.address).in("contract_id", contractIds);
+    const { data, error } = await (draftIds ? own.in("draft_id", draftIds)
+      : own.in("status", ["draft", "media_uploaded", "prepared", "submitted", "failed"]).order("updated_at", { ascending: false }).limit(CREATE_DRAFT_SCAN));
+    if (error || !Array.isArray(data)) throw new Error("The cause draft could not be found.");
+    return (data as Record<string, unknown>[]).map(row => ({ draftId: String(row.draft_id), contractId: String(row.contract_id),
+      status: String(row.status), started: draftStarted(row), at: Date.parse(String(row.updated_at)) }));
+  };
+  type Found = Awaited<ReturnType<typeof read>>[number];
+  /** The ids its copies on the later deployments have, newest deployment first. */
+  const copyIds = (draft: Found) => contractIds.slice(0, contractIds.indexOf(draft.contractId)).map(to => causeV2DraftCopyId(draft.draftId, to));
+  if (draftIdValue !== null) {
+    if (!UUID.test(draftIdValue)) return null;
+    let draft: Found | undefined = (await read([draftIdValue]))[0];
+    // Each copy sits on a later deployment than the draft before it, so this ends.
+    for (let copy = draft; copy; ) {
+      draft = copy;
+      const ids = copyIds(copy), copies = ids.length ? await read(ids) : [];
+      copy = ids.flatMap(id => copies.filter(row => row.draftId === id))[0];
+    }
+    return draft ?? null;
+  }
+  const drafts = await read(null);
+  const inFlight = drafts.find(draft => draft.status === "submitted" && draft.contractId !== contractIds[0] && Date.now() - draft.at < LAUNCH_IN_FLIGHT_MS);
+  if (inFlight) return inFlight;
+  if (drafts.some(draft => draft.started && draft.contractId === contractIds[0])) return null;
+  const waiting = drafts.filter(draft => draft.started && draft.status !== "submitted");
+  const continued = new Set(waiting.length ? (await read(waiting.flatMap(copyIds))).map(copy => copy.draftId) : []);
+  return waiting.find(draft => !copyIds(draft).some(id => continued.has(id))) ?? null;
+}
+
 /** The copy of a source draft on `toContractId`, when it exists (any status, including launched). */
 async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, copyId: string, ownerId: string, toContractId: string) {
   const { data, error } = await admin.from(V2_TABLE).select("draft_id,status").eq("draft_id", copyId).eq("owner_id", ownerId)
@@ -1019,7 +1064,7 @@ async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, 
 }
 
 /**
- * [C23] Copy an unpublished Cause v2 (XLM) draft to a draft of another Cause v2-WASM deployment (the USDC one) when its
+ * [C23] Copy an unpublished draft of a Cause v2-WASM deployment to a draft of a later one (USDC, K14, or Cause v5) when its
  * owner resumes after the switch. Nothing is deleted: the old row and its files stay exactly as they are. `draft`,
  * `media_uploaded`, `prepared` and `failed` rows are copied (a Cause v2 review or failed launch can no longer confirm
  * there, [C1]); a `submitted` row is in flight and is reconciled on its own contract instead, never copied.
@@ -1028,7 +1073,7 @@ async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, 
  * returned with `existing: true` and nothing is inserted or copied again, so a launched copy can never be followed by a
  * second copy of the same source (a duplicate cause).
  *
- * The form is copied as saved. Verified photos and private proofs (any status past `draft`) are copied into the new
+ * The form is copied as saved; Cause v5 pays in no stages, so a staged draft becomes one-time there, with the same goal. Verified photos and private proofs (any status past `draft`) are copied into the new
  * draft's own folders (paths are bound to the draft id), byte for byte, so their hashes still hold, and the copy starts
  * at `media_uploaded`; launch metadata is never copied (Create prepares it again for the new deployment). If any file
  * copy fails, the files copied so far are removed and the new draft keeps the form only (the wizard asks for the photos
@@ -1042,8 +1087,8 @@ export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, dra
     const wallet = await walletFor(expectedOwnerId);
     if (typeof draftIdValue !== "string" || !UUID.test(draftIdValue)) throw new Error("The cause draft is invalid.");
     const from = causeV2DeploymentByContract(fromContractIdValue);
-    const to = causeV2DeploymentByContract(toContractIdValue);
-    if (!from?.contractId || !to?.contractId || from.contractId === to.contractId) throw new Error("Cause deployment is not configured.");
+    const to = causeDeploymentByContract(toContractIdValue);
+    if (!from?.contractId || !to?.contractId || to.draftsTable !== V2_TABLE || from.contractId === to.contractId) throw new Error("Cause deployment is not configured.");
     const row = await draftRow(draftIdValue, wallet.ownerId, from.contractId);
     if (row.creator_wallet !== wallet.address || !["draft", "media_uploaded", "prepared", "failed"].includes(String(row.status)))
       throw new Error("This cause draft cannot be continued here.");
@@ -1051,7 +1096,9 @@ export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, dra
     const copyId = causeV2DraftCopyId(draftIdValue, to.contractId);
     const earlier = await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId);
     if (earlier) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: earlier.status };
-    const formData = sanitizeDraftForm(row.form_data);
+    const saved = sanitizeDraftForm(row.form_data);
+    const formData = to.wasm === 5 && saved.recurring
+      ? { ...saved, recurring: false, stages: [{ title: "One-time payout", amountCents: saved.goalCents, dueAt: "" }] } : saved;
     const { data, error } = await admin.from(V2_TABLE).insert({ draft_id: copyId, owner_id: wallet.ownerId, contract_id: to.contractId,
       creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
     if (error) {
