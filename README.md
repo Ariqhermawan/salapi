@@ -110,6 +110,7 @@ Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.
 A payment in the new wallet goes like this:
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 24, "padding": 10}}}%%
 flowchart TD
   A["Salapi prepares<br/>the transaction"] --> B["You approve it<br/>with a passkey"]
   B --> C["Turnkey signs it<br/>with your key"]
