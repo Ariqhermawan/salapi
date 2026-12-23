@@ -42,6 +42,7 @@ import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import { WebActivityHistory, WebActivityHistoryWaiting, WebActivityRail, WebActivityRailWaiting } from "@/components/web/WebActivity";
 import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, monthRange } from "@/lib/web-activity";
 import { webCopy } from "@/lib/i18n/web-version";
+import { VAULT_HIDDEN } from "@/lib/vault-key";
 import { activityDiary, ActivityDayHead, ActivityDiaryLoading, ActivityMonthHead } from "./ActivityDiary";
 import diary from "./ActivityDiary.module.css";
 import styles from "./ActivityRevamp.module.css";
@@ -77,6 +78,8 @@ const PUBLIC_PROOF = [
   { title: "proofCause", note: "proofCauseNote", path: "contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55" },
   { title: "proofVault", note: "proofVaultNote", path: "contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75" },
 ] as const;
+/** The Vault's own row waits while the Vault is hidden (lib/vault-key.ts). */
+const SHOWN_PROOF = PUBLIC_PROOF.filter(row => !VAULT_HIDDEN || row.title !== "proofVault");
 
 function nativeAmount(stroops: string) {
   const units = BigInt(stroops);
@@ -802,9 +805,9 @@ export default function ActivityScreen() {
           className={`${styles.creamPanel} ${styles.proofPanel}`}
         >
           <p className={styles.proofIntro}>{m("Project receipts, not your transactions.")}</p>
-          {/* Source Activity55's one card of four rows, then How Salapi works; here each row opens its record. */}
+          {/* Source Activity55's one card of rows, then How Salapi works; here each row opens its record. */}
           <ul className={styles.proofRows} aria-label={m("Project receipts, not your transactions.")}>
-            {PUBLIC_PROOF.map(row => <li key={row.path}>
+            {SHOWN_PROOF.map(row => <li key={row.path}>
               <a href={`${EXPLORER}/${row.path}`} target="_blank" rel="noreferrer">
                 <span><strong>{h(row.title)}</strong><small>{h(row.note)}</small></span>
                 <RiArrowRightUpLine size={18} aria-hidden="true" />

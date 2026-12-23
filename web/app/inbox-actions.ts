@@ -4,6 +4,8 @@ import { parseCauseV2OwnedCampaignPage, type CauseV2Campaign } from "@/lib/cause
 import { causeActionRouteId, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, currentCauseDeployment, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { givenCauses } from "@/lib/server/causeV5Gifts";
+import { givenCauseNotices, ownCauseNotices } from "@/lib/server/causeV5News";
 import { openRefunds } from "@/lib/server/causeV5Refunds";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readContract, sc } from "@/lib/server/stellar";
@@ -16,10 +18,11 @@ import { causeV2ProofDue, causeV2RefundsOpenedAt } from "@/lib/cause-v2-view";
  *  whose proof this wallet may rate now (it gave to that stage and has not rated it), and "Refund open" for a cause that
  *  still holds this wallet's gift after refunds opened. Times come from the chain: a cause's creation time, the proof
  *  time (the stage's review deadline minus the contract's fixed 7-day window), the day the wait for proof began, and the
- *  day refunds opened. Each notice names its deployment, so `v2-5` and `v3-5` are never one cause. Cause v5 sends only
- *  "Refund open", for the gifts saved here (lib/server/causeV5Refunds.ts): it opens months later, past the newest payments. */
+ *  day refunds opened. Each notice names its deployment, so `v2-5` and `v3-5` are never one cause. Cause v5 reads the
+ *  gifts saved here, as a refund opens months later, past the newest payments (lib/server/causeV5Refunds.ts), and tells its
+ *  donors of every withdrawal and proof, and its organizer what is live and still needs photos (lib/server/causeV5News.ts). */
 export type InboxCauseNotice = CauseNotice;
-/** `complete`: false when a read that could have found an open Cause v5 refund failed, so "no refund" is not known. */
+/** `complete`: false when a read of Cause v5 failed, so "no refund", or no withdrawal, is not known. */
 export type InboxCauseNoticesResult =
   | { ok: true; ownerId: string; notices: InboxCauseNotice[]; complete: boolean }
   | { ok: false; guest: boolean; complete: boolean };
@@ -60,7 +63,8 @@ async function ownedCauses(deployment: CauseDeployment, wallet: string): Promise
  *  read from this wallet's own newest payments. Each is checked against the chain for this wallet, so a listed id that
  *  this wallet never gave to yields nothing. "Rate" notices come from current **and** archive deployments (archive
  *  payouts still need donor ratings), and so do "refund" notices; "live" notices from the deployment this account
- *  creates on; "proof" notices from every USDC deployment, as causes started before v4 still owe theirs. */
+ *  creates on, and the one before it once that is Cause v5; "proof" notices from every USDC deployment, as causes started
+ *  before v4 still owe theirs. */
 export async function readInboxCauseNotices(donatedIds?: unknown): Promise<InboxCauseNoticesResult> {
   let wallet: Awaited<ReturnType<typeof getConfirmationWallet>>;
   try { wallet = await getConfirmationWallet(); }
@@ -68,14 +72,18 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
     const code = (error as { code?: unknown } | null)?.code;
     return { ok: false, guest: code === "guest", complete: code === "guest" || code === "no_wallet" };
   }
-  // Where this account's new causes go (Cause v2 while the USDC rollout is off): its "is live" notices.
+  // Where this account's new causes go (Cause v2 while the USDC rollout is off), or went before Cause v5: its "is live" notices.
   let live: CauseV2RouteKey | null = null;
   try {
     const current = currentCauseDeployment(wallet.ownerId);
-    live = current.wasm === 2 && current.key !== "v1" && current.key !== "v5" ? current.key : null;
+    const from = current.wasm === 5 ? pinnedCauseDeployments().findLast(deployment => deployment.wasm === 2) : current;
+    live = from?.wasm === 2 && from.key !== "v1" && from.key !== "v5" ? from.key : null;
   } catch { live = null; }
   // Started before the donated ids are known: they do not depend on them.
-  const refundsV5 = openRefunds(wallet).catch(() => ({ refunds: [], complete: false }));
+  const givenV5 = givenCauses(wallet);
+  const unread = () => ({ notices: [], complete: false });
+  const causesV5 = Promise.all([ownCauseNotices(wallet).catch(unread), givenCauseNotices(wallet.address, givenV5).catch(unread)]);
+  const refundsV5 = openRefunds(wallet, givenV5).catch(() => ({ refunds: [], complete: false }));
   const owned = Promise.all(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.key !== "v1"
     && (deployment.key === live || deployment.asset === "USDC")
     ? [ownedCauses(deployment, wallet.address).then(causes => ({ key: deployment.key as CauseV2RouteKey, causes }))] : []));
@@ -128,7 +136,9 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
     }
     for (const notice of gave) if (notice) notices.push(notice);
   } catch { /* No Cause v2 deployment here: the inbox shows its other notices. */ }
+  const newsV5 = await causesV5;
+  for (const news of newsV5) notices.push(...news.notices);
   const { refunds, complete } = await refundsV5;
   for (const refund of refunds) notices.push({ kind: "refund", deployment: "v5", campaignId: refund.campaignId, title: refund.title, at: iso(refund.openedAt), amountUnits: refund.payoutUnits });
-  return { ok: true, ownerId: wallet.ownerId, notices, complete };
+  return { ok: true, ownerId: wallet.ownerId, notices, complete: complete && newsV5.every(news => news.complete) };
 }

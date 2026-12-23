@@ -20,7 +20,7 @@ import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
-  causeV2PreparePublish, causeV2ReconcilePublish, causeV2SaveDraft, causeV2UploadPartnerLogo } from "@/app/cause-v1-actions";
+  causeV2PreparePublish, causeV2ReadDraft, causeV2ReconcilePublish, causeV2SaveDraft, causeV2UploadPartnerLogo } from "@/app/cause-v1-actions";
 import type { causeV1ReadDraft } from "@/app/cause-v1-actions";
 import { causeV5CancelCreate, causeV5ConfirmCreate, causeV5PrepareCreate, causeV5ReconcileCreate } from "@/app/cause-v5-create-actions";
 import { CalendarBlank } from "@phosphor-icons/react/dist/csr/CalendarBlank";
@@ -436,9 +436,13 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   // Cause v2-WASM actions name the deployment the page resolved (`contractId`); confirm and reconcile find theirs on the
   // saved review and draft row [C1], so they take no contract.
   const v2Contract = contractId ?? undefined;
+  const [restored] = useState(() => initialDraft ? savedDraftForm(initialDraft) : null);
+  // A resumed launch still confirming on another deployment (a draft submitted before the switch, [C23]) keeps that one's
+  // actions and words until it settles.
+  const [launchedKey, setLaunchedKey] = useState<CreateRouteKey>(restored?.routeKey ?? deploymentKey);
   // Cause v5 shares the wizard, the draft and the uploads; its launch has its own actions, and its words its own terms:
   // one time only, nothing held for a rating, the fee counted when the organizer withdraws.
-  const v5 = deploymentKey === "v5";
+  const v5 = launchedKey === "v5";
   const createActions = useMemo(() => ({
     saveDraft: version === 2 ? (ownerId: unknown, draftId: unknown, form: unknown) => causeV2SaveDraft(ownerId, draftId, form, v2Contract)
       : (ownerId: unknown, draftId: unknown, form: unknown) => causeV1SaveDraft(ownerId, draftId, form, contractId),
@@ -458,7 +462,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [recurringSetup] = useState(() => recurringCampaignPreviewSetup(previewQuery));
   const requestedDraftId = searchParams.get("draft") ?? searchParams.get("draftId") ?? "";
   const back = useGoBack("/");
-  const [restored] = useState(() => initialDraft ? savedDraftForm(initialDraft) : null);
   const drawnDraftId = initialDraft?.draftId ?? null;
   const [step, setStep] = useState(() => {
     if (restored?.pending) return 5;
@@ -535,8 +538,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [launchSummary, setLaunchSummary] = useState("");
   // A USDC launch's own note (DESIGN [C26]): the payout wallet can't receive USDC yet, or is not on Stellar yet. Not a block.
   const [launchNote, setLaunchNote] = useState("");
-  // A resumed launch still confirming on another deployment (a Cause v2 draft submitted before the switch, [C23]).
-  const [launchedKey, setLaunchedKey] = useState<CreateRouteKey>(restored?.routeKey ?? deploymentKey);
   const [liveError, setLiveError] = useState("");
   const [pendingPublish, setPendingPublish] = useState(restored?.pending ?? false);
   const [transactionLink, setTransactionLink] = useState(restored?.pending ? restored.transactionLink : "");
@@ -940,13 +941,28 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     if (!live || !ownerId || !draftId || saving) return;
     setSaving(true);
     const result = await createActions.reconcilePublish(ownerId, draftId);
-    setSaving(false);
     if (result.ok) launched(result.campaignId, result.link, result.routeId);
     else {
       setLiveError(result.error);
       if ("pending" in result && result.pending) setTransactionLink(result.link);
-      else setPendingPublish(false);
+      else {
+        // It failed on a deployment that takes no new causes: the draft goes on as its copy on this one. Without that copy
+        // (the check itself went wrong, or the launch is live after all) the screen stays with the launch that was sent.
+        const elsewhere = launchedKey !== deploymentKey;
+        const moved = elsewhere ? await causeV2ReadDraft(ownerId, draftId, v2Contract) : null;
+        const form = moved?.ok && moved.status !== "published" ? savedDraftForm(moved) : null;
+        if (moved?.ok && form && !form.routeKey) {
+          setDraftId(moved.draftId);
+          setLaunchedKey(deploymentKey);
+          setPhotos(form.photos);
+          setMainPhotoUrl(form.mainPhotoUrl);
+          setProofFiles(form.proofFiles);
+          setMediaReady(form.mediaReady);
+          setPendingPublish(false);
+        } else if (!elsewhere) setPendingPublish(false);
+      }
     }
+    setSaving(false);
   }
 
   async function closeLaunchReview() {
@@ -1330,7 +1346,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}<span className={styles.feeSlot} aria-hidden="true" /></dd></div>
             <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}{feeRowInfo("organizer", c("What is the organizer fee?"))}</dd></div>
             {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. */}
-            <div><dt>{c("Disaster Vault · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the Disaster Vault?"))}</dd></div>
+            <div><dt>{c("Disaster relief · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the disaster relief share?"))}</dd></div>
             <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}

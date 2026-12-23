@@ -40,6 +40,8 @@ import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
 import { passkeyWalletHostRoute, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { googleWebClientId } from "@/lib/auth/google-identity";
 import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
+import { hasAuthCookie } from "@/lib/supabase/client";
+import { hiddenVaultRoute, VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 
 // Every app page on the app host gets the GIS sources once on-page Google sign-in is configured. Next.js moves between
 // pages without reloading the document, and the browser keeps the CSP of the document it first loaded: opening Sign in
@@ -48,9 +50,9 @@ import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/co
 // lib/server/e2eHarness) gets production's headers instead, so the E2E specs run under the real COOP and CSP. Never
 // in production: neither variable is set there, and the cookie alone does nothing.
 function googleSignInPage(_pathname: string, adminHost: boolean, harnessCookie = false): boolean {
-  const harness = harnessCookie && (process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1");
-  return !adminHost && (googleWebClientId() !== "" || harness);
+  return !adminHost && (googleWebClientId() !== "" || harnessCookie && harnessServer());
 }
+const harnessServer = () => process.env.NODE_ENV === "development" || process.env.SALAPI_E2E_HARNESS === "1";
 
 // GA4 and the Meta Pixel (lib/analytics, components/ThirdPartyAnalytics): their hosts only when their ids are set.
 // Besides their own hosts, gtag posts to www.google.com/g/collect and fires www.googletagmanager.com/td and /a pixels,
@@ -188,9 +190,21 @@ export async function proxy(request: NextRequest) {
   // the app shell (perf round 4). Same targets as app/profiles/page.tsx, which stays as the fallback; temporary (307).
   if (request.nextUrl.pathname === "/profiles" && adminRoute !== "admin") {
     const target = request.nextUrl.clone();
-    const ngo = request.nextUrl.searchParams.get("type") === "ngo";
+    const ngo = !VAULT_HIDDEN && request.nextUrl.searchParams.get("type") === "ngo";
     target.pathname = ngo ? "/vault" : "/causes";
     target.search = ngo ? "?cat=all" : "";
+    return NextResponse.redirect(target, 307);
+  }
+  // The Disaster Vault is hidden (lib/vault-key.ts): an old link opens Donate, with no Vault frame first. A signed-in
+  // viewer, or a link that names a vault or a partner's reference, goes on to the page, which knows the guardians and
+  // partners (lib/server/vaultViewer.ts). GET only: a Server Action posted from an open page still gets its own answer.
+  if (VAULT_HIDDEN && request.method === "GET" && hiddenVaultRoute(request.nextUrl.pathname) && adminRoute !== "admin" && !isLocalPreview
+    && !request.nextUrl.searchParams.has("vault") && !request.nextUrl.searchParams.has("partner")
+    && !hasAuthCookie(request.headers.get("cookie") ?? "")
+    && !(harnessServer() && request.cookies.get("salapi_e2e_vault")?.value === "1")) {
+    const target = request.nextUrl.clone();
+    target.pathname = VAULT_HIDDEN_HOME;
+    target.search = "";
     return NextResponse.redirect(target, 307);
   }
 

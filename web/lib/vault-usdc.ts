@@ -18,6 +18,8 @@ export const MAX_USDC_CONTRIBUTION_UNITS = MAX_CONTRIBUTION_CENTS * USDC_UNITS_P
  * vault never sends money to the other after a deploy or a rollout change: it is refused, never converted.
  */
 export const VAULT_CHANGED = "The Disaster Vault changed. Review again.";
+/** The refusal while VAULT_HIDDEN (lib/vault-key.ts): for a page someone still had open. */
+export const VAULT_CLOSED = "New contributions are closed for now. Nothing was sent.";
 
 /** A partner payout on the USDC vault needs each partner wallet to hold an authorized Circle USDC trustline. */
 export const VAULT_USDC_LINE_MESSAGES = {

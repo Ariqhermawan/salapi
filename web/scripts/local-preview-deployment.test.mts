@@ -60,6 +60,9 @@ test("Preview keeps the app at root and preserves landing security headers and r
   assert.match(landingCsp, /frame-ancestors 'none'/);
   assert.match(landingCsp, /frame-src 'self'/);
   assert.equal(headers.some(route => route.source === "/"), false, "preview root keeps its live app CSP");
+  // Only the landing's drawings and typeface are kept on the device; its page, scripts and styles must match each other.
+  assert.deepEqual([...headers].filter(route => route.headers.some(header => header.key === "Cache-Control")).map(route => route.source),
+    ["/landing/:folder(comic|assets)/:file*"]);
   assert.equal(JSON.stringify(await config.rewrites()), JSON.stringify({
     beforeFiles: [{ source: "/landing", destination: "/landing/index.html" }], afterFiles: [], fallback: [],
   }));

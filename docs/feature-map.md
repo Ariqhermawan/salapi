@@ -61,7 +61,8 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Sebutan:** Vault, celengan babi, dana bencana. **Rute:** `/vault`, `/vault/contribute`, `/vault/success/[id]`, `/vault/aid-groups/[slug]`.
 - **Berkas:** `components/screens/TransparencyScreen.tsx`, `components/DisasterControls.tsx`, `components/DisasterPartnersV4.tsx` (khusus penjaga dan mitra), `components/vault/DisasterShowcase.tsx`.
 - **Komputer:** `components/web/WebVault.tsx`, popup kontribusi `components/web/WebContribute.tsx`.
-- **Cek:** saldo dan sumbangan terbaru bergerak sesudah ada donasi, pesan saat jaringan gagal. `e2e/vault-tabs.spec.ts`, `e2e/disaster.spec.ts`.
+- **Setelan:** sedang disembunyikan lewat `VAULT_HIDDEN` di `lib/vault-key.ts` (24 Des 2026). Rute Vault, `/transparency`, dan `/ngo/[id]` pindah ke `/causes` (`proxy.ts` dan halamannya), kontribusi baru ditolak server, dan bagian 1% ditulis "Disaster relief". Penjaga dan mitra yang ditunjuk masih bisa membuka Vault (`lib/server/vaultViewer.ts`); resi lama di `/vault/success/[id]` tetap terbuka.
+- **Cek:** saldo dan sumbangan terbaru bergerak sesudah ada donasi, pesan saat jaringan gagal. `e2e/vault-tabs.spec.ts`, `e2e/disaster.spec.ts` (di server lokal memakai cookie pembuka dari `playwright.config.ts`), `e2e/vault-hidden.spec.ts` (tanpa cookie), `scripts/vault-hidden.test.mts`.
 
 ## 10. Aktivitas dan resi
 - **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
@@ -96,4 +97,4 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Berkas:** `public/landing/index.html` (dua panel, komik, dan tanya jawab; gerakannya di `public/landing/comic.js`, terjemahannya di `public/landing/comic-words.js`), `components/AppShell.tsx` (kartu pembaruan), `components/WhatsNewSheet.tsx`, `components/WhatsNewHistory.tsx` (riwayat dengan kalender), `lib/release-notes.ts` (isi catatan), `components/screens/NotificationsScreen.tsx`.
 - **Cek:** di landing, kalimat, angka, dan dua panel muat di layar pertama, dan komik di bawahnya tidak melebar ke samping. Kartu pembaruan tidak menggeser Beranda. `e2e/landing-hero.spec.ts`, `e2e/whats-new.spec.ts`.
 
-**Sedang disembunyikan:** layar ajak teman (`/you/invite`, `/you/referrals`) lewat `REFERRAL_HIDDEN` di `lib/referral.ts` (PR 681), dan Arisan untuk ruang baru.
+**Sedang disembunyikan:** layar ajak teman (`/you/invite`, `/you/referrals`) lewat `REFERRAL_HIDDEN` di `lib/referral.ts` (PR 681), Disaster Vault lewat `VAULT_HIDDEN` di `lib/vault-key.ts` (bagian 9), dan Arisan untuk ruang baru.

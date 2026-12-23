@@ -11,14 +11,14 @@ const art = (name: string) => `/prototype-fee-story/story-${name}.png`;
 
 /** The fee, told to the person who opens a cause: source `ORGANIZER_STORY` (lib/feeStories.ts), Ariq's
  *  board "pov organizer", word for word. Cause v2 runs these terms: 0–5% organizer share, Salapi 1%,
- *  Disaster Vault 1%, released after three donors rate the proof. */
+ *  disaster relief 1%, released after three donors rate the proof. */
 const ORGANIZER_SLIDES = [
   { art: "work", title: "Helping is real work", body: "Shopping, packing, riding, delivering, posting proof. Running a cause takes your time, your energy and your money." },
-  { art: "split", title: "Where every donation goes", body: "At least 93% goes to the people you help. Up to 5% is your share, 1% keeps Salapi going and 1% goes to the Disaster Vault." },
+  { art: "split", title: "Where every donation goes", body: "At least 93% goes to the people you help. Up to 5% is your share, 1% keeps Salapi going and 1% goes to disaster relief." },
   { art: "share", title: "Your share covers your work", body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and you receive it after your proof is confirmed." },
   { art: "gift", title: "Or make it 0%", body: "If your costs are covered, or you'd like to give your time as a gift, set it to 0%. Both choices are welcome." },
   { art: "salapi", title: "1% keeps Salapi going", body: "It pays for the servers that keep your cause online and the salaries of the Salapi team, so they can look after their own families too." },
-  { art: "vault", title: "1% for the Disaster Vault", body: "Every donation adds 1% to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
+  { art: "vault", title: "1% for disaster relief", body: "Every donation adds 1% to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
   { art: "helpers", title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help." },
 ] as const;
 /** Where each i in Create's fee preview opens the organizer story: the fee header at the start, each row at its own slide. */

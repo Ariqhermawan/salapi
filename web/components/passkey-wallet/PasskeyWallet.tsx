@@ -3,7 +3,8 @@
 import "@turnkey/react-wallet-kit/styles.css";
 import { useCallback, useEffect, useState } from "react";
 import { AuthState, StamperType, TurnkeyProvider, useTurnkey, type CreateSubOrgParams } from "@turnkey/react-wallet-kit";
-import { Address, Networks, StrKey, Transaction, TransactionBuilder, scValToNative } from "@stellar/stellar-sdk";
+import { Networks, StrKey, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { describeTransaction } from "@/lib/passkey-review";
 import { passkeyLinkMessage, passkeyWalletOrigins, turnkeySignatureBase64 } from "@/lib/passkey-wallet";
 
 // wallet.salapi.app (docs/noncustodial-wallet/DESIGN.md §6.3). Two pages:
@@ -21,9 +22,10 @@ const stellarWallet: CreateSubOrgParams = {
 };
 
 type Mode = "setup" | "sign";
-type Props = { mode: Mode; organizationId: string; authProxyConfigId: string };
+/** `causeV5`: the Cause v5 contract, whose gifts and refunds the approve page puts in words. */
+type Props = { mode: Mode; organizationId: string; authProxyConfigId: string; causeV5?: string };
 
-export default function PasskeyWallet({ mode, organizationId, authProxyConfigId }: Props) {
+export default function PasskeyWallet({ mode, organizationId, authProxyConfigId, causeV5 = "" }: Props) {
   if (!organizationId || !authProxyConfigId) {
     return <Frame title="Passkey wallet"><p>Passkey wallets are not configured here yet.</p></Frame>;
   }
@@ -35,7 +37,7 @@ export default function PasskeyWallet({ mode, organizationId, authProxyConfigId 
         walletAuthEnabled: false, googleOauthEnabled: false, appleOauthEnabled: false, xOauthEnabled: false,
         discordOauthEnabled: false, facebookOauthEnabled: false }, methodOrder: ["passkey"] }, darkMode: false },
     }}>
-      {mode === "setup" ? <Setup /> : <Sign />}
+      {mode === "setup" ? <Setup /> : <Sign causeV5={causeV5} />}
     </TurnkeyProvider>
   );
 }
@@ -150,21 +152,7 @@ function Setup() {
 
 type Review = { id: string; action: string; walletAddress: string; transactionXdr: string; expiresAt: string; signer: string; signed: boolean };
 
-/** What the passkey is about to approve, read from the transaction itself (never from a label the server sent). */
-function describe(transaction: Transaction): string[] {
-  const lines: string[] = [];
-  for (const operation of transaction.operations) {
-    if (operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract") {
-      const call = operation.func.invokeContract;
-      const args: string[] = call.args.map(arg => { try { const value: unknown = scValToNative(arg); return typeof value === "bigint" ? value.toString() : String(value); } catch { return "…"; } });
-      lines.push(`${call.functionName.toString()} on ${Address.fromScAddress(call.contractAddress).toString().slice(0, 8)}…`);
-      lines.push(...args.map(arg => /^\d+$/.test(arg) && arg.length > 6 ? `amount ${(Number(arg) / 1e7).toLocaleString("en-US", { maximumFractionDigits: 7 })} (7-decimal units)` : arg.length > 20 ? `${arg.slice(0, 6)}…${arg.slice(-4)}` : arg));
-    } else lines.push(operation.type);
-  }
-  return lines;
-}
-
-function Sign() {
+function Sign({ causeV5 }: { causeV5: string }) {
   const wallet = useWalletKey();
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
@@ -202,7 +190,7 @@ function Sign() {
     <Frame title="Approve with your passkey">
       {review && transaction ? <>
         <p>From <Mono>{review.walletAddress}</Mono> on Stellar Testnet. Network fee paid by Salapi.</p>
-        <ul style={list}>{describe(transaction).map((line, index) => <li key={index}>{line}</li>)}</ul>
+        <ul style={list}>{describeTransaction(transaction, causeV5).map((line, index) => <li key={index}>{line}</li>)}</ul>
         <p style={small}>Expires {new Date(review.expiresAt).toLocaleTimeString()}.</p>
         {!wallet.signedIn || !wallet.key
           ? <button type="button" style={button} onClick={() => wallet.login()}>Sign in with your passkey</button>

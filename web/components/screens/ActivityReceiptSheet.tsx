@@ -96,7 +96,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   const stellarHref = hiddenTipper ? null : explorerUrl(receipt.hash);
   const feeHref = fee.status === "available" && fee.transactionHash !== receipt.hash ? explorerUrl(fee.transactionHash) : null;
   const purposeHref = activityContextHref(context);
-  const isVaultGift = !received && context?.type === "disaster-contribution" && asset.code === "XLM";
+  const isVaultGift = purposeHref !== null && !received && context?.type === "disaster-contribution" && asset.code === "XLM";
   const isCampaign = context?.type.startsWith("campaign-");
   // Salapi's USDC sign-up grant names itself.
   // A USDC viewer's earlier XLM movement is "Received" or "Sent", never "Received XLM".

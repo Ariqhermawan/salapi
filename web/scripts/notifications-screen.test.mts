@@ -166,14 +166,14 @@ test("each confirmed movement writes its own source line, and a plain send names
   ] };
   const tree = setup({ activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } });
   const rendered = text(tree);
-  for (const line of ["Your 2.5 XLM donation was confirmed", "Your 2.5 XLM reached the Disaster Vault", "Your 2.5 XLM deposit is locked in Family Circle",
+  for (const line of ["Your 2.5 XLM donation was confirmed", "Your 2.5 XLM for disaster relief was confirmed", "Your 2.5 XLM deposit is locked in Family Circle",
     "Your withdrawal of 2.5 XLM was confirmed", "Top up of 2.5 XLM credited", "@jamamam received your 2.5 XLM", "Sent · @jamamam", "Your 2.5 XLM refund arrived"])
     assert.ok(rendered.includes(line), `${line} in ${rendered}`);
   assert.ok(nodes(tree).some(node => node.type === "svg" && node.props["data-icon"] === "RiDoorLockBoxLine"), "a Vault gift has the vault icon");
   assert.ok(nodes(tree).some(node => node.type === "header" && node.props["data-top-bar"] === ""), "the source top bar");
   assert.match(rendered, /Notifications/);
   const tagalog = text(setup({ locale: "tl", activityValue: value, reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
-  assert.match(tagalog, /Nakarating sa Disaster Vault ang 2\.5 XLM mo/);
+  assert.match(tagalog, /Nakumpirma ang 2\.5 XLM mo para sa tulong sa sakuna/);
   assert.match(tagalog, /Natanggap ni @jamamam ang 2\.5 XLM mo/);
   // Every wallet notice opens its own receipt, never the hash-only page.
   for (const node of nodes(tree).filter(node => node.type === "a")) assert.match(String(node.props.href), /^\/activity\//);

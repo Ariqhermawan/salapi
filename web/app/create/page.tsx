@@ -7,7 +7,7 @@ import { readOwnedCauseV1Draft } from "@/lib/server/causeV1Drafts";
 import { harnessCreateStart } from "@/lib/server/e2eHarness";
 import { requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 
-export const metadata = { title: "Create a cause · Salapi", description: "Create a one-time or staged cause on Stellar Testnet." };
+export const metadata = { title: "Create a cause · Salapi", description: "Create a cause on Stellar Testnet." };
 
 const START_READ_MS = 2_500;
 

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { appRequire } from "./app-require.ts";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import { FOR_YOU_SIZE, forYouPicks, type ForYouCause, type ForYouSignals } from "../lib/for-you.ts";
 
 // "For you" on Causes (owner decision 14 Dec 2026). A catalog shaped like Production's: two causes in each of six
@@ -73,4 +75,20 @@ test("a recent gift outweighs an old one, so its category comes first", () => {
   const picks = forYouPicks(catalog, signals([["v3-1", 90], ["v3-3", 1], ["v3-5", 120]]), NOW, "2026-12-14");
   assert.equal(picks[0].id, "v3-4");
   assert.deepEqual(picks[0].reason, { kind: "gave", title: "Education 1" });
+});
+
+test("a gift to a Cause v5 counts like any other, and one to Cause v1 or a contract that is not pinned does not", async () => {
+  const wallet = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57", confirmed_at = "2026-12-20T00:00:00.000Z";
+  const rows: Record<string, unknown[]> = { organizer_follows: [{ organizer_wallet: wallet }],
+    cause_campaign_v2_operations: ["CV5", "CV3", "CV1", "COTHER"].map((contract_id, at) => ({ contract_id, campaign_id: String(at + 1), confirmed_at })) };
+  const { readForYouSignals } = appRequire({ stubs: {
+    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: "owner" }) },
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "CV1", v3: "CV3", v5: "CV5" }),
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => {
+      const query: Record<string, unknown> = new Proxy({}, { get: (_, key) => key === "then" ? (done: (value: unknown) => void) => done({ data: rows[table], error: null }) : () => query });
+      return query;
+    } }) },
+  } })<typeof import("../lib/server/forYou.ts")>("@/lib/server/forYou");
+  const at = Date.parse(confirmed_at) / 1000;
+  assert.deepEqual(await readForYouSignals(), { ok: true, donated: [{ id: "v5-1", at }, { id: "v3-2", at }], followedWallets: [wallet] });
 });

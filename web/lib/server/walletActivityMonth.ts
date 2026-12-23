@@ -16,13 +16,14 @@ import { cachedRead, READ_TTL } from "./shortReadCache";
 export const MAX_MONTH_PAGES = 10;
 
 export type WalletActivityMonthAnswer =
-  | ({ ok: true; complete: boolean } & ReturnType<typeof monthTotalsJson>)
+  | ({ ok: true; ownerId: string; complete: boolean } & ReturnType<typeof monthTotalsJson>)
   | { ok: false; code: "unauthenticated" | "unavailable" };
 
 /**
  * The signed-in wallet's movements in [from, to), totalled as the web Activity card shows them (owner, 16 Dec 2026: the
  * whole calendar month, not only the loaded rows). Pages are read newest first and labelled as the Activity page labels
- * them, page by page (withdrawals, then the tip fold), until a page reaches past `from`. Fees are not read. The answer
+ * them, page by page (withdrawals, then the tip fold), until a page reaches past `from`. Fees are not read. `ownerId` is
+ * the account the server verified, so the browser keeps the answer for that account only. The answer
  * is kept a few seconds per account and month (lib/server/shortReadCache.ts, shared by concurrent reads); `fresh`, sent
  * when a new movement heads the list, reads again. A failure is never kept.
  */
@@ -33,7 +34,7 @@ export async function currentWalletActivityMonth(from: number, to: number, optio
   const { data, error } = await createSupabaseAdmin().from("wallets").select("public_key").eq("user_id", owner).maybeSingle();
   if (error) return { ok: false, code: "unavailable" };
   const address = data?.public_key;
-  if (data === null) return { ok: true, complete: true, ...monthTotalsJson(activityTotals([], from, to)) };
+  if (data === null) return { ok: true, ownerId: owner, complete: true, ...monthTotalsJson(activityTotals([], from, to)) };
   if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) return { ok: false, code: "unavailable" };
   return cachedRead(`activity-month:${owner}:${from}:${to}`, READ_TTL.activity, () => readMonth(owner, address, from, to), options)
     .catch((): WalletActivityMonthAnswer => ({ ok: false, code: "unavailable" }));
@@ -50,8 +51,8 @@ async function readMonth(owner: string, address: string, from: number, to: numbe
     // A page can hold no rows (failed or self payments only): read on until a page reaches past the month or none is left.
     const oldest = read.items.at(-1);
     if (!read.nextCursor || (oldest && Date.parse(oldest.createdAt) < from))
-      return { ok: true, complete: true, ...monthTotalsJson(activityTotals(items, from, to)) };
+      return { ok: true, ownerId: owner, complete: true, ...monthTotalsJson(activityTotals(items, from, to)) };
     cursor = read.nextCursor;
   }
-  return { ok: true, complete: false, ...monthTotalsJson(activityTotals(items, from, to)) };
+  return { ok: true, ownerId: owner, complete: false, ...monthTotalsJson(activityTotals(items, from, to)) };
 }

@@ -1,6 +1,7 @@
 import type { MarketPriceResult } from "./market-prices";
 import { isLocalPreview } from "./local-preview.ts";
 import { formatUsdcExact, formatUsdcList } from "./usdc-money.ts";
+import { VAULT_HIDDEN } from "./vault-key.ts";
 
 /** Network-specific identities, verified against Circle's issuer documentation.
  * The SAC is Asset("USDC", issuer).contractId(Networks.TESTNET), not a code-only
@@ -64,8 +65,8 @@ export type WalletActivityContext = {
  * The Circles examples are closed outside local preview, so a mapped Circles slug only names the
  * title and cover there; local preview still opens the example screen.
  * Disaster Vault rows open `/vault`; a CB76 row the server marked `archivedVault` (the viewer's `/vault` is the USDC
- * vault now) opens CB76's archive, `/vault/legacy-v4`. */
-export function activityContextHref(context: WalletActivityContext | undefined, preview: boolean = isLocalPreview): string | null {
+ * vault now) opens CB76's archive, `/vault/legacy-v4`. While the Vault is hidden they open nothing but the receipt. */
+export function activityContextHref(context: WalletActivityContext | undefined, preview: boolean = isLocalPreview, vaultHidden: boolean = VAULT_HIDDEN): string | null {
   if (!context) return null;
   if (context.type === "wallet-withdrawal") return null;
   const recurringId = context.referenceId && /^r[1-9]\d{0,19}$/.test(context.referenceId) ? context.referenceId : null;
@@ -78,7 +79,7 @@ export function activityContextHref(context: WalletActivityContext | undefined, 
   }
   // Arisan is closed to new rooms in production: a room id still opens its room; the bare fallback is Activity.
   if (context.type.startsWith("arisan-")) return id ? `/arisan/${id}` : preview ? "/arisan" : "/activity";
-  if (context.type.startsWith("disaster-")) return context.archivedVault === "legacy-v4" ? "/vault/legacy-v4" : "/vault";
+  if (context.type.startsWith("disaster-")) return vaultHidden && !preview ? null : context.archivedVault === "legacy-v4" ? "/vault/legacy-v4" : "/vault";
   if (context.type.startsWith("paluwagan-")) return preview ? "/paluwagan" : "/activity";
   if (context.type.startsWith("savings-")) return "/savings";
   return null;

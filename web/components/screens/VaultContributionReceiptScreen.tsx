@@ -10,7 +10,7 @@ import { FLOW_EXITS } from "@/lib/flow-exit";
 import { disasterV4State } from "@/app/disaster-v4-actions";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
-import type { VaultKey } from "@/lib/vault-key";
+import { VAULT_HIDDEN, type VaultKey } from "@/lib/vault-key";
 
 /** `amountStroops` is the contribution in the vault's own units (stroops for XLM, units for USDC), named by `asset`. */
 type Receipt = { hash: string; link: string; amountStroops: string; asset?: "XLM" | "USDC";
@@ -19,7 +19,8 @@ type Receipt = { hash: string; link: string; amountStroops: string; asset?: "XLM
   /** The ledger close, in seconds: an XLM receipt's dollars at its time for a viewer whose money is USDC. */
   time?: number | null };
 
-/** `/vault/success/:id`: the same success receipt the contribute flow ends on. */
+/** `/vault/success/:id`: the same success receipt the contribute flow ends on. While the Vault is hidden it still opens for
+ *  the wallet that gave, and leads to Activity instead of the Vault. */
 export default function VaultContributionReceiptScreen({ receipt, unavailable, vaultBalanceStroops, from }: {
   receipt: Receipt | null; unavailable: boolean; vaultBalanceStroops: string | null; from?: string;
 }) {
@@ -31,7 +32,7 @@ export default function VaultContributionReceiptScreen({ receipt, unavailable, v
   const [balance, setBalance] = useState(vaultBalanceStroops);
   const vaultKey = receipt?.vaultKey;
   useEffect(() => {
-    if (!vaultKey || !supabaseConfigured()) return;
+    if (VAULT_HIDDEN || !vaultKey || !supabaseConfigured()) return;
     const supabase = createSupabaseBrowser();
     const channel = supabase.channel("vault-receipt-pool")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "landing_stats_snapshot" }, () => {
@@ -44,8 +45,8 @@ export default function VaultContributionReceiptScreen({ receipt, unavailable, v
   if (!receipt) return <VaultReceiptMissing
     title={unavailable ? copy("Receipt unavailable") : copy("Receipt not found")}
     line={unavailable ? copy("The Testnet receipt could not be read right now. Try again in a moment.") : copy("This link may be old, or the contribution was made from another wallet.")}
-    action={copy("Open the vault")} onAction={() => router.replace("/vault")} />;
+    action={copy(VAULT_HIDDEN ? "Open Activity" : "Open the vault")} onAction={() => router.replace(VAULT_HIDDEN ? "/activity" : "/vault")} />;
   // Done collapses the receipt into the vault (or the screen that opened Contribute), popping back when it is there.
   return <VaultContributionReceipt hash={receipt.hash} link={receipt.link} amountStroops={receipt.amountStroops} asset={receipt.asset} time={receipt.time ?? null}
-    vaultBalanceStroops={balance} onDone={() => exitFlow(FLOW_EXITS.vault(from ?? "/vault?tab=activity"), { refresh: true })} />;
+    vaultBalanceStroops={balance} vaultHidden={VAULT_HIDDEN} onDone={() => exitFlow(FLOW_EXITS.vault(VAULT_HIDDEN ? "/activity" : from ?? "/vault?tab=activity"), { refresh: true })} />;
 }
