@@ -27,8 +27,8 @@ const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title:
 
 /** Cause v5's own terms: one Salapi fee of 2% and no share for disaster relief (Ariq, 24 Dec 2026), and the organizer's fee
  *  opens with proof photos, not with a donor rating. The slide left out comes after every start above. */
-const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { title?: CauseOrganizerPhrase; body?: CauseOrganizerPhrase }>> = {
-  split: { body: "At least 93% goes to the people you help. Up to 5% is your share, and 2% keeps Salapi going." },
+const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { art?: string; title?: CauseOrganizerPhrase; body?: CauseOrganizerPhrase }>> = {
+  split: { art: "split-v5", body: "At least 93% goes to the people you help. Up to 5% is your share, and 2% keeps Salapi going." },
   share: { body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and it opens after you add photos of what the money bought." },
   salapi: { title: "2% keeps Salapi going" },
 };
@@ -36,8 +36,8 @@ const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { title
 /** The organizer story in the reader's language. */
 export function organizerFeeStory(c: CauseOrganizerCopy, v5 = false): FeeStorySlide[] {
   return ORGANIZER_SLIDES.filter(slide => !v5 || slide.art !== "vault").map(slide => {
-    const { title, body } = { ...slide, ...(v5 ? V5_WORDS[slide.art] : null) };
-    return { title: c(title), art: art(slide.art), body: c(body) };
+    const { title, body, ...drawing } = { ...slide, ...(v5 ? V5_WORDS[slide.art] : null) };
+    return { title: c(title), art: art(drawing.art), body: c(body) };
   });
 }
 

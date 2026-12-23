@@ -207,7 +207,10 @@ test("nothing on a Cause v5's screens names the Vault, disaster relief or a 1% p
     for (const text of [told, JSON.stringify(slides)]) assert.doesNotMatch(text, /vault|(?<![\d.])1\s?%/i, locale);
     // Create's i opens the story by its number: the slide left out comes after them all.
     assert.deepEqual([slides.length, slides[story.organizerStoryStart.platform].title], [older.length - 1, c("2% keeps Salapi going")], locale);
-    for (const start of [story.organizerStoryStart.story, story.organizerStoryStart.cause, story.organizerStoryStart.organizer]) assert.equal(slides[start].art, older[start].art, locale);
+    const { story: first, cause, organizer } = story.organizerStoryStart;
+    assert.deepEqual([first, organizer].map(start => slides[start].art), [first, organizer].map(start => older[start].art), locale);
+    // The older drawing has a coin on its way to the disaster fund's safe.
+    assert.match(slides[cause].art, /story-split-v5\.png$/, locale);
     // Every other cause still pays 1% and 1%.
     assert.match(JSON.stringify(older), /1%.*1%/, locale);
     // What nobody takes in the year refunds are open is Salapi's, and the card, Learn and Terms say so.

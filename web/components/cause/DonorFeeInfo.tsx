@@ -42,8 +42,11 @@ function feeStory(key: StoryKey, f: (phrase: FeeStoryPhrase) => string, t: Retur
     slide("difference", f("See what your gift became"), f("Proof and updates are posted on the cause page, so you can see the difference you made.")),
     slide("refund", t("Or your money comes back"), t("If the organizer can't prove delivery in time, whatever is still held, including their share, comes back to you.")),
   ];
-  if (v5) slides[3] = { art: "/prototype-fee-story/story-open-books.png", title: v5("Every withdrawal is public"),
-    body: v5("Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.") };
+  if (v5) {
+    slides[0] = { ...slides[0], art: "/prototype-fee-story/story-split-v5.png" };
+    slides[3] = { art: "/prototype-fee-story/story-open-books.png", title: v5("Every withdrawal is public"),
+      body: v5("Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.") };
+  }
   return { title: t("Where your donation goes"), slides };
 }
 

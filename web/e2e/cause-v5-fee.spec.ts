@@ -146,9 +146,11 @@ for (const locale of LOCALES) test(`the stories behind the fee rows tell of the 
   const stories: string[] = [];
   const fees = page.getByTestId("cause-v5-donate-fees").locator(":scope > div");
   for (const row of [fees.nth(0), fees.nth(1), page.locator(".causeReceives")]) {
-    await row.locator("button[aria-haspopup=dialog]").click();
+    await row.locator("button.info").click();
     const story = page.getByRole("dialog");
     stories.push(...await story.locator("strong, p").allInnerTexts());
+    // The older drawing of the split has a coin on its way to the disaster fund's safe.
+    await expect(story.locator("img[src$='story-split.png'], img[src*=vault]")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(story).toHaveCount(0);
   }
