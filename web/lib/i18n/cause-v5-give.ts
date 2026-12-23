@@ -11,6 +11,7 @@ export const CAUSE_V5_GIVE_COPY = {
   "Gets 2% at withdrawal": ["2% kapag na-withdraw", "Dapat 2% saat ditarik", "Nhận 2% khi rút tiền"],
   "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
   "Fees come off at withdrawal.": ["Bawas na ang fees.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
+  "98% goes to the organizer, 2% to Salapi.": ["98% sa organizer, 2% sa Salapi.", "98% untuk penggalang dana, 2% untuk Salapi.", "98% cho người tổ chức, 2% cho Salapi."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
     "Kasama ang tip mo sa iisang bayad ng donation. Makukuha ito ng organizer pagka-post nila ng photos ng nabili ng pera.",
     "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",

@@ -158,3 +158,59 @@ for (const locale of LOCALES) test(`the stories behind the fee rows tell of the 
   // The tip, Salapi's part and the cause's: each story says it once.
   expect(stories.join("\n").match(/(?<!\d)2\s?%/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
 });
+
+// Both parts of a v5 tip's 2% go to Salapi's own two wallets, so its sheet names no disaster relief (every other cause's does).
+const TIP_TOLD = { en: "98% goes to the organizer, 2% to Salapi.", tl: "98% sa organizer, 2% sa Salapi.", id: "98% untuk penggalang dana, 2% untuk Salapi.", vi: "98% cho người tổ chức, 2% cho Salapi." };
+const OLD_TIP = /\b1\s?%|vault|disaster|sakuna|bencana|thiên tai/i;
+
+for (const locale of LOCALES) test(`the tip sheet tells of the same 2% for Salapi (${locale})`, async ({ page }) => {
+  await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25',");
+  await page.locator(".tipLine button").first().click();
+  const sheet = page.getByTestId("cause-v2-tip-sheet");
+  await expect(sheet).toContainText(TIP_TOLD[locale]);
+  await sheet.locator("button.info").click();
+  await expect(sheet).toContainText(causeV5GiveCopy(locale)("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought."));
+  expect(await sheet.innerText()).not.toMatch(OLD_TIP);
+});
+
+// On a computer the same Donate screen runs in the popup's frame, and the page around it draws the tip's dialog.
+const popup = screenModules(["components/web/WebQuickDonate"], {
+  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
+  "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
+  "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
+  "components/web/WebQuickStory": "{ QuickOrganizer: () => null, QuickRecent: () => null, QuickStoryArticle: () => null, useQuickRecent: () => null }",
+  "components/web/GuestDonate": "{ __esModule: true, default: () => null }",
+  "components/useGoogleDirect": "{ useGoogleDirect: () => ({ start: () => false }) }",
+  "lib/ui/useLiveGiftAt": "{ useLiveGiftAt: () => '' }",
+  "lib/ui/usePublicAccountPhotos": "{ usePublicAccountPhotos: () => new Map() }",
+  "lib/ui/usePublicOrganizerRatings": "{ usePublicOrganizerRatings: () => new Map() }",
+  "lib/supabase/client": "{ hasAuthCookie: () => true }", "@stellar/stellar-sdk": "{ StrKey: {} }",
+});
+
+test.describe("on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
+  for (const locale of LOCALES) test(`the Donate popup's tip dialog tells of the same 2% for Salapi (${locale})`, async ({ page }) => {
+    const donate = `window.locale = ${JSON.stringify(locale)}; ${modules}
+      const sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''),
+        cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' } }));`;
+    await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>"
+      + (new URL(route.request().url()).pathname === "/donate/v5-1" ? `<script>${donate.replaceAll("</script", "<\\/script")}</script>` : "") }));
+    await page.goto("http://cause-v5.test/causes");
+    await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)}; ${popup}
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/web/WebQuickDonate').default, { onClose(){},
+        cause: { id: 'v5-1', title: 'School books', category: 'Education', coverSrc: null, createdAt: '0', fundingDeadline: '0', goal: '10000000000', netTotal: '0', recentDonorCount: 0 } }));` });
+    const frame = page.frameLocator("iframe[data-web-popup=donate]");
+    await frame.locator(".tipLine button").first().click();
+    const dialog = page.getByTestId("web-quick-tip");
+    await expect(dialog).toContainText(TIP_TOLD[locale]);
+    await dialog.locator("button.info").click();
+    await expect(dialog).toContainText(causeV5GiveCopy(locale)("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought."));
+    expect(await dialog.innerText()).not.toMatch(OLD_TIP);
+    await dialog.getByRole("button", { name: "$5", exact: true }).click();
+    await dialog.getByTestId("cause-v2-tip-add").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(frame.locator(".tipLine")).toContainText("$5");
+  });
+});
