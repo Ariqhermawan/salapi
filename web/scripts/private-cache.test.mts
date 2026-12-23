@@ -702,6 +702,159 @@ test("a cold start draws Home's kept card before the first paint, for the sessio
     "Hide balance applies in the same pre-paint pass as the kept card");
 });
 
+/** useActivityMonth over one tab's real cache: each render runs the effect as React does when its inputs changed. */
+function monthRead(cache: Cache, owner = ownerA) {
+  const reads: { fresh: unknown; signal: AbortSignal; reply(value: unknown): void; fail(): void }[] = [];
+  let state: unknown, seen = "";
+  const refs: { current: unknown }[] = [];
+  let refAt = 0, effect = () => {}, inputs = "";
+  const { useActivityMonth: readMonth } = appRequire({ stubs: {
+    react: {
+      useState: () => [state ?? null, (next: unknown) => { state = typeof next === "function" ? (next as (v: unknown) => unknown)(state ?? null) : next; }],
+      useRef: (current: unknown) => refs[refAt] ? refs[refAt++] : refs[refAt++] = { current },
+      useEffect(run: () => void, deps: unknown[]) { effect = run; inputs = JSON.stringify(deps); },
+    },
+    "@/lib/ui/private-cache": cache,
+    "@/lib/ui/wallet-activity-read": { readWalletActivityMonth: (_from: number, _to: number, signal: AbortSignal, fresh: unknown) =>
+      new Promise((resolve, reject) => { reads.push({ fresh, signal, reply: resolve, fail: () => reject(Error("offline")) }); }) },
+  }, globals: { Date: DeviceDate } })<{ useActivityMonth(key: string, head: string | null): { totals: { inUnits: bigint }; complete: boolean } | "failed" | null }>("@/lib/ui/useActivityMonth");
+  const draw = (head: string | null = "a", key = `${owner}:1:2`) => {
+    refAt = 0;
+    const read = readMonth(key, head);
+    if (inputs !== seen) { seen = inputs; effect(); }
+    return read && read !== "failed" ? [Number(read.totals.inUnits), read.complete] : read;
+  };
+  return { reads, draw };
+}
+const month = (inUnits: number, more: object = {}) => ({ ok: true, ownerId: ownerA, complete: true, inUnits: String(inUnits), xlm: 0, transfers: 1, causes: 0, xlmGifts: 0,
+  out: { donated: "0", vault: "0", sent: "0", tip: "0", withdraw: "0", other: "0" }, ...more });
+
+test("Activity's month shows the last answer kept for it at once, then the read replaces it", async () => {
+  const phone = device(), cache = phone.tab().load();
+  cache.rememberOwner(ownerA);
+  const first = monthRead(cache);
+  assert.equal(first.draw(), null, "nothing kept: the figures wait");
+  first.reads[0].reply(month(5)); await flush();
+  assert.deepEqual(first.draw(), [5, true]);
+
+  // Opened again, in this tab or after the app was closed: drawn on the first render, and always read again.
+  const later = phone.tab().load();
+  later.rememberOwner(ownerA);
+  for (const kept of [cache, later]) {
+    const again = monthRead(kept);
+    assert.deepEqual(again.draw(null), [5, true], "before the list's own read names its newest movement");
+    assert.equal(again.reads.length, 0);
+    assert.deepEqual(again.draw(), [5, true]);
+    assert.deepEqual([again.reads.length, again.reads[0].fresh], [1, false]);
+    assert.equal(again.draw("a", `${ownerA}:2:3`), null, "another month has none of it");
+    again.reads[0].reply(month(9)); again.reads[1].fail(); await flush();
+    assert.equal(again.draw("a", `${ownerA}:2:3`), "failed");
+  }
+  // A read that fails leaves the kept month; a newer movement reads past the server's copy, and the read before it is dropped.
+  const offline = monthRead(cache);
+  offline.draw(); offline.draw("b");
+  assert.deepEqual(offline.reads.map(read => [read.fresh, read.signal.aborted]), [[false, true], [true, false]]);
+  offline.reads[1].fail(); offline.reads[0].reply(month(1)); await flush();
+  assert.deepEqual(offline.draw("b"), [5, true]);
+  // A month cut short stays one that says so.
+  const busy = monthRead(cache);
+  busy.draw(); busy.reads[0].reply(month(7, { complete: false })); await flush();
+  assert.deepEqual(monthRead(cache).draw(), [7, false]);
+});
+
+test("a month read is kept even when Activity was left before it answered", async () => {
+  const cache = tab().load();
+  cache.rememberOwner(ownerA);
+  const left = monthRead(cache);
+  left.draw();
+  assert.equal(left.reads[0].signal.aborted, false);
+  left.reads[0].reply(month(5)); await flush();
+  assert.deepEqual(monthRead(cache).draw(), [5, true]);
+});
+
+test("a kept month is the account's own, goes with a sign-out or a money write, and never comes from before that write", async () => {
+  const phone = device(), cache = phone.tab().load();
+  const keep = async (value: unknown = month(5)) => { const read = monthRead(cache); read.draw(); read.reads[0].reply(value); await flush(); return read; };
+  cache.rememberOwner(ownerA);
+  // The server answered for another account (signed in there from another tab): neither shown nor kept.
+  assert.equal((await keep(month(5, { ownerId: ownerB }))).draw(), "failed");
+  assert.equal((await keep({ ok: true, complete: true })).draw(), "failed", "nor an answer without its account or totals");
+  assert.deepEqual(kept(phone.store), []);
+
+  await keep();
+  assert.equal(kept(phone.store).length, 1);
+  assert.equal(monthRead(cache, ownerB).draw(), null, "another account never reads it");
+  cache.invalidateMoneyReads();
+  const after = monthRead(cache);
+  assert.equal(after.draw(), null);
+  assert.equal(after.reads[0].fresh, true, "past the server's copy, which can be from before the write");
+  cache.invalidateMoneyReads();
+  after.reads[0].reply(month(5)); await flush();
+  assert.equal(monthRead(cache).draw(), null, "read before the second write: not kept");
+
+  await keep();
+  cache.clearPrivateCache();
+  assert.deepEqual(kept(phone.store), []);
+  cache.rememberOwner(ownerA);
+  assert.equal(monthRead(cache).draw(), null);
+});
+
+test("an organizer's causes on Home come from a GET beside the wallet card, and the last ones kept are drawn meanwhile", async () => {
+  const phone = device(), browser = phone.tab(), cache = browser.load();
+  cache.rememberOwner(ownerA);
+  const replies: ((value: unknown) => void)[] = [];
+  const api = appRequire({ globals: { window: browser.window, Date: DeviceDate, fetch: (path: string) => {
+    assert.equal(path, "/api/account/causes");
+    return new Promise(resolve => replies.push(value => resolve({ ok: true, json: async () => value })));
+  } }, stubs: { "@/lib/ui/private-cache": cache } })<{ keptOwnCauses(owner: string | null): unknown; readOwnCauses(owner: string): Promise<unknown> }>("@/lib/ui/private-read");
+  const rows = [{ routeId: "v5-7", withdrawableUnits: "50000000" }];
+  const read = async (value: unknown) => { const answer = api.readOwnCauses(ownerA).catch(() => "failed"); replies.shift()!(value); return answer; };
+  assert.deepEqual([api.keptOwnCauses(ownerA), api.keptOwnCauses(null)], [null, null]);
+  for (const wrong of [{ ok: true, ownerId: ownerB, rows }, { ok: false, code: "unavailable" }, { ok: true, ownerId: ownerA }, null]) {
+    assert.equal(await read(wrong), "failed");
+    assert.equal(api.keptOwnCauses(ownerA), null);
+  }
+  assert.deepEqual(await read({ ok: true, ownerId: ownerA, rows }), rows);
+  assert.deepEqual(api.keptOwnCauses(ownerA), rows);
+  assert.equal(api.keptOwnCauses(ownerB), null);
+  // What a cause still holds is money: a write drops it, and a read from before that write is not kept.
+  const running = api.readOwnCauses(ownerA);
+  cache.invalidateMoneyReads();
+  replies.shift()!({ ok: true, ownerId: ownerA, rows }); await running;
+  assert.equal(api.keptOwnCauses(ownerA), null);
+  await read({ ok: true, ownerId: ownerA, rows });
+  cache.clearPrivateCache();
+  assert.deepEqual([api.keptOwnCauses(ownerA), kept(phone.store)], [null, []]);
+
+  const home = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(home, /causeV5OwnedCauses|cause-v5-actions/, "not a Server Action: those run one at a time");
+  assert.match(home, /void readOwnCauses\(organizer\)/);
+  // Without a place of its own while its code loads, React holds back all of Home: the balance and this read with it.
+  assert.match(home, /const OrganizerCauses = dynamic\([^;]*\{ loading: \(\) => <div className="sl-skel"/);
+  assert.match(home, /ownCauses\.owner === organizer \? ownCauses\.rows : keptOwnCauses\(organizer\);/);
+  // After a money write only the name is kept: with it, that the account runs a cause, so both reads still start together.
+  assert.match(home, /initialWallet \? initialWallet\.organizer : keptOrganizer\(knownOwner\(\)\)/);
+  assert.match(home, /setHandle\(keptHandle\(owner\)\);\s*setOrganizer\(keptOrganizer\(owner\)\);/);
+});
+
+test("the organizer's causes GET names the account the server verified, and stays private", async () => {
+  const get = async (owner: string | null, own: unknown, url = "https://salapi.app/api/account/causes") => {
+    const { GET } = appRequire({ stubs: {
+      "@/app/cause-v5-actions": { causeV5OwnedCauses: async () => { if (own instanceof Error) throw own; return own; } },
+      "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner },
+    } })<{ GET(request: Request): Promise<Response> }>("@/app/api/account/causes/route");
+    const response = await GET(new Request(url));
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    assert.equal(response.headers.get("Vary"), "Cookie");
+    return [response.status, await response.json()];
+  };
+  assert.deepEqual(await get(ownerA, { ok: true, rows: [] }), [200, { ok: true, ownerId: ownerA, rows: [] }]);
+  assert.deepEqual(await get(ownerA, { ok: false, code: "unavailable" }), [200, { ok: false, code: "unavailable" }]);
+  assert.deepEqual(await get(null, { ok: true, rows: [] }), [200, { ok: false, code: "signed_out" }]);
+  assert.deepEqual(await get(ownerA, new Error("down")), [503, { ok: false, code: "unavailable" }]);
+  assert.deepEqual(await get(ownerA, { ok: true, rows: [] }, "https://salapi.app/api/account/causes?owner=1"), [400, { ok: false, code: "invalid_input" }]);
+});
+
 /** lib/ui/private-read.ts over one tab's real cache, with `reads` answering Activity in turn. */
 function afterWriteRead(reads: (() => Promise<unknown>)[], owner: string | null = ownerA) {
   const browser = tab();

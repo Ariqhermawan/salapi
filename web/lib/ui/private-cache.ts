@@ -41,6 +41,8 @@ export const PRIVATE_KEYS = {
   you: "you-overview",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
+  /** An organizer's own causes on Home (app/api/account/causes), with what each still holds to withdraw. */
+  ownCauses: "/api/account/causes",
   /** The account's wallet address (app/api/account/wallet), which lib/ui/LiveBalance.tsx follows: never a balance. */
   wallet: "wallet-address",
 } as const;
