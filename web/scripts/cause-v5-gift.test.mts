@@ -87,6 +87,41 @@ test("an amount is dollars and whole cents, at least $1, and the wallet must hol
   assert.equal(w.chain.stepSubmits, 0);
 });
 
+test("a gift is told to the landing and the live screens once: its amount when Confirm saw it land, a new count when it was found later", async () => {
+  const w = giver(), told = { add: { kind: "gift", contractId: IDS.v5, campaignId: "7", unlisted: false, units: 25n * USD } };
+  const ready = await review(w);
+  assert.deepEqual(w.landing, [], "a review gave nothing");
+  const { hash } = await receiptOf(w.gifts.causeV5ConfirmGift(ready.intentId, false));
+  assert.deepEqual(w.landing, [told], "what the cause got, without the tip");
+  // Thank you, a reload of it, the same Confirm again, and Donate opened once more.
+  await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5ConfirmGift(ready.intentId, false); await w.gifts.causeV5PendingGift("v5-7");
+  assert.deepEqual(w.landing, [told]);
+
+  // The answer was lost. An amount would be added to a count that may hold it by now, so the figures are counted again.
+  w.landing.length = 0; w.chain.step = "landed-unseen"; w.chain.forgets = "all";
+  const found = await giftOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false)) as { hash: string };
+  w.chain.forgets = "none";
+  await w.gifts.causeV5PendingGift("v5-7");
+  assert.deepEqual(w.landing, [], "nothing is told while the donor has not heard");
+  await receiptOf(w.gifts.causeV5CheckGift(found.hash)); await receiptOf(w.gifts.causeV5CheckGift(found.hash));
+  assert.deepEqual(w.landing, [{}]);
+
+  // It landed, and that could not be saved: the count must not run ahead of what the database can confirm.
+  w.landing.length = 0; w.chain.step = "ok";
+  const unsaved = await review(w);
+  w.chain.broken.add("cause_campaign_v2_operations:update");
+  const open = await giftOf(w.gifts.causeV5ConfirmGift(unsaved.intentId, false)) as { hash: string };
+  assert.deepEqual([open.hash.length, w.landing], [64, []]);
+  w.chain.broken.clear();
+  await receiptOf(w.gifts.causeV5CheckGift(open.hash));
+  assert.deepEqual(w.landing, [{}]);
+
+  // One that never gave says nothing.
+  w.landing.length = 0; w.chain.step = "failed"; w.chain.now += 1n;
+  await w.gifts.causeV5ConfirmGift((await review(w)).intentId, false);
+  assert.deepEqual(w.landing, []);
+});
+
 test("a gift nobody saw land is looked up, never sent again, and blocks another until it is known", async () => {
   const w = giver();
   const { intentId } = await review(w);

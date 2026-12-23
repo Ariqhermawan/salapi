@@ -10,6 +10,7 @@ import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { nowSeconds } from "@/lib/server/causeV5Views";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, sc, submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
@@ -153,7 +154,12 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       if (showUsername === true)
         await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: id.toString(), transactionHash: hash, showUsername: true });
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
-      if (sent.ok) return { ok: true, gift: await closeGift(gift, "confirmed", Date.now()) };
+      if (sent.ok) {
+        const given = await closeGift(gift, "confirmed", Date.now());
+        // What the cause got, tip apart, as the contract's own total. Only here: one found later is counted whole (settleGift).
+        refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: id.toString(), unlisted: campaign.unlisted, units: amount } });
+        return { ok: true, gift: given };
+      }
       if (!sent.pending) {
         // Refused before it was sent, or failed on Stellar: this one moved nothing, and the balances say why. When it lost
         // its number to the donor's other tab, that gift is the answer: "try again" would ask for a second donation.

@@ -29,6 +29,7 @@ import styles from "@/components/screens/PrototypeDonationScreen.module.css";
 import { donationParams, expectConversion, trackExpected } from "@/lib/analytics";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
+import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "@/lib/cause-v2-route";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, type CauseDonateSplit } from "@/lib/cause-v2-view";
 import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftReview } from "@/lib/cause-v5-view";
@@ -42,6 +43,7 @@ import { amountInput } from "@/lib/ui/amount-input";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
+import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { usdcShortfallLine, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -210,7 +212,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     if (gift.state !== "confirmed") return;
     trackExpected(gift.receipt.hash, "donate", donationParams({ asset: "USDC", amountUsd: usdCentsToText(usdcUnitsToCents(gift.receipt.amountUnits, "floor")) }));
     void keepActivityAfterWrite(gift.receipt.hash);
-  }, [donatePath]);
+    // The lists and the cause page this tab opens next have the gift at once, also from a copy made before it.
+    try { confirmCauseV2Donation(sessionStorage, routeId, gift.receipt.hash, { grossStroops: gift.receipt.amountUnits, amountUsd: null }, new Date()); }
+    catch { /* Storage blocked: the server's reads have it within a minute or two. */ }
+  }, [donatePath, routeId]);
 
   /** As `show`, for a gift the server looked up. It goes on telling one that landed until this screen, which now has it,
    *  asks for it by its hash: an answer can be lost on the way. */
@@ -347,7 +352,13 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       note.write(sentNote, null);
       const hash = result.gift.state === "confirmed" ? result.gift.receipt.hash : result.gift.hash;
       setNamed(as);
-      if (hash) { note.write(namedKey(hash), as ? "1" : "0"); expectConversion(hash, "donate"); }
+      if (hash) {
+        note.write(namedKey(hash), as ? "1" : "0"); expectConversion(hash, "donate");
+        // How this donor chose to appear, for the cause page once the gift is confirmed (lib/cause-v2-just-donated.ts).
+        const ownerId = sessionCookieOwner();
+        try { if (ownerId) rememberCauseV2Donation(sessionStorage, { ownerId, campaignId: routeId, transactionHash: hash, donor: as ? `@${handle}` : null, grossStroops: review.amountUnits, amountUsd: null }); }
+        catch { /* Storage blocked: the cause page's server read still lists it. */ }
+      }
       show(result.gift);
     } catch { settle(await whatBecame(review.intentId)); }
     finally { window.clearTimeout(slow); setSending(null); lock.current = false; setBusy(false); field.release(); }

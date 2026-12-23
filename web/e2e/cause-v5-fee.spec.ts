@@ -6,6 +6,7 @@ import { screenModules } from "./screen-modules";
 // Ariq, 24 Dec 2026: a Cause v5 takes one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. The donors' own
 // screens (Donate, Thank you, its poster, the refund) with the sample cause of the local preview: no server, account or wallet.
 const HASH = "7b2e94c1d05f3a68e1c7b94d20f6a853b9e4d17c06a2f58be3d9147a5c0f8e61";
+const OWNER = "5f0c6f0e-3a52-4a0e-9d5b-0a4b8f1d2c3e";
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 const modules = screenModules(["components/cause-v5/DonateScreen", "components/cause-v5/RefundCard", "lib/cause-v5-give-preview"], {
   "next/navigation": "{ useRouter: () => ({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams(location.search) }",
@@ -25,8 +26,23 @@ const modules = screenModules(["components/cause-v5/DonateScreen", "components/c
   "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",
   "lib/ui/usePublicCauseOrganizer": "{ usePublicCauseOrganizer: () => null }",
   "app/actions": "{ myHandle: async () => null }",
+  "lib/ui/session-owner": `{ sessionCookieOwner: () => '${OWNER}' }`,
   "lib/supabase/client": "{}", "lib/supabase/env": "{ supabaseConfigured: () => false }", "@supabase/ssr": "{}",
   "@stellar/stellar-sdk": "{ StrKey: {} }",
+});
+
+const causePage = screenModules(["components/cause-v5/DonorScreen", "lib/cause-v5-give-preview"], {
+  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){ window.reads++ } }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
+  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false, WebColumn: ({ children }) => children }",
+  "components/cause/CauseDonorComments": "{ __esModule: true, default: () => null, CauseRowComment: () => null, useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) }",
+  "app/cause-v1-actions": "{ causeV1SignedInState: async () => ({ signedIn: false }) }",
+  "components/screens/CauseV1DetailScreen": "{ CauseV1ReportSheet: () => null, submitCauseV1Report(){} }",
+  "components/ui/CauseOrganizerRow": "{ __esModule: true, default: () => null }", "components/cause/CausePartner": "{ __esModule: true, default: () => null }",
+  "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
+  "components/cause-v5/RefundCard": "{ __esModule: true, default: () => null }",
+  "lib/ui/useSavedCauses": "{ useSavedCauses: () => ({ status: 'ready', ids: [], pending: null, toggle(){}, retry(){} }) }",
+  "lib/ui/session-owner": `{ sessionOwnerId: async () => '${OWNER}' }`, "@stellar/stellar-sdk": "{ StrKey: {} }",
 });
 
 /** `props`: the screen's own, last, so a test can answer for one action. */
@@ -92,6 +108,36 @@ for (const locale of LOCALES) test(`a tip that can't be sent says so, and that t
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
   await page.getByTestId("cause-v5-confirm-donation").click();
   await expect(page.locator(".payPanel [role=alert]")).toHaveText(causeV5GiveCopy(locale)("The tip can't be sent right now, and nothing was sent. You can still donate without it."));
+});
+
+// The tab that gave shows its own gift at once: the lists read past their warm copies, and the cause page lists it as the
+// donor chose to appear. Only once it is confirmed: a gift still being checked is not a donation yet.
+for (const [sample, as, donor] of [["", "shown", "@sampleuser"], ["", "anonymous", null], ["checking", "still checked", "@sampleuser"]] as const)
+  test(`a confirmed gift is remembered for this tab's lists and its cause page (${as})`, async ({ page }) => {
+    await open(page, "en", "/donate/v5-1?amount=25", "Donate", `initialAmount: '25', actions: sample.giveActions('${sample}'),`);
+    if (as === "anonymous") await page.locator("#cause-v5-anonymous").click();
+    await page.getByTestId("cause-v5-confirm-donation").click();
+    await expect(page.locator(`[data-state="${sample || "confirmed"}"]`)).toBeVisible();
+    const kept = await page.evaluate(() => ["salapi.cause-v2-just-donated.v1", "salapi.catalog-fresh.v1"].map(key => JSON.parse(sessionStorage.getItem(key) ?? "null")));
+    expect(kept[0]).toEqual({ ownerId: OWNER, campaignId: "v5-1", transactionHash: HASH, donor, grossStroops: "250000000", amountUsd: null,
+      confirmedAt: sample ? "" : expect.stringMatching(/^2\d{3}-/) });
+    expect(kept[1]).toEqual(sample ? null : { tag: HASH.slice(0, 8), at: expect.any(Number) });
+  });
+
+test("the cause page opened after a gift lists it at once, one time, also from a copy made before it", async ({ page }) => {
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  await page.goto("http://cause-v5.test/cause/v5-1");
+  await page.evaluate(([ownerId, transactionHash, confirmedAt]) => sessionStorage.setItem("salapi.cause-v2-just-donated.v1", JSON.stringify({ ownerId, campaignId: "v5-1", transactionHash,
+    donor: "@rina_p", grossStroops: "250000000", amountUsd: null, confirmedAt })), [OWNER, HASH, new Date().toISOString()]);
+  await page.addScriptTag({ content: `window.locale = "en"; window.reads = 0;
+    ${causePage}
+    const view = require('@/lib/cause-v5-give-preview').giveView('new');
+    require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonorScreen').default, { view, isOwner: false, now: Date.now(), refund: null }));` });
+  const rows = page.getByTestId("cause-activity-donation");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("@rina_p");
+  await expect(rows).toContainText("$25");
+  expect(await page.evaluate(() => [(window as unknown as { reads: number }).reads, sessionStorage.getItem("salapi.cause-v2-just-donated.v1")])).toEqual([1, null]);
 });
 
 // The stories behind the i's (components/cause/DonorFeeInfo.tsx) still tell a Cause v5 donor of 1% for Salapi and 1% for the

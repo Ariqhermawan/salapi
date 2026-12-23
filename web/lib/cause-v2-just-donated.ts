@@ -2,7 +2,7 @@ import { CAUSE_V2_ACTIVITY_DONATIONS, type CauseV2Activity, type CauseV2Activity
 import { markCatalogFresh } from "./catalog-fresh.ts";
 
 /**
- * The Cause v2 donation this tab just made, handed from the donate flow to the cause page that opens after it.
+ * The Cause v2 to v5 donation this tab just made, handed from the donate flow to the cause page that opens after it.
  *
  * The cause page shown after Done (or Back) can be the copy Next's client router kept from before the donation, so its
  * Activity read "No donations yet" although the donation was confirmed (owner report, 4 Dec 2026, cause v2-53). The
@@ -22,9 +22,9 @@ type SessionStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export const JUST_DONATED_KEY = "salapi.cause-v2-just-donated.v1";
 export const JUST_DONATED_MAX_AGE_MS = 15 * 60_000;
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** The cause's storage id (lib/cause-deployment `causeStorageId`): a bare Cause v2 number, or `v3-<n>` / `v4-<n>` for
+/** The cause's storage id (lib/cause-deployment `causeStorageId`): a bare Cause v2 number, or `v3-<n>` to `v5-<n>` for
  *  the USDC deployments, so a v2-5 donation is never listed on v3-5. */
-const CAMPAIGN_ID = /^(?:v[34]-)?[1-9]\d{0,19}$/;
+const CAMPAIGN_ID = /^(?:v[345]-)?[1-9]\d{0,19}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const DONOR = /^@[a-z0-9_]{3,32}$/;
 const STROOPS = /^[1-9]\d{0,38}$/;

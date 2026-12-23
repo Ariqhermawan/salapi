@@ -12,6 +12,7 @@ import { Account, Keypair, Networks, type Transaction, TransactionBuilder } from
 import sharp from "sharp";
 import { grossForArrival, MIN_WITHDRAW, tipSplit, withdrawSplit } from "../lib/cause-v5-money.ts";
 import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
+import type { LandingChange } from "../lib/server/landingStats.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { IDS, strict, transpiled } from "./usdc-registry-fixture.mts";
@@ -488,7 +489,10 @@ export function world(setup: Setup = {}) {
   const wallet = () => { if (!viewer.signedIn) throw Object.assign(new Error("Sign in"), { code: "guest" }); return { ok: true, ownerId: viewer.ownerId, address: viewer.address }; };
   /** Where a page sends the viewer instead of drawing. */
   class Gone extends Error {}
+  /** What each write told the landing and the live screens: `{ add }`, an amount to show at once, or `{}`, count again. */
+  const landing: LandingChange[] = [];
   const stubs: Record<string, unknown> = {
+    "@/lib/server/landingStats": strict("landingStats", { refreshLandingStatsAfter: (change: LandingChange = {}) => { landing.push(change); } }),
     "next/navigation": { notFound: () => { throw new Gone("not found"); }, redirect: (to: string) => { throw new Gone(to); } },
     "@/components/cause-v5/DonorScreen": { default: "DonorScreen" },
     "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
@@ -592,7 +596,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landing, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 
