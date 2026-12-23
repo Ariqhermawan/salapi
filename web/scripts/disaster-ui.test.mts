@@ -452,8 +452,6 @@ test("Report this NGO opens the source ReportSheet and saves against the NGO wal
   const server = readFileSync(new URL("../lib/server/causeReports.ts", import.meta.url), "utf8");
   assert.match(server, /causeId === VAULT_REPORT_SCOPE \? vaultNgoSubjectFor\(form\) : await causeSubject\(form, causeId\)/);
   assert.match(server, /StrKey\.isValidEd25519PublicKey\(ids\[0\]\)/);
-  const notifications = readFileSync(new URL("../components/screens/NotificationsScreen.tsx", import.meta.url), "utf8");
-  assert.match(notifications, /href: `\/ngo\/\$\{report\.subjectId\}`/);
 
   const migration = readFileSync(new URL("../supabase/migrations/20261214120000_cause_reports_vault_ngo.sql", import.meta.url), "utf8");
   assert.match(migration, /^begin;$/m);

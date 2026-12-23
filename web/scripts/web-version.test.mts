@@ -523,6 +523,18 @@ test("web menu: one place at the top of every page, and no screen moves it", () 
   assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 12px; \}/);
 });
 
+// The shell names the room a title has beside the menu, since only the shell knows the menu's width; a cause's own name can be
+// any length, so its page takes that room less what stands before the name, and shows all of it (24 Dec 2026: the menu covered
+// the end of the name on /manage/v5-…). e2e/web-top-menu.spec.ts holds the real menu to --web-menu.
+test("web menu: a cause's name of any length keeps to the room the shell leaves beside the menu, and is never cut", () => {
+  const shell = read("../app/globals.css"), page = read("../components/cause-v5/CauseV5.module.css");
+  assert.match(shell, /html\[data-view="web"\] \{ --web-menu:\d+px; --web-title:calc\(50% - var\(--web-menu\) \/ 2 - 12px\); \}/);
+  for (const window of ["1499px", "1365px", "1239px"]) assert.match(shell, new RegExp(`@media \\(max-width:${window}\\) \\{ html\\[data-view="web"\\][^\\n]*--web-menu:`), window);
+  const [inline, hanging] = [...page.matchAll(/:global\(html\[data-view="web"\]\) \.top h1 \{ max-width: calc\(var\(--web-title\) - (\d+)px\);([^}]*)\}/g)];
+  assert.deepEqual([inline?.[1], hanging?.[1]], ["116", "60"], "Back and the photo stand before the name, then the photo alone");
+  assert.match(inline[2], /-webkit-line-clamp: none;/);
+});
+
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
 // month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
 // Owner, 16 Dec 2026 ("terlalu kaku"): the table's rows are soft and rounded with room between them, each with the phone

@@ -60,7 +60,7 @@ test("no page draws anything under the menu, and its title stands level with it,
         await page.setViewportSize({ width, height });
         // Everything drawn (words, pictures, controls, and any box with a fill or a line) keeps 12 px beside the menu
         // and 8 px under it (1500 px is where its places stand widest). Donate's short-window rule once pulled its Testnet badge under the menu (23 Dec 2026).
-        const { hit, off } = await menu(page).evaluate(nav => {
+        const { hit, off, over } = await menu(page).evaluate(nav => {
           const bar = nav.getBoundingClientRect(), main = document.querySelector("#app-content")!;
           const title = [...main.querySelectorAll("h1, [data-testid=home-wordmark]")].find(node => node.checkVisibility())!;
           const drawn = (node: Element) => { const look = getComputedStyle(node); return /^(IMG|svg|VIDEO|CANVAS|A|BUTTON|INPUT)$/.test(node.tagName) || look.backgroundImage !== "none" || !/^rgba\(.*, 0\)$/.test(look.backgroundColor) || parseFloat(look.borderTopWidth) > 0; };
@@ -71,10 +71,14 @@ test("no page draws anything under the menu, and its title stands level with it,
           });
           const words = document.createRange(); words.selectNodeContents(title);
           const row = words.getBoundingClientRect(), wide = [...words.getClientRects()].some(meets);
-          return { hit: wide ? [`title ${title.textContent}`, ...hit] : hit, off: Math.abs(row.top + row.height / 2 - (bar.top + bar.height / 2)) };
+          const over = bar.width - parseFloat(getComputedStyle(nav).getPropertyValue("--web-menu"));
+          return { hit: wide ? [`title ${title.textContent}`, ...hit] : hit, off: Math.abs(row.top + row.height / 2 - (bar.top + bar.height / 2)), over };
         });
         expect(hit, `${path} ${locale} ${width} x ${height}`).toEqual([]);
         expect(off, `${path} ${locale} ${width} x ${height}: the title is level with the menu`).toBeLessThanOrEqual(2);
+        // A title of any length wraps in the room the shell names (--web-title), which counts on the menu being this wide.
+        // Other systems space letters a little wider; half of 8 px on each side still leaves 8 of the 12 px between the two.
+        expect(over, `${locale} ${width}: the menu is wider than --web-menu in app/globals.css`).toBeLessThanOrEqual(8);
         expect(await page.locator("#app-content").evaluate(main => main.scrollWidth - main.clientWidth), `${path} ${locale} ${width} has no sideways scroll`).toBe(0);
       }
     }
