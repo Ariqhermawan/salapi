@@ -19,8 +19,8 @@ import { IDS, strict, transpiled } from "./usdc-registry-fixture.mts";
 process.env.WALLET_ENC_KEY = Buffer.alloc(32, 29).toString("base64");
 export const key = (byte: number) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, byte));
 export const ORGANIZER = key(1), CAUSE_WALLET = key(2), ATTESTOR = key(3), EXCHANGE = key(4), SALAPI = key(5), PRACTICE = key(6), DONOR = key(7);
-/** The second Salapi wallet v5 pays 1% to, written out so a changed pin in lib/server/causeCampaignV5.ts fails here. */
-export const SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
+/** The two Salapi wallets v5 pays 1% each to (`salapi`, `vault`), written out so a changed pin in lib/server/causeCampaignV5.ts fails here. */
+export const FEE_WALLETS = ["GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"] as const;
 export const OWNER = "22222222-2222-4222-8222-222222222222", STRANGER = "33333333-3333-4333-8333-333333333333", GIVER = "44444444-4444-4444-8444-444444444444";
 const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.publicKey(), signer]));
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
@@ -350,7 +350,7 @@ export function world(setup: Setup = {}) {
       assert.equal(contractId, IDS.v5);
       if (chain.rpcDown) throw new Error("RPC down");
       if (method === "version") return 5;
-      if (method === "config") return [IDS.usdcSac, SECOND_FEE_WALLET, SALAPI.publicKey(), new Uint8Array(ATTESTOR.rawPublicKey())];
+      if (method === "config") return [IDS.usdcSac, FEE_WALLETS[1], FEE_WALLETS[0], new Uint8Array(ATTESTOR.rawPublicKey())];
       if (method === "clock") return chain.now;
       if (method === "campaign") {
         const id = sdk.scValToNative(args[0]) as bigint, cause = id === 7n ? campaign() : chain.launched.find(item => item.id === id);

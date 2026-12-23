@@ -11,9 +11,9 @@ import { IDS, loadRegistry, source, strict } from "./usdc-registry-fixture.mts";
 // SALAPI_CAUSE_V5 unset none of it exists for a visitor, and nothing is read on Stellar or in the database for it.
 
 const account = (byte: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, byte));
-const CREATOR = account(1), CAUSE_WALLET = account(2), SALAPI = account(3);
-/** The contract's `vault`: a second Salapi wallet (Ariq, 24 December 2026), never the Disaster Vault. */
-const SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
+const CREATOR = account(1), CAUSE_WALLET = account(2);
+/** The contract's `salapi` and `vault`: two Salapi wallets (Ariq, 24 December 2026), never the Disaster Vault. */
+const SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 const PAGE = { story: "Sixty children share twelve books.", organizer: "books_for_malaya", helps: "Malaya Elementary", location: "Quezon City", photos: ["https://salapi.app/p.jpg"], video: null,
   budget: [{ item: "Storybooks", qty: 100, unitCents: 500 }], partner: null, helpsProofs: [] };
 const UNREAD = { page: null, withdrawals: null, proofs: null, gifts: null };
@@ -244,7 +244,7 @@ test("a deployment or cause that does not match the pinned facts is never shown"
   const config = [IDS.usdcSac, SECOND_FEE_WALLET, SALAPI, new Uint8Array(32).fill(4)];
   const swap = (index: number, value: unknown) => ({ config: config.map((entry, at) => at === index ? value : entry) });
   for (const [name, contract] of Object.entries({
-    version: { version: 3 }, token: swap(0, IDS.xlmSac), disasterVault: swap(1, IDS.usdcVault), otherWallet: swap(1, SALAPI), receiver: swap(2, IDS.v3), key: swap(3, new Uint8Array(32)),
+    version: { version: 3 }, token: swap(0, IDS.xlmSac), disasterVault: swap(1, IDS.usdcVault), otherWallet: swap(1, SALAPI), receiver: swap(2, IDS.v3), otherSalapi: swap(2, account(3)), key: swap(3, new Uint8Array(32)),
     short: { config: config.slice(0, 3) }, otherToken: { campaign: onChain({}, { token: IDS.xlmSac }) }, otherId: { campaign: onChain({ id: 8n }) },
     broken: { campaign: onChain({ donated: -1n }) }, down: { campaign: new Error("RPC down") },
   })) assert.equal((await server("default", contract).get("7")).status, 503, name);

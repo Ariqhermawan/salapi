@@ -16,7 +16,11 @@ const modules = screenModules(["components/cause-v5/DonateScreen", "components/c
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
   "components/UsernameOnboarding": "{ __esModule: true, default: () => null }",
   "components/cause/CauseDonorComments": "{ CauseDonorCommentButton: () => null }",
-  "lib/cause-gift-poster": "{ drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }",
+  // Salapi's mark is a plain square here, so what the screen makes of it can be measured.
+  "lib/cause-gift-poster": `{ POSTER_MARK: '/salapi-mark-prototype.svg', loadPosterImage: async () => {
+    const mark = document.createElement('canvas'); mark.width = mark.height = 28;
+    const pen = mark.getContext('2d'); pen.fillStyle = '#0000ff'; pen.fillRect(0, 0, 28, 28); return mark; },
+    drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }`,
   "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }",
   "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",
   "lib/ui/usePublicCauseOrganizer": "{ usePublicCauseOrganizer: () => null }",
@@ -25,6 +29,7 @@ const modules = screenModules(["components/cause-v5/DonateScreen", "components/c
   "@stellar/stellar-sdk": "{ StrKey: {} }",
 });
 
+/** `props`: the screen's own, last, so a test can answer for one action. */
 async function open(page: Page, locale: string, path: string, screen: "Donate" | "Refund", props = "") {
   await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
   await page.goto(`http://cause-v5.test${path}`);
@@ -32,8 +37,8 @@ async function open(page: Page, locale: string, path: string, screen: "Donate" |
     ${modules}
     const { createElement } = require('react'), sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
     require('react-dom/client').createRoot(document.getElementById('root')).render(${screen === "Donate"
-      ? `createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''), ${props}
-          cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' } })`
+      ? `createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''),
+          cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' }, ${props} })`
       : `createElement(require('@/components/cause-v5/RefundCard').default, { routeId: view.routeId, stopped: false, quiet: false, status: sample.refundStatus('closed'), actions: sample.refundActions('closed'), onToast(){} })`});` });
 }
 const text = (page: Page) => page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label], [alt]")].map(node => `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("alt") ?? ""}`).join("\n")
@@ -59,7 +64,16 @@ for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refu
   expect(await text(page)).not.toMatch(/vault/i);
   await page.locator(".sl-app-frame > .ctaBar button").first().click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { poster?: string }).poster ?? "")).toContain(causeV5GiveCopy(locale)("Gets 2% at withdrawal"));
-  expect(await page.evaluate(() => (window as unknown as { poster: string }).poster)).not.toMatch(/Vault|disaster/);
+  const poster = await page.evaluate(() => (window as unknown as { poster: string }).poster);
+  expect(poster).not.toMatch(/Vault|disaster/);
+  // Without a picture the poster draws the Vault's shield there. The poster stretches it to 3:2, so it is 3:2 already.
+  expect(await page.evaluate(async src => {
+    const image = new Image(); image.src = src; await image.decode();
+    const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+    const pen = canvas.getContext("2d")!; pen.drawImage(image, 0, 0);
+    const row = pen.getImageData(0, image.height / 2, image.width, 1).data, inked = [...Array(image.width).keys()].filter(x => row[x * 4 + 3] > 0);
+    return { ratio: image.width / image.height, square: inked.length === image.height, centred: inked[0] === image.width - 1 - inked[inked.length - 1] };
+  }, (JSON.parse(poster) as { vault: { art: string } }).vault.art)).toEqual({ ratio: 1.5, square: true, centred: true });
 
   await open(page, locale, "/cause/v5-1", "Refund");
   const refund = causeV5RefundCopy(locale), card = page.getByTestId("cause-v5-refund");
@@ -72,4 +86,25 @@ for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refu
   await expect(review).toContainText("-$0.2469134");
   await expect(review).toContainText("$12.0987655");
   expect(await text(page)).not.toMatch(/vault/i);
+});
+
+for (const locale of LOCALES) test(`a tip that can't be sent says so, and that the donation can go without it (${locale})`, async ({ page }) => {
+  await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
+  await page.getByTestId("cause-v5-confirm-donation").click();
+  await expect(page.locator(".payPanel [role=alert]")).toHaveText(causeV5GiveCopy(locale)("The tip can't be sent right now, and nothing was sent. You can still donate without it."));
+});
+
+// The stories behind the i's (components/cause/DonorFeeInfo.tsx) still tell a Cause v5 donor of 1% for Salapi and 1% for the
+// Disaster Vault. Expected to fail until its `v5` branches say 2%: from then on this test fails until `.fail` is deleted.
+for (const locale of LOCALES) test.fail(`the stories behind the fee rows tell of the same 2%, never 1% or the Vault (${locale})`, async ({ page }) => {
+  await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25',");
+  const stories: string[] = [];
+  for (const row of [page.getByTestId("cause-v5-donate-fees").locator(":scope > div").nth(1), page.locator(".causeReceives")]) {
+    await row.locator("button[aria-haspopup=dialog]").click();
+    const story = page.getByRole("dialog");
+    stories.push(...await story.locator("strong, p").allInnerTexts());
+    await page.keyboard.press("Escape");
+    await expect(story).toHaveCount(0);
+  }
+  expect(stories.join("\n")).not.toMatch(/\b1\s?%|vault|disaster/i);
 });
