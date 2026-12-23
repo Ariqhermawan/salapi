@@ -1,4 +1,5 @@
-import { homeCausePickLists, type HomePickKind } from "./home-campaigns.ts";
+import { causeHasRoom } from "./cause-deployment.ts";
+import { byShareOfGoal, homeCausePickLists, type HomePickKind } from "./home-campaigns.ts";
 import type { CauseV1CatalogCause } from "./cause-v1-catalog.ts";
 import type { PrototypeCause } from "./prototype-causes.ts";
 
@@ -53,21 +54,17 @@ export function browseCauseRows(causes: PrototypeCause[], categories: string[]) 
     .sort((a, b) => Number(causeTakesGifts(b.causes[0])) - Number(causeTakesGifts(a.causes[0])));
 }
 
-/** Still taking gifts: status Funding and short of its goal in on-chain units. */
+/** Still taking gifts: status Funding and room for more in on-chain units (a Cause v5 past its goal too). */
 export const causeTakesGifts = (cause: PrototypeCause) => cause.status === "Funding"
-  && (!cause.pick || BigInt(cause.pick.netTotal) < BigInt(cause.pick.goal));
+  && (!cause.pick || causeHasRoom(cause.id, cause.pick.netTotal, cause.pick.goal));
 
 /** How much of its goal a cause has, as [raised, goal] in one unit: on-chain units when read live, else cents. */
 const goalShare = (cause: PrototypeCause): [bigint, bigint] => cause.pick ? [BigInt(cause.pick.netTotal), BigInt(cause.pick.goal)]
   : [BigInt(Math.round(cause.raised)), BigInt(Math.round(cause.target))];
 
-/** Closest to its goal first, compared exactly (cross-multiplied, no float). */
+/** Closest to its goal first, by Home's own rule (lib/home-campaigns.ts `byShareOfGoal`). */
 export function causesClosestFirst(causes: readonly PrototypeCause[]): PrototypeCause[] {
-  return [...causes].sort((a, b) => {
-    const [aRaised, aGoal] = goalShare(a), [bRaised, bGoal] = goalShare(b);
-    const left = aRaised * bGoal, right = bRaised * aGoal;
-    return left > right ? -1 : left < right ? 1 : 0;
-  });
+  return [...causes].sort((a, b) => byShareOfGoal(goalShare(a), goalShare(b)));
 }
 
 export type WebHighlightKind = HomePickKind | "closest";
@@ -92,8 +89,7 @@ export function webCauseHighlights(causes: PrototypeCause[]) {
     almost: new Set(almost.map(cause => cause.id)) };
 }
 
-/** The Causes page's picks card: only causes whose contract still takes gifts (status Funding, short of the goal in
- *  on-chain units), each tag in its own rule's order (lib/home-campaigns.ts `rankHomeCauses`). A tag nothing qualifies
+/** The Causes page's picks card: only causes whose contract still takes gifts (`causeTakesGifts`), each tag in its own rule's order (lib/home-campaigns.ts `rankHomeCauses`). A tag nothing qualifies
  *  for is left out, so there is never an empty Trending. */
 export function donatePicks(causes: PrototypeCause[]) {
   const now = causes.find(cause => cause.pick)?.pick?.now ?? String(31 * DAY);
