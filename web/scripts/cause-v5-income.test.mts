@@ -197,6 +197,23 @@ test("two taps and two tabs claim once and pay the exchange once", async () => {
   assert.deepEqual([landed(halfway), halfway.chain.personal], [[PAID], 0n]);
 });
 
+test("a slow tap that read the money as waiting never pays after another one, or Keep it in Personal, was quicker", async () => {
+  for (const quicker of ["again", "keep"] as const) {
+    const w = await open();
+    w.chain.onward = "failed";
+    await send(w);
+    const id = String(w.sends()[0].id);
+    // Enough in Personal for a second payment, and the slow one takes its number only now: nothing but the saved row stops it.
+    Object.assign(w.chain, { onward: "ok", personal: 10n * AMOUNT, beforePayment: async () => {
+      w.chain.beforePayment = () => undefined;
+      assert.equal(await code(quicker === "again" ? again(w) : w.actions.causeV5KeepIncome(id)), "ok");
+    } });
+    assert.equal(await code(again(w)), quicker === "again" ? "ok" : "not_found");
+    const paid = quicker === "again" ? 1n : 0n;
+    assert.deepEqual([BigInt(landed(w).length), w.chain.personal, w.sends()[0].status], [paid, (10n - paid) * AMOUNT, quicker === "again" ? "sent" : "kept"], quicker);
+  }
+});
+
 test("Move to Personal and Send to exchange tapped together move the money one way only", async () => {
   const w = await open(), toExchange = await review(w), move = await w.actions.causeV5PrepareShare(ROUTE);
   assert.ok(move.ok);

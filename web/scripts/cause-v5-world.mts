@@ -111,7 +111,7 @@ export function world(setup: Setup = {}) {
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
     /** Something that happens while a payment to the exchange is being built: its row was read, and not saved yet. */
-    beforePayment: () => {},
+    beforePayment: (): unknown => undefined,
     /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
     late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
   };
@@ -526,7 +526,7 @@ export function world(setup: Setup = {}) {
   }
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
-    async getAccount(address: string) { chain.beforePayment(); return new Account(address, ((address === ORGANIZER.publicKey() ? sequenceOf(address) : chain.sequence) - chain.behind).toString()); }
+    async getAccount(address: string) { await chain.beforePayment(); return new Account(address, ((address === ORGANIZER.publicKey() ? sequenceOf(address) : chain.sequence) - chain.behind).toString()); }
   }
   async function fakeFetch(url: string) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
