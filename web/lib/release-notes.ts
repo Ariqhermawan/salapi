@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 226,
+    date: "2026-12-24",
+    items: {
+      en: ["Salapi's front page opens much faster, and the web version opens without a phone picture first.", "Activity shows this month's totals right away when you come back, and Home shows the money for your causes sooner.", "Direct gifts to the disaster relief fund are closed for now. Your past receipts stay in Activity."],
+      tl: ["Mas mabilis nang bumukas ang front page ng Salapi, at bumubukas ang web version nang walang larawan ng telepono sa simula.", "Agad nang ipinapakita ng Aktibidad ang kabuuan ngayong buwan pagbalik mo, at mas mabilis lumabas sa Home ang pera ng fundraiser mo.", "Sarado muna ang direktang ambag sa pondo para sa sakuna. Nasa Aktibidad pa rin ang mga resibo mo."],
+      id: ["Halaman depan Salapi terbuka jauh lebih cepat, dan versi web terbuka tanpa gambar HP lebih dulu.", "Aktivitas langsung menampilkan total bulan ini saat kamu kembali, dan Beranda lebih cepat menampilkan uang galang danamu.", "Sumbangan langsung ke dana bantuan bencana ditutup dulu. Bukti lamamu tetap ada di Aktivitas."],
+      vi: ["Trang đầu của Salapi mở nhanh hơn nhiều, và bản web mở ra mà không hiện hình điện thoại trước.", "Hoạt động hiện ngay tổng số của tháng này khi bạn quay lại, và Trang chủ hiện tiền cho mục đích của bạn nhanh hơn.", "Tạm đóng nhận đóng góp trực tiếp vào quỹ cứu trợ thiên tai. Biên lai cũ của bạn vẫn ở mục Hoạt động."],
+    },
+  },
+  {
     id: 225,
     date: "2026-12-23",
     items: {
