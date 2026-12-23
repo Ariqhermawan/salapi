@@ -155,8 +155,8 @@ async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "s
   const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence });
   const transaction = parsedCauseForwardPayment(prepared.xdr, { ...payment, hash: prepared.hash });
   transaction.sign(Keypair.fromSecret(secretOf(wallet)));
-  const goes = await save({ hash: signedPaymentHash(transaction), innerHash: prepared.hash, sequence: prepared.sequence, maxTime: prepared.maxTime });
-  return goes ? (await submitSignedPayment(transaction)).ok : false;
+  const saved = await save({ hash: signedPaymentHash(transaction), innerHash: prepared.hash, sequence: prepared.sequence, maxTime: prepared.maxTime });
+  return saved ? (await submitSignedPayment(transaction)).ok : false;
 }
 
 /**
