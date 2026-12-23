@@ -43,7 +43,7 @@ test("totals: USDC and XLM apart, this month in the reader's month, causes count
 });
 
 test("every You profile phrase is translated (only proper names stay English)", () => {
-  const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout", "1 donor", "{count} donors", "Receipt"]);
+  const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout", "1 donor", "{count} donors"]);
   for (const [phrase, row] of Object.entries(YOU_COPY)) {
     assert.equal(row.length, 3, phrase);
     row.forEach((text, index) => {

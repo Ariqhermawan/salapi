@@ -118,16 +118,6 @@
 .go { display: flex; margin-top: 12px; }
 .go .button { flex: 1; min-height: 44px; }
 .sheet .past { margin-top: 16px; font-size: 16px; font-weight: 500; line-height: 24px; }
-.quiet { color: var(--sl-sub); font-size: 14px; line-height: 20px; }
-.loading { display: block; height: 44px; margin-top: 8px; border-radius: 12px; }
-.log { margin: 0; padding: 0; list-style: none; }
-.log li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
-.log li + li { border-top: 1px solid var(--sl-line); }
-.log i { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); }
-.log span { flex: 1; min-width: 0; }
-.log b { display: block; font-size: 16px; font-weight: 500; line-height: 22px; font-variant-numeric: tabular-nums; }
-.log small { display: block; color: var(--sl-sub); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
-.log .link { flex: none; font-size: 14px; font-weight: 500; }
 .sheet .note { margin: 10px 0 0; }
 
 /* The card has no handle above its title. */

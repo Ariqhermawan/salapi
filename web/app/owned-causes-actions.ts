@@ -4,12 +4,11 @@ import { causeV1ReadOwnedCauses } from "./cause-v1-actions";
 import { causeV2ReadOwnedCauses } from "./cause-v2-actions";
 import { causeV5OwnedCauses } from "./cause-v5-actions";
 import { causeRouteId } from "@/lib/cause-deployment";
-import type { OrganizerActivityItem } from "@/lib/organizer-activity";
+import type { CauseHistoryItem } from "@/lib/cause-history";
 import type { OwnedCauseReads } from "@/lib/owned-causes";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
-import { causeV5Activity } from "@/lib/server/causeV5News";
-import { readOrganizerCause } from "@/lib/server/causeV5Views";
+import { readOwnCauseHistory } from "@/lib/server/causeHistory";
 
 /** The cover photo of each cause on one contract's page, by route id: from the published row its campaign names by hash. */
 async function covers(key: "v1" | "v2" | "v3" | "v4", page: OwnedCauseReads["v1"] | OwnedCauseReads["v2"]): Promise<Array<[string, string]>> {
@@ -43,8 +42,7 @@ export async function readOwnedCausePages(v1Before: unknown, v2Before: unknown, 
   return { v1, v2, v3, v4, v5, photos: Object.fromEntries(photos.flat()) };
 }
 
-/** The withdrawals and photos of the signed-in organizer's own Cause v5, newest first; null when they could not be read. */
-export async function readOwnedCauseHistory(routeId: unknown): Promise<OrganizerActivityItem[] | null> {
-  try { return (await causeV5Activity(await readOrganizerCause(routeId))).sort((a, b) => b.at.localeCompare(a.at)); }
-  catch { return null; }
+/** What happened to the money of the signed-in organizer's own Cause v5, newest first; null when it could not be read. */
+export async function readOwnedCauseHistory(routeId: unknown): Promise<CauseHistoryItem[] | null> {
+  return readOwnCauseHistory(routeId).catch(() => null);
 }

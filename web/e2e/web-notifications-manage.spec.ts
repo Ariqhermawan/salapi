@@ -74,6 +74,13 @@ test("Your causes on a computer: rows with the balances beside them, their sheet
   await rows.first().getByTestId("cause-balances").click();
   const sheet = page.getByRole("dialog", { name: "Money and history" });
   await expect(sheet.getByRole("link", { name: "Withdraw to your exchange" })).toHaveAttribute("href", "/manage/v5-3/withdraw");
+  await expect(sheet.getByTestId("cause-history")).toContainText("$190.00 withdrawn");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  // The same list tells the organizer what of their fee and tips already moved.
+  await page.getByRole("button", { name: /^Done/ }).click();
+  await page.locator('[data-cause="v5-4"]').getByTestId("cause-balances").click();
+  await expect(sheet.getByTestId("cause-history").getByRole("listitem").first()).toContainText("$148.10 moved to Personal");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 

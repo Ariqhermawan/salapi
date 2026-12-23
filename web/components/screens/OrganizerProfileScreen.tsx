@@ -11,6 +11,7 @@ import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { readOrganizerFollow, setOrganizerFollowing } from "@/app/organizer-follow-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerActivityFeed from "@/components/organizer/OrganizerActivityFeed";
+import OrganizerMoney from "@/components/organizer/OrganizerMoney";
 import OrganizerTipsSection from "@/components/organizer/OrganizerTipsSection";
 import OrganizerRating from "@/components/ui/OrganizerRating";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
@@ -718,14 +719,17 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           {feed === "organizer" ? loading ? <div className={source.feed}><SkeletonRows label={c("Loading organizer causes…")} rows={2} /></div>
             : <OrganizerActivityFeed handle={handle} items={preview || !address ? [] : profile?.activity ?? null} onRetry={() => setAttempt(value => value + 1)} />
             : preview || !address ? <div className={source.feed}><div className={source.empty}><h3>{c("No tips yet")}</h3></div></div> : null}
-        </section> : currentTab === "trust" ? <section className={styles.trust}>
+        </section> : currentTab === "trust" ? <><section className={styles.trust}>
           <h2>{c("Why this profile can be trusted")}</h2>
           <ul>
             <li><CheckCircle size={22} aria-hidden="true" /><span><strong>{preview ? c("Example profile") : c("Stellar username registered")}</strong><small>{preview ? c("This profile contains sample data.") : c("The username resolves to the organizer’s public wallet.")}</small></span></li>
             {hasData && <li><FileText size={22} aria-hidden="true" /><span><strong>{proofs === 0 ? c("No proof documented yet") : proofs === 1 ? c("1 proof documented") : c("{count} proofs documented", { count: proofs })}</strong><small>{preview ? c("Example proof records.") : c("Proof commitments appear on each cause’s public payout history.")}</small></span></li>}
             {rating && <li><Star size={22} aria-hidden="true" /><span><strong>{rating.figure ? c(rating.count === 1 ? "Rated {figure} · {count} donor rating" : "Rated {figure} · {count} donor ratings", { figure: rating.figure, count: rating.count }) : c("No donor ratings yet")}</strong><small>{preview ? c("Example donor ratings.") : c("Eligible donors rate the proof for each payout stage on Stellar.")}</small></span></li>}
           </ul>
-        </section> : currentTab === "completed" ? <section>
+        </section>
+          {!preview && <OrganizerMoney causes={causes.map(({ card, version, href, raised, asset }) => ({ id: card.id, title: card.title, image: card.image, asset, raised: format(raised, asset),
+            href: version === "legacy" ? href : version === "v1" ? causeV1DetailPath(card.id, { tab: "proof" }) : `${href}?tab=proof`,
+            history: version !== "legacy" && version !== "v1" }))} />}</> : currentTab === "completed" ? <section>
           {completed.length ? <>
             <div className={styles.layout} role="group" aria-label={c("Cause layout")}>
               <button type="button" aria-label={c("Grid view")} aria-pressed={!list} onClick={() => setOption("view")}><GridFour size={18} aria-hidden="true" /></button>

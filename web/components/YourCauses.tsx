@@ -4,26 +4,26 @@
 // their causes from. Each cause is its photo, its figures, a Cause v5's two balances and one next step
 // (lib/owned-cause-step.ts); its Manage page keeps everything else. The computer lays the same card out in a row.
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import {
   RiArrowLeftRightLine, RiArrowRightSLine, RiArrowRightUpLine, RiCameraLine, RiCheckboxCircleFill, RiCloseLine, RiEyeLine, RiFileTextLine, RiHistoryLine,
   RiLock2Line, RiLockUnlockLine, RiMegaphoneLine, RiShareForwardLine, RiTimeLine,
 } from "@remixicon/react";
 import { readOwnedCauseHistory } from "@/app/owned-causes-actions";
+import CauseHistory from "@/components/cause/CauseHistory";
 import { CategoryArt } from "@/components/HomeCausePicks";
 import { BottomSheet } from "@/components/screens/AccountKit";
 import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown } from "@/components/WebView";
 import { formatCauseDate } from "@/lib/cause-date";
+import type { CauseHistoryItem } from "@/lib/cause-history";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
-import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import { causeStatusCopy } from "@/lib/i18n/cause-status";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
 import { isLocalPreview } from "@/lib/local-preview";
-import type { OrganizerActivityItem } from "@/lib/organizer-activity";
 import { hasOlderCauses, loadOwnedCauses, type OwnedCause, type OwnedCauses } from "@/lib/owned-causes";
 import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
 import styles from "./YourCauses.module.css";
@@ -151,9 +151,8 @@ function ComputerRow({ solo, ...card }: Card & { solo: boolean }) {
 }
 
 /** What each balance is, how to use it, and what already left the cause. */
-function MoneySheet({ cause, money, locale, c, history, onClose }: { cause: OwnedCause; money: NonNullable<OwnedCause["money"]>; locale: Locale; c: Copy;
-  /** Undefined while it is being read. */
-  history: OrganizerActivityItem[] | null | undefined; onClose: () => void }) {
+function MoneySheet({ cause, money, locale, c, history, onRetry, onClose }: { cause: OwnedCause; money: NonNullable<OwnedCause["money"]>; locale: Locale; c: Copy;
+  history: ComponentProps<typeof CauseHistory>["items"]; onRetry: () => void; onClose: () => void }) {
   const { step, status } = cause, fee = income(money), withdraw = `${manageOf(cause)}/withdraw`;
   const units = formatUsdcList, some = money.toWithdrawUnits !== "0", out = money.reachedUnits !== "0";
   const tips = (BigInt(money.lockedUnits) - BigInt(money.lockedFeeUnits)).toString();
@@ -183,18 +182,8 @@ function MoneySheet({ cause, money, locale, c, history, onClose }: { cause: Owne
       </>}
     </section>
     <h3 className={styles.past}>{c("History")}</h3>
-    {!out ? <p className={styles.quiet}>{c("No withdrawals yet.")}</p> : history === undefined ? <span className={`${styles.loading} sl-skel`} role="status" aria-label={c("Loading…")} />
-      : history === null ? <p className={styles.quiet} role="status">{c("The history couldn't be loaded right now.")}</p>
-        : <ul className={styles.log}>{history.map(item => {
-          const Icon = item.kind === "proof" ? RiCameraLine : RiArrowRightUpLine, note = item.note ? withdrawalNoteText(item.note, locale) : "";
-          const href = item.kind === "proof" ? `/cause/${cause.routeId}` : item.transactionHash ? `/tx/${item.transactionHash}` : null;
-          const what = item.kind === "proof" ? c("Photos added") : c(item.underway ? "{amount} on its way" : "{amount} withdrawn", { amount: units(item.amountUnits ?? "0") });
-          const doing = c(item.kind === "proof" ? "See" : "Receipt");
-          return <li key={item.id}><i aria-hidden="true"><Icon size={18} /></i><span><b>{what}</b>
-            <small>{formatCauseDate(Date.parse(item.at) / 1000, locale, { withYear: false, withTime: true })}{note ? ` · ${note}` : ""}</small></span>
-            {href ? <Link className={styles.link} href={href} prefetch={false} aria-label={`${doing}: ${what}`}>{doing}</Link> : null}</li>;
-        })}</ul>}
-    {cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("Donors see this history on your profile, without your exchange address.")}</p> : null}
+    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} />
+    {cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
   </div>;
 }
 
@@ -206,7 +195,7 @@ export function YourCauses({ owned, rows, count, head, none, onOwned, ...say }: 
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<string | null>(null);
-  const [history, setHistory] = useState<Record<string, OrganizerActivityItem[] | null>>({});
+  const [history, setHistory] = useState<Record<string, CauseHistoryItem[] | null | undefined>>({});
   const cap = web ? SHOWN.computer : SHOWN.phone;
   if (!owned) return <div className={styles.list} data-web={web || undefined} role="status" aria-busy="true" aria-label={c("Loading…")}>
     {Array.from({ length: Math.min(count ?? 1, cap) }, (_, index) => <span key={index} className={`${styles.skeleton} sl-skel`} data-web={web || undefined} data-solo={web && count === 1 || undefined} />)}
@@ -226,12 +215,12 @@ export function YourCauses({ owned, rows, count, head, none, onOwned, ...say }: 
       <div><h3>{c("No causes yet")}</h3><p>{c("Start one and manage it here.")}</p><Link href="/create" prefetch={false} className={styles.button} data-look="tint">{c("Create a cause")}</Link></div>
     </section>;
 
-  const open = (cause: OwnedCause) => {
-    setSheet(cause.routeId);
-    if (cause.money?.reachedUnits === "0" || history[cause.routeId]) return;
-    void (isLocalPreview ? import("@/lib/owned-causes-preview").then(({ previewHistory }) => previewHistory(cause.routeId)) : readOwnedCauseHistory(cause.routeId))
-      .catch(() => null).then(items => setHistory(held => ({ ...held, [cause.routeId]: items })));
+  const read = (routeId: string) => {
+    setHistory(held => ({ ...held, [routeId]: undefined }));
+    void (isLocalPreview ? import("@/lib/owned-causes-preview").then(({ previewHistory }) => previewHistory(routeId)) : readOwnedCauseHistory(routeId))
+      .catch(() => null).then(items => setHistory(held => ({ ...held, [routeId]: items })));
   };
+  const open = ({ routeId }: OwnedCause) => { setSheet(routeId); if (!history[routeId]) read(routeId); };
   const shown = all ? rows : rows.slice(0, cap), shownIn = owned.causes.find(cause => cause.routeId === sheet) ?? null;
   const listed = owned.causes.filter(cause => cause.onProfile).length;
   return <>
@@ -246,7 +235,7 @@ export function YourCauses({ owned, rows, count, head, none, onOwned, ...say }: 
     <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === total ? c("Your causes are public. Next steps show only to you.")
       : `${c("{count} of {total} on profile", { count: listed, total })}. ${c("Next steps show only to you.")}`}</p>
     <BottomSheet open={sheet !== null} onClose={() => setSheet(null)} title={c("Money and history")} closeLabel={c("Close")}>
-      {shownIn?.money ? <MoneySheet cause={shownIn} money={shownIn.money} locale={locale} c={c} history={history[shownIn.routeId]} onClose={() => setSheet(null)} /> : null}
+      {shownIn?.money ? <MoneySheet cause={shownIn} money={shownIn.money} locale={locale} c={c} history={history[shownIn.routeId]} onRetry={() => read(shownIn.routeId)} onClose={() => setSheet(null)} /> : null}
     </BottomSheet>
   </>;
 }

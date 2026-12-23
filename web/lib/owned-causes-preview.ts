@@ -4,9 +4,9 @@
  * so a real build never carries it to anyone. No key, account or transaction is behind any of them.
  */
 import type { CauseV2Campaign } from "./cause-campaign-v2";
+import type { CauseHistoryItem } from "./cause-history";
 import { homeMoney } from "./cause-v5-money";
 import type { CauseV5HomeRow } from "./cause-v5-view";
-import type { OrganizerActivityItem } from "./organizer-activity";
 import { addOwnedCauses, type OwnedCauses } from "./owned-causes";
 
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
@@ -50,9 +50,15 @@ export function previewOwnedCauses(name: string | null): OwnedCauses {
     v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS });
 }
 
-const at = (days: number) => new Date((NOW - days * DAY) * 1000).toISOString();
-export function previewHistory(routeId: string): OrganizerActivityItem[] {
-  const cause = { version: "v5" as const, id: routeId.slice(3), title: "", asset: "USDC" as const }, transactionHash = "a".repeat(64);
-  const out = (index: number, dollars: number, days: number, note: string): OrganizerActivityItem => ({ id: `${routeId}:${index}`, kind: "release", at: at(days), cause, amountUnits: String(usd(dollars)), note, transactionHash });
-  return [...(routeId === "v5-3" ? [] : [{ id: `${routeId}:photos`, kind: "proof" as const, at: at(1), cause }]), out(2, 190, 3, "Tents and rope for 30 families"), out(1, 15, 5, "First withdrawal")];
+export function previewHistory(routeId: string): CauseHistoryItem[] {
+  const at = (days: number) => (NOW - days * DAY) * 1000, hash = "a".repeat(64);
+  const out = (index: number, dollars: number, days: number, note: string): CauseHistoryItem => ({ id: `out:${index}`, kind: "out", at: at(days), units: String(usd(dollars)), note, hash });
+  const proof = (index: number, days: number, ...names: string[]): CauseHistoryItem => ({ id: `proof:${index}`, kind: "proof", at: at(days), photos: names.map(photo) });
+  const first = out(0, 15, 5, "First small withdrawal to check the address");
+  return ({
+    "v5-1": [proof(0, 1, "quezon-learning-corner", "bohol-reading-shelves"), out(1, 31.7, 3, "Seeds and trays from the Garut market"), first],
+    "v5-3": [out(1, 190, 3, "Tents and rope for 30 families"), first],
+    "v5-4": [{ id: "moved:a", kind: "moved", at: at(1), units: String(usd(148.1)), hash }, proof(1, 2, "quezon-roof-repair", "quezon-family-roof"),
+      { ...out(2, 1400, 3, "Roof sheets and paint"), underway: true }, proof(0, 4, "quezon-roof-repair"), out(1, 1029, 6, "Cement, steel and the carpenter's first week"), { ...first, at: at(8) }],
+  } as Record<string, CauseHistoryItem[]>)[routeId] ?? [];
 }

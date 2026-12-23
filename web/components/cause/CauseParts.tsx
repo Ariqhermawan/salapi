@@ -170,14 +170,15 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      // The gallery is the top layer: a sheet under it stays open.
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
       // With the video focused, its own controls take the arrows (seek), so they do not also change the slide.
       if ((event.target as Element | null)?.tagName === "VIDEO") return;
       if (event.key === "ArrowRight") go(current + 1);
       if (event.key === "ArrowLeft") go(current - 1);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, current, onClose, go]);
   if (!open || !layer) return null;
   return createPortal(<div className={styles.gallery} role="dialog" aria-modal="true" aria-label={labels.dialog}>
