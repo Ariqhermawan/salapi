@@ -87,8 +87,9 @@ function refundFigures(frozen: boolean, incomeOnly = false): CauseV5RefundFigure
     incomeUnits: String(income), payoutUnits: String(share - 2n * cut + income) };
 }
 
-/** `frozen-back`: a part of the stopped withdrawal beside the contract's refund, `-backonly` without one, and `-backbusy`,
- *  `-backwait`, `-backdone` and `-backunread`, for what became of it. $5.8333334 of the $50.00. */
+/** `frozen-back`: a part of the stopped withdrawal beside the contract's refund, `-backonly` without one, `-backfee` while
+ *  Salapi can't pay the contract's, and `-backbusy`, `-backwait`, `-backdone` and `-backunread`, for what became of it.
+ *  $5.8333334 of the $50.00. */
 function backOf(name: string): CauseV5Return | "unavailable" | null {
   const way = name.split("-")[1] ?? "";
   if (!name.startsWith("frozen") || !way.startsWith("back")) return null;
@@ -113,9 +114,10 @@ export function refundActions(name: string): CauseV5RefundActions {
   const paid: CauseV5Refund = { state: "confirmed", receipt: { ...figures, hash: HASH, at: GIVE_NOW } };
   const waiting = backOf(name), back: CauseV5Return | null = waiting && waiting !== "unavailable" ? { ...waiting, state: "confirmed", hash: HASH, at: GIVE_NOW } : null;
   let done = false, returned = false;
+  const before = refundStatus(name), offer = before.ok ? before.offer : null;
   return {
-    refundStatus: () => later(done || returned ? { ok: true as const, offer: null, last: done ? paid : null, closesAt: GIVE_NOW + 363 * DAY, back: returned ? back : waiting } : refundStatus(name)),
-    prepareRefund: () => later(way === "usdc" ? { ok: false as const, code: "no_trustline" as const } : { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, ...figures }),
+    refundStatus: () => later(done || returned ? { ok: true as const, offer: done ? null : offer, last: done ? paid : null, closesAt: GIVE_NOW + 363 * DAY, back: returned ? back : waiting } : refundStatus(name)),
+    prepareRefund: () => later(way === "usdc" ? { ok: false as const, code: "no_trustline" as const } : way === "backfee" ? { ok: false as const, code: "network_fee" as const } : { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, ...figures }),
     confirmRefund: async () => {
       if (way === "lost") throw new Error("lost");
       if (way === "expired") return later({ ok: false as const, code: "expired" as const });

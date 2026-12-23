@@ -77,11 +77,47 @@ test("when only the contract's payment lands, the card says which money is back 
   }
 });
 
-test("a refund the contract refused stops there: their part of the stopped withdrawal is not asked for", async ({ page }) => {
+test("a review the donor has to look at again stops there: their part of the stopped withdrawal is not asked for", async ({ page }) => {
   await open(page, "en", "frozen-back", "confirmRefund: async () => ({ ok: false, code: 'expired' }),");
   await confirm(page);
   await expect(card(page).getByRole("alert")).toContainText("Nothing was sent");
   expect(await asked(page)).not.toContain("takeReturn");
+});
+
+for (const locale of LOCALES) test(`when Salapi can't make the contract's payment now, their part of the stopped withdrawal is taken alone (${locale})`, async ({ page }) => {
+  const r = causeV5RefundCopy(locale), some = causeV5ReturnsCopy(locale)("Only part of your refund was sent. The rest is still here for you. Try again later.");
+  const still = async () => {
+    await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$5.8333334" }));
+    await expect(card(page)).toContainText("$14.30");
+    await expect(card(page).getByRole("alert")).toHaveText(some);
+  };
+  // Refused at the review: only what can be paid is reviewed, and it says that the rest is not in it.
+  await open(page, locale, "frozen-backfee");
+  await card(page).getByRole("button").click();
+  const review = page.getByRole("dialog");
+  await expect(review.getByRole("status")).toHaveText(causeV5ReturnsCopy(locale)("Only this part can be sent right now. The rest stays here for you."));
+  await expect(review).not.toContainText("$12.3456789");
+  await expect(review).toContainText(r("It arrives in your Salapi wallet in USDC, in one payment."));
+  await review.getByRole("button", { name: r("Take back {amount}", { amount: "$5.83" }) }).click();
+  await still();
+  expect(await asked(page)).not.toContain("confirmRefund");
+  await page.unrouteAll();
+  // Refused after it.
+  await open(page, locale, "frozen-back", "confirmRefund: async () => ({ ok: false, code: 'unavailable' }),");
+  await confirm(page);
+  await still();
+});
+
+test("a contract that refuses for good, or figures that can't be read again, open no review of the part alone", async ({ page }) => {
+  for (const answers of ["prepareRefund: async () => ({ ok: false, code: 'no_trustline' }),",
+    "prepareRefund: async () => ({ ok: false, code: 'unavailable' }), refundStatus: async () => ({ ok: false, code: 'unavailable' }),"]) {
+    await open(page, "en", "frozen-back", answers);
+    await card(page).getByRole("button").click();
+    await expect(card(page).getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await asked(page)).not.toContain("takeReturn");
+    await page.unrouteAll();
+  }
 });
 
 test("while it is on its way, or can't be read, nothing is offered as if it were known", async ({ page }) => {

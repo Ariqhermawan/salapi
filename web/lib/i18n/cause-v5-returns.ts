@@ -33,6 +33,10 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Hindi pa naipadala ang parte mo sa itinigil na withdrawal. Subukan ulit pagkalipas ng isang minuto.",
     "Bagianmu dari penarikan yang dihentikan belum dikirim. Coba lagi satu menit lagi.",
     "Phần của bạn từ khoản rút đã dừng chưa được gửi. Hãy thử lại sau một phút."],
+  "Only part of your refund was sent. The rest is still here for you. Try again later.": [
+    "Bahagi lang ng refund mo ang naipadala. Nandito pa ang natitira para sa iyo. Subukan ulit mamaya.",
+    "Baru sebagian refund-mu yang terkirim. Sisanya masih ada di sini untukmu. Coba lagi nanti.",
+    "Mới chỉ gửi được một phần tiền hoàn của bạn. Phần còn lại vẫn ở đây cho bạn. Hãy thử lại sau."],
 
   // The review
   "Stopped withdrawal": ["Itinigil na withdrawal", "Penarikan dihentikan", "Khoản rút đã dừng"],
@@ -40,6 +44,10 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Nabawas na ang 2% ng Salapi sa itinigil na withdrawal.",
     "Penarikan yang dihentikan sudah dipotong 2% untuk Salapi.",
     "Khoản rút đã dừng đã được trừ 2% cho Salapi từ trước."],
+  "Only this part can be sent right now. The rest stays here for you.": [
+    "Ito lang ang maipapadala ngayon. Nandito lang ang natitira para sa iyo.",
+    "Baru bagian ini yang bisa dikirim sekarang. Sisanya tetap di sini untukmu.",
+    "Hiện chỉ gửi được phần này. Phần còn lại vẫn ở đây cho bạn."],
   "It arrives in your Salapi wallet in USDC, in two payments.": [
     "Darating ito sa Salapi wallet mo sa USDC, sa dalawang bayad.",
     "Dananya masuk ke wallet Salapi-mu dalam USDC, dua kali bayar.",
