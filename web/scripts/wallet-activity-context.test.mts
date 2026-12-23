@@ -451,17 +451,22 @@ test("a failed cover read leaves the row plain, keeps its title and is asked aga
   assert.equal(retried.context?.coverSrc, cover); assert.equal(h.coverReads.length, 2);
 });
 
-test("only Cause donations read covers: D4 gifts, refunds, payouts and other rows never do", async () => {
+test("a Cause's gift, refund and payout read its cover; D4 gifts, vault and other rows never do", async () => {
   const h = harness({ cause: true, covers: { rows: [{ campaignId: "4", title: "Clean water for Barangay 7", coverSrc: cover }, { campaignId: "7", title: "x", coverSrc: cover }] } });
-  const rows = [
+  const attach = (rows: ReturnType<typeof receipt>[]) => rows.flatMap(({ item, record }) => h.attachActivityContexts([item], [record], wallet));
+  const plain = await h.readActivityContextTitles(attach([
     receipt(configured.campaign, "donate", [sc(7n, "u64"), addr(), sc(100000000n, "i128")]),
+    receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received"),
+  ]), wallet);
+  assert.ok(plain.every(row => row.context?.coverSrc === undefined));
+  assert.deepEqual(h.coverReads, []);
+  const moved = await h.readActivityContextTitles(attach([
     receipt(causeV2, "refund", [sc(4n, "u64"), addr()], "received"),
     receipt(causeV2, "release_testnet", [sc(4n, "u64")], "received", other),
-    receipt(configured.arisan, "finalize_draw", [sc(9, "u32"), addr()], "received"),
-  ].flatMap(({ item, record }) => h.attachActivityContexts([item], [record], wallet));
-  const titled = await h.readActivityContextTitles(rows, wallet);
-  assert.ok(titled.every(row => row.context?.coverSrc === undefined));
-  assert.deepEqual(h.coverReads, []);
+  ]), wallet);
+  assert.deepEqual(moved.map(row => row.context?.type), ["campaign-refund", "campaign-payout"]);
+  assert.ok(moved.every(row => row.context?.coverSrc === cover));
+  assert.deepEqual(h.coverReads, [{ contractId: causeV2, ids: ["4"] }]);
 });
 
 test("a Cause v5 gift is one row with its tip inside it, and says nothing about fees that are only taken later", async () => {

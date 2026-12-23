@@ -460,14 +460,6 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
       </div>}
     </section>}
 
-    {/* Only the Disaster Vault, across the row (owner, 17 Dec 2026: the two Coming soon tiles beside it are gone). */}
-    <section className={styles.tiles} aria-label="More from Salapi" data-testid="home-shortcuts">
-      <Link prefetch={false} href="/vault" className={`${styles.tile} ${styles.vaultTile}`}>
-        <span className={styles.vaultPig} aria-hidden="true"><img src="/prototype-ui/disaster-vault-funded-288.webp" alt="" /></span>
-        <strong>{copy("Disaster Vault")}</strong><span>{liveData ? <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> : "$1,284.20"}</span>
-      </Link>
-    </section>
-
     {/* K12: once per account after sign-in (components/HomeTour.tsx checks the session; never a guest). */}
     {liveData?.guest ? null : <HomeTour />}
 

@@ -1,0 +1,73 @@
+/* The phone's cause card (owner pick "Geser", 23 Dec 2026): Home's picks, Donate's picks, its category rows and its
+   results. No card surface: the photo is the card, bright and with nothing written on it. The row it swipes in is
+   components/ui/SwipeStrip. */
+/* A category's page and a search: the same cards under one another, two or three across on a tablet. */
+.list { display: grid; min-width: 0; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 16px; margin: 0; padding: 0; list-style: none; }
+.list > li { position: relative; display: flex; min-width: 0; flex-direction: column; container-type: inline-size; }
+
+.card { display: flex; width: 100%; min-width: 0; flex: 1 1 auto; flex-direction: column; padding: 0; border: 0; border-radius: 20px; background: none; color: var(--sl-sub); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.card:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 0; }
+.photo { position: relative; display: block; flex: none; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 20px; background: var(--sl-surface-alt); }
+.photo img { object-fit: cover; }
+
+/* The organizer: their face stands on the photo's lower edge, their name under it. */
+.who { position: relative; display: block; flex: none; height: 26px; margin: -8px 0 0 12px; }
+.face { position: absolute; bottom: 0; left: 0; display: block; width: 44px; height: 44px; border-radius: 50%; box-shadow: 0 0 0 3px var(--sl-canvas); }
+.name { display: flex; min-width: 0; height: 26px; align-items: flex-end; gap: 6px; margin-left: 53px; font-size: 14px; line-height: 18px; letter-spacing: -.006em; white-space: nowrap; }
+.name b { flex: none; max-width: 100%; overflow: hidden; color: var(--sl-ink); font-weight: 600; text-overflow: ellipsis; }
+.place { min-width: 0; overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
+/* Donate's bookmark stands at the end of this line. */
+:is([data-size="pick"], [data-size="row"]) .name, .list .name { padding-right: 36px; }
+
+.line { display: flex; flex: none; min-height: 18px; align-items: center; justify-content: space-between; gap: 0 8px; flex-wrap: wrap; margin-top: 7px; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.tag { display: inline-flex; min-width: 0; align-items: center; gap: 5px; color: var(--sl-ink); font-weight: 500; }
+.tag > :is(svg, img) { flex: none; }
+.tag > img { object-fit: contain; }
+.note { margin-left: auto; }
+/* A pick's icon in its own colour. */
+.card[data-pick="trending"] .tag svg { color: #c2560a; }
+.card[data-pick="almost"] .tag svg { color: #14803c; }
+.card[data-pick="new"] .tag svg { color: var(--sl-primary); }
+:global([data-theme="dark"]) .card[data-pick="trending"] .tag svg { color: #ffb347; }
+:global([data-theme="dark"]) .card[data-pick="almost"] .tag svg { color: #7ee2a8; }
+:global([data-theme="dark"]) .card[data-pick="new"] .tag svg { color: #a5d8ff; }
+
+.title { display: block; flex: none; margin-top: 3px; color: var(--sl-ink); font-size: 18px; font-weight: 600; line-height: 23px; letter-spacing: -.011em; overflow-wrap: anywhere; text-wrap: pretty; }
+/* Two lines (three on a narrow row card) keep every card's bar and figures at one height. */
+[data-size="pick"] .title { min-height: 46px; }
+[data-size="row"] .title { min-height: 60px; font-size: 16px; line-height: 20px; }
+
+.bar { display: block; flex: none; height: 8px; margin-top: 8px; overflow: hidden; border-radius: 99px; background: var(--sl-line); }
+.bar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); transition: translate 900ms cubic-bezier(.32, .72, 0, 1); }
+/* What came in at the left, what is still to go at the right; a language whose words are longer takes a second line. */
+.money { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; margin-top: 4px; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money b { color: var(--sl-ink); font-size: 14px; font-weight: 700; }
+.toGo :global(number-flow-react), .toGo > span { color: var(--sl-ink); font-size: 17px; font-weight: 700; letter-spacing: -.015em; }
+
+/* Home's row takes the height Home has left, and the photo takes what the words leave of it, so Home never scrolls. */
+[data-size="home"] > li > .card { min-height: 0; }
+[data-size="home"] .photo { flex: 1 1 0; min-height: 40px; aspect-ratio: auto; }
+[data-size="home"] .title { font-size: 17px; line-height: 21px; }
+/* A short phone: smaller words and a thinner bar, so the photo keeps its room. */
+@container (max-height: 259.98px) {
+  [data-size="home"] .title { margin-top: 2px; font-size: 15px; line-height: 18px; }
+  [data-size="home"] .line { margin-top: 5px; }
+  [data-size="home"] .bar { height: 6px; margin-top: 5px; }
+  [data-size="home"] .money { margin-top: 1px; }
+}
+
+/* Loading: the same shape, still under reduced motion (globals .sl-skel). */
+.card[data-skeleton] { cursor: default; }
+.bone { display: block; width: 40%; height: 12px; border-radius: 6px; }
+.name.bone { position: absolute; bottom: 3px; left: 53px; margin: 0; }
+.title > .bone { width: 92%; margin: 4px 0 8px; }
+.title > .bone + .bone { width: 64%; margin-bottom: 0; }
+
+@media (max-width: 374px) { .place { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .card { transition: scale 150ms ease-out; }
+  .card:active { scale: .98; }
+  [data-drag] .card { scale: none; }
+}
+@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }

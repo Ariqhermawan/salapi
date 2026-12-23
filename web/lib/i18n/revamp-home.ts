@@ -77,6 +77,8 @@ export const HOME_COPY = {
   // English inflects a count; tl, id and vi keep one form, so each pair reads the same in them.
   "{count} donor": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
   "{count} donors": ["{count} donor", "{count} donatur", "{count} người ủng hộ"],
+  "{count} cause": ["{count} fundraiser", "{count} galang dana", "{count} mục đích"],
+  "{count} causes": ["{count} fundraiser", "{count} galang dana", "{count} mục đích"],
   "{count} day left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
   "{count} days left": ["{count} araw na lang", "sisa {count} hari", "còn {count} ngày"],
   "Recent donations unavailable": ["Hindi pa available ang mga confirmed na donation", "Aktivitas donasi belum tersedia", "Chưa thể tải hoạt động quyên góp"],

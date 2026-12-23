@@ -424,8 +424,8 @@ test("Google's script loads only on Sign in; Home's guest card is Salapi's own l
 
 test("cause cards prefetch their loading frame except with Data Saver or on a 2G/3G-class connection", () => {
   const code = source("../components/screens/PrototypeCausesScreen.tsx");
-  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\);/g) ?? []).length, 2, "FeaturedCard and SmallCard");
-  assert.equal((code.match(/prefetch=\{prefetch \? undefined : false\}/g) ?? []).length, 2);
+  assert.equal((code.match(/const prefetch = useConnectionAllowsExtras\(\);/g) ?? []).length, 3, "DonateCard, FeaturedCard and SmallCard");
+  assert.equal((code.match(/prefetch=\{prefetch \? undefined : false\}/g) ?? []).length, 3);
   assert.match(source("../lib/ui/useConnectionAllowsExtras.ts"), /useSyncExternalStore\(subscribe, \(\) => connectionAllowsExtras\(\{ connection: connection\(\) \}\), \(\) => true\)/);
 });
 

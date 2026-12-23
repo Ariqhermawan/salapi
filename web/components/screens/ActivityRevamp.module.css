@@ -441,74 +441,9 @@
 .activityFilters { margin: 0 -16px 12px; padding-inline: 16px; }
 .activityFilters button { border-radius: 8px; background: var(--sl-surface-alt); }
 .activityFilters button[aria-pressed="true"] { background: var(--sl-surface); color: var(--sl-primary); }
-.activityCards { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; list-style: none; }
-.activityCardItem { display: block; padding: 0; border: 0; background: transparent; }
-/* Owner layout B (10 Dec 2026): one column on the left (icon, kind and time at 13 px; the amount at 28 px; who at 15 px
-   with a 30 px picture) and the right side left to a doodle (data-art) or the cause's cover (data-cover). The rules name
-   .activityCards so they outrank the older timeline rules (.receiptButton span, .personalTimeline .receiptButton time). */
-.activityCard {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: flex !important; align-items: center; width: 100%; min-height: 108px; padding: 14px 18px 16px !important; border: 1px solid var(--sl-line) !important;
-  border-radius: 20px !important; background-color: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink);
-}
-.activityText { display: grid; flex: 1; gap: 2px; min-width: 0; }
-/* The amount and who keep to the left 64%; the kind and time line may run longer (a long kind in Indonesian, a 360 px
-   phone) instead of cutting the time, with a halo of the card colour where it meets the doodle. */
-.activityCard[data-art] .activityText > :not(.activityMeta) { max-width: 64%; }
-.activityCards .activityCard[data-art] .activityMeta { text-shadow: 0 0 2px var(--sl-surface), 0 0 6px var(--sl-surface), 0 0 10px var(--sl-surface); }
-.activityCard[data-cover] .activityText { max-width: 84%; }
-.activityCards .activityCard .activityMeta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--sl-sub); font-size: 13px; font-weight: 500; line-height: 20px; }
-.activityMeta > svg { flex: none; }
-.activityCards .activityCard .activityKind { flex: none; color: var(--sl-ink); font-size: inherit; font-weight: 500; line-height: inherit; letter-spacing: 0; }
-.activityCards .activityCard .activityWhen { min-width: 0; overflow: hidden; color: inherit; font-size: inherit; line-height: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.activityWhen::before { margin-right: 6px; content: "·"; }
-.activityCards .activityCard .activityAmount { min-width: 0; color: var(--sl-ink); font-size: 28px; font-weight: 500; line-height: 36px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.activityCards .activityCard .activityAmount small { font-size: inherit; font-weight: inherit; }
-.activityCards .activityCard .activityReceivedAmount { color: var(--sl-success); }
-.activityCards .activityCard [data-activity-value-unavailable] { font-size: 18px; }
-.activityAmountGroup { display: grid; min-width: 0; }
-.activityCards .activityCard .activityNativeSecondary { color: var(--sl-sub); font-size: 14px; font-weight: 400; line-height: 20px; letter-spacing: -.006em; }
-.activityCards .activityCard .activityWho { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 2px; color: var(--sl-sub); font-size: 15px; font-weight: 500; line-height: 30px; }
-.activityCards .activityCard .activitySide { flex: none; color: inherit; font-size: inherit; }
-.activityCards .activityCard .activityWhoText { min-width: 0; overflow: hidden; color: inherit; font-size: inherit; text-overflow: ellipsis; white-space: nowrap; }
-.activityCards .activityCard .activityPurposeIcon { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: 8px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .activityPurposeCover { display: block; flex: none; width: 30px; height: 30px; border-radius: 8px; object-fit: cover; }
 /* The Disaster Vault's piggy bank, whole on the blue tint, as on its receipt. */
 .activityPig { display: block; flex: none; box-sizing: border-box; width: 30px; height: 30px; padding: 2px 1px; border-radius: 8px; object-fit: contain; background: var(--sl-primary-10); }
-/* The doodle sits right of the words, centred, at most 150 × 112; the card colour fades over its left edge so it never
-   crowds the words. Only the doodle for the theme on screen is fetched (a background of the matching rule). */
-.activityArt { position: absolute; z-index: -2; top: 50%; right: 10px; width: 150px; height: 112px; translate: 0 -50%; background: no-repeat right center / contain; pointer-events: none; }
-.activityCard[data-art]::before { position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--sl-surface) 96%, transparent) 44%, transparent 62%); pointer-events: none; content: ""; }
-.activityCard[data-art="sent"] .activityArt { background-image: url("/activity-art/sent-light.webp"); }
-.activityCard[data-art="received"] .activityArt { background-image: url("/activity-art/received-light.webp"); }
-.activityCard[data-art="vault"] .activityArt { background-image: url("/activity-art/vault-light.webp"); }
-.activityCard[data-art="grant"] .activityArt { background-image: url("/activity-art/grant-light.webp"); }
-:global([data-theme="dark"]) .activityCard[data-art="sent"] .activityArt { background-image: url("/activity-art/sent-dark.webp"); }
-:global([data-theme="dark"]) .activityCard[data-art="received"] .activityArt { background-image: url("/activity-art/received-dark.webp"); }
-:global([data-theme="dark"]) .activityCard[data-art="vault"] .activityArt { background-image: url("/activity-art/vault-dark.webp"); }
-:global([data-theme="dark"]) .activityCard[data-art="grant"] .activityArt { background-image: url("/activity-art/grant-dark.webp"); }
-/* A tip is a gold card (owner pick, POV 7, 13 Dec 2026): the tip jar sits 22 px further in than the other doodles, and a
-   received tip's amount is a deeper green that reads on gold. Dark keeps the gold as a deep amber. */
-.activityCards .activityCard[data-art="tip"] { --tip-card: #ffefc8; border-color: #efcb7b !important; background-color: var(--tip-card); }
-:global([data-theme="dark"]) .activityCards .activityCard[data-art="tip"] { --tip-card: #3a2d12; border-color: #6b5320 !important; }
-.activityCard[data-art="tip"]::before { background: linear-gradient(90deg, color-mix(in srgb, var(--tip-card) 96%, transparent) 44%, transparent 62%); }
-.activityCards .activityCard[data-art="tip"] .activityMeta { text-shadow: 0 0 2px var(--tip-card), 0 0 6px var(--tip-card), 0 0 10px var(--tip-card); }
-.activityCards .activityCard[data-art="tip"] .activityReceivedAmount { color: #0f7a45; }
-:global([data-theme="dark"]) .activityCards .activityCard[data-art="tip"] .activityReceivedAmount { color: var(--sl-success); }
-.activityCard[data-art="tip"] .activityArt { right: 32px; background-image: url("/activity-art/tip-light.webp"); }
-:global([data-theme="dark"]) .activityCard[data-art="tip"] .activityArt { background-image: url("/activity-art/tip-dark.webp"); }
-/* Owner D2 (10 Dec 2026): a gift to a cause sits on the cause's cover under a dark shade in both themes, the words white,
-   the cause's full title on up to two lines. The photo is a lazy <img> under the shade instead of a CSS background, so
-   off-screen rows load no photo; it fills the card, so the row's size never changes when it arrives. */
-.activityCoverPhoto, .activityCoverWash { position: absolute; inset: 0; pointer-events: none; }
-.activityCoverPhoto { z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.activityCard .activityCoverWash { z-index: -1; background: linear-gradient(90deg, rgb(10 12 16 / .84), rgb(10 12 16 / .66) 55%, rgb(10 12 16 / .2)); }
-.activityCards .activityCard[data-cover] { text-shadow: 0 1px 2px rgb(0 0 0 / .3); }
-.activityCards .activityCard[data-cover] .activityKind, .activityCards .activityCard[data-cover] .activityAmount, .activityCards .activityCard[data-cover] .activityWhoText { color: #fff; }
-.activityCards .activityCard[data-cover] .activityMeta, .activityCards .activityCard[data-cover] .activityWho, .activityCards .activityCard[data-cover] .activityNativeSecondary { color: rgb(255 255 255 / .86); }
-.activityCards .activityCard[data-cover] .activityWho { margin-top: 4px; line-height: 20px; }
-.activityCards .activityCard[data-cover] .activityWhoText { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
-.activityCard .receiptToggle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .emptyState { min-height: 360px; justify-content: center; padding: 24px 16px; }
 .emptyArt { display: block; width: 96px; height: 96px; margin: 0 auto 8px; object-fit: contain; }
 .emptyState h2 { max-width: 320px; color: var(--sl-ink); font-size: 18px; font-weight: 550; letter-spacing: -.01em; }
@@ -517,8 +452,8 @@
 .proofIntro { margin: 0 0 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 
 /* v4.2 parity (Activity55, ActivityCard, EmptyState; index.css, activity-receipts.css and the type
-   step-up in ariq-review.css). No headline or refresh button over the list; one small card a
-   transaction with the kind, who, amount (dollars when a fresh price exists, XLM under it) and date. */
+   step-up in ariq-review.css). No headline or refresh button over the list. The phone's list itself is the diary
+   (ActivityDiary.module.css). */
 .header h1 { font-size: 24px; font-weight: 500; letter-spacing: 0; line-height: 32px; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 10px; background: var(--sl-fill); }
 .tab { position: relative; white-space: nowrap; height: 28px; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--sl-sub); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, color 150ms ease, scale 150ms ease-out; }
@@ -529,8 +464,6 @@
 .activityFilters button { flex: none; height: 36px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font-size: 16px; font-weight: 500; line-height: 24px; transition: background-color 150ms ease, box-shadow 150ms ease, scale 150ms ease-out; }
 .activityFilters button:active { scale: .96; }
 .activityFilters button[aria-pressed="true"] { background: var(--sl-tint); color: var(--sl-primary-ink); box-shadow: inset 0 0 0 1px var(--sl-primary); }
-.activityCard { transition: scale 150ms ease-out; text-decoration: none; }
-.activityCard:active { scale: .98; }
 .emptyState { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: calc(100svh - 300px); padding: 40px 4px; text-align: center; }
 .emptyArt { width: 240px; height: 240px; margin: 0 auto 16px; opacity: .32; }
 .emptyState h2 { font-size: 18px; font-weight: 500; line-height: 24px; letter-spacing: -.015em; }
@@ -547,6 +480,8 @@
 
 /* Public proof (source Activity55's `.rows` card): each row opens its record on the explorer (owner, 22 Dec 2026). */
 .proofRows { margin: 12px 0 0; padding: 4px 20px; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); list-style: none; }
+/* A phone reads them as plain lines, like the diary. */
+.screen:not([data-web-wide]) .proofRows { margin-top: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .proofRows a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 12px 0; color: var(--sl-ink); font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: -.006em; text-decoration: none; }
 .proofRows strong, .proofRows small { display: block; font-weight: inherit; }
 .proofRows small { color: var(--sl-sub); font-size: 12px; font-weight: 400; line-height: 16px; }

@@ -46,7 +46,6 @@ scripts/circles-testnet-mapping.test.mts
 scripts/circles-testnet-ui.test.mts
 scripts/feature-submission-actions.test.mts
 scripts/google-signin.test.mts
-scripts/home-cause-picks.test.mts
 scripts/home-donation-ticker.test.mts
 scripts/home-wallet-actions.test.mts
 scripts/legacy-xlm-donations.test.mts
@@ -65,7 +64,6 @@ scripts/receive-sharing.test.mts
 scripts/recent-send-recipients.test.mts
 scripts/recurring-campaign-preview.test.mts
 scripts/referral.test.mts
-scripts/revamp-money-localization.test.mts
 scripts/saved-row-limits.test.mts
 scripts/savings-preview.test.mts
 scripts/server-action-safety.test.mts

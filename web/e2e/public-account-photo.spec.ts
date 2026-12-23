@@ -56,30 +56,33 @@ test("Causes cards show the organizer's profile photo after the catalog draws, a
   await page.setViewportSize({ width: 390, height: 844 });
   const seen = await mockReads(page);
   await page.goto("/causes");
-  const tank = page.getByRole("article").filter({ hasText: "A water tank and pipe for a primary school" }).first();
+  const tank = page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: "A water tank and pipe for a primary school" }).first();
   await expect(tank).toBeVisible({ timeout: 20_000 });
   await expect(tank.locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
   await expect.poll(() => seen.lookups).toEqual([[noPhoto, withPhoto].sort().join(",")]);
-  const compost = page.getByRole("article").filter({ hasText: "Compost bins for 50 homes" }).first();
+  const compost = page.getByRole("listitem").filter({ hasText: "Compost bins for 50 homes" }).first();
   await expect(compost.locator('img[src*="/api/public/account-photo/"]')).toHaveCount(0);
-  await expect(compost.getByText("GR", { exact: true })).toBeVisible();
+  await expect(compost.getByText("G", { exact: true })).toBeVisible();
 });
 
-test("Home's peek shows the organizer row with their photo, read only when the peek opens", async ({ page }) => {
+test("Home's cards and peek show the organizer with their photo, read after the cards are drawn", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const seen = await mockReads(page);
   await page.goto("/app");
   const pick = page.getByTestId("home-cause-pick").first();
   await expect(pick).toBeVisible({ timeout: 20_000 });
-  await page.waitForTimeout(500);
-  expect(seen.lookups, "Home's first load never asks for organizer photos").toEqual([]);
+  // One read, for the organizers on the row alone (owner pick "Geser", 23 Dec 2026: a face on each card).
+  await expect(page.getByTestId("home-cause-pick")).toHaveCount(1);
+  await expect.poll(() => seen.lookups).toEqual([withPhoto]);
+  await expect(page.getByTestId("home-cause-pick").filter({ hasText: "A water tank" }).locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
   await page.getByTestId("home-cause-pick").filter({ hasText: "A water tank" }).click();
   const peek = page.getByTestId("cause-peek");
   await expect(peek).toBeVisible();
   const organizer = peek.locator('section[aria-label="A water tank and pipe for a primary school"]').getByTestId("cause-peek-organizer");
   await expect(organizer.getByRole("link", { name: "Organizer @readers_club" })).toHaveAttribute("href", "/organizer/readers_club");
   await expect(organizer.locator(`img[src$="${photoUrl(withPhoto)}"]`)).toBeVisible();
-  expect(seen.lookups.length).toBe(1);
+  // The peek swipes on to the other causes: it asks for their organizers alone, never again for one already read.
+  expect(seen.lookups).toEqual([withPhoto, noPhoto]);
 });
 
 test("the LIVE strip shows a named donor's photo, initials for a named donor without one, and never a photo for Anonymous", async ({ page }) => {

@@ -23,8 +23,10 @@ import { useT } from "@/components/I18nProvider";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityDayLabel } from "@/lib/i18n/wallet-activity";
 import type { Locale } from "@/lib/i18n/config";
-import { donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
+import { causeRowCover, donationRowCover, vaultCircleCover } from "@/lib/vault-campaign-cover";
 import MediaImg from "@/components/ui/MediaImg";
+import SwipeStrip from "@/components/ui/SwipeStrip";
+import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { formatLocal } from "@/lib/ui/currency";
 import { isLocalPreview, PREVIEW_WALLET } from "@/lib/local-preview";
 import {
@@ -38,8 +40,10 @@ import { useWebLayoutShown } from "@/components/WebView";
 import { useScrolled } from "./AccountKit";
 import { useNoSessionCookie } from "@/components/SessionCookieHint";
 import { WebActivityHistory, WebActivityHistoryWaiting, WebActivityRail, WebActivityRailWaiting } from "@/components/web/WebActivity";
-import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter } from "@/lib/web-activity";
+import { activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, monthRange } from "@/lib/web-activity";
 import { webCopy } from "@/lib/i18n/web-version";
+import { activityDiary, ActivityDayHead, ActivityDiaryLoading, ActivityMonthHead } from "./ActivityDiary";
+import diary from "./ActivityDiary.module.css";
 import styles from "./ActivityRevamp.module.css";
 
 type Tab = "personal" | "proof";
@@ -354,6 +358,8 @@ export default function ActivityScreen() {
   const newestMovement = isLocalPreview || personal.status !== "ready" ? null : newestNotice(personal.items.map(item => item.createdAt));
   useEffect(() => { if (owner && newestMovement !== null) noteInboxLatest(owner, newestMovement); }, [owner, newestMovement]);
   const identitiesByAddress = new Map(personal.identities.map(identity => [identity.address, identity]));
+  // The face on a gift's photo: the organizer's public profile photo, read once the rows are drawn. None: the amount alone.
+  const organizerPhotos = usePublicAccountPhotos(personal.items.map(item => item.context?.organizer), !web);
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
   // A page load with a session cookie (the root layout read it, so the server's HTML has it too): until the first rows
   // come, the table's frame stands (the rail, the list's card and its head, the History), so nothing moves when they do
@@ -388,8 +394,8 @@ export default function ActivityScreen() {
       : kind === "vault" || context?.type === "disaster-payout" ? <Image className={styles.activityPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={30} height={30} />
         : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={30} height={30} />
           : rowCover ? <MediaImg className={styles.activityPurposeCover} {...coverProps} aria-hidden="true" />
-            : <span className={styles.activityPurposeIcon} aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
-      : counterparty ? kind === "withdrawal" || kind === "topup" ? <span className={styles.activityPurposeIcon} aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
+            : <span aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
+      : counterparty ? kind === "withdrawal" || kind === "topup" ? <span aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
         : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
     return { context, kind, rowCover, counterpartIdentity, hiddenTipper, purpose, identitySide, identityName, coverProps, picture };
   }
@@ -403,6 +409,148 @@ export default function ActivityScreen() {
     return `${signedAmountFigure(sign, parts.figure)}${parts.unit ? ` ${parts.unit}` : ""}`;
   }
   const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", hourCycle: "h23" });
+  // What a row says, on the phone and in the web table: its kind, its other side, and its amount as shown and as spoken.
+  function rowOf(receipt: WalletActivityItem) {
+    const received = receipt.direction === "received";
+    const who = whoOf(receipt);
+    const { kind, rowCover, identitySide, identityName } = who;
+    // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM row at its
+    // transaction time, and the row never reads today's quote. Owner decision (7 Dec 2026): it then
+    // shows those dollars alone ("≈ −$1.23") or "Value unavailable", never its XLM. For a viewer on
+    // XLM (no `usdAtTime`), the row reads exactly as before.
+    const atTime = activityValueAtTime(receipt);
+    const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
+    const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
+    const amountSign = received ? "+" : "−";
+    const usdLine = atTime ? atTime.usd ? approximateSignedFigure(amountSign, atTime.usd) : null
+      : freshUsd ? `≈ ${amountSign}${freshUsd}` : null;
+    const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
+      : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
+        : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
+          : kind === "transfer" && receipt.grant ? RiGift2Line : received ? RiArrowLeftDownLine : RiSendPlaneLine;
+    const kindLabel = cardKindLabel(receipt, locale);
+    // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
+    // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
+    // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
+    const amountParts = activityAmountParts(receipt, "list");
+    const native = signedAmountFigure(amountSign, amountParts.figure);
+    const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
+    const spokenUsd = usdLine ? spokenAmountFigure(usdLine, amount => h("lessThan", { amount })) : null;
+    const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
+      : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
+    const detailHref = walletActivityDetailHref(receipt);
+    // Owner (10 Dec 2026): a doodle for a transfer, the Welcome USDC gift and a Disaster Vault contribution, drawn
+    // for Light and for Dark (activity-art/*); a tip, sent or received, has the tip jar (owner pick, POV 7,
+    // 13 Dec 2026). A row with its cause's cover shows that photo instead.
+    const art = rowCover ? undefined : kind === "vault" ? "vault"
+      : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
+    const label = `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}.`;
+    return { ...who, received, atTime, equivalent, usdLine, ActivityIcon, kindLabel, amountParts, native, detailHref, art, label };
+  }
+  // The web table (board "Opsi 2 + History"): a row per movement under its day; a plain click shows the History of its
+  // other side beside the table, and a new tab still opens the receipt page. Its rows carry the doodle or the cover
+  // (owner, 16 Dec 2026: the table read too stiff).
+  function webItem(receipt: WalletActivityItem, index: number) {
+    const { context, kind, rowCover, identityName, coverProps, picture, received, ActivityIcon, kindLabel, detailHref, art, label } = rowOf(receipt);
+    const at = new Date(receipt.createdAt);
+    const pick = () => { setWebPick(receipt.id); setWebOpen(null); };
+    const rowProps = {
+      className: styles.webRow,
+      "aria-label": `${label} ${webCopy(locale, "History")}`,
+      "aria-current": webRow?.id === receipt.id ? "true" as const : undefined,
+      "data-activity-receipt-trigger": receipt.id,
+      "data-art": art,
+      "data-cover": rowCover ? "" : undefined,
+    };
+    // The doodle, or the cause's cover (the same file as the 30 px picture, so no second download),
+    // eases in from the right just before the amount.
+    const cells = <>
+      {rowCover ? <MediaImg className={styles.webArtPhoto} {...coverProps} aria-hidden="true" />
+        : art ? <span className={styles.webArt} aria-hidden="true" /> : null}
+      <time dateTime={receipt.createdAt}>{clock.format(at)}</time>
+      <span className={styles.webKind} data-kind={kind === "donation" || kind === "vault" ? "give" : receipt.tip ? "tip" : received ? "in" : "out"}>
+        <ActivityIcon size={14} aria-hidden="true" /><span>{kindLabel}</span>
+      </span>
+      <span className={styles.webWho}>{picture}<span>{identityName}</span></span>
+      <strong data-in={received ? "" : undefined}>{figureOf(receipt)}</strong>
+    </>;
+    const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"} data-reveal="row">
+      {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
+        onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
+        : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
+    </li>;
+    const prior = filteredItems[index - 1];
+    if (prior && new Date(prior.createdAt).toDateString() === at.toDateString()) return row;
+    const day = activityDayLabel(receipt.createdAt, locale);
+    // A day row carries that day's USDC total and count, as the History writes its own.
+    const dayItems = filteredItems.filter(other => new Date(other.createdAt).toDateString() === at.toDateString());
+    const dayTotal = partyTotal(dayItems);
+    return [<li key={`day:${at.toDateString()}`} className={styles.webDay} data-reveal="row">
+      <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
+      <span className={styles.webDayTotal}>
+        {dayTotal !== null ? <><b data-in={dayTotal > 0n ? "" : undefined}>{signedUsdcTotal(dayTotal)}</b> · </> : null}
+        {dayItems.length === 1 ? webCopy(locale, "1 transfer") : webCopy(locale, "{n} transfers", { n: dayItems.length })}
+      </span>
+    </li>, row];
+  }
+  // The phone's diary (owner pick "Geser", 23 Dec 2026): a gift is its cause's bright photo with the organizer's face on
+  // it, any other movement a line with the app's drawing and the other person's photo (a payout or refund: its cause's
+  // photo). The whole row opens the receipt.
+  function phoneItem(receipt: WalletActivityItem) {
+    const { context, kind, purpose, identitySide, identityName, counterpartIdentity, hiddenTipper, coverProps, received, atTime, equivalent, usdLine,
+      ActivityIcon, kindLabel, amountParts, native, detailHref, art, label } = rowOf(receipt);
+    const gift = kind === "donation";
+    const selected = expanded === receipt.id;
+    const cover = causeRowCover(context);
+    const face = context?.organizer ? organizerPhotos.get(context.organizer) : undefined;
+    // A gift's photo already says where the money went, so its figure has no sign.
+    const usd = gift ? usdLine?.replace("−", "") : usdLine;
+    const nativeAmount = <strong data-activity-native-amount>{gift ? amountParts.figure : native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}</strong>;
+    // A USDC viewer's XLM row: its dollars at the time alone, or "Value unavailable".
+    const amount = <span className={diary.amount} data-in={received && !gift ? "" : undefined}>
+      {atTime ? <strong data-activity-equivalent="at-time" data-activity-value-unavailable={usdLine ? undefined : ""}>{usd ?? r("valueUnavailable")}</strong>
+        : usdLine ? <><strong data-activity-equivalent="fresh">{usd}</strong>{nativeAmount}</> : nativeAmount}
+    </span>;
+    const time = <time className={diary.time} dateTime={receipt.createdAt}>{clock.format(new Date(receipt.createdAt))}</time>;
+    const photo = cover ? <MediaImg {...coverProps} src={cover} sizes={gift ? "(max-width: 639px) 50vw, 204px" : "88px"} minWidth={gift ? 384 : 128} aria-hidden="true" />
+      : <ActivityIcon size={24} aria-hidden="true" />;
+    // The person on the other side stands on the drawing; the drawing alone says a gift from Salapi or to the vault.
+    const person = kind !== "transfer" || receipt.grant ? null : counterpartIdentity
+      ? <AccountAvatar name={identityName.replace(/^@/, "")} photoUrl={counterpartIdentity.photoUrl} size={36} alt="" />
+      : hiddenTipper ? null : <span className={diary.wallet} aria-hidden="true"><RiWalletLine size={18} aria-hidden="true" /></span>;
+    const rowProps = {
+      className: gift ? diary.gift : diary.line,
+      "aria-label": `${label} ${h("viewDetails")}`,
+      "data-activity-receipt-trigger": receipt.id,
+      "data-cover": cover ? "" : undefined,
+      "data-art": cover ? undefined : art,
+    };
+    const row = gift ? <>
+      <span className={diary.photo}>{photo}</span>
+      <span className={diary.text}>
+        <span className={diary.sum} data-face={face ? "" : undefined}>{face ? <AccountAvatar name={identityName} photoUrl={face} size={36} alt="" /> : null}{amount}</span>
+        <span className={diary.title}>{identityName}</span>
+        {time}
+      </span>
+    </> : <>
+      {art && !cover ? <span className={diary.mark} data-art={art}><span className={diary.art} aria-hidden="true" />{person}</span>
+        : <span className={diary.mark} data-tile="">{photo}</span>}
+      <span className={diary.lineText}><span className={diary.title}>{[kindLabel, identitySide, identityName].filter(Boolean).join(" ")}</span>{time}</span>
+      {amount}
+    </>;
+    return <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"}>
+      {/* No prefetch, on sight or on hover, focus or press: Next holds a tap until a prefetch of its screen that is
+          still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection
+          (the list's photos loading) the receipt waited behind them (as the tab bar did, PR #385). The tap's own
+          request brings the receipt's frame (app/activity/[id]/loading.tsx, drawn from this row) first. */}
+      {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}>{row}</Link> :
+        <button type="button" {...rowProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
+          onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{row}</button>}
+      {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
+        locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={donationRowCover(context)}
+        onClose={() => setExpanded(null)} /> : null}
+    </li>;
+  }
   const webFace = webRow ? whoOf(webRow) : null;
   const webLink = !webRow || !webFace ? null : webFace.context && webFace.context.type !== "wallet-withdrawal" && webFace.purpose
     ? { href: activityContextHref(webFace.context), label: webFace.context.type.startsWith("disaster-") ? r("viewVault") : h("viewCampaign") }
@@ -432,8 +580,8 @@ export default function ActivityScreen() {
     setExpanded(null);
   }
   return (
-    <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
-      <header className={styles.header} data-top-bar="" data-scrolled={scrolled}>
+    <div className={styles.screen} data-tab-veil={web ? undefined : ""} data-web-wide={web ? "" : undefined} data-web-activity={web ? webTable || webWaiting ? "table" : "" : undefined}>
+      <header className={styles.header} data-top-bar={web ? "" : "veil"} data-scrolled={scrolled}>
         <h1>{m("Activity")}</h1>
       </header>
       <div className={styles.tabs} role="tablist" aria-label={m("Activity source")}>
@@ -473,7 +621,7 @@ export default function ActivityScreen() {
             <div data-personal-history-state={authError ? "auth-error" : loading ? "loading" : !owner ? "signed-out" : personal.status === "error" ? "error" : !address ? "no-wallet" : personal.items.length ? "ready" : "empty"}>
               {loading ? (
                 // Shaped like the list it stands for, so the rows take its place without a jump.
-                <>{webWaiting ? webHead : null}<SkeletonRows label={h("checking")} rows={5} testId="activity-loading" /></>
+                web ? <>{webWaiting ? webHead : null}<SkeletonRows label={h("checking")} rows={5} testId="activity-loading" /></> : <ActivityDiaryLoading label={h("checking")} />
               ) : authError ? (
                 <div className={styles.error} role="alert">
                   <strong>{m("Your account could not be checked. Try again.")}</strong>
@@ -531,144 +679,23 @@ export default function ActivityScreen() {
                     </div>
                   ) : null}
                   {filteredItems.length ? (
-                    <>{web ? webHead : null}
-                    <ol className={web ? styles.webTable : `${styles.timeline} ${styles.personalTimeline} ${styles.activityCards} sl-stagger`} aria-label={m("Confirmed wallet transfers")}>
-                      {filteredItems.map((receipt, index) => {
-                        const received = receipt.direction === "received";
-                        const { context, kind, rowCover, purpose, identitySide, identityName, coverProps, picture } = whoOf(receipt);
-                        // PR-13 ([C16]): for a viewer whose money is USDC the server values an XLM row at its
-                        // transaction time, and the row never reads today's quote. Owner decision (7 Dec 2026): it then
-                        // shows those dollars alone ("≈ −$1.23") or "Value unavailable", never its XLM. For a viewer on
-                        // XLM (no `usdAtTime`), the row reads exactly as before.
-                        const atTime = activityValueAtTime(receipt);
-                        const equivalent = atTime ? null : activityUsdcEquivalent(receipt.amountStroops, receipt.asset, prices);
-                        const freshUsd = equivalent?.status === "fresh" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(equivalent.amount) : null;
-                        const amountSign = received ? "+" : "−";
-                        const usdLine = atTime ? atTime.usd ? approximateSignedFigure(amountSign, atTime.usd) : null
-                          : freshUsd ? `≈ ${amountSign}${freshUsd}` : null;
-                        const selected = expanded === receipt.id;
-                        const ActivityIcon = kind === "donation" ? RiHandHeartLine : kind === "vault" ? RiDoorLockBoxLine
-                          : kind === "roomDeposit" || kind === "roomRefund" ? RiGroupLine
-                            : kind === "withdrawal" ? RiArrowUpLine : kind === "topup" ? RiArrowDownLine
-                              : kind === "transfer" && receipt.grant ? RiGift2Line : received ? RiArrowLeftDownLine : RiSendPlaneLine;
-                          const kindLabel = cardKindLabel(receipt, locale);
-                          // From the row's own asset: XLM keeps its exact figure and unit ("−10.5 XLM"), USDC is
-                          // dollars to the cent ("+$100.00") with no unit after it and no market estimate.
-                          // A sub-cent figure ("< $0.01") takes no sign, and is spoken as "less than $0.01".
-                          const amountParts = activityAmountParts(receipt, "list");
-                          const native = signedAmountFigure(amountSign, amountParts.figure);
-                          const spoken = spokenAmountFigure(native, amount => h("lessThan", { amount }));
-                          const spokenUsd = usdLine ? spokenAmountFigure(usdLine, amount => h("lessThan", { amount })) : null;
-                          const spokenAmount = atTime ? spokenUsd ?? r("valueUnavailable")
-                            : `${spokenUsd ? `${spokenUsd}, ` : ""}${spoken}${amountParts.unit ? ` ${amountParts.unit}` : ""}`;
-                          const detailHref = walletActivityDetailHref(receipt);
-                          // Owner (10 Dec 2026): a doodle on the card's right for a transfer, the Welcome USDC gift and a Disaster
-                          // Vault contribution, drawn for Light and for Dark (activity-art/*). A donation sits on its cover instead.
-                          // A tip, sent or received, is a gold card with the tip jar (owner pick, POV 7, 13 Dec 2026). The web
-                          // table's rows carry the same doodle or cover (owner, 16 Dec 2026: the table read too stiff).
-                          const art = rowCover ? undefined : kind === "vault" ? "vault"
-                            : kind === "transfer" ? receipt.grant ? "grant" : receipt.tip ? "tip" : received ? "received" : "sent" : undefined;
-                          // The web table (board "Opsi 2 + History"): a row per movement under its day; a plain click shows the
-                          // History of its other side beside the table, and a new tab still opens the receipt page.
-                          if (web) {
-                            const at = new Date(receipt.createdAt);
-                            const pick = () => { setWebPick(receipt.id); setWebOpen(null); };
-                            const rowProps = {
-                              className: styles.webRow,
-                              "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${webCopy(locale, "History")}`,
-                              "aria-current": webRow?.id === receipt.id ? "true" as const : undefined,
-                              "data-activity-receipt-trigger": receipt.id,
-                              "data-art": art,
-                              "data-cover": rowCover ? "" : undefined,
-                            };
-                            // The doodle, or the cause's cover (the same file as the 30 px picture, so no second download),
-                            // eases in from the right just before the amount.
-                            const cells = <>
-                              {rowCover ? <MediaImg className={styles.webArtPhoto} {...coverProps} aria-hidden="true" />
-                                : art ? <span className={styles.webArt} aria-hidden="true" /> : null}
-                              <time dateTime={receipt.createdAt}>{clock.format(at)}</time>
-                              <span className={styles.webKind} data-kind={kind === "donation" || kind === "vault" ? "give" : receipt.tip ? "tip" : received ? "in" : "out"}>
-                                <ActivityIcon size={14} aria-hidden="true" /><span>{kindLabel}</span>
-                              </span>
-                              <span className={styles.webWho}>{picture}<span>{identityName}</span></span>
-                              <strong data-in={received ? "" : undefined}>{figureOf(receipt)}</strong>
-                            </>;
-                            const row = <li key={receipt.id} data-activity-purpose={context?.type ?? "transfer"} data-reveal="row">
-                              {detailHref ? <Link href={detailHref} prefetch={false} {...rowProps}
-                                onClick={event => { if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); pick(); }}>{cells}</Link>
-                                : <button type="button" {...rowProps} onClick={pick}>{cells}</button>}
-                            </li>;
-                            const prior = filteredItems[index - 1];
-                            if (prior && new Date(prior.createdAt).toDateString() === at.toDateString()) return row;
-                            const day = activityDayLabel(receipt.createdAt, locale);
-                            // A day row carries that day's USDC total and count, as the History writes its own.
-                            const dayItems = filteredItems.filter(other => new Date(other.createdAt).toDateString() === at.toDateString());
-                            const dayTotal = partyTotal(dayItems);
-                            return [<li key={`day:${at.toDateString()}`} className={styles.webDay} data-reveal="row">
-                              <b>{day}</b><small>{new Intl.DateTimeFormat(locale, /\d/.test(day) ? { weekday: "short" } : { weekday: "short", month: "short", day: "numeric" }).format(at)}</small>
-                              <span className={styles.webDayTotal}>
-                                {dayTotal !== null ? <><b data-in={dayTotal > 0n ? "" : undefined}>{signedUsdcTotal(dayTotal)}</b> · </> : null}
-                                {dayItems.length === 1 ? webCopy(locale, "1 transfer") : webCopy(locale, "{n} transfers", { n: dayItems.length })}
-                              </span>
-                            </li>, row];
-                          }
-                          const cardProps = {
-                            className: `${styles.receiptButton} ${styles.transferButton} ${styles.activityCard}`,
-                            "aria-label": `${kindLabel}. ${identitySide ? `${identitySide} ` : ""}${identityName}. ${spokenAmount}. ${h("viewDetails")}`,
-                            "data-activity-receipt-trigger": receipt.id,
-                            "data-cover": rowCover ? "" : undefined,
-                            "data-art": art,
-                          };
-                          const nativeAmount = <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""} ${usdLine ? styles.activityNativeSecondary : ""}`} data-activity-native-amount>
-                            {native}{amountParts.unit ? <small> {amountParts.unit}</small> : null}
-                          </strong>;
-                          // Owner layout B (10 Dec 2026): one column on the left (icon, kind and time; the amount; who) and the
-                          // right side left to the doodle or the cover. The whole card opens the receipt, so no chevron.
-                          const card = <>
-                                {rowCover ? <>
-                                  <MediaImg className={styles.activityCoverPhoto} {...coverProps} aria-hidden="true" />
-                                  <span className={styles.activityCoverWash} aria-hidden="true" />
-                                </> : null}
-                                {art ? <span className={styles.activityArt} aria-hidden="true" /> : null}
-                                <span className={styles.activityText}>
-                                  <span className={styles.activityMeta}>
-                                    <ActivityIcon size={16} aria-hidden="true" />
-                                    <strong className={styles.activityKind}>{kindLabel}</strong>
-                                    <time className={styles.activityWhen} dateTime={receipt.createdAt}>{receiptDate(receipt.createdAt, false, locale)}</time>
-                                  </span>
-                                  {/* A USDC viewer's XLM row: its dollars at the time alone, or "Value unavailable". */}
-                                  {atTime ? <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent="at-time"
-                                    data-activity-value-unavailable={usdLine ? undefined : ""}>{usdLine ?? r("valueUnavailable")}</strong>
-                                  : usdLine ? <span className={styles.activityAmountGroup}>
-                                    <strong className={`${styles.activityAmount} ${received ? styles.activityReceivedAmount : ""}`} data-activity-equivalent={atTime ? "at-time" : "fresh"}>{usdLine}</strong>
-                                    {nativeAmount}
-                                  </span> : nativeAmount}
-                                  <span className={styles.activityWho}>
-                                    {identitySide ? <span className={styles.activitySide}>{identitySide}</span> : null}
-                                    {picture}
-                                    <span className={styles.activityWhoText}>{identityName}</span>
-                                  </span>
-                                </span>
-                                <span className={styles.receiptToggle}>{h("viewDetails")}</span>
-                          </>;
-                          return (
-                          <li key={receipt.id} className={styles.activityCardItem} data-activity-purpose={context?.type ?? "transfer"}>
-                            <div className={styles.receiptBody}>
-                              {/* No prefetch, on sight or on hover, focus or press: Next holds a tap until a prefetch of its screen that is
-                                  still on the way has arrived, and a prefetch is the browser's lowest priority, so on a busy connection
-                                  (the list's photos loading) the receipt waited behind them (as the tab bar did, PR #385). The tap's own
-                                  request brings the receipt's frame (app/activity/[id]/loading.tsx, drawn from this row) first. */}
-                              {detailHref ? <Link href={detailHref} prefetch={false} {...cardProps}>{card}</Link> :
-                                <button type="button" {...cardProps} aria-haspopup="dialog" aria-controls={selected ? `activity-receipt-${receipt.id}` : undefined} aria-expanded={selected}
-                                  onClick={event => { event.currentTarget.focus({ preventScroll: true }); setExpanded(receipt.id); }}>{card}</button>}
-                              {!detailHref && sheetFor === receipt.id ? <ActivityReceiptSheet open={selected} receipt={receipt} address={address} identities={identitiesByAddress}
-                                locale={locale} equivalent={equivalent} purposeName={purpose ?? undefined} campaignCover={rowCover}
-                                onClose={() => setExpanded(null)} /> : null}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ol></>
+                    web ? <>{webHead}
+                    <ol className={styles.webTable} aria-label={m("Confirmed wallet transfers")}>
+                      {filteredItems.map(webItem)}
+                    </ol></> : <div className="sl-stagger" role="group" aria-label={m("Confirmed wallet transfers")}>
+                      {activityDiary(filteredItems, item => receiptKind(item) === "donation").map((month, index) => <section key={month.key} className={diary.month}>
+                        {/* The last month on screen is whole only once no earlier page is left. */}
+                        <ActivityMonthHead at={month.at} items={personal.items} whole={!personal.nextCursor || monthRange(personal.items[personal.items.length - 1].createdAt).from < monthRange(month.at).from}
+                          given={filter === "all" || filter === "donated"} owner={index === 0 ? owner : null} refreshKey={headId} />
+                        {month.days.map(day => <section key={day.key} className={diary.day}>
+                          <ActivityDayHead at={day.at} label={activityDayLabel(day.at, locale)} gifts={day.items.filter(item => receiptKind(item) === "donation")}
+                            whole={!personal.nextCursor || new Date(personal.items[personal.items.length - 1].createdAt).toDateString() !== day.key} />
+                          {day.runs.map(run => !run.gifts ? <ul key={run.key} className={diary.lines}>{run.items.map(phoneItem)}</ul>
+                            : run.items.length > 2 ? <SwipeStrip key={run.key} size="gift">{run.items.map(phoneItem)}</SwipeStrip>
+                              : <ul key={run.key} className={diary.gifts} data-n={run.items.length}>{run.items.map(phoneItem)}</ul>)}
+                        </section>)}
+                      </section>)}
+                    </div>
                   ) : null}
                   {personal.nextCursor ? (
                     <button type="button" className={styles.loadMore} disabled={loadingMore} aria-busy={loadingMore} onClick={() => void refresh(personal.nextCursor)}>

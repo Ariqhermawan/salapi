@@ -1,0 +1,25 @@
+/* A row of cards that swipes sideways and stops on a card, from one edge of the phone to the other. */
+.strip {
+  --card: 312px;
+  display: flex;
+  min-width: 0;
+  gap: 16px;
+  margin: 0 -16px;
+  padding: 2px 16px 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  list-style: none;
+}
+.strip::-webkit-scrollbar { display: none; }
+.strip[data-drag] { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+/* Home's row takes the height Home has left. */
+.strip[data-size="home"] { --card: 292px; flex: 1 1 0; min-height: 168px; gap: 12px; container-type: size; }
+.strip[data-size="row"] { --card: 244px; gap: 12px; }
+.strip[data-size="gift"] { --card: calc(50% - 6px); gap: 12px; }
+.strip > li { position: relative; display: flex; flex: 0 0 var(--card); min-width: 0; flex-direction: column; container-type: inline-size; scroll-snap-align: start; }
+.strip:not([data-size="row"]) > li:only-child { flex-basis: 100%; }
+@media (max-width: 374px) { .strip[data-size="pick"] { --card: 288px; } }
+@media (max-width: 330px) { .strip[data-size="pick"] { --card: 264px; } }

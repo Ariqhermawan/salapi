@@ -732,7 +732,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
               <button type="button" aria-label={c("List view")} aria-pressed={list} onClick={() => setOption("view", "list")}><ListBullets size={18} aria-hidden="true" /></button>
             </div>
             <div className={styles.completed} data-list={list || undefined}>
-              {completed.map(cause => <SmallCard key={cause.card.id} cause={cause.card} href={cause.href} byline={false} live={!preview} list={list} />)}
+              {completed.map(cause => <SmallCard key={cause.card.id} cause={cause.card} href={cause.href} live={!preview} list={list} />)}
             </div>
           </> : loading ? <CatalogSkeleton part="grid" label={c("Loading organizer causes…")} />
             : <div className={styles.emptyCard}><h2>{c("No completed causes yet")}</h2></div>}

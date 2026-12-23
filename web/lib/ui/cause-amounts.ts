@@ -172,6 +172,15 @@ export function causeTickerAmount(stroops: string, prices: MarketPriceResult | n
   return { estimate: false, text: `${formatXlmDisplay(stroops)} XLM` };
 }
 
+/** What is still to raise, in the whole cents a card shows ("$1,417.68"), so raised and to go add up to the goal. Null
+ *  once the goal is met. Display only. */
+export const centsToGo = (raisedCents: number, targetCents: number): string | null =>
+  targetCents > raisedCents ? formatUsdCents(targetCents - raisedCents) : null;
+
+/** The same for a Home cause: exact on a USDC cause; null on an earlier XLM one, whose dollars are only an estimate. */
+export const causeToGo = (cause: { id: string; netTotal: string; goal: string }): string | null =>
+  /^v[345]-/.test(cause.id) ? centsToGo(usdcCents(cause.netTotal), usdcCents(cause.goal)) : null;
+
 /**
  * The Home cause peek's raised and goal figures. A v3 cause is USDC, exactly ("$12.50"). An earlier XLM cause reads as
  * before ("12.50" beside "XLM") unless the phase is `default` (`dollarsOnly`, phase only, [C8]; owner decision 7 Dec

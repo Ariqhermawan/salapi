@@ -278,7 +278,7 @@ test("local preview renders its sample activity and prototype causes", () => {
   const html = render();
   assert.match(html, /data-testid="prototype-home"/);
   assert.match(html, /SAMPLE/);
-  assert.match(html, /href="\/vault"/);
+  assert.doesNotMatch(html, /href="\/vault"/, "no Disaster Vault card on Home (owner, 23 Dec 2026)");
   assert.match(html, /Bantayan Island/);
   assert.doesNotMatch(html, /data-testid="home-donation-ticker"/);
 });
@@ -306,7 +306,7 @@ test("live Home passes only open verified Cause v1 data and retains the Testnet 
   assert.match(html, /data-testid="home-dashboard"/);
   assert.match(html, /Welcome, @edwin/);
   assert.doesNotMatch(html, /Welcome to Salapi, @edwin/);
-  assert.match(html, /href="\/vault"/);
+  assert.doesNotMatch(html, /href="\/vault"/, "no Disaster Vault card on Home (owner, 23 Dec 2026)");
   assert.match(html, /class="balanceAmount" data-native-stroops="15000000"/);
   assert.match(html, /data-home-balance="true" data-balance-currency="USDC"/);
   assert.match(html, /Market price unavailable/);

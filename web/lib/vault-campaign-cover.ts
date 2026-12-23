@@ -21,12 +21,17 @@ function drawableCover(src: unknown): string | null {
   } catch { return null; }
 }
 
-/** The photo behind a donation's Activity row and receipt card (source `ActivityCard`: "a gift to a cause sits on the
- *  cause's cover"). Donations only: a Cause v1/v2/v3 gift uses the cover the server verified for that campaign
- *  (`context.coverSrc`), a legacy D4 gift the Circles cover of its verified mapping (`circleId`). Never a title match,
- *  placeholder or stock photo: anything else, and every other kind of row, stays plain (null). */
-export function donationRowCover(context: DonationCoverContext): string | null {
-  if (context?.type !== "campaign-donation") return null;
+/** The photo of the cause an Activity row belongs to (a gift, its refund or a payout): a Cause uses the cover the server
+ *  verified for that campaign (`context.coverSrc`), a legacy D4 one the Circles cover of its verified mapping
+ *  (`circleId`). Never a title match, placeholder or stock photo: anything else stays plain (null). */
+export function causeRowCover(context: DonationCoverContext): string | null {
+  if (!context?.type.startsWith("campaign-")) return null;
   if (context.causeVersion) return drawableCover(context.coverSrc);
   return vaultCircleCover(context.circleId);
+}
+
+/** The same for a donation only: the web table's rows and the receipt card (source `ActivityCard`: "a gift to a cause
+ *  sits on the cause's cover"). */
+export function donationRowCover(context: DonationCoverContext): string | null {
+  return context?.type === "campaign-donation" ? causeRowCover(context) : null;
 }

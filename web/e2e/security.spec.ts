@@ -124,7 +124,6 @@ test.describe("the landing's phone page on a computer", () => {
         wallet: height('section[aria-label="Your Testnet wallet"]'),
         actions: height('nav[aria-label="Wallet actions"]'),
         ticker: height('section[aria-label="Recent confirmed donations"]') ?? null,
-        shortcuts: height('[data-testid="home-shortcuts"]'),
       };
     });
     if (await app.locator('section[aria-label="Your Testnet wallet"]').getByText("Guest account", { exact: true }).count()) {
@@ -133,7 +132,7 @@ test.describe("the landing's phone page on a computer", () => {
       expect(homeHeights.wallet).toBeGreaterThanOrEqual(128);
       expect(homeHeights.wallet).toBeLessThanOrEqual(144);
     }
-    expect(homeHeights).toMatchObject({ actions: 78, shortcuts: 68 });
+    expect(homeHeights).toMatchObject({ actions: 78 });
     if (homeHeights.ticker !== null) expect(homeHeights.ticker).toBe(32);
     const navigation = app.getByRole("navigation", { name: "Main navigation", exact: true });
     await expect(navigation).toBeVisible();

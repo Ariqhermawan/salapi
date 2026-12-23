@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 222,
+    date: "2026-12-23",
+    items: {
+      en: ["Home and Donate on your phone show causes as big photo cards you swipe through, with the organizer's face and what each cause still needs.", "Activity on your phone is now a diary by day: every gift with its cause's photo, and every send or receive with the other person's photo."],
+      tl: ["Sa phone mo, malalaking photo card na ang mga cause sa Home at Donate na puwede mong i-swipe, kasama ang mukha ng organizer at kung magkano pa ang kulang.", "Talaarawan na ayon sa araw ang Activity sa phone mo: bawat bigay ay may larawan ng cause, at bawat padala o tanggap ay may larawan ng kausap mo."],
+      id: ["Di HP, galang dana di Beranda dan Donasi kini tampil sebagai kartu foto besar yang bisa digeser, lengkap dengan wajah penggalangnya dan berapa lagi yang dibutuhkan.", "Aktivitas di HP kini seperti buku harian per hari: tiap donasi dengan foto galang dananya, tiap kirim atau terima dengan foto orangnya."],
+      vi: ["Trên điện thoại, các chiến dịch ở Trang chủ và Quyên góp giờ là những thẻ ảnh lớn để bạn vuốt xem, có khuôn mặt người tổ chức và số tiền còn thiếu.", "Hoạt động trên điện thoại giờ là nhật ký theo ngày: mỗi lần quyên góp kèm ảnh chiến dịch, mỗi lần gửi hoặc nhận kèm ảnh của người kia."],
+    },
+  },
+  {
     id: 221,
     date: "2026-12-23",
     items: {

@@ -1,57 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { brotliDecompressSync } from "node:zlib";
-import ts from "typescript";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import * as copy from "../lib/i18n/revamp-money.ts";
 import * as activityCopyModule from "../lib/i18n/wallet-activity.ts";
-import * as activityReceipt from "../lib/activity-receipt.ts";
-import * as receiptCopyModule from "../lib/i18n/activity-receipts.ts";
-import { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure } from "../lib/wallet-activity.ts";
 import * as money from "../lib/money.ts";
-import * as market from "../lib/market-prices.ts";
-import * as recipientReview from "../lib/recipient-review.ts";
-import { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal } from "../lib/ui/currency.ts";
-import * as stroops from "../lib/format-stroops.ts";
-import { authRedirectPath } from "../lib/authRedirect.ts";
-import { safeAppFallback } from "../lib/ui/app-navigation.ts";
-import { signupReturnPath } from "../lib/referral.ts";
 import { PREVIEW_WALLET, PREVIEW_RECIPIENT } from "../lib/local-preview.ts";
-import { requireWalletState } from "../lib/wallet-state.ts";
 import { receiveCopy } from "../lib/i18n/receive.ts";
 import { usdcDepositCopy } from "../lib/i18n/usdc-deposit.ts";
-import { receiveDestination, receiveShareData } from "../lib/receive.ts";
 import type { AccountDetailsResult } from "../lib/account-details.ts";
-import * as contentCopy from "../lib/i18n/circles-content.ts";
-import * as adminHost from "../lib/admin-host.ts";
-import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { walletUiModules } from "./wallet-ui-test-stubs.mts";
 import { walletCopy } from "../lib/i18n/wallet-parity.ts";
+import { appRequire } from "./app-require.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 import { localAmountStub } from "./local-amount-stubs.mts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 type Handler = (...args: unknown[]) => unknown;
-const compile = (path: string, jsx = false) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, ...(jsx ? { jsx: ts.JsxEmit.ReactJSX } : {}) },
-}).outputText;
-const usdcModule = {} as { STELLAR_TESTNET_USDC: { issuer: string }; usdcPaymentRequestUri(address: string): string };
-runInNewContext(compile("../lib/usdc.ts"), { exports: usdcModule, URLSearchParams, require(name: string) {
-  if (name === "./wallet-activity") return { USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
-  if (instantTapStub(name)) return instantTapStub(name);
-  throw Error(`Unexpected USDC helper dependency ${name}`);
-} });
-const { STELLAR_TESTNET_USDC, usdcPaymentRequestUri } = usdcModule;
-const names = ["SendScreen", "ReceiveScreen", "TxDetailScreen", "ActivityScreen", "PaluwaganScreen", "SavingsScreen", "SignInScreen"] as const;
-const screens = Object.fromEntries(names.map(name => [name, compile(`../components/screens/${name}.tsx`, true)]));
-const helpers = {
-  history: compile("../lib/local-preview-history.ts"),
-  savings: compile("../lib/savings-preview.ts"),
-  paluwagan: compile("../lib/local-preview-paluwagan.ts"),
-};
+type ScreenName = "SendScreen" | "ReceiveScreen" | "TxDetailScreen" | "ActivityScreen" | "PaluwaganScreen" | "SavingsScreen" | "SignInScreen";
 const nodes = (value: unknown): Element[] => {
   if (Array.isArray(value)) return value.flatMap(nodes);
   if (!value || typeof value !== "object" || !("props" in value)) return [];
@@ -70,8 +38,8 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
   return vars ? raw.replace(/\{(\w+)\}/g, (match, name: string) => name in vars ? String(vars[name]) : match) : raw;
 }
 
-// Executes real component functions and local helpers, not browser/SDK APIs.
-function mount(name: typeof names[number], locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+// Runs the real screens and helpers, never browser or SDK APIs.
+function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
@@ -92,16 +60,6 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const base = { window: currentWindow, sessionStorage: storage, AbortController, AbortSignal, URLSearchParams,
     crypto: { randomUUID: () => `00000000-0000-0000-0000-${String(++id).padStart(12, "0")}` },
     fetch() { return Promise.reject(Error("Network forbidden in localization tests")); } };
-  const local: Record<string, Record<string, unknown>> = {};
-  for (const [key, source] of Object.entries(helpers)) {
-    const exported = {} as Record<string, unknown>;
-    runInNewContext(source, { ...base, exports: exported, require(dependency: string) {
-      if (dependency === "./local-preview") return localPreview;
-      if (dependency === "./money") return money;
-      throw Error(`Unstubbed local helper dependency: ${dependency}`);
-    } });
-    local[key] = exported;
-  }
   const slots: unknown[] = [];
   let cursor = 0;
   let effectsRan = false;
@@ -112,7 +70,6 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
   const icons = new Proxy({}, { get: () => () => null });
   const kit = new Proxy({ T: {}, Ico: icons }, { get(target, key: string) { return key in target ? target[key as keyof typeof target] : key; } });
   const document = { visibilityState: "visible", addEventListener() {}, removeEventListener() {}, get cookie() { return ""; }, set cookie(value: string) { calls.cookies++; calls.cookieValues.push(value); }, getElementById: () => ({ focus() {} }) };
-  const component = {} as { default(props?: object): Element };
   const walletUi = walletUiModules(path => calls.navigations.push(path));
   const hooks = {
     useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
@@ -122,118 +79,94 @@ function mount(name: typeof names[number], locale: Locale, options: { preview?: 
     useCallback(fn: Handler) { return fn; },
     useTransition: () => [false, (fn: Handler) => transitions.push(Promise.resolve(fn()))],
   };
-  runInNewContext(screens[name], { ...base, exports: component, console, Promise, Intl, document, queueMicrotask,
+  const stub = (names: string[], find: (name: string) => unknown) => Object.fromEntries(names.map(key => [key, find(key)]));
+  // Only what this test replaces on purpose: React as plain calls, the network, the wallet, sign-in, and the UI pieces it
+  // reads as element names. Every other import is the real module.
+  const load = appRequire({ globals: { ...base, document,
     navigator: { clipboard: { async writeText(value: string) { calls.clipboard.push(value); } } },
     setTimeout(fn: Handler) { timers.push(fn); return timers.length; }, clearTimeout() {},
-    require(dependency: string) {
-      if (dependency === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
-      if (dependency === "@remixicon/react") return icons;
-      if (dependency in walletUi) return walletUi[dependency];
-      if (dependency === "react") return hooks;
-      const amountField = localAmountStub(dependency, hooks, { currency: options.currency ?? "tl" });
-      if (amountField) return amountField;
-      if (dependency === "@/components/I18nProvider") return { useT: () => ({ locale, currency: options.currency ?? "tl", t: (key: string, vars?: Record<string, string | number>) => dictionary(locale, key, vars) }) };
-      if (dependency === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => false };
-      if (dependency === "@/lib/i18n/revamp-money") return copy;
-      if (dependency === "@/lib/i18n/receive") return { receiveCopy };
-      if (dependency === "@/lib/i18n/usdc-deposit") return { usdcDepositCopy };
-      if (dependency === "@/lib/usdc") return { STELLAR_TESTNET_USDC, usdcPaymentRequestUri };
-      if (dependency === "@/app/usdc-wallet-actions") return { walletUsdcState: async () => { throw Error("Preview must not read a real wallet"); }, enableWalletUsdc: async () => { throw Error("Preview must not change a real wallet"); },
-        // Receive reads the account (and, once it names a wallet, the USDC state) in one server action.
-        async receiveWalletState() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); const details = await options.receiveAccount(); if (details.ok && details.account.address) throw Error("Unexpected real wallet read"); return { details, usdc: null }; } };
-      if (dependency === "@/lib/receive") return { receiveDestination, receiveShareData };
-      if (dependency === "@/lib/receive-poster") return { drawReceivePoster: async () => null };
-      if (dependency === "@/app/account-details-actions") return { accountDetails() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); return options.receiveAccount(); } };
-      if (dependency === "@/lib/i18n/wallet-activity") return activityCopyModule;
-      if (dependency === "@/lib/i18n/circles-content") return contentCopy;
-      if (dependency === "@/lib/activity-receipt") return activityReceipt;
-      if (dependency === "@/lib/i18n/activity-receipts") return receiptCopyModule;
-      if (dependency === "@/lib/wallet-activity") return { activityAmountParts, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure };
-      if (dependency === "@/components/AccountAvatar") return { default: "AccountAvatar" };
-      if (dependency === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => new Map() };
-      if (dependency === "@/lib/vault-campaign-cover") return { vaultCircleCover: () => null, donationRowCover: () => null };
-      if (dependency === "@/components/ui/MediaImg") return { default: "MediaImg" };
-      if (dependency === "./AccountKit") return { useScrolled: () => false };
-      if (dependency === "./ActivityReceiptSheet") return { default: "ActivityReceiptSheet" };
-      if (dependency === "./TransferActivityDetail") return { default: "TransferActivityDetail" };
-      if (dependency === "@/components/web/WebActivity") return { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
-        WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" };
-      if (dependency === "@/components/SessionCookieHint") return { useNoSessionCookie: () => true };
-      if (dependency === "@/lib/web-activity") return { activityParty: () => "", WEB_ACTIVITY_FILTERS: {} };
-      if (dependency === "@/lib/i18n/web-version") return { webCopy: (_: unknown, phrase: string) => phrase };
-      if (dependency === "./PrototypeDoodle") return { default: "PrototypeDoodle" };
-      if (dependency === "@/components/web/WebSignInStage") return { default: "WebSignInStage" };
-      if (dependency === "@/components/useAccountPhoto") return { useAccountPhoto: () => ({ profile: null }) };
-      if (dependency === "@/lib/recipient-review") return recipientReview;
-      if (dependency === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) };
-      if (dependency === "next/navigation") return { useRouter: () => ({
-        push(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
-        replace(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
-      }), useSearchParams: () => ({ toString: () => activityQuery, get: (key: string) => key === "tab" ? routeQuery.get(key) : key === "next" ? options.next === undefined ? "/vaults" : options.next : new URLSearchParams(activityQuery).get(key) }) };
-      if (dependency === "next/image" || dependency === "next/link") return { default: dependency };
-      if (dependency === "qrcode.react") return { QRCodeCanvas: "QRCodeCanvas", QRCodeSVG: "QRCodeSVG" };
-      if (dependency === "@/components/ui/kit") return kit;
-      if (dependency === "@/components/ui/brand") return { SalapiMark: "SalapiMark" };
-      if (dependency === "@/components/ui/mascot") return { SalapiMascot: "SalapiMascot" };
-      if (dependency === "@/components/ui/SuccessMotion" || dependency === "@/components/ui/TransferMotion" || dependency === "@/components/ui/SubmissionStatusPanel") return { default: dependency };
-      if (dependency === "@/lib/ui/useGoBack") return { useGoBack: () => () => calls.navigations.push("back") };
-      if (dependency === "@/lib/ui/useReviewRefresh") return { useReviewRefresh: () => {}, reviewStale: () => false };
-      if (dependency === "@/lib/analytics") return { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) };
-      if (dependency === "@/lib/ui/recent-send-recipients") return { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} };
-      if (dependency === "@/components/AvailableWalletBalance") return { __esModule: true, default: () => null };
-      if (dependency === "@/lib/ui/useUnresolvedSubmission") return { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) };
-      if (dependency === "@/lib/ui/currency") return { CURRENCY, formatLocal, formatLocalAmount, pesoFromLocal };
-      if (dependency === "@/lib/format-stroops") return stroops;
-      if (dependency === "@/lib/wallet-state") return { requireWalletState };
-      if (dependency === "@/lib/money") return money;
-      if (dependency === "@/lib/market-prices") return market;
-      if (dependency === "@/lib/local-preview") return localPreview;
-      if (dependency === "@/lib/local-preview-history") return local.history;
-      if (dependency === "@/lib/savings-preview") return local.savings;
-      if (dependency === "@/lib/local-preview-paluwagan") return local.paluwagan;
-      if (dependency === "@/lib/savings") return { loadGoals() { throw Error("Legacy goal store forbidden"); } };
-      if (dependency === "@/lib/authRedirect") return { authRedirectPath };
-      if (dependency === "@/lib/ui/app-navigation") return { safeAppFallback };
-      if (dependency === "@/lib/inbox") return { newestNotice: () => null, noteInboxLatest() {} };
-      if (dependency === "@/lib/admin-host") return adminHost;
-      if (dependency === "@/lib/supabase/env") return { supabaseConfigured: () => options.supabase ?? true };
-      if (dependency === "@/app/wallet-setup-actions") return { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } };
-      if (dependency === "@/app/referral-actions") return { async applySignInReferral() { return null; } };
-      if (dependency === "@/lib/referral") return { signupReturnPath };
-      if (dependency === "@/lib/i18n/home-entry") return { entryCopy };
-      if (dependency === "@/lib/entry-toast") return { markSignInPending: () => undefined };
-      // On-page Google sign-in is a separate component (scripts/google-signin.test.mts); here only its wiring.
-      if (dependency === "@/components/GoogleSignIn") return {
-        default: (props: Record<string, unknown>) => ({ type: "GoogleSignIn", props }),
-        googleSignInConfig: () => options.gis ? { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" } : null,
-      };
-      if (dependency === "@/lib/supabase/client") return { createSupabaseBrowser() {
-        calls.auth++;
-        if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
-          calls.oauthOptions.push(input.options);
-          return { data: { url: "https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google" }, error: null };
-        } } };
-        if (name === "ReceiveScreen" && !preview) return { auth: {
-          async getUser() { return { data: { user: { id: "00000000-0000-4000-8000-000000000001" } }, error: null }; },
-          onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
-        } };
-        throw Error("Auth forbidden in localization tests");
-      } };
-      if (dependency === "@/app/actions") return { async unresolvedSendReceipt() { return null; }, async lookupRecipient(username: string) { calls.lookups++; return { ok: true, username, address: PREVIEW_RECIPIENT }; }, myHandle() { if (!options.myHandle) throw Error("Unexpected wallet read"); calls.handleReads++; return options.myHandle(); }, walletState() { if (!options.walletState) throw Error("Unexpected wallet read"); calls.walletReads++; return options.walletState(); }, registerUsername() { calls.serverWrites++; throw Error("Write forbidden"); }, prepareUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); }, confirmUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); } };
-      if (dependency === "@/lib/ui/wallet-activity-read") return { readWalletActivity() { throw Error("Live reads forbidden in local preview"); } };
-      if (dependency === "@/lib/ui/watchWalletActivity") return { watchWalletActivity() { throw Error("Live streams forbidden in local preview"); } };
-      if (dependency.endsWith(".module.css")) return { default: {} };
-      // Receive's GET (app/api/account/receive) answers what its action answers, as the route wraps it.
-      if (dependency === "@/lib/ui/private-read") return { readReceiveState: async (owner: string) => {
-        calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read");
-        const details = await options.receiveAccount() as { ok: boolean; code?: string; account?: { ownerId: string; address: string | null } };
-        if (details.ok && details.account?.address) throw Error("Unexpected real wallet read");
-        return details.ok ? { ok: true, ownerId: details.account!.ownerId ?? owner, details, usdc: null } : { ok: false, code: details.code };
-      } };
-      if (instantTapStub(dependency)) return instantTapStub(dependency);
-      throw Error(`Unstubbed screen dependency: ${dependency}`);
+  }, stubs: {
+    ...walletUi,
+    ...stub(["@/components/ui/MoneyFlow", "@/components/ui/LoadingSkeleton", "@/lib/ui/private-cache", "@/lib/passkey-approval"], instantTapStub),
+    ...stub(["@/components/wallet/TypeInRow", "@/components/cause/YouPay", "@/lib/ui/amount-input", "@/lib/ui/useLocalAmount"], key => localAmountStub(key, hooks, { currency: options.currency ?? "tl" })),
+    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "Fragment" }, "@remixicon/react": icons, react: hooks,
+    "@/components/I18nProvider": { useT: () => ({ locale, currency: options.currency ?? "tl", t: (key: string, vars?: Record<string, string | number>) => dictionary(locale, key, vars) }) },
+    "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => false },
+    "@/app/usdc-wallet-actions": { walletUsdcState: async () => { throw Error("Preview must not read a real wallet"); }, enableWalletUsdc: async () => { throw Error("Preview must not change a real wallet"); },
+      // Receive reads the account (and, once it names a wallet, the USDC state) in one server action.
+      async receiveWalletState() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); const details = await options.receiveAccount(); if (details.ok && details.account.address) throw Error("Unexpected real wallet read"); return { details, usdc: null }; } },
+    "@/lib/receive-poster": { drawReceivePoster: async () => null },
+    "@/app/account-details-actions": { accountDetails() { calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read"); return options.receiveAccount(); } },
+    "@/components/AccountAvatar": { default: "AccountAvatar" },
+    "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
+    "@/lib/vault-campaign-cover": { vaultCircleCover: () => null, donationRowCover: () => null },
+    "@/components/ui/MediaImg": { default: "MediaImg" },
+    "@/components/screens/AccountKit": { useScrolled: () => false },
+    "@/components/screens/ActivityReceiptSheet": { default: "ActivityReceiptSheet" },
+    "@/components/screens/TransferActivityDetail": { default: "TransferActivityDetail" },
+    "@/components/web/WebActivity": { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
+      WebActivityRailWaiting: "WebActivityRailWaiting", WebActivityHistoryWaiting: "WebActivityHistoryWaiting" },
+    "@/components/SessionCookieHint": { useNoSessionCookie: () => true },
+    "@/components/screens/PrototypeDoodle": { default: "PrototypeDoodle" },
+    "@/components/web/WebSignInStage": { default: "WebSignInStage" },
+    "@/components/useAccountPhoto": { useAccountPhoto: () => ({ profile: null }) },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) },
+    "next/navigation": { useRouter: () => ({
+      push(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+      replace(value: string) { calls.navigations.push(value); routeQuery = new URLSearchParams(value.split("?")[1] ?? ""); activityQuery = value.includes("?") ? value.slice(value.indexOf("?") + 1) : ""; },
+    }), useSearchParams: () => ({ toString: () => activityQuery, get: (key: string) => key === "tab" ? routeQuery.get(key) : key === "next" ? options.next === undefined ? "/vaults" : options.next : new URLSearchParams(activityQuery).get(key) }) },
+    "next/image": { default: "next/image" },
+    "next/link": { default: "next/link" },
+    "qrcode.react": { QRCodeCanvas: "QRCodeCanvas", QRCodeSVG: "QRCodeSVG" },
+    "@/components/ui/kit": kit,
+    "@/components/ui/brand": { SalapiMark: "SalapiMark" },
+    "@/components/ui/mascot": { SalapiMascot: "SalapiMascot" },
+    "@/components/ui/SuccessMotion": { default: "@/components/ui/SuccessMotion" },
+    "@/components/ui/TransferMotion": { default: "@/components/ui/TransferMotion" },
+    "@/components/ui/SubmissionStatusPanel": { default: "@/components/ui/SubmissionStatusPanel" },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => calls.navigations.push("back") },
+    "@/lib/ui/useReviewRefresh": { useReviewRefresh: () => {}, reviewStale: () => false },
+    "@/lib/analytics": { track() {}, trackOnce() {}, trackExpected() {}, expectConversion() {}, donationParams: () => ({}) },
+    "@/lib/ui/recent-send-recipients": { listRecentSendRecipients: () => options.recentRecipients ?? [], listRecentSendRecipientWallets: () => ({}), rememberRecentSendRecipient() {} },
+    "@/components/AvailableWalletBalance": { __esModule: true, default: () => null },
+    "@/lib/ui/useUnresolvedSubmission": { useUnresolvedSubmission: () => ({ locked: false, state: { kind: "clear" }, run() { throw Error("Real submission forbidden"); } }) },
+    "@/lib/local-preview": localPreview,
+    "@/lib/savings": { loadGoals() { throw Error("Legacy goal store forbidden"); } },
+    "@/lib/inbox": { newestNotice: () => null, noteInboxLatest() {} },
+    "@/lib/supabase/env": { supabaseConfigured: () => options.supabase ?? true },
+    "@/app/wallet-setup-actions": { initializeWallet() { calls.serverWrites++; throw Error("Write forbidden"); } },
+    "@/app/referral-actions": { async applySignInReferral() { return null; } },
+    "@/lib/entry-toast": { markSignInPending: () => undefined },
+    // On-page Google sign-in is a separate component (scripts/google-signin.test.mts); here only its wiring.
+    "@/components/GoogleSignIn": {
+      default: (props: Record<string, unknown>) => ({ type: "GoogleSignIn", props }),
+      googleSignInConfig: () => options.gis ? { clientId: "123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com" } : null,
     },
-  });
+    "@/lib/supabase/client": { createSupabaseBrowser() {
+      calls.auth++;
+      if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
+        calls.oauthOptions.push(input.options);
+        return { data: { url: "https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google" }, error: null };
+      } } };
+      if (name === "ReceiveScreen" && !preview) return { auth: {
+        async getUser() { return { data: { user: { id: "00000000-0000-4000-8000-000000000001" } }, error: null }; },
+        onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
+      } };
+      throw Error("Auth forbidden in localization tests");
+    } },
+    "@/app/actions": { async unresolvedSendReceipt() { return null; }, async lookupRecipient(username: string) { calls.lookups++; return { ok: true, username, address: PREVIEW_RECIPIENT }; }, myHandle() { if (!options.myHandle) throw Error("Unexpected wallet read"); calls.handleReads++; return options.myHandle(); }, walletState() { if (!options.walletState) throw Error("Unexpected wallet read"); calls.walletReads++; return options.walletState(); }, registerUsername() { calls.serverWrites++; throw Error("Write forbidden"); }, prepareUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); }, confirmUsernameSend() { calls.serverWrites++; throw Error("Write forbidden"); } },
+    "@/lib/ui/wallet-activity-read": { readWalletActivity() { throw Error("Live reads forbidden in local preview"); } },
+    "@/lib/ui/watchWalletActivity": { watchWalletActivity() { throw Error("Live streams forbidden in local preview"); } },
+    // Receive's GET (app/api/account/receive) answers what its action answers, as the route wraps it.
+    "@/lib/ui/private-read": { readReceiveState: async (owner: string) => {
+      calls.receiveReads++; if (!options.receiveAccount) throw Error("Unexpected receive identity read");
+      const details = await options.receiveAccount() as { ok: boolean; code?: string; account?: { ownerId: string; address: string | null } };
+      if (details.ok && details.account?.address) throw Error("Unexpected real wallet read");
+      return details.ok ? { ok: true, ownerId: details.account!.ownerId ?? owner, details, usdc: null } : { ok: false, code: details.code };
+    } },
+  } });
+  const component = load<{ default(props?: object): Element }>(`@/components/screens/${name}`);
+  const local = { get history() { return load("@/lib/local-preview-history"); }, get savings() { return load("@/lib/savings-preview"); } };
   let tree: Element;
   function render() { cursor = 0; tree = component.default({ initialTo: "receiver", hash: options.hash ?? "a".repeat(64) }); return tree; }
   render();
