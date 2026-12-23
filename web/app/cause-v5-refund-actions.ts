@@ -51,12 +51,12 @@ async function refundingCause(id: bigint): Promise<{ contractId: string; campaig
 }
 
 /** A transfer to an account that cannot hold USDC fails the whole refund, with a code the contract also uses for something
- *  else, so every receiver is asked first. The Vault is a contract and needs nothing. */
+ *  else, so every receiver is asked first: the donor and both Salapi fee wallets. */
 async function refuseLines(figures: CauseV5RefundFigures, donor: string): Promise<void> {
-  const [mine, salapi] = await Promise.all([usdcLineState(donor),
-    figures.salapiUnits === "0" ? "ok" as const : verifiedCauseV5().then(facts => usdcLineState(facts.salapi))]);
+  const [mine, fees] = await Promise.all([usdcLineState(donor),
+    figures.salapiUnits === "0" ? [] : verifiedCauseV5().then(facts => Promise.all(facts.feeWallets.map(usdcLineState)))]);
   if (mine !== "ok") throw new RefundRefusal(mine === "unauthorized" ? "unauthorized" : "no_trustline");
-  if (salapi !== "ok") throw new RefundRefusal("unavailable");
+  if (fees.some(state => state !== "ok")) throw new RefundRefusal("unavailable");
 }
 
 const refundArgs = (id: bigint, donor: string) => [sc.u64(id), sc.addr(donor)];

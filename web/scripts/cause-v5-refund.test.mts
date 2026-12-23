@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Refund, CauseV5RefundReceipt, CauseV5RefundResult, CauseV5RefundStatus } from "../lib/cause-v5-view.ts";
-import { DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, SALAPI, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, SALAPI, SECOND_FEE_WALLET, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 /** A cause whose refunds are open: this donor's part of what was never withdrawn is $40.00. */
@@ -298,17 +298,19 @@ test("refused by Stellar or the fee sponsor: nothing moved, and it can be review
   assert.equal(w.chain.refunds.length, 1);
 });
 
-test("a wallet that cannot receive USDC is told before anything is prepared, and so is Salapi's side of the fee", async () => {
+test("a wallet that cannot receive USDC is told before anything is prepared, and so is each Salapi wallet a fee goes to", async () => {
   for (const [line, code] of [["no_account", "no_trustline"], ["no_trustline", "no_trustline"], ["unauthorized", "unauthorized"]] as const) {
     const w = donor();
     w.chain.lines.set(DONOR.publicKey(), line);
     assert.equal(await codeOf(w.refunds.causeV5PrepareRefund(ID)), code);
-    const fee = donor();
-    fee.chain.lines.set(SALAPI.publicKey(), line);
-    assert.equal(await codeOf(fee.refunds.causeV5PrepareRefund(ID)), "unavailable");
-    const stopped = donor("Frozen");
-    stopped.chain.lines.set(SALAPI.publicKey(), line);
-    assert.equal(await codeOf(stopped.refunds.causeV5PrepareRefund(ID)), "ok", "a stopped cause pays Salapi nothing");
+    for (const receiver of [SALAPI.publicKey(), SECOND_FEE_WALLET]) {
+      const fee = donor();
+      fee.chain.lines.set(receiver, line);
+      assert.equal(await codeOf(fee.refunds.causeV5PrepareRefund(ID)), "unavailable", receiver);
+      const stopped = donor("Frozen");
+      stopped.chain.lines.set(receiver, line);
+      assert.equal(await codeOf(stopped.refunds.causeV5PrepareRefund(ID)), "ok", "a stopped cause pays Salapi nothing");
+    }
   }
 });
 

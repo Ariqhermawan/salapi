@@ -3,17 +3,20 @@
 # a dedicated admin key that can only freeze a reported cause (PR #624; plan-v42 rows "Pencairan Cause: tarik kapan
 # saja" and "Dompet organizer dan tarik ke exchange").
 #
-# Ariq named the authority on 20 Dec 2026: the token, Vault and Salapi receiver of Cause v3 · USDC (K14), plus the admin
-# account `salapi-cause-v5-admin-20261220`; and on 23 Dec 2026 an attestor key of its own for v5
-# (`salapi-cause-v5-attestor-20261222`). They are pinned below; the script refuses if the environment names anything else. The constructor runs at deploy and the contract has no setter or upgrade, so a wrong argument is
-# permanent: deploy a fresh instance instead. The constructor also extends the instance and the code to the network's
+# Ariq named the authority on 20 Dec 2026: the token and Salapi receiver of Cause v3 · USDC (K14), plus the admin
+# account `salapi-cause-v5-admin-20261220`; on 23 Dec 2026 an attestor key of its own for v5
+# (`salapi-cause-v5-attestor-20261222`); and on 24 Dec 2026 a 2% Salapi fee with no Disaster Vault. The contract takes
+# 1% for each of two addresses that must differ, so its `vault` argument is a second Salapi wallet
+# (`salapi-cause-v5-fee2-20261224`). Everything the contract sends to its "Vault" goes there too: 1% of each take-out,
+# tip and refund, and what `sweep` finds unclaimed after the refund year. All are pinned below; the script refuses if the
+# environment names anything else. The constructor runs at deploy and the contract has no setter or upgrade, so a wrong
+# argument is permanent: deploy a fresh instance instead. The constructor also extends the instance and the code to the network's
 # maximum TTL, which the deployer pays once (expect several hundred Testnet XLM); the deploy simulation prints it first.
 #
 #   STELLAR_SOURCE                  a NEW Friendbot-funded Testnet CLI alias that pays the fees and gets no authority:
 #                                   stellar keys generate salapi-cause-v5-deployer-YYYYMMDD --network testnet --fund
-#   USDC_VAULT_ID                   must be the pinned Disaster Vault · USDC (CCYTNWES…)
-#   USDC_VAULT_SIGNERS              JSON array of its three guardians; the vault's config().signers must be exactly these
 #   USDC_CAUSE_SALAPI_FEE_RECEIVER  must be the pinned Salapi fee wallet (GBNLHGO5…)
+#   USDC_CAUSE_SECOND_FEE_RECEIVER  must be the pinned second Salapi fee wallet (GBPAVUXD…), the constructor's `vault`
 #   USDC_CAUSE_ATTESTOR_HEX         must be the pinned attestor key (e81360ee…, i.e. GDUBGYHO…JLJO)
 #   CAUSE_V5_ADMIN_PUBLIC           must be the pinned admin address (GDAFWOMN…). The public key only, never the secret.
 #
@@ -29,8 +32,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOKEN="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" # Circle Testnet USDC SAC
-VAULT="CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75"
 SALAPI="GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT"
+SALAPI_SECOND="GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"
 ATTESTOR="e81360eef2839ed8616fa1ede63e9ea81bdabcf5fe19f64b3a1aa5d72f532dc4"
 ADMIN="GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI"
 RPC_URL="https://soroban-testnet.stellar.org"
@@ -39,8 +42,8 @@ PASSPHRASE="Test SDF Network ; September 2015"
 MIN_INSTANCE_TTL=3100000
 
 usage() {
-  echo "Usage: STELLAR_SOURCE=ALIAS USDC_VAULT_ID=C… USDC_VAULT_SIGNERS='[\"G…\",\"G…\",\"G…\"]' \\"
-  echo "       USDC_CAUSE_SALAPI_FEE_RECEIVER=G… USDC_CAUSE_ATTESTOR_HEX=HEX64 CAUSE_V5_ADMIN_PUBLIC=G… \\"
+  echo "Usage: STELLAR_SOURCE=ALIAS USDC_CAUSE_SALAPI_FEE_RECEIVER=G… USDC_CAUSE_SECOND_FEE_RECEIVER=G… \\"
+  echo "       USDC_CAUSE_ATTESTOR_HEX=HEX64 CAUSE_V5_ADMIN_PUBLIC=G… \\"
   echo "       $0 --wasm PATH --wasm-sha256 HEX [--execute --max-fee-xlm N]"
   echo "Without --execute nothing is uploaded or deployed."
 }
@@ -59,16 +62,16 @@ while [[ $# -gt 0 ]]; do
 done
 
 : "${STELLAR_SOURCE:?Set STELLAR_SOURCE to a new funded Testnet Stellar CLI identity alias}"
-: "${USDC_VAULT_ID:?Set USDC_VAULT_ID to the Disaster Vault · USDC contract}"
-: "${USDC_VAULT_SIGNERS:?Set USDC_VAULT_SIGNERS to the vault guardians (JSON array)}"
 : "${USDC_CAUSE_SALAPI_FEE_RECEIVER:?Set USDC_CAUSE_SALAPI_FEE_RECEIVER to the Salapi fee wallet (G…)}"
+: "${USDC_CAUSE_SECOND_FEE_RECEIVER:?Set USDC_CAUSE_SECOND_FEE_RECEIVER to the second Salapi fee wallet (G…)}"
 : "${USDC_CAUSE_ATTESTOR_HEX:?Set USDC_CAUSE_ATTESTOR_HEX to the attestor ed25519 public key (64 lowercase hex)}"
 : "${CAUSE_V5_ADMIN_PUBLIC:?Set CAUSE_V5_ADMIN_PUBLIC to the admin public address (G…), never the secret}"
 
 refuse() { echo "Refused: $1" >&2; exit 2; }
 # The authority Ariq named, compared before anything else runs.
-[[ "$USDC_VAULT_ID" == "$VAULT" ]] || refuse "USDC_VAULT_ID is not the pinned Disaster Vault · USDC $VAULT."
+[[ "$STELLAR_SOURCE" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || refuse "STELLAR_SOURCE must be a Stellar CLI alias, never a key."
 [[ "$USDC_CAUSE_SALAPI_FEE_RECEIVER" == "$SALAPI" ]] || refuse "USDC_CAUSE_SALAPI_FEE_RECEIVER is not the pinned $SALAPI."
+[[ "$USDC_CAUSE_SECOND_FEE_RECEIVER" == "$SALAPI_SECOND" ]] || refuse "USDC_CAUSE_SECOND_FEE_RECEIVER is not the pinned $SALAPI_SECOND."
 [[ "$USDC_CAUSE_ATTESTOR_HEX" == "$ATTESTOR" ]] || refuse "USDC_CAUSE_ATTESTOR_HEX is not the pinned attestor key $ATTESTOR."
 [[ "$CAUSE_V5_ADMIN_PUBLIC" == "$ADMIN" ]] || refuse "CAUSE_V5_ADMIN_PUBLIC is not the pinned admin $ADMIN."
 [[ -n "$WASM" ]] || refuse "--wasm PATH is required (CI's contract-wasm artifact)."
@@ -88,18 +91,19 @@ unset STELLAR_NETWORK STELLAR_RPC_URL STELLAR_NETWORK_PASSPHRASE STELLAR_RPC_HEA
 NET=(--rpc-url "$RPC_URL" --network-passphrase "$PASSPHRASE")
 
 cd "$ROOT/web"
-# Offline validation (exit 2), then read-only checks (exit 1): the vault's token is USDC and its guardians are the
-# confirmed three, the fee receiver holds a USDC trustline, the attestor is funded. Refuses on any FAIL.
-node --experimental-strip-types scripts/verify-usdc-deployments.mts --predeploy cause \
-  --vault "$USDC_VAULT_ID" --signers "$USDC_VAULT_SIGNERS" \
-  --fee-receiver "$USDC_CAUSE_SALAPI_FEE_RECEIVER" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+# Offline validation (exit 2), then read-only checks (exit 1), once for each fee wallet: it holds an authorized USDC
+# trustline (without one every take-out would fail), the token is Circle's USDC, the attestor is funded.
+for receiver in "$SALAPI" "$SALAPI_SECOND"; do
+  node --experimental-strip-types scripts/verify-usdc-deployments.mts --preflight \
+    --fee-receiver "$receiver" --attestor "$USDC_CAUSE_ATTESTOR_HEX"
+done
 
 # v5 checks: the admin is its own key, it exists, and the deployer holds no role.
 DEPLOYER="$(stellar keys address "$STELLAR_SOURCE")"
 ATTESTOR_G="$(stellar strkey encode "{\"public_key_ed25519\":\"$ATTESTOR\"}")"
 echo "Deployer: $DEPLOYER · attestor account: $ATTESTOR_G"
 [[ "$ADMIN" != "$ATTESTOR_G" ]] || { echo "FAIL  the admin is the attestor's account." >&2; exit 1; }
-for role in "$ADMIN" "$ATTESTOR_G" "$SALAPI"; do
+for role in "$ADMIN" "$ATTESTOR_G" "$SALAPI" "$SALAPI_SECOND"; do
   [[ "$DEPLOYER" != "$role" ]] || { echo "FAIL  the deployer $DEPLOYER holds a role; use a new alias." >&2; exit 1; }
 done
 # A read error stops the script (set -e); only an empty answer means the entry does not exist.
@@ -117,7 +121,7 @@ simulated_fee() {
 }
 xlm() { awk -v s="$1" 'BEGIN { printf "%.7f XLM", s / 10000000 }'; }
 
-ctor=(-- --token "$TOKEN" --vault "$VAULT" --salapi "$SALAPI" --attestor "$ATTESTOR" --admin "$ADMIN")
+ctor=(-- --token "$TOKEN" --vault "$SALAPI_SECOND" --salapi "$SALAPI" --attestor "$ATTESTOR" --admin "$ADMIN")
 upload=(stellar contract upload --wasm "$WASM" --source-account "$STELLAR_SOURCE" "${NET[@]}")
 deploy_base=(stellar contract deploy --wasm-hash "$WASM_HASH" --source-account "$STELLAR_SOURCE" "${NET[@]}")
 deploy=("${deploy_base[@]}" "${ctor[@]}")
@@ -177,7 +181,7 @@ read_only() { stellar contract invoke --id "$cause_id" --source-account "$STELLA
 failed=0
 check() { if [[ "$2" == "$3" ]]; then echo "PASS  $1"; else echo "FAIL  $1: got $2, expected $3"; failed=1; fi; }
 check "version() == 5" "$(read_only version)" "5"
-check "config() == (token, vault, salapi, attestor)" "$(read_only config)" "[\"$TOKEN\",\"$VAULT\",\"$SALAPI\",\"$ATTESTOR\"]"
+check "config() == (token, second Salapi wallet, salapi, attestor)" "$(read_only config)" "[\"$TOKEN\",\"$SALAPI_SECOND\",\"$SALAPI\",\"$ATTESTOR\"]"
 check "admin() == $ADMIN" "$(read_only admin)" "\"$ADMIN\""
 instance="$(stellar ledger entry fetch contract-data --contract "$cause_id" --instance "${NET[@]}")"
 live_until="$(grep -o '"liveUntilLedgerSeq":[0-9]*' <<<"$instance" | cut -d: -f2)"
