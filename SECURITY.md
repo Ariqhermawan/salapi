@@ -9,7 +9,7 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 
 ## Custodial wallet model (crypto-invisible)
 
-- An authenticated user (Supabase session) gets their **own** custodial testnet wallet: generated on first use, Friendbot-funded, and stored **AES-256-GCM encrypted at rest** (random IV per record, auth-tag verified on decrypt). Users never see a key or seed phrase. This is the "crypto-invisible" design.
+- An authenticated user (Supabase session) gets their **own** custodial testnet wallet: generated on first use, opened by Salapi's fee sponsor with 0 XLM, and stored **AES-256-GCM encrypted at rest** (random IV per record, auth-tag verified on decrypt). Users never see a key or seed phrase. This is the "crypto-invisible" design.
 - With no Supabase env or no session, the signer falls back to **one shared demo wallet** so the public demo works without sign-in. This is intentional, testnet-only, and not how an authenticated user's funds are handled.
 - Once a user is authenticated, a failed wallet decrypt deliberately **throws** rather than silently falling back to the demo signer (which would misattribute funds).
 - The demo "friends" helpers (used to animate paluwagan / arisan circles in the public demo) sign with **throwaway testnet keypairs** held only for the demo. Before any value-bearing deployment they must be gated behind a demo flag or removed.

@@ -73,6 +73,8 @@ can include a permit, a registered organization and identity checks.
 - **No XLM to buy.** Salapi pays the network fee and the reserve that opens a
   new account, so a new wallet starts with 0 XLM. The current limits are in
   [the fee sponsorship notes](usdc-migration/FEE-SPONSORSHIP.md).
+- **What it costs.** Salapi takes no fee for sending to a `@username`.
+  Withdrawing to another Stellar wallet has a $0.25 Salapi fee.
 
 ## How the parts fit together
 
@@ -106,15 +108,17 @@ breach of Salapi's servers would not expose wallet keys.
 - **Still a `G` address.** Each wallet stays a classic Stellar account, so a user
   could send USDC to an exchange that supports USDC on Stellar and serves their
   country.
-- **What Salapi would still control:** the key that approves cause payouts, and
-  whether it pays the network fee.
+- **What Salapi would still control:** the keys that approve cause payouts and
+  withdrawals, the Disaster Vault's signers, and whether it pays the network fee.
+- **Not covered yet:** wallets that run a cause. Creating one, sending proof and
+  withdrawing from it still need the key on Salapi's server.
 - **A passkey is the only way in.** Someone who loses every copy of it loses the
   wallet, and Salapi cannot recover it. More ways to recover are still to be
   designed.
 
 The code covers sending and donating so far ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
-[#583](https://github.com/Ariqhermawan/salapi/pull/583)). It is limited to a list
-of test accounts and is not open to users. The full plan is in
+[#583](https://github.com/Ariqhermawan/salapi/pull/583)). It sits behind a list of
+allowed accounts and is not switched on in the live app yet. The full plan is in
 [the wallet design](noncustodial-wallet/DESIGN.md) (in Indonesian). We are
 confirming with lawyers what this means in Indonesia and the Philippines.
 

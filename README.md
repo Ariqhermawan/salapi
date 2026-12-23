@@ -23,7 +23,7 @@
 # Salapi
 
 Salapi raises money for people, animals and nature on Stellar. Smart contracts
-hold the donations, donors see where every dollar goes before they give, and the
+hold the donations, donors see how their gift is split before they give, and the
 person who does the work can be paid for it. A phone, internet and a Google
 account are enough to start.
 
@@ -49,7 +49,7 @@ The USDC arrives in the other person's Salapi wallet. Sending it on to a bank ac
 
 Every Stellar transaction costs a little XLM, like gas. Salapi wraps yours in a [fee bump](https://developers.stellar.org/docs/build/guides/transactions/fee-bump-transactions) and pays that XLM, so nobody has to buy or hold a second coin.
 
-Fee bumps are built into Stellar: one account can pay the fee for a transaction another account has signed. It covers sending, donating, tipping and withdrawing, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md).
+Fee bumps are built into Stellar: one account can pay the fee for a transaction another account has signed. It covers sending, donating, tipping and withdrawing, [within daily limits](docs/usdc-migration/FEE-SPONSORSHIP.md). Withdrawing has a separate $0.25 Salapi fee.
 
 <br clear="all">
 
@@ -57,9 +57,9 @@ Fee bumps are built into Stellar: one account can pay the fee for a transaction 
 
 ### A job that starts with a phone
 
-Gig work has an entry price. Driving for Uber or Grab takes a vehicle, and hosting on Airbnb takes a property. Running a cause takes a phone.
+Gig work has an entry price. Driving for Uber or Grab takes a vehicle, and hosting on Airbnb takes a home or a spare room. Starting a cause takes a phone. Running it takes your time and a real need, and for now you may have to cover costs until the payout.
 
-Organizers can earn from their time and effort: a fee of 0% to 5% that donors see first, plus tips. That is the new kind of gig work we want to open up. The income is not guaranteed, and on Testnet nobody has earned real money yet.
+Organizers can earn from their time and effort: a fee of 0% to 5% that donors see first, plus tips (a fixed 2% comes off each tip). That is the new kind of gig work we want to open up. The income is not guaranteed, and on Testnet nobody has earned real money yet.
 
 <br clear="all">
 
@@ -103,7 +103,7 @@ Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.
 | | Today, on Testnet | The plan for Mainnet |
 |---|---|---|
 | Your wallet key | On Salapi's server, encrypted | In Turnkey's secure hardware |
-| Who can sign | Salapi's server, after you confirm | Only you, with a passkey |
+| Who can sign | Salapi's server. The app asks you to confirm each payment | Only you, with a passkey |
 | Who pays the XLM | Salapi | Still Salapi |
 | Your address | Starts with `G` | Still starts with `G`, so you can send to an exchange that takes USDC on Stellar |
 
@@ -124,9 +124,9 @@ The fee bump wraps a transaction you have already signed. It pays the fee and
 cannot change what is inside, so Salapi can cover the XLM without holding your key.
 
 **Where it stands:** built for sending and donating ([#582](https://github.com/Ariqhermawan/salapi/pull/582),
-[#583](https://github.com/Ariqhermawan/salapi/pull/583)), limited to a list of test
-accounts, and not open to users. Salapi would still hold the key that approves
-cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
+[#583](https://github.com/Ariqhermawan/salapi/pull/583)), and not switched on in the
+live app yet. Running a cause is not covered so far, and Salapi would still hold the key
+that approves cause payouts. [The details](docs/how-it-works.md#wallets-on-mainnet).
 
 ## See it in the app
 
@@ -170,7 +170,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
 | Cause v5: organizers withdraw any time, also to an exchange address | Preview, selected accounts |
 | Add money and cash out with GCash, QRIS, bank or card | Not connected yet |
-| [Wallets that users hold themselves](#who-holds-the-keys) | Built, limited to test accounts |
+| [Wallets that users hold themselves](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
 | Mainnet | Planned |
 
 ## Why Stellar
@@ -190,7 +190,7 @@ Salapi existed before this hackathon. This is the main work merged in the submis
 | Payout safety: a 24-hour wait, a hold while a report is open, daily fee limits | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666) |
 | Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
-| [Non-custodial wallet](#who-holds-the-keys) with a passkey, limited to test accounts | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
+| [Non-custodial wallet](#who-holds-the-keys) with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
 | Contract keep-alive, and checks that stop repeated mistakes and leaked secrets | [#472](https://github.com/Ariqhermawan/salapi/pull/472), [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`

@@ -1,6 +1,6 @@
 # Wallet non-custodial dengan Turnkey, alamat G tetap
 
-*Desain, 16 Desember 2026 (WIB). Status: **usulan, belum diputuskan Ariq**. Tidak ada yang berubah di Production. Label: [Pasti] = bukti langsung (kode `origin/main` di `d65596df`, dokumen resmi, atau tes), [Kemungkinan Besar] = inferensi, [Menebak] = bukti lemah, "belum terverifikasi" = belum dicek sama sekali.*
+*Desain, 16 Desember 2026 (WIB). Status per 19 Desember 2026: Turnkey disetujui Ariq untuk akun tertentu dulu; yang sudah dan belum dibangun ada di [bagian akhir](#status-implementasi-19-desember-2026-allowlist-saja). Isi di bawah adalah usulan awal. Label: [Pasti] = bukti langsung (kode `origin/main` di `d65596df`, dokumen resmi, atau tes), [Kemungkinan Besar] = inferensi, [Menebak] = bukti lemah, "belum terverifikasi" = belum dicek sama sekali.*
 
 Bacaan latar: `SALAPI-NONCUSTODIAL-WALLET-2026-12-15.md` dan `reports/Wallet Stellar alamat G non custodial.md` (lokal milik Ariq, tidak di repo), serta [FEE-SPONSORSHIP.md](../usdc-migration/FEE-SPONSORSHIP.md).
 
