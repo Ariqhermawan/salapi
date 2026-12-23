@@ -81,7 +81,9 @@ This is the goal Salapi is built around, not a result we can show yet.
 
 ## How the money moves
 
-A $10 donation to a cause with a 5% organizer fee:
+### Today, for everyone
+
+The payout waits for proof. A $10 donation to a cause with a 5% organizer fee:
 
 ```mermaid
 flowchart TD
@@ -91,6 +93,23 @@ flowchart TD
   classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
   class C,O main
 ```
+
+### Cause v5, preview for selected accounts
+
+The cause money can go out first, and the organizer's own pay waits for proof. The same $10, plus a $1 tip:
+
+```mermaid
+flowchart TD
+  D["Donor gives $10<br/>and a $1 tip"] --> C["Cause v5 contract<br/>on Stellar"]
+  C -->|"any time,<br/>no proof first"| W["Withdrawal<br/>Cause $9.30"] -->|"then<br/>proof"| O["Organizer claims<br/>Fee $0.50<br/>Tip $0.98"]
+  C -->|"never<br/>withdrawn"| R["Refund to donors"]
+  classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
+  class C,W main
+```
+
+- **Withdrawals** go to the organizer's exchange address with a public note. On Testnet, a practice account stands in for the exchange. Each one needs a permit signed by Salapi's server, and the first to a new address is fixed at $15, or all that is left if that is less.
+- **The fee and tip** stay in the contract until the organizer posts proof. No donor ratings are needed.
+- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%.
 
 The fixed 2% is split in half: one part for Salapi, one for a shared disaster
 fund. With no organizer fee, the cause gets $9.80. [How it works](docs/how-it-works.md)
