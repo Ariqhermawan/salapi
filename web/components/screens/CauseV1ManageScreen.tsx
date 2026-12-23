@@ -4,22 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { useRouter } from "next/navigation";
 import PrototypeDoodle from "@/components/screens/PrototypeDoodle";
 import { ArrowRight } from "@phosphor-icons/react";
-import { RiAddLine, RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
+import { RiArrowRightSLine, RiEdit2Line, RiInformationFill, RiSettings3Line, RiShieldCheckLine } from "@remixicon/react";
 import { AppBar, Btn, Ico, IconButton, PoweredByStellar } from "@/components/ui/kit";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { useT } from "@/components/I18nProvider";
-import { useWebView } from "@/components/WebView";
-import WebYourCauses, { type WebOwnedCause, type WebYourCausesState } from "@/components/web/WebYourCauses";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useXlmDollarsOnly } from "@/components/XlmDisplayProvider";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatStroops } from "@/lib/format-stroops";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
-import { formatUsdcList } from "@/lib/usdc-money";
 import { shareCauseText } from "@/lib/cause-poster";
 import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
 import { CauseScreenHeader, useCauseToast } from "./CauseOrganizerParts";
@@ -27,7 +24,8 @@ import hub from "./CauseV2ManageScreen.module.css";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeV1ProgressPercent } from "@/lib/cause-v1-detail";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
-import { earlierCauseStatus, hasOlderCauses, loadOwnedCauses, type OwnedCause, type OwnedCauses } from "@/lib/owned-causes";
+import { earlierCauseStatus } from "@/lib/owned-causes";
+import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import {
   causeV1CheckManageAction, causeV1ConfirmManageAction, causeV1PendingManageAction,
   causeV1CheckMetadataEdit, causeV1ConfirmMetadataEdit, causeV1PrepareMetadataEdit,
@@ -38,7 +36,7 @@ import {
 import styles from "./PrototypeManageScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
-type Mode = "list" | "hub" | "section";
+type Mode = "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
 type EditField = "title" | "story";
 type ManageCause = { ownerId: string; campaign: CauseV1Campaign; metadata: unknown };
@@ -146,10 +144,9 @@ function ManageCard({ campaign, onShare, onBack, c, goalCents }: { campaign: Cau
   </div>;
 }
 
-export default function CauseV1ManageScreen({ mode = "list", id = "", section = "" }: { mode?: Mode; id?: string; section?: string }) {
+export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: Mode; id: string; section?: string }) {
   const router = useRouter();
   const { locale } = useT();
-  const web = useWebView();
   const c = useMemo(() => causeOrganizerCopy(locale), [locale]);
   const known = (text: string) => causeOrganizerText(locale, text);
   const { prices } = useMarketPrices();
@@ -158,15 +155,12 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const unavailable = dollarsOnly ? VALUE_UNAVAILABLE[locale] : null;
   const xlmFigure = (stroops: string) => usdFirst(stroops, prices, unavailable).primary;
   const [toastNode, toast] = useCauseToast();
-  const listMode = mode === "list";
-  const back = useGoBack(listMode ? "/you" : mode === "hub" ? "/manage"
+  const back = useGoBack(mode === "hub" ? YOUR_CAUSES_PATH
     : section === "goal" ? `/manage/v1-${id}/edit` : `/manage/v1-${id}`);
   const exitFlow = useExitFlow();
-  const [owned, setOwned] = useState<OwnedCauses | null>(null);
   const [cause, setCause] = useState<ManageCause | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [olderLoading, setOlderLoading] = useState(false);
   const [busyAction, setBusyAction] = useState<ManageAction | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [pendingHash, setPendingHash] = useState("");
@@ -184,22 +178,6 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   const refresh = useCallback(() => setRefreshKey(value => value + 1), []);
 
   useEffect(() => {
-    if (!listMode) return;
-    let active = true;
-    void loadOwnedCauses(null).then(read => { if (active) { setOwned(read); setLoading(false); } });
-    return () => { active = false; };
-  }, [listMode]);
-
-  /** The next page of every history that has one, and whatever could not be read before. */
-  async function loadOlderCauses() {
-    if (olderLoading) return;
-    setOlderLoading(true);
-    setOwned(await loadOwnedCauses(owned));
-    setOlderLoading(false);
-  }
-
-  useEffect(() => {
-    if (listMode) return;
     let active = true;
     void Promise.all([causeV1ReadOwnedCause(id), causeV1PendingManageAction(id)]).then(([result, pending]) => {
       if (!active) return;
@@ -215,7 +193,7 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
       setLoading(false);
     }).catch(() => { if (active) { setError("Cause data is unavailable. Refresh and try again."); setCause(null); setLoading(false); } });
     return () => { active = false; };
-  }, [id, listMode, refreshKey]);
+  }, [id, refreshKey]);
 
   useEffect(() => {
     if (!pendingHash) return;
@@ -248,17 +226,17 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
   }, [pendingHash, pendingKind, refresh]);
 
   useEffect(() => {
-    if (listMode || !id || !["edit", "goal"].includes(section)) return;
+    if (!id || !["edit", "goal"].includes(section)) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [id, listMode, section]);
+  }, [id, section]);
 
   useEffect(() => {
-    if (listMode || mode !== "section" || section !== "goal" || !cause) return;
+    if (mode !== "section" || section !== "goal" || !cause) return;
     if (cause.campaign.config.recurring || cause.campaign.state !== "Funding"
       || now >= Number(BigInt(cause.campaign.createdAt) * 1000n + BigInt(EDIT_WINDOW_MS))
       || metadataGoalCents(cause.metadata) === null) router.replace(`/manage/v1-${id}/edit`);
-  }, [cause, id, listMode, mode, now, router, section]);
+  }, [cause, id, mode, now, router, section]);
 
   /** Source `useShareCause`: the share sheet on a phone, the clipboard elsewhere, and a toast that says which. */
   const share = async () => {
@@ -267,19 +245,6 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     if (result === "copied") toast(c("Link copied"));
     else if (result === "failed") toast(c("Couldn't copy the link"));
   };
-
-  const { causes: ownedRows, problem, signedOut } = owned ?? { causes: [], problem: "" as const, signedOut: false };
-  const hasOlder = owned !== null && hasOlderCauses(owned);
-  // A USDC cause's total is exact dollars, never an XLM estimate.
-  const amountOf = ({ asset }: OwnedCause, units: string) => asset === "USDC"
-    ? { primary: `${formatUsdcList(units).replace("$", "")} USDC`, secondary: null, known: true } : usdFirst(units, prices, unavailable);
-  // The web version on a computer draws Your causes as cards (WebYourCauses) over the phone list, kept underneath out of
-  // sight (globals.css [data-web-manage] ~ *); both read the same state.
-  const webList = (state: WebYourCausesState) => <WebYourCauses c={c} state={state} warning={problem ? c(problem) : ""}
-    older={hasOlder} olderLoading={olderLoading} onOlder={() => void loadOlderCauses()} onRetry={() => void loadOlderCauses()} onBack={back} />;
-  const webCauses = (): WebOwnedCause[] => ownedRows.map(cause => ({ key: cause.routeId, href: `/manage/${cause.routeId}`, title: cause.title, category: cause.category,
-    status: c(cause.status), tone: cause.tone, raised: BigInt(cause.raisedUnits) === 0n ? "0 USDC" : amountOf(cause, cause.raisedUnits).primary,
-    goal: amountOf(cause, cause.goalUnits).primary, percent: causeV1ProgressPercent(cause.raisedUnits, cause.goalUnits), donors: cause.donorCount }));
 
   const perform = async (action: ManageAction, value: boolean | null) => {
     if (!cause || busyAction || pendingHash) return;
@@ -398,61 +363,13 @@ export default function CauseV1ManageScreen({ mode = "list", id = "", section = 
     } finally { setEditBusy(false); }
   };
 
-  if (loading) {
-    const phone = <div className={hub.screen}><CauseScreenHeader title={listMode ? c("Your causes") : c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{listMode ? c("Loading your causes…") : c("Loading this cause…")}</p></div>;
-    return web && listMode ? <>{webList({ kind: "loading" })}{phone}</> : phone;
-  }
-
-  if (listMode) {
-    const phone = <div className={hub.screen}>
-    <CauseScreenHeader title={c("Your causes")} onBack={back} backLabel={c("Back")} />
-    {problem && !ownedRows.length ? <section className={styles.emptyState} role="alert">
-        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
-        <h2>{c("Couldn't load your causes")}</h2><p>{c(problem)}</p>
-        <button type="button" className={styles.emptyAction} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{c("Try again")}</button>
-      </section>
-      : signedOut ? <section className={styles.emptyState}>
-        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
-        <h2>{c("Sign in to see your causes")}</h2><p>{c("Causes you start show here.")}</p>
-        <button type="button" className={styles.emptyAction} onClick={() => router.push("/signin?next=%2Fmanage")}>{c("Sign in")}</button>
-      </section>
-      : ownedRows.length ? <>
-        {problem && <p className={hub.reason} role="status">{c(problem)}</p>}
-        <section className={hub.navRows} aria-label={c("Your causes")}>
-          {ownedRows.map(cause => {
-            const raised = amountOf(cause, cause.raisedUnits), none = BigInt(cause.raisedUnits) === 0n;
-            return <button key={cause.routeId} type="button" className={hub.navRow}
-              onClick={() => router.push(`/manage/${cause.routeId}`)}>
-              <span className={hub.methodBadge} aria-hidden="true"><RiHandHeartLine size={20} /></span>
-              <span className={hub.navCopy}><strong className="sl-cause-title">{cause.title}</strong>
-                <small>{none ? c("0 USDC raised") : !raised.known ? raised.primary : c("{amount} raised", { amount: raised.secondary ? `${raised.primary} USDC` : raised.primary })}</small>
-                {!none && raised.secondary && <small className={styles.exactSmall}>{raised.secondary}</small>}</span>
-              <span className={styles.listStatus}>{c(cause.status)}</span>
-              <RiArrowRightSLine size={20} aria-hidden="true" />
-            </button>;
-          })}
-        </section>
-        {hasOlder && <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} disabled={olderLoading} onClick={() => void loadOlderCauses()}>{olderLoading ? c("Loading…") : c("Load older causes")}</button>}
-        <button type="button" className={`${hub.secondaryButton} ${styles.listAction}`} onClick={() => router.push("/create")}><RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</button>
-      </> : <section className={styles.emptyState}>
-        <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-causes.png" alt="" /></span>
-        <h2>{c("No causes yet")}</h2><p>{c("Start one and manage it here.")}</p>
-        <button type="button" className={styles.emptyAction} onClick={() => router.push("/create")}>{c("Create cause")}</button>
-        {hasOlder && <button type="button" className={styles.emptyLink} disabled={olderLoading} onClick={() => void loadOlderCauses()}>
-          {olderLoading ? c("Loading…") : c("Load older causes")}
-        </button>}
-      </section>}
-    <div className={hub.powered}><PoweredByStellar /></div>
-  </div>;
-    if (!web) return phone;
-    return <>{webList(problem && !ownedRows.length ? { kind: "error", message: c(problem) } : signedOut ? { kind: "signed-out" } : { kind: "list", causes: webCauses() })}{phone}</>;
-  }
+  if (loading) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} /><p className={hub.reason} role="status">{c("Loading this cause…")}</p></div>;
 
   if (!cause) return <div className={hub.screen}><CauseScreenHeader title={c("Manage cause")} onBack={back} backLabel={c("Back")} />
     <section className={styles.emptyState} role="alert">
       <span className={styles.emptyArt} aria-hidden="true"><img src="/illustrations/empty-missing.png" alt="" /></span>
       <h2>{c("This cause can't be managed here")}</h2><p>{error ? known(error) : c("This account cannot manage this cause.")}</p>
-      <button type="button" className={styles.emptyAction} onClick={() => router.push("/manage")}>{c("Your causes")}</button>
+      <button type="button" className={styles.emptyAction} onClick={() => router.push(YOUR_CAUSES_PATH)}>{c("Your causes")}</button>
     </section></div>;
 
   if (mode === "hub") return <><ManageCard campaign={cause.campaign} onShare={() => void share()} onBack={back} c={c} goalCents={metadataGoalCents(cause.metadata)} />{toastNode}</>;

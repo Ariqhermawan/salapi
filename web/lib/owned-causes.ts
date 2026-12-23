@@ -38,6 +38,8 @@ export type OwnedCause = {
   raisedUnits: string; goalUnits: string;
   /** The two balances of a Cause v5 (`feePercent`: the organizer's fee). Null for the earlier kinds, which pay out in stages. */
   money: CauseV5HomeMoney & { feePercent: number } | null;
+  /** Whether the organizer's public profile lists it. People with its link open it either way. */
+  onProfile: boolean;
   step: OwnedCauseStep;
 };
 
@@ -82,19 +84,23 @@ const EARLIER: readonly EarlierKey[] = ["v1", "v2", "v3", "v4"];
 const NONE: OwnedCauses = { causes: [], next: { v1: null, v2: null, v3: null, v4: null, v5: null }, problem: false };
 /** Cause v5 answers with every cause at once, so it is read once. */
 const START: OwnedCauses = { causes: [], next: { v1: "0", v2: "0", v3: "0", v4: "0", v5: "0" }, problem: false };
+/** Nothing of the list could be read. */
+export const UNREAD_OWNED_CAUSES: OwnedCauses = { ...START, problem: true };
 
 function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campaign, photos: Record<string, string>, nowMs: number): OwnedCause {
   const status = earlierCauseStatus(campaign), routeId = causeRouteId(key, campaign.id);
   return { routeId, title: campaign.title, category: campaign.category, photoUrl: photos[routeId] ?? null, createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
-    raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null, step: earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000))) };
+    raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
+    // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
+    onProfile: !campaign.unlisted && !(campaign.state === "Closed" && campaign.total === "0"), step: earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000))) };
 }
 
 function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
   const status = causeV5Status(row);
   return { routeId: row.routeId, title: row.title, category: row.category, photoUrl: row.photoUrl, createdAt: row.createdAt, donorCount: row.donorCount,
     status, tone: TONE[status], asset: "USDC", raisedUnits: row.donatedUnits, goalUnits: row.goalUnits,
-    money: { ...row.money, feePercent: row.organizerFeeBps / 100 }, step: causeV5Step(row, first) };
+    money: { ...row.money, feePercent: row.organizerFeeBps / 100 }, onProfile: row.onProfile, step: causeV5Step(row, first) };
 }
 
 /** What waits for the organizer first, then what goes on, then what is over; each as the list has it (newest first). */

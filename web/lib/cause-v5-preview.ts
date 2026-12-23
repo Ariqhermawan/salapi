@@ -98,7 +98,7 @@ export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
   { routeId: "v5-3", state: "Open" as const, donatedUnits: String(usd(64)), goalUnits: String(usd(64)), title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: String(usd(64)) },
   { routeId: "v5-4", state: "Open" as const, donatedUnits: String(usd(4584.75)), goalUnits: String(usd(6000)), title: "Rice for ten families after the flood", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
   { routeId: "v5-5", state: "Open" as const, donatedUnits: String(usd(0)), goalUnits: String(usd(250)), title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: "0" },
-].map(row => ({ category: "Community", createdAt: 1_797_900_000_000, donorCount: 4, unlisted: false, poolUnits: row.withdrawableUnits, ...row,
+].map(row => ({ category: "Community", createdAt: 1_797_900_000_000, donorCount: 4, unlisted: false, onProfile: true, poolUnits: row.withdrawableUnits, ...row,
   money: homeMoney({ ...row, pool: BigInt(row.withdrawableUnits), withdrawn: BigInt(row.withdrawnUnits), feeBase: 0n, incomeHeld: 0n, feeHeld: 0n, incomeClaimable: 0n, incomeClaimed: 0n }) }));
 
 const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number, handle: string, place: string): HomeCause => ({

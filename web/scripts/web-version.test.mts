@@ -280,7 +280,7 @@ test("web polish: Home's two columns, no room left for a menu at the foot, Activ
   // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
   assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
-  assert.match(tabs, /const tab: Tab = picked \?\? \(showOrganized \? "organized" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
+  assert.match(tabs, /const tab: Tab = picked \?\? \(leads \? "causes" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });
@@ -1234,18 +1234,24 @@ test("web Settings, Learn and the legal pages draw their web layout first and hi
   assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
 });
 
-// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications, Your causes and Saved causes have their own web layout
+// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications and Saved causes have their own web layout
 // and hide their phone screen behind it, only in the web view.
-test("web Notifications, Your causes and Saved causes hide the phone screen behind them, only in the web view", () => {
+test("web Notifications and Saved causes hide the phone screen behind them, only in the web view", () => {
   const css = read("../app/globals.css");
-  for (const name of ["notifications", "manage", "saved"])
+  for (const name of ["notifications", "saved"])
     assert.match(css, new RegExp(`html\\[data-view="web"\\] :is\\([^)]*\\[data-web-${name}\\][^)]*\\) ~ \\* \\{ display:none; \\}`), name);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /data-web-only data-web-wide data-web-notifications/);
-  assert.match(read("../components/web/WebYourCauses.tsx"), /data-web-only data-web-wide data-web-manage/);
   assert.match(read("../components/web/WebSavedCauses.tsx"), /data-web-only data-web-wide data-web-saved/);
-  // Your causes' web cards come only in its list mode; Saved only on the /saved page.
-  assert.match(read("../components/screens/CauseV1ManageScreen.tsx"), /return web && listMode \? <>\{webList\(\{ kind: "loading" \}\)\}\{phone\}<\/> : phone;/);
+  // Saved's web cards come only on the /saved page.
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /return web && initialSavedOnly \? <>/);
+});
+
+// Owner's canvas, 24 Dec 2026: the blue card slid under the menu while the page scrolled (20 px from the top; the menu ends at 60).
+test("the profile card that stays in view on a computer stops below the menu, on You and on an organizer's page", () => {
+  for (const file of ["SettingsRevamp", "OrganizerProfileScreen"]) {
+    const tops = [...read(`../components/screens/${file}.module.css`).matchAll(/position: ?sticky; top: ?(\d+)px/g)].map(match => Number(match[1]));
+    assert.ok(tops.length > 0 && tops.every(top => top >= 76), `${file}: ${tops}`);
+  }
 });
 
 test("web Docs hides the phone Docs behind it, only in the web view", () => {

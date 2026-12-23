@@ -21,13 +21,15 @@ export type OwnedCauseStep = {
   why: YouPhrase; short: YouPhrase;
   /** The holes of the phrases: 7-decimal digit strings of the cause's asset, and ledger seconds. */
   amount?: string; fee?: string; date?: string;
+  /** The date is a wait of hours, so its clock counts. */
+  clock?: true;
   /** Money or donors wait for the organizer: first on the list, and counted on the tab. */
   need: boolean;
   /** Over, with nothing left to do: under Done. */
   done: boolean;
 };
 
-type Told = Pick<OwnedCauseStep, "amount" | "fee" | "date"> & { why: YouPhrase };
+type Told = Pick<OwnedCauseStep, "amount" | "fee" | "date" | "clock"> & { why: YouPhrase };
 const REST = { need: false, done: false };
 const act = (kind: OwnedCauseAction, label: YouPhrase, href: string | null, told: Told, need = false): OwnedCauseStep =>
   ({ ...REST, ...told, action: { kind, label, href }, short: told.why, need });
@@ -55,7 +57,7 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
   if (state === "Refunding" && row.poolUnits !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });
   if (state === "Paused") return wait("Donations are off", { why: "Donations are off." });
   if (state === "Open") return share(row.donorCount);
-  // Under 100 stroops left behind by a withdrawal goes to the Vault, by the contract's design: that is still all of it.
+  // Under 100 stroops is dust to the contract, which counts such a withdrawal as all of it.
   return row.withdrawnUnits !== "0" && !unproven && BigInt(row.donatedUnits) - BigInt(row.withdrawnUnits) < 100n
     ? over("All money is out", "All money is out and donors saw the photos.") : ENDED;
 }
@@ -75,7 +77,7 @@ export function earlierCauseStep(key: Exclude<CauseRouteKey, "v5">, campaign: Ca
     // Cause v4 holds the organizer's fee apart until it is claimed on its own.
     const fee = causeV2FeeStage(cause);
     if (fee >= 0) return act("claim", "Claim {amount}", `${manage}/payout`, { why: "Your fee is still in escrow.", amount: cause.stages[fee].organizerFee });
-    if (hold) return wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: hold.until });
+    if (hold) return wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: hold.until, clock: true });
   } else if (state === "AwaitingProof" || state === "Approved") return wait("Nothing to do in the app", { why: "Proof and payouts for this older cause aren't in the app." });
   if (state === "Released") return over("All money is released", "All money is released. Nothing left to do.");
   if (state === "Refundable" && campaign.escrow !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });

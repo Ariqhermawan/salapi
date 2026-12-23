@@ -40,6 +40,7 @@ import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAc
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
 import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
 import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
+import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./CauseV2ManageScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 
@@ -119,7 +120,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   const namespace = causeApiNamespace(causeV2RouteId(routeId)?.key ?? "v2");
   const hubPath = `/manage/${routeId}`;
   const payoutPath = `${hubPath}/payout`;
-  const back = useGoBack(section === "hub" ? "/manage" : section === "payout" || section === "settings"
+  const back = useGoBack(section === "hub" ? YOUR_CAUSES_PATH : section === "payout" || section === "settings"
     ? hubPath : payoutPath);
   // Proof sent, a stage claimed or a refund confirmed: back to Payout, which opened the step (source `back()`).
   const exitFlow = useExitFlow();

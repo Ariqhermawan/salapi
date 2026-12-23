@@ -102,7 +102,7 @@ button.row:disabled { cursor: default; opacity: .6; }
 
 
 /* You in the web version on a computer (owner, board C, 16 Dec 2026): the blue card and Your giving in a column on the
-   left that stays in view, News | Supported | Saved in the wide column beside it. No room of its own under the page: the
+   left that stays in view under the web menu, the tabs in the wide column beside it. No room of its own under the page: the
    shell already keeps 104 px under it for the dock (globals.css), so a page that fits above the dock does not scroll. */
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-web-you] { display: grid; grid-template-columns: clamp(360px, 27vw, 420px) minmax(0, 1fr); align-items: start; column-gap: clamp(20px, 2.2vw, 32px); width: var(--web-col); margin: 0 auto; padding: 24px 0 0; }
@@ -110,7 +110,7 @@ button.row:disabled { cursor: default; opacity: .6; }
   :global(html[data-view="web"]) .screen[data-web-you] > header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-you] > * { grid-column: 1 / -1; }
   :global(html[data-view="web"]) .screen[data-web-you] > :is(.webSide, .webMain) { display: flex; flex-direction: column; min-width: 0; }
-  :global(html[data-view="web"]) .screen[data-web-you] > .webSide { position: sticky; top: 20px; grid-column: 1; }
+  :global(html[data-view="web"]) .screen[data-web-you] > .webSide { position: sticky; top: 76px; grid-column: 1; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webMain { grid-column: 2; }
   :global(html[data-view="web"]) .screen[data-web-you] > .webMain > :first-child { margin-top: 0; }
   /* A guest has no account to show: one card with the page's only Sign in (YouProfile.module.css .guest), no blue card. */

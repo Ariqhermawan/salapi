@@ -115,7 +115,7 @@ for (const locale of LOCALES) {
   test(`${locale}: actual account and preference screens localize warnings and option descriptions`, () => {
     const settings = render("SettingsScreen", locale);
     assert.ok(settings.includes(`@${PREVIEW_WALLET.handle}`));
-    for (const key of ["accountDetails", "fundraising", "yourCauses", "helpCenter", "contactSupport", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
+    for (const key of ["accountDetails", "helpCenter", "contactSupport", "sendFeedback", "feedbackDescription", "privacy", "terms", "checkForUpdates"] as const) assert.ok(settings.includes(c[key]), key);
     assert.ok(!settings.includes(c.darkMode), "the look is picked on Appearance, never by a dark-mode switch");
     assert.ok(!settings.includes('role="switch"'), "Preferences exposes no theme switch");
     const signedOutSettings = render("SettingsScreen", locale, false);

@@ -12,6 +12,7 @@ import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
 import { causeV5PageOf, causeV5Pages } from "@/lib/server/causeV5Pages";
 import { record } from "@/lib/server/causeV5Request";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -52,12 +53,12 @@ export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise
 export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
   const mine = await ownedCampaignsV5(ownerId, wallet);
   if (!mine.length) return [];
-  const pages = await causeV5Pages(mine[0].contractId, mine.map(({ campaign }) => campaign));
+  const pages = await causeV5Pages(mine[0].contractId, mine.map(({ campaign }) => campaign)), everyone = causeV5Phase() === "default";
   return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
-    poolUnits: campaign.pool.toString(), money: homeMoney(campaign) }));
+    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length, money: homeMoney(campaign) }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";

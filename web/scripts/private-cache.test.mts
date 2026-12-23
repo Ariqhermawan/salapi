@@ -359,12 +359,12 @@ test("a money write drops every balance and movement, asks the server for a fres
   const events: unknown[] = [];
   browser.window.addEventListener("salapi:private-read-invalidated", event => events.push((event as { detail: unknown }).detail));
   cache.rememberOwner(ownerA);
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4", "account-photo", "you-overview", "home-handle"])
+  for (const key of ["home-wallet", "your-causes", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4", "account-photo", "you-overview", "home-handle"])
     cache.writeCached(ownerA, key, { ok: true, ownerId: ownerA });
   const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
   const pending = cache.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
   cache.invalidateMoneyReads();
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4"])
+  for (const key of ["home-wallet", "your-causes", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4"])
     assert.equal(cache.readCached(ownerA, key), null, `${key} is dropped`);
   // Nothing in these changes with a payment: the photo, You (name, wallet, email, counts) and Home's @username.
   for (const key of ["account-photo", "you-overview", "home-handle"])

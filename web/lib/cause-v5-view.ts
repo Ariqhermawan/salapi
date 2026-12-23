@@ -284,6 +284,8 @@ export type CauseV5HomeRow = {
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
   /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
   poolUnits: string;
+  /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview. */
+  onProfile: boolean;
   money: CauseV5HomeMoney;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */

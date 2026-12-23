@@ -460,7 +460,7 @@ test("organizer copy has every phrase in Tagalog, Indonesian and Vietnamese with
   }
 });
 
-test("Create, Your causes and Manage are signed-in screens and the launched screen never opens a D4 cause", () => {
+test("Create, the old list of causes and Manage are signed-in screens and the launched screen never opens a D4 cause", () => {
   const createPage = source("../app/create/page.tsx");
   const livePage = source("../app/create/live/[id]/page.tsx");
   const listPage = source("../app/manage/page.tsx");
@@ -471,7 +471,8 @@ test("Create, Your causes and Manage are signed-in screens and the launched scre
   const feeStory = source("../components/screens/PrototypeFeeStory.tsx");
   assert.match(guard, /wallet\.code === "guest"\) redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next \}\)\}`\)/);
   assert.match(createPage, /await requireOrganizerSession\(next \? `\/create\?\$\{next\}` : "\/create"\)/);
-  assert.match(listPage, /await requireOrganizerSession\("\/manage"\)/);
+  // The list is a tab of the profile: a guest signs in first, then /manage leads there.
+  assert.match(listPage, /await requireOrganizerSession\("\/manage"\);\n {2}redirect\(YOUR_CAUSES_PATH\);/);
   assert.equal((manageAlias.match(/await requireOrganizerSession\(/g) ?? []).length, 2);
   assert.doesNotMatch(livePage, /campaigns/);
   assert.match(livePage, /wallet\.address !== result\.campaign\.config\.creator\) redirect\("\/create"\)/);
