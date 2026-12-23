@@ -41,8 +41,8 @@ function prove(books: Books, at: number) { books.claimable += books.held; books.
 
 /** The open fee and tips claimed on their way to the exchange, as far as `state` says. */
 function sendIncome(books: Books, state: CauseV5IncomeSend["state"], at: number) {
-  const amount = books.claimable, known = state === "sent" || state === "not_sent";
-  books.income = { id: "i1", state, amountUnits: known ? String(amount) : null, at, exchange: "binance", practice: books.network === "testnet",
+  const amount = books.claimable;
+  books.income = { id: "i1", state, amountUnits: state === "failed" ? null : String(amount), at, exchange: "binance", practice: books.network === "testnet",
     address: PREVIEW_ADDRESS, memo: PREVIEW_MEMO, hash: state === "sent" ? HASH : null };
   if (state === "failed") return;
   books.moved += amount; books.claimable = 0n;

@@ -126,6 +126,9 @@ test("the preview adds up: donated is what is left, what was withdrawn and nothi
     const view = previewView(state, network);
     const out = view.withdrawals.filter(row => row.state !== "failed").reduce((sum, row) => sum + BigInt(row.grossUnits), 0n);
     assert.equal(BigInt(view.poolUnits) + out, BigInt(view.donatedUnits), `${state} ${network}`);
+    // Fee and tips that were claimed are in Personal, at the exchange, or on their way there.
+    const { last, sentUnits, movedUnits } = view.income, between = last?.state === "checking" || last?.state === "not_sent" ? BigInt(last.amountUnits!) : 0n;
+    assert.equal(BigInt(sentUnits) + BigInt(movedUnits) + between, BigInt(view.share.claimedUnits), `${state} ${network}`);
     assert.ok(previewActions(state, network));
   }
 });

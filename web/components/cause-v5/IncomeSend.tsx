@@ -28,7 +28,7 @@ const told = (result: CauseV5ViewResult): CauseV5ViewResult =>
 export function IncomeStatus({ view, actions, busy, act }: Props) {
   const { t } = useCauseV5();
   const { last, sentUnits } = view.income, ex = exchangeName(t, last?.exchange ?? "other", view.network === "testnet");
-  const stopped = !view.can.send.allowed;
+  const stop = view.can.send.allowed ? null : view.can.send.reason;
   return <>
     {BigInt(sentUnits) > 0n ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("Sent to {ex} · {amount}", { ex, amount: money(sentUnits) })}
       {last?.hash ? <> <Link className={styles.link} href={receiptHref(last.hash)}>{t("See receipt")}</Link></> : null}</p> : null}
@@ -38,7 +38,8 @@ export function IncomeStatus({ view, actions, busy, act }: Props) {
     </div> : last?.state === "not_sent" ? <div className={styles.standing} data-tone="warning">
       <div className={styles.standingHead}><RiErrorWarningLine size={20} aria-hidden /><b>{t("Not sent to {ex} yet", { ex })}</b></div>
       <p>{t("{amount} is safe in your Personal wallet. It has not reached {ex}.", { amount: money(last.amountUnits ?? "0"), ex })}</p>
-      {stopped ? <p>{t("Salapi is checking this cause. For now this can only move to your Personal wallet.")}</p> : <>
+      {stop === "frozen" ? <p>{t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex })}</p>
+        : stop === "under_review" ? <p>{t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p> : <>
         <WalletButton busy={busy === "again"} disabled={busy !== null} onClick={() => void act("again", async () => told(await actions.sendIncomeAgain(last.id)
           .catch(() => readBack(actions, view.routeId, now => now.income.last?.state !== "not_sent"))))}>{t("Send again")}</WalletButton>
         <p>{t("This repeats only the last payment, to the same address.")}</p></>}
