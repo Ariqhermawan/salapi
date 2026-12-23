@@ -7,7 +7,7 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
@@ -388,6 +388,18 @@ test("money already in the cause wallet waits there too, its outcome is still to
   const told = await sent.actions.causeV5Reconcile("v5-7");
   assert.ok(told.ok);
   assert.equal(state(told.view), "sent");
+});
+
+test("a review of a report from before the cause was launched stops neither of the two payments", async () => {
+  const w = world();
+  report(w, "under_review", "v5-7", LAUNCHED - 1n);
+  assert.equal(state(await withdraw(w)), "sent");
+  const held = world();
+  held.chain.forward = "failed";
+  const id = (await withdraw(held)).withdrawals[0].id;
+  report(held, "under_review", "v5-7", LAUNCHED - 1n);
+  held.chain.forward = "ok";
+  assert.equal(await code(held.actions.causeV5SendAgain(id)), "ok");
 });
 
 /** Somewhere else: another exchange account, with its own memo. */
