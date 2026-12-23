@@ -45,6 +45,12 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 22 | No withdrawal is reviewed, signed or sent on while the team reviews a report on the cause. A report that only came in stops none, and one that cannot be read stops all | `an organizer who taps anything…`, and `a withdrawal waits while the team reviews a report…` in `cause-v5-withdraw.test.mts` |
 | 23 | An open report holds the proof, so the fee and tips, for at most 23 days from the oldest one still open. What a proof already unlocked can always be claimed. A report from before the cause was launched is about another cause, for this rule and for 22 | same, and `an open report holds the photos…` and `a report from before the cause was launched…` in `cause-v5-proof.test.mts` |
 | 24 | The exchange address of a withdrawal changes only while its money waits in the cause wallet, and only to one that passes every check of a first withdrawal. All of it then goes there in one payment, on the number the last attempt would have used, so the old and the new address are never both paid. Every exchange payment goes to the address on record | `an organizer who taps anything…`, and the tests from `an address that can no longer be paid…` on in `cause-v5-withdraw.test.mts`. The database holds it too: `20261224100000_cause_v5_change_address.sql` |
+| 25 | The fee and tips reach an exchange in two payments under one approval: the contract pays the organizer's Personal wallet, then that wallet pays exactly what the contract said it paid for that very claim. When nobody can say any more what it paid, the money stays in Personal | `an organizer who taps anything…`, and `cause-v5-income.test.mts` |
+| 26 | They go only to the address and memo of the cause's last withdrawal, and only once the organizer saw money arrive there. No other small first payment is made for them | same |
+| 27 | One claim pays the exchange at most once. Both hashes of each payment are saved before it is sent, and "Send again" is offered only while no payment for it landed, or still can. The database holds it too: `20261224110000_cause_v5_income_sends.sql` | same |
+| 28 | A review is good for one place: fee and tips approved for Personal are never sent on, and the other way round | `a review counts only for the figures and the place…` in `cause-v5-income.test.mts` |
+| 29 | Nothing goes to an exchange while the team reviews a report on the cause, or once it is frozen. What was on its way then waits in Personal. Moving what a proof unlocked to Personal is never stopped (23) | `an organizer who taps anything…`, and `a stopped or reviewed cause…` in `cause-v5-income.test.mts` |
+| 30 | When the records of these payments can't be read or saved, nothing is claimed for an exchange, and "Move to Personal" works as before | `before the migration…` and `a send that can't be saved…` in `cause-v5-income.test.mts` |
 
 ## What the rules do not promise
 
@@ -58,5 +64,9 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
   Activity shows it meanwhile, the cause's list of gifts does not.
 - A gift that never landed stays "confirming" when its wallet number went to another payment, a later gift to the same cause
   landed too, and neither the RPC nor Horizon knows it: nobody can prove what became of it. The same goes for a refund.
+- Fee and tips on their way to an exchange stay "Checking with Stellar" when the first look at that payment comes after the RPC
+  forgot it, another payment of the Personal wallet took its number, and Horizon does not know it. They are never sent again
+  on a guess; the header of `20261224110000_cause_v5_income_sends.sql` says how the owner frees them. Until then new fee and
+  tips of that cause can still move to Personal.
 - The fake network of **S** follows Stellar's rules as `scripts/cause-v5-world.mts` writes them down. It is no proof about
   Stellar itself.

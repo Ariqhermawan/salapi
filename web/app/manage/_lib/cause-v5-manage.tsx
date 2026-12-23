@@ -2,8 +2,9 @@ import "server-only";
 
 import { notFound } from "next/navigation";
 import {
-  causeV5CheckDestination, causeV5ConfirmAddress, causeV5ConfirmProof, causeV5ConfirmShare, causeV5ConfirmWithdraw, causeV5MarkSeen,
-  causeV5PrepareAddress, causeV5PrepareProof, causeV5PrepareShare, causeV5PrepareWithdraw, causeV5Reconcile, causeV5SendAgain,
+  causeV5CheckDestination, causeV5ConfirmAddress, causeV5ConfirmIncomeSend, causeV5ConfirmProof, causeV5ConfirmShare, causeV5ConfirmWithdraw, causeV5KeepIncome,
+  causeV5MarkSeen, causeV5PrepareAddress, causeV5PrepareIncomeSend, causeV5PrepareProof, causeV5PrepareShare, causeV5PrepareWithdraw, causeV5Reconcile,
+  causeV5SendAgain, causeV5SendIncomeAgain,
 } from "@/app/cause-v5-actions";
 import { causeV5CheckSetting, causeV5ConfirmSetting, causeV5PrepareSetting } from "@/app/cause-v5-settings-actions";
 import ManageScreen from "@/components/cause-v5/ManageScreen";
@@ -20,6 +21,8 @@ const ACTIONS: CauseV5OrganizerActions = {
   prepareAddress: causeV5PrepareAddress, confirmAddress: causeV5ConfirmAddress, reconcile: causeV5Reconcile, markSeen: causeV5MarkSeen, prepareProof: causeV5PrepareProof, confirmProof: causeV5ConfirmProof,
   prepareShare: causeV5PrepareShare, confirmShare: causeV5ConfirmShare,
   prepareSetting: causeV5PrepareSetting, confirmSetting: causeV5ConfirmSetting, checkSetting: causeV5CheckSetting,
+  prepareIncomeSend: causeV5PrepareIncomeSend, confirmIncomeSend: causeV5ConfirmIncomeSend,
+  sendIncomeAgain: causeV5SendIncomeAgain, keepIncome: causeV5KeepIncome,
 };
 
 /**

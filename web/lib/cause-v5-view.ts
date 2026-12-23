@@ -18,7 +18,7 @@ export type CauseV5Exchange = "binance" | "other";
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
   | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
-  | "proof_needed" | "nothing_to_claim" | "ended" | "unavailable";
+  | "proof_needed" | "nothing_to_claim" | "address_not_confirmed" | "ended" | "unavailable";
 export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
 
 /** One withdrawal as Stellar recorded it, for donors. The exchange, its address and its memo are never in here. */
@@ -157,6 +157,38 @@ export type CauseV5Share = {
   claimedUnits: string;
 };
 
+/**
+ * The fee and tips sent on to the exchange: the contract pays the Personal wallet, then that wallet pays the exchange.
+ * - `checking`: an outcome is not known yet. No button: it is reconciled, never sent again.
+ * - `not_sent`: the claim landed, and the payment to the exchange provably did not. The money is in the Personal wallet.
+ * - `sent`: both landed on Stellar.
+ * - `failed`: the claim provably did not land, so nothing left the cause.
+ */
+export type CauseV5IncomeSend = {
+  id: string;
+  state: "checking" | "not_sent" | "sent" | "failed";
+  /** What the contract said the claim paid. Null until it is known to have landed. */
+  amountUnits: string | null;
+  at: number;
+  exchange: CauseV5Exchange;
+  practice: boolean;
+  address: string;
+  memo: string;
+  /** The payment to the exchange, for "See receipt". Null until it is known to have landed. */
+  hash: string | null;
+};
+export type CauseV5Income = {
+  can: CauseV5Capability;
+  /** The exchange this cause's last withdrawal went to, once the organizer saw money arrive there. */
+  destination: Omit<CauseV5Destination, "verified"> | null;
+  /** The newest send, or null when there is none or its money was left in the Personal wallet. */
+  last: CauseV5IncomeSend | null;
+  /** What was claimed, in two parts: what reached the exchange this way, and what stays in the Personal wallet. A send that
+   *  is still open is in neither: `last` tells it. */
+  sentUnits: string;
+  movedUnits: string;
+};
+
 /** Step 2 opens again after every new withdrawal; step 3 is `done` only after the money moved. */
 export type CauseV5StepState = "locked" | "open" | "done";
 
@@ -189,6 +221,7 @@ export type CauseV5OrganizerView = {
   /** Newest first. */
   withdrawals: CauseV5Withdrawal[];
   share: CauseV5Share;
+  income: CauseV5Income;
   proofCount: number;
   lastProofAt: number | null;
   /** False when the saved withdrawals could not be read: the contract's figures still show, every button is off. */
@@ -292,7 +325,7 @@ export type CauseV5AddressCode =
 
 export type CauseV5ActionCode =
   | CauseV5AddressCode | CauseV5BlockReason
-  | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent"
+  | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
   | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
 export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
@@ -306,6 +339,8 @@ export type CauseV5WithdrawReview = {
   ok: true; intentId: string; expiresAt: number; first: boolean; note: string;
   grossUnits: string; arriveUnits: string; vaultUnits: string; salapiUnits: string; organizerUnits: string;
 };
+
+export type CauseV5IncomeReview = { ok: true; intentId: string; expiresAt: number; amountUnits: string } & Pick<CauseV5Destination, "exchange" | "address" | "memo">;
 
 /** The `actions` prop. Every write answers with the latest view, so the screen always shows what the server read. */
 export type CauseV5OrganizerActions = {
@@ -332,4 +367,12 @@ export type CauseV5OrganizerActions = {
   confirmSetting(intentId: string): Promise<CauseV5ViewResult>;
   /** What became of a setting nobody saw land: `checking` while that is still unknown. Never sends. */
   checkSetting(routeId: string): Promise<CauseV5ViewResult>;
+  /** Reviews sending the open fee and tips to the exchange of the last withdrawal. Nothing moves yet. */
+  prepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure>;
+  /** Claims them into the Personal wallet, then sends exactly what the claim paid on to the reviewed address. */
+  confirmIncomeSend(intentId: string): Promise<CauseV5ViewResult>;
+  /** Repeats only the payment to the exchange of a `not_sent` one. */
+  sendIncomeAgain(sendId: string): Promise<CauseV5ViewResult>;
+  /** Leaves the money of a `not_sent` one in the Personal wallet, for good. */
+  keepIncome(sendId: string): Promise<CauseV5ViewResult>;
 };
