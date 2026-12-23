@@ -48,7 +48,7 @@ A $10 donation to a cause with a 5% organizer fee:
 ```mermaid
 flowchart TD
   D["Donor gives $10"] --> C["Cause contract<br/>on Stellar"]
-  C --->|"proof, then<br/>3 donor ratings"| P["Cause $9.30<br/>Organizer $0.50<br/>Vault $0.10<br/>Salapi $0.10"]
+  C ---->|"proof, then<br/>3 donor ratings"| P["Cause $9.30<br/>Organizer $0.50<br/>Vault $0.10<br/>Salapi $0.10"]
   C -->|"deadline<br/>missed"| R["Refund to donors"]
   classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
   class C,P main
