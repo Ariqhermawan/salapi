@@ -183,6 +183,8 @@
 /* Check before you send. */
 .notice { display: flex; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--sl-tint); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .notice > svg { flex: none; color: var(--sl-info-ink); }
+.notice[data-tone='warning'] { background: var(--sl-warning-tint); }
+.notice[data-tone='warning'] > svg { color: var(--sl-warning); }
 .notice b { display: block; font: 500 16px/22px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
 .notice p { padding-top: 2px; color: var(--sl-sub); }
 .rowLabel { flex: 1; min-width: 0; color: var(--sl-sub); font: 400 16px/22px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }

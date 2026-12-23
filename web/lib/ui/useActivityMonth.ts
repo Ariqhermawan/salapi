@@ -1,34 +1,60 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
 import { readWalletActivityMonth } from "@/lib/ui/wallet-activity-read";
 import { monthTotalsFromJson, type WebActivityTotals } from "@/lib/web-activity";
+
+type MonthRead = { totals: WebActivityTotals; complete: boolean };
+/** `head`: the newest movement on the list when the month was read, so a total from before a later one is known as such. */
+type KeptMonth = MonthRead & { head: unknown };
+
+const monthOf = (key: string) => {
+  const [owner, from, to] = key.split(":");
+  // Under /api/account/, so a money write drops it like every balance and movement (lib/ui/private-cache.ts).
+  return { owner, from: Number(from), to: Number(to), path: `${PRIVATE_KEYS.activity}/month:${from}:${to}` };
+};
+/** The server's answer for `owner`, kept with its `head`, or null: a failure, another account's, or malformed. */
+function monthAnswer(value: unknown, owner: string): KeptMonth | null {
+  const answer = value as { ok?: unknown; ownerId?: unknown; complete?: unknown; head?: unknown } | null | undefined;
+  const totals = answer?.ok === true && answer.ownerId === owner && typeof answer.complete === "boolean" ? monthTotalsFromJson(answer) : null;
+  return totals && { totals, complete: answer!.complete as boolean, head: answer!.head };
+}
+function keptMonth(key: string): KeptMonth | null {
+  if (!key) return null;
+  const { owner, path } = monthOf(key);
+  return monthAnswer(readCached(owner, path)?.value, owner);
+}
 
 /**
  * One calendar month of the signed-in wallet, totalled by the server (app/api/account/activity/month), which reads past
  * the rows a screen has loaded. `key` is "owner:from:to" (lib/web-activity monthRange), empty for no read; `refreshKey`
- * is the newest movement's id. Null until it answers; a read that fails after one that worked keeps that one.
+ * is the newest movement's id. The last answer this device kept for the account and month shows at once and the read
+ * replaces it; with none kept, null until it answers. A read that fails leaves the one shown, unless a movement is newer
+ * than it: then "failed", as with none kept, for that total would leave the movement out.
  */
-export function useActivityMonth(key: string, refreshKey: string | null): { totals: WebActivityTotals; complete: boolean } | "failed" | null {
-  const [read, setRead] = useState<{ key: string; totals: WebActivityTotals; complete: boolean } | { key: string; failed: true } | null>(null);
-  const seenHead = useRef<string | null>(null);
+export function useActivityMonth(key: string, refreshKey: string | null): MonthRead | "failed" | null {
+  const [read, setRead] = useState<{ key: string; last: KeptMonth | null; failedAt: string | null } | null>(null);
+  const running = useRef<AbortController | null>(null);
   useEffect(() => {
-    // Read once the list is ready (its head known), then again past the server's few-second copy for each new head.
+    // A newer read replaces this one. Leaving the screen does not stop it: its answer is kept for the next visit.
+    running.current?.abort();
+    // Read once the list is ready (its head known), then again for each new head.
     if (!key || !refreshKey) return;
-    const fresh = seenHead.current !== null && seenHead.current !== refreshKey;
-    seenHead.current = refreshKey;
-    const [, from, to] = key.split(":").map(Number);
-    const controller = new AbortController();
-    readWalletActivityMonth(from, to, controller.signal, fresh)
-      .then(value => {
-        const answer = value as { ok?: unknown; complete?: unknown } | null;
-        const totals = answer?.ok === true && typeof answer.complete === "boolean" ? monthTotalsFromJson(answer) : null;
-        setRead(current => totals ? { key, totals, complete: answer!.complete as boolean }
-          : current?.key === key && "totals" in current ? current : { key, failed: true });
-      },
-        () => { if (!controller.signal.aborted) setRead(current => current?.key === key && "totals" in current ? current : { key, failed: true }); });
-    return () => controller.abort();
+    const { owner, from, to, path } = monthOf(key);
+    const { signal } = running.current = new AbortController();
+    const since = Date.now();
+    // Past the server's few-second copy when that could be from before the newest movement, or before a money write (which
+    // dropped the one kept here).
+    const fresh = keptMonth(key)?.head !== refreshKey;
+    void readWalletActivityMonth(from, to, signal, fresh).catch(() => null).then(value => {
+      if (signal.aborted) return;
+      const answer = { ...(value as object | null), head: refreshKey }, last = monthAnswer(answer, owner);
+      if (last) writeCached(owner, path, answer, { since });
+      setRead(now => last ? { key, last, failedAt: null } : { key, last: now?.key === key ? now.last : null, failedAt: refreshKey });
+    });
   }, [key, refreshKey]);
-  if (read?.key !== key) return null;
-  return "totals" in read ? read : "failed";
+  const own = read?.key === key ? read : null;
+  const last = own?.last ?? keptMonth(key);
+  return own?.failedAt && own.failedAt !== last?.head ? "failed" : last;
 }

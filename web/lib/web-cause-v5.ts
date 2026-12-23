@@ -1,6 +1,7 @@
 /**
- * A Cause v5 in the web version's Donate popup. No catalog lists one while SALAPI_CAUSE_V5 is `preview`, so the popup
- * reads the cause, its story and its latest gifts by id, from the public answer its own page is drawn from.
+ * A Cause v5 in the web version's Donate popup. No catalog lists one while SALAPI_CAUSE_V5 is `preview`, and one hidden
+ * from the lists never is there, so the popup reads the cause, its story and its latest gifts by id, from the public
+ * answer its own page is drawn from.
  */
 import { causeV5CatalogCause, fetchCauseV5 } from "./cause-v5-card.ts";
 import type { CauseV5PublicView } from "./cause-v5-view.ts";

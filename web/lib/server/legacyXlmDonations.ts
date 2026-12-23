@@ -1,6 +1,7 @@
 import "server-only";
 
 import { usdcRolloutPhase, type UsdcRolloutPhase } from "@/lib/server/usdcRollout";
+import { VAULT_HIDDEN } from "@/lib/vault-key";
 
 /*
  * [C17] The earlier Testnet XLM donation flows close to new gifts at the flip (DESIGN.md PR-17b, owner Q10 "close"),
@@ -33,9 +34,9 @@ export function refuseLegacyXlmDonation(phase: UsdcRolloutPhase = usdcRolloutPha
   if (!legacyXlmDonationsOpen(phase)) throw new Error(LEGACY_XLM_DONATIONS_CLOSED);
 }
 
-/** Throws LEGACY_XLM_VAULT_CLOSED in `default` (the original D3 vault's contribute); a no-op in `off` and `preview`. */
-export function refuseLegacyXlmVaultContribution(phase: UsdcRolloutPhase = usdcRolloutPhase()): void {
-  if (!legacyXlmDonationsOpen(phase)) throw new Error(LEGACY_XLM_VAULT_CLOSED);
+/** Throws LEGACY_XLM_VAULT_CLOSED (the original D3 vault's contribute) in `default`, and in every phase while the Vault is hidden. */
+export function refuseLegacyXlmVaultContribution(phase: UsdcRolloutPhase = usdcRolloutPhase(), hidden = VAULT_HIDDEN): void {
+  if (hidden || !legacyXlmDonationsOpen(phase)) throw new Error(LEGACY_XLM_VAULT_CLOSED);
 }
 
 /** Throws LEGACY_XLM_CREATE_CLOSED in `default`, before anything is read or signed; a no-op in `off` and `preview`. */

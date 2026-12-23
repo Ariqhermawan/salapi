@@ -418,31 +418,39 @@
   const isReduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const LEAVE_MS = 200, FLOOR_MS = 1300, BACK_FLOOR_MS = 850, REDUCED_FLOOR_MS = 500;
+  const LEAVE_MS = 200, FLOOR_MS = 1300, REDUCED_FLOOR_MS = 500;
   const MAX_WAIT_MS = 3000;
-  function floorFor(way) { return isReduced() ? REDUCED_FLOOR_MS : way === "in" ? FLOOR_MS : BACK_FLOOR_MS; }
   function revealAt(readyAt, since, floor) {
     // A cold visit lifts the veil as soon as the hero is drawn: no floor of its own (owner, 10 Dec 2026).
     return since !== null ? Math.max(readyAt, since + floor) : readyAt;
   }
-  function leaveTo(href, pressed) {
-    if (!veil) return location.assign(href);
-    const at = Date.now();
+  // /web only keeps the choice of the web version and goes on to the link's screen (app/web/route.ts). A browser that has
+  // kept it already goes there itself, one answer of the server less.
+  function direct(href) {
     const next = new URL(href, location.href);
-    // The app itself (from a phone or tablet) opens at once under the veil and never comes back through this page's.
+    return next.pathname === "/web" && /(?:^|; )salapi_view=web(?:;|$)/.test(document.cookie)
+      ? withCampaign(next.searchParams.get("screen") || "/app") : href;
+  }
+  function leaveTo(link, pressed) {
+    const href = direct(link);
+    if (!veil) return location.assign(href);
+    const next = new URL(href, location.href);
+    // The app itself (the web version, or from a tablet) opens at once under the veil and never comes back through this page's.
     const away = next.pathname !== location.pathname;
-    const way = away || next.searchParams.get("view") === "app" ? "in" : "out";
-    const floor = floorFor(way);
-    if (!away) try { sessionStorage.setItem(veilKey, `${at} ${floor} ${way}`); } catch {}
+    // Only the page with a phone in it (Try with Mobile Version) is waited for with a drawing of one, and that drawing is
+    // given its time; every other way passes under the plain veil, for as long as its page takes.
+    const phone = !away && next.searchParams.get("view") === "app";
+    const floor = isReduced() ? REDUCED_FLOOR_MS : FLOOR_MS;
+    if (phone) try { sessionStorage.setItem(veilKey, `${Date.now()} ${floor}`); } catch {}
     pressed?.setAttribute("data-pressed", "");
     root.setAttribute("data-lp-leaving", "");
     veil.style.setProperty("--t", "0ms");
     veil.style.setProperty("--floor", `${floor}ms`);
     delete veil.dataset.play;
     void veil.offsetWidth;
-    veil.dataset.play = way;
-    // The veil takes the colour of the page it opens: Try the App's light stage, the hero's night blue.
-    veil.dataset.tone = !away && next.searchParams.get("view") === "app" ? "light" : "dark";
+    veil.dataset.play = "in";
+    // The veil takes the colour of the page it opens: the phone page's light stage, or the hero's night blue.
+    veil.dataset.tone = phone ? "light" : "dark";
     veil.dataset.state = "on";
     setTimeout(() => location.assign(href), isReduced() || away ? 0 : LEAVE_MS);
   }

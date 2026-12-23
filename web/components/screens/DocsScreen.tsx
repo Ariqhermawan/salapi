@@ -16,6 +16,7 @@ import { useT } from "@/components/I18nProvider";
 import { isLocalPreview } from "@/lib/local-preview";
 import { docsCopy, type DocsContractKey, type DocsCopy, type DocsEvidenceKey, type DocsMilestoneKey } from "@/lib/i18n/docs";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { VAULT_HIDDEN } from "@/lib/vault-key";
 import { Chip, ScreenHeader, accountKitStyles as kit, useToast } from "./AccountKit";
 import learn from "./PrototypeLearnScreen.module.css";
 import styles from "./DocsScreen.module.css";
@@ -24,7 +25,8 @@ export type DocsContract = [DocsContractKey, string];
 
 const REPO = "https://github.com/Ariqhermawan/salapi";
 const TX = "https://stellar.expert/explorer/testnet/tx/";
-const RULE_LINKS = ["/causes", "/vault"];
+/** No link where the Disaster Vault is hidden (lib/vault-key.ts). */
+const RULE_LINKS = ["/causes", ...VAULT_HIDDEN ? [] : ["/vault"]];
 
 function evidenceLinks(ref: string): [DocsEvidenceKey, string, ReactNode][] {
   return [
@@ -88,7 +90,7 @@ function ContractRow({ contract: [key, id], copy, onCopy }: { contract: DocsCont
 export default function DocsScreen({ active, archive, sourceRef }: { active: DocsContract[]; archive: DocsContract[]; sourceRef: string }) {
   const back = useGoBack("/app");
   const { locale } = useT();
-  const copy = docsCopy(locale);
+  const copy = docsCopy(locale, active.some(([key]) => key === "causesV5"));
   const [toast, showToast] = useToast();
   const copyId = (id: string) => void (navigator.clipboard?.writeText(id) ?? Promise.reject()).then(() => showToast(copy.copied), () => showToast(copy.copyFailed));
 
@@ -104,7 +106,7 @@ export default function DocsScreen({ active, archive, sourceRef }: { active: Doc
       {isLocalPreview ? <p className={styles.sub}>{copy.preview}</p> : null}
       <div className={styles.quick}>
         <Link href="/learn" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}><RiBookOpenLine size={16} aria-hidden="true" />{copy.howItWorks}</Link>
-        <Link href="/transparency" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}>{copy.transparency}</Link>
+        {VAULT_HIDDEN ? null : <Link href="/transparency" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}>{copy.transparency}</Link>}
       </div>
     </section>
 
@@ -243,7 +245,7 @@ function WebDocs({ copy, active, archive, sourceRef, onBack }: { copy: DocsCopy;
           {isLocalPreview ? <p>{copy.preview}</p> : null}
           <div className={styles.quick}>
             <Link href="/learn" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}><RiBookOpenLine size={16} aria-hidden="true" />{copy.howItWorks}</Link>
-            <Link href="/transparency" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}>{copy.transparency}</Link>
+            {VAULT_HIDDEN ? null : <Link href="/transparency" className={`${kit.btn} ${kit.btnSmall} ${kit.btnSecondary}`}>{copy.transparency}</Link>}
           </div>
         </section>
 

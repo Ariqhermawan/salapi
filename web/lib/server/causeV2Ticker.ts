@@ -1,9 +1,11 @@
 import "server-only";
 
 import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
-import { readCauseV2TickerPage, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
+import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { readCauseV2TickerPage, type CauseV2TickerCampaign, type CauseV2TickerPage } from "@/lib/cause-v2-recent-donations";
 import { isLocalPreview } from "@/lib/local-preview";
 import { verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { readPublicAccountPhotoVersions } from "@/lib/server/publicAccountPhoto";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -16,18 +18,27 @@ const timeout = () => AbortSignal.timeout(4_000);
 
 export type CauseV2TickerResult = { ok: true; page: CauseV2TickerPage } | { ok: false; error: string };
 
+/** A Cause v5 record as the open check reads every cause. */
+function tickerCampaignV5(raw: unknown): CauseV2TickerCampaign & { config: { token: string } } {
+  const { id, state, unlisted, createdAt, goal, donated, token, deadline } = parseCauseV5Campaign(raw);
+  return { id: id.toString(), state: state === "Open" ? "Funding" : state, paused: state === "Paused", unlisted, createdAt: createdAt.toString(),
+    goal: goal.toString(), netTotal: donated.toString(), config: { token, fundingDeadline: deadline.toString() } };
+}
+
 /**
  * Home's LIVE strip for the requested open causes (rules: lib/cause-v2-recent-donations.ts). The causes are checked
  * open on Stellar here, the same way the Home catalog checks them, so a request cannot read the donations of an
  * unlisted, paused or closed cause. Never throws. `deployment` is the namespace's deployment (Cause v2 for the
- * cause-campaign-v2 route); each campaign must carry that deployment's token.
+ * cause-campaign-v2 route, Cause v5 for its own, whose gifts are in the same table); each campaign must carry that
+ * deployment's token.
  */
 export async function publicCauseV2TickerPage(ids: readonly string[],
   deployment: CauseDeployment | null = causeDeployment("v2")): Promise<CauseV2TickerResult> {
   const unavailable = { ok: false as const, error: "Recent donations are unavailable." };
   if (isLocalPreview || !supabaseAdminConfigured()) return unavailable;
   try {
-    const contractId = await verifiedCauseDeployment(deployment);
+    const v5 = deployment?.key === "v5";
+    const contractId = v5 ? (await verifiedCauseV5()).contractId : await verifiedCauseDeployment(deployment);
     const admin = createSupabaseAdmin();
     const page = await readCauseV2TickerPage(ids, {
       async campaigns(wanted) {
@@ -35,7 +46,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[],
           readContract(contractId, "clock"),
           Promise.all(wanted.map(async id => {
             try {
-              const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(BigInt(id))]));
+              const campaign = (v5 ? tickerCampaignV5 : parseCauseV2Campaign)(await readContract(contractId, "campaign", [sc.u64(BigInt(id))]));
               return campaign.config.token === deployment?.tokenSac ? campaign : null;
             } catch { return null; }
           })),
@@ -62,7 +73,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[],
       },
       usernameOf: wallet => readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
       photos: candidates => readPublicAccountPhotoVersions(candidates),
-    });
+    }, deployment?.key);
     return { ok: true, page };
   } catch {
     return unavailable;

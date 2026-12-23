@@ -22,7 +22,7 @@ export type CauseV2CatalogResult = {
 export type CauseCatalogListing = { role: "current" | "archive"; listed: boolean };
 
 /** One USDC namespace's list as `/causes` draws it in its HTML (lib/server/causePublicRoutes.ts, firstCausesList). */
-export type UsdcCatalogSet = { source: "v3" | "v4"; listing: CauseCatalogListing; causes: CauseV2CatalogCause[]; now: string };
+export type UsdcCatalogSet = { source: "v3" | "v4" | "v5"; listing: CauseCatalogListing; causes: CauseV2CatalogCause[]; now: string };
 
 /**
  * A Cause v1 or v2 page without the fields (a server from before them, or a fixture) is a listed main-list page, as it

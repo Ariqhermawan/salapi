@@ -1,6 +1,7 @@
 /**
- * A Cause v5 cause as the row every cause card already draws. While SALAPI_CAUSE_V5 is `preview` no catalog lists one, so
- * a saved cause and the web Donate popup read it by its id from the public API, which is open to anyone with its link.
+ * A Cause v5 cause as the row every cause card already draws. While SALAPI_CAUSE_V5 is `preview` no catalog lists one (and
+ * one hidden from the lists never is in them), so a saved cause and the web Donate popup read it by its id from the public
+ * API, which is open to anyone with its link.
  */
 import { causeV5RouteId } from "./cause-deployment.ts";
 import type { CauseV2CatalogCause } from "./cause-v2-catalog.ts";

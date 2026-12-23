@@ -92,7 +92,7 @@ export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind"
   }
   if (item.direction === "sent") {
     if (type === "campaign-donation") return line("Your {amount} donation was confirmed", "donated");
-    if (type === "disaster-contribution") return line("Your {amount} reached the Disaster Vault", "vault");
+    if (type === "disaster-contribution") return line("Your {amount} for disaster relief was confirmed", "vault");
     if ((type === "arisan-funding" || type === "paluwagan-funding") && room) return line("Your {amount} deposit is locked in {room}", "room", { room });
     if (type === "wallet-withdrawal") return line("Your withdrawal of {amount} was confirmed", "withdraw");
     return handle ? line("@{name} received your {amount}", "sent", { name: handle }) : line("You sent {amount}", "sent");
@@ -101,7 +101,7 @@ export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind"
   if (type === "arisan-win" || type === "paluwagan-payout") return line("You received the {amount} pot", "room");
   if (type === "campaign-refund") return line("Your {amount} refund arrived", "payout");
   if (type === "campaign-payout") return line("{amount} released to you", "payout");
-  if (type === "disaster-payout") return line("You received {amount} from the Disaster Vault", "vault");
+  if (type === "disaster-payout") return line("You received {amount} for disaster relief", "vault");
   // A new wallet is funded by the Testnet faucet: the source's "Top up" (the Top up filter reads the same record).
   if (item.kind === "account-created") return line("Top up of {amount} credited", "topup");
   return handle ? line("@{name} sent you {amount}", "received", { name: handle }) : line("You received {amount}", "received");

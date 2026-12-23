@@ -247,7 +247,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
 
     {standaloneCreate && <Card style={panel}>
       <h2 style={{ margin: 0, fontSize: 20 }}>{copy.create}</h2>
-      {!viewer && !isLocalPreview ? <><p style={small}>{copy.guest}</p><Link href={`/signin?next=${encodeURIComponent("/create?kind=recurring")}`} style={{ color: T.action }}>{text.signIn}</Link></> : <>
+      {!viewer && !isLocalPreview ? <><p style={small}>{copy.guest}</p><Link href={`/signin?next=${encodeURIComponent("/create")}`} style={{ color: T.action }}>{text.signIn}</Link></> : <>
         <label style={field}>{copy.title}<input style={input} maxLength={120} value={title} onChange={e => setTitle(e.target.value)} disabled={locked} /></label>
         <div style={grid}>
           <label style={field}>{copy.beneficiary}<input style={input} value={beneficiary} onChange={e => setBeneficiary(e.target.value)} disabled={locked} autoCapitalize="characters" /></label>
@@ -280,8 +280,8 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
     </Card>}
 
     {!standaloneCreate && view && !view.ok && <Card style={panel}><h2>{text.unavailable}</h2><p role="alert" style={small}>{view.error}</p></Card>}
-    {!standaloneCreate && view?.ok && !id && campaigns.length === 0 && <Card style={panel}><p style={{ margin: 0 }}>{copy.noCampaigns}</p>{viewer ? <Link href="/create?kind=recurring" style={{ color: T.action }}>{copy.create}</Link>
-      : !isLocalPreview && <Link href={`/signin?next=${encodeURIComponent("/create?kind=recurring")}`} style={{ color: T.action }}>{text.signInToCreate}</Link>}</Card>}
+    {!standaloneCreate && view?.ok && !id && campaigns.length === 0 && <Card style={panel}><p style={{ margin: 0 }}>{copy.noCampaigns}</p>{viewer ? <Link href="/create" style={{ color: T.action }}>{copy.regular}</Link>
+      : !isLocalPreview && <Link href={`/signin?next=${encodeURIComponent("/create")}`} style={{ color: T.action }}>{text.signInToCreate}</Link>}</Card>}
     {!standaloneCreate && view?.ok && !id && campaigns.map(item => {
       const status = item.state === "Funding" ? fundingLabel : item.state === "Scheduled" ? copy.scheduled
         : item.state === "PendingProof" ? copy.proofReview : item.state === "Refundable" ? copy.refundable

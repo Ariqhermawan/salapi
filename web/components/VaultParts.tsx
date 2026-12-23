@@ -237,12 +237,14 @@ const shortUsdc = (units: string) => formatUsdcList(units).replace(/\.00$/, "");
  * receipt then reads its dollars at the time (`time`, the ledger close in seconds) or "Value unavailable", and the vault
  * today as the "≈" estimate, never an XLM amount.
  */
-export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null, fresh = false }: {
+export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd, vaultBalanceStroops, onDone, asset = "XLM", time = null, fresh = false, vaultHidden = false }: {
   // undefined while the pool read after the write runs: the line keeps its place, so nothing below it moves.
   hash: string; link: string; amountStroops: string; amountUsd?: string | null; vaultBalanceStroops: string | null | undefined; onDone: () => void;
   asset?: "XLM" | "USDC"; time?: number | null;
   /** The receipt the Contribute flow ends on: its balance rolls up by this gift once (board J1). */
   fresh?: boolean;
+  /** A kept receipt while the Vault is hidden (lib/vault-key.ts): the gift alone, with no Vault name, balance or invitation. */
+  vaultHidden?: boolean;
 }) {
   const { locale, currency } = useT();
   const copy = disasterVaultCopy(locale);
@@ -253,7 +255,7 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
   const atTime = useXlmValuesAtTime(dollarsOnly && !amountUsd
     ? [{ key: hash, stroops: amountStroops, at: typeof time === "number" && Number.isFinite(time) ? time * 1000 : null }] : [], dollarsOnly && !amountUsd);
   if (asset === "USDC") return <UsdcContributionReceipt hash={hash} link={link} amountUnits={amountStroops} amountUsd={amountUsd}
-    vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} fresh={fresh} />;
+    vaultBalanceUnits={vaultBalanceStroops} onDone={onDone} shareUrl={shareUrl} setShareUrl={setShareUrl} copy={copy} fresh={fresh} vaultHidden={vaultHidden} />;
   const exactXlm = `${formatStroops(amountStroops)} XLM`;
   const roundedXlm = `${formatXlmDisplay(amountStroops)} XLM`;
   // A dollars-only viewer's XLM gift: the dollars chosen, else its dollars at its time, never its XLM.
@@ -266,8 +268,8 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
   const balance = vaultFigure === null ? null : <VaultBalance copy={copy} figure={vaultFigure} pulse={0}
     sentence={copy("The vault now holds {amount}").replace("{amount}", vaultFigure)} chip={copy("+{amount} from you").replace("{amount}", amountLabel)} />;
   return <div ref={screen} className={styles.success}>
-    <SuccessHero title={copy("Thank you!")} line={`${copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={balance} />
-    <VaultPurpose copy={copy} />
+    <SuccessHero title={copy("Thank you!")} line={`${copy(vaultHidden ? "You gave {amount} for disaster relief" : "You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={vaultHidden ? null : balance} />
+    {vaultHidden ? null : <VaultPurpose copy={copy} />}
     <Rows>
       <ListRow label={copy("Amount")} value={dollarsOnly ? <TwoLine main={amountUsd ? usdLabel(amountUsd) : giftDollars ?? ""} />
         : <TwoLine main={amountUsd ? usdLabel(amountUsd) : exactXlm} sub={amountUsd ? exactXlm : usdEstimate ? `≈ ${usdEstimate}` : undefined} />} />
@@ -279,7 +281,7 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
       </a>
     </Rows>
     <PinnedBar>
-      <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>
+      {vaultHidden ? null : <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>}
       <button type="button" className={`${styles.button} ${styles.primary}`} onClick={onDone}>{copy("Done")}</button>
     </PinnedBar>
     {shareUrl ? <VaultGiftShareSheet amount={amountLabel} url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
@@ -287,9 +289,9 @@ export function VaultContributionReceipt({ hash, link, amountStroops, amountUsd,
 }
 
 /** The USDC vault's receipt: the same rows as the XLM one, every figure in exact dollars of Testnet USDC. */
-function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy, fresh }: {
+function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBalanceUnits, onDone, shareUrl, setShareUrl, copy, fresh, vaultHidden }: {
   hash: string; link: string; amountUnits: string; amountUsd?: string | null; vaultBalanceUnits: string | null | undefined; onDone: () => void;
-  shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string; fresh: boolean;
+  shareUrl: string | null; setShareUrl: (url: string | null) => void; copy: (phrase: string) => string; fresh: boolean; vaultHidden: boolean;
 }) {
   const amountLabel = amountUsd ? usdShortLabel(amountUsd) : formatUsdcList(amountUnits);
   const { shown, added } = useLiveBalance(vaultBalanceUnits, amountUnits, fresh);
@@ -300,8 +302,8 @@ function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBala
     sentence={typeof vaultBalanceUnits === "string" ? copy("The vault now holds {amount}").replace("{amount}", formatUsdcList(vaultBalanceUnits)) : ""}
     chip={added ? copy("+{amount} just now").replace("{amount}", shortUsdc(added.units)) : copy("+{amount} from you").replace("{amount}", amountLabel)} />;
   return <div ref={screen} className={styles.success}>
-    <SuccessHero title={copy("Thank you!")} line={`${copy("You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={balance} />
-    <VaultPurpose copy={copy} />
+    <SuccessHero title={copy("Thank you!")} line={`${copy(vaultHidden ? "You gave {amount} for disaster relief" : "You gave {amount} to the Disaster Vault").replace("{amount}", amountLabel)}.`} balance={vaultHidden ? null : balance} />
+    {vaultHidden ? null : <VaultPurpose copy={copy} />}
     <Rows>
       <ListRow label={copy("Amount")} value={<TwoLine main={formatUsdcExact(amountUnits)} sub={copy("Testnet USDC")} />} />
       <ListRow label={copy("Status")} value={confirmed(copy)} />
@@ -312,7 +314,7 @@ function UsdcContributionReceipt({ hash, link, amountUnits, amountUsd, vaultBala
       </a>
     </Rows>
     <PinnedBar>
-      <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>
+      {vaultHidden ? null : <button type="button" className={`${styles.button} ${styles.secondary}`} onClick={() => setShareUrl(`${window.location.origin}/vault`)}><RiShareLine size={18} aria-hidden="true" />{copy("Share")}</button>}
       <button type="button" className={`${styles.button} ${styles.primary}`} onClick={onDone}>{copy("Done")}</button>
     </PinnedBar>
     {shareUrl ? <VaultGiftShareSheet amount={amountLabel} url={shareUrl} onClose={() => setShareUrl(null)} /> : null}

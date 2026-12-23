@@ -2,10 +2,11 @@
 // file in that mode alone. One made-up story keeps every figure consistent: $120.00 donated with $3.00 in tips and a 5%
 // fee. The arithmetic is the real one (lib/cause-v5-money.ts), so a screen never shows a sum the contract would not give.
 import { grossForArrival, homeMoney, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./cause-v5-money.ts";
+import { FIRST_WITHDRAWAL_NOTE } from "./cause-v5-withdrawal.ts";
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
-export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "frozen", "frozen-held", "closed", "no-records", "no-fee"] as const;
+export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "not-sent-more", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "frozen", "frozen-held", "closed", "no-records", "no-fee"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 /** Valid Stellar addresses nobody holds a key for: the format check needs a real checksum. */
@@ -42,10 +43,10 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   const tips = state === "empty" ? 0n : usd(2.94);
   const books: Books = { donated, feeBps: state === "no-fee" ? 0 : 500, tips, network, withdrawals: [], provenUntil: 0, proofs: 0, moved: 0n, held: tips, feeHeld: 0n, claimable: 0n, verified: false, flag: state };
   const first = grossForArrival(MIN_WITHDRAW, books.feeBps), second = grossForArrival(usd(50), books.feeBps);
-  if (["checking", "not-sent", "frozen-held", "failed", "sent"].includes(state)) withdraw(books, first, "First withdrawal", ["not-sent", "frozen-held"].includes(state) ? "not_sent" : state as "checking", STARTED);
-  if (["f1", "f2", "moved", "again", "last", "all-out", "report", "frozen"].includes(state)) {
-    withdraw(books, first, "First withdrawal", "arrived", STARTED);
-    withdraw(books, second, "20 lamp heads, first batch", "arrived", STARTED + 5 * hour);
+  if (["checking", "not-sent", "reviewing-held", "frozen-held", "failed", "sent"].includes(state)) withdraw(books, first, FIRST_WITHDRAWAL_NOTE, ["not-sent", "reviewing-held", "frozen-held"].includes(state) ? "not_sent" : state as "checking", STARTED);
+  if (["not-sent-more", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "frozen"].includes(state)) {
+    withdraw(books, first, FIRST_WITHDRAWAL_NOTE, "arrived", STARTED);
+    withdraw(books, second, "20 lamp heads, first batch", state === "not-sent-more" ? "not_sent" : "arrived", STARTED + 5 * hour);
   }
   if (["f2", "moved", "again"].includes(state)) prove(books, STARTED + 48 * hour);
   if (["moved", "again"].includes(state)) { books.moved = books.claimable; books.claimable = 0n; }
@@ -64,6 +65,7 @@ function viewOf(books: Books): CauseV5OrganizerView {
   const no = (reason: Extract<CauseV5Capability, { allowed: false }>["reason"]): CauseV5Capability => ({ allowed: false, reason });
   const stopped = books.flag === "no-records" ? no("unavailable") : null;
   const frozen = books.flag === "frozen" || books.flag === "frozen-held", closed = frozen || books.flag === "closed";
+  const reviewing = books.flag === "reviewing" || books.flag === "reviewing-held";
   const row = last ?? null;
   return {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", network: books.network,
@@ -76,8 +78,9 @@ function viewOf(books: Books): CauseV5OrganizerView {
       share: books.claimable > 0n ? "open" : books.moved > 0n && books.held === 0n ? "done" : "locked",
     },
     can: {
-      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
-      proof: stopped ?? (books.flag === "report" ? no("open_report") : frozen ? no("frozen") : unproven ? { allowed: true } : no("nothing_new_to_prove")),
+      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : reviewing ? no("under_review") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
+      send: stopped ?? (frozen ? no("frozen") : reviewing ? no("under_review") : { allowed: true }),
+      proof: stopped ?? (books.flag === "report" || reviewing ? no("open_report") : frozen ? no("frozen") : unproven ? { allowed: true } : no("nothing_new_to_prove")),
       claim: stopped ?? (books.claimable > 0n ? { allowed: true } : no("proof_needed")),
     },
     rule: asRule(books, pool, books.verified), firstRule: asRule(books, pool, false),
@@ -131,7 +134,7 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
       const saved = books.withdrawals[0];
       if (!saved || saved.address !== input.address || saved.memo !== input.memo) books.verified = false;
       const gross = BigInt(input.grossUnits), parts = withdrawSplit(gross, books.feeBps);
-      intent = { gross, first: !books.verified, note: books.verified ? input.note : "First withdrawal", address: input.address, memo: input.memo, exchange: input.exchange };
+      intent = { gross, first: !books.verified, note: books.verified ? input.note : FIRST_WITHDRAWAL_NOTE, address: input.address, memo: input.memo, exchange: input.exchange };
       return { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, first: intent.first, note: intent.note, grossUnits: String(gross),
         arriveUnits: String(parts.toCause), vaultUnits: String(parts.vault), salapiUnits: String(parts.salapi), organizerUnits: String(parts.organizer) };
     }),
@@ -144,6 +147,16 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
       return Promise.reject(new Error("lost"));
     },
     sendAgain: id => answer(() => set(id, books.verified ? "arrived" : "sent")),
+    prepareAddress: input => later(() => {
+      const row = books.withdrawals.find(({ id }) => id === input.withdrawalId)!, parts = withdrawSplit(BigInt(row.grossUnits), books.feeBps);
+      intent = { gross: BigInt(row.grossUnits), note: row.note, first: true, address: input.address, memo: input.memo, exchange: input.exchange };
+      return { ok: true as const, intentId: row.id, expiresAt: Date.now() + 120_000, first: true, note: row.note, grossUnits: row.grossUnits,
+        arriveUnits: row.arriveUnits, vaultUnits: String(parts.vault), salapiUnits: String(parts.salapi), organizerUnits: String(parts.organizer) };
+    }),
+    confirmAddress: id => answer(() => {
+      books.withdrawals = books.withdrawals.map(row => row.id === id && intent ? { ...row, first: true, address: intent.address, memo: intent.memo, exchange: intent.exchange } : row);
+      books.verified = false; set(id, "sent");
+    }),
     reconcile: () => answer(() => { const last = books.withdrawals[0]; if (books.flag !== "checking" && last?.state === "checking") set(last.id, "sent"); }),
     markSeen: id => answer(() => { set(id, "arrived"); books.verified = true; }),
     prepareProof: () => later(() => ({ ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000 })),

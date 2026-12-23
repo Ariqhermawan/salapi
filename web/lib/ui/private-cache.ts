@@ -43,6 +43,8 @@ export const PRIVATE_KEYS = {
   yourCauses: "your-causes",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
+  /** An organizer's own causes on Home (app/api/account/causes), with what each still holds to withdraw. */
+  ownCauses: "/api/account/causes",
   /** The account's wallet address (app/api/account/wallet), which lib/ui/LiveBalance.tsx follows: never a balance. */
   wallet: "wallet-address",
 } as const;
@@ -315,6 +317,15 @@ export function invalidateMoneyReads() {
   // Told first: a screen that hears the drop reads again at once, so that read starts after it and is kept.
   tell("money");
   invalidateCached(isMoneyKey);
+}
+
+/**
+ * A screen's Server Actions, each dropping what `invalidateMoneyReads` drops as it ends, whatever its answer: a lost one
+ * may have moved money too. Only the names in `quiet`, which move none, leave it be, so an action added later drops it.
+ */
+export function droppingMoneyReads<T extends object>(actions: T, quiet: RegExp): T {
+  return Object.fromEntries(Object.entries(actions).map(([name, run]: [string, (...input: unknown[]) => Promise<unknown>]) =>
+    [name, quiet.test(name) ? run : (...input: unknown[]) => run(...input).finally(invalidateMoneyReads)])) as T;
 }
 
 /**

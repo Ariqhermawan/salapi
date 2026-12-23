@@ -22,7 +22,7 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
  * - `v5`: Cause v5 · USDC CBQENV… (withdraw anytime, 21 Dec 2026), `wasm` 5: its own ABI, read by
  *   lib/server/causeCampaignV5.ts only. Its switch is SALAPI_CAUSE_V5 (lib/server/causeV5Rollout.ts), not the rollout
- *   above: that switch alone sends new causes to it, and no list here ever shows it.
+ *   above: that switch alone sends new causes to it and lists it (lib/server/causeV5Catalog.ts causeV5Listing).
  */
 
 export type CauseDeploymentKey = "v1" | "v2" | "v3" | "v4" | "v5";
@@ -148,8 +148,8 @@ export function causeDeploymentRole(deployment: CauseDeployment, userId: string 
   return usdcForUser(userId, phase) && (phase === "default" || causeDeployment("v3") !== null) ? "archive" : "current";
 }
 
-/** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. Cause v5
- *  has its own lists behind its own switch, so the Cause v1/v2 lists never show it. */
+/** [C8] Whether public lists show this deployment. Phase only, never per user: v3 is listed only in `default`. Always
+ *  false for Cause v5: public lists take it from its own reader and switch (causeV5Catalog.ts causeV5Listing). */
 export function causeDeploymentListed(deployment: Pick<CauseDeployment, "key">, phase: UsdcRolloutPhase = usdcRolloutPhase()): boolean {
   if (deployment.key === "v5") return false;
   return !isUsdcCauseRouteKey(deployment.key) || usdcListedPublicly(phase);

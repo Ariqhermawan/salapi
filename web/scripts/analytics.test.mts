@@ -2,10 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { randomUUID } from "node:crypto";
 import ts from "typescript";
-import * as adminHost from "../lib/admin-host.ts";
-import * as i18nConfig from "../lib/i18n/config.ts";
+import { appRequire } from "./app-require.ts";
 import { analyticsConfig, campaignQuery, CAMPAIGN_KEYS, createAnalytics, donationParams, safeParams, sanitizePath, type AnalyticsWindow } from "../lib/analytics.ts";
 
 const ON = { gaId: "G-TEST12345", pixelId: "1234567890", consentMode: "granted" as const };
@@ -268,26 +266,15 @@ test("denied-until-consent: nothing until consent is granted", () => {
 });
 
 // The proxy, run as in account-photo-csp.test: the analytics hosts are added only when their id is set.
-const proxyCode = ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
 async function csp(env: Record<string, string>) {
-  const exported = {} as { proxy(request: unknown): Promise<{ headers: Headers }> };
-  runInNewContext(proxyCode, {
-    exports: exported, URL, Headers, Buffer, crypto: { randomUUID }, process: { env: { NODE_ENV: "production", ...env } },
-    require(name: string) {
-      if (name === "next/server") return { NextResponse: { next: (options?: object) => ({ headers: new Headers(), ...options }) } };
-      if (name === "@supabase/ssr") return { createServerClient: () => { throw new Error("Unexpected provider access"); } };
-      if (name === "@/lib/supabase/env") return { SUPABASE_URL: "", SUPABASE_ANON: "", supabaseConfigured: () => false };
-      if (name === "@/lib/local-preview") return { isLocalPreview: true };
-      if (name === "@/lib/admin-host") return adminHost;
-      if (name === "@/lib/passkey-wallet") return { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) };
-      if (name === "@/lib/auth/google-identity") return { googleWebClientId: () => "" };
-      if (name === "@/lib/i18n/config") return i18nConfig;
-      throw new Error("Unexpected proxy dependency: " + name);
-    },
-  });
-  const response = await exported.proxy({ nextUrl: { pathname: "/causes" }, headers: new Headers(), cookies: { get: () => undefined } });
+  const { proxy } = appRequire({ globals: { process: { env: { NODE_ENV: "production", ...env } } }, stubs: {
+    "next/server": { NextResponse: { next: (options?: object) => ({ headers: new Headers(), ...options }) } },
+    "@/lib/supabase/env": { SUPABASE_URL: "", SUPABASE_ANON: "", supabaseConfigured: () => false },
+    "@/lib/local-preview": { isLocalPreview: true },
+    "@/lib/passkey-wallet": { passkeyWalletHostRoute: () => "pass", passkeyWalletOrigins: () => ({ wallet: "https://wallet.salapi.app", app: "https://salapi.app" }) },
+    "@/lib/auth/google-identity": { googleWebClientId: () => "" },
+  } })<{ proxy(request: unknown): Promise<{ headers: Headers }> }>("@/proxy");
+  const response = await proxy({ nextUrl: { pathname: "/causes" }, headers: new Headers(), cookies: { get: () => undefined } });
   const policy = response.headers.get("Content-Security-Policy")!;
   return (name: string) => policy.split("; ").find(source => source.startsWith(name + " "))!;
 }
