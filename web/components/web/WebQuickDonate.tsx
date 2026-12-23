@@ -130,16 +130,18 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (node && !node.open) node.showModal();
   }, []);
 
-  // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home.
-  const shut = () => dialog.current?.close();
-  // X, Esc and a click outside: closed unless a gift is on its way.
-  const shutIfIdle = () => { if (!locked()) shut(); };
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
     if (gave.current) { refreshMoneyReads(); router.refresh(); }
     closeRef.current();
   };
+  // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home at once.
+  // Not left to the dialog's `close` event: React hears no event while a page transition starts, so on a slow computer
+  // View profile left the closed popup mounted, and its cause opened no popup again (23 Dec 2026).
+  const shut = () => { dialog.current?.close(); onClosed(); };
+  // X, Esc and a click outside: closed unless a gift is on its way.
+  const shutIfIdle = () => { if (!locked()) shut(); };
 
   // Where the donation frame is (same origin). Back on Amount and Done go to the cause page: the popup closes on Home.
   // Any other page the flow opens (Sign in for a guest, Add money, Enable USDC) opens in the window itself, Sign in
