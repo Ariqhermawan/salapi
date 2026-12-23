@@ -174,15 +174,13 @@ test("Quick donate shows the illustrated disaster, not its chain title, in Engli
   assert.match(quick, /const cause = localizeHomeCause\(fresh \?\? given, locale\);/);
 });
 
-// Owner, 17 Dec 2026: the web Home's disaster card tells a disaster of today from a past one, and a pasted news link
+// Owner, 17 Dec 2026: the Vault tells a disaster of today from a past one, and a pasted news link
 // gives the publisher's name, the date and its logo (scripts/showcase-news-from-url.mts).
 test("only the 2026 fires happen now; the 2004 tsunami's appeal is open", () => {
   assert.deepEqual(DISASTER_SHOWCASES.map(showcase => [showcase.routeId, showcase.past]), [["v4-2", false], ["v4-3", true], ["v3-6", false], ["v3-5", true]]);
   // The Vault puts every illustrated disaster under "In the news", so only a cause with no illustration is "Happening now".
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   assert.match(screen, /const openNow = inTheNews\.length \? disasters\.filter\(disaster => takesDonations\(disaster\) && !showcases\.get\(disaster\.routeId\)\) : \[\];/);
-  const home = readFileSync(new URL("../components/web/WebHome.tsx", import.meta.url), "utf8");
-  assert.match(home, /vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)/);
   const copy = disasterVaultCopy("id");
   assert.equal(copy("Happening now"), "Sedang terjadi");
   assert.equal(copy("Appeal open"), "Donasi dibuka");

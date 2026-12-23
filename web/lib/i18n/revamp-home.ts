@@ -100,6 +100,7 @@ export const HOME_COPY = {
   "funded on Testnet": ["naipon sa Testnet", "terkumpul di Testnet", "đã góp trên Testnet"],
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
   "View cause": ["Tingnan ang fundraiser", "Lihat galang dana", "Xem mục đích"],
+  "Create a cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "Start a cause": ["Magsimula ng fundraiser", "Mulai galang dana", "Tạo mục đích gây quỹ"],
   "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
   "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],
@@ -116,7 +117,6 @@ export const HOME_COPY = {
   "Hidden. Show it in Security": ["Nakatago. Ipakita sa Security", "Tersembunyi. Tampilkan di Security", "Đã ẩn. Hiện trong Bảo mật"],
   "Price details": ["Detalye ng presyo", "Detail harga", "Chi tiết giá"],
   "TESTNET": ["TESTNET", "TESTNET", "TESTNET"],
-  "View vault": ["Tingnan ang vault", "Lihat vault", "Xem vault"],
   // The header's account button, its settings panel and the one-time tip (owner pick H-D, 14 Dec 2026).
   "Profile and settings": ["Profile at mga setting", "Profil dan pengaturan", "Hồ sơ và cài đặt"],
   "Settings": ["Mga Setting", "Pengaturan", "Cài đặt"],

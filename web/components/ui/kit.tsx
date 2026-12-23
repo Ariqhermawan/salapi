@@ -111,17 +111,19 @@ export function Row({ leading, title, sub, trailing, onClick, divider = true, st
   );
 }
 
-export type Tab = { id: string; label: string; icon: (p?: { size?: number; c?: string; active?: boolean }) => ReactNode; fab?: boolean };
-export function TabBar({ active = "home", items, label, onNav }: { active?: string; items: Tab[]; label: string; onNav?: (id: string) => void }) {
+export type Tab = { id: string; label: ReactNode; icon: (p?: { size?: number; c?: string; active?: boolean }) => ReactNode; fab?: boolean; title?: string };
+export function TabBar({ active = "home", items, label, slim, onNav }: { active?: string; items: Tab[]; label: string; slim?: boolean; onNav?: (id: string) => void }) {
   return (
-    <nav aria-label={label} className="sl-tabbar"
+    <nav aria-label={label} className="sl-tabbar" data-slim={slim || undefined}
       /* The centre (+) column is at least as wide as its one-line word and the other tabs share what is left, as in the
-         source (`.tab-campaign` keeps its content width while `.tab:not(.tab-campaign)` may shrink). */
-      style={{ gridTemplateColumns: items.map(it => it.fab ? "minmax(max-content,1fr)" : "minmax(0,1fr)").join(" ") }}>
+         source (`.tab-campaign` keeps its content width while `.tab:not(.tab-campaign)` may shrink). --at: the open place
+         among those other tabs, for the web menu's sliding mark (globals.css); -1 when it is none of them. */
+      style={{ gridTemplateColumns: items.map(it => it.fab ? "minmax(max-content,1fr)" : "minmax(0,1fr)").join(" "),
+        "--at": items.filter(it => !it.fab).findIndex(it => it.id === active) } as CSSProperties}>
       {items.map((it) => {
         const isActive = it.id === active;
         return (
-          <button type="button" className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} key={it.id} onClick={() => onNav?.(it.id)}>
+          <button type="button" className="sl-tabbar-tab" data-create={it.fab || undefined} aria-current={isActive ? "page" : undefined} title={it.title} key={it.id} onClick={() => onNav?.(it.id)}>
             <span className={it.fab ? "sl-tabbar-create" : undefined} aria-hidden="true">{it.icon({ size: it.fab ? 26 : 24, c: "currentColor", active: isActive })}</span>
             {it.label}
           </button>

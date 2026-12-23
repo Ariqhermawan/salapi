@@ -222,7 +222,6 @@ test("the update card is Catatu's: versions, What's new folded open in the card,
   assert.match(css, /\.strip \{[^}]*max-width: 440px;[^}]*margin-inline: auto;/, "one card width on a phone and in the web version");
   assert.match(css, /\.cardBody \{ min-height: 0; overflow-y: auto;/, "only the middle scrolls");
   assert.match(css, /\.cardFoot \{ flex: none;/, "Update stays in view");
-  assert.match(read("../components/web/WebHome.module.css"), /\.phoneSwitch \{ position:static; z-index:auto;/, "the web Home's Phone version button stays under the card");
   assert.match(read("../components/WhatsNewSheet.tsx"), /note\.date !== notes\[i - 1\]\?\.date \? <h3/, "one date for the notes of one day");
 });
 

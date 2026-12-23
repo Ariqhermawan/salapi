@@ -8,15 +8,15 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - Lihat layarnya: `npm run look -- /username --web --dark --locale id` (dari `web/`, hasil di `web/out/look`). Beranda, Aktivitas, dan Kirim versi komputer butuh tambahan `--guest`.
 - **Berlaku di semua layar:** bahasa dan mata uang dari `components/I18nProvider.tsx`, tema dari `lib/ui/theme-store.ts`, teks 4 bahasa di `lib/i18n`. Cek Light dan Dark, 4 bahasa, tamu dan akun masuk, serta nama yang panjang.
 
-## 1. Menu bawah
-- **Sebutan:** navbar, tab bar, menu bawah, tombol plus. **Buka:** ada di HP dan komputer; hilang di dalam alur seperti Donasi, Kirim, dan Buat.
-- **Berkas:** `components/BottomNav.tsx`, `lib/ui/app-tabs.ts` (kapan tersembunyi, tab mana yang menyala), `components/AppShell.tsx`.
-- **Cek:** tab yang menyala, Back sesudah pindah tab, posisi scroll. `e2e/navigation.spec.ts`.
+## 1. Menu utama
+- **Sebutan:** navbar, tab bar, menu bawah (HP), menu atas (komputer), tombol plus. **Buka:** di HP di bawah layar, di komputer di baris atas setiap halaman; hilang di dalam alur seperti Donasi, Kirim, dan Buat.
+- **Berkas:** `components/BottomNav.tsx`, `lib/ui/app-tabs.ts` (kapan tersembunyi, tab mana yang menyala), `components/AppShell.tsx`. Satu komponen untuk keduanya; letak dan bentuk di komputer ada di `app/globals.css`, judul panjang di `lib/ui/web-title.ts`.
+- **Cek:** tab yang menyala, Back sesudah pindah tab, posisi scroll. `e2e/navigation.spec.ts`; di komputer judul tidak tertabrak menu dalam 4 bahasa, `e2e/web-top-menu.spec.ts`.
 
 ## 2. Beranda
 - **Sebutan:** Home, halaman depan aplikasi. **Rute:** `/app`.
 - **HP:** `components/screens/PrototypeHomeScreen.tsx`, `components/HomeCausePicks.tsx` (kartu foto yang digeser, `components/CauseSwipeCard.tsx` di dalam `components/ui/SwipeStrip.tsx`), `components/HomeDonationTicker.tsx` (strip LIVE), `components/HomeLanguageMenu.tsx` (pil bahasa di header).
-- **Komputer:** `components/web/WebHome.tsx` (hero cerita galang dana, kartu bencana, "This week on Salapi").
+- **Komputer:** `components/web/WebHome.tsx` (kartu galang dana besar, "This week on Salapi", "More causes", kartu berita, ajakan membuat galang dana). Animasi masuk dari landing: `WEB_ENTER_BOOT_SCRIPT` di `lib/web-view.ts`. `e2e/web-top-menu.spec.ts`.
 - **Setelan:** mata uang, sembunyikan saldo.
 - **Cek:** muat satu layar di HP tanpa scroll, tidak bergeser saat dimuat. `e2e/home-viewport-fit.spec.ts`, `e2e/no-shift-on-load.spec.ts`.
 

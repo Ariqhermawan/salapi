@@ -563,10 +563,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
   .sl-btn:hover:not(:disabled) { filter:brightness(.96); }
   .sl-marketing-links a:hover { border-color:var(--sl-primary); background:var(--sl-surface); }
   .sl-lift:hover { transform:translateY(-3px); }
-  /* The web version's dock (owner, 17 Dec 2026): a tab lights under the pointer, the + lifts. */
+  /* The web version's menu: a word lights under the pointer, Create a cause lifts. */
   @media (min-width:1024px) {
-    html[data-view="web"] .sl-tabbar-tab:not([aria-current="page"],[data-create]):hover { color:var(--sl-ink); background:var(--sl-fill); }
-    html[data-view="web"] .sl-tabbar-tab[data-create]:hover .sl-tabbar-create { translate:-50% -2px; box-shadow:0 10px 20px -6px #2547d0a0; }
+    html[data-view="web"] .sl-tabbar-tab:not([data-create]):hover { color:var(--sl-ink); }
+    html[data-view="web"] .sl-tabbar-tab[data-create]:hover { translate:0 -1px; box-shadow:0 10px 20px -6px #2547d0a0; }
   }
 }
 .sl-tabbar {
@@ -595,6 +595,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
 .sl-tabbar-tab:not([data-create]) { white-space:nowrap; }
 @media(max-width:379px) { .sl-tabbar-tab { font-size:12px; line-height:16px; } }
 @media(max-width:339px) { .sl-tabbar-tab { font-size:11px; letter-spacing:-.01em; } }
+/* Create a cause's own words are the web version's (BottomNav draws both only there). */
+.sl-tabbar-long { display:none; }
 .sl-tabbar-create {
   position:absolute; top:-20px; left:50%; translate:-50% 0;
   width:54px; height:54px; display:grid; place-items:center; border-radius:50%;
@@ -699,31 +701,67 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-app-frame-preview:has([data-web-wide]) { width:100%; box-shadow:none; }
   html[data-view="web"] :is(.sl-prototype-statusbar,.sl-preview-island,.sl-preview-device-button,.sl-preview-home-indicator,.sl-marketing) { display:none; }
   html[data-view="web"] .sl-preview-status-spacer { height:0; }
-  /* The dock is one size in one place on every page: 440 px in the middle of the window, 16 px up (owner, 16 Dec 2026:
-     it moved when Activity's table was on screen). The frame is centred, so its middle is the window's; no screen moves it. */
-  html[data-view="web"] .sl-app-frame-preview .sl-tabbar { inset:auto calc(50% - 220px) 16px; }
-  /* It stays put above the screens while they change (the view transition above), and answers the pointer: a tab lights
-     on hover and gives under the press, the + lifts (DESIGN.md "Motion"); the hover is in the hover block above. */
-  html[data-view="web"] .sl-tabbar { view-transition-name:sl-dock; }
-  html[data-view="web"] .sl-tabbar-tab { transition:background-color 150ms ease,color 150ms ease,scale 150ms ease-out; }
+  /* The menu is the tab bar moved to the page's top row (owner, 23 Dec 2026, canvas 89sDHKzHYaJCg5EbU2T8JV): the four
+     places in one capsule with a mark that slides to the open one, Create a cause a button beside them. One place on every
+     page, the middle of the window: the frame is centred, so its middle is the window's; no screen moves it. It stays put
+     above the screens while they change (the view transition above). */
+  html[data-view="web"] .sl-app-frame-preview .sl-tabbar {
+    inset:26px calc(50% - 50vw) auto; width:max-content; height:52px; margin-inline:auto; padding:0 0 0 4px; grid-template-columns:repeat(4,1fr) auto!important;
+    reading-flow:grid-columns; border:0; border-radius:99px; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none;
+    view-transition-name:sl-dock; transition:translate 200ms cubic-bezier(.32,.72,0,1);
+  }
+  html[data-view="web"] .sl-tabbar::before, html[data-view="web"] .sl-tabbar::after { content:""; grid-row:1; border-radius:99px; }
+  html[data-view="web"] .sl-tabbar::before { z-index:-2; grid-column:1 / 5; height:52px; margin-inline:-4px; background:var(--sl-surface); box-shadow:inset 0 0 0 1px var(--sl-line); }
+  /* --at is the open place's column (TabBar in components/ui/kit.tsx); on none of the four (-1) the mark is clear. */
+  html[data-view="web"] .sl-tabbar::after { z-index:-1; grid-column:1; height:44px; background:color-mix(in srgb,var(--sl-primary) 14%,transparent); opacity:calc(var(--at) + 1); translate:calc(var(--at) * 100%) 0; transition:translate 240ms cubic-bezier(.32,.72,0,1); }
+  html[data-view="web"][data-theme="dark"] .sl-tabbar::after { background:color-mix(in srgb,var(--sl-primary) 26%,transparent); }
+  html[data-view="web"] .sl-tabbar-tab { grid-row:1; flex-direction:row; gap:7px; height:44px; padding:0 14px; border-radius:99px; background:none; font-size:15px; line-height:20px; transition:color 150ms ease,scale 150ms ease-out,translate 150ms ease-out,box-shadow 150ms ease-out; }
+  /* Create is third in the bar and last in the menu; reading-flow above has Tab follow the menu where the browser knows it. */
+  html[data-view="web"] .sl-tabbar-tab:nth-of-type(1) { grid-column:1; }
+  html[data-view="web"] .sl-tabbar-tab:nth-of-type(2) { grid-column:2; }
+  html[data-view="web"] .sl-tabbar-tab:nth-of-type(4) { grid-column:3; }
+  html[data-view="web"] .sl-tabbar-tab:nth-of-type(5) { grid-column:4; }
+  html[data-view="web"] .sl-tabbar-tab svg { display:block; width:20px; height:20px; }
+  html[data-view="web"] .sl-tabbar-tab[aria-current="page"] { color:var(--sl-ink); background:none; }
+  html[data-view="web"] .sl-tabbar-tab[aria-current="page"] svg { color:var(--sl-primary); }
   html[data-view="web"] .sl-tabbar-tab:active { scale:.96; }
-  html[data-view="web"] .sl-tabbar-create { transition:translate 150ms ease-out,box-shadow 150ms ease-out; }
+  html[data-view="web"] .sl-tabbar-tab[data-create] { grid-column:5; justify-content:center; height:52px; margin-left:14px; padding:0 20px 0 14px; background:linear-gradient(180deg,#2547d0,#3f73f5); color:#fff; box-shadow:0 6px 14px -4px #2547d080; }
+  html[data-view="web"] .sl-tabbar-create { position:static; width:auto; height:auto; translate:none; background:none; box-shadow:none; }
+  html[data-view="web"] .sl-tabbar-create svg { width:22px; height:22px; }
+  html[data-view="web"] .sl-tabbar-short { display:none; }
+  html[data-view="web"] .sl-tabbar-long { display:inline; }
+  /* Once the page has scrolled it is one slim glass capsule, 8 px from the top (BottomNav sets data-slim). */
+  html[data-view="web"] .sl-app-frame-preview .sl-tabbar[data-slim] { padding:4px; translate:0 -18px; background:var(--sl-nav-fill); -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 0 0 1px var(--sl-glass-line),0 12px 32px -8px #00000059; }
+  html[data-view="web"] .sl-tabbar[data-slim]::before { opacity:0; }
+  html[data-view="web"] .sl-tabbar[data-slim] .sl-tabbar-tab[data-create] { height:44px; margin-left:4px; }
+  /* Narrower: tighter words, then + alone, then the four icons alone. A hidden word is 0 px, still the button's name. */
+  @media (max-width:1499px) { html[data-view="web"] .sl-tabbar-tab { gap:6px; padding:0 11px; } html[data-view="web"] .sl-tabbar-tab[data-create] { padding:0 17px 0 12px; } }
+  @media (min-width:1240px) and (max-width:1499px) { html:not([lang="en"])[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:5px; padding:0 8px; } } /* longer words than English: room for the title and the page's own controls beside them */
+  @media (max-width:1365px) { html[data-view="web"] .sl-tabbar-tab[data-create] { gap:0; width:52px; padding:0; font-size:0; } html[data-view="web"] .sl-tabbar[data-slim] .sl-tabbar-tab[data-create] { width:44px; } }
+  @media (max-width:1239px) { html[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:0; width:52px; padding:0; font-size:0; } }
+  /* A page title that would run under the menu: two lines in the same 56 px row (lib/ui/web-title.ts marks it). */
+  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):has([data-web-wide]) h1[data-long] { max-width:232px; font-size:26px; line-height:28px; letter-spacing:-.01em; text-wrap:balance; }
+  /* A screen with no web layout keeps its 480 px column, under the menu's row; the column no longer clips, or the menu
+     over it would not show. */
+  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide])) { top:92px; height:calc(100dvh - 92px); border-radius:24px 24px 0 0; overflow:visible; }
+  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide])) > .sl-main, html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide]))::before { border-radius:inherit; }
+  html[data-view="web"] .sl-app-frame-preview:not(:has([data-web-wide])) .sl-tabbar { top:-66px; }
+  html[data-view="web"] .sl-app-frame:has([data-tab-veil])::after { display:none; }
   /* Home in the web version scrolls the whole window height (the short-phone rule above would stop it 76 px early). */
   html[data-view="web"] .sl-main:has([data-web-wide]) { flex:1 1 auto; height:auto; padding-bottom:0; }
-  /* Its last row ends above the dock, as the dock in board C sits under the page (owner, 16 Dec 2026: the dock covered the
-     last cards of Causes, Activity and You). Activity is one window tall and keeps the room inside its own list. */
-  html[data-view="web"] .sl-main:has([data-web-wide]):not(:has([data-web-activity])):has(~ .sl-tabbar) { padding-bottom:104px; }
-  /* What Tab reaches comes to rest above the dock (80 px of it, and its + 16 px higher), never under it (22 Dec 2026:
-     Donate on /causes had the focus while the dock covered all of it). A scroll timeline reads this room too, so sl-reveal
-     names its own (`view(0px)`): its cards still settle 160 px into the window, not 272. */
-  html[data-view="web"] .sl-main:has(~ .sl-tabbar) { scroll-padding-bottom:112px; }
+  /* Its last row ends 32 px above the window's foot. Activity is one window tall and keeps the room itself. */
+  html[data-view="web"] .sl-main:not(:has([data-web-activity])):has(~ .sl-tabbar) { padding-bottom:32px; }
+  /* What Tab reaches comes to rest under the slim menu (its foot is 60 px down), never behind it (22 Dec 2026: Donate on
+     /causes had the focus while the bar covered all of it). A scroll timeline reads this room too, so sl-reveal names its
+     own (`view(0px)`). */
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) { scroll-padding:76px 0 24px; }
   /* A screen with its own web layout (Causes, the Vault, Docs, Notifications, Your causes, Saved causes, the settings
      pages, Learn, Privacy and Terms) keeps its phone screen mounted underneath, out of sight. */
   html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-manage],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
   /* A link that points at nothing (page, cause, Manage, organizer, NGO, receipt) is one card in the middle of the window,
      the phone's screen inside it: Back and the title, the drawing, one line and the way on. */
   html[data-view="web"] :has(> [data-web-missing]) { display:grid; min-height:100dvh; place-items:center; }
-  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { min-height:calc(100dvh - 104px); }
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { min-height:calc(100dvh - 32px); }
   html[data-view="web"] [data-web-missing] { box-sizing:border-box; width:min(560px, 100% - 64px); min-height:0; padding:24px 32px 48px; border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
   html[data-view="web"] [data-web-missing] > header { position:static; background:none; backdrop-filter:none; }
   html[data-view="web"] [data-web-missing] > section { min-height:0; padding:24px 4px 0; border:0; background:none; box-shadow:none; text-align:center; }

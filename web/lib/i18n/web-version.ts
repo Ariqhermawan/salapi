@@ -4,6 +4,9 @@ import type { Locale } from "./config";
  *  `{n}`, `{name}` and `{amount}` are filled by `webCopy`. Words already in another dictionary are read from there. */
 export const WEB_COPY = {
   "This week on Salapi": ["Ngayong linggo sa Salapi", "Minggu ini di Salapi", "Tuần này trên Salapi"],
+  "More causes": ["Iba pang fundraiser", "Galang dana lainnya", "Các mục đích khác"],
+  "Need help for something near you?": ["May kailangan ba ng tulong malapit sa iyo?", "Ada yang perlu dibantu di sekitarmu?", "Có việc gần bạn cần giúp đỡ?"],
+  "A photo and your story are enough to begin.": ["Sapat na ang isang litrato at ang kuwento mo para magsimula.", "Satu foto dan ceritamu sudah cukup untuk mulai.", "Một bức ảnh và câu chuyện của bạn là đủ để bắt đầu."],
   "Read story": ["Basahin ang kuwento", "Baca cerita", "Đọc câu chuyện"],
   "Read full story": ["Basahin ang buong kuwento", "Baca cerita lengkap", "Đọc toàn bộ câu chuyện"],
   "Quick donate": ["Mabilis na donasyon", "Donasi cepat", "Quyên góp nhanh"],
@@ -20,8 +23,6 @@ export const WEB_COPY = {
   "Loading contribution…": ["Nilo-load ang ambag…", "Memuat kontribusi…", "Đang tải đóng góp…"],
   "Sign in to donate": ["Mag-sign in para mag-donate", "Masuk untuk berdonasi", "Đăng nhập để quyên góp"],
   "Donate to {name}": ["Mag-donate sa {name}", "Donasi ke {name}", "Quyên góp cho {name}"],
-  "Shared pool · Testnet USDC": ["Pinagsamang pondo · Testnet USDC", "Dana bersama · USDC Testnet", "Quỹ chung · USDC Testnet"],
-  "Phone version": ["Bersyon sa phone", "Versi ponsel", "Phiên bản điện thoại"],
   "{n}% of goal": ["{n}% ng target", "{n}% dari target", "{n}% mục tiêu"],
   "{n} days left": ["{n} araw na lang", "{n} hari lagi", "Còn {n} ngày"],
   "Ends today": ["Matatapos ngayon", "Berakhir hari ini", "Kết thúc hôm nay"],

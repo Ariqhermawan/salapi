@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 225,
+    date: "2026-12-23",
+    items: {
+      en: ["On a computer, the menu now sits at the top of every page. Home opens with one cause in big photos, this week's causes beside it, and more to see as you scroll."],
+      tl: ["Sa computer, nasa itaas na ng bawat page ang menu. Bubukas ang Home sa isang cause na may malalaking larawan, katabi ang mga cause ngayong linggo, at may iba pa kapag nag-scroll ka."],
+      id: ["Di komputer, menu kini ada di bagian atas setiap halaman. Beranda dibuka dengan satu galang dana berfoto besar, galang dana minggu ini di sampingnya, dan yang lain saat kamu menggulir ke bawah."],
+      vi: ["Trên máy tính, menu giờ nằm ở đầu mỗi trang. Trang chủ mở ra với một chiến dịch có ảnh lớn, các chiến dịch trong tuần ở bên cạnh, và nhiều chiến dịch khác khi bạn cuộn xuống."],
+    },
+  },
+  {
     id: 224,
     date: "2026-12-23",
     items: {

@@ -127,5 +127,5 @@
   .inOut b[data-wait] { align-self: center; width: 84px; height: 24px; }
 }
 @media (max-width: 1199px) {
-  .rail { padding-bottom: 96px; }
+  .rail { padding-bottom: 12px; }
 }

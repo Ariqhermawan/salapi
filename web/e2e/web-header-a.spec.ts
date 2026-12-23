@@ -52,7 +52,8 @@ for (const theme of ["light", "dark"]) {
         expect(at.column.left, `${name}: the shared column`).toBeCloseTo(left, 0);
         expect(at.column.width, `${name}: the shared column`).toBeCloseTo(1296, 0);
         expect(at.mid, `${name}: the title's middle`).toBeCloseTo(52, 0);
-        expect([at.font, at.line, at.weight], name).toEqual(["48px", "56px", "500"]);
+        // A title too long for the room beside the menu stands on two lines in the same row (lib/ui/web-title.ts).
+        expect([at.font, at.line, at.weight], name).toEqual([...name === "vault" ? ["26px", "28px"] : ["48px", "56px"], "500"]);
         if (name === "home") {
           // The mark starts the title at the column, as tall as the wordmark.
           expect(at.mark).toEqual(expect.objectContaining({ width: 48, height: 48 }));

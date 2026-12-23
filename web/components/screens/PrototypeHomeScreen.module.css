@@ -225,9 +225,6 @@
    (56 px) and lifts the tab bar like the desktop handset, so Home is laid out as there: the header at 56 (source
    `--statusbar-h` 54 + `--screen-pt` 8 - 6) and its last row ending at 742. */
 :global(html[data-landing-embed="framed"]) .liveHome { padding-top:0; padding-bottom:12px; }
-/* The web version's Vault card while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
-.tileValueLoading { display: inline-flex; align-items: center; min-height: 1lh; vertical-align: top; }
-.tileValueSkeleton { display: block; width: 72px; height: 12px; border-radius: 6px; }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .notificationDot { border-color: var(--sl-line); }
@@ -251,34 +248,42 @@
 @container home-below (max-height:247.98px) { .below section[data-empty] > div > :not([role="status"]) { display:none; } }
 @container home-below ((min-height:124px) and (max-height:307.98px)) or (max-height:49.98px) { .below > :is(.ticker, [data-live-ticker], [data-live-hold]) { display:none; } }
 
-/* The web version on a computer (owner decision 16 Dec 2026, canvas board C-Home): with its web parts drawn
-   (components/web/WebHome.tsx) Home spreads across the window. The lead cause on the left; the wallet card, its actions
-   and the Disaster Vault on the right; the LIVE strip, then the week's causes, across. The phone picks give way to the
-   web parts. Nothing here applies on a phone, a tablet or without the web version. Header option A (owner, 17 Dec
-   2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row) and the mark as tall as it. The held
-   LIVE row (HomeDonationTicker: the same element the strip then fills) takes the strip's place too: left unplaced it took
-   the lead's empty cell under the header, then dropped 541 px once the strip filled (17 Dec 2026, a signed-in hard load). */
+/* The web version on a computer (owner pick, 23 Dec 2026, canvas 89sDHKzHYaJCg5EbU2T8JV option 1): with its web parts
+   drawn (components/web/WebHome.tsx) Home spreads across the window. The big cause on the left; the wallet card, its
+   actions, an organizer's own causes and the week's causes on the right; the LIVE strip, then More causes, the disaster in
+   the news and Start a cause, across. The phone picks give way to them, and stand in the big cause's place only when there
+   is no cause to show (none open, or the read failed). Nothing here applies on a phone, a tablet or without the web
+   version. Header option A (owner, 17 Dec 2026): "Salapi" is as big as every other web page's title (48 px in a 56 px row)
+   and the mark as tall as it. The held LIVE row (HomeDonationTicker: the same element the strip then fills) takes the
+   strip's place too: left unplaced it took the lead's empty cell under the header, then dropped once the strip filled. */
 @media (min-width:1024px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) {
-    zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;
-    grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";
-    grid-template-rows:auto auto auto auto 1fr auto auto; column-gap:24px; row-gap:12px; align-content:start;
+    zoom:1; display:grid; width:var(--web-col); height:auto; min-height:0; margin:0 auto; padding:24px 0 0;
+    grid-template-columns:minmax(0,1fr) 440px; grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead week" "ticker ticker" "more more" "news news" "start start";
+    grid-template-rows:auto auto auto auto 1fr auto auto auto auto; column-gap:24px; row-gap:0; align-content:start;
   }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting { position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 24px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark { width:48px; height:48px; border-radius:14px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .mark img { width:48px; height:48px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .wordmark { font-size:48px; font-weight:500; line-height:56px; letter-spacing:-.02em; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .greeting > .webOnly { display:grid; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin-top:0; padding:12px 0; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has(> .organizer) {
-    grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead vault" "lead news" "ticker ticker" "week week"; grid-template-rows:auto auto auto auto auto 1fr auto auto;
-  }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:8px 0; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; min-height:154px; margin-bottom:14px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin:0 0 14px; padding:12px 0; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:0 0 14px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .below { display:contents; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide])[data-fit="short"] > .below > :is([data-live-ticker], [data-live-hold]) { display:none; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin-top:12px; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) section[aria-labelledby="prototype-home-causes"] { display:none; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin:20px 0 12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has([data-web-lead]) section[aria-labelledby="prototype-home-causes"] { display:none; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) :is(.liveHome > section, .below > section)[aria-labelledby="prototype-home-causes"] { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+}
+@media (min-width:1024px) and (max-height:840px) and (pointer:fine) {
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has(> .organizer) > [aria-labelledby="web-week-title"] { display:none; }
+}
+@media (min-width:1024px) and (max-width:1500px) and (pointer:fine) {
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) { grid-template-columns:minmax(0,1fr) 400px; column-gap:20px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { margin-bottom:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { margin-bottom:12px; }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { margin-top:12px; }
 }
 /* Back hangs in the gutter once it has room, so the mark starts where every web page's title does (globals.css --web-col). */
 @media (min-width:1416px) and (pointer:fine) {
@@ -291,3 +296,18 @@
   :global(html[data-view="web"]) .sheet { width:min(480px, 100% - 48px); margin:0 auto; padding-bottom:23px; border:1px solid var(--sl-line); border-radius:24px; }
   :global(html[data-view="web"]) .sheetHandle { display:none; }
 }
+/* From the landing page, once (lib/web-view.ts WEB_ENTER_BOOT_SCRIPT): the big cause settles from a little larger, the
+   wallet, the actions and the week come in from the right, the rest rises. All of it within 0.9 s, transform and opacity
+   only, and nothing waits on it: every part takes a click from the first paint. */
+@media (min-width:1024px) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :global(html[data-view="web"][data-enter]) .greeting { animation:enter-fade 200ms ease-out 60ms backwards; }
+  :global(html[data-view="web"][data-enter]) .liveHome > [data-web-lead]:not([aria-hidden]) { animation:enter-lead 560ms cubic-bezier(.22,.8,.24,1) backwards; }
+  :global(html[data-view="web"][data-enter]) .liveHome > :is(.balance, .actions, .organizer, [aria-labelledby="web-week-title"]) { animation:enter-side 420ms cubic-bezier(.22,.8,.24,1) 120ms backwards; }
+  :global(html[data-view="web"][data-enter]) .liveHome > :is(.actions, .organizer) { animation-delay:180ms; }
+  :global(html[data-view="web"][data-enter]) .liveHome > [aria-labelledby="web-week-title"] { animation-delay:240ms; }
+  :global(html[data-view="web"][data-enter]) .liveHome :is([data-live-ticker], [aria-labelledby="web-more-title"]) { animation:enter-rise 360ms cubic-bezier(.22,.8,.24,1) 300ms backwards; }
+}
+@keyframes enter-fade { from { opacity:0; } }
+@keyframes enter-lead { from { opacity:0; transform:translateY(26px) scale(1.05); } }
+@keyframes enter-side { from { opacity:0; transform:translateX(48px); } }
+@keyframes enter-rise { from { opacity:0; transform:translateY(24px); } }

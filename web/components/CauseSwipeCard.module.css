@@ -44,6 +44,14 @@
 .money b { color: var(--sl-ink); font-size: 14px; font-weight: 700; }
 .toGo :global(number-flow-react), .toGo > span { color: var(--sl-ink); font-size: 17px; font-weight: 700; letter-spacing: -.015em; }
 
+/* The web Home's More causes: three wide cards. */
+[data-size="web"] .photo { height: 300px; aspect-ratio: auto; border-radius: 24px; }
+[data-size="web"] .name { font-size: 15px; }
+[data-size="web"] :is(.line, .money) { font-size: 15px; line-height: 22px; }
+[data-size="web"] .title { min-height: 56px; font-size: 22px; line-height: 28px; letter-spacing: -.015em; }
+[data-size="web"] .money b { font-size: 16px; }
+@media (max-width: 1500px) { [data-size="web"] .photo { height: 240px; } [data-size="web"] .title { min-height: 50px; font-size: 19px; line-height: 25px; } }
+
 /* Home's row takes the height Home has left, and the photo takes what the words leave of it, so Home never scrolls. */
 [data-size="home"] > li > .card { min-height: 0; }
 [data-size="home"] .photo { flex: 1 1 0; min-height: 40px; aspect-ratio: auto; }

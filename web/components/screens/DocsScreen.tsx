@@ -5,6 +5,7 @@
 // /learn); the README sends grant reviewers here, so the page stays. Contract ids show as "CAJB…TLBH" with copy and a
 // Stellar Expert link, so a 56-character id never wraps.
 
+import { longTitle } from "@/lib/ui/web-title";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RiArrowDownSLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBookOpenLine, RiCheckLine, RiCodeSSlashLine, RiFileCopyLine, RiGithubLine,
@@ -223,7 +224,7 @@ function WebDocs({ copy, active, archive, sourceRef, onBack }: { copy: DocsCopy;
   return <div ref={page} className={styles.webPage} data-web-only data-web-wide data-web-docs>
     <header className={styles.webHead}>
       <button type="button" className={styles.webBack} aria-label={copy.back} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{copy.title}</h1>
+      <h1 data-long={longTitle(copy.title)}>{copy.title}</h1>
       <Chip tone="warning">{copy.chip}</Chip>
     </header>
     <div className={styles.webColumns}>

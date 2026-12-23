@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Owner, 17 Dec 2026: on the web version's Causes, Trending is the Highlights card, and it fits on one screen at laptop
-// sizes, in Light and Dark, down to Read story and Donate above the dock with no scrolling. New and Closest to goal
+// sizes, in Light and Dark, down to Read story and Donate with no scrolling. New and Closest to goal
 // follow as chapters made like For you's: the same cards, a heading with Browse's icon, a count and Explore.
 //
 // The harness lists one cause without a Testnet read (New, and Closest to goal as nothing is past half). Here it is
@@ -38,7 +38,7 @@ async function open(page: Page, baseURL: string, theme: string, trending: boolea
 }
 
 for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
-  test(`Causes' Trending card fits above the dock at ${width} × ${height} (${theme})`, async ({ page, baseURL }) => {
+  test(`Causes' Trending card fits the window at ${width} × ${height} (${theme})`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });
     await open(page, baseURL!, theme, true);
     const card = page.locator(`${HIGHLIGHTS} article`);
@@ -51,13 +51,13 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
       const article = document.querySelector(`${selector} article`)!;
       const actions = [...article.querySelectorAll("a, button")].filter(element => /^(Read story|Donate)/.test(element.textContent?.trim() ?? ""));
       return { scrollY, lines: Math.round(box(article.querySelector("h3")).height / parseFloat(getComputedStyle(article.querySelector("h3")!).lineHeight)),
-        card: box(article).bottom, actions: actions.map(element => box(element).bottom), dock: box(document.querySelector('nav[aria-label="Main navigation"]')).top };
+        card: box(article).bottom, actions: actions.map(element => box(element).bottom), foot: innerHeight };
     }, HIGHLIGHTS);
     expect(at.scrollY, "no scrolling").toBe(0);
     expect(at.lines, "a two-line title").toBe(2);
     expect(at.actions, "Read story and Donate").toHaveLength(2);
-    for (const bottom of at.actions) expect(bottom, "Read story and Donate above the dock").toBeLessThanOrEqual(at.dock);
-    expect(at.card, "the card above the dock").toBeLessThanOrEqual(at.dock);
+    for (const bottom of at.actions) expect(bottom, "Read story and Donate in the window").toBeLessThanOrEqual(at.foot);
+    expect(at.card, "the card in the window").toBeLessThanOrEqual(at.foot);
   });
 }
 

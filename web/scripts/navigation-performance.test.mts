@@ -8,6 +8,7 @@ import * as appTabs from "../lib/ui/app-tabs.ts";
 import * as screenSettled from "../lib/ui/screen-settled.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { donateTabWord } from "../lib/i18n/revamp-home.ts";
+import { appRequire } from "./app-require.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -108,28 +109,26 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
   const warmed: string[] = [];
   // The window's click listeners (the bar reads a marked link's tap there).
   const clickListeners = new Set<(event: unknown) => void>();
-  const exports = {} as { default(): Element | null };
-  runInNewContext(compile("../components/BottomNav.tsx"), {
-    window: {
-      location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {},
-      addEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.add(run); },
-      removeEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.delete(run); },
+  const BottomNav = appRequire({
+    globals: {
+      window: {
+        location, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {},
+        addEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.add(run); },
+        removeEventListener: (type: string, run: (event: unknown) => void) => { if (type === "click") clickListeners.delete(run); },
+      },
+      Element: FakeElement,
+      navigator: { get connection() { return page.connection; } },
+      document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }) }) },
+      performance: { now: () => page.now, getEntriesByType: () => [{ responseEnd: page.lastResponse }] },
     },
-    Element: FakeElement,
-    navigator: { get connection() { return page.connection; } },
-    document: { get readyState() { return page.readyState; }, getElementById: () => ({ querySelectorAll: () => ({ length: page.busy }) }) },
-    performance: { now: () => page.now, getEntriesByType: () => [{ responseEnd: page.lastResponse }] },
-    Date,
-    exports, require(name: string) {
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "react") return { useRef: () => refs[refIndex++ % refs.length], useState: (initial: unknown) => {
+    stubs: {
+      "react/jsx-runtime": { jsx, jsxs: jsx },
+      react: { useRef: () => refs[refIndex++ % refs.length], useState: (initial: unknown) => {
         const index = stateIndex++;
         if (!(index in states)) states[index] = initial;
         return [states[index], (value: unknown) => { states[index] = value; }];
-      }, useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } };
-      if (name === "@remixicon/react") return new Proxy({}, { get: () => () => null });
-      if (name === "@phosphor-icons/react") return new Proxy({}, { get: () => () => null });
-      if (name === "next/navigation") return {
+      }, useEffect: (effect: () => void | (() => void)) => { effects.push(effect); } },
+      "next/navigation": {
         usePathname: () => path,
         useSearchParams: () => new URLSearchParams(location.search),
         useRouter: () => ({
@@ -143,19 +142,17 @@ function mountNavigation(initialHref = "/", pageState: Partial<PageState> = {}, 
             assert.equal(options.kind, "auto"); prefetched.push(id); invalidations.set(id, options.onInvalidate);
           },
         }),
-      };
-      if (name === "@/components/ui/kit") return { TabBar: "TabBar", Ico: new Proxy({}, { get: () => () => null }) };
-      if (name === "@/components/I18nProvider") return { useT: () => i18n };
-      if (name === "@/lib/i18n/revamp-home") return { homeCopy: (_locale: string, key: string) => key, donateTabWord };
-      if (name === "@/lib/ui/app-tabs") return appTabs;
-      if (name === "@/lib/ui/screen-settled") return screenSettled;
+      },
+      "@/components/ui/kit": { TabBar: "TabBar" },
+      "@/components/I18nProvider": { useT: () => i18n },
+      "@/components/WebView": { useWebView: () => false },
+      "@/lib/i18n/revamp-home": { homeCopy: (_locale: string, key: string) => key },
       // No newer build is known here, so every tab tap stays a client move (lib/ui/auto-update.ts).
-      if (name === "@/lib/ui/auto-update") return { navigateFreshIfReady: () => false };
-      throw Error(`Unexpected navigation dependency: ${name}`);
+      "@/lib/ui/auto-update": { navigateFreshIfReady: () => false },
     },
-  });
+  })<{ default(): Element | null }>("@/components/BottomNav");
   return {
-    render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return exports.default(); }, pushes, replacements, prefetched, invalidations, location, history, assigns,
+    render: () => { refIndex = 0; stateIndex = 0; effects.length = 0; return BottomNav.default(); }, pushes, replacements, prefetched, invalidations, location, history, assigns,
     warmed, page, runEffects: () => { for (const effect of effects.splice(0)) effect(); },
     runTimers: (rounds = 1) => { for (let round = 0; round < rounds; round++) for (const run of timers.splice(0)) run(); },
     setPath: updateLocation, clickListeners,

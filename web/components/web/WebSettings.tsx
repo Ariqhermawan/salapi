@@ -1,5 +1,6 @@
 "use client";
 
+import { longTitle } from "@/lib/ui/web-title";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { RiArrowLeftSLine, RiCheckLine } from "@remixicon/react";
@@ -50,7 +51,7 @@ export default function WebSettings({ current, onBack, children }: { current: We
   return <div className={styles.page} data-web-only data-web-wide data-web-settings>
     <header className={styles.head}>
       <button type="button" className={styles.back} aria-label={c.back} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{c.settings}</h1>
+      <h1 data-long={longTitle(c.settings)}>{c.settings}</h1>
     </header>
     <div className={styles.columns}>
       <nav className={styles.rail} aria-label={c.settings}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { longTitle } from "@/lib/ui/web-title";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RiArrowLeftSLine } from "@remixicon/react";
 import styles from "./WebReader.module.css";
@@ -52,7 +53,7 @@ export default function WebReader({ name, title, backLabel, onBack, railLabel, i
   return <div ref={page} className={styles.page} data-web-only data-web-wide {...{ [`data-web-${name}`]: "" }}>
     <header className={styles.head}>
       <button type="button" className={styles.back} aria-label={backLabel} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{title}</h1>
+      <h1 data-long={longTitle(title)}>{title}</h1>
     </header>
     <div className={styles.columns}>
       <nav className={styles.rail} aria-label={railLabel}>

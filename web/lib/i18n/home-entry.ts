@@ -89,7 +89,6 @@ export const ENTRY_COPY = {
   "Balance shown in {name}. Change": ["Ipinapakita ang balanse sa {name}. Palitan", "Saldo ditampilkan dalam {name}. Ganti", "Số dư hiển thị bằng {name}. Đổi"],
   "Your Testnet wallet": ["Ang Testnet wallet mo", "Wallet Testnet kamu", "Ví Testnet của bạn"],
   "Loading wallet balance": ["Kinukuha ang wallet balance", "Memuat saldo wallet", "Đang tải số dư ví"],
-  "Loading vault balance": ["Kinukuha ang vault balance", "Memuat saldo vault", "Đang tải số dư quỹ"],
   // USDC on Home (USDC migration PR-12): the guest's pill while USDC rolls out [C25], a USDC wallet's second line,
   // and the USDC an XLM wallet also holds [C10]. `{amount}` is the figure as Home prints it ("12.50", "0.42").
   // Short enough for one line in the guest pill at 320 and 360 px, a system fallback font included (review of #222).

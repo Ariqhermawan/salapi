@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase";
 
 // Laptop windows (audit, 22 Dec 2026). On /vault the banner's title, laid over the photo, printed across the organizer's
-// name once it took three lines (Vietnamese always, English on a 709 px tall window). Home's "Phone version" sat on the
-// week list, and Tab stopped on buttons under the floating dock.
+// name once it took three lines (Vietnamese always, English on a 709 px tall window), and Tab stopped on buttons under
+// the floating menu.
 
 test.use({ isMobile: false, hasTouch: false });
 
@@ -52,7 +52,7 @@ for (const [width, height] of [[1536, 709], [1100, 750], [1440, 900]]) {
   }
 }
 
-test("Tab never stops on a control under the dock", async ({ page, baseURL }) => {
+test("Tab never stops on a control under the menu", async ({ page, baseURL }) => {
   test.setTimeout(90_000);
   // Learn on a short window: long enough on every server for Tab to scroll it.
   await page.setViewportSize({ width: 1280, height: 600 });
@@ -70,28 +70,12 @@ test("Tab never stops on a control under the dock", async ({ page, baseURL }) =>
         if (at === document.body || dock.contains(at) || !at.closest("#app-content")) return null;
         const a = at.getBoundingClientRect(), d = dock.getBoundingClientRect();
         const wide = Math.min(a.right, d.right) - Math.max(a.left, d.left), tall = Math.min(a.bottom, d.bottom) - Math.max(a.top, d.top);
-        // A panel taller than the room above the dock always reaches it; what counts is a control hidden there.
+        // A panel taller than the room under the menu always reaches it; what counts is a control hidden there.
         return a.height < 400 && wide > 1 && tall > 1 ? `${at.tagName} ${at.textContent!.trim().slice(0, 40)}: ${Math.round(tall)} px` : null;
       });
       expect(under, `${route}, Tab ${stop + 1}`).toBeNull();
     }
   }
-});
-
-test("Phone version never covers Home's content on a laptop", async ({ page, baseURL }) => {
-  await web(page, baseURL!, "vi");
-  for (const [width, height] of [[1280, 720], [1440, 900], [1700, 900]]) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/");
-    const button = page.getByTestId("web-phone-version");
-    await expect(button).toBeVisible({ timeout: 30_000 });
-    // In the page's own flow, not over it, and last: under the week's causes whether or not the LIVE strip has a row.
-    await expect(button).toHaveCSS("position", "static");
-    expect(await button.evaluate(node => [...node.parentElement!.children].filter(el => el !== node && el.getBoundingClientRect().height > 0)
-      .every(el => el.getBoundingClientRect().bottom <= node.getBoundingClientRect().top)), "the last part of the page").toBe(true);
-  }
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(page.getByTestId("web-phone-version")).toHaveCSS("position", "fixed");
 });
 
 test("a link to nothing is one card in the middle of a computer's window, and the phone keeps its page", async ({ page, baseURL }) => {
@@ -104,9 +88,9 @@ test("a link to nothing is one card in the middle of a computer's window, and th
     const box = (await card.boundingBox())!;
     expect(box.width, path).toBe(560);
     expect(Math.abs(box.x + box.width / 2 - 640), path).toBeLessThanOrEqual(1);
-    expect(box.y, path).toBeGreaterThanOrEqual(24);
-    // Clear of the dock, whose + starts 96 px above the window's edge.
-    expect(box.y + box.height, path).toBeLessThanOrEqual(720 - 96);
+    // Clear of the menu, whose foot is 78 px down, and of the window's foot.
+    expect(box.y, path).toBeGreaterThanOrEqual(78);
+    expect(box.y + box.height, path).toBeLessThanOrEqual(720 - 24);
     expect(await page.locator(".sl-main").evaluate(main => main.scrollHeight - main.clientHeight), `${path} does not scroll`).toBe(0);
     await page.setViewportSize({ width: 390, height: 844 });
     expect((await card.boundingBox())!.width, path).toBe(390);

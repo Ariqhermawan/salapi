@@ -72,7 +72,9 @@ export default function PrototypeRoomFill() {
 
       const box = screen.getBoundingClientRect();
       const scale = box.height / screen.offsetHeight || 1;
+      // The web version's menu is at the top of the page and takes no room at its foot.
       const pinned = [...frame.querySelectorAll<HTMLElement>("#phone-layer > *, .sl-tabbar")]
+        .filter(el => !el.matches('html[data-view="web"] .sl-tabbar') || el.offsetTop > box.height / 2)
         .map(el => el.getBoundingClientRect().top)
         .filter(y => y > box.top);
       const indicator = frame.querySelector<HTMLElement>(".sl-preview-home-indicator")?.getBoundingClientRect();

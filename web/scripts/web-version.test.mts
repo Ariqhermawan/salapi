@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, webViewTarget } from "../lib/web-view.ts";
+import { runInNewContext } from "node:vm";
+import { forwardFrameEscape, FRAME_READY, FRAME_READY_LIMIT_MS, FRAME_SENDING, frameSending, isWebView, quickDonateCauseId, quickDonateStep, frameShowsForm, WEB_ENTER_BOOT_SCRIPT, webViewTarget } from "../lib/web-view.ts";
 import { storyAt, storyMounted, storyMove, storyOnCopy, storySnap, storyStart, storyTrack, type Story } from "../lib/ui/web-story.ts";
 import { activityMonth, activityParty, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS } from "../lib/web-activity.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 import { DISASTER_VAULT_COPY } from "../lib/i18n/disaster-vault.ts";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
+import type { HomeCause } from "../lib/home-campaigns.ts";
 import { appRequire } from "./app-require.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -45,7 +48,7 @@ test("the web version is opt-in: every rule waits for the cookie and a computer,
   const home = read("../components/screens/PrototypeHomeScreen.module.css");
   const web = home.slice(home.indexOf("@media (min-width:1024px) and (pointer:fine) {\n  :global(html[data-view=\"web\"])"));
   for (const line of web.slice(0, web.indexOf("\n}\n")).split("\n").slice(1)) {
-    if (/^ {2}[^ }]/.test(line)) assert.match(line, /^ {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\)/, line);
+    if (/^ {2}[^ }/]/.test(line)) assert.match(line, /^ {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\)/, line);
   }
   assert.match(read("../app/layout.tsx"), /data-view=\{webView \? "web" : undefined\}/);
   assert.match(read("../proxy.ts"), /request\.cookies\?\.get\("salapi_view"\)\?\.value === "web"/);
@@ -264,22 +267,16 @@ test("the web Vault waits for the cookie and a computer, drops the phone screen 
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
 });
 
-// Owner, 16 Dec 2026 (board C-Home and the login tests of #461/#462): the Home Vault tile is short with the whole piggy
-// inside it and a disaster in the news under it; the dock never covers a last row; Activity cards stay 340 px or wider;
-// You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
-test("web polish: Vault tile and news card, room for the dock, Activity card width, You's first tab, centered toasts", () => {
+// Owner, 16 Dec 2026 (the login tests of #461/#462): Activity cards stay 340 px or wider; You opens Supported only in the web layout on screen while there is no news; toasts are a card in the middle.
+test("web polish: Home's two columns, no room left for a menu at the foot, Activity card width, You's first tab, centered toasts", () => {
   const css = read("../components/web/WebHome.module.css");
   assert.match(css, /\.news \{ grid-area:news;/);
   assert.match(read("../components/screens/PrototypeHomeScreen.module.css"),
-    /grid-template-areas:"head head" "lead balance" "lead actions" "lead vault" "lead news" "ticker ticker" "week week";\s+grid-template-rows:auto auto auto auto 1fr auto auto;/);
-  const home = read("../components/web/WebHome.tsx");
-  assert.match(home, /disasterShowcase\(\{ routeId: disaster\.routeId \}, disaster\.title\)/);
-  assert.match(home, /news === null \? ` \$\{styles\.vaultFill\}` : ""/);
-  assert.match(read("../app/page.tsx"), /causeKey=\{vaultFigure \? vaultFigure\.asset === "USDC" \? "v3" : "v2" : null\}/);
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:has\(\[data-web-wide\]\):not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
+    /grid-template-areas:"head head" "lead balance" "lead actions" "lead mine" "lead week" "ticker ticker" "more more" "news news" "start start";/);
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-main:not\(:has\(\[data-web-activity\]\)\):has\(~ \.sl-tabbar\) \{ padding-bottom:32px; \}/);
   const activity = read("../components/screens/ActivityRevamp.module.css");
   assert.match(activity, /:is\(\.webHead, \.webRow\) \{ display: grid; grid-template-columns: 48px 128px minmax\(0, 1fr\) 104px;/);
-  assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 92px;/);
+  assert.match(activity, /\[data-personal-history-state\] \{ flex: 1; min-height: 0; margin: 0 -6px 12px;/);
   // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
   assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
@@ -319,7 +316,7 @@ test("web Causes cards: story photos, Quick donate and Read story, organizer lin
 // Owner, 16 Dec 2026 (login tests of #460 and #462): Tip reads in two columns as Send does; Send's Details card shows a
 // recent person's photo; a short window keeps Done's receipt under the steps; currency rows keep one size before and
 // after a pick; and only a screen with the dock gets room for it (Send, Tip and the wallet screens have none).
-test("web money: Tip beside its share card, Send's Details photo, Done under the steps, still currency rows, dock room", () => {
+test("web money: Tip beside its share card, Send's Details photo, Done under the steps, still currency rows", () => {
   const tip = read("../components/screens/TipScreen.tsx");
   assert.match(tip, /<WebSendPreview amount=\{shown\} name=\{`@\$\{handle\}`\} photoUrl=\{organizerPhoto\} \/>/);
   assert.match(tip, /const webForm = web && !phase && !unresolved && !self && !tipsUnavailable && !walletEmpty;/);
@@ -339,7 +336,6 @@ test("web money: Tip beside its share card, Send's Details photo, Done under the
   const kit = read("../components/wallet/WalletKit.module.css");
   assert.match(kit, /\.webChoice \.options, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options \{ margin-top: 16px; \}/);
   assert.match(kit, /\.webChoice \.option, :global\(html\[data-view="web"\]\) \.screen\[data-web-money\] > \.shortBody > \.options > \.option \{ min-height: 72px; padding: 12px 16px; \}/);
-  assert.match(read("../app/globals.css"), /:has\(~ \.sl-tabbar\) \{ padding-bottom:104px; \}/);
 });
 
 // Orchestrator's signed-in test of #465 (16 Dec 2026): For you (#427) sat only in the hidden phone screen, so a signed-in
@@ -461,20 +457,20 @@ test("the web Vault's Donate is on the banner; the story holds only on a control
   for (const phrase of ["Previous disaster", "Next disaster"]) assert.ok(rows[phrase]?.length === 3 && rows[phrase].every(text => text.trim() && text !== phrase), phrase);
 });
 
-test("the web Vault is one screen: In the news beside the steps, both columns ending above the dock", () => {
+test("the web Vault is one screen: In the news beside the steps, both columns ending 32 px over the window's foot", () => {
   const web = read("../components/web/WebVault.tsx");
   const css = read("../components/web/WebVault.module.css");
   // In the news took the single news line's place under the aid groups; nothing is left below the fold.
   assert.match(web, /<div className=\{styles\.steps\}>\{steps\}<\/div>\n\s+\{\/\*[\s\S]*?\*\/\}\n\s+\{news \? <div className=\{styles\.news\}>\{news\}<\/div> : null\}/);
   assert.doesNotMatch(web, /newsLink|NewsLine/);
   assert.equal(web.split("styles.news").length, 2);
-  // 24 px on top + the column + the shell's 104 px for the dock = the window; the banner takes what is left.
-  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 128px\)/);
+  // 24 px on top + the column + the shell's 32 px = the window; the banner takes what is left.
+  assert.match(css, /\.main \{[^}]*min-height: calc\(100dvh - 56px\)/);
   // The words sit in the banner's flow under room for the organizer's row, so a long title makes the banner taller; laid
   // over it (position: absolute, a fixed 300 px) they printed across the organizer on a laptop (22 Dec 2026).
   assert.match(css, /\.banner \{ position: relative; display: flex; flex: 1 0 300px; flex-direction: column; justify-content: flex-end; min-height: min-content; max-height: 660px;/);
   assert.match(css, /\.foot \{ position: relative;[^}]*margin: 72px /);
-  assert.match(css, /\.side \{[^}]*top: 24px;[^}]*height: calc\(100dvh - 128px\)/);
+  assert.match(css, /\.side \{[^}]*top: 104px;[^}]*height: calc\(100dvh - 136px\);[^}]*margin-top: 80px;/);
   assert.doesNotMatch(css, /padding-top: 48px|100dvh - 400px/);
 });
 
@@ -514,15 +510,15 @@ test("a showcase cause's banner holds its photos in the web version, and the pho
   assert.match(hero, /\{onOpen \? <div className=\{styles\.heroBar\}>\{chips\}<div className=\{styles\.heroThumbs\}/);
 });
 
-// Owner, 16 Dec 2026: the dock moved about 60 px left whenever Activity's table was on screen (a rule there centred it
-// under the table). One rule in the shell places it on every page, and no screen's styles move it.
-test("web dock: one place on every page, and no screen moves it", () => {
-  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-app-frame-preview \.sl-tabbar \{ inset:auto calc\(50% - 220px\) 16px; \}/);
+// Owner, 23 Dec 2026: the menu stands in the page's top row on every web page. One rule in the shell places it, and no
+// screen's styles move it (16 Dec: Activity's own rule moved the bar about 60 px left).
+test("web menu: one place at the top of every page, and no screen moves it", () => {
+  assert.match(read("../app/globals.css"), /html\[data-view="web"\] \.sl-app-frame-preview \.sl-tabbar \{\s+inset:26px calc\(50% - 50vw\) auto;/);
   const files = (dir: string): string[] => readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })
     .flatMap(entry => entry.isDirectory() ? files(`${dir}${entry.name}/`) : entry.name.endsWith(".css") ? [`${dir}${entry.name}`] : []);
   for (const file of [...files("../components/"), ...files("../app/")].filter(file => !file.endsWith("app/globals.css")))
     assert.doesNotMatch(read(file).replace(/\/\*[\s\S]*?\*\//g, ""), /sl-tabbar/, `${file} must leave the dock to app/globals.css`);
-  assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 1 \/ span 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 96px; \}/);
+  assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 12px; \}/);
 });
 
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
@@ -616,10 +612,10 @@ test("web Activity cause panel: the Causes card, then Your gifts, Activity and P
 // then dropped 541 px; the lead's own place now stands while the catalog is read.
 test("web Home: the held LIVE row takes the strip's place, and the lead's place stands while the catalog is read", () => {
   const home = read("../components/screens/PrototypeHomeScreen.module.css");
-  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin-top:12px; \}/);
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) :is\(\[data-live-ticker\], \[data-live-hold\]\) \{ grid-area:ticker; margin:20px 0 12px; \}/);
   assert.match(read("../components/HomeDonationTicker.tsx"), /data-live-hold=\{causes\.length \? "drawn" : ""\}>\{tag\}<\/div>/);
   const web = read("../components/web/WebHome.tsx");
-  assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only aria-hidden="true" \/> : null\}/);
+  assert.match(web, /<\/section> : waiting \? <section className=\{`\$\{styles\.leadWaiting\} sl-skel`\} data-web-only data-web-lead aria-hidden="true" \/> : null\}/);
   assert.match(read("../app/page.tsx"), /waiting=\{catalog\.status === "loading"\} \/> : undefined;/);
 });
 
@@ -751,12 +747,11 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
 test("web Home: hero tabs from Home's tag rules in a swipeable carousel, week rows with USDC, photo and rating", () => {
   const home = read("../components/web/WebHome.tsx");
   assert.match(home, /const HERO_TABS: HomePickKind\[\] = \["trending", "almost", "new"\];/);
-  // The arrows flank the dots at the foot (never over the tabs or the buttons in any language); a long tab counts instead.
+  // The arrows flank the dots at the far end of the tabs' row; a long tab counts instead.
   assert.match(home, /\{count > MAX_DOTS \? <span className=\{styles\.heroCount\}>\{entryCopy\(locale, "\{n\} of \{count\}", \{ n: at \+ 1, count \}\)\}<\/span>/);
-  assert.match(read("../components/web/WebHome.module.css"), /\.heroNav \{ position:absolute; bottom:6px; left:50%;/);
+  assert.match(read("../components/web/WebHome.module.css"), /\.heroNav \{ position:absolute; top:32px; right:20px;/);
   // Almost there in the hero holds every open cause, closest to its goal first (owner, 16 Dec 2026).
   assert.match(home, /const hero = \{ \.\.\.ranked, almost: homeCausesClosestFirst\(causes\) \};/);
-  assert.match(home, /tabs: HERO_TABS\.filter\(kind => hero\[kind\]\.length > 0\)\.map\(kind => \(\{ kind, causes: hero\[kind\] \}\)\)/);
   assert.match(home, /const ranked = homeCausePickLists\(causes, now\);/);
   assert.match(home, /\{homeCopy\(locale, PICK_LABEL\[kind\]\)\}/);
   assert.match(home, /<HeroCarousel key=\{tab\?\.kind \?\? "lead"\}/);
@@ -790,7 +785,7 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   const home = read("../components/web/WebHome.tsx");
   // One story for both (no copy of the popup's in the hero).
   assert.match(home, /const story = useWebStory\(photos\.length, \{ active: current && !paused, onEdge, entry \}\);/);
-  assert.match(home, /<WebStoryPhotos story=\{story\} photos=\{photos\} sizes="760px" minWidth=\{828\}/);
+  assert.match(home, /<WebStoryPhotos story=\{story\} photos=\{photos\} sizes="840px" minWidth=\{828\}/);
   assert.match(home, /onEdge=\{by => edge\(slide, by\)\}/);
   assert.match(home, /paused=\{open !== null\}/);
   assert.doesNotMatch(home, /STORY_MS|setPointerCapture|data-drag|scrollTo\(/);
@@ -801,8 +796,8 @@ test("web Home hero: each cause's photos play as the popup's story, on into the 
   assert.match(home, /const target = Math\.max\(0, Math\.min\(count - 1, to\)\);\n\s*if \(target !== at\) show\(target, false\);/);
   assert.match(home, /disabled=\{at === 0\}/);
   // The organizer line: photo, @handle, rating (or No ratings yet once read; its place is kept until then), then the place.
-  assert.match(home, /<div className=\{styles\.leadBy\} data-testid="web-hero-organizer">\n\s*\{organizer\(cause, 24\)\}/);
-  assert.equal(home.split("{organizer(cause, ").length, 3);
+  assert.match(home, /<div className=\{styles\.leadBy\} data-testid="web-hero-organizer">\{organizer\(cause, 64\)\}<\/div>/);
+  assert.equal(home.split("{organizer(cause, ").length, 2);
   const css = read("../components/web/WebHome.module.css");
   // Only the hero moves its track, by a transform (in line at any width), and a slide never shows its neighbour's photos.
   assert.match(home, /<div className=\{styles\.heroTrack\} style=\{\{ transform: `translateX\(\$\{-at \* 100\}%\)` \}\}>/);
@@ -1033,29 +1028,70 @@ test("Esc inside a popup's frame closes the popup, unless a sheet in the frame i
   assert.equal(closes, 1);
 });
 
-// Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3, with two changes): the Vault a short strip with its piggy and amount
-// centred as one group; the disaster a photo card whose source shows as the publisher's logo and name with the date; a
-// disaster from years ago reads "Appeal open", never "Happening now"; the photo holds still under reduced motion.
-test("web Home: centred Vault strip, Happening now photo card with the publisher, Appeal open for a past disaster", () => {
+// Owner pick, 23 Dec 2026 (canvas 89sDHKzHYaJCg5EbU2T8JV, option 1): no Vault card and no Phone version on the web Home;
+// every cause has one place; the disaster in the news is a public, running cause with its dated source.
+test("web Home: every cause once, the news card only for a running illustrated disaster, no Vault", async () => {
+  const { webHomeCauses } = appRequire()<typeof import("../components/web/WebHome.tsx")>("@/components/web/WebHome");
+  const now = "1800000000";
+  const make = (id: string, extra: Partial<HomeCause> = {}): HomeCause => ({ id, title: `Cause ${id}`, category: "Community", coverSrc: `/${id}.jpg`, morePhotos: [],
+    organizer: null, createdAt: "1790000000", fundingDeadline: "1900000000", goal: "1000000000", netTotal: String(id.length * 1_000_000), recentDonorCount: 0, ...extra }) as HomeCause;
+  const haze = DISASTER_SHOWCASES.find(item => item.routeId === "v4-2")!;
+  const places = (result: ReturnType<typeof webHomeCauses>) => {
+    const listed = [result.lead, result.news, ...result.week, ...result.more].filter(cause => cause !== null).map(cause => cause.id);
+    assert.equal(new Set(listed).size, listed.length, "a cause has one place");
+    for (const tab of result.tabs) for (const cause of tab.causes)
+      assert.ok(cause.id === result.lead?.id || !listed.includes(cause.id), `${cause.id} is in the hero and in a list`);
+    return listed;
+  };
+  const many = Array.from({ length: 11 }, (_, index) => make(`v3-${index + 10}`, { netTotal: String((index + 1) * 60_000_000) }));
+  const full = webHomeCauses([...many, make("v4-2", { coverSrc: haze.photos[0].src })], now);
+  assert.equal(places(full).length, 8);
+  assert.equal(full.news?.id, "v4-2");
+  assert.ok(full.tabs.length > 0 && full.tabs.every(tab => tab.causes.length > 0), "no empty tab");
+  // Another cause under the same id (another network's catalog) has its own cover: never the illustrated disaster.
+  assert.equal(webHomeCauses([...many, make("v4-2")], now).news, null);
+  // A short window, or an organizer's own causes over the week: two rows, and the third cause goes to another place.
+  const short = webHomeCauses([...many, make("v4-2", { coverSrc: haze.photos[0].src })], now, 2);
+  assert.equal(places(short).length, 7);
+  assert.equal(short.week.length, 2);
+  // A few causes: the lead first, then the week; no row with a gap in it, and nothing said twice.
+  for (let count = 0; count <= 7; count++) {
+    const few = webHomeCauses(many.slice(0, count), now);
+    places(few);
+    assert.equal(few.lead === null, count === 0);
+    assert.equal(few.week.length, Math.min(3, Math.max(0, count - 1)));
+    assert.equal(few.more.length, count >= 7 ? 3 : 0);
+  }
   const home = read("../components/web/WebHome.tsx");
-  assert.match(home, /const first = open\.length \? open : shown;\n {2}return first\.find\(item => !item\.showcase\.past\) \?\? first\[0\] \?\? null;/);
-  assert.match(home, /<span className=\{styles\.vaultGroup\}>\n {8}<VaultPiggyScene funded className=\{` \$\{styles\.vaultPig\}`\} \/>/);
-  assert.match(home, /\{takesDonations\(news\.disaster\) \? vaultCopy\(news\.showcase\.past \? "Appeal open" : "Happening now"\)/);
-  assert.match(home, /<IllustrationChip copy=\{vaultCopy\} \/>/);
+  assert.match(home, /<IllustrationChip copy=\{disasterVaultCopy\(locale\)\} /);
   // The logo is only the source's attribution: beside the outlet's name, and a link to the article (Orchestrator, 17 Dec).
-  assert.match(home, /<a className=\{styles\.newsSource\} href=\{news\.showcase\.news\[0\]\.url\} target="_blank" rel="noopener noreferrer">\n {12}<NewsMark news=\{news\.showcase\.news\[0\]\} size=\{18\} \/>\n {12}<b>\{news\.showcase\.news\[0\]\.outlet\}<\/b>/);
-  // No link inside a link: an article under one stretched link to the cause, the chip raised over it.
-  assert.match(home, /<article className=\{styles\.news\} data-web-only data-testid="web-home-news">/);
-  assert.match(home, /<Link className=\{styles\.newsGo\} href=\{news\.href\} aria-label=/);
-  assert.match(read("../components/vault/DisasterShowcase.tsx"), /<a className=\{styles\.newsLine\} href=\{news\.url\} target="_blank" rel="noopener noreferrer">/);
-  assert.doesNotMatch(home, /breaking|Breaking|BREAKING|just now/);
-  const css = read("../components/web/WebHome.module.css");
-  assert.match(css, /\.vault \{ grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px;/);
-  assert.match(css, /\.vaultGo \{ position:absolute; top:50%; right:14px;/);
-  assert.match(css, /\.vaultFill \.vaultGroup \{ flex-direction:column;/);
-  assert.match(css, /\.news \{ grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px;/);
-  assert.match(css, /@media \(prefers-reduced-motion:no-preference\) \{\n {2}\.news > img \{ animation:news-drift 16s/);
+  assert.match(home, /<a className=\{styles\.newsSource\} href=\{source\.url\} target="_blank" rel="noopener noreferrer">\n\s+<NewsMark news=\{source\} size=\{20\} \/><b>\{source\.outlet\}<\/b>/);
+  assert.doesNotMatch(home, /Vault(?:Piggy|Go)|"\/vault|version=phone|Phone version|v5-|Breaking|just now/);
   assert.match(read("../components/vault/DisasterShowcase.tsx"), /if \(news\.logo\) return <img className=\{styles\.markLogo\} src=\{news\.logo\}/);
+});
+
+// Owner, 23 Dec 2026: from the landing page the web Home settles into place once, within 0.9 s, transform and opacity
+// only, never under reduced motion, a direct visit, a reload or a tab.
+test("web Home: the entrance plays only for a page load that follows the landing's own link", () => {
+  const run = (path: string, referrer: string, type = "navigate") => {
+    const attributes = new Map<string, string>();
+    runInNewContext(WEB_ENTER_BOOT_SCRIPT, { URL, location: { pathname: path, origin: "https://salapi.app" }, setTimeout() {},
+      performance: { getEntriesByType: () => [{ type }] },
+      document: { referrer, documentElement: { setAttribute: (name: string, value: string) => attributes.set(name, value), removeAttribute() {} } } });
+    return attributes.get("data-enter") ?? null;
+  };
+  assert.equal(run("/app", "https://salapi.app/"), "landing");
+  assert.equal(run("/app", "https://salapi.app/landing"), "landing");
+  assert.equal(run("/app", ""), null, "a direct visit");
+  assert.equal(run("/app", "https://salapi.app/causes"), null, "another page of the app");
+  assert.equal(run("/app", "https://example.com/"), null, "another site");
+  assert.equal(run("/causes", "https://salapi.app/"), null, "another screen");
+  for (const type of ["reload", "back_forward"]) assert.equal(run("/app", "https://salapi.app/", type), null, type);
+  const css = read("../components/screens/PrototypeHomeScreen.module.css");
+  const enter = css.slice(css.indexOf("@media (min-width:1024px) and (pointer:fine) and (prefers-reduced-motion:no-preference)"));
+  for (const [, ms, delay] of enter.matchAll(/animation:enter-[a-z]+ (\d+)ms [^;]*? (\d+)ms backwards/g)) assert.ok(Number(ms) + Number(delay) <= 900, `${ms} + ${delay}`);
+  for (const [, body] of enter.matchAll(/@keyframes enter-[a-z]+ \{ from \{([^}]*)\}/g)) assert.match(body, /^(?: (?:opacity|transform):[^;]+;)+ $/);
+  assert.match(read("../app/layout.tsx"), /\{webView && <script nonce=\{nonce\}[^>]*__html: WEB_ENTER_BOOT_SCRIPT \}\} \/>\}/);
 });
 
 // Owner, 17 Dec 2026: the web Home has a way back to the landing beside the logo and a Light/Dark switch beside the bell,
@@ -1127,8 +1163,8 @@ test("web Donate keeps its shape while the causes load: numbers, rail and Highli
 test("web header option A: one column and one 48 px title on Home, Donate, Activity, You and the Vault", () => {
   assert.match(read("../app/globals.css"), /\n  html\[data-view="web"\] \{ --web-col:min\(1296px, 100% - 2 \* clamp\(32px, 4vw, 72px\)\); \}\n\}/);
   const home = read("../components/screens/PrototypeHomeScreen.module.css");
-  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) \{\n\s+zoom:1; display:grid; width:var\(--web-col\); height:auto; min-height:0; margin:0 auto; padding:24px 0 112px;/);
-  assert.match(home, /> \.greeting \{ position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 12px; \}/);
+  assert.match(home, /\.liveHome:has\(\[data-web-wide\]\) \{\n\s+zoom:1; display:grid; width:var\(--web-col\); height:auto; min-height:0; margin:0 auto; padding:24px 0 0;/);
+  assert.match(home, /> \.greeting \{ position:relative; grid-area:head; gap:14px; height:56px; min-height:0; margin:0 0 24px; \}/);
   assert.match(home, /> \.greeting > \.mark \{ width:48px; height:48px;/);
   assert.match(home, /> \.greeting > \.wordmark \{ font-size:48px; font-weight:500; line-height:56px;/);
   assert.match(home, /@media \(min-width:1416px\) and \(pointer:fine\) \{\n {2}:global\(html\[data-view="web"\]\) \.liveHome:has\(\[data-web-wide\]\) > \.greeting > \.webBack \{ position:absolute; top:8px; left:-52px; \}/);

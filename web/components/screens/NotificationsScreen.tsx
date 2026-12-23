@@ -1,5 +1,6 @@
 "use client";
 
+import { longTitle } from "@/lib/ui/web-title";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -274,7 +275,7 @@ export function WebNotifications({ copy, locale, onBack, guest, loading, pending
   return <div className={styles.webPage} data-web-only data-web-wide data-web-notifications>
     <header className={styles.webHead}>
       <button type="button" className={styles.webBack} aria-label={copy.back} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{copy.title}</h1>
+      <h1 data-long={longTitle(copy.title)}>{copy.title}</h1>
     </header>
     <div className={styles.webColumns} data-guest={guest ? "" : undefined}>
       {guest ? null : <nav className={styles.webRail} aria-label={copy.filter}>

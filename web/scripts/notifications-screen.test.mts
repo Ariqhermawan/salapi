@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import test from "node:test";
-import ts from "typescript";
-import { activityAmountText, activityValueAtTime, approximateFigure, walletActivityDetailHref, USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
-import { inboxTime, receiptCopy } from "../lib/i18n/activity-receipts.ts";
+import { USDC_ACTIVITY_ASSET, XLM_ACTIVITY_ASSET, type WalletActivityResult } from "../lib/wallet-activity.ts";
 import * as arisanGatherings from "../lib/arisan-gatherings.ts";
 import { activityCopy } from "../lib/i18n/wallet-activity.ts";
 import * as inbox from "../lib/inbox.ts";
 import * as inboxI18n from "../lib/i18n/inbox.ts";
-import * as activityReceipt from "../lib/activity-receipt.ts";
-import { instantTapStub } from "./instant-taps-stubs.mts";
+import { appRequire } from "./app-require.ts";
 
 type Node = { type: string; props: Record<string, unknown> };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Array<Record<string, unknown>> };
@@ -32,58 +28,38 @@ const arisanInbox: Extract<arisanGatherings.ArisanGatheringInboxResult, { ok: tr
     createdAt: latest, readAt: null, gatheringRevision: 2, startsAt: null, href: "https://wrong.example",
   }],
 };
-const source = ts.transpileModule(readFileSync(new URL("../components/screens/NotificationsScreen.tsx", import.meta.url), "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === "object" && "props" in value ? [value as Node, ...nodes((value as Node).props.children)] : [];
 const text = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : Array.isArray(value) ? value.map(text).join("") : value && typeof value === "object" && "props" in value ? text((value as Node).props.children) : "";
 
 function setup(options: { activityStatus?: string; reportStatus?: string; arisanStatus?: string; activityValue?: unknown; reportValue?: unknown; arisanValue?: unknown; locale?: string; web?: boolean } = {}) {
   const { activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en", web = false } = options;
-  const component = { exports: {} as { default(): unknown } };
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : { type: String(type), props };
   const react = { useEffect() {}, useMemo(run: () => unknown) { return run(); }, useRef(value: unknown) { return { current: value }; }, useState(value: unknown) { return [value, () => {}]; } };
-  runInNewContext(source, { module: component, exports: component.exports, Date, Intl,
-    require(name: string) {
-      if (name === "react") return react;
-      if (name === "next/image") return { default: (props: Record<string, unknown>) => jsx("img", props) };
-      if (name === "next/link") return { default: (props: Record<string, unknown>) => jsx("a", props) };
-      if (name === "@/components/ui/kit") return { AppBar: ({ title, leading }: Record<string, unknown>) => jsx("header", { children: [title, leading] }), IconButton: ({ ariaLabel, ...props }: Record<string, unknown>) => jsx("button", { ...props, "aria-label": ariaLabel }), Ico: { back: () => null, bell: () => null, send: () => null, arrowDown: () => null, chev: () => null } };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      if (name === "@/components/WebView") return { useWebView: () => web };
-      if (name === "@/lib/i18n/wallet-activity") return { activityCopy, activityDayLabel: (value: string, selectedLocale: string) => {
-        const date = new Date(value), now = new Date();
-        return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
-          ? activityCopy(selectedLocale as "en" | "id" | "tl" | "vi")("today") : activityCopy(selectedLocale as "en" | "id" | "tl" | "vi")("yesterday");
-      } };
-      if (name === "@/lib/cause-reports") return {
-        isCauseReportId: (value: unknown) => typeof value === "string" && /^[1-9]\d{0,19}$/.test(value),
-        isCauseReportStatus: (value: unknown) => ["received", "under_review", "resolved", "no_action"].includes(String(value)),
-        isReportEntityType: (value: unknown) => ["cause", "ngo", "organizer"].includes(String(value)),
-        isReportUuid: (value: unknown) => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value),
-      };
-      if (name === "@/lib/arisan-gatherings") return arisanGatherings;
-      if (name === "@/lib/ui/useOwnedAccountRead") return { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean) {
-        const isActivity = path === "/api/account/activity";
-        const isReport = path === "/api/cause-reports";
-        const value = isActivity ? activityValue : isReport ? reportValue : arisanValue;
-        const status = isActivity ? activityStatus : isReport ? reportStatus : arisanStatus;
-        return { status: status === "ready" && !validate(value) ? "unavailable" : status, value: status === "ready" && validate(value) ? value : null, refresh() {} };
-      } };
-      if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) });
-      if (name === "@/lib/i18n/activity-receipts") return { inboxTime, receiptCopy };
-      if (name === "@/lib/wallet-activity") return { activityAmountText, activityValueAtTime, approximateFigure, walletActivityDetailHref, isWalletActivityCursor: (value: unknown) => typeof value === "string" && /^\d+$/.test(value), USDC_TESTNET_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", USDC_TESTNET_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" };
-      if (name === "@/lib/ui/useGoBack") return { useGoBack: () => () => {} };
-      if (name === "@/components/screens/AccountKit") return { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) };
-      if (name === "@/lib/inbox") return inbox;
-      if (name === "@/lib/i18n/inbox") return inboxI18n;
-      if (name === "@/lib/activity-receipt") return activityReceipt;
-      if (name === "@/app/inbox-actions") return { readInboxCauseNotices: () => { throw Error("No server action in the isolated render"); } };
-      if (name.endsWith(".module.css")) return { default: {} };
-      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (instantTapStub(name)) return instantTapStub(name);
-      throw Error(`Unexpected notifications dependency ${name}`);
-    },
-  });
-  return component.exports.default();
+  const { default: Screen } = appRequire({ stubs: {
+    "react/jsx-runtime": { jsx, jsxs: jsx },
+    react,
+    "next/image": { default: (props: Record<string, unknown>) => jsx("img", props) },
+    "next/link": { default: (props: Record<string, unknown>) => jsx("a", props) },
+    "@/components/ui/kit": { AppBar: ({ title, leading }: Record<string, unknown>) => jsx("header", { children: [title, leading] }), IconButton: ({ ariaLabel, ...props }: Record<string, unknown>) => jsx("button", { ...props, "aria-label": ariaLabel }), Ico: { back: () => null, bell: () => null, send: () => null, arrowDown: () => null, chev: () => null } },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+    "@/components/WebView": { useWebView: () => web },
+    "@/lib/i18n/wallet-activity": { activityCopy, activityDayLabel: (value: string, selectedLocale: string) => {
+      const date = new Date(value), now = new Date();
+      return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+        ? activityCopy(selectedLocale as "en" | "id" | "tl" | "vi")("today") : activityCopy(selectedLocale as "en" | "id" | "tl" | "vi")("yesterday");
+    } },
+    "@/lib/ui/useOwnedAccountRead": { useOwnedAccountRead(path: string, validate: (value: unknown) => boolean) {
+      const isActivity = path === "/api/account/activity";
+      const isReport = path === "/api/cause-reports";
+      const value = isActivity ? activityValue : isReport ? reportValue : arisanValue;
+      const status = isActivity ? activityStatus : isReport ? reportStatus : arisanStatus;
+      return { status: status === "ready" && !validate(value) ? "unavailable" : status, value: status === "ready" && validate(value) ? value : null, refresh() {} };
+    } },
+    "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+    "@/components/screens/AccountKit": { ScreenHeader: ({ title, backLabel }: Record<string, unknown>) => jsx("header", { "data-top-bar": "", children: [jsx("button", { "aria-label": backLabel }), jsx("h1", { children: title })] }) },
+    "@remixicon/react": new Proxy({}, { has: () => true, get: (_, icon) => () => jsx("svg", { "data-icon": String(icon) }) }),
+  } })<{ default(): unknown }>("@/components/screens/NotificationsScreen");
+  return Screen();
 }
 
 test("guest sees the source-shaped sign-in empty state and no seeded notice rows", () => {

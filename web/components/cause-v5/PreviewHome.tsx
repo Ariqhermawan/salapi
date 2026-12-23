@@ -23,8 +23,8 @@ export default function PreviewHome({ organizer, donate }: { organizer: string; 
     : donate ? { ...PREVIEW_HOME, status, listed: false, causes: [] } : PREVIEW_HOME;
   return <PrototypeHomeScreen
     organizer={{ balanceLabel: t("Personal"), list: <HomeCauses rows={rows} total={total} /> }}
-    web={web ? ({ causes, vault }) => <WebHome causes={causes} now={PREVIEW_HOME.now} vault={vault} causeKey={null} /> : undefined}
+    web={web ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={PREVIEW_HOME.now} waiting={status === "loading"} /> : undefined}
     liveData={{ guest: false, handle: "maria", wallet: { address: "G", pesos: 0, nativeStroops: "0", asset: "USDC", usdcUnits: "147000000" },
-      walletLoading: false, walletError: "", vaultBalanceStroops: "12842000000", vaultExactLabel: "$1,284.20", vaultLoading: false,
+      walletLoading: false, walletError: "",
       catalog, recentDonations: PREVIEW_HOME_DONATIONS, onRetryWallet: nothing, onRetryCatalog: nothing }} />;
 }
