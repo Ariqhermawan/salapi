@@ -295,7 +295,7 @@ function WelcomeToast({ gift: { donation, cause }, prices }: { gift: WelcomeGift
   const { locale } = useT();
   const handle = donation.display.kind === "public_handle" ? donation.display.handle : null;
   const photo = donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null;
-  const amount = causeTickerAmount(donation.amountStroops, prices, /^v[34]-/.test(cause.id) ? "USDC" : "XLM").text.replace(/\.00$/, "");
+  const amount = causeTickerAmount(donation.amountStroops, prices, /^v[345]-/.test(cause.id) ? "USDC" : "XLM").text.replace(/\.00$/, "");
   const name = handle ? `@${handle}` : welcomeCopy(locale, "A donor");
   const line = welcomeCopy(locale, "{name} just gave {amount}");
   return <div className={styles.toast} role="status" data-testid="welcome-toast">

@@ -187,8 +187,11 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
     assert.equal(new Set(guides.map(guide => guide.title)).size, guides.length, "no two answers share a title");
     // The older answers stay word for word; the two that spoke for every cause say which causes they are about.
     assert.deepEqual(guides.slice(3).map(guide => guide.body[0]), usual.map(guide => guide.body[0]));
-    assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.title === usual[index].title ? [] : [index]), [0, 6]);
-    assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.body.length === usual[index].body.length ? [] : [index]), [1]);
+    assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.title === usual[index].title ? [] : [index]), [0, 5]);
+    // The Vault's guide, which gains Cause v5's 1%, is hidden with the Vault (lib/vault-key.ts); shown again it is the second.
+    const longer = (hidden: boolean) => learnGuidesCopy(locale, true, hidden).guides.slice(3).flatMap((guide, index) =>
+      guide.body.length === learnGuidesCopy(locale, false, hidden).guides[index].body.length ? [] : [index]);
+    assert.deepEqual([longer(true), longer(false)], [[], [1]]);
     assert.equal(terms.length, usualTerms.length + 1, locale);
     const [before, after] = [usualTerms[1].paragraphs, terms[2].paragraphs];
     assert.deepEqual(after.slice(1), before.slice(1));

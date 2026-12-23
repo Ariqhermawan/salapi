@@ -1,7 +1,7 @@
 import { causeMorePhotos } from "./cause-collage.ts";
 import { publicAccountPhotoUrl } from "./public-account-photo.ts";
 import { causePickerCategories } from "./cause-categories.ts";
-import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
+import { causeApiNamespace, causeHasRoom, type CauseV2RouteKey } from "./cause-deployment.ts";
 import { catalogFreshQuery } from "./catalog-fresh.ts";
 import { causeCatalogListing, type CauseCatalogListing, type UsdcCatalogSet } from "./cause-v2-catalog.ts";
 import { causeUnitsPercent, trendingEligible, trendingScore } from "./cause-trending.ts";
@@ -263,7 +263,7 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause catalog has more pages than can be checked");
   };
-  const v2 = async (key: CauseV2RouteKey) => {
+  const v2 = async (key: CauseV2RouteKey | "v5") => {
     let offset = 0;
     for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
       const { page, listing } = await readCatalogPageListing(`/api/public/${causeApiNamespace(key)}/catalog?offset=${offset}&scope=browse`, signal, key);
@@ -279,8 +279,8 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
     }
     throw new Error("Cause v2 catalog has more pages than can be checked");
   };
-  // The USDC causes are v3 and v4 (K14): one answer for both, true as soon as either has a cause.
-  const [usdc] = await Promise.allSettled([Promise.all([v2("v3"), v2("v4")]).then(([v3, v4]) => v3 || v4)]);
+  // The USDC causes are v3, v4 (K14) and v5: one answer for all three, true as soon as one has a cause.
+  const [usdc] = await Promise.allSettled([Promise.all([v2("v3"), v2("v4"), v2("v5")]).then(found => found.includes(true))]);
   if (usdcMain) {
     if (usdc.status === "rejected") throw new Error("Cause catalog unavailable");
     return usdc.value;
@@ -294,7 +294,7 @@ export async function readHomeListedCauses(abort: AbortSignal): Promise<boolean>
   throw new Error("Cause catalog unavailable");
 }
 
-async function readCatalogPageListing(url: string, signal: AbortSignal, key: CauseV2RouteKey) {
+async function readCatalogPageListing(url: string, signal: AbortSignal, key: CauseV2RouteKey | "v5") {
   const response = await fetch(url, {
     credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
   });
@@ -305,15 +305,17 @@ async function readCatalogPageListing(url: string, signal: AbortSignal, key: Cau
   return { page, listing: causeCatalogListing(result, key) };
 }
 
-/** The USDC causes as one namespace: v3 and v4 (K14) share the phase's listing rule, so v3's page speaks for both; their
- *  rows keep their own prefix (`v3-5`, `v4-5`), so they never share an id. Either failing fails both. */
+const latestNow = (pages: readonly { now: string }[]) => pages.reduce((latest, page) => BigInt(page.now) > BigInt(latest) ? page.now : latest, "0");
+
+/** The USDC causes as one namespace: v3 and v4 (K14) share the phase's listing rule, so v3's page speaks for both. v5 has
+ *  its own switch, and its page is empty until that lists it. Rows keep their own prefix (`v3-5`, `v5-5`), so they never
+ *  share an id. Any one failing fails them all, so a cause never drops out without a word. */
 async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCatalog> {
-  const [v3, v4] = await Promise.all([readHomeCauseV2Pages(signal, "v3"), readHomeCauseV2Pages(signal, "v4")]);
-  return { causes: [...v3.causes, ...v4.causes], now: BigInt(v4.now) > BigInt(v3.now) ? v4.now : v3.now, listing: v3.listing };
+  const pages = await Promise.all((["v3", "v4", "v5"] as const).map(key => readHomeCauseV2Pages(signal, key)));
+  return { causes: pages.flatMap(page => page.causes), now: latestNow(pages), listing: pages[0].listing };
 }
 
-/** One catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. `v5`: the web Donate
- *  popup's one cause (lib/web-cause-v5.ts). */
+/** One catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. */
 export function homePageCauses(values: readonly unknown[], now: string, key: CauseV2RouteKey | "v5"): HomeCause[] {
   // Rows keyed by their deployment, never merged into one id space: v2-5 and v3-5 are different causes.
   const rows = values.map(value => record(value) && typeof value.id === "string" ? { ...value, id: `${key}-${value.id}` } : value);
@@ -328,10 +330,10 @@ export function homePageCauses(values: readonly unknown[], now: string, key: Cau
 export function homeCatalogFromSets(sets: readonly UsdcCatalogSet[]): HomeCauseCatalog {
   return { causes: sets.flatMap(set => homePageCauses(set.causes, set.now, set.source))
       .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
-    now: sets.reduce((latest, set) => BigInt(set.now) > BigInt(latest) ? set.now : latest, "0") };
+    now: latestNow(sets) };
 }
 
-async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): Promise<HomeNamespaceCatalog> {
+async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | "v5"): Promise<HomeNamespaceCatalog> {
   const causes = new Map<string, HomeCause>();
   let contractId = "";
   let now = "0";
@@ -356,10 +358,8 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): 
       throw new Error("Cause v2 catalog unavailable");
     contractId = page.contractId;
     now = page.now;
-    for (const cause of homePageCauses(page.causes, now, key)) {
-      if (causes.has(cause.id)) throw new Error("Cause v2 catalog contains a duplicate cause");
-      causes.set(cause.id, cause);
-    }
+    // The pages are kept apart and may be of different ages: a cause launched between them puts one cause on both.
+    for (const cause of homePageCauses(page.causes, now, key)) if (!causes.has(cause.id)) causes.set(cause.id, cause);
     if (page.nextOffset === null) return { causes: [...causes.values()], now, listing };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % V2_PAGE_SIZE !== 0)
@@ -369,7 +369,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey): 
   throw new Error("Cause v2 catalog has more pages than can be loaded safely");
 }
 
-/** The Cause v2/v3 donations Home's LIVE strip shows, by Home cause id ("v2-29", "v3-4"). */
+/** The donations Home's LIVE strip shows, by Home cause id ("v2-29", "v5-4"). */
 export type HomeRecentDonations = ReadonlyMap<string, HomePublicDonation[]>;
 
 /** The causes the LIVE strip runs (prototype `Home08` `row`): Home's open causes in Home's order, eight at most. */
@@ -382,7 +382,7 @@ export function homeTickerCauses<T extends { id: string }>(causes: readonly T[])
  *  causes people still give to. Once the phase is `default` the strip is dollars only, so it keeps the USDC causes alone
  *  ([C8]). Empty: no strip. */
 export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], donations: HomeRecentDonations | null | undefined, dollarsOnly: boolean) {
-  return homeTickerCauses(causes).filter(cause => !dollarsOnly || /^v[34]-/.test(cause.id))
+  return homeTickerCauses(causes).filter(cause => !dollarsOnly || /^v[345]-/.test(cause.id))
     .flatMap(cause => (donations?.get(cause.id) ?? cause.recentDonors ?? []).slice(0, 2).map(donation => ({ cause, donation })))
     .sort((a, b) => descending(BigInt(a.donation.createdAt), BigInt(b.donation.createdAt)));
 }
@@ -405,11 +405,11 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
   return donations;
 }
 
-/** The LIVE strip's donations for the Cause v2/v3 causes among the first eight open ones, one read per namespace that
+/** The LIVE strip's donations for the Cause v2 to v5 causes among the first eight open ones, one read per namespace that
  *  has any; none asked, none read. `at`: the pushed moment of a new gift, read past the edge's older copy. */
 export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal, at = ""): Promise<HomeRecentDonations> {
   const ticker = homeTickerCauses(openCauses);
-  const groups = (["v2", "v3", "v4"] as const).map(key => ({ key,
+  const groups = (["v2", "v3", "v4", "v5"] as const).map(key => ({ key,
     ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);
   if (!groups.length) return new Map();
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
@@ -430,10 +430,10 @@ export function homeCauseHref(id: string) {
 export function openHomeCauses({ causes, now }: HomeCauseCatalog): HomeCause[] {
   const time = BigInt(now);
   // Only what the contract still takes gifts for: state Funding (when the row says), not paused, before the deadline
-  // and short of the goal in on-chain units.
+  // and with room for more (a Cause v5 past its goal too).
   return causes.filter(cause => (cause.state === undefined || cause.state === "Funding") && cause.paused !== true
     && BigInt(cause.createdAt) <= time && BigInt(cause.fundingDeadline) > time
-    && BigInt(cause.netTotal) < BigInt(cause.goal));
+    && causeHasRoom(cause.id, cause.netTotal, cause.goal));
 }
 
 /** The Category picker beside "Causes": All, then every cause category (`causePickerCategories`), not only those an
@@ -449,10 +449,17 @@ function descending(a: bigint, b: bigint): number {
 type PickFields = Pick<HomeCause, "id" | "category" | "createdAt" | "goal" | "netTotal" | "recentDonorCount"
   | "recentDonors72h" | "recentNetTotal" | "recentDonorHeat" | "donorCount"> & { fundingDeadline?: string };
 
-/** Almost there's order: the closest to its goal first in on-chain units, ties to the one with fewer days left. */
+/** The closest to its goal first, each cause as [raised, goal] in one unit, compared exactly (cross-multiplied, no float).
+ *  One that has reached its goal and still takes gifts (a Cause v5) comes after every cause still short of its own. */
+export function byShareOfGoal(a: readonly [bigint, bigint], b: readonly [bigint, bigint]): number {
+  return Number(a[0] >= a[1]) - Number(b[0] >= b[1]) || descending(a[0] * b[1], b[0] * a[1]);
+}
+
+/** Almost there's order: `byShareOfGoal` in on-chain units, ties to the one with fewer days left. */
 function closestToGoalFirst<T extends PickFields>(a: T, b: T): number {
+  const share = (cause: T) => [BigInt(cause.netTotal), BigInt(cause.goal)] as const;
   const deadline = (cause: T) => cause.fundingDeadline === undefined ? 0n : BigInt(cause.fundingDeadline);
-  return descending(BigInt(a.netTotal) * BigInt(b.goal), BigInt(b.netTotal) * BigInt(a.goal)) || -descending(deadline(a), deadline(b));
+  return byShareOfGoal(share(a), share(b)) || -descending(deadline(a), deadline(b));
 }
 
 /**

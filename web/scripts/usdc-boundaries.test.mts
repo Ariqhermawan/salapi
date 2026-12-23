@@ -290,7 +290,8 @@ function vaultActions(registry: Registry, signer = guardians[0], configs: Record
   // The pool and activity readers behind the actions are the real ones; the lists they join in are not read here.
   const api = appRequire({ globals: { process: { env: registry.env } }, stubs: {
     "@/lib/server/actionErrors": { noteActionFailure() {} }, "@/lib/server/landingStats": { refreshLandingStatsAfter() {} }, "@/lib/server/stellar": stellar,
-    "@/lib/server/vaultDeployments": registry.vaults,
+    // The Vault's own rules, as they are once it is shown again; scripts/vault-hidden.test.mts covers it hidden.
+    "@/lib/vault-key": { VAULT_HIDDEN: false }, "@/lib/server/vaultDeployments": registry.vaults,
     "@/lib/server/userWallet": { currentWalletPublicKey: async () => signer, getAuthenticatedSigner: async () => ({ demo: false, publicKey: signer, secret: "fixture" }) },
     "@/lib/server/disasterV4Activity": strict("activity", {}), "@/lib/server/vaultCauseTitles": strict("vaultCauseTitles", {}),
     "@/lib/server/marketPrices": strict("prices", {}), "@/lib/server/accountSpending": strict("spending", {}),

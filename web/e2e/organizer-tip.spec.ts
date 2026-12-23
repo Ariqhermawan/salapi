@@ -128,7 +128,7 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await expect(review).toBeVisible();
   await expect(page.locator(".sl-tabbar")).toHaveCount(0);
   // Donate's Review split (owner check, 13 Dec 2026): From your Salapi balance; To the organizer, with their photo, who
-  // gets an XLM tip whole; no Disaster Vault row and a free platform fee; the XLM sent in the line under them.
+  // gets an XLM tip whole; no disaster relief row and a free platform fee; the XLM sent in the line under them.
   await expect(review.locator("[data-account-avatar]")).toHaveCount(1);
   await expect(review).toContainText("Salapi balance");
   await expect(review.locator('[data-tip-row="organizer"]')).toContainText(`@${handle}`);
@@ -219,10 +219,10 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
 }
 
 for (const locale of ["en", "id"] as const) {
-  test(`a USDC tip shows the tip router's split in ${locale}: 98% to the organizer, 1% to the Disaster Vault and 1% to Salapi`, async ({ page }, testInfo) => {
+  test(`a USDC tip shows the tip router's split in ${locale}: 98% to the organizer, 1% to disaster relief and 1% to Salapi`, async ({ page }, testInfo) => {
     // Owner decision, 13 Dec 2026: a USDC tip goes through the tip router (CONTRACTS.tipRouterUsdc).
     const { main, calls, c } = await openTip(page, { usdc: true, locale });
-    await expect(main).toContainText(c("98% goes to @{handle}’s own wallet, 1% to the Disaster Vault and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle }));
+    await expect(main).toContainText(c("98% goes to @{handle}’s own wallet, 1% to disaster relief and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle }));
     await main.locator("#tip-amount").fill("5");
     await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
     const review = page.getByTestId("tip-review");
@@ -233,9 +233,9 @@ for (const locale of ["en", "id"] as const) {
       await expect(review.locator(`[data-tip-row="${row}"]`)).toContainText(share);
     }
     await expect(review).toContainText(causeCopy(locale)("You send {usdc} USDC on Stellar Testnet.", { usdc: "5.00" }));
-    // The vault's i opens Donate's Disaster Vault sheet, with this tip's part and no cause escrow line.
+    // The disaster relief i opens Donate's sheet about it, with this tip's part and no cause escrow line.
     await review.locator('[data-tip-row="vault"] button').click();
-    const sheet = page.getByRole("dialog", { name: c("Disaster Vault") });
+    const sheet = page.getByRole("dialog", { name: c("Disaster relief") });
     await expect(sheet).toContainText(c("From this tip"));
     await expect(sheet).toContainText("$0.05");
     await expect(sheet).not.toContainText(causeCopy(locale)("It stays in this cause's escrow, and can be refunded, until a payout stage is released."));
@@ -254,7 +254,7 @@ for (const locale of ["en", "id"] as const) {
     const thanks = main.getByTestId("tip-thanks");
     await expect(thanks).toContainText(c("Organizer · 98%"));
     await expect(thanks).toContainText(c("Gets {amount}", { amount: "$4.90" }));
-    await expect(thanks).toContainText(c("Disaster Vault"));
+    await expect(thanks).toContainText(c("Disaster relief"));
     await expect(thanks).toContainText(c("Gets 1% of this tip"));
     await expect(thanks).not.toContainText(c("Organizer · 100%"));
     // The green check keeps playing (owner request, 13 Dec 2026): its draw, rings and burst repeat without end.

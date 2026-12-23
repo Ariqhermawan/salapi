@@ -18,8 +18,8 @@ import { disasterV4Deployment, disasterV4DeploymentRead, validDisasterV4Status }
 import { pinnedVaultDeployments, vaultDeploymentForAction, type VaultDeployment } from "@/lib/server/vaultDeployments";
 import { viewerVaultKey } from "@/lib/server/vaultViewer";
 import { usdcLineState, vaultOwnLineRefusal, vaultPartnerLineRefusal } from "@/lib/server/vaultUsdcLines";
-import { ANY_PINNED_VAULT } from "@/lib/vault-key";
-import { MAX_CONTRIBUTION_CENTS, MAX_USDC_CONTRIBUTION_UNITS, MIN_CONTRIBUTION_CENTS, VAULT_CHANGED, vaultUsdcFailure, vaultUsdcLineRefusal,
+import { ANY_PINNED_VAULT, VAULT_HIDDEN } from "@/lib/vault-key";
+import { MAX_CONTRIBUTION_CENTS, MAX_USDC_CONTRIBUTION_UNITS, MIN_CONTRIBUTION_CENTS, VAULT_CHANGED, VAULT_CLOSED, vaultUsdcFailure, vaultUsdcLineRefusal,
   vaultUsdcPayoutFailure, type VaultUsdcLineRefusal } from "@/lib/vault-usdc";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
@@ -215,6 +215,8 @@ async function contributeUsdc(signer: Signer, id: string, cents: bigint, amountU
  */
 export async function disasterV4Contribute(input: { amountUsd: string; vaultKey: unknown }) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit contributions." };
+  // Hidden (lib/vault-key.ts): refused before anything is read or signed. A gift already sent keeps its receipt below.
+  if (VAULT_HIDDEN) return { ok: false as const, error: VAULT_CLOSED };
   try {
     const amountUsd = typeof input?.amountUsd === "string" ? input.amountUsd.trim() : "";
     const cents = contributionCents(amountUsd);

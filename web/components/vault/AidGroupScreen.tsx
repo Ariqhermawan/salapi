@@ -4,6 +4,7 @@ import { RiArrowRightUpLine, RiGlobalLine, RiMapPin2Fill, RiMapPin2Line, RiNewsp
 import { ScreenHeaderBar } from "@/components/VaultParts";
 import { useT } from "@/components/I18nProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 import { AID_GROUPS, aidGroupShowcase, googleMapsUrl, showcaseLocale, type AidGroupSlug } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { AidGroupLogo, IllustrationChip, NewsDay } from "./DisasterShowcase";
@@ -20,7 +21,7 @@ const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 export default function AidGroupScreen({ slug }: { slug: AidGroupSlug }) {
   const { locale } = useT();
   const copy = disasterVaultCopy(locale);
-  const back = useGoBack("/vault?tab=disasters");
+  const back = useGoBack(VAULT_HIDDEN ? VAULT_HIDDEN_HOME : "/vault?tab=disasters");
   return <main className={styles.screen} data-one-page="">
     <ScreenHeaderBar title={copy("Aid group")} backLabel={copy("Back")} onBack={back} />
     <AidGroupDetails slug={slug} />
@@ -72,7 +73,8 @@ export function AidGroupDetails({ slug }: { slug: AidGroupSlug }) {
       <span><small>{copy("Got from Salapi")}</small><strong>{copy("Nothing: example only")}</strong></span>
       <small>Testnet</small>
     </section>
-    <p className={styles.foot}>{copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
+    <p className={styles.foot}>{VAULT_HIDDEN ? copy("Facts on this page come from the group's own website. Salapi shows the group as an example; it has not invited or paid them.")
+      : copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
   </>;
 }
 

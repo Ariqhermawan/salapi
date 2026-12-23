@@ -1,9 +1,10 @@
 import type { Locale } from "./config";
 import { causeV5Rules } from "./cause-v5-rules.ts";
+import { hiddenVaultRoute, VAULT_HIDDEN } from "../vault-key.ts";
 
 // "How Salapi works", after the prototype's Learn13 (src/screens/Learn13.tsx): one question per
 // pool, the rules in plain words, then the way in. The cause answer states Cause v2, the rules new
-// causes run under (own escrow, 1% Vault + 1% Salapi + 0–5% organizer, proof after the goal or
+// causes run under (own escrow, 1% disaster relief + 1% Salapi + 0–5% organizer, proof after the goal or
 // deadline, three distinct donor ratings, staged payout, refunds of unpaid stages). The Disaster
 // Vault answer keeps the deployed v4 rule rather than the prototype's NGO sentence, because no
 // verified NGO registry exists yet. Smart Savings is "Coming soon" in the source, so it has no link.
@@ -20,7 +21,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     title: "How Salapi works", privacy: "Privacy", terms: "Terms",
     guides: [
       { title: "How do causes work?", link: "Browse causes", href: "/causes", body: [
-        "The contract holds each cause's donations in escrow, counted apart from every other cause. Every gift includes 1% for the Disaster Vault, 1% for Salapi and the organizer fee of 0–5% set at launch; the rest goes to the cause. When the goal is reached, the deadline passes or the organizer closes early, the organizer posts proof and three different donors rate it. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause. Once approved, the organizer claims each stage and the money goes to the recipient set at launch. If proof isn't posted or approved in time, donors can claim back their share of any stage not yet paid, fees included. Older causes settle under the rules they started with.",
+        "The contract holds each cause's donations in escrow, counted apart from every other cause. Every gift includes 1% for disaster relief, 1% for Salapi and the organizer fee of 0–5% set at launch; the rest goes to the cause. When the goal is reached, the deadline passes or the organizer closes early, the organizer posts proof and three different donors rate it. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause. Once approved, the organizer claims each stage and the money goes to the recipient set at launch. If proof isn't posted or approved in time, donors can claim back their share of any stage not yet paid, fees included. Older causes settle under the rules they started with.",
       ] },
       { title: "How does the Disaster Vault work?", link: "Open Disaster Vault", href: "/vault", body: [
         "The original D3 Disaster Vault keeps its own balance and settlement history. New donations to a cause include 1% of the amount entered for the current v4 Testnet pool. That share stays refundable in cause escrow until an approved payout stage is released. Direct Vault contributions are separate Testnet transactions. Salapi no longer prepares new donations for legacy Cause v1; its existing on-chain records and refund or payout flows remain available.",
@@ -50,7 +51,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     title: "Paano gumagana ang Salapi", privacy: "Privacy", terms: "Mga tuntunin",
     guides: [
       { title: "Paano gumagana ang mga cause?", link: "Tingnan ang mga cause", href: "/causes", body: [
-        "Hawak ng contract sa escrow ang donations ng bawat cause, hiwalay ang bilang sa ibang cause. Kasama sa bawat donation ang 1% para sa Disaster Vault, 1% para sa Salapi at ang 0–5% na organizer fee na na-set pag-launch; ang matitira ay para sa cause. Kapag naabot ang goal, lumipas ang deadline o maagang nagsara ang organizer, magpo-post ng proof ang organizer at ire-rate ito ng tatlong magkakaibang donor. Binibilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagbubukas sa pera. Kung mukhang mali ang proof, huwag itong i-rate. I-report ang cause. Kapag na-approve, kini-claim ng organizer ang bawat stage at mapupunta ang pera sa recipient na na-set pag-launch. Kung hindi na-post o na-approve ang proof sa tamang oras, puwedeng bawiin ng donors ang share nila sa anumang stage na hindi pa nababayaran, kasama ang fees. Ang mas lumang cause ay sumusunod pa rin sa orihinal nilang rules.",
+        "Hawak ng contract sa escrow ang donations ng bawat cause, hiwalay ang bilang sa ibang cause. Kasama sa bawat donation ang 1% para sa tulong sa sakuna, 1% para sa Salapi at ang 0–5% na organizer fee na na-set pag-launch; ang matitira ay para sa cause. Kapag naabot ang goal, lumipas ang deadline o maagang nagsara ang organizer, magpo-post ng proof ang organizer at ire-rate ito ng tatlong magkakaibang donor. Binibilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagbubukas sa pera. Kung mukhang mali ang proof, huwag itong i-rate. I-report ang cause. Kapag na-approve, kini-claim ng organizer ang bawat stage at mapupunta ang pera sa recipient na na-set pag-launch. Kung hindi na-post o na-approve ang proof sa tamang oras, puwedeng bawiin ng donors ang share nila sa anumang stage na hindi pa nababayaran, kasama ang fees. Ang mas lumang cause ay sumusunod pa rin sa orihinal nilang rules.",
       ] },
       { title: "Paano gumagana ang Disaster Vault?", link: "Buksan ang Disaster Vault", href: "/vault", body: [
         "May sariling balance at settlement history ang lumang D3 Disaster Vault. Kasama sa halagang inilagay ang 1% na Vault fee ng mga bagong donation sa cause para sa kasalukuyang v4 Testnet pool. Refundable pa rin sa cause escrow ang bahaging iyon hanggang ma-release ang na-approve na payout stage. Hiwalay na Testnet transaction ang direktang Vault contributions. Hindi na naghahanda ang Salapi ng bagong donation para sa lumang Cause v1; available pa rin ang dati nitong on-chain records at refund o payout flow.",
@@ -80,7 +81,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     title: "Cara kerja Salapi", privacy: "Privasi", terms: "Ketentuan",
     guides: [
       { title: "Bagaimana cara kerja galang dana?", link: "Lihat galang dana", href: "/causes", body: [
-        "Kontrak menahan donasi tiap galang dana di escrow, dihitung terpisah dari galang dana lain. Setiap donasi sudah termasuk 1% untuk Disaster Vault, 1% untuk Salapi, dan bagian penggalang dana 0–5% yang ditetapkan saat peluncuran; sisanya untuk galang dana. Setelah target tercapai, tenggat lewat, atau penggalang menutup lebih awal, penggalang mengunggah bukti dan tiga donatur berbeda memberi nilai. Semua penilaian dihitung, termasuk bintang 1, dan penilaian ketiga membuka dananya. Kalau buktinya terlihat salah, jangan beri nilai. Laporkan galang dananya. Setelah disetujui, penggalang mengklaim tiap tahap dan dananya masuk ke penerima yang ditetapkan saat peluncuran. Jika bukti tidak diunggah atau tidak disetujui tepat waktu, donatur dapat mengklaim kembali bagiannya dari tahap yang belum dicairkan, termasuk biaya. Galang dana lama diselesaikan menurut aturan awalnya.",
+        "Kontrak menahan donasi tiap galang dana di escrow, dihitung terpisah dari galang dana lain. Setiap donasi sudah termasuk 1% untuk bantuan bencana, 1% untuk Salapi, dan bagian penggalang dana 0–5% yang ditetapkan saat peluncuran; sisanya untuk galang dana. Setelah target tercapai, tenggat lewat, atau penggalang menutup lebih awal, penggalang mengunggah bukti dan tiga donatur berbeda memberi nilai. Semua penilaian dihitung, termasuk bintang 1, dan penilaian ketiga membuka dananya. Kalau buktinya terlihat salah, jangan beri nilai. Laporkan galang dananya. Setelah disetujui, penggalang mengklaim tiap tahap dan dananya masuk ke penerima yang ditetapkan saat peluncuran. Jika bukti tidak diunggah atau tidak disetujui tepat waktu, donatur dapat mengklaim kembali bagiannya dari tahap yang belum dicairkan, termasuk biaya. Galang dana lama diselesaikan menurut aturan awalnya.",
       ] },
       { title: "Bagaimana cara kerja Disaster Vault?", link: "Buka Disaster Vault", href: "/vault", body: [
         "Disaster Vault D3 lama tetap menyimpan saldo dan riwayat settlement sendiri. Donasi baru ke galang dana memasukkan 1% dari jumlah yang dimasukkan untuk pool Testnet v4 saat ini. Bagian itu tetap bisa di-refund di escrow galang dana sampai tahap payout disetujui dan dicairkan. Kontribusi Vault terpisah adalah transaksi Testnet langsung. Salapi tidak lagi menyiapkan donasi baru untuk Cause v1 lama; catatan on-chain dan alur refund atau payout yang sudah ada tetap tersedia.",
@@ -110,7 +111,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
     title: "Cách Salapi hoạt động", privacy: "Quyền riêng tư", terms: "Điều khoản",
     guides: [
       { title: "Mục đích gây quỹ hoạt động thế nào?", link: "Xem các mục đích gây quỹ", href: "/causes", body: [
-        "Hợp đồng giữ tiền quyên góp của từng mục đích trong escrow, tính riêng với các mục đích khác. Mỗi khoản quyên góp đã gồm 1% cho Disaster Vault, 1% cho Salapi và phí người tổ chức 0–5% được đặt khi ra mắt; phần còn lại dành cho mục đích gây quỹ. Khi đạt mục tiêu, hết hạn hoặc người tổ chức đóng sớm, người tổ chức đăng bằng chứng và ba người quyên góp khác nhau đánh giá. Đánh giá nào cũng được tính, kể cả 1 sao, và đánh giá thứ ba sẽ mở khóa số tiền. Nếu bằng chứng có vẻ sai, đừng đánh giá. Hãy báo cáo mục đích gây quỹ đó. Khi được duyệt, người tổ chức nhận từng giai đoạn và tiền chuyển đến người nhận đã đặt khi ra mắt. Nếu bằng chứng không được đăng hoặc không được duyệt đúng hạn, người quyên góp có thể nhận lại phần của mình ở các giai đoạn chưa chi trả, kể cả phí. Các mục đích gây quỹ cũ được tất toán theo quy tắc ban đầu.",
+        "Hợp đồng giữ tiền quyên góp của từng mục đích trong escrow, tính riêng với các mục đích khác. Mỗi khoản quyên góp đã gồm 1% cho cứu trợ thiên tai, 1% cho Salapi và phí người tổ chức 0–5% được đặt khi ra mắt; phần còn lại dành cho mục đích gây quỹ. Khi đạt mục tiêu, hết hạn hoặc người tổ chức đóng sớm, người tổ chức đăng bằng chứng và ba người quyên góp khác nhau đánh giá. Đánh giá nào cũng được tính, kể cả 1 sao, và đánh giá thứ ba sẽ mở khóa số tiền. Nếu bằng chứng có vẻ sai, đừng đánh giá. Hãy báo cáo mục đích gây quỹ đó. Khi được duyệt, người tổ chức nhận từng giai đoạn và tiền chuyển đến người nhận đã đặt khi ra mắt. Nếu bằng chứng không được đăng hoặc không được duyệt đúng hạn, người quyên góp có thể nhận lại phần của mình ở các giai đoạn chưa chi trả, kể cả phí. Các mục đích gây quỹ cũ được tất toán theo quy tắc ban đầu.",
       ] },
       { title: "Disaster Vault hoạt động thế nào?", link: "Mở Disaster Vault", href: "/vault", body: [
         "Disaster Vault D3 cũ giữ số dư và lịch sử thanh toán riêng. Khoản quyên góp mới cho một mục đích bao gồm 1% trên số tiền nhập vào dành cho quỹ Testnet v4 hiện tại. Phần này vẫn có thể hoàn lại trong escrow của mục đích gây quỹ cho đến khi một giai đoạn chi trả được duyệt và giải ngân. Đóng góp Vault trực tiếp là giao dịch Testnet riêng. Salapi không còn chuẩn bị khoản quyên góp mới cho Cause v1 cũ; hồ sơ on-chain và quy trình hoàn tiền hoặc chi trả hiện có vẫn được giữ lại.",
@@ -139,8 +140,12 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
 };
 
 /** `causeV5`: this viewer sees Cause v5 (causeV5ShownTo). Its three answers come first, and the ones about causes that need
- *  three ratings say so. */
-export function learnGuidesCopy(locale: Locale, causeV5 = false): LearnGuidesCopy {
+ *  three ratings say so. While the Disaster Vault is hidden (lib/vault-key.ts) its own guide is left out. */
+export function learnGuidesCopy(locale: Locale, causeV5 = false, vaultHidden = VAULT_HIDDEN): LearnGuidesCopy {
+  const copy = allGuides(locale, causeV5);
+  return { ...copy, guides: copy.guides.filter(guide => !hiddenVaultRoute(guide.href ?? "", vaultHidden)) };
+}
+function allGuides(locale: Locale, causeV5: boolean): LearnGuidesCopy {
   const copy = COPY[locale] ?? COPY.en;
   if (!causeV5) return copy;
   const rules = causeV5Rules(locale), [causes, vault, savings, receipts, usdc, ratings, refunds, ...rest] = copy.guides;

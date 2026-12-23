@@ -21,6 +21,9 @@ const CAUSE_V2_SECTIONS: Record<string, Section | "edit" | "goal" | "updates" | 
 };
 const UPDATE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Never the cause's own title: this is read before the page knows whether the viewer runs the cause.
+export const metadata = { title: "Your cause · Salapi" };
+
 type Props = { params: Promise<{ id: string; parts?: string[] }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function ManageCauseAliasPage({ params, searchParams }: Props) {

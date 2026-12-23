@@ -130,6 +130,33 @@ test("You without a saved wallet address reads walletState as before, and an unk
   assert.deepEqual(await unsavedOverview.counts, { ownerId: ownerA, causes: null, saved: 0 });
 });
 
+test("You's Your causes lists as many causes as its count, Cause v5 included, whatever the public profile shows", async () => {
+  const row = (id: number) => ({ routeId: `v5-${id}`, title: `Books ${id}`, photoUrl: null, state: "Open", donatedUnits: "0" });
+  const listed = { ok: true, handle: "ariq", causes: [{ version: "v5", id: "8", title: "Books 8", state: "Funding", netTotal: "0" }, { version: "v4", id: "3", title: "Roof", state: "Funding", netTotal: "0" }] };
+  const tabs = async (own: () => Promise<unknown[]>, phase = "default") => {
+    const calls: string[] = [];
+    const exports = appRequire({ stubs: {
+      "@/app/actions": { walletState: async () => null }, "@/app/account-actions": { settingsHandle: async () => ({ ok: true }) },
+      "@/app/cause-saved-actions": { readAccountSavedCauses: async () => ({ ok: true, causeIds: [] }) },
+      "@/lib/server/ownedCauseCount": { readOwnedCauseCount: async () => 3 },
+      "@/lib/server/userWallet": { currentUserId: async () => ownerA, storedWalletPublicKey: async () => walletA },
+      "@/lib/server/youProfile": { readYouProfile: async () => null }, "@/lib/server/youCauses": { readYouCauses: async () => ({ ok: false }) },
+      // The public profile lists a Cause v5 only once the switch is default (causeOrganizer.ts, tested in cause-organizer-lookup).
+      "@/lib/server/causeOrganizer": { readOrganizedCauses: async () => phase === "default" ? listed : { ...listed, causes: listed.causes.filter(cause => cause.version !== "v5") } },
+      "@/lib/server/causeV5Rollout": { causeV5Phase: () => phase },
+      "@/lib/server/causeV5Lists": { ownedCausesV5: async (owner: string, wallet: string) => { calls.push(`${owner}:${wallet}`); return own(); } },
+    } })<YouOverviewExports>("@/app/you-read-actions");
+    const read = await (await exports.youOverview({ tabs: true })).tabs as { organized: Array<{ route: string; offProfile?: true }> | null };
+    return { routes: read.organized?.map(cause => cause.route) ?? null, offProfile: read.organized?.filter(cause => cause.offProfile).map(cause => cause.route) ?? null, calls };
+  };
+  // v5-7 is hidden, so only its organizer sees it. v5-8 is on the public profile too, and listed once.
+  assert.deepEqual(await tabs(async () => [row(8), row(7)]), { routes: ["v5-8", "v5-7", "v4-3"], offProfile: ["v5-7"], calls: [`${ownerA}:${walletA}`] });
+  const preview = await tabs(async () => [row(8), row(7)], "preview");
+  assert.deepEqual([preview.routes, preview.offProfile], [["v5-8", "v5-7", "v4-3"], ["v5-8", "v5-7"]], "in preview the public profile lists no Cause v5");
+  assert.deepEqual((await tabs(async () => { throw new Error("down"); })).routes, null, "never a shorter list");
+  assert.deepEqual((await tabs(async () => [row(8)], "off")).calls, [], "off: nothing of Cause v5 is read");
+});
+
 test("the causes count is the account's confirmed launches on the pinned deployments, and null rather than a guess", async () => {
   type Result = { data: unknown; error: unknown };
   function counter(results: Record<string, Result>, deployments = [

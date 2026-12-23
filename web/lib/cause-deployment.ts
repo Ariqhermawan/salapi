@@ -56,6 +56,14 @@ export function isUsdcCauseRouteKey(key: unknown): key is "v3" | "v4" | "v5" {
   return key === "v3" || key === "v4" || key === "v5";
 }
 
+/**
+ * Whether a cause still has room for gifts, its state and deadline apart. A Cause v5 takes gifts until its deadline, past
+ * its goal too: the goal is only what its page shows (contracts/cause-campaign-v5 `donate`). Every earlier one is full at it.
+ */
+export function causeHasRoom(routeId: string, netTotal: string, goal: string): boolean {
+  return causeV5RouteId(routeId) !== null || BigInt(netTotal) < BigInt(goal);
+}
+
 /** The public API namespace a route generation is served from: `cause-campaign-v2` stays bound to the XLM contract. */
 export function causeApiNamespace(key: CauseRouteKey): `cause-campaign-${CauseRouteKey}` {
   return `cause-campaign-${key}`;

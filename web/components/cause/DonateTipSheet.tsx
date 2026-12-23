@@ -64,7 +64,7 @@ export default function DonateTipBody({ t, handle, photoUrl, initial, typed: ini
       aria-pressed={draft?.usd === donateTipDraft(value)?.usd} onClick={() => edit(value)}>${value}</button>)}</div>
     {invalid && <p className={styles.error} role="status">{field.minimum(t("Enter $1 or more."))}</p>}
     <p className={styles.split}>
-      <span>{t("98% goes to the organizer, 1% to the Disaster Vault, 1% platform fee.")}</span>
+      <span>{t("98% goes to the organizer, 1% to disaster relief, 1% platform fee.")}</span>
       <button type="button" className={styles.info} aria-label={t("Where does a tip go?")} aria-expanded={why}
         onClick={() => setWhy(open => !open)}><RiInformationFill size={18} aria-hidden="true" /></button>
     </p>

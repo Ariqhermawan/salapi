@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { WEB_VIEW_SCREENS, webViewTarget } from "../lib/web-view.ts";
+import { WEB_VIEW_COOKIE, WEB_VIEW_SCREENS, webViewTarget } from "../lib/web-view.ts";
 
 const landingUrl = new URL("../public/landing/index.html", import.meta.url);
 const landing = readFileSync(landingUrl, "utf8");
@@ -162,7 +162,7 @@ test("landing links stay on production routes and map prototype documentation to
 });
 
 test("phone transitions retain the prototype timing and reduced-motion path", () => {
-  for (const timing of ["LEAVE_MS = 200", "FLOOR_MS = 1300", "BACK_FLOOR_MS = 850", "REDUCED_FLOOR_MS = 500", "MAX_WAIT_MS = 3000"]) {
+  for (const timing of ["LEAVE_MS = 200", "FLOOR_MS = 1300", "REDUCED_FLOOR_MS = 500", "MAX_WAIT_MS = 3000"]) {
     assert.ok(js.includes(timing), `missing ${timing}`);
   }
   assert.ok(js.includes("sessionStorage.setItem(veilKey"));
@@ -176,6 +176,33 @@ test("phone transitions retain the prototype timing and reduced-motion path", ()
   assert.match(css, /font-display: block;/);
   assert.doesNotMatch(css, /font-display: swap/);
   assert.match(css, /\.lp-veil-text \{[^}]*clip-path: none/);
+});
+
+// 24 Dec 2026 (Ariq's recording): the drawn phone stood under the way to the web version and back to the landing, pages
+// that have no phone. It belongs to Try with Mobile Version, whose veil is the light one; only that way has a time to fill.
+test("the loading veil draws a phone, and waits for the drawing, only before the page with a phone in it", () => {
+  assert.match(css, /#lp-veil:not\(\[data-tone="light"\]\) \.lp-veil-art svg \{ display: none; \}/);
+  assert.match(landing, /\(document\.documentElement\.dataset\.lp === 'app' \? ' data-tone="light"' : ''\)/);
+  assert.match(js, /const phone = !away && next\.searchParams\.get\("view"\) === "app";/);
+  assert.match(js, /if \(phone\) try \{ sessionStorage\.setItem\(veilKey,/);
+  assert.equal(js.split("sessionStorage.setItem(veilKey").length, 2, "no other way leaves a time to wait for");
+  assert.match(js, /veil\.dataset\.tone = phone \? "light" : "dark";/);
+});
+
+// 24 Dec 2026: /web answers with a redirect only, about 0.2 s of nothing. A browser that already keeps the web version goes
+// straight to the screen /web would have opened; the first time still goes through /web, whose cookie lasts a year.
+test("a click on a /web link skips /web once the web version is kept, and lands where /web would", () => {
+  const code = js.slice(js.indexOf("  function direct(href) {"), js.indexOf("  function leaveTo("));
+  const go = (cookie: string, href: string, campaign = "") => new Function("document", "location", "withCampaign", `${code}\nreturn direct;`)(
+    { cookie }, { href: "https://salapi.app/" }, (path: string) => (campaign ? `${path}${path.includes("?") ? "&" : "?"}${campaign}` : path))(href) as string;
+  const kept = `salapi_locale=id; ${WEB_VIEW_COOKIE}=web`;
+  for (const search of ["", ...WEB_VIEW_SCREENS.map(screen => `?screen=${screen}`)]) {
+    assert.equal(go(kept, `/web${search}`), webViewTarget(search));
+    assert.equal(go("salapi_locale=id", `/web${search}`), `/web${search}`);
+  }
+  assert.equal(go(kept, "/web?screen=/causes&utm_source=x", "utm_source=x"), webViewTarget("?screen=/causes&utm_source=x"));
+  assert.equal(go(kept, "/landing?view=app#/send"), "/landing?view=app#/send");
+  assert.equal(go(`${WEB_VIEW_COOKIE}=website`, "/web"), "/web");
 });
 
 test("the production page uses the prototype's landing artwork and mark", () => {

@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { causeV5OwnedCauses } from "@/app/cause-v5-actions";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
@@ -18,7 +17,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
 import { orReload } from "@/lib/ui/or-reload";
 import { clearPrivateCache, knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached, writeCached } from "@/lib/ui/private-cache";
-import { privateCacheOwner, warmPrivateReads } from "@/lib/ui/private-read";
+import { keptOwnCauses, privateCacheOwner, readOwnCauses, warmPrivateReads } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { useAccountPhoto } from "@/components/useAccountPhoto";
 import { useUsdcSignInOffer } from "@/components/UsdcSignInOffer";
@@ -36,8 +35,10 @@ const PreviewOrganizerHome = dynamic(() => import("@/components/cause-v5/Preview
  *  shows neither used to wait for about 150 KB of their code and styles (22 Dec 2026). */
 const WebHome = dynamic(() => orReload(import("@/components/web/WebHome")));
 const Welcome = dynamic(() => orReload(import("@/components/welcome/Welcome")));
-/** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. */
-const OrganizerCauses = dynamic(() => import("@/components/cause-v5/HomeCauses"));
+/** An organizer's own Cause v5 causes, loaded for them only: its words alone are 44 KB. Its place shimmers until that code
+ *  arrives (as high as its own two waiting rows): without it React held back all of Home, the balance and the read too. */
+const OrganizerCauses = dynamic(() => import("@/components/cause-v5/HomeCauses"),
+  { loading: () => <div className="sl-skel" style={{ height: 178, borderRadius: 16 }} aria-hidden="true" /> });
 function PreviewHome() {
   const organizer = useSearchParams().get("organizer");
   return organizer ? <PreviewOrganizerHome organizer={organizer} /> : <PrototypeHomeScreen />;
@@ -66,12 +67,17 @@ function keptWallet(owner: string | null) {
   if (!kept || kept.ownerId !== owner) return null;
   try { return { wallet: requireWalletState(kept.wallet), handle: kept.handle, organizer: kept.organizer ? owner : null }; } catch { return null; }
 }
-type KeptHandle = { ownerId: string; handle: string | null };
+type KeptHandle = { ownerId: string; handle: string | null; organizer?: true };
 /** The account's @username as Home last read it (null: it has none), or undefined when this device has no answer. A money
  *  write drops the balance (keptWallet) but never this, so Home never greets a signed-in account as a guest after one. */
 function keptHandle(owner: string | null): string | null | undefined {
   const kept = readCached<KeptHandle>(owner, PRIVATE_KEYS.homeHandle)?.value;
   return kept && kept.ownerId === owner && (kept.handle === null || typeof kept.handle === "string") ? kept.handle : undefined;
+}
+/** The account again when it runs a Cause v5 cause. Kept with the name, so after a money write Home still reads those
+ *  causes beside the wallet card, not after it. */
+function keptOrganizer(owner: string | null): string | null {
+  return readCached<KeptHandle>(owner, PRIVATE_KEYS.homeHandle)?.value.organizer === true ? owner : null;
 }
 
 function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
@@ -93,7 +99,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   const [handle, setHandle] = useState<string | null | undefined>(() =>
     initialWallet ? initialWallet.handle : knownOwner() ? keptHandle(knownOwner()) : noSessionCookie || !supabaseConfigured() ? null : undefined);
   // The account that runs a Cause v5 cause: its causes take the place of the picks, read for that account only.
-  const [organizer, setOrganizer] = useState<string | null>(initialWallet?.organizer ?? null);
+  const [organizer, setOrganizer] = useState<string | null>(() => initialWallet ? initialWallet.organizer : keptOrganizer(knownOwner()));
   const [ownCauses, setOwnCauses] = useState<{ owner: string; rows: CauseV5HomeRow[] } | null>(null);
   const [ownFailed, setOwnFailed] = useState(false);
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
@@ -124,6 +130,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     if (kept) { setHandle(kept.handle); setWallet(kept.wallet); setOrganizer(kept.organizer); return; }
     // Before the first paint: the kept name, or an empty greeting row (never "Welcome to Salapi" for a signed-in account).
     setHandle(keptHandle(owner));
+    setOrganizer(keptOrganizer(owner));
   }, [initialWallet]);
 
   // The public sections this device last read (under ten minutes old) before the first paint, when this tab has none.
@@ -179,7 +186,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       try {
         setWallet(requireWalletState(state));
         // The name on its own key (kept with the same answer the card keeps), so a money write leaves it.
-        if (owner) writeCached(owner, PRIVATE_KEYS.homeHandle, { ownerId: owner, handle: name } satisfies KeptHandle, { since });
+        if (owner) writeCached(owner, PRIVATE_KEYS.homeHandle, { ownerId: owner, handle: name, ...(answer.organizer ? { organizer: true } : {}) } satisfies KeptHandle, { since });
       }
       catch { if (!kept) setWalletError("Your wallet balance is unavailable."); }
     } catch {
@@ -287,15 +294,16 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     noteLiveGift(giftAt);
     void loadCatalog();
   }, [giftAt, loadCatalog]);
-  // The organizer's own rows, again with every gift. One failed read leaves the rows already drawn; with none drawn, or
-  // none to draw (a launch still on its way), Home is the one everyone has.
+  // The organizer's own rows, again with every gift: a GET, so it runs beside the wallet card's read, and the rows this
+  // device last kept are drawn meanwhile (below). One failed read leaves the rows already drawn; with none drawn, or none
+  // to draw (a launch still on its way), Home is the one everyone has.
   useEffect(() => {
     if (!organizer) return;
     let active = true;
-    void causeV5OwnedCauses().catch(() => null).then(own => {
+    void readOwnCauses(organizer).catch(() => null).then(rows => {
       if (!active) return;
-      setOwnFailed(!own?.ok);
-      if (own?.ok) setOwnCauses({ owner: organizer, rows: own.rows });
+      setOwnFailed(!rows);
+      if (rows) setOwnCauses({ owner: organizer, rows });
     });
     return () => { active = false; };
   }, [organizer, giftAt]);
@@ -320,7 +328,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
 
   const web: HomeWebParts | undefined = webView ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
-  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : null;
+  const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : keptOwnCauses(organizer);
   const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
     ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownRows} total={ownRows?.length ?? 0} /> } : undefined;
   const home = <PrototypeHomeScreen web={web} organizer={own} liveData={{
