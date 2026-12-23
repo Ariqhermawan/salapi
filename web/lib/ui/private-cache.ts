@@ -39,6 +39,8 @@ export const PRIVATE_KEYS = {
   receive: "/api/account/receive",
   /** You's @username, wallet address, email and cause counts: nothing a money write changes, so it stays after one. */
   you: "you-overview",
+  /** You's Your causes tab (lib/owned-causes.ts): what each raised, and what can still be withdrawn. */
+  yourCauses: "your-causes",
   photo: "account-photo",
   causeNotices: "inbox-cause-notices",
   /** The account's wallet address (app/api/account/wallet), which lib/ui/LiveBalance.tsx follows: never a balance. */
@@ -50,7 +52,7 @@ export const vaultPoolKey = (vaultKey: string) => `vault-pool:${vaultKey}`;
 
 /** Keys whose value includes a balance or a movement: dropped after any money write. */
 export function isMoneyKey(key: string): boolean {
-  return key === PRIVATE_KEYS.homeWallet || key === PRIVATE_KEYS.causeNotices || key.startsWith("vault-pool:")
+  return key === PRIVATE_KEYS.homeWallet || key === PRIVATE_KEYS.causeNotices || key === PRIVATE_KEYS.yourCauses || key.startsWith("vault-pool:")
     || key.startsWith("/api/account/") || key.startsWith("/api/arisan/") || key.startsWith("/api/cause-reports");
 }
 

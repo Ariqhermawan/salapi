@@ -268,6 +268,14 @@ export type CauseV5RefundActions = {
   cancelRefund(intentId: string): Promise<{ ok: boolean }>;
 };
 
+/** A cause's two balances after fees, worked out on the server (lib/cause-v5-money.ts homeMoney). `firstUnits`: what the
+ *  first withdrawal to a new exchange address brings. `unprovenUnits`: what was withdrawn since the last photos. The
+ *  organizer's fee and the tips are locked until photos, then open to move, then moved. */
+export type CauseV5HomeMoney = {
+  toWithdrawUnits: string; firstUnits: string; reachedUnits: string; unprovenUnits: string;
+  lockedUnits: string; lockedFeeUnits: string; openUnits: string; movedUnits: string;
+};
+
 /** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
  *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
 export type CauseV5HomeRow = {
@@ -276,6 +284,7 @@ export type CauseV5HomeRow = {
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
   /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
   poolUnits: string;
+  money: CauseV5HomeMoney;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

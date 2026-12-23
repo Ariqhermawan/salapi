@@ -3,6 +3,9 @@ import { isLocalPreview } from "../local-preview.ts";
 /** The tab bar's routing rules, ported from the v4.2 source `App.tsx` (`inFlow`, `active`, `rank`) and mapped to
  *  this app's paths. Pure, so the bar, the screen transition and the tests read the same rules. */
 
+/** The one list of an organizer's causes: You's Your causes tab (owner pick A, 24 Dec 2026). `/manage` leads here too. */
+export const YOUR_CAUSES_PATH = "/you?tab=causes";
+
 export type AppTab = "/app" | "/causes" | "/create" | "/activity" | "/you";
 
 /** A task flow (and a cause page) pins its own action bar where the tab bar sits, so the tab bar leaves

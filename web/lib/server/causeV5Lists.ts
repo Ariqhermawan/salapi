@@ -3,6 +3,7 @@ import "server-only";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { causeTrendStats } from "@/lib/cause-trending";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { homeMoney } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
@@ -56,7 +57,7 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
-    poolUnits: campaign.pool.toString() }));
+    poolUnits: campaign.pool.toString(), money: homeMoney(campaign) }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";

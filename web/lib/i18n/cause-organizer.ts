@@ -1,3 +1,4 @@
+import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
@@ -339,18 +340,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "This cause can't be managed here": ["Hindi puwedeng i-manage dito ang fundraiser na ito", "Galang dana ini tidak bisa dikelola di sini", "Không thể quản lý mục đích này tại đây"],
   "This account cannot manage this cause.": ["Hindi puwedeng i-manage ng account na ito ang fundraiser na ito.", "Akun ini tidak bisa mengelola galang dana ini.", "Tài khoản này không có quyền quản lý mục đích này."],
   "Manage cause": ["I-manage ang fundraiser", "Kelola galang dana", "Quản lý mục đích"],
-  "Live": ["Live", "LIVE", "LIVE"],
-  "Paused": ["Naka-pause", "Dijeda", "Tạm dừng"],
-  "Hidden from search": ["Hidden sa search", "Disembunyikan dari pencarian", "Ẩn khỏi tìm kiếm"],
-  "Ended": ["Tapos na", "Berakhir", "Đã kết thúc"],
-  "Closed": ["Sarado na", "Ditutup", "Đã đóng"],
-  "Stopped": ["Itinigil", "Dihentikan", "Đã dừng"],
-  "Awaiting proof": ["Hinihintay ang proof", "Menunggu bukti", "Đang chờ bằng chứng"],
-  "In review": ["Nire-review", "Sedang ditinjau", "Đang đánh giá"],
-  "Proof approved": ["Approved ang proof", "Bukti disetujui", "Bằng chứng đã được duyệt"],
-  "Next stage scheduled": ["Naka-schedule na ang susunod na stage", "Tahap berikutnya sudah dijadwalkan", "Đã lên lịch giai đoạn tiếp theo"],
-  "Refunds open": ["Bukas ang refund", "Refund dibuka", "Đang mở hoàn tiền"],
-  "Released": ["Na-release na", "Sudah dicairkan", "Đã giải ngân"],
+  ...CAUSE_STATUS_COPY,
   "Goal": ["Goal", "Target", "Mục tiêu"],
   "{percent} of goal": ["{percent} ng goal", "{percent} dari target", "{percent} mục tiêu"],
   "0 USDC raised · No donors yet": ["0 USDC ang nalikom · Wala pang donor", "0 USDC terkumpul · Belum ada donatur", "Đã quyên góp 0 USDC · Chưa có người quyên góp"],

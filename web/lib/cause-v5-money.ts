@@ -87,6 +87,23 @@ export function withdrawRule(
   return { kind: "range", min, max: pool };
 }
 
+/** The two balances of a cause its organizer sees on Your causes (CauseV5HomeMoney), as digit strings: after fees. */
+export function homeMoney(campaign: { state: string; pool: bigint; withdrawn: bigint; feeBase: bigint; organizerFeeBps: number;
+  incomeHeld: bigint; feeHeld: bigint; incomeClaimable: bigint; incomeClaimed: bigint }) {
+  const { state, organizerFeeBps } = campaign, over = state === "Frozen" || state === "Closed";
+  const pool = over || state === "Refunding" ? 0n : campaign.pool, rule = withdrawRule({ pool, verified: false, organizerFeeBps });
+  // Fees round down per withdrawal, so the split of a sum may sit a few stroops under what arrived: a list shows the cent.
+  const arrived = (gross: bigint) => withdrawSplit(gross, organizerFeeBps).toCause.toString();
+  // On a stopped or closed cause what is still locked goes back to donors: it is no longer the organizer's to show.
+  const locked = over ? 0n : campaign.incomeHeld;
+  return {
+    toWithdrawUnits: arrived(pool), firstUnits: (rule.kind === "test" ? rule.arrive : 0n).toString(),
+    reachedUnits: arrived(campaign.withdrawn), unprovenUnits: arrived(campaign.feeBase),
+    lockedUnits: locked.toString(), lockedFeeUnits: (campaign.feeHeld < locked ? campaign.feeHeld : locked).toString(),
+    openUnits: campaign.incomeClaimable.toString(), movedUnits: campaign.incomeClaimed.toString(),
+  };
+}
+
 export type ExchangeAddressClass = "empty" | "stellar" | "stellar_muxed" | "not_stellar";
 
 /**
