@@ -133,3 +133,21 @@ test("authenticated own-reports GET returns the verified owner ID and fails clos
   assert.equal((await unauthenticatedGet(new Request("https://salapi.app/api/cause-reports", { headers: { host: "salapi.app" } }))).status, 401);
   assert.equal(reads, 1);
 });
+
+test("every cause's /report and /feedback opens its own form: a Cause v5 on its page, never a 404 or another cause", async () => {
+  const open = async (page: "report" | "feedback", id: string): Promise<unknown> => {
+    const load = appRequire({ globals, stubs: {
+      "next/navigation": { redirect(to: string) { throw new Error(to); }, notFound() { throw new Error("not found"); } },
+      "@/components/screens/CauseV2DetailRoute": { default: "CauseV2DetailRoute" },
+      "@/components/screens/PrototypeCauseDetailScreen": { default: "PrototypeCauseDetailScreen" },
+    } });
+    const { default: Page } = load<{ default(props: { params: Promise<{ id: string }> }): Promise<{ type: unknown; props: { routeId: string } }> }>(`@/app/cause/[id]/${page}/page`);
+    try { const drawn = await Page({ params: Promise.resolve({ id }) }); return [drawn.type, drawn.props.routeId]; } catch (error) { return (error as Error).message; }
+  };
+  assert.equal(await open("report", "v5-7"), "/cause/v5-7?report=1");
+  assert.equal(await open("feedback", "v5-7"), "/cause/v5-7");
+  for (const page of ["report", "feedback"] as const) {
+    assert.deepEqual(await open(page, "v4-7"), ["CauseV2DetailRoute", "v4-7"]);
+    for (const id of ["v5-0", "v5-07", "v5-x", "v5-", "v6-7"]) assert.equal(await open(page, id), "not found", `${page} ${id}`);
+  }
+});

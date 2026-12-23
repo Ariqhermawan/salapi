@@ -576,14 +576,15 @@ test("web Activity: a session cookie draws the table's frame while the first row
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
 test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[34\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[345\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
   // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
   assert.match(history, /<Suspense fallback=\{wait\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} wait=\{wait\} \/><\/Suspense>/);
   assert.match(history, /const wait = <div className=\{styles\.causeCard\} aria-hidden="true"><div className=\{`\$\{styles\.causeCardWait\} sl-skel`\} \/><\/div>;/);
   const panel = read("../components/web/WebActivityCause.tsx");
-  assert.match(panel, /if \(catalog === null\) return wait;\n  return <>/);
+  // A Cause v5's card is its own read, so that one is waited for too.
+  assert.match(panel, /if \(catalog === null \|\| \(key === "v5" && feed === null\)\) return wait;\n  return <>/);
   // A failed read shows the History's head, as for an unlisted cause, never the waiting card for good.
   assert.match(panel, /\(\) => \{ if \(active\) setCatalog\(current => current \|\| false\); \}/);
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);

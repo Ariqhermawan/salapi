@@ -1,9 +1,10 @@
 /**
  * A Cause v5 cause as the row every cause card already draws. While SALAPI_CAUSE_V5 is `preview` no catalog lists one (and
- * one hidden from the lists never is in them), so a saved cause and the web Donate popup read it by its id from the public
- * API, which is open to anyone with its link.
+ * one hidden from the lists never is in them), so a saved cause, the web Donate popup and the web Activity read it by its
+ * id from the public API, which is open to anyone with its link.
  */
 import { causeV5RouteId } from "./cause-deployment.ts";
+import type { CauseV2Activity } from "./cause-v2-activity.ts";
 import type { CauseV2CatalogCause } from "./cause-v2-catalog.ts";
 import type { CauseV5PublicView } from "./cause-v5-view.ts";
 
@@ -33,4 +34,11 @@ export function causeV5CatalogCause(view: CauseV5PublicView): CauseV2CatalogCaus
     createdAt: seconds(view.createdAt), fundingDeadline: seconds(view.deadlineAt), goal: view.goalUnits, goalUsdCents: null,
     total: view.donatedUnits, netTotal: view.donatedUnits, state: view.state === "Open" || view.state === "Paused" ? "Funding" : "Closed",
     paused: view.state === "Paused", donorCount: view.donorCount, recentDonorCount: null, recurring: false };
+}
+
+/** Its gifts as a cause's Activity lists them (components/cause/CauseActivityFeed.tsx). An organizer writes no updates on a
+ *  Cause v5: its withdrawals and photos are its news (components/cause-v5/MoneyWent.tsx). */
+export function causeV5Activity({ gifts }: CauseV5PublicView): CauseV2Activity {
+  return { donations: (gifts ?? []).map(gift => ({ id: gift.hash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? undefined, grossStroops: gift.amountUnits,
+    amountUsd: null, confirmedAt: new Date(gift.at).toISOString(), transactionHash: gift.hash })), donationsAvailable: gifts !== null, updates: [], updatesAvailable: true };
 }

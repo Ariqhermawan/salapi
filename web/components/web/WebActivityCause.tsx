@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
+import MoneyWent from "@/components/cause-v5/MoneyWent";
 import { useT } from "@/components/I18nProvider";
 import { catalogCauseViews, readCausesCatalog } from "@/components/screens/CauseV1CausesScreen";
 import { WebCauseCard } from "@/components/web/WebCauseParts";
@@ -11,13 +12,18 @@ import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fr
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { causeApiNamespace } from "@/lib/cause-deployment";
 import type { CauseV2Activity } from "@/lib/cause-v2-activity";
+import { causeV5Activity, causeV5CatalogCause } from "@/lib/cause-v5-card";
+import type { CauseV5PublicView } from "@/lib/cause-v5-view";
 import { webCopy } from "@/lib/i18n/web-version";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
+import { causeV5Now, readWebCauseV5View } from "@/lib/web-cause-v5";
 import styles from "./WebActivity.module.css";
 
 type Catalog = Awaited<ReturnType<typeof readCausesCatalog>>;
-type Feed = { campaign: CauseV2Campaign; activity: CauseV2Activity };
+type UsdcKey = "v3" | "v4" | "v5";
+/** A cause's donations, and what its Proof & news is drawn from. */
+type Feed = { donorCount: number; activity: CauseV2Activity } & ({ campaign: CauseV2Campaign } | { view: CauseV5PublicView; now: string });
 const TABS = ["gifts", "activity", "proof"] as const;
 type Tab = typeof TABS[number];
 
@@ -39,27 +45,31 @@ function causesCatalog(at: string): Promise<Catalog> {
   return read;
 }
 
-async function causeFeed(key: "v3" | "v4", id: string, at: string, signal: AbortSignal): Promise<Feed | null> {
+async function causeFeed(key: UsdcKey, id: string, at: string, signal: AbortSignal): Promise<Feed | null> {
+  if (key === "v5") {
+    const view = await readWebCauseV5View(`${key}-${id}`, at);
+    return view && { view, now: causeV5Now(view), donorCount: view.donorCount, activity: causeV5Activity(view) };
+  }
   const response = await fetch(`/api/public/${causeApiNamespace(key)}/${id}/activity${at ? `?at=${at}` : ""}`, { signal, cache: "no-store" });
   const value = await response.json() as { ok?: unknown; campaign?: CauseV2Campaign; activity?: CauseV2Activity } | null;
   return value?.ok === true && value.campaign && Array.isArray(value.activity?.donations) && Array.isArray(value.activity?.updates)
-    ? { campaign: value.campaign, activity: value.activity } : null;
+    ? { campaign: value.campaign, donorCount: value.campaign.donorCount, activity: value.activity } : null;
 }
 
 /**
  * A gift's cause in the web Activity's right panel (owner, 16 Dec 2026): the Causes card (WebCauseCard: photo story,
  * organizer, raised, Read story and Donate), then Your gifts (the History's list), the cause's live Activity and the
- * organizer's Proof & news, read from the cause page's own parts. Until the card is read, or for a cause the catalog
- * does not list, the History's own head stands in its place.
+ * organizer's Proof & news, read from the cause page's own parts. A Cause v5 is one read for all of them, its card too, as
+ * no catalog lists it in `preview` nor once it is hidden. Until the card is read, or for a cause with none, the History's
+ * own head stands in its place.
  */
 export default function WebActivityCause({ causeId, head, gifts, wait }: { causeId: string; head: ReactNode; gifts: ReactNode;
   /** The card's place, drawn alone until the catalog is read (and while this part loads). */
   wait: ReactNode }) {
   const { locale } = useT();
   const t = useCauseCopy();
-  // A USDC cause: v3 or v4 (K14), each read from its own namespace.
-  const key = causeId.startsWith("v4-") ? "v4" : "v3";
-  const id = causeId.slice(3);
+  // The route names its deployment (v3, v4 or v5), and only that one is read: each of them has a cause 1 of its own.
+  const [key, id] = causeId.split("-") as [UsdcKey, string];
   const [tab, setTab] = useState<Tab>("gifts");
   // null until the first read settles; false when it failed (the History's head then stands in, as for an unlisted cause).
   const [catalog, setCatalog] = useState<Catalog | false | null>(null);
@@ -87,12 +97,15 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     setAsked(Date.now());
   }
 
-  const listed = catalog || null;
-  const row = listed?.causes.find(entry => entry.source === key && entry.cause.id === id);
+  const shown = feed && feed !== "failed" ? feed : null;
+  const v5 = shown && "view" in shown ? shown : null, own = v5 && causeV5CatalogCause(v5.view);
+  const listed: Catalog["causes"] = [...(own ? [{ source: "v5" as const, role: "current" as const, cause: own }] : []), ...(catalog ? catalog.causes : [])];
+  const row = listed.find(entry => entry.source === key && entry.cause.id === id);
   const photos = usePublicAccountPhotos([row?.cause.creatorWallet]);
-  // The organizer's rating sums all their causes, as on the Causes card.
-  const cause = row && listed ? catalogCauseViews({ causes: listed.causes.filter(entry => entry.cause.creatorWallet === row.cause.creatorWallet), now: listed.now },
-    null, photos, false, locale).find(view => view.id === causeId) : undefined;
+  // The organizer's rating sums all their causes, as on the Causes card; with no catalog it is not known.
+  const drawn = row && catalogCauseViews({ causes: listed.filter(entry => entry.cause.creatorWallet === row.cause.creatorWallet), now: v5?.now ?? (catalog ? catalog.now : "0") },
+    null, photos, false, locale).find(view => view.id === causeId);
+  const cause = drawn && { ...drawn, organizerRatingUnread: !catalog };
   const label = (key: Tab) => key === "gifts" ? webCopy(locale, "Your gifts") : key === "activity" ? t("Activity") : webCopy(locale, "Proof & news");
   function step(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1 : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : null;
@@ -102,10 +115,10 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     setTab(key);
     document.getElementById(`web-cause-tab-${key}`)?.focus();
   }
-  const feedProps = feed && feed !== "failed" ? { donorCount: feed.campaign.donorCount, activity: feed.activity, organizer: cause?.organizer ?? t("Organizer"),
+  const feedProps = shown ? { donorCount: shown.donorCount, activity: shown.activity, organizer: cause?.organizer ?? t("Organizer"),
     onRefresh: refresh, refreshing: reading, asset: "USDC" as const } : null;
 
-  if (catalog === null) return wait;
+  if (catalog === null || (key === "v5" && feed === null)) return wait;
   return <>
     {cause ? <div className={styles.causeCard}><WebCauseCard cause={cause} /></div> : head}
     <div className={styles.causeTabs} role="tablist" aria-label={cause?.title ?? webCopy(locale, "History")}>
@@ -114,9 +127,10 @@ export default function WebActivityCause({ causeId, head, gifts, wait }: { cause
     </div>
     <div className={styles.causePane} role="tabpanel" id="web-cause-pane" aria-labelledby={`web-cause-tab-${tab}`} tabIndex={0}>
       {tab === "gifts" ? gifts
-        : feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
+        : shown && feedProps ? tab === "activity" ? <CauseActivityFeed only="User" {...feedProps} />
+          : "view" in shown ? <MoneyWent view={shown.view} className={styles.causeProof} />
           : <><CauseActivityFeed only="Organizer" {...feedProps} />
-            <CauseProofOfDelivery campaign={(feed as Feed).campaign} namespace={causeApiNamespace(key)} activity={(feed as Feed).activity} className={styles.causeProof} /></>
+            <CauseProofOfDelivery campaign={shown.campaign} namespace={causeApiNamespace(key)} activity={shown.activity} className={styles.causeProof} /></>
           : <p className={styles.causeWait}>{feed === "failed" ? <>{t(tab === "activity" ? "Donations couldn't be loaded right now." : "Updates couldn't be loaded right now.")}{" "}
             <button type="button" onClick={refresh} disabled={reading}>{t("Try again")}</button></> : t("Loading activity…")}</p>}
     </div>
