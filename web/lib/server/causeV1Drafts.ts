@@ -52,7 +52,7 @@ type PartialCauseV1DraftForm = Omit<CauseV1DraftForm, "stages"> & { stages: Caus
 type DraftRow = {
   draft_id: unknown; owner_id: unknown; contract_id: unknown; creator_wallet: unknown; beneficiary_wallet: unknown;
   campaign_id: unknown; status: unknown; form_data: unknown; public_media: unknown; beneficiary_proofs: unknown;
-  metadata_json: unknown; metadata_hash: unknown; transaction_hash: unknown; public_acknowledged: unknown;
+  metadata_json: unknown; metadata_hash: unknown; transaction_hash: unknown; public_acknowledged: unknown; updated_at?: unknown;
 };
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -1009,15 +1009,13 @@ export function causeV2DraftCopyId(sourceDraftId: string, toContractId: string) 
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** A launch sent longer ago than this can no longer land (its envelope is good for minutes), and Create opens past it. */
-const LAUNCH_IN_FLIGHT_MS = 86_400_000;
-
 /**
  * The draft Create goes on with from a deployment this account created on before, or null. `contractIds` is newest first:
- * where the account creates now, then the earlier ones. Without a draft id: a launch in flight first (its transaction is
- * checked before anything else), else, while nothing is started where the account creates now, the newest started draft.
- * With one (a link): that draft, in any status. A draft that was already continued on a later deployment is never picked
- * again: its copy is, so one cause never becomes two.
+ * where the account creates now, then the earlier ones. Without a draft id: a launch that was sent first, however long ago
+ * (its transaction is checked before anything else), then a draft whose copy is still without its photos, else, while
+ * nothing is started where the account creates now, the newest started draft. With one (a link): that draft, in any
+ * status. A draft that was already continued on a later deployment is never picked again: its copy is, so one cause never
+ * becomes two.
  */
 export async function readEarlierCauseDraft(expectedOwnerId: unknown, contractIds: string[], draftIdValue: string | null) {
   const wallet = await walletFor(expectedOwnerId);
@@ -1029,7 +1027,8 @@ export async function readEarlierCauseDraft(expectedOwnerId: unknown, contractId
       : own.in("status", ["draft", "media_uploaded", "prepared", "submitted", "failed"]).order("updated_at", { ascending: false }).limit(CREATE_DRAFT_SCAN));
     if (error || !Array.isArray(data)) throw new Error("The cause draft could not be found.");
     return (data as Record<string, unknown>[]).map(row => ({ draftId: String(row.draft_id), contractId: String(row.contract_id),
-      status: String(row.status), started: draftStarted(row), at: Date.parse(String(row.updated_at)) }));
+      status: String(row.status), started: draftStarted(row), at: Date.parse(String(row.updated_at)),
+      files: Array.isArray(row.public_media) && row.public_media.length > 0 }));
   };
   type Found = Awaited<ReturnType<typeof read>>[number];
   /** The ids its copies on the later deployments have, newest deployment first. */
@@ -1046,21 +1045,26 @@ export async function readEarlierCauseDraft(expectedOwnerId: unknown, contractId
     return draft ?? null;
   }
   const drafts = await read(null);
-  const inFlight = drafts.find(draft => draft.status === "submitted" && draft.contractId !== contractIds[0] && Date.now() - draft.at < LAUNCH_IN_FLIGHT_MS);
-  if (inFlight) return inFlight;
-  if (drafts.some(draft => draft.started && draft.contractId === contractIds[0])) return null;
-  const waiting = drafts.filter(draft => draft.started && draft.status !== "submitted");
+  const here = drafts.filter(draft => draft.contractId === contractIds[0]), before = drafts.filter(draft => draft.contractId !== contractIds[0]);
+  const sent = before.find(draft => draft.status === "submitted");
+  if (sent) return sent;
+  const waiting = before.filter(draft => draft.started);
+  const bare = waiting.find(draft => draft.status !== "draft" && here.some(copy => copy.draftId === causeV2DraftCopyId(draft.draftId, contractIds[0])
+    && copy.status === "draft" && !copy.files));
+  if (bare) return bare;
+  if (here.some(draft => draft.started)) return null;
   const continued = new Set(waiting.length ? (await read(waiting.flatMap(copyIds))).map(copy => copy.draftId) : []);
   return waiting.find(draft => !copyIds(draft).some(id => continued.has(id))) ?? null;
 }
 
 /** The copy of a source draft on `toContractId`, when it exists (any status, including launched). */
 async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, copyId: string, ownerId: string, toContractId: string) {
-  const { data, error } = await admin.from(V2_TABLE).select("draft_id,status").eq("draft_id", copyId).eq("owner_id", ownerId)
+  const { data, error } = await admin.from(V2_TABLE).select("draft_id,status,public_media").eq("draft_id", copyId).eq("owner_id", ownerId)
     .eq("contract_id", toContractId).maybeSingle();
   if (error) throw new Error("The cause draft could not be read.");
   const row = object(data);
-  return row && row.draft_id === copyId && typeof row.status === "string" ? { draftId: copyId, status: row.status } : null;
+  return row && row.draft_id === copyId && typeof row.status === "string" ? { draftId: copyId, status: row.status,
+    files: Array.isArray(row.public_media) && row.public_media.length > 0 } : null;
 }
 
 /**
@@ -1071,13 +1075,13 @@ async function existingDraftCopy(admin: ReturnType<typeof createSupabaseAdmin>, 
  *
  * Copied once: the copy's id is `causeV2DraftCopyId(source, target)`. When it already exists, in any status, it is
  * returned with `existing: true` and nothing is inserted or copied again, so a launched copy can never be followed by a
- * second copy of the same source (a duplicate cause).
+ * second copy of the same source (a duplicate cause). Only a copy still without the photos its source has gets those.
  *
  * The form is copied as saved; Cause v5 pays in no stages, so a staged draft becomes one-time there, with the same goal. Verified photos and private proofs (any status past `draft`) are copied into the new
  * draft's own folders (paths are bound to the draft id), byte for byte, so their hashes still hold, and the copy starts
  * at `media_uploaded`; launch metadata is never copied (Create prepares it again for the new deployment). If any file
- * copy fails, the files copied so far are removed and the new draft keeps the form only (the wizard asks for the photos
- * again).
+ * copy fails, the files copied so far are removed and the new draft keeps the form only, until the next time Create opens
+ * copies them again (or the organizer adds photos).
  */
 export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, draftIdValue: unknown,
   fromContractIdValue: unknown, toContractIdValue: unknown) {
@@ -1095,19 +1099,22 @@ export async function copyCauseV2DraftToDeployment(expectedOwnerId: unknown, dra
     const { admin, origin } = adminOrThrow();
     const copyId = causeV2DraftCopyId(draftIdValue, to.contractId);
     const earlier = await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId);
-    if (earlier) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: earlier.status };
-    const saved = sanitizeDraftForm(row.form_data);
-    const formData = to.wasm === 5 && saved.recurring
-      ? { ...saved, recurring: false, stages: [{ title: "One-time payout", amountCents: saved.goalCents, dueAt: "" }] } : saved;
-    const { data, error } = await admin.from(V2_TABLE).insert({ draft_id: copyId, owner_id: wallet.ownerId, contract_id: to.contractId,
-      creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
-    if (error) {
-      // Another resume made the copy first (primary key): use it, never a second one.
-      const raced = (error as { code?: unknown }).code === "23505" ? await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId) : null;
-      if (raced) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: raced.status };
-      throw new Error("The cause draft could not be saved.");
+    if (earlier && (earlier.status !== "draft" || earlier.files || row.status === "draft"))
+      return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: earlier.status };
+    if (!earlier) {
+      const saved = sanitizeDraftForm(row.form_data);
+      const formData = to.wasm === 5 && saved.recurring
+        ? { ...saved, recurring: false, stages: [{ title: "One-time payout", amountCents: saved.goalCents, dueAt: "" }] } : saved;
+      const { data, error } = await admin.from(V2_TABLE).insert({ draft_id: copyId, owner_id: wallet.ownerId, contract_id: to.contractId,
+        creator_wallet: wallet.address, status: "draft", form_data: formData }).select("draft_id").single();
+      if (error) {
+        // Another resume made the copy first (primary key): use it, never a second one.
+        const raced = (error as { code?: unknown }).code === "23505" ? await existingDraftCopy(admin, copyId, wallet.ownerId, to.contractId) : null;
+        if (raced) return { ok: true as const, draftId: copyId, media: false, existing: true as const, status: raced.status };
+        throw new Error("The cause draft could not be saved.");
+      }
+      if (data?.draft_id !== copyId) throw new Error("The cause draft could not be saved.");
     }
-    if (data?.draft_id !== copyId) throw new Error("The cause draft could not be saved.");
     const draftId = copyId;
     if (row.status === "draft") return { ok: true as const, draftId, media: false, existing: false as const, status: "draft" };
     try {
@@ -1297,7 +1304,9 @@ export async function readSubmittedCauseV1Draft(expectedOwnerId: unknown, draftI
       throw new Error("There is no pending cause launch to check.");
     return { ok: true as const, draftId: draftIdValue, ownerId: wallet.ownerId, creatorWallet: wallet.address,
       contractId, metadataHash: row.metadata_hash, metadataJson: row.metadata_json,
-      beneficiaryWallet: row.beneficiary_wallet, transactionHash: row.transaction_hash };
+      beneficiaryWallet: row.beneficiary_wallet, transactionHash: row.transaction_hash,
+      // The row was saved just before its transaction was sent. In seconds, like a ledger's close time.
+      sentAt: Date.parse(String(row.updated_at)) / 1000 };
   } catch (error) {
     return { ok: false as const, error: error instanceof Error ? error.message : "Cause launch status is unavailable." };
   }

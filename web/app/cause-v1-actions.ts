@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { StrKey, xdr } from "@stellar/stellar-sdk";
 import { causeV1Struct, parseCauseV1Campaign } from "@/lib/cause-campaign-v1";
-import { parseCauseV2Campaign } from "@/lib/cause-campaign-v2";
+import { parseCauseV2Campaign, parseCauseV2OwnedCampaignPage } from "@/lib/cause-campaign-v2";
 import { getMarketPrices } from "@/lib/server/marketPrices";
 import { marketUsdToStroops } from "@/lib/money";
 import { causeV1DonationSplit } from "@/lib/cause-v1-money";
@@ -11,7 +11,7 @@ import { USERNAME_PATTERN } from "@/lib/username-onboarding";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { getConfirmationWallet, consumeConfirmationIntent, createConfirmationIntent, cancelConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
-import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, sc, prepareContractCallAs,
+import { causeCampaignV1Id, causeCampaignV2Id, CONTRACTS, readContract, readTransactionForReceipt, sc, prepareContractCallAs,
   preparedContractCallHashAs, prepareContractCallsAs, preparedContractCallsHashAs, submitPreparedContractCallAs,
   submitPreparedContractCallsAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { markCauseV1Failed, markCauseV1Published, markCauseV1Submitted, readCauseV1PublishDraft,
@@ -26,6 +26,7 @@ import { readCauseV1Operation, readPendingCauseV1Donation, readPendingCauseV1Ope
 import { publicCauseV1PublishedDetail } from "@/lib/server/causeCampaignV1";
 import { causeDeployment, causeDeploymentByContract, causeDeploymentRole, causeV2DeploymentByContract, currentCauseDeployment,
   type CauseDeployment } from "@/lib/server/causeDeployments";
+import { LAUNCH_FAILED, LAUNCH_PENDING } from "@/lib/server/causeV5Launch";
 import { ARCHIVED_CREATE, USDC_CREATE_CLOSED, usdcGoalMatches, usdcLaunchSummary, usdcPayoutNote, usdcStageUnits } from "@/lib/server/causeUsdcLaunch";
 import type { CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
@@ -352,20 +353,26 @@ export async function causeV1PreparePublish(ownerId: unknown, draftId: unknown, 
   } catch (error) { return fail(error); }
 }
 
+/** The cause is on Stellar: publish its files and its page. Anything that does not work out here is an answer, never a
+ *  throw, so both callers keep the launch "still being checked": nothing invites a second launch of a live cause. */
 async function completePublishedCause(ownerId: string, contractId: string, draft: {
   draftId: string; creatorWallet: string; metadataHash: string; beneficiaryWallet: string | null;
 }, campaignId: string, transactionHash: string) {
-  const raw = await readContract(contractId, "campaign", [sc.u64(BigInt(campaignId))]);
   // The deployment the launch was submitted on (Cause v1, or a pinned Cause v2-WASM one), never "current".
   const deployment = contractId === causeCampaignV1Id() ? null : causeV2DeploymentByContract(contractId);
-  const campaign = deployment ? parseCauseV2Campaign(raw) : parseCauseV1Campaign(raw);
+  let campaign: CauseV1Campaign | ReturnType<typeof parseCauseV2Campaign>;
+  try {
+    const raw = await readContract(contractId, "campaign", [sc.u64(BigInt(campaignId))]);
+    campaign = deployment ? parseCauseV2Campaign(raw) : parseCauseV1Campaign(raw);
+  } catch { return { ok: false as const, error: LAUNCH_PENDING }; }
   const metadataRoute = deployment ? deployment.apiNamespace : "cause-campaign-v1";
   const metadataUri = siteUrl(`/api/public/${metadataRoute}/metadata/${draft.draftId}`);
   if (campaign.id !== campaignId || campaign.config.creator !== draft.creatorWallet
     || campaign.config.beneficiary !== draft.beneficiaryWallet || campaign.metadataUri !== metadataUri
-    || campaign.metadataHash !== draft.metadataHash) throw new Error("Cause was submitted, but its public chain record did not match the saved review.");
+    || campaign.metadataHash !== draft.metadataHash)
+    return { ok: false as const, error: "Cause was submitted, but its public chain record did not match the saved review." };
   const proofs = await publishCauseV1BeneficiaryProofs(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
-  if (!proofs.ok) throw new Error(proofs.error);
+  if (!proofs.ok) return proofs;
   return markCauseV1Published(ownerId, draft.draftId, draft.metadataHash, transactionHash, campaignId, contractId);
 }
 
@@ -1372,25 +1379,53 @@ export async function causeV1ReconcilePublish(ownerId: unknown, draftId: unknown
   } catch (error) { return fail(error); }
 }
 
+/** Long past the two minutes a reviewed launch is valid for, by the network's own clock: it can never land any more. */
+const LAUNCH_EXPIRED_SECONDS = 600;
+const LAUNCH_SCAN_PAGES = 25;
+
+/**
+ * How a launch ended that the RPC does not know by its hash: one that never landed, or one it forgot after a few days.
+ * The contract never forgets, and no other cause carries this draft's metadata hash (its JSON names the draft). Null
+ * while the launch may still land, or when that could not be read: then it stays "still being confirmed".
+ */
+async function expiredLaunch(draft: Extract<Awaited<ReturnType<typeof readSubmittedCauseV1Draft>>, { ok: true }>): Promise<{ campaignId: string | null } | null> {
+  if (!causeV2DeploymentByContract(draft.contractId)) return null;
+  try {
+    const seen = await readTransactionForReceipt(draft.transactionHash);
+    if (seen?.status !== "NOT_FOUND" || !(seen.latestLedgerCloseTime > draft.sentAt + LAUNCH_EXPIRED_SECONDS)) return null;
+    // ponytail: reads at most 500 causes, newest first; a launch behind more than that stays "still being confirmed".
+    for (let before = "0", page = 0; page < LAUNCH_SCAN_PAGES; page++) {
+      const { causes, nextBefore } = parseCauseV2OwnedCampaignPage(
+        await readContract(draft.contractId, "campaigns", [sc.u64(BigInt(before)), sc.u32(20)]), draft.creatorWallet, before);
+      const cause = causes.find(item => item.metadataHash === draft.metadataHash);
+      if (cause || !nextBefore) return { campaignId: cause?.id ?? null };
+      before = nextBefore;
+    }
+  } catch { /* Not read: the launch stays "still being confirmed". */ }
+  return null;
+}
+
 /** Reconcile a submitted launch by its saved hash on `contractId`, the draft row's own. Never resubmits. */
 async function reconcilePublishOn(ownerId: unknown, draftId: unknown, contractId: string): Promise<PublishResult> {
   const draft = await readSubmittedCauseV1Draft(ownerId, draftId, contractId);
   if (!draft.ok) throw new Error(draft.error);
   const result = await submittedTransactionStatus(draft.transactionHash);
-  if (!result.ok) {
-    if (!result.pending) await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId);
-    return result.pending
-      ? { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), error: "Cause launch is still being confirmed. Do not submit it again." }
-      : { ok: false as const, error: result.error, hash: result.hash, link: result.hash ? txLink(result.hash) : undefined };
+  const hash = result.hash ?? draft.transactionHash, link = txLink(hash);
+  const pending = (error: string) => ({ ok: false as const, pending: true as const, hash, link, error });
+  const expired = !result.ok && result.pending ? await expiredLaunch(draft) : null;
+  if (!result.ok && result.pending && !expired) return pending(LAUNCH_PENDING);
+  const campaignId = result.ok ? String(result.value) : expired?.campaignId ?? null;
+  if (campaignId === null) {
+    // Until the row says "failed" its draft cannot go on, so an unsaved failure is asked for again.
+    if (!await markCauseV1Failed(draft.ownerId, draft.draftId, draft.transactionHash, contractId)) return pending(LAUNCH_PENDING);
+    return { ok: false as const, error: expired || result.ok ? LAUNCH_FAILED : result.error, hash, link };
   }
   const published = await completePublishedCause(draft.ownerId, draft.contractId, {
     draftId: draft.draftId, creatorWallet: draft.creatorWallet, metadataHash: draft.metadataHash,
     beneficiaryWallet: typeof draft.beneficiaryWallet === "string" ? draft.beneficiaryWallet : null,
-  }, String(result.value), result.hash);
-  if (!published.ok) return { ok: false as const, pending: true as const, hash: result.hash,
-    link: txLink(result.hash), error: published.error };
-  return { ok: true as const, campaignId: String(result.value), ...launchedRoute(draft.contractId, String(result.value)), hash: result.hash,
-    link: txLink(result.hash), draftId: draft.draftId };
+  }, campaignId, hash);
+  if (!published.ok) return pending(published.error);
+  return { ok: true as const, campaignId, ...launchedRoute(draft.contractId, campaignId), hash, link, draftId: draft.draftId };
 }
 
 export async function causeV1CancelPublish(intentId: string, contractIdValue?: unknown) {
@@ -1474,6 +1509,8 @@ export async function causeV2CancelPublish(intentId: string) {
 
 /** Where an unfinished draft may come from, newest first. Cause v1 kept its drafts in a table and wizard of its own. */
 const DRAFT_DEPLOYMENTS = ["v5", "v4", "v3", "v2"] as const;
+/** A launch sent longer ago than this is not one its organizer is waiting for on the screen. */
+const LAUNCH_LEFT_MS = 86_400_000;
 
 /**
  * [C23] Resume after this account starts creating on a newer deployment (USDC, K14, Cause v5): its earlier draft is never
@@ -1481,7 +1518,8 @@ const DRAFT_DEPLOYMENTS = ["v5", "v4", "v3", "v2"] as const;
  * row stays as it is), and that copy is what the wizard continues. A `prepared` review or a failed launch can no longer be
  * confirmed on the earlier deployment ([C1] refuses it), so its form and verified files move on with the copy. A
  * `submitted` one is returned as it is, so the screen reconciles it on its own contract first (causeV2ReconcilePublish
- * uses the row's contract): a launch in flight is never duplicated on the new deployment.
+ * uses the row's contract): a launch in flight is never duplicated on the new deployment. One nobody came back to for a
+ * day is reconciled here first: Stellar knows by then how it ended, so Create goes on from that, not from the wait.
  *
  * One copy per source, ever: the copy's draft id is derived from the source's (copyCauseV2DraftToDeployment), so a draft
  * that was continued is not offered any more, also once its copy launched, and a link that names it opens that copy (or
@@ -1492,7 +1530,13 @@ async function resumedCauseDraft(ownerId: unknown, contractId: unknown, draftId:
     const target = causeDeploymentByContract(contractId);
     if (!target?.contractId || target.key === "v1" || typeof ownerId !== "string" || currentCauseDeployment(ownerId).contractId !== target.contractId) return null;
     const earlier = DRAFT_DEPLOYMENTS.slice(DRAFT_DEPLOYMENTS.indexOf(target.key) + 1).flatMap(key => causeDeployment(key)?.contractId ?? []);
-    const found = earlier.length ? await readEarlierCauseDraft(ownerId, [target.contractId, ...earlier], draftId) : null;
+    if (!earlier.length) return null;
+    const read = () => readEarlierCauseDraft(ownerId, [target.contractId!, ...earlier], draftId);
+    let found = await read();
+    if (draftId === null && found?.status === "submitted" && Date.now() - found.at > LAUNCH_LEFT_MS) {
+      const ended = await causeV2ReconcilePublish(ownerId, found.draftId);
+      if (ended.ok || !ended.pending) found = await read();
+    }
     if (!found) return null;
     let from = found;
     if (found.contractId !== target.contractId && found.status !== "submitted" && found.status !== "published") {

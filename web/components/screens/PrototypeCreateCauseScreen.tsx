@@ -946,18 +946,20 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       setLiveError(result.error);
       if ("pending" in result && result.pending) setTransactionLink(result.link);
       else {
-        // It failed on a deployment that takes no new causes: the draft goes on as its copy on this one.
-        const moved = launchedKey === deploymentKey ? null : await causeV2ReadDraft(ownerId, draftId, v2Contract);
-        if (moved?.ok) {
-          const form = savedDraftForm(moved);
+        // It failed on a deployment that takes no new causes: the draft goes on as its copy on this one. Without that copy
+        // (the check itself went wrong, or the launch is live after all) the screen stays with the launch that was sent.
+        const elsewhere = launchedKey !== deploymentKey;
+        const moved = elsewhere ? await causeV2ReadDraft(ownerId, draftId, v2Contract) : null;
+        const form = moved?.ok && moved.status !== "published" ? savedDraftForm(moved) : null;
+        if (moved?.ok && form && !form.routeKey) {
           setDraftId(moved.draftId);
           setLaunchedKey(deploymentKey);
           setPhotos(form.photos);
           setMainPhotoUrl(form.mainPhotoUrl);
           setProofFiles(form.proofFiles);
           setMediaReady(form.mediaReady);
-        }
-        setPendingPublish(false);
+          setPendingPublish(false);
+        } else if (!elsewhere) setPendingPublish(false);
       }
     }
     setSaving(false);

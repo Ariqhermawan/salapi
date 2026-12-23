@@ -2,6 +2,7 @@
 // deployment registry, over an in-memory draft table and photo store.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { appRequire } from "./app-require.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
@@ -9,10 +10,11 @@ import { IDS, loadRegistry, strict } from "./usdc-registry-fixture.mts";
 
 type Row = Record<string, unknown>;
 type Actions = typeof import("../app/cause-v1-actions.ts");
+type Chain = { status?: Row; ledger?: number; causes?: Row[] | null };
 type Open = { session: { ok: boolean; error?: string }; latest?: { ok: boolean; draft: Row | null }; requested?: Row; created?: { ok: boolean; draftId?: string } | null;
   unfinished?: { draftId: string; title: string } | null };
 
-const OWNER = "11111111-1111-4111-8111-111111111111", WALLET = "GCAVTCI5DUHAXVPMRAOUSWILWHGZVBEAVAX7N7PLLX4UDRE74JKFWGZO";
+const OWNER = "11111111-1111-4111-8111-111111111111", WALLET = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const ID = (n: number) => `4444444${n}-4444-4444-8444-444444444444`;
 const STORE = "https://x.supabase.co", MEDIA = "cause-campaign-v1-media";
 const link = (path: string) => `${STORE}/storage/v1/object/public/${MEDIA}/${path}`;
@@ -28,13 +30,30 @@ const draft = (id: string, contractId: string, status: string, change: Row = {})
   public_media: [1, 2, 3].map(n => ({ path: `public/${id}/${file(n)}`, url: link(`public/${id}/${file(n)}`), type: "image", mimeType: "image/jpeg", sizeBytes: 100, sha256: String(n).repeat(64), cover: n === 2 })),
   beneficiary_proofs: [{ path: `proof/${id}/${file(4)}`, privatePath: `normalized/${id}/${file(5)}`, url: link(`proof/${id}/${file(4)}`), mimeType: "image/jpeg", sizeBytes: 50, sha256: "4".repeat(64) }], ...change });
 
-/** One signed-in account. `phase` is SALAPI_CAUSE_V5; `signers` is who Horizon says can sign for the wallet (null: no answer). */
-function account(initial: Row[], { phase = "default", signers = [WALLET] as string[] | null } = {}) {
+/** A launch sent `hours` ago on v4 that nobody checked since, and the cause it made if it landed. */
+function leftLaunch(hours: number, change: Row = {}) {
+  const metadata = JSON.stringify({ draftId: ID(1), beneficiaryProofs: [] }), hash = createHash("sha256").update(metadata).digest();
+  const cause = { id: 7n, config: { creator: WALLET, beneficiary: WALLET, token: IDS.usdcSac, organizer_fee_bps: 0, funding_deadline: 1_900_000_000n, recurring: false },
+    title: "Water for Leyte", category: "Community", summary: "Clean water for families in Leyte after a very long dry season.",
+    metadata_uri: `https://salapi.app/api/public/cause-campaign-v4/metadata/${ID(1)}`, metadata_hash: new Uint8Array(hash), photo_count: 3, created_at: 1_800_000_000n,
+    state: ["Funding"], total: 0n, net_total: 0n, donor_count: 0, goal: 1_000n, escrow: 0n,
+    stages: [{ amount: 1_000n, due_date: 0n, title: "One-time payout", funded: 0n, gross_funded: 0n, vault_fee: 0n, salapi_fee: 0n, organizer_fee: 0n, proof_hash: null, proof_uri: "",
+      review_deadline: 0n, ratings_count: 0, ratings_sum: 0, approved: false, released: false, approved_at: null }],
+    current_stage: 0, funding_closed_at: null, last_release_at: null, review_deadline: 0n, proof_hash: null, proof_uri: "", ratings_count: 0, ratings_sum: 0,
+    paused: false, unlisted: false, refund_started: false };
+  return { cause, row: draft(ID(1), IDS.v4, "submitted", { updated_at: ago(hours), beneficiary_wallet: WALLET, metadata_json: metadata, metadata_hash: hash.toString("hex"), beneficiary_proofs: [], ...change }) };
+}
+
+/** One signed-in account. `phase` is SALAPI_CAUSE_V5; `signers` is who Horizon says can sign for the wallet (null: no answer).
+ *  `chain` can be changed between calls: what the RPC says of the saved hash, how old its newest ledger is, and the contract's
+ *  causes (null: neither could be read). `refuse` names a file the photo store does not copy, or a status the table does not save. */
+function account(initial: Row[], { phase = "default", signers = [WALLET] as string[] | null, chain = {} as Chain, refuse = new Set<string>() } = {}) {
   const rows = structuredClone(initial), copied: string[] = [], asked: string[] = [];
   const from = () => {
     const filters: Array<(row: Row) => boolean> = [];
-    let write: ((found: Row[]) => Row[]) | null = null, clash = false, limit = Infinity;
+    let write: ((found: Row[]) => Row[]) | null = null, clash = false, limit = Infinity, saves = "";
     const run = () => {
+      if (saves && refuse.has(saves)) return { data: null, error: { code: "57014" } };
       const found = rows.filter(row => filters.every(filter => filter(row))).toSorted((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
       const data = write ? write(found) : found;
       return clash ? { data: null, error: { code: "23505" } } : { data: structuredClone(data.slice(0, limit)), error: null };
@@ -52,13 +71,14 @@ function account(initial: Row[], { phase = "default", signers = [WALLET] as stri
         if (!clash) rows.push(row);
         return [row];
       }; return query; },
-      update(value: Row) { write = found => found.map(row => Object.assign(rows.find(at => at.draft_id === row.draft_id)!, value)); return query; },
+      update(value: Row) { saves = String(value.status); write = found => found.map(row => Object.assign(rows.find(at => at.draft_id === row.draft_id)!, value)); return query; },
       then(done: (value: unknown) => void) { done(run()); },
     };
     return query;
   };
   const storage = { from: (bucket: string) => ({
-    async copy(source: string, to: string) { copied.push(`${bucket}: ${source} > ${to}`); return { data: { path: to }, error: null }; },
+    async remove(paths: string[]) { copied.splice(0, copied.length, ...copied.filter(line => !paths.some(path => line.endsWith(`> ${path}`)))); return { data: [], error: null }; },
+    async copy(source: string, to: string) { if (refuse.has(source.split("/").at(-1)!)) return { data: null, error: new Error("storage") }; copied.push(`${bucket}: ${source} > ${to}`); return { data: { path: to }, error: null }; },
     async createSignedUrl(path: string) { return { data: { signedUrl: `${STORE}/signed/${path}` }, error: null }; },
   }) };
   const { env, stellar } = loadRegistry({ pin: { v3: IDS.v3, v4: IDS.v4, v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_CAUSE_V5: phase, SALAPI_USDC_ROLLOUT: "default" } });
@@ -70,7 +90,15 @@ function account(initial: Row[], { phase = "default", signers = [WALLET] as stri
     "@/lib/server/confirmationIntent": strict("confirmationIntent", { getConfirmationWallet: async () => ({ ownerId: OWNER, address: WALLET }) }),
     "@/lib/server/userWallet": strict("userWallet", { currentUserId: async () => OWNER }),
     "@/lib/server/stellar": strict("stellar", { ...stellar, HORIZON: "https://horizon.isolated.invalid", CONTRACTS: { ...stellar.CONTRACTS as object, usernameRegistry: "registry" },
-      sc: { addr: (value: string) => value }, readContract: async () => "rina_p" }),
+      sc: { addr: (value: string) => value, u64: (value: bigint) => value, u32: (value: number) => value }, txLink: (hash: string) => `https://stellar.expert/${hash}`,
+      submittedTransactionStatus: async (hash: string) => chain.status ?? { ok: false, pending: true, hash, error: "unknown" },
+      readTransactionForReceipt: async () => chain.causes === null ? null : { status: "NOT_FOUND", latestLedgerCloseTime: String(Math.floor(now / 1000) - (chain.ledger ?? 0)) },
+      readContract: async (contractId: string, method: string, [id]: unknown[]) => {
+        if (contractId === "registry") return "rina_p";
+        assert.equal(contractId, IDS.v4, "a launch is looked for on its own contract");
+        if (!chain.causes) throw new Error("rpc timeout");
+        return method === "campaigns" ? chain.causes : chain.causes.find(cause => cause.id === id);
+      } }),
   } });
   const actions = load<Actions>("@/app/cause-v1-actions");
   const { causeCreateOpen } = load<typeof import("../app/cause-create-open-actions.ts")>("@/app/cause-create-open-actions");
@@ -150,11 +178,54 @@ test("a launch still being confirmed on the earlier contract opens first and sta
     assert.deepEqual([opened.latest?.draft?.draftId, opened.latest?.draft?.routeKey, opened.latest?.draft?.contractId, opened.created], [ID(1), "v4", IDS.v4, null]);
     assert.equal(after.length, rows.length, "nothing is copied or saved while its transaction is open");
   }
-  // Two days on it can no longer land, so it does not stand in the way of a new cause. Its own link still opens it.
-  const old = account([draft(ID(1), IDS.v4, "submitted", { updated_at: ago(48) })]);
-  const opened = await old.open();
-  assert.deepEqual([opened.latest?.draft, opened.created?.ok, opened.unfinished], [null, true, null]);
-  assert.equal((await old.open(ID(1))).requested?.routeKey, "v4");
+});
+
+test("a launch nobody came back to is settled as Create opens: live, or a draft that goes on, never gone", async () => {
+  // It landed, and the RPC has forgotten its hash: the cause is the organizer's, and nothing offers to launch it again.
+  const { row: sent, cause } = leftLaunch(48), other = { ...cause, id: 8n, metadata_hash: new Uint8Array(32).fill(1) };
+  const landed = account([sent], { chain: { causes: [other, cause] } }), live = await landed.open();
+  assert.deepEqual([live.latest?.draft, live.created?.ok, live.unfinished], [null, true, null]);
+  assert.deepEqual([landed.row(ID(1))!.status, landed.row(ID(1))!.campaign_id, landed.copied], ["published", "7", []]);
+  assert.equal((await landed.open(ID(1))).requested?.campaignId, "7", "its link opens the live cause");
+  // It never landed: its words and photos go on, once.
+  const lost = account([sent], { chain: { causes: [other] } }), id = lost.copyId(ID(1), IDS.v5);
+  assert.deepEqual((await lost.open()).unfinished, { draftId: id, title: "Water for Leyte" });
+  assert.deepEqual([lost.row(ID(1))!.status, lost.row(id)!.status, lost.copied.length], ["failed", "media_uploaded", 3]);
+  // Stellar could not be read: the launch itself opens, and nothing is decided or copied.
+  const silent = account([sent], { chain: { causes: null } }), opened = await silent.open();
+  assert.deepEqual([opened.latest?.draft?.draftId, opened.latest?.draft?.status, opened.latest?.draft?.routeKey, opened.created], [ID(1), "submitted", "v4", null]);
+  assert.deepEqual(silent.rows, [sent]);
+});
+
+test("Check launch status keeps a sent launch until Stellar has said how it ended", async () => {
+  const { row: sent, cause } = leftLaunch(1), hash = String(sent.transaction_hash), landed = { ok: true, hash, value: 7n };
+  const failed = { ok: false, hash, error: "Transaction failed on Testnet (txFailed)." };
+  const check = async (chain: Chain, refuse = "") => {
+    const made = account([sent], { chain, refuse: new Set([refuse]) }), answer = await made.actions.causeV2ReconcilePublish(OWNER, ID(1));
+    return [answer.ok, answer.ok ? answer.routeId : answer.pending === true, made.row(ID(1))!.status];
+  };
+  const kept = [false, true, "submitted"];
+  assert.deepEqual(await check({ status: landed, causes: null }), kept, "the cause could not be read back");
+  assert.deepEqual(await check({ status: landed, causes: [cause] }, "published"), kept, "its page could not be saved");
+  assert.deepEqual(await check({ status: failed }, "failed"), kept, "it failed, and that could not be saved");
+  assert.deepEqual(await check({ ledger: 3_300, causes: [] }), kept, "the network's clock is still within its envelope");
+  assert.deepEqual(await check({ status: landed, causes: [cause] }), [true, "v4-7", "published"]);
+  assert.deepEqual(await check({ status: failed }), [false, false, "failed"]);
+  // The RPC does not know the hash: an hour on, the contract's own list says it.
+  assert.deepEqual(await check({ causes: [cause] }), [true, "v4-7", "published"]);
+  assert.deepEqual(await check({ causes: [] }), [false, false, "failed"]);
+});
+
+test("photos the store did not copy are copied the next time Create opens, and an edited copy keeps its words", async () => {
+  const refuse = new Set([file(3)]), { open, row, copyId, copied } = account([draft(ID(1), IDS.v4, "media_uploaded")], { refuse }), id = copyId(ID(1), IDS.v5);
+  assert.equal((await open()).unfinished?.draftId, id);
+  assert.deepEqual([row(id)!.status, (row(id)!.public_media as Row[]).length, copied.length], ["draft", 0, 0]);
+  Object.assign(row(id)!, { form_data: { title: "Clean water for Leyte" } });
+  refuse.clear();
+  assert.deepEqual((await open()).unfinished, { draftId: id, title: "Clean water for Leyte" });
+  assert.deepEqual([row(id)!.status, (row(id)!.public_media as Row[]).length, copied.length], ["media_uploaded", 3, 4]);
+  await open();
+  assert.equal(copied.length, 4, "and only then");
 });
 
 test("a wallet that also signs with a passkey hears it as Create opens, and nothing is saved", async () => {
@@ -194,7 +265,10 @@ test("Create follows the draft's own contract, and nothing outside it promises s
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const wizard = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(wizard, /const v5 = launchedKey === "v5";/);
-  assert.match(wizard, /const moved = launchedKey === deploymentKey \? null : await causeV2ReadDraft\(ownerId, draftId, v2Contract\);/, "a launch that failed there goes on as its copy");
+  assert.match(wizard, /const moved = elsewhere \? await causeV2ReadDraft\(ownerId, draftId, v2Contract\) : null;/, "a launch that failed there goes on as its copy");
+  // Only that copy (saved here, not sent) replaces it: any other answer leaves the screen on the launch that was sent.
+  assert.match(wizard, /moved\?\.ok && moved\.status !== "published" \? savedDraftForm\(moved\) : null;\s+if \(moved\?\.ok && form && !form\.routeKey\) \{/);
+  assert.match(wizard, /\} else if \(!elsewhere\) setPendingPublish\(false\);/);
   assert.doesNotMatch(read("../app/create/page.tsx").split("\n").find(line => line.startsWith("export const metadata"))!, /staged|recurring/i);
   assert.doesNotMatch(read("../components/screens/RecurringCampaignScreen.tsx"), /\/create\?kind=recurring/);
 });
