@@ -20,6 +20,7 @@ export type CauseV5WithdrawalRow = {
   index: number;
   gross: bigint;
   arrive: bigint;
+  /** Salapi's 2%, in the contract's two parts of 1%. */
   vault: bigint;
   salapi: bigint;
   organizer: bigint;

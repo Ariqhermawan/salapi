@@ -1,0 +1,110 @@
+import { test, expect, type Page } from "@playwright/test";
+import { causeV5GiveCopy } from "../lib/i18n/cause-v5-give";
+import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund";
+import { screenModules } from "./screen-modules";
+
+// Ariq, 24 Dec 2026: a Cause v5 takes one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. The donors' own
+// screens (Donate, Thank you, its poster, the refund) with the sample cause of the local preview: no server, account or wallet.
+const HASH = "7b2e94c1d05f3a68e1c7b94d20f6a853b9e4d17c06a2f58be3d9147a5c0f8e61";
+const LOCALES = ["en", "tl", "id", "vi"] as const;
+const modules = screenModules(["components/cause-v5/DonateScreen", "components/cause-v5/RefundCard", "lib/cause-v5-give-preview"], {
+  "next/navigation": "{ useRouter: () => ({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams(location.search) }",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
+  "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
+  "components/RouteMotion": "{ replaceInPlace: path => history.replaceState(null, '', path) }",
+  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
+  "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
+  "components/UsernameOnboarding": "{ __esModule: true, default: () => null }",
+  "components/cause/CauseDonorComments": "{ CauseDonorCommentButton: () => null }",
+  // Salapi's mark is a plain square here, so what the screen makes of it can be measured.
+  "lib/cause-gift-poster": `{ POSTER_MARK: '/salapi-mark-prototype.svg', loadPosterImage: async () => {
+    const mark = document.createElement('canvas'); mark.width = mark.height = 28;
+    const pen = mark.getContext('2d'); pen.fillStyle = '#0000ff'; pen.fillRect(0, 0, 28, 28); return mark; },
+    drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }`,
+  "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }",
+  "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",
+  "lib/ui/usePublicCauseOrganizer": "{ usePublicCauseOrganizer: () => null }",
+  "app/actions": "{ myHandle: async () => null }",
+  "lib/supabase/client": "{}", "lib/supabase/env": "{ supabaseConfigured: () => false }", "@supabase/ssr": "{}",
+  "@stellar/stellar-sdk": "{ StrKey: {} }",
+});
+
+/** `props`: the screen's own, last, so a test can answer for one action. */
+async function open(page: Page, locale: string, path: string, screen: "Donate" | "Refund", props = "") {
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  await page.goto(`http://cause-v5.test${path}`);
+  await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)};
+    ${modules}
+    const { createElement } = require('react'), sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
+    require('react-dom/client').createRoot(document.getElementById('root')).render(${screen === "Donate"
+      ? `createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''),
+          cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' }, ${props} })`
+      : `createElement(require('@/components/cause-v5/RefundCard').default, { routeId: view.routeId, stopped: false, quiet: false, status: sample.refundStatus('closed'), actions: sample.refundActions('closed'), onToast(){} })`});` });
+}
+const text = (page: Page) => page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label], [alt]")].map(node => `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("alt") ?? ""}`).join("\n")
+  + [...document.images].map(image => image.getAttribute("src")).join("\n"));
+
+for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refund, never the Vault (${locale})`, async ({ page }) => {
+  page.on("pageerror", error => { throw error; });
+  // $1.50: the two parts are $0.015 each, so together 3 cents. Rounding each to a cent first would say 4.
+  for (const [amount, fee, receives] of [["25", "$0.50", "$23.25"], ["1.50", "$0.03", "$1.39"]]) {
+    await open(page, locale, `/donate/v5-1?amount=${amount}`, "Donate", `initialAmount: '${amount}',`);
+    const rows = page.getByTestId("cause-v5-donate-fees").locator(":scope > div");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toContainText("Salapi");
+    await expect(rows.nth(1)).toContainText(fee);
+    await expect(rows.nth(1)).toContainText(/2\s?%/);
+    await expect(page.locator(".causeReceives")).toContainText(receives);
+    expect(await text(page)).not.toMatch(/vault/i);
+  }
+
+  await open(page, locale, `/donate/v5-1/success?tx=${HASH}`, "Donate", `transactionHash: '${HASH}',`);
+  await expect(page.locator('[data-state="confirmed"]')).toBeVisible();
+  await expect(page.locator(".giftFoot > div")).toHaveCount(1);
+  expect(await text(page)).not.toMatch(/vault/i);
+  await page.locator(".sl-app-frame > .ctaBar button").first().click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { poster?: string }).poster ?? "")).toContain(causeV5GiveCopy(locale)("Gets 2% at withdrawal"));
+  const poster = await page.evaluate(() => (window as unknown as { poster: string }).poster);
+  expect(poster).not.toMatch(/Vault|disaster/);
+  // Without a picture the poster draws the Vault's shield there. The poster stretches it to 3:2, so it is 3:2 already.
+  expect(await page.evaluate(async src => {
+    const image = new Image(); image.src = src; await image.decode();
+    const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
+    const pen = canvas.getContext("2d")!; pen.drawImage(image, 0, 0);
+    const row = pen.getImageData(0, image.height / 2, image.width, 1).data, inked = [...Array(image.width).keys()].filter(x => row[x * 4 + 3] > 0);
+    return { ratio: image.width / image.height, square: inked.length === image.height, centred: inked[0] === image.width - 1 - inked[inked.length - 1] };
+  }, (JSON.parse(poster) as { vault: { art: string } }).vault.art)).toEqual({ ratio: 1.5, square: true, centred: true });
+
+  await open(page, locale, "/cause/v5-1", "Refund");
+  const refund = causeV5RefundCopy(locale), card = page.getByTestId("cause-v5-refund");
+  await expect(card).toContainText(refund("Your part of what was never withdrawn, after 2% to Salapi."));
+  await expect(card).toContainText(refund("Take it by {date}. After that, it goes to Salapi.").split("{date}")[1]);
+  await card.getByRole("button").click();
+  const review = page.getByRole("dialog");
+  // Their part is $12.3456789: 1% rounded down twice is $0.2469134, and 2% in one go would be $0.2469135.
+  await expect(review.getByText("Salapi (2%)")).toHaveCount(1);
+  await expect(review).toContainText("-$0.2469134");
+  await expect(review).toContainText("$12.0987655");
+  expect(await text(page)).not.toMatch(/vault/i);
+});
+
+for (const locale of LOCALES) test(`a tip that can't be sent says so, and that the donation can go without it (${locale})`, async ({ page }) => {
+  await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
+  await page.getByTestId("cause-v5-confirm-donation").click();
+  await expect(page.locator(".payPanel [role=alert]")).toHaveText(causeV5GiveCopy(locale)("The tip can't be sent right now, and nothing was sent. You can still donate without it."));
+});
+
+// The stories behind the i's (components/cause/DonorFeeInfo.tsx) still tell a Cause v5 donor of 1% for Salapi and 1% for the
+// Disaster Vault. Expected to fail until its `v5` branches say 2%: from then on this test fails until `.fail` is deleted.
+for (const locale of LOCALES) test.fail(`the stories behind the fee rows tell of the same 2%, never 1% or the Vault (${locale})`, async ({ page }) => {
+  await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25',");
+  const stories: string[] = [];
+  for (const row of [page.getByTestId("cause-v5-donate-fees").locator(":scope > div").nth(1), page.locator(".causeReceives")]) {
+    await row.locator("button[aria-haspopup=dialog]").click();
+    const story = page.getByRole("dialog");
+    stories.push(...await story.locator("strong, p").allInnerTexts());
+    await page.keyboard.press("Escape");
+    await expect(story).toHaveCount(0);
+  }
+  expect(stories.join("\n")).not.toMatch(/\b1\s?%|vault|disaster/i);
+});

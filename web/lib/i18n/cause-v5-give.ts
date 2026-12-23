@@ -8,7 +8,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // cause-v5-refund.ts, for a cause whose refunds are open.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
-  "Gets 1% at withdrawal": ["1% kapag na-withdraw", "Dapat 1% saat ditarik", "Nhận 1% khi rút tiền"],
+  "Gets 2% at withdrawal": ["2% kapag na-withdraw", "Dapat 2% saat ditarik", "Nhận 2% khi rút tiền"],
   "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
   "Fees come off at withdrawal.": ["Bawas na ang fees.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
@@ -20,6 +20,7 @@ export const CAUSE_V5_GIVE_COPY = {
   "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["Salapi can't cover the network fee right now. Nothing was sent. Try again later."],
   "You've already reviewed many transactions this hour. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["You've already reviewed many transactions this hour. Nothing was sent. Try again later."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
+  "The tip can't be sent right now, and nothing was sent. You can still donate without it.": ["Hindi maipadala ang tip ngayon, kaya walang naipadala. Puwede ka pa ring mag-donate nang walang tip.", "Tipnya sedang tidak bisa dikirim, jadi belum ada uang yang keluar. Kamu tetap bisa berdonasi tanpa tip.", "Hiện không gửi được tip và chưa gửi gì cả. Bạn vẫn có thể quyên góp mà không kèm tip."],
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
   "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
 
@@ -36,10 +37,10 @@ export const CAUSE_V5_GIVE_COPY = {
   "@{name} gets it after posting photos of what the money bought.": ["Makukuha ito ni @{name} pagka-post ng photos ng nabili ng pera.", "@{name} menerimanya setelah mengunggah foto hasil belanjanya.", "@{name} nhận được sau khi đăng ảnh những gì đã mua."],
 
   // The fee stories (components/cause/DonorFeeInfo.tsx)
-  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 1% goes to the Disaster Vault, 1% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [
-    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at kasama sa iisang bayad: 1% sa Disaster Vault, 1% para tumakbo ang Salapi, at makukuha ng organizer ang natitirang 98% pagka-post ng photos ng nabili ng pera.",
-    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan ikut dalam pembayaran yang sama: 1% ke Disaster Vault, 1% untuk menjalankan Salapi, dan penggalang dana menerima 98% sisanya setelah mengunggah foto hasil belanjanya.",
-    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và đi cùng một lần thanh toán: 1% vào Disaster Vault, 1% để Salapi hoạt động, và người tổ chức nhận 98% còn lại sau khi đăng ảnh những gì đã mua."],
+  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 2% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [
+    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at kasama sa iisang bayad: 2% para tumakbo ang Salapi, at makukuha ng organizer ang natitirang 98% pagka-post ng photos ng nabili ng pera.",
+    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan ikut dalam pembayaran yang sama: 2% untuk menjalankan Salapi, dan penggalang dana menerima 98% sisanya setelah mengunggah foto hasil belanjanya.",
+    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và đi cùng một lần thanh toán: 2% để Salapi hoạt động, và người tổ chức nhận 98% còn lại sau khi đăng ảnh những gì đã mua."],
   "The organizer set their share, at most 5%, before this cause opened, and it can never go up. It stays locked until they post photos of what the money bought.": [
     "Itinakda ng organizer ang share nila, hanggang 5%, bago nagbukas ang fundraiser na ito, at hindi na ito tataas. Naka-lock ito hanggang mag-post sila ng photos ng nabili ng pera.",
     "Penggalang dana menetapkan bagiannya, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan. Bagian itu terkunci sampai mereka mengunggah foto hasil belanjanya.",
@@ -77,12 +78,20 @@ export const CAUSE_V5_GIVE_COPY = {
   "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
-export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY;
+/** The tip's story in components/cause/DonorFeeInfo.tsx still asks by the words from before the 2% (24 Dec 2026), and reads
+ *  the line above. ponytail: delete this once it asks by that line; scripts/cause-v5-form.test.mts fails from then on. */
+export const CAUSE_V5_GIVE_RENAMED = {
+  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 1% goes to the Disaster Vault, 1% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.":
+    "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 2% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.",
+} as const satisfies Record<string, keyof typeof CAUSE_V5_GIVE_COPY>;
+
+export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY | keyof typeof CAUSE_V5_GIVE_RENAMED;
 export type CauseV5GiveCopy = (phrase: CauseV5GivePhrase, vars?: Record<string, string | number>) => string;
 
 export function causeV5GiveCopy(locale: Locale | undefined): CauseV5GiveCopy {
   const index = locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
-  return (phrase, vars) => {
+  return (asked, vars) => {
+    const phrase = asked in CAUSE_V5_GIVE_RENAMED ? CAUSE_V5_GIVE_RENAMED[asked as keyof typeof CAUSE_V5_GIVE_RENAMED] : asked as keyof typeof CAUSE_V5_GIVE_COPY;
     const text: string = index === -1 ? phrase : CAUSE_V5_GIVE_COPY[phrase][index];
     return vars ? text.replace(/\{(\w+)\}/g, (match, name: string) => name in vars ? String(vars[name]) : match) : text;
   };
