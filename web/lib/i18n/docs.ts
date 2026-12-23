@@ -46,7 +46,7 @@ const COPY: Record<Locale, DocsCopy> = {
       { title: "How causes pay out", link: "Browse causes", body: [
         "The contract holds each cause's gifts in escrow, counted apart from every other cause, in Testnet USDC: the exact amount you enter, from $1. Every gift sets aside 1% for Salapi, 1% for the Disaster Vault and the organizer fee of 0–5% fixed at launch; the rest counts toward the goal.",
         "Funding ends at the goal, the deadline or an early close. The organizer then has 7 days to post proof, and three different donors to that stage rate it within 7 days; the third rating approves the stage. Any rating counts, even 1 star, and the third one unlocks the money. If the proof looks wrong, do not rate it. Report the cause. A staged cause repeats this for each stage in order; a stage opens at its due date or after the previous one is released, whichever is later.",
-        "Only the organizer can claim an approved stage, with a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity. On causes launched since 20 Dec 2026, one claim pays the beneficiary, Salapi and the Disaster Vault, and the organizer claims the fee in a second transaction. On earlier causes, the fee is paid in the same claim. Salapi opens a claim 24 hours after the third rating, and an open report about the cause holds it until Salapi closes the report, for at most 23 days.",
+        "Only the organizer can claim an approved stage, with a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity. On new causes, one claim pays the beneficiary, Salapi and the Disaster Vault, and the organizer claims the fee in a second transaction. On earlier causes, the fee is paid in the same claim. Salapi opens a claim 24 hours after the third rating, and an open report about the cause holds it until Salapi closes the report, for at most 23 days.",
         "If proof or the third rating is late, or a stage has neither a KYC pass nor a waiver within 30 days of approval, donors claim back their full share of unreleased stages, fees included. After the first refund the cause can no longer release; released stages stay paid.",
         "The contract stores a SHA-256 hash of each proof record. A matching hash shows the record has not changed since it was published. It does not prove aid was delivered, and donor ratings are not an audit.",
       ] },
@@ -132,7 +132,7 @@ const COPY: Record<Locale, DocsCopy> = {
       { title: "Paano nagbabayad ang mga cause", link: "Tingnan ang mga cause", body: [
         "Nasa escrow ng contract ang donations ng bawat cause, hiwalay ang bilang sa ibang cause, sa Testnet USDC: eksaktong halagang inilagay mo, simula $1. Bawat donation ay may 1% para sa Salapi, 1% para sa Disaster Vault at ang 0–5% na organizer fee na naka-set pag-launch; ang natitira ay para sa goal.",
         "Natatapos ang funding kapag naabot ang goal, lumipas ang deadline o maagang isinara. May 7 araw ang organizer para mag-post ng proof, at ire-rate ito ng tatlong magkakaibang donor ng stage na iyon sa loob ng 7 araw; ang ikatlong rating ang nag-a-approve sa stage. Binibilang ang bawat rating, kahit 1 star, at ang ikatlo ang nagbubukas sa pera. Kung mukhang mali ang proof, huwag itong i-rate. I-report ang cause. Inuulit ito ng staged cause sa bawat stage nang sunod-sunod; nagbubukas ang isang stage sa due date nito o pagka-release ng naunang stage, alinman ang mas huli.",
-        "Organizer lang ang puwedeng mag-claim ng approved stage, gamit ang KYC pass na pinirmahan ng attestation key na naka-fix sa contract, o ang Testnet-only waiver na walang vine-verify na identity. Sa mga cause na na-launch mula 20 Dis 2026, isang claim ang nagbabayad sa beneficiary, Salapi at Disaster Vault, at kine-claim ng organizer ang fee sa pangalawang transaction. Sa mga naunang cause, kasama ang fee sa parehong claim. Binubuksan ng Salapi ang claim 24 oras pagkatapos ng ikatlong rating, at pinipigil ito ng bukas na report tungkol sa cause hanggang isara ng Salapi ang report, nang hindi hihigit sa 23 araw.",
+        "Organizer lang ang puwedeng mag-claim ng approved stage, gamit ang KYC pass na pinirmahan ng attestation key na naka-fix sa contract, o ang Testnet-only waiver na walang vine-verify na identity. Sa mga bagong cause, isang claim ang nagbabayad sa beneficiary, Salapi at Disaster Vault, at kine-claim ng organizer ang fee sa pangalawang transaction. Sa mga naunang cause, kasama ang fee sa parehong claim. Binubuksan ng Salapi ang claim 24 oras pagkatapos ng ikatlong rating, at pinipigil ito ng bukas na report tungkol sa cause hanggang isara ng Salapi ang report, nang hindi hihigit sa 23 araw.",
         "Kapag na-late ang proof o ang ikatlong rating, o walang KYC pass o waiver ang stage sa loob ng 30 araw mula approval, puwedeng i-claim pabalik ng donors ang buong share nila sa mga stage na hindi pa nare-release, kasama ang fees. Pagkatapos ng unang refund, hindi na makakapag-release ang cause; bayad na ang mga stage na na-release na.",
         "Nag-iimbak ang contract ng SHA-256 hash ng bawat proof record. Kapag tugma ang hash, hindi nabago ang record mula nang i-publish. Hindi nito pinapatunayan na nakarating ang tulong, at hindi audit ang ratings ng donors.",
       ] },
@@ -218,7 +218,7 @@ const COPY: Record<Locale, DocsCopy> = {
       { title: "Cara galang dana dicairkan", link: "Lihat galang dana", body: [
         "Kontrak menahan donasi tiap galang dana di escrow, dihitung terpisah dari galang dana lain, dalam USDC Testnet: persis jumlah yang kamu masukkan, mulai dari $1. Setiap donasi menyisihkan 1% untuk Salapi, 1% untuk Disaster Vault, dan biaya penggalang 0–5% yang ditetapkan saat peluncuran; sisanya dihitung ke target.",
         "Pendanaan berakhir saat target tercapai, tenggat lewat, atau ditutup lebih awal. Penggalang lalu punya 7 hari untuk mengunggah bukti, dan tiga donatur berbeda dari tahap itu menilainya dalam 7 hari; nilai ketiga menyetujui tahap itu. Semua penilaian dihitung, termasuk bintang 1, dan penilaian ketiga membuka dananya. Kalau buktinya terlihat salah, jangan beri nilai. Laporkan galang dananya. Galang dana bertahap mengulanginya untuk tiap tahap secara berurutan; sebuah tahap dibuka pada tanggal jatuh temponya atau setelah tahap sebelumnya cair, mana yang lebih lambat.",
-        "Hanya penggalang yang bisa mengklaim tahap yang disetujui, dengan KYC lulus yang ditandatangani kunci atestasi yang terpasang di kontrak, atau waiver khusus Testnet yang tidak memverifikasi identitas. Di galang dana yang diluncurkan sejak 20 Des 2026, satu klaim membayar penerima, Salapi, dan Disaster Vault, lalu penggalang mengklaim biayanya di transaksi kedua. Di galang dana sebelumnya, biaya itu dibayar dalam klaim yang sama. Salapi membuka klaim 24 jam setelah nilai ketiga, dan laporan yang masih terbuka tentang galang dana itu menahannya sampai Salapi menutup laporannya, paling lama 23 hari.",
+        "Hanya penggalang yang bisa mengklaim tahap yang disetujui, dengan KYC lulus yang ditandatangani kunci atestasi yang terpasang di kontrak, atau waiver khusus Testnet yang tidak memverifikasi identitas. Di galang dana baru, satu klaim membayar penerima, Salapi, dan Disaster Vault, lalu penggalang mengklaim biayanya di transaksi kedua. Di galang dana sebelumnya, biaya itu dibayar dalam klaim yang sama. Salapi membuka klaim 24 jam setelah nilai ketiga, dan laporan yang masih terbuka tentang galang dana itu menahannya sampai Salapi menutup laporannya, paling lama 23 hari.",
         "Jika bukti atau nilai ketiga terlambat, atau sebuah tahap belum punya KYC lulus maupun waiver dalam 30 hari setelah disetujui, donatur dapat mengklaim kembali seluruh bagiannya dari tahap yang belum cair, termasuk biaya. Setelah refund pertama, galang dana itu tidak bisa mencairkan dana lagi; tahap yang sudah cair tetap dibayar.",
         "Kontrak menyimpan hash SHA-256 dari setiap catatan bukti. Hash yang cocok menunjukkan catatannya tidak berubah sejak diterbitkan. Ini tidak membuktikan bantuan sudah sampai, dan nilai dari donatur bukan audit.",
       ] },
@@ -304,7 +304,7 @@ const COPY: Record<Locale, DocsCopy> = {
       { title: "Mục đích gây quỹ chi trả thế nào", link: "Xem các mục đích gây quỹ", body: [
         "Hợp đồng giữ tiền quyên góp của từng mục đích trong escrow, tính riêng với các mục đích khác, bằng USDC Testnet: đúng số tiền bạn nhập, từ $1. Mỗi khoản quyên góp trích 1% cho Salapi, 1% cho Disaster Vault và phí người tổ chức 0–5% được đặt khi ra mắt; phần còn lại được tính vào mục tiêu.",
         "Gây quỹ kết thúc khi đạt mục tiêu, hết hạn hoặc đóng sớm. Người tổ chức có 7 ngày để đăng bằng chứng, và ba người khác nhau đã quyên góp cho giai đoạn đó đánh giá trong 7 ngày; lượt đánh giá thứ ba duyệt giai đoạn đó. Đánh giá nào cũng được tính, kể cả 1 sao, và đánh giá thứ ba sẽ mở khóa số tiền. Nếu bằng chứng có vẻ sai, đừng đánh giá. Hãy báo cáo mục đích gây quỹ đó. Mục đích gây quỹ nhiều giai đoạn lặp lại quy trình này theo thứ tự; một giai đoạn mở vào ngày đến hạn hoặc sau khi giai đoạn trước được giải ngân, tùy mốc nào muộn hơn.",
-        "Chỉ người tổ chức mới nhận được giai đoạn đã duyệt, với KYC đạt được ký bởi khóa chứng thực cố định trong hợp đồng, hoặc miễn trừ chỉ dành cho Testnet, vốn không xác minh danh tính. Với mục đích gây quỹ ra mắt từ 20/12/2026, một lần nhận trả cho người thụ hưởng, Salapi và Disaster Vault, còn người tổ chức nhận phí trong giao dịch thứ hai. Với các mục đích trước đó, phí được trả trong cùng lần nhận đó. Salapi mở việc nhận tiền 24 giờ sau đánh giá thứ ba; một báo cáo còn mở về mục đích đó sẽ tạm giữ cho đến khi Salapi đóng báo cáo, tối đa 23 ngày.",
+        "Chỉ người tổ chức mới nhận được giai đoạn đã duyệt, với KYC đạt được ký bởi khóa chứng thực cố định trong hợp đồng, hoặc miễn trừ chỉ dành cho Testnet, vốn không xác minh danh tính. Với mục đích gây quỹ mới, một lần nhận trả cho người thụ hưởng, Salapi và Disaster Vault, còn người tổ chức nhận phí trong giao dịch thứ hai. Với các mục đích trước đó, phí được trả trong cùng lần nhận đó. Salapi mở việc nhận tiền 24 giờ sau đánh giá thứ ba; một báo cáo còn mở về mục đích đó sẽ tạm giữ cho đến khi Salapi đóng báo cáo, tối đa 23 ngày.",
         "Nếu bằng chứng hoặc lượt đánh giá thứ ba đến muộn, hoặc một giai đoạn không có KYC đạt hay miễn trừ trong 30 ngày sau khi được duyệt, người quyên góp nhận lại toàn bộ phần của mình ở các giai đoạn chưa giải ngân, kể cả phí. Sau lần hoàn tiền đầu tiên, mục đích gây quỹ đó không thể giải ngân nữa; các giai đoạn đã giải ngân vẫn giữ nguyên.",
         "Hợp đồng lưu hash SHA-256 của mỗi hồ sơ bằng chứng. Hash khớp cho thấy hồ sơ không đổi kể từ khi đăng. Điều đó không chứng minh hỗ trợ đã đến nơi, và đánh giá của người quyên góp không phải là kiểm toán.",
       ] },
@@ -383,10 +383,11 @@ const COPY: Record<Locale, DocsCopy> = {
 
 /**
  * What Docs says once new causes are Cause v5 for everyone (SALAPI_CAUSE_V5=default): its rules, a title that says which
- * causes the older rules are for, and what the contract before it is now. Every sentence is a rule of
- * contracts/cause-campaign-v5/src/lib.rs, with both of its 1% cuts paid to Salapi, as the deployment opened to everyone has it.
+ * causes the older rules are for, what the contract before it is now, and what its causes are called once they are not the
+ * new ones (`since`: today's words, then those). Every sentence is a rule of contracts/cause-campaign-v5/src/lib.rs, with
+ * both of its 1% cuts paid to Salapi, as the deployment opened to everyone has it.
  */
-const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: string }> = {
+const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: string; since: [string, string] }> = {
   en: {
     body: [
       "The contract keeps each cause's money apart from every other cause, in Testnet USDC. A gift is the exact amount you enter, from $1, and counts toward the goal in full. Donations stay open until the deadline, also past the goal, unless the organizer pauses or ends them. Launching a cause needs a KYC pass signed by the attestation key fixed in the contract, or the Testnet-only waiver, which verifies no identity.",
@@ -397,6 +398,7 @@ const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: stri
     ],
     olderTitle: "How causes with three ratings pay out",
     split: "Causes with three ratings, organizer fee claimed apart",
+    since: ["On new causes", "On causes launched since 20 Dec 2026"],
   },
   tl: {
     body: [
@@ -408,6 +410,7 @@ const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: stri
     ],
     olderTitle: "Paano nagbabayad ang mga cause na may tatlong rating",
     split: "Mga cause na may tatlong rating, hiwalay na kinukuha ang organizer fee",
+    since: ["Sa mga bagong cause", "Sa mga cause na na-launch mula 20 Dis 2026"],
   },
   id: {
     body: [
@@ -419,6 +422,7 @@ const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: stri
     ],
     olderTitle: "Cara galang dana dengan tiga penilaian dicairkan",
     split: "Galang dana dengan tiga penilaian, bagian penggalang diklaim terpisah",
+    since: ["Di galang dana baru", "Di galang dana yang diluncurkan sejak 20 Des 2026"],
   },
   vi: {
     body: [
@@ -430,6 +434,7 @@ const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: stri
     ],
     olderTitle: "Mục đích gây quỹ cần ba đánh giá chi trả thế nào",
     split: "Mục đích cần ba đánh giá, phí người tổ chức được nhận riêng",
+    since: ["Với mục đích gây quỹ mới", "Với mục đích gây quỹ ra mắt từ 20/12/2026"],
   },
 };
 
@@ -437,9 +442,9 @@ const CAUSE_V5: Record<Locale, { body: string[]; olderTitle: string; split: stri
 export function docsCopy(locale: Locale, causeV5 = false): DocsCopy {
   const copy = COPY[locale] ?? COPY.en;
   if (!causeV5) return copy;
-  const { body, olderTitle, split } = CAUSE_V5[locale] ?? CAUSE_V5.en;
+  const { body, olderTitle, split, since: [today, since] } = CAUSE_V5[locale] ?? CAUSE_V5.en;
   const [causes, vault, ...rest] = copy.rules;
   // The screen links the first two rules by their place, so the new rule takes the first and the older one has no link.
-  return { ...copy, rules: [{ ...causes, body }, vault, { title: olderTitle, body: causes.body }, ...rest],
+  return { ...copy, rules: [{ ...causes, body }, vault, { title: olderTitle, body: causes.body.map(text => text.replace(today, since)) }, ...rest],
     contracts: { ...copy.contracts, causesSplit: [copy.contracts.causesSplit[0], split] } };
 }

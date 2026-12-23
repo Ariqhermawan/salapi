@@ -53,8 +53,11 @@ test("Docs: a Cause v5 withdrawal pays 2% to Salapi, and its rules never name th
     // A withdrawal, a tip and a refund each name it, and so does the contract's row.
     for (const text of [...rules[0].body.slice(1, 4), contracts.causesV5[1]]) assert.match(text, /2%/, locale);
     // Causes on the older contracts keep paying what those contracts pay.
-    assert.deepEqual(rules[2].body, docsCopy(locale).rules[0].body, locale);
-    assert.match(rules[2].body[0], /1%[^.]*Salapi[^.]*1%[^.]*Vault/, locale);
+    assert.match(rules[2].body[0], /1%[^.%]*Salapi[^.%]*1%/, locale);
+    // Their rules stay word for word, except that causes with the fee claimed apart are no longer the new ones.
+    const older = rules[2].body, before = docsCopy(locale).rules[0].body, changed = older.flatMap((text, index) => text === before[index] ? [] : [index]);
+    assert.deepEqual([older.length, changed], [before.length, [2]], locale);
+    assert.ok(older[2].includes("2026") && !before[2].includes("2026"), locale);
     // The switch changes nothing in the copy everyone reads today.
     assert.deepEqual(docsCopy(locale, true).rules.slice(3), docsCopy(locale).rules.slice(2), locale);
   }
