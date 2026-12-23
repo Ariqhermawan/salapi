@@ -1,5 +1,6 @@
 "use client";
 
+import { longTitle } from "@/lib/ui/web-title";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine } from "@remixicon/react";
@@ -45,7 +46,7 @@ export default function WebYourCauses({ c, state, warning, older, olderLoading, 
   return <div className={styles.page} data-web-only data-web-wide data-web-manage>
     <header className={styles.head}>
       <button type="button" className={styles.back} aria-label={c("Back")} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{c("Your causes")}</h1>
+      <h1 data-long={longTitle(c("Your causes"))}>{c("Your causes")}</h1>
       {state.kind === "list" || state.kind === "loading" ? <Link href="/create" className={styles.create} prefetch={false}>
         <RiAddLine size={18} aria-hidden="true" />{c("Create cause")}</Link> : null}
     </header>

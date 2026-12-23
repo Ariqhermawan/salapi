@@ -1,149 +1,138 @@
-/* The web version's Home parts (canvas board C-Home, owner decision 16 Dec 2026). Home's own box lays them out with its
-   wallet card, actions and LIVE strip (PrototypeHomeScreen.module.css); outside a computer they are hidden
-   (globals.css [data-web-only]). Light and Dark read the app's own tokens. */
-.lead { grid-area:lead; position:relative; isolation:isolate; display:flex; min-height:520px; overflow:hidden; border-radius:28px; background:#0e121b; color:#fff; box-shadow:0 24px 48px rgb(14 18 27 / .18); }
-/* The lead's place while the catalog is read: the pale shimmer of every other waiting card, not the photo's dark ground. */
-.leadWaiting { grid-area:lead; min-height:520px; border-radius:28px; }
-.leadShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / 0) 30%, rgb(14 18 27 / .55) 58%, rgb(14 18 27 / .9) 100%); }
-.leadCopy { display:flex; flex-direction:column; justify-content:flex-end; gap:12px; width:100%; padding:84px 32px 52px; }
-/* The hero's tabs and causes (owner, 16 Dec 2026): Trending, Almost there and New over the photo, in the /causes chapter
-   rail's manner (icon and word, 12 px corners, the current one in the primary colour); one cause in view playing its
-   photos as a story (WebStory.tsx: its bars over the tabs, its swipes step photos and then causes), the track slid only
-   by the hero itself, arrows either side of the dots at the foot. */
-.heroTabs { position:absolute; top:24px; left:20px; z-index:2; display:flex; max-width:calc(100% - 40px); overflow-x:auto; scrollbar-width:none; gap:4px; padding:4px; border-radius:16px; background:rgb(14 18 27 / .45); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
-.heroTabs button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:0; border-radius:12px; background:transparent; color:#fff; font:inherit; font-size:15px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color 150ms, color 150ms; }
-.heroTabs button:hover { background:rgb(255 255 255 / .16); }
-.heroTabs button[aria-selected="true"] { background:#fff; color:var(--sl-primary, #3155dc); }
-.heroTabs button:focus-visible, .heroNav button:focus-visible, .heroDots button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
-.heroCarousel { display:flex; flex:1; min-width:0; outline:none; }
-.heroCarousel:focus-visible::after { content:""; position:absolute; inset:4px; z-index:3; border:2px solid #fff; border-radius:24px; pointer-events:none; }
-.heroTrack { display:flex; flex:1; min-width:0; transition:transform 500ms cubic-bezier(.25,.8,.25,1); }
-@media (prefers-reduced-motion: reduce) { .heroTrack { transition:none; } }
-.heroSlide { position:relative; isolation:isolate; display:flex; flex:0 0 100%; overflow:hidden; }
-.heroBars { top:10px; right:20px; left:20px; }
-/* At the foot, under Read story and Donate: the tabs keep the whole top row and the buttons their own in every language
-   (vi tabs reached a top-right corner at 1024 px, tl Donate a bottom-right one). */
-.heroNav { position:absolute; bottom:6px; left:50%; z-index:2; display:flex; align-items:center; gap:8px; translate:-50% 0; }
-.heroNav > button { display:grid; place-items:center; width:36px; height:36px; border:0; border-radius:50%; background:rgb(14 18 27 / .45); color:#fff; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); cursor:pointer; transition:background-color 150ms, opacity 150ms; }
-.heroNav > button:hover:not(:disabled) { background:rgb(14 18 27 / .7); }
-.heroNav > button:disabled { opacity:.4; cursor:default; }
-.heroDots { display:flex; }
-.heroCount { min-width:64px; color:#fff; font-size:14px; font-weight:600; text-align:center; font-variant-numeric:tabular-nums; }
-.heroDots button { display:grid; place-items:center; min-width:16px; height:20px; padding:0 2px; border:0; background:none; cursor:pointer; }
-.heroDots button::before { content:""; width:8px; height:8px; border-radius:999px; background:rgb(255 255 255 / .5); transition:background-color 150ms; }
-.heroDots button:hover::before { background:rgb(255 255 255 / .8); }
-.heroDots button[aria-current]::before { width:20px; background:#fff; }
-.leadCopy h2 { max-width:640px; margin:0; font-size:44px; font-weight:650; line-height:1.08; letter-spacing:-.02em; text-wrap:balance; }
-.chips { display:flex; flex-wrap:wrap; gap:6px; margin:0; }
-.chips span { display:inline-flex; align-items:center; gap:4px; height:26px; padding:0 10px; border-radius:999px; font-size:13px; font-weight:600; }
-.chipTrend { background:rgb(14 18 27 / .72); color:#ffd57b; }
-.chipCat { background:#35c08b; color:#0e121b; }
-/* The organizer as the week rows show them, over the photo: photo, @handle, rating, then the place. */
-.leadBy { display:flex; align-items:center; gap:8px; min-width:0; margin:0; color:rgb(255 255 255 / .86); font-size:15px; line-height:24px; white-space:nowrap; }
-.leadBy > * { flex:none; }
-.leadBy .rowHandle { flex:0 1 auto; min-width:0; overflow:hidden; color:#fff; font-weight:600; text-overflow:ellipsis; }
-.leadBy em { display:inline-flex; align-items:center; gap:4px; font-style:normal; }
-.leadBy em svg { color:#f6b51e; }
-.leadPlace { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.leadPlace::before { content:"· "; }
-.leadMoney { display:grid; gap:8px; max-width:640px; font-size:15px; font-weight:500; }
-.bar { position:relative; display:block; height:6px; overflow:hidden; border-radius:999px; background:rgb(255 255 255 / .28); }
-.bar i { position:absolute; inset:0 auto 0 0; border-radius:inherit; background:var(--sl-primary, #3155dc); }
-.leadActions { display:flex; gap:10px; margin-top:6px; }
-.ghost, .primary { display:inline-flex; align-items:center; justify-content:center; gap:4px; height:48px; padding:0 22px; border:0; border-radius:999px; font:inherit; font-size:16px; font-weight:600; cursor:pointer; transition:transform .15s, box-shadow .15s, background-color .15s; }
-.ghost { background:rgb(255 255 255 / .2); color:#fff; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
-.ghost:hover { background:rgb(255 255 255 / .3); }
-.primary { background:var(--sl-primary, #3155dc); color:#fff; box-shadow:0 8px 20px rgb(49 85 220 / .35); }
-.primary:hover { transform:translateY(-1px); box-shadow:0 12px 24px rgb(49 85 220 / .45); }
+/* The web version's Home parts (owner pick, 23 Dec 2026, canvas 89sDHKzHYaJCg5EbU2T8JV option 1). Home's own box lays
+   them out with its wallet card, actions and LIVE strip (PrototypeHomeScreen.module.css); outside a computer they are
+   hidden (globals.css [data-web-only]). Light and Dark read the app's own tokens. */
+/* The big cause: as tall as the window leaves over the LIVE strip, the photo taking what the words under it leave. */
+.lead, .leadWaiting { --lead:max(500px, calc(100dvh - 244px)); grid-area:lead; min-height:var(--lead); border-radius:28px; }
+.lead { position:relative; isolation:isolate; display:flex; min-width:0; overflow:hidden; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.leadCopy { flex:none; padding:0 28px 22px; }
+/* The organizer: their face stands on the photo's lower edge, their name under it. */
+.leadBy { position:relative; display:flex; align-items:flex-end; gap:8px; min-width:0; height:32px; margin-left:84px; color:var(--sl-sub); font-size:16px; line-height:22px; white-space:nowrap; }
+.leadBy > .face { position:absolute; bottom:0; left:-84px; border-radius:50%; box-shadow:0 0 0 5px var(--sl-surface); }
+.leadBy > *, .newsBy > * { flex:none; }
+.handle { min-width:0; overflow:hidden; color:var(--sl-ink); font-weight:600; text-overflow:ellipsis; }
+.leadBy > .handle, .newsBy > .handle { flex:0 1 auto; }
+.leadBy em, .newsBy em { display:inline-flex; align-items:center; gap:4px; font-style:normal; }
+.leadBy em svg, .newsBy em svg { color:#f6b51e; }
+.leadBy > .place, .newsBy > .place { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+/* Two lines keep every cause's photo at one height. */
+.leadRow { display:flex; align-items:center; justify-content:space-between; gap:24px; min-height:80px; margin-top:12px; }
+.leadRow h2 { min-width:0; max-width:560px; margin:0; font-size:34px; font-weight:600; line-height:40px; letter-spacing:-.02em; text-wrap:balance; }
+.leadLine { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 0; color:var(--sl-sub); font-size:15px; line-height:22px; font-variant-numeric:tabular-nums; }
+.leadLine b { display:inline-flex; align-items:center; gap:5px; color:var(--sl-ink); font-weight:500; }
+.leadLine b[data-trending] svg { color:#c2560a; }
+:global([data-theme="dark"]) .leadLine b[data-trending] svg { color:#ffb347; }
+.bar { display:block; height:8px; margin-top:10px; overflow:hidden; border-radius:999px; background:var(--sl-line); }
+.bar i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, #2547d0, #4d82ff); }
+.money { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:0 12px; margin-top:6px; color:var(--sl-sub); font-size:15px; line-height:26px; font-variant-numeric:tabular-nums; }
+.money b, .toGo :global(number-flow-react), .toGo > span { color:var(--sl-ink); font-size:18px; font-weight:700; letter-spacing:-.015em; }
+.actions { display:flex; flex:none; gap:10px; }
+.ghost, .primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:52px; padding:0 24px; border:0; border-radius:999px; font:inherit; font-size:17px; font-weight:600; white-space:nowrap; cursor:pointer; transition:transform .15s, box-shadow .15s, background-color .15s; }
+.ghost { background:var(--sl-surface-alt); color:var(--sl-ink); }
+.ghost:hover { background:var(--sl-fill); }
+.primary { gap:4px; background:linear-gradient(180deg, #2547d0, #3f73f5); color:#fff; box-shadow:0 8px 20px rgb(49 85 220 / .3); }
+.primary:hover { transform:translateY(-1px); box-shadow:0 12px 24px rgb(49 85 220 / .4); }
 .ghost:active, .primary:active { transform:scale(.98); }
 
-/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3). The Vault: a short strip, the piggy and the amount one group in its
-   middle (the amount the main figure, never left in a corner), the way in at the right. With no news it takes the news
-   card's place too, the piggy over the amount. */
-.vault { grid-area:vault; position:relative; display:flex; align-items:center; justify-content:center; min-height:92px; padding:0 40px; overflow:hidden; border-radius:20px; background:radial-gradient(120% 120% at 80% 0%, #2a3a7a 0%, #111a3d 55%, #0b1230 100%); color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
-.vault:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
-.vaultGroup { display:flex; align-items:center; gap:6px; min-width:0; }
-.vaultPig { flex:none; height:84px; width:auto; }
-.vaultCopy { display:grid; min-width:0; }
-.vaultCopy strong { font-size:15px; font-weight:600; line-height:20px; }
-.vaultValue { color:#ffd57b; font-size:30px; font-weight:650; line-height:34px; letter-spacing:-.02em; }
-.vaultCopy small { color:rgb(255 255 255 / .78); font-size:13px; line-height:18px; white-space:nowrap; }
-.vaultGo { position:absolute; top:50%; right:14px; translate:0 -50%; color:rgb(255 255 255 / .7); }
-.vaultFill { grid-row:vault-start / news-end; padding:16px 40px; }
-.vaultFill .vaultGroup { flex-direction:column; gap:2px; text-align:center; }
-.vaultFill .vaultPig { height:128px; }
-.vaultFill .vaultValue { font-size:40px; line-height:46px; }
+/* The hero's tabs and causes (owner, 16 Dec 2026): Trending, Almost there and New over the photo, in the /causes chapter
+   rail's manner; one cause in view playing its photos as a story (WebStory.tsx: its bars over the tabs, its swipes step
+   photos and then causes), the track slid only by the hero itself, the arrows and dots at the other end of the tabs' row. */
+.heroTabs { position:absolute; top:28px; left:20px; z-index:2; display:flex; max-width:calc(100% - 140px); overflow-x:auto; scrollbar-width:none; gap:4px; padding:4px; border-radius:16px; background:rgb(14 18 27 / .6); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); }
+.heroTabs button { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 12px; border:0; border-radius:12px; background:transparent; color:#fff; font:inherit; font-size:15px; font-weight:500; white-space:nowrap; cursor:pointer; transition:background-color 150ms, color 150ms; }
+.heroTabs button:hover { background:rgb(255 255 255 / .16); }
+.heroTabs button[aria-selected="true"] { background:#fff; color:#3155dc; }
+.heroTabs button:focus-visible, .heroNav button:focus-visible, .heroDots button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.heroCarousel { display:flex; flex:1; min-width:0; outline:none; }
+.heroCarousel:focus-visible::after { content:""; position:absolute; inset:4px; z-index:3; border:2px solid var(--sl-focus); border-radius:24px; pointer-events:none; }
+.heroTrack { display:flex; flex:1; min-width:0; transition:transform 500ms cubic-bezier(.25,.8,.25,1); }
+@media (prefers-reduced-motion: reduce) { .heroTrack { transition:none; } }
+.heroSlide { display:flex; flex:0 0 100%; min-width:0; flex-direction:column; overflow:hidden; }
+.heroPhoto { position:relative; isolation:isolate; flex:1 1 0; min-height:180px; overflow:hidden; background:var(--sl-tint); }
+.heroPhoto img { object-position:50% 45%; }
+.heroBars { right:14px; left:14px; }
+.heroNav { position:absolute; top:32px; right:20px; z-index:2; display:flex; align-items:center; gap:8px; }
+.heroNav > button { display:grid; place-items:center; width:36px; height:36px; border:0; border-radius:50%; background:rgb(14 18 27 / .6); color:#fff; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); cursor:pointer; transition:background-color 150ms, opacity 150ms; }
+.heroNav > button:hover:not(:disabled) { background:rgb(14 18 27 / .8); }
+.heroNav > button:disabled { opacity:.5; cursor:default; }
+.heroDots, .heroCount { padding:0 6px; border-radius:999px; background:rgb(14 18 27 / .6); }
+.heroDots { display:flex; }
+.heroCount { min-width:64px; color:#fff; font-size:14px; font-weight:600; line-height:28px; text-align:center; font-variant-numeric:tabular-nums; }
+.heroDots button { display:grid; place-items:center; min-width:16px; height:28px; padding:0 2px; border:0; background:none; cursor:pointer; }
+.heroDots button::before { content:""; width:8px; height:8px; border-radius:999px; background:rgb(255 255 255 / .6); transition:background-color 150ms; }
+.heroDots button:hover::before { background:rgb(255 255 255 / .8); }
+.heroDots button[aria-current]::before { width:20px; background:#fff; }
 
-/* The disaster: a photo card, its status on a red tag (an open appeal for a past one on an amber tag), the publisher's
-   logo and name as a chip with the date, and Donate. The photo drifts slowly; reduced motion holds it and the dot still. */
-.news { grid-area:news; position:relative; isolation:isolate; display:block; min-height:158px; overflow:hidden; border-radius:20px; background:#0e121b; color:#fff; box-shadow:var(--sl-card-shadow); transition:transform .15s, box-shadow .15s; }
-.news:hover { transform:translateY(-1px); box-shadow:0 16px 32px rgb(14 18 27 / .2); }
-.news > img { position:absolute; inset:0; z-index:-2; width:100%; height:100%; object-fit:cover; }
-.news::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 32%, rgb(14 18 27 / .25) 48%, rgb(14 18 27 / .9) 100%); }
-.newsTop { position:absolute; top:12px; right:12px; left:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.newsTop > small { border:0; background:rgb(26 18 6 / .72); color:#ffc46b; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
-.newsStatus { display:inline-flex; align-items:center; gap:7px; height:26px; padding:0 11px 0 10px; border-radius:999px; background:#d92d20; color:#fff; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:0 4px 14px rgb(217 45 32 / .45); }
-.newsStatus[data-past] { background:#b54708; box-shadow:0 4px 14px rgb(181 71 8 / .4); }
-.newsStatus > i { position:relative; flex:none; width:8px; height:8px; border-radius:50%; background:#fff; }
-.newsFoot { position:absolute; right:12px; bottom:12px; left:14px; display:flex; align-items:flex-end; justify-content:space-between; gap:10px; }
-.newsCopy { display:grid; gap:3px; min-width:0; }
-.newsGo { position:absolute; inset:0; z-index:1; border-radius:inherit; }
-.newsGo:focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
-.newsSource { position:relative; z-index:2; display:inline-flex; align-items:center; gap:6px; justify-self:start; max-width:100%; height:26px; overflow:hidden; padding:0 10px 0 4px; border-radius:999px; background:rgb(255 255 255 / .94); color:#171717; font-size:13px; line-height:1; white-space:nowrap; }
-.newsSource > b { font-weight:600; }
-.newsSource > span { color:#5c5c5c; }
-.newsSource > svg { flex:none; margin-left:-2px; color:#5c5c5c; }
-.newsSource:hover { background:#fff; }
-.newsSource:hover > b { text-decoration:underline; text-underline-offset:2px; }
-.newsSource:focus-visible { outline:2px solid #fff; outline-offset:2px; }
-.newsTitle { overflow:hidden; font-size:19px; font-weight:600; line-height:24px; text-overflow:ellipsis; white-space:nowrap; }
-.newsCopy small { color:rgb(255 255 255 / .86); font-size:13px; line-height:18px; white-space:nowrap; }
-.newsDonate { display:inline-flex; flex:none; align-items:center; height:36px; padding:0 10px 0 16px; border-radius:999px; background:#fff; color:#3155dc; font-size:15px; font-weight:600; }
-.newsWait { grid-area:news; min-height:158px; border-radius:20px; }
-@media (prefers-reduced-motion:no-preference) {
-  .news > img { animation:news-drift 16s ease-in-out infinite alternate; }
-  .newsStatus > i { animation:news-pulse 1.6s ease-in-out infinite; }
-  .newsStatus:not([data-past]) > i::after { content:""; position:absolute; inset:0; border-radius:50%; background:inherit; animation:news-ping 1.6s cubic-bezier(0,0,.2,1) infinite; }
-}
-@keyframes news-drift { to { transform:scale(1.09) translate(-1.5%, -1%); } }
-@keyframes news-pulse { 50% { opacity:.35; } }
-@keyframes news-ping { 75%, 100% { transform:scale(2.6); opacity:0; } }
-.week { grid-area:week; margin-top:20px; }
-.weekHead { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:12px; }
-.weekHead h2 { margin:0; font-size:24px; font-weight:600; letter-spacing:-.01em; }
-.weekHead a { color:var(--sl-primary); font-weight:600; }
-.weekList { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px 40px; margin:0; padding:0; list-style:none; }
-.row { display:grid; grid-template-columns:52px 112px minmax(0,1fr); align-items:center; gap:16px; width:100%; padding:10px; border:0; border-radius:20px; background:transparent; color:var(--sl-ink); font:inherit; text-align:left; cursor:pointer; transition:background-color .15s; }
-.row:hover { background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
-.rank { color:var(--sl-sub); font-size:30px; font-weight:500; text-align:center; font-variant-numeric:tabular-nums; }
+/* "This week on Salapi": a panel under the wallet's actions, as tall as the lead leaves it. */
+.week, .weekWaiting { grid-area:week; border-radius:28px; }
+.week { display:flex; min-width:0; flex-direction:column; padding:18px 8px 8px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+.weekHead, .moreHead { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.weekHead { padding:0 12px 4px; }
+.weekHead h2 { margin:0; font-size:22px; font-weight:600; line-height:28px; letter-spacing:-.01em; }
+.weekHead a, .moreHead a { flex:none; color:var(--sl-primary-ink, var(--sl-primary)); font-weight:600; }
+.weekList { display:flex; flex:1; flex-direction:column; justify-content:space-around; margin:0; padding:0; list-style:none; }
+.row { display:grid; grid-template-columns:112px minmax(0,1fr); align-items:center; gap:14px; width:100%; padding:8px 12px; border:0; border-radius:20px; background:transparent; color:var(--sl-ink); font:inherit; text-align:left; cursor:pointer; transition:background-color .15s; }
+.row:hover { background:var(--sl-surface-alt); }
 .thumb { display:block; width:112px; height:80px; overflow:hidden; border-radius:14px; background:var(--sl-tint); }
 .thumb img { width:100%; height:100%; object-fit:cover; }
-.rowCopy { display:grid; gap:4px; min-width:0; }
+.rowCopy { display:grid; gap:2px; min-width:0; }
 .rowCopy strong { display:-webkit-box; overflow:hidden; font-size:16px; font-weight:500; line-height:22px; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-/* The organizer (photo, @handle, rating) then the category, which gives way first; the money as web Causes rows read it. */
-.rowBy { display:flex; align-items:center; gap:6px; min-width:0; overflow:hidden; color:var(--sl-sub); font-size:13px; line-height:20px; white-space:nowrap; }
-.rowBy > * { flex:none; }
-.rowBy em { display:inline-flex; align-items:center; gap:4px; font-style:normal; }
-.rowBy em svg { color:#f6b51e; }
-.rowHandle { flex:0 1 auto; min-width:0; overflow:hidden; color:var(--sl-ink); font-weight:500; text-overflow:ellipsis; }
-.rowCat { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; }
-.rowCat::before { content:"· "; }
 .rowMoney { overflow:hidden; color:var(--sl-sub); font-size:13px; line-height:20px; text-overflow:ellipsis; white-space:nowrap; }
 .rowMoney b { color:var(--sl-ink); font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; }
 .rowBar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; }
-.rowBar .bar { height:5px; background:var(--sl-line); }
-.rowBar b { color:var(--sl-primary); font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.rowBar .bar { height:5px; margin:0; }
+.rowBar b { color:var(--sl-primary-ink, var(--sl-primary)); font-size:13px; font-weight:600; line-height:18px; font-variant-numeric:tabular-nums; }
 
-.phoneSwitch { position:fixed; left:24px; bottom:24px; z-index:21; display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 14px; border:1px solid var(--sl-line); border-radius:999px; background:var(--sl-surface); color:var(--sl-ink); font-size:14px; font-weight:500; box-shadow:var(--sl-card-shadow); }
-.phoneSwitch:hover { color:var(--sl-primary); }
-/* Its longest word (vi, 178 px) needs a 210 px gutter beside the 1296 px column. Narrower, it covered LIVE and the first
-   cause (22 Dec 2026), so it closes the page instead, in the middle under the week's causes: row 8, or
-   it took the LIVE strip's row while that is empty. */
-@media (max-width:1720px) {
-  .phoneSwitch { position:static; z-index:auto; grid-area:8 / 1 / auto / -1; justify-self:center; margin-top:12px; }
-  /* Not shown while the causes are read: their list would push it down the page. */
-  .lead[aria-hidden] ~ .phoneSwitch { visibility:hidden; }
+/* More causes: the phone's card (components/CauseSwipeCard.module.css [data-size="web"]), three across. */
+.more { grid-area:more; margin-top:16px; }
+.moreHead { margin-bottom:18px; }
+.moreHead h2 { margin:0; font-size:32px; font-weight:500; line-height:40px; letter-spacing:-.02em; }
+.moreList { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:24px; margin:0; padding:0; list-style:none; }
+.moreList > li { display:flex; min-width:0; }
+.moreList img.cover { transition:transform 400ms cubic-bezier(.2,.8,.2,1); }
+.moreList button:hover img.cover { transform:scale(1.03); }
+.cover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.illustration { position:absolute; top:14px; right:14px; border:0; background:rgb(26 18 6 / .72); color:#ffc46b; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+
+.news { grid-area:news; display:grid; grid-template-columns:1.2fr 1fr; min-width:0; margin-top:36px; overflow:hidden; border-radius:28px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.newsPhoto { position:relative; display:block; min-height:420px; overflow:hidden; background:var(--sl-tint); }
+.newsCopy { display:flex; min-width:0; flex-direction:column; justify-content:center; padding:36px; }
+.newsCopy h2 { margin:16px 0; font-size:32px; font-weight:600; line-height:38px; letter-spacing:-.02em; text-wrap:balance; }
+.newsCopy .bar { margin-top:20px; }
+.newsCopy .actions { margin-top:22px; }
+.newsCopy .primary { flex:1; }
+.newsBy { display:flex; align-items:center; gap:8px; min-width:0; color:var(--sl-sub); font-size:15px; line-height:22px; white-space:nowrap; }
+.newsSource { display:inline-flex; align-items:center; gap:6px; align-self:flex-start; max-width:100%; height:32px; overflow:hidden; padding:0 12px 0 6px; border-radius:999px; background:var(--sl-surface-alt); color:var(--sl-sub); font-size:13px; line-height:1; white-space:nowrap; }
+.newsSource > b { color:var(--sl-ink); font-weight:600; }
+.newsSource:hover > b { text-decoration:underline; text-underline-offset:2px; }
+
+.start { grid-area:start; display:flex; align-items:center; gap:22px; margin-top:36px; padding:20px 28px 20px 20px; border-radius:28px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.start img { flex:none; width:96px; height:96px; object-fit:contain; }
+.start > div { flex:1; min-width:0; }
+.start h2 { margin:0; font-size:24px; font-weight:600; line-height:32px; letter-spacing:-.01em; }
+.start p { margin:0; color:var(--sl-sub); font-size:17px; line-height:26px; }
+.start a { display:inline-flex; flex:none; align-items:center; gap:6px; height:52px; padding:0 24px 0 18px; border-radius:999px; background:var(--sl-primary-10); color:var(--sl-primary-ink, var(--sl-primary)); font-size:17px; font-weight:600; }
+
+:is(.ghost, .primary, .row, .weekHead a, .moreHead a, .newsSource, .start a):focus-visible { outline:2px solid var(--sl-focus); outline-offset:2px; }
+
+/* A laptop: smaller words under the photo, and two rows beside it. */
+@media (max-width:1500px) {
+  .lead, .leadWaiting { --lead:max(480px, calc(100dvh - 236px)); }
+  .leadCopy { padding:0 22px 16px; }
+  .leadRow { min-height:64px; margin-top:8px; }
+  .leadRow h2 { font-size:26px; line-height:32px; }
+  .leadLine { margin-top:8px; }
+  .leadLine + .bar { margin-top:6px; }
+  .leadRow .ghost, .leadRow .primary { height:44px; padding:0 18px; font-size:15px; }
+  .moreList { gap:20px; }
+  .news, .start { margin-top:28px; }
 }
+@media (max-width:1365px) { .heroDots, .heroCount { display:none; } }
+/* 1024 px: the title over its buttons, so neither is squeezed. */
+@media (max-width:1239px) {
+  .leadRow { flex-direction:column; align-items:flex-start; gap:10px; }
+  .leadRow h2 { max-width:none; font-size:24px; line-height:30px; }
+  .newsPhoto { min-height:360px; } .newsCopy { padding:24px; } .newsCopy h2 { font-size:26px; line-height:32px; }
+}
+@media (max-height:840px) { .weekList > li:nth-child(n+3) { display:none; } }
 
 /* Quick donate: the cause on the left, the app's own donation flow on the right (a same-origin frame). */
 .quick { position:fixed; inset:0; margin:auto; width:min(1040px, calc(100vw - 64px)); max-width:none; height:min(760px, calc(100dvh - 32px)); max-height:none; padding:0; border:0; border-radius:28px; background:var(--sl-surface); color:var(--sl-ink); box-shadow:0 32px 80px rgb(14 18 27 / .35); overflow:hidden; }

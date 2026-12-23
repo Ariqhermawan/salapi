@@ -98,3 +98,11 @@ export function quickDonateCauseId(href: string, here: string, donate = false): 
   if (url.origin !== at.origin || url.pathname === at.pathname) return null;
   return (donate ? /^\/(?:cause|donate)\/(v[2-5]-[^/]+)\/?$/ : /^\/cause\/(v[2-5]-[^/]+)\/?$/).exec(url.pathname)?.[1] ?? null;
 }
+
+/** A computer that comes from the landing page to the web version's Home sees it settle into place once (owner, 23 Dec
+ *  2026): the photo from a little larger, the wallet and the week from the right, 0.9 s at most
+ *  (PrototypeHomeScreen.module.css [data-enter]). Set before the first paint, so nothing is drawn twice. Only a page load
+ *  that follows the landing's own link: never a direct visit, a reload, Back or a tab. */
+export const WEB_ENTER_BOOT_SCRIPT = `(function(){try{var l=location,d=document,r=d.referrer&&new URL(d.referrer);` +
+  `if(l.pathname!=="/app"||!r||r.origin!==l.origin||!/^\\/(landing(\\/.*)?)?$/.test(r.pathname)||performance.getEntriesByType("navigation")[0].type!=="navigate")return;` +
+  `d.documentElement.setAttribute("data-enter","landing");setTimeout(function(){d.documentElement.removeAttribute("data-enter")},2000)}catch(e){}})()`;

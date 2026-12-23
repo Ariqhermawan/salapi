@@ -6,7 +6,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { causeV5OwnedCauses } from "@/app/cause-v5-actions";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
-import { readHomeVaultBalance, type HomeVaultFigure } from "@/lib/home-vault";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -58,8 +57,8 @@ type HomeCatalogState = HomeCauseCatalog & { status: "loading" | "ready" | "unav
 type HomeRecent = { ids: string; donations: HomeRecentDonations };
 /** Home's public sections as last drawn in this tab (the same for every visitor): a return to Home shows them at once
  *  and reads them again behind. */
-const lastPublic: { catalog: HomeCatalogState | null; recent: HomeRecent | null; vault: HomeVaultFigure | null } =
-  { catalog: null, recent: null, vault: null };
+const lastPublic: { catalog: HomeCatalogState | null; recent: HomeRecent | null } =
+  { catalog: null, recent: null };
 
 /** The wallet card's last verified answer for this tab's account (lib/ui/private-cache.ts), or null. */
 function keptWallet(owner: string | null) {
@@ -100,8 +99,6 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   // [C25] Decided on the server by the root layout, so the guest pill's first render is already right.
   const usdcSignInGrant = useUsdcSignInOffer();
   const [walletError, setWalletError] = useState("");
-  const [vaultFigure, setVaultFigure] = useState<HomeVaultFigure | null>(lastPublic.vault);
-  const [vaultLoading, setVaultLoading] = useState(!lastPublic.vault);
   const [page] = useState<HomeCatalogState | null>(() => first && { status: "ready", ...first, listed: true });
   const [catalog, setCatalog] = useState<HomeCatalogState>(lastPublic.catalog ?? page ?? { status: "loading", causes: [], now: "0" });
   // The LIVE strip's donations, kept with the causes they were read for, so a catalog with other causes never shows them.
@@ -111,7 +108,6 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   const [liveHeld, setLiveHeld] = useState(false);
   const [recentFailed, setRecentFailed] = useState("");
   const walletRequest = useRef(0);
-  const vaultRequest = useRef<AbortController | null>(null);
   const catalogRequest = useRef<AbortController | null>(null);
   // The phase's dollars-only rule, for the LIVE mark kept with each copy below (set by the mark's own effect).
   const dollarsOnlyNow = useRef(dollarsOnly);
@@ -134,7 +130,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   // On a page load whose copy draws the LIVE strip, the boot script held its row (lib/home-public-copy.ts) and noted its
   // clock: the copy is read at that time, so the strip it held is drawn in it. The mark serves this first draw only.
   useLayoutEffect(() => {
-    if (lastPublic.catalog && lastPublic.recent && (lastPublic.vault || !webView)) return;
+    if (lastPublic.catalog && lastPublic.recent) return;
     const held = Number(document.documentElement.dataset.homeLive);
     // The held row stays until the strip's own read answers (below), however old the copy (owner, 13 Dec 2026).
     if (held > 0) setLiveHeld(true);
@@ -146,8 +142,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       lastPublic.recent = { ids: copy.recent.value.ids, donations: new Map(copy.recent.value.donations) };
       setRecent(lastPublic.recent);
     }
-    if (!lastPublic.vault && copy.vault) { lastPublic.vault = copy.vault.value; setVaultFigure(copy.vault.value); setVaultLoading(false); }
-  }, [page, webView]);
+  }, [page]);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
   // @username), the cause picks and the web version's Vault figure (public GETs). None waits for another.
@@ -225,36 +220,18 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     }
   }, []);
 
-  // Only the web version's Home shows the Vault's figure (owner, 23 Dec 2026: no Vault card on the phone).
-  const loadVault = useCallback(async (at = "") => {
-    if (!webView) return;
-    vaultRequest.current?.abort();
-    const request = new AbortController();
-    vaultRequest.current = request;
-    if (!lastPublic.vault) setVaultLoading(true);
-    try {
-      const figure = await readHomeVaultBalance(request.signal, at);
-      if (!request.signal.aborted) { lastPublic.vault = figure; setVaultFigure(figure); if (figure) keepPublicCopy("vault", figure); }
-    } catch {
-      if (!request.signal.aborted && !lastPublic.vault) setVaultFigure(null);
-    } finally {
-      if (!request.signal.aborted) setVaultLoading(false);
-    }
-  }, [webView]);
-
   useEffect(() => {
     // A stale warm copy is drawn at once, then read once more past the warm copies (lib/catalog-fresh.ts).
     const task = setTimeout(() => {
-      void loadWallet(); void loadVault();
+      void loadWallet();
       void loadCatalog().then(now => { if (now && catalogStale(now)) { readPastWarmCopies(); void loadCatalog(); } });
     }, 0);
     return () => {
       clearTimeout(task);
       walletRequest.current++;
-      vaultRequest.current?.abort();
       catalogRequest.current?.abort();
     };
-  }, [loadWallet, loadCatalog, loadVault]);
+  }, [loadWallet, loadCatalog]);
 
   // A money write while Home stays mounted (the web version's Quick donate frame, another tab or app window) drops the
   // kept card: read it again, as a remount does on the phone (lib/ui/private-cache.ts).
@@ -309,8 +286,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     if (!giftAt) return;
     noteLiveGift(giftAt);
     void loadCatalog();
-    void loadVault(giftAt);
-  }, [giftAt, loadCatalog, loadVault]);
+  }, [giftAt, loadCatalog]);
   // The organizer's own rows, again with every gift. One failed read leaves the rows already drawn; with none drawn, or
   // none to draw (a launch still on its way), Home is the one everyone has.
   useEffect(() => {
@@ -342,8 +318,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     return whenScreenSettled(() => { void warmPrivateReads().catch(() => {}); });
   }, [guest, photo.status, photo.profile]);
 
-  const web: HomeWebParts | undefined = webView ? ({ causes, vault }) => <WebHome causes={causes} now={catalog.now} vault={vault}
-    causeKey={vaultFigure ? vaultFigure.asset === "USDC" ? "v3" : "v2" : null} waiting={catalog.status === "loading"} /> : undefined;
+  const web: HomeWebParts | undefined = webView ? ({ causes }) => <WebHome causes={causes} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
   const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : null;
   const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
@@ -357,10 +332,6 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     wallet,
     walletLoading: wallet === null && !walletError,
     walletError,
-    vaultBalanceStroops: vaultFigure?.balance ?? null,
-    // The USDC vault is exact dollars on a list (rounded toward zero); the XLM vault stays a market estimate.
-    vaultExactLabel: vaultFigure?.asset === "USDC" ? formatUsdcList(vaultFigure.balance) : null,
-    vaultLoading,
     catalog,
     liveHold: (liveHeld || stripComing) && !liveSettled,
     recentDonations: recent && recent.ids === tickerIds ? recent.donations : null,

@@ -1,5 +1,4 @@
 import { homeTickerCauses, homeTickerDonations, openHomeCauses, type HomeCauseCatalog, type HomeListedCauses, type HomePublicDonation } from "./home-campaigns.ts";
-import type { HomeVaultFigure } from "./home-vault.ts";
 
 type HomeCatalogCopy = HomeCauseCatalog & { status: "ready"; listed?: HomeListedCauses };
 /** Owner decisions 1 and 2 (10 Dec 2026): each public section as last read on this device, drawn before the first paint
@@ -9,8 +8,7 @@ type HomeCatalogCopy = HomeCauseCatalog & { status: "ready"; listed?: HomeListed
 const PUBLIC_COPY = "salapi:home-public:v1";
 const PUBLIC_COPY_MS = 10 * 60_000;
 type Kept<T> = { at: number; value: T };
-type PublicCopy = { catalog?: Kept<HomeCatalogCopy>; recent?: Kept<{ ids: string; donations: [string, HomePublicDonation[]][] }>;
-  vault?: Kept<HomeVaultFigure> };
+type PublicCopy = { catalog?: Kept<HomeCatalogCopy>; recent?: Kept<{ ids: string; donations: [string, HomePublicDonation[]][] }> };
 const digits = (value: unknown) => typeof value === "string" && /^\d{1,40}$/.test(value);
 const keptCatalog = (value: HomeCatalogCopy) => value?.status === "ready" && digits(value.now) && Array.isArray(value.causes)
   && value.causes.every(cause => typeof cause?.id === "string" && typeof cause.title === "string"
@@ -20,7 +18,6 @@ const keptRecent = (value: { ids: string; donations: [string, HomePublicDonation
     && list.every(gift => typeof gift?.id === "string" && digits(gift.amountStroops) && digits(gift.createdAt)
       && (gift.display?.kind === "anonymous" || gift.display?.kind === "public_handle" && typeof gift.display.handle === "string"
         && (gift.display.photoUrl === undefined || /^\/(?!\/)/.test(gift.display.photoUrl)))));
-const keptVault = (value: HomeVaultFigure) => digits(value?.balance) && (value.asset === "XLM" || value.asset === "USDC");
 export function readPublicCopy(now = Date.now()): PublicCopy {
   try {
     const copy = JSON.parse(window.localStorage.getItem(PUBLIC_COPY) ?? "{}") as PublicCopy;
@@ -28,7 +25,7 @@ export function readPublicCopy(now = Date.now()): PublicCopy {
     // behind (`&fresh=`, lib/catalog-fresh.ts) replaces the figures, which roll to the new total (MoneyFlow).
     const fresh = <T,>(kept: Kept<T> | undefined, valid: (value: T) => boolean) => kept && typeof kept.at === "number"
       && kept.at <= now && now - kept.at < PUBLIC_COPY_MS && valid(kept.value) ? kept : undefined;
-    return { catalog: fresh(copy?.catalog, keptCatalog), recent: fresh(copy?.recent, keptRecent), vault: fresh(copy?.vault, keptVault) };
+    return { catalog: fresh(copy?.catalog, keptCatalog), recent: fresh(copy?.recent, keptRecent) };
   } catch { return {}; }
 }
 /** Whether a page load draws the LIVE strip from this copy, exactly as Home draws it (the catalog's open causes, with the

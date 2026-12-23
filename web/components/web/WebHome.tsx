@@ -1,39 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiFireFill, RiFlag2Fill, RiSmartphoneLine, RiSparkling2Fill } from "@remixicon/react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBookOpenLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import MediaImg from "@/components/ui/MediaImg";
+import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import AccountAvatar from "@/components/AccountAvatar";
+import CauseSwipeCard, { causeSwipeCardClass } from "@/components/CauseSwipeCard";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
-import VaultPiggyScene from "@/components/vault/VaultPiggyScene";
 import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
-import { causePeekAmounts } from "@/lib/ui/cause-amounts";
+import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
 import { causeDaysLeft } from "@/lib/cause-v2-view";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { closingDay, disasterStatus, lastFeaturedDisaster, readFeaturedDisaster, takesDonations, type FeaturedDisaster } from "@/lib/featured-disaster";
-import { disasterShowcase, showcaseLocale } from "@/lib/disaster-showcase";
+import { DISASTER_SHOWCASES } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
+import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
-import type { Locale } from "@/lib/i18n/config";
 import styles from "./WebHome.module.css";
 
-/** How many causes "This week on Salapi" lists under the lead (canvas board C-Home: two columns of three). */
-const WEEK_ROWS = 6;
-/** The hero's tabs (owner, 16 Dec 2026: "trending, almost there sama new"), each holding every cause the phone Home's
+/** "This week on Salapi" beside the big cause, and the cards of "More causes" under it (canvas 89sDHKzHYaJCg5EbU2T8JV). */
+const WEEK_ROWS = 3;
+const MORE_CARDS = 3;
+/** The hero's tabs (owner, 16 Dec 2026: "trending, almost there sama new"), each holding the causes the phone Home's
  *  own rule gives that tag (lib/home-campaigns.ts rankHomeCauses, Trending as #421 set it), best first. Almost there is
  *  the exception: every open cause, closest to its goal first, so the tab always shows (owner, 16 Dec 2026). */
 const HERO_TABS: HomePickKind[] = ["trending", "almost", "new"];
@@ -42,91 +43,58 @@ const TAB_ICON = { trending: RiFireFill, almost: RiFlag2Fill, new: RiSparkling2F
  *  there holds every open cause. */
 const MAX_DOTS = 12;
 
-/** The lead cause, then the week's list: Trending first, then the rest of the open causes in Home's own order. The
- *  hero's tabs: each tag that holds a cause, with all of its causes; Almost there holds every open cause. */
-export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; trending: ReadonlySet<string>;
-  tabs: { kind: HomePickKind; causes: HomeCause[] }[] } {
+/** The illustrated disaster this cause is, known by its cover: the app draws that photo only over the seeded cause
+ *  (lib/i18n/cause-seed-content.ts). */
+const showcaseOf = (cause: HomeCause) => DISASTER_SHOWCASES.find(item => item.routeId === cause.id && item.photos[0].src === cause.coverSrc);
+
+/** Only a Cause v2 to v4 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
+const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
+
+/** Every cause has one place on the page (owner, 23 Dec 2026): the lead; the disaster in the news on its own card; the
+ *  week's rows; the cards of More causes; whatever is left moves through the hero under its tags. A tag's best cause goes
+ *  to the lists last, so its tab keeps it while there are causes enough. */
+export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; more: HomeCause[]; news: HomeCause | null;
+  trending: ReadonlySet<string>; tabs: { kind: HomePickKind; causes: HomeCause[] }[] } {
   const ranked = homeCausePickLists(causes, now);
   const order = [...ranked.trending, ...ranked.almost, ...ranked.new, ...causes];
   const unique = order.filter((cause, index) => order.findIndex(other => other.id === cause.id) === index);
   const hero = { ...ranked, almost: homeCausesClosestFirst(causes) };
-  return { lead: unique[0] ?? null, week: unique.slice(1, 1 + WEEK_ROWS), trending: new Set(ranked.trending.map(cause => cause.id)),
-    tabs: HERO_TABS.filter(kind => hero[kind].length > 0).map(kind => ({ kind, causes: hero[kind] })) };
+  const news = unique.length > 1 + WEEK_ROWS ? unique.find(cause => quick(cause) && showcaseOf(cause)?.past === false) ?? null : null;
+  const [lead = null, ...rest] = unique.filter(cause => cause !== news);
+  const best = new Set(HERO_TABS.map(kind => hero[kind].find(cause => cause !== lead && cause !== news)));
+  const listed = [...rest.filter(cause => !best.has(cause)), ...rest.filter(cause => best.has(cause))];
+  const week = listed.slice(0, WEEK_ROWS);
+  const cards = listed.slice(WEEK_ROWS, WEEK_ROWS + MORE_CARDS);
+  // A row with a gap in it is left out; its causes stay in the hero.
+  const more = cards.length === MORE_CARDS ? cards : [];
+  const placed = new Set([news, ...week, ...more].map(cause => cause?.id));
+  return { lead, week, more, news, trending: new Set(ranked.trending.map(cause => cause.id)),
+    tabs: HERO_TABS.map(kind => ({ kind, causes: hero[kind].filter(cause => !placed.has(cause.id)) })).filter(tab => tab.causes.length > 0) };
 }
-
-/** The disaster with news (lib/disaster-showcase.ts) for the card under the Vault: one that takes donations first, then
- *  one happening now before a past one (owner pick, 17 Dec 2026): undefined while the vault's cause line or the disasters are read, null when none is
- *  illustrated or the read failed. */
-function useDisasterNews(causeKey: "v2" | "v3" | null) {
-  const [answer, setAnswer] = useState(() => causeKey ? lastFeaturedDisaster(causeKey) : null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!causeKey) return;
-    const request = new AbortController();
-    void readFeaturedDisaster(causeKey, request.signal).then(result => {
-      if (request.signal.aborted) return;
-      if (result.ok) setAnswer(result);
-      else setFailed(true);
-    });
-    return () => request.abort();
-  }, [causeKey]);
-  if (!causeKey || (!answer && !failed)) return undefined;
-  const shown = (answer?.disasters ?? []).flatMap(disaster => {
-    const showcase = disasterShowcase({ routeId: disaster.routeId }, disaster.title);
-    return showcase ? [{ disaster, showcase, href: `/cause/${disaster.routeId}` }] : [];
-  });
-  const open = shown.filter(item => takesDonations(item.disaster));
-  const first = open.length ? open : shown;
-  return first.find(item => !item.showcase.past) ?? first[0] ?? null;
-}
-
-/** "10 donors · Closes 21 Dec" under the disaster card's title; nothing from an answer without either. */
-function newsTitle(showcase: NonNullable<ReturnType<typeof disasterShowcase>>, locale: Locale) {
-  const text = showcase.text[showcaseLocale(locale)];
-  return `${text.short} · ${text.location.split(",")[0]}`;
-}
-
-/** What the card opens: the cause page has a Donate only while the cause takes donations. */
-const newsAction = (disaster: FeaturedDisaster, copy: (phrase: string) => string) =>
-  copy(takesDonations(disaster) ? "Donate" : "See this disaster");
-
-function newsMeta(disaster: FeaturedDisaster, locale: Locale | undefined, copy: (phrase: string) => string) {
-  const closes = closingDay(disaster, showcaseLocale(locale));
-  const parts = [disaster.donors === null ? null : disaster.donors === 1 ? copy("1 donor") : copy("{n} donors").replace("{n}", disaster.donors.toLocaleString("en-US")),
-    closes ? copy("Closes {date}").replace("{date}", closes) : null].filter(Boolean);
-  return parts.length ? <small>{parts.join(" · ")}</small> : null;
-}
-
-/** Only a Cause v2/v3 donates in the app's own flow (the frame Quick donate shows); an earlier cause opens its page. */
-const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
 
 /**
- * Home's own parts in the web version (owner decision 16 Dec 2026, canvas board C-Home): the hero's causes under the
- * Trending, Almost there and New tabs, the Disaster Vault with its moving piggy, the week's causes with their money and
- * organizers, and the way back to the phone version. Home draws them inside its own
- * box (PrototypeHomeScreen `web`), beside its wallet card, actions and LIVE strip; CSS shows them on a computer only.
- * A cause opens Quick donate, a popup over Home, never the cause's page.
+ * Home's own parts in the web version (owner pick, 23 Dec 2026, canvas 89sDHKzHYaJCg5EbU2T8JV option 1): the big cause
+ * under the Trending, Almost there and New tabs, "This week on Salapi" beside it, then More causes, the disaster in the
+ * news and the way to start a cause. Home draws them inside its own box (PrototypeHomeScreen `web`), beside its wallet
+ * card, actions and LIVE strip; CSS shows them on a computer only. A cause opens Quick donate, a popup over Home that
+ * starts at $0, never the cause's page.
  */
-export default function WebHome({ causes, now, vault, causeKey, waiting = false }: { causes: HomeCause[]; now: string; vault: ReactNode;
-  /** The Vault's cause line, from its asset (USDC: Cause v3); null while the Vault is read. */
-  causeKey: "v2" | "v3" | null;
-  /** Home's catalog is still read: the lead's place stands, so the rows beside and under it keep their height. */
+export default function WebHome({ causes, now, waiting = false }: { causes: HomeCause[]; now: string;
+  /** Home's catalog is still read: the lead's and the week's places stand, so nothing under them moves. */
   waiting?: boolean }) {
   const { locale } = useT();
-  const news = useDisasterNews(causeKey);
-  const vaultCopy = disasterVaultCopy(locale);
   const { prices } = useMarketPrices();
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
   const [open, setOpen] = useState<HomeCause | null>(null);
-  const { lead, week, trending, tabs } = webHomeCauses(causes, now);
+  const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now);
   const [picked, setPicked] = useState<HomePickKind | null>(null);
   const tab = tabs.find(item => item.kind === picked) ?? tabs[0] ?? null;
-  // With no cause in any tag, the hero shows the lead alone, as before, with no tabs.
+  // With no cause in any tag, the hero shows the lead alone, with no tabs.
   const heroCauses = tab ? tab.causes : lead ? [lead] : [];
-  // Every organizer on show, in the hero and the week, as Quick donate's organizer card shows them: public photo and
-  // profile rating (owner, 16 Dec 2026). Read once for all the tabs, the first tab's first, so a tab switch reads nothing.
-  const wallets = [...tabs.flatMap(item => item.causes), ...(lead ? [lead] : []), ...week].map(cause => cause.organizer?.wallet);
+  // Every organizer on show, as Quick donate's organizer card shows them: public photo and profile rating (owner, 16 Dec
+  // 2026). Read once for all the tabs, the first tab's first, so a tab switch reads nothing.
+  const wallets = [...tabs.flatMap(item => item.causes), ...(lead ? [lead] : []), ...more, ...(news ? [news] : [])].map(cause => cause.organizer?.wallet);
   const photos = usePublicAccountPhotos(wallets);
   const ratings = usePublicOrganizerRatings(wallets);
   // The rating once it is read, never a guess first.
@@ -135,9 +103,10 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
     const handle = cause.organizer?.handle ?? null;
     const rating = wallet ? ratings.get(wallet) : undefined;
     return <>
-      {wallet ? <AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={size} alt="" /> : null}
-      {handle ? <span className={styles.rowHandle}>@{handle}</span> : null}
+      {wallet ? <span className={styles.face}><AccountAvatar name={handle?.replaceAll("_", " ") ?? wallet} photoUrl={photos.get(wallet) ?? null} size={size} alt="" /></span> : null}
+      {handle ? <span className={styles.handle}>@{handle}</span> : null}
       <OrganizerRatingSlot rating={rating} />
+      {cause.organizer?.place ? <span className={styles.place}>{cause.organizer.place}</span> : null}
     </>;
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -148,27 +117,49 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
     setPicked(next.kind);
     event.currentTarget.querySelector<HTMLElement>(`#web-hero-tab-${next.kind}`)?.focus();
   };
-  const amounts = (cause: HomeCause) => causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, dollarsOnly);
   // A USDC cause reads as the web Causes rows and organizer cards do: "$232.04 raised of 1,440.00 USDC".
-  const weekMoney = (cause: HomeCause) => {
-    const figures = amounts(cause);
+  const money = (cause: HomeCause) => {
+    const figures = causePeekAmounts(cause, checked.status === "unavailable" ? null : checked, dollarsOnly);
     if (figures.unit === "XLM") return { raised: `${figures.raised} XLM`, goal: `${figures.goal} XLM` };
     return { raised: figures.raised, goal: figures.goal && /^v[34]-/.test(cause.id) ? `${figures.goal.replace("$", "")} USDC` : figures.goal };
-  };
-  const raisedLine = (cause: HomeCause) => {
-    const figures = amounts(cause);
-    const raised = figures.unit === "XLM" ? `${figures.raised} XLM` : figures.raised;
-    const goal = figures.unit === "XLM" ? `${figures.goal} XLM` : figures.goal;
-    return raised && goal ? `${entryCopy(locale, "{amount} raised", { amount: raised })} · ${entryCopy(locale, "Goal {amount}", { amount: goal })}` : null;
   };
   const daysLine = (cause: HomeCause) => {
     const days = causeDaysLeft(cause.fundingDeadline, now);
     return days < 1 ? webCopy(locale, "Ends today") : webCopy(locale, "{n} days left", { n: days });
   };
-  const opener = (cause: HomeCause) => quick(cause) ? { onClick: () => setOpen(cause) } : null;
+  const donorsLine = ({ donorCount }: HomeCause) => !donorCount ? null
+    : donorCount === 1 ? disasterVaultCopy(locale)("1 donor") : disasterVaultCopy(locale)("{n} donors").replace("{n}", donorCount.toLocaleString("en-US"));
+  const tagLine = (cause: HomeCause) => trending.has(cause.id)
+    ? <><RiFireFill size={16} aria-hidden="true" />{homeCopy(locale, "Trending")}</> : homeCopy(locale, cause.category);
+  /** The bar, what came in at the left and what is still to go at the right. */
+  const progress = (cause: HomeCause) => {
+    const percent = homeCauseProgress(cause);
+    const { raised, goal } = money(cause);
+    const toGo = causeToGo(cause);
+    return <>
+      <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: percent })}><i style={{ width: `${Math.min(100, percent)}%` }} /></span>
+      <span className={styles.money}>
+        <span>{raised === null ? VALUE_UNAVAILABLE[locale] : <><b><MoneyFlow value={raised} /></b> {causesCopy(locale, "raised")}</>}</span>
+        {toGo !== null ? <span className={styles.toGo}><MoneyLine line={webCausesCopy(locale, "{amount} to go", { amount: MONEY_SLOT })} value={toGo} /></span>
+          : goal ? <span>{entryCopy(locale, "Goal {amount}", { amount: goal })}</span> : null}
+      </span>
+    </>;
+  };
+  const actions = (cause: HomeCause, testId: string) => <div className={styles.actions}>
+    <Link href={homeCauseHref(cause.id)} className={styles.ghost} draggable={false} data-full-story><RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read story")}</Link>
+    {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid={testId}>
+      {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
+    </button> : <Link href={homeCauseHref(cause.id)} className={styles.primary} draggable={false}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
+  </div>;
+  /** A whole row or card that opens Quick donate (an earlier cause: its page). */
+  const opener = (cause: HomeCause, className: string, testId: string, body: ReactNode) => quick(cause)
+    ? <button type="button" className={className} aria-haspopup="dialog" aria-label={`${webCopy(locale, "Quick donate")}: ${cause.title}`} onClick={() => setOpen(cause)} data-testid={testId}>{body}</button>
+    : <Link href={homeCauseHref(cause.id)} className={className}>{body}</Link>;
+  const source = news ? showcaseOf(news)?.news[0] : undefined;
+  const illustrated = <IllustrationChip copy={disasterVaultCopy(locale)} className={styles.illustration} />;
 
   return <>
-    {heroCauses.length ? <section className={styles.lead} data-web-only aria-label={tab ? homeCopy(locale, "Causes") : heroCauses[0].title}>
+    {heroCauses.length ? <section className={styles.lead} data-web-only data-web-lead aria-label={tab ? homeCopy(locale, "Causes") : heroCauses[0].title}>
       {tab ? <div className={styles.heroTabs} role="tablist" aria-label={homeCopy(locale, "Causes")} onKeyDown={onTabKey}>
         {tabs.map(({ kind }) => {
           const Icon = TAB_ICON[kind];
@@ -178,109 +169,78 @@ export default function WebHome({ causes, now, vault, causeKey, waiting = false 
         })}
       </div> : null}
       {/* A new tab starts at its first cause. */}
-      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked}>{cause => <>
-        <span className={styles.leadShade} aria-hidden="true" />
+      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked}>{cause =>
         <div className={styles.leadCopy}>
-          <p className={styles.chips}>
-            {trending.has(cause.id) ? <span className={styles.chipTrend}><RiFireFill size={14} aria-hidden="true" />{homeCopy(locale, "Trending")}</span> : null}
-            <span className={styles.chipCat}>{homeCopy(locale, cause.category)}</span>
-          </p>
-          <h2>{cause.title}</h2>
           {/* A div: the avatar draws a div, which a p may not hold. */}
-          <div className={styles.leadBy} data-testid="web-hero-organizer">
-            {organizer(cause, 24)}{cause.organizer?.place ? <span className={styles.leadPlace}>{cause.organizer.place}</span> : null}
-          </div>
-          <div className={styles.leadMoney}>
-            <span className={styles.bar} role="img" aria-label={webCopy(locale, "{n}% of goal", { n: homeCauseProgress(cause) })}><i style={{ width: `${Math.min(100, homeCauseProgress(cause))}%` }} /></span>
-            <span>{raisedLine(cause)} · {daysLine(cause)}</span>
-          </div>
-          <div className={styles.leadActions}>
-            <Link href={homeCauseHref(cause.id)} className={styles.ghost} draggable={false} data-full-story>{webCopy(locale, "Read story")}</Link>
-            {quick(cause) ? <button type="button" className={styles.primary} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid="web-lead-donate">
-              {entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" />
-            </button> : <Link href={homeCauseHref(cause.id)} className={styles.primary} draggable={false}>{entryCopy(locale, "Donate")}<RiArrowRightSLine size={20} aria-hidden="true" /></Link>}
-          </div>
+          <div className={styles.leadBy} data-testid="web-hero-organizer">{organizer(cause, 64)}</div>
+          <div className={styles.leadRow}><h2>{cause.title}</h2>{actions(cause, "web-lead-donate")}</div>
+          <p className={styles.leadLine}><b data-trending={trending.has(cause.id) || undefined}>{tagLine(cause)}</b>
+            <span>{[donorsLine(cause), daysLine(cause)].filter(Boolean).join(" · ")}</span></p>
+          {progress(cause)}
         </div>
-      </>}</HeroCarousel>
-    </section> : waiting ? <section className={`${styles.leadWaiting} sl-skel`} data-web-only aria-hidden="true" /> : null}
-
-    {/* Owner pick, 17 Dec 2026 (canvas J539yK74, Option 3): the Vault as a short strip, its piggy and amount centred as one
-        group; with no news to show it takes the news card's place too, the piggy over the amount. */}
-    <Link href="/vault" className={`${styles.vault}${news === null ? ` ${styles.vaultFill}` : ""}`} data-web-only data-web-wide>
-      <span className={styles.vaultGroup}>
-        <VaultPiggyScene funded className={` ${styles.vaultPig}`} />
-        <span className={styles.vaultCopy}>
-          <strong>{homeCopy(locale, "Disaster Vault")}</strong>
-          <span className={styles.vaultValue}>{vault}</span>
-          <small>{webCopy(locale, "Shared pool · Testnet USDC")}</small>
-        </span>
-      </span>
-      <RiArrowRightSLine className={styles.vaultGo} size={20} aria-hidden="true" />
-    </Link>
-
-    {/* The disaster as a photo card. Its urgency is the disaster's own status in the Vault (a 2004 disaster's appeal is
-        open, never "Happening now"); the news is its dated source, with the publisher's logo and name (owner: the
-        source should look credible). The article keeps the date it was published, never sold as new. The logo is only ever
-        the source's attribution: beside the outlet's name, and a link to the article itself (Orchestrator, 17 Dec 2026), so
-        the card is an article under one stretched link to the cause, not a link holding a link. */}
-    {news ? <article className={styles.news} data-web-only data-testid="web-home-news">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={news.showcase.banner.src} alt="" width={440} height={158} loading="lazy" style={{ objectPosition: news.showcase.banner.position }} />
-      <span className={styles.newsTop}>
-        <b className={styles.newsStatus} data-past={news.showcase.past || !takesDonations(news.disaster) || undefined}><i aria-hidden="true" />
-          {takesDonations(news.disaster) ? vaultCopy(news.showcase.past ? "Appeal open" : "Happening now")
-            : disasterStatus(news.disaster, showcaseLocale(locale), vaultCopy)}</b>
-        <IllustrationChip copy={vaultCopy} />
-      </span>
-      <span className={styles.newsFoot}>
-        <span className={styles.newsCopy}>
-          <a className={styles.newsSource} href={news.showcase.news[0].url} target="_blank" rel="noopener noreferrer">
-            <NewsMark news={news.showcase.news[0]} size={18} />
-            <b>{news.showcase.news[0].outlet}</b><span>· <NewsDay day={news.showcase.news[0].date} /></span>
-            <RiArrowRightUpLine size={14} aria-hidden="true" /></a>
-          <b className={styles.newsTitle}>{newsTitle(news.showcase, locale)}</b>
-          {newsMeta(news.disaster, locale, vaultCopy)}
-        </span>
-        <span className={styles.newsDonate}>{newsAction(news.disaster, vaultCopy)}<RiArrowRightSLine size={18} aria-hidden="true" /></span>
-      </span>
-      <Link className={styles.newsGo} href={news.href} aria-label={`${newsTitle(news.showcase, locale)}, ${newsAction(news.disaster, vaultCopy)}`} />
-    </article> : news === undefined ? <span className={`${styles.newsWait} sl-skel`} data-web-only aria-hidden="true" /> : null}
+      }</HeroCarousel>
+    </section> : waiting ? <section className={`${styles.leadWaiting} sl-skel`} data-web-only data-web-lead aria-hidden="true" /> : null}
 
     {week.length > 0 ? <section className={styles.week} data-web-only aria-labelledby="web-week-title">
       <div className={styles.weekHead}>
         <h2 id="web-week-title">{webCopy(locale, "This week on Salapi")}</h2>
         <Link href="/causes" data-tab-link="">{homeCopy(locale, "See all")}</Link>
       </div>
-      <ol className={styles.weekList}>
-        {week.map((cause, index) => {
-          const progress = homeCauseProgress(cause);
-          const money = weekMoney(cause);
-          const body = <>
-            <span className={styles.rank} aria-hidden="true">{String(index + 2).padStart(2, "0")}</span>
+      <ul className={styles.weekList}>
+        {week.map(cause => {
+          const percent = homeCauseProgress(cause);
+          const { raised, goal } = money(cause);
+          return <li key={cause.id}>{opener(cause, styles.row, "web-week-row", <>
             <span className={styles.thumb}>{cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="112px" minWidth={128} /> : null}</span>
             <span className={styles.rowCopy}>
               <strong>{cause.title}</strong>
-              <span className={styles.rowBy} data-testid="web-week-organizer">
-                {organizer(cause, 20)}<span className={styles.rowCat}>{homeCopy(locale, cause.category)}</span>
-              </span>
-              <span className={styles.rowMoney} data-testid="web-week-money">{money.raised === null ? VALUE_UNAVAILABLE[locale] : <>
-                <b>{money.raised}</b> {money.goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", money.goal) : causesCopy(locale, "raised")}
+              <span className={styles.rowMoney} data-testid="web-week-money">{raised === null ? VALUE_UNAVAILABLE[locale] : <>
+                <b>{raised}</b> {goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", goal) : causesCopy(locale, "raised")}
               </>}</span>
-              <span className={styles.rowBar}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span><b>{progress}%</b></span>
+              <span className={styles.rowBar}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, percent)}%` }} /></span><b>{percent}%</b></span>
             </span>
-          </>;
-          const action = opener(cause);
-          return <li key={cause.id}>
-            {action ? <button type="button" className={styles.row} aria-haspopup="dialog" aria-label={`${webCopy(locale, "Quick donate")}: ${cause.title}`} {...action} data-testid="web-week-row">{body}</button>
-              : <Link href={homeCauseHref(cause.id)} className={styles.row}>{body}</Link>}
-          </li>;
+          </>)}</li>;
         })}
-      </ol>
+      </ul>
+    </section> : waiting ? <section className={`${styles.weekWaiting} sl-skel`} data-web-only aria-hidden="true" /> : null}
+
+    {more.length > 0 ? <section className={styles.more} data-web-only aria-labelledby="web-more-title">
+      <div className={styles.moreHead}>
+        <h2 id="web-more-title">{webCopy(locale, "More causes")}</h2>
+        <Link href="/causes" data-tab-link="">{homeCopy(locale, "See all")}</Link>
+      </div>
+      <ul className={styles.moreList} data-size="web">
+        {more.map(cause => {
+          const { raised, goal } = money(cause);
+          const by = cause.organizer;
+          return <li key={cause.id}>{opener(cause, causeSwipeCardClass, "web-more-card", <CauseSwipeCard title={cause.title} percent={homeCauseProgress(cause)}
+            photo={<>{cause.coverSrc ? <MediaImg className={styles.cover} src={cause.coverSrc} alt="" loading="lazy" sizes="420px" minWidth={640} /> : null}{showcaseOf(cause) ? illustrated : null}</>}
+            organizer={by ? by.handle ? `@${by.handle}` : `${by.wallet.slice(0, 6)}…${by.wallet.slice(-4)}` : null} photoUrl={by ? photos.get(by.wallet) ?? null : null} place={by?.place}
+            tag={tagLine(cause)} note={daysLine(cause)} raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={goal} />)}</li>;
+        })}
+      </ul>
     </section> : null}
 
-    <a href="/web?version=phone" className={styles.phoneSwitch} data-web-only data-testid="web-phone-version">
-      <RiSmartphoneLine size={18} aria-hidden="true" />{webCopy(locale, "Phone version")}
-    </a>
+    {/* The disaster in the news, with its dated source: the outlet's name beside its own logo, a link to the article. */}
+    {news && source ? <article className={styles.news} data-web-only data-testid="web-home-news">
+      <span className={styles.newsPhoto}><MediaImg className={styles.cover} src={news.coverSrc!} alt="" loading="lazy" sizes="720px" minWidth={828} />{illustrated}</span>
+      <div className={styles.newsCopy}>
+        <a className={styles.newsSource} href={source.url} target="_blank" rel="noopener noreferrer">
+          <NewsMark news={source} size={20} /><b>{source.outlet}</b><span>· <NewsDay day={source.date} /></span><RiArrowRightUpLine size={14} aria-hidden="true" /></a>
+        <h2>{news.title}</h2>
+        <div className={styles.newsBy}>{organizer(news, 28)}</div>
+        {progress(news)}
+        {actions(news, "web-news-donate")}
+      </div>
+    </article> : null}
+
+    {/* Always drawn, so it carries the mark that spreads Home across the window (app/globals.css). */}
+    <section className={styles.start} data-web-only data-web-wide aria-labelledby="web-start-title">
+      {/* eslint-disable-next-line @next/next/no-img-element -- a small drawing from this origin, drawn as is */}
+      <img src="/you-doodles/your-causes.png" alt="" width={96} height={96} loading="lazy" />
+      <div><h2 id="web-start-title">{webCopy(locale, "Need help for something near you?")}</h2><p>{webCopy(locale, "A photo and your story are enough to begin.")}</p></div>
+      <Link href="/create" data-tab-link=""><RiAddLine size={20} aria-hidden="true" />{homeCopy(locale, "Start a cause")}</Link>
+    </section>
 
     {open ? <WebQuickDonate key={open.id} cause={open} onClose={() => setOpen(null)} /> : null}
   </>;
@@ -346,10 +306,11 @@ function HeroSlide({ cause, current, paused, near, priority, entry, onEdge, chil
   near: boolean; priority: boolean; entry: { visit: number; last: boolean } | null; onEdge: (by: 1 | -1) => void; children: ReactNode }) {
   const photos = causeStoryPhotos(cause);
   const story = useWebStory(photos.length, { active: current && !paused, onEdge, entry });
-  return <div className={`${styles.heroSlide} ${story.frameClass}`} role="group" aria-roledescription="slide" aria-label={cause.title}
-    inert={!current} data-hero-slide {...story.frame}>
-    <WebStoryPhotos story={story} photos={photos} sizes="760px" minWidth={828} loading={near ? "eager" : "lazy"} priority={priority}
-      ahead={current} barsClassName={styles.heroBars} />
+  return <div className={styles.heroSlide} role="group" aria-roledescription="slide" aria-label={cause.title} inert={!current} data-hero-slide>
+    <div className={`${styles.heroPhoto} ${story.frameClass}`} {...story.frame}>
+      <WebStoryPhotos story={story} photos={photos} sizes="840px" minWidth={828} loading={near ? "eager" : "lazy"} priority={priority}
+        ahead={current} barsClassName={styles.heroBars} />
+    </div>
     {children}
   </div>;
 }

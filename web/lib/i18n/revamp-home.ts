@@ -100,6 +100,7 @@ export const HOME_COPY = {
   "funded on Testnet": ["naipon sa Testnet", "terkumpul di Testnet", "đã góp trên Testnet"],
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
   "View cause": ["Tingnan ang fundraiser", "Lihat galang dana", "Xem mục đích"],
+  "Create a cause": ["Gumawa ng fundraiser", "Buat galang dana", "Tạo mục đích"],
   "Start a cause": ["Magsimula ng fundraiser", "Mulai galang dana", "Tạo mục đích gây quỹ"],
   "Previous cause": ["Naunang fundraiser", "Galang dana sebelumnya", "Mục đích trước"],
   "Next cause": ["Susunod na fundraiser", "Galang dana berikutnya", "Mục đích tiếp theo"],

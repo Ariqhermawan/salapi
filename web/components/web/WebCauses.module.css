@@ -13,7 +13,7 @@
 .page h1, .page h2, .page h3, .page p { margin: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 24px; height: 56px; margin-bottom: 24px; }
 .head h1 { margin: 0; font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
-.search { display: flex; align-items: center; gap: 8px; width: min(380px, 40%); height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
+.search { display: flex; align-items: center; gap: 8px; width: 264px; height: 44px; padding: 0 14px; border-radius: 999px; background: var(--sl-primary-10); color: var(--sl-primary); }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--sl-ink); font: inherit; font-size: 15px; outline: none; }
 .search input::placeholder { color: var(--sl-sub); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--sl-primary); }
@@ -205,7 +205,7 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .hl[data-big] .hlBody { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 .hlPhoto { height: 180px; }
 /* The photo gives way on a short screen (1366 x 768) so Read story and Donate stay above the dock. */
-.hl[data-big] .hlPhoto { height: auto; min-height: min(400px, calc(100dvh - 470px)); }
+.hl[data-big] .hlPhoto { height: auto; min-height: min(440px, calc(100dvh - 438px)); }
 .hlCopy { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 18px 20px 20px; }
 .hl[data-big] .hlCopy { justify-content: center; gap: 12px; padding: 26px 28px; }
 .hl[data-big] .money { margin-top: 4px; }

@@ -49,7 +49,7 @@ export default function WebVault({ copy, locale, running, stories, fallback, ste
     <div className={styles.main}>
       <header className={styles.title}>
         <button type="button" className={styles.back} aria-label={copy("Back")} onClick={onBack}>{Ico.back({ size: 20, c: "var(--sl-ink)" })}</button>
-        <h1>Disaster Vault</h1>
+        <h1 data-long="">Disaster Vault</h1>
         {running ? <span>· {(running === 1 ? copy("1 disaster running") : copy("{n} disasters running")).replace("{n}", String(running))}</span> : null}
       </header>
       {stories === null ? <div className={`${styles.banner} sl-skel`} aria-hidden="true" />

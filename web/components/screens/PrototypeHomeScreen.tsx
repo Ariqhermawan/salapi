@@ -161,10 +161,6 @@ export type PrototypeHomeLiveData = {
   wallet: { address: string; pesos: number; nativeStroops?: string; asset?: "USDC"; usdcUnits?: string; xlmAvailableStroops?: string } | null;
   walletLoading: boolean;
   walletError: string;
-  vaultBalanceStroops: string | null;
-  /** The USDC vault's pool, already exact dollars ("$12.34"; phase only, [C8]). Null for the XLM vault, which reads "≈ $". */
-  vaultExactLabel?: string | null;
-  vaultLoading: boolean;
   catalog: HomeCauseCatalog & { status: "loading" | "ready" | "unavailable"; listed?: HomeListedCauses };
   /** The LIVE strip's confirmed Cause v2 donations, read after Home's own data has settled; null until then. */
   recentDonations?: HomeRecentDonations | null;
@@ -178,7 +174,7 @@ export type PrototypeHomeLiveData = {
 
 /** The web version's own parts of Home (components/web/WebHome.tsx), drawn inside Home's box so the wallet card, actions
  *  and LIVE strip are this screen's own, laid out across a computer's window (PrototypeHomeScreen.module.css). */
-export type HomeWebParts = (parts: { causes: HomeCause[]; vault: ReactNode }) => ReactNode;
+export type HomeWebParts = (parts: { causes: HomeCause[] }) => ReactNode;
 
 /** The web version's Light/Dark switch beside the bell (owner, 17 Dec 2026). It keeps the choice You › Appearance keeps
  *  (lib/ui/theme-store.ts), so both stay in step and a reload opens on it. From Device it goes to the other look from
@@ -421,7 +417,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
 
     {organizer ? <div className={styles.organizer}>{organizer.list}</div> : null}
     {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
-    {liveData && web?.({ causes: openCauses, vault: <HomeVaultValue balance={liveData.vaultBalanceStroops} exact={liveData.vaultExactLabel ?? null} loading={liveData.vaultLoading} fallback={copy("View vault")} /> })}
+    {liveData && web?.({ causes: openCauses })}
 
     <Below organizer={!!organizer}>
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :
@@ -563,20 +559,6 @@ function Action({ href, label, children, disabled = false }: { href: string; lab
   return disabled
     ? <button type="button" className={styles.action} aria-label={label} disabled>{content}</button>
     : <Link prefetch={false} href={href} className={styles.action} aria-label={label}>{content}</Link>;
-}
-
-function HomeVaultValue({ balance, exact, loading, fallback }: { balance: string | null; exact: string | null; loading: boolean; fallback: string }) {
-  const { locale } = useT();
-  const { prices } = useMarketPrices();
-  // The USDC vault is dollars, exactly (no quote, no "≈"); the XLM vault is a market estimate, as before.
-  // A re-read that moves the pool rolls the figure (MoneyFlow); the first value, kept or read, is drawn still.
-  if (exact !== null && !loading) return <MoneyFlow value={exact} />;
-  const value = balance === null ? null : formatMarketValue(balance, prices, locale);
-  // While the pool is read, the figure's own place shimmers; a figure that cannot be read becomes the plain link text.
-  if (loading) return <span className={styles.tileValueLoading} role="status" aria-busy="true" data-home-vault-loading>
-    <span className="sr-only">{entryCopy(locale, "Loading vault balance")}</span><span className={`${styles.tileValueSkeleton} sl-skel`} aria-hidden="true" />
-  </span>;
-  return value ? <>≈ <MoneyFlow value={value} /></> : <>{fallback}</>;
 }
 
 function CauseCard({ cause, featured }: { cause: PrototypeCause; featured: boolean }) {

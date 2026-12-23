@@ -15,6 +15,7 @@ import {
 } from "@remixicon/react";
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
 import { activeTab, TAB_LINK_ATTR, tabBarHidden, tabLinkTarget, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
@@ -30,6 +31,9 @@ export default function BottomNav() {
   const params = useSearchParams();
   const router = useRouter();
   const { t, locale } = useT();
+  // The web version draws this bar as the menu in the page's top row (app/globals.css): slim once the page has scrolled.
+  const web = useWebView();
+  const [slim, setSlim] = useState(false);
   const warmed = useRef(new Set<string>());
   const hidden = tabBarHidden(path, params);
   // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
@@ -68,6 +72,15 @@ export default function BottomNav() {
     return () => window.clearTimeout(timer);
   }, [tapped]);
 
+  useEffect(() => {
+    const main = document.getElementById("app-content");
+    if (hidden || !web || !main) return;
+    const onScroll = () => setSlim(main.scrollTop > 18);
+    onScroll();
+    main.addEventListener("scroll", onScroll, { passive: true });
+    return () => main.removeEventListener("scroll", onScroll);
+  }, [hidden, web]);
+
   // Once the screen's own data has settled, warm the other tab screens in full while the phone is idle (their server
   // parts carry no data; each reads its own on the client), so a tap switches at once instead of waiting on a server
   // round trip. Never while the screen is still loading, never on Data Saver or a 2G/3G-class connection: the warm-up
@@ -97,11 +110,12 @@ export default function BottomNav() {
   // screens have no app nav (source `App.tsx`, `inFlow`). The rules live in `lib/ui/app-tabs.ts`.
   if (hidden) return null;
 
+  const create = homeCopy(locale, "Cause");
   const items: Tab[] = [
     { id: "/app", label: t("nav.home"), icon: ({ size, active } = {}) => active ? <RiHome5Fill size={size} /> : <RiHome5Line size={size} /> },
     // Donate's word is shared with Home's causes section and the Donate page's title (lib/i18n/revamp-home.ts).
     { id: "/causes", label: donateTabWord(locale), icon: ({ size, active } = {}) => active ? <RiHandHeartFill size={size} /> : <RiHandHeartLine size={size} /> },
-    { id: "/create", label: homeCopy(locale, "Cause"), icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
+    { id: "/create", label: web ? <><span className="sl-tabbar-short">{create}</span><span className="sl-tabbar-long">{homeCopy(locale, "Create a cause")}</span></> : create, icon: ({ size } = {}) => <RiAddLine size={size} />, fab: true },
     { id: "/activity", label: t("nav.activity"), icon: ({ size, active } = {}) => active ? <RiPulseFill size={size} /> : <RiPulseLine size={size} /> },
     // The tab at /you is named Profile in every language (Ariq, 17 Dec 2026, tester D7); the route stays /you.
     { id: "/you", label: t("nav.profile"), icon: ({ size, active } = {}) => active ? <RiUserFill size={size} /> : <RiUserLine size={size} /> },
@@ -114,7 +128,9 @@ export default function BottomNav() {
   return (
     <TabBar
       label={t("nav.main")}
-      items={items}
+      // Narrow windows show the icons alone, so there the words come with the pointer.
+      items={web ? items.map(item => ({ ...item, title: item.fab ? homeCopy(locale, "Create a cause") : String(item.label) })) : items}
+      slim={web && slim}
       active={active}
       onNav={(id) => {
         // A tab's base URL must still clear query/hash state on its section.

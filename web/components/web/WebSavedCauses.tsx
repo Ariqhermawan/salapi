@@ -1,5 +1,6 @@
 "use client";
 
+import { longTitle } from "@/lib/ui/web-title";
 import { useEffect, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { RiArrowLeftSLine, RiBookmarkFill } from "@remixicon/react";
@@ -46,7 +47,7 @@ export default function WebSavedCauses({ catalogLoading, catalogError, onRetryCa
   return <div ref={page} className={`${causes.page} ${styles.page}`} data-web-only data-web-wide data-web-saved>
     <header className={styles.head}>
       <button type="button" className={styles.back} aria-label={copy("Back")} onClick={onBack}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
-      <h1>{copy("Saved causes")}</h1>
+      <h1 data-long={longTitle(copy("Saved causes"))}>{copy("Saved causes")}</h1>
       {listed ? <small>{(saved.length + offCatalog.length).toLocaleString("en-US")}</small> : null}
     </header>
     {catalogError ? notice(copy("The Causes catalog is unavailable. Refresh and try again."), onRetryCatalog ? retry(onRetryCatalog) : null, true) : null}
