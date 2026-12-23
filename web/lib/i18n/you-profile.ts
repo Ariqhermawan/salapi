@@ -55,6 +55,10 @@ export const YOU_COPY = {
   "Proof": ["Patunay", "Bukti", "Bằng chứng"],
   "Payout": ["Payout", "Pencairan", "Khoản rút"],
   "Posted proof for stage {n}": ["Nag-post ng patunay para sa yugto {n}", "Mengunggah bukti untuk tahap {n}", "Đã đăng bằng chứng cho giai đoạn {n}"],
+  // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
+  "Posted proof": ["Nag-post ng patunay", "Mengunggah bukti", "Đã đăng bằng chứng"],
+  "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "Withdrawal": ["Pag-withdraw", "Penarikan", "Lần rút"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Payout for stage {n}": ["Payout para sa yugto {n}", "Pencairan tahap {n}", "Khoản rút giai đoạn {n}"],
   "View on Stellar": ["Tingnan sa Stellar", "Lihat di Stellar", "Xem trên Stellar"],

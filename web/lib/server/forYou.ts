@@ -2,7 +2,7 @@ import "server-only";
 import { StrKey } from "@stellar/stellar-sdk";
 import { causeRouteId } from "@/lib/cause-deployment";
 import { readAccountWallet } from "@/lib/server/accountWallet";
-import { causeV2DeploymentByContract } from "@/lib/server/causeDeployments";
+import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 export type ForYouRead = { ok: true; donated: { id: string; at: number }[]; followedWallets: string[] } | { ok: false };
@@ -13,7 +13,7 @@ const MAX_GIFTS = 200;
 const MAX_FOLLOWS = 500;
 
 /**
- * "For you" on Causes (owner decision 14 Dec 2026): the signed-in account's own confirmed Cause v2/v3 gifts (route id,
+ * "For you" on Causes (owner decision 14 Dec 2026): the signed-in account's own confirmed gifts since Cause v2 (route id,
  * time) and the organizer wallets it follows. Read only for that account, by the server-verified session, and only
  * returned to it; nothing is stored or shown to anyone else. A guest, an anonymous session or a failed read: not ok, and
  * Causes keeps the general order.
@@ -32,7 +32,7 @@ export async function readForYouSignals(): Promise<ForYouRead> {
     ]);
     if (gifts.error || follows.error || !Array.isArray(gifts.data) || !Array.isArray(follows.data)) return { ok: false };
     const donated = gifts.data.flatMap(row => {
-      const deployment = causeV2DeploymentByContract(row.contract_id);
+      const deployment = causeDeploymentByContract(row.contract_id);
       const at = Date.parse(String(row.confirmed_at)) / 1_000;
       const id = String(row.campaign_id);
       return deployment && deployment.key !== "v1" && /^\d{1,20}$/.test(id) && Number.isFinite(at)

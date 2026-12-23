@@ -16,6 +16,7 @@ import { sparkAt } from "@/components/ui/react-bits/spark";
 import { useWebLayoutShown } from "@/components/WebView";
 import { monthOf } from "@/components/YouProfile";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
@@ -57,8 +58,8 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
   const title = seedCauseTitle({ routeId: cause.route }, cause.title, locale);
   const handle = cause.organizer.handle;
   const headline = item.kind === "update" ? item.title
-    : item.kind === "proof" ? c("Posted proof for stage {n}", { n: item.stage ?? 1 })
-      : item.cause.asset === "USDC" ? c("Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
+    : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
+      : item.cause.asset === "USDC" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
   return <article className={styles.card} data-news-kind={item.kind}>
     <Link className={styles.banner} href={causeHref(cause.route)} prefetch={false}>
       <Thumb cause={cause} />
@@ -74,10 +75,11 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
           <time dateTime={item.at}>{now === null ? "\u00a0" : newsTime(item.at, now, locale)}</time>
         </span>
         <span className={styles.kind} data-kind={item.kind}><Icon size={14} aria-hidden="true" />
-          {c(item.kind === "update" ? "Update" : item.kind === "proof" ? "Proof" : "Payout")}</span>
+          {c(item.kind === "update" ? "Update" : item.kind === "proof" ? "Proof" : item.stage ? "Payout" : "Withdrawal")}</span>
       </div>
       {headline ? <h3 className={styles.headline}>{headline}</h3> : null}
       {item.kind === "update" && item.body ? <p className={styles.text}>{item.body}</p> : null}
+      {item.note ? <p className={styles.text}>{withdrawalNoteText(item.note, locale)}</p> : null}
       {item.kind === "update" && item.media?.length ? <Media media={item.media} /> : null}
       {item.transactionHash ? <a className={styles.onChain} href={txLink(item.transactionHash)} target="_blank" rel="noopener noreferrer">
         <RiCheckboxCircleFill size={16} aria-hidden="true" />{c("View on Stellar")}</a> : null}

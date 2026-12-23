@@ -3,6 +3,7 @@
  * it: which causes the tabs ask for, and how a news card writes its time.
  */
 import type { OrganizerCause } from "./cause-organizer.ts";
+import type { CauseV5HomeRow } from "./cause-v5-view.ts";
 import type { Locale } from "./i18n/config.ts";
 import type { OrganizerActivityItem } from "./organizer-activity.ts";
 import type { YouGift } from "./you-profile.ts";
@@ -16,11 +17,12 @@ const SAVED_ROUTE = /^(?:[1-9]\d{0,19}|v[2345]-[1-9]\d{0,19})$/;
 /** `units`: the account's confirmed gifts to it, added up in its asset's seven-decimal units; only its owner sees it
  *  (owner, 14 Dec 2026: "so they are aware"). A public profile names the cause and month, never the amount. */
 export type SupportedCause = { route: string; firstAt: string; asset: YouGift["asset"]; units: string };
-/** `done`: the cause is finished (Released or Closed, the organizer page's Completed rule); You's Ongoing and Done
+/** `done`: the cause is finished (causeDone, the organizer page's Completed rule); You's Ongoing and Done
  *  filter reads it (owner, 14 Dec 2026). Absent in an older answer, read as ongoing. */
 export type YouCause = { route: string; title: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null }; done?: boolean };
-/** A finished cause by the catalog's on-chain state. */
-export const causeDone = (state: string) => state === "Released" || state === "Closed";
+/** A finished cause by its on-chain state: paid out or closed, and a Cause v5 that will never take a gift again. */
+const DONE = new Set(["Released", "Closed", "Ended", "Refunding", "Frozen"]);
+export const causeDone = (state: string) => DONE.has(state);
 /** `causes`: the supported and saved causes that verified. `news` and `saved` (ids, newest first) are null when unread.
  *  `kept`: what You last showed this account, drawn while the tabs are read again (it may lack a cause given to since). */
 export type YouTabsResult = ({ ok: true; causes: YouCause[]; news: OrganizerActivityItem[] | null; saved: string[] | null; kept?: true } | { ok: false })
@@ -39,6 +41,13 @@ export function organizedCauses(causes: readonly OrganizerCause[], wallet: strin
     organizer: { wallet, handle }, done: causeDone(cause.state), asset: cause.asset ?? "XLM", raised: cause.netTotal,
     manage: `/manage/${cause.version}-${cause.id}`,
   }));
+}
+
+/** The Cause v5 rows of "Your causes", from the organizer's own list: a cause hidden from the lists, stopped, or opened
+ *  while v5 is only a preview is still theirs, so the tab holds as many as its count. */
+export function organizedCausesV5(rows: readonly CauseV5HomeRow[], wallet: string, handle: string | null): YouOrganizedCause[] {
+  return rows.map(row => ({ route: row.routeId, title: row.title, coverSrc: row.photoUrl, organizer: { wallet, handle }, done: causeDone(row.state),
+    asset: "USDC", raised: row.donatedUnits, manage: `/manage/${row.routeId}` }));
 }
 
 /** One row per cause the account gave to, the newest gift first; `firstAt` is its first gift. */

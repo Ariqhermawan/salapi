@@ -76,7 +76,7 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
 }
 
 /** The contract refuses a proof on a frozen or a closed cause: the held fee and tips are no longer the organizer's. */
-const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
+export const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
 
 /** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step. */
 export function proofBlock(campaign: CauseV5Campaign, { rows, openReport, passkey }: Pick<CauseV5OrganizerInput, "rows" | "openReport" | "passkey">): CauseV5BlockReason | null {

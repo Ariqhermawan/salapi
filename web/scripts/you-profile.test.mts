@@ -209,6 +209,8 @@ test("News and Supported split into Ongoing and Done in one small row (owner, 14
   assert.equal(causeDone("Released"), true);
   assert.equal(causeDone("Closed"), true);
   for (const state of ["Funding", "AwaitingProof", "InReview", "Approved", "Refundable"]) assert.equal(causeDone(state), false, state);
+  // Cause v5's own states: it takes gifts while Open or Paused, and never again after any other.
+  assert.deepEqual(["Open", "Paused", "Ended", "Refunding", "Frozen"].map(causeDone), [false, false, true, true, true]);
   const server = readFileSync(new URL("../lib/server/youCauses.ts", import.meta.url), "utf8");
   assert.equal(server.match(/done: causeDone\((?:projected|cause)\.state\)/g)?.length, 2, "both the v2/v3 and the Cause v1 rows carry it");
   const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
@@ -257,8 +259,8 @@ type YouCausesExports = { readYouCauses(supported: string[], saved: string[]): P
 /** lib/server/youCauses.ts with Stellar, Supabase and the shared snapshot replaced. `campaign` answers per cause id;
  *  `username` per wallet (a throw is the registry not answering); `releases`: confirmed payout rows News finds. */
 function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = () => "GORG", username = async () => "organizer",
-  releases = [], phase = "off" }: { creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
-  phase?: string } = {}) {
+  releases = [], phase = "off", v5News = async () => [] }: { creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
+  phase?: string; v5News?: (read: { campaign: { id: bigint } }) => Promise<unknown[]> } = {}) {
   const calls: string[] = [];
   const snapshots: Array<{ key: string[]; args: unknown[]; answer: unknown }> = [];
   const feeds: unknown[] = [];
@@ -274,6 +276,7 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
     "@/lib/server/causeV5Rollout": { causeV5Phase: () => phase },
     "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { calls.push(`v5 ${id}`); return await campaign(`v5-${id}`)
       ? { contractId: "CV5", campaign: { id, title: `Cause v5 ${id}`, creator: "GORG", state: "Open" } } : null; } },
+    "@/lib/server/causeV5News": { causeV5Activity: v5News },
     "@/lib/server/causeV5Pages": { causeV5Pages: async (_contract: string, [{ id }]: Array<{ id: bigint }>) => new Map([[id, { photos: ["/cover.webp"] }]]) },
     "@/lib/server/causeV1Drafts": { readPublishedCausesByCampaign: async (contractId: string, ids: string[]) => {
       calls.push(`rows ${contractId} ${ids.join(",")}`);
@@ -352,6 +355,19 @@ test("a Cause v5 cause someone gave to or saved is listed beside the others, and
   assert.equal(off.calls.some(call => call.startsWith("v5 ")), false);
 });
 
+test("News has the withdrawals and proofs of a supported Cause v5, newest first, and one unread is never a shorter list", async () => {
+  const answers = async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } });
+  const event = (id: string, day: number) => ({ id, kind: "proof", at: `2026-12-${day}T00:00:00.000Z` });
+  const asked: string[] = [];
+  const on = youCausesWith(answers, { phase: "default", v5News: async ({ campaign }) => { asked.push(String(campaign.id)); return [event(`proof:v5-${campaign.id}:0`, 10 + Number(campaign.id))]; } });
+  const read = await on.exports.readYouCauses(["v3-1", "v5-7", "v5-8"], ["v5-9"]);
+  assert.deepEqual((read.news as Array<{ id: string }>).map(item => item.id), ["proof:v5-8:0", "proof:v5-7:0"]);
+  assert.deepEqual(asked, ["7", "8"], "a cause that is only saved has no News here");
+  const down = youCausesWith(answers, { phase: "default", v5News: async () => { throw new Error("down"); } });
+  const partial = await down.exports.readYouCauses(["v5-7"], []);
+  assert.deepEqual([partial.ok, partial.news, partial.causes?.length], [true, null, 1]);
+});
+
 test("News reads a payout's amount on Stellar when it shows it, never from a kept card", async () => {
   let reads = 0;
   const { exports, feeds } = youCausesWith(async id => {
@@ -384,4 +400,11 @@ test("Your causes: each cause the account started, with its Manage page, first a
   assert.match(tabs, /picked \?\? \(showOrganized \? "organized" :/);
   assert.match(tabs, /href=\{cause\.manage\}/);
   for (const key of ["Started", "Manage", "Manage {title}", "Manage all causes"]) assert.equal((YOU_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
+});
+
+test("Your causes takes every Cause v5 of the account from its own list, hidden and stopped ones too", () => {
+  const row = { routeId: "v5-7", title: "Books", photoUrl: null, state: "Frozen", organizerFeeBps: 300, category: "Education", createdAt: 1, donorCount: 2, unlisted: true,
+    donatedUnits: "250000000", goalUnits: "5000000000", withdrawableUnits: "0", withdrawnUnits: "0", poolUnits: "250000000" } as const;
+  assert.deepEqual(youCauses.organizedCausesV5([row], "GORG", "ariq"), [{ route: "v5-7", title: "Books", coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: true,
+    asset: "USDC", raised: "250000000", manage: "/manage/v5-7" }]);
 });
