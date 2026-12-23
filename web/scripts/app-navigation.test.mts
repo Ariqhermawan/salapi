@@ -739,8 +739,8 @@ test("screens end their flows through useExitFlow and sign-in hands over by repl
   assert.match(read("../components/screens/CauseV2EditScreen.tsx"), /exitFlow\(FLOW_EXITS\.step\(`\$\{hubPath\}\/edit`, window\.location\.pathname\), \{ refresh: true \}\)/);
   assert.match(read("../components/screens/CauseV2ManageScreen.tsx"), /exitFlow\(FLOW_EXITS\.step\(payoutPath, window\.location\.pathname\), \{ refresh: true \}\)/);
   const signIn = read("../components/screens/SignInScreen.tsx");
-  assert.match(signIn, /router\.replace\(next\)/);
+  assert.match(signIn, /const enter = \(to: string\) => start\(\(\) => void router\.replace\(to\)\);/);
   assert.match(signIn, /window\.location\.replace\(destination\)/);
   assert.match(signIn, /target\.location\.replace\(data\.url\)/);
-  assert.doesNotMatch(signIn, /router\.push\(next\)|location\.assign\(/);
+  assert.doesNotMatch(signIn, /router\.push\(|location\.assign\(/);
 });

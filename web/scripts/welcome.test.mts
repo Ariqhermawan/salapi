@@ -65,7 +65,10 @@ test("Continue with Google leaves for Sign in from the welcome, never through Ho
 test("on a computer and a phone Continue with Google signs in from the welcome, the Quick donate gate and Home in one tap, never in a popup; an in-app browser gets Sign in", () => {
   const hook = read("../components/useGoogleDirect.ts");
   // Wherever Sign in runs Option B on the canonical origin, with a client and Supabase (Welcome A, Ariq 20 Dec 2026).
-  assert.match(hook, /googleSignInPlan\(\{[\s\S]*?\}, GOOGLE_OWN_ORIGIN\)\.own !== null;/);
+  assert.match(hook, /const ownPlan = \(ownOrigin: string\) => googleSignInPlan\(\{[\s\S]*?\}, ownOrigin\)\.own !== null;/);
+  // Anything but the canonical origin only for the harness's own config, which production never has.
+  assert.match(hook, /harness \? \(\) => ownPlan\(ownOrigin\) : browserDirect, serverDirect\)/);
+  assert.match(hook, /const ownOrigin = harness\?\.ownOrigin \?\? GOOGLE_OWN_ORIGIN;/);
   const plan = (userAgent: string, standalone = false, maxTouchPoints = 5) => googleSignInPlan({ userAgent, maxTouchPoints, origin: GOOGLE_OWN_ORIGIN, standalone }).own;
   // Android Chrome: Chrome's account list over the page, Google's page behind it; iPhone Safari: Google's page in this tab.
   assert.equal(plan("Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"), "redirect");
@@ -79,14 +82,14 @@ test("on a computer and a phone Continue with Google signs in from the welcome, 
     "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36 trill_350000 BytedanceWebview/d8a21c6",
     "Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36",
   ]) assert.equal(plan(userAgent), null, userAgent);
-  assert.match(hook, /Boolean\(googleWebClientId\(\)\) && !isLocalPreview && supabaseConfigured\(\)/);
+  assert.match(hook, /Boolean\(googleWebClientId\(\)\) && !isLocalPreview && supabaseConfigured\(\) && ownPlan\(GOOGLE_OWN_ORIGIN\)/);
   // Google's page in this tab (Option B "redirect"), never a popup window (Farrel, 19 Dec 2026).
-  assert.match(hook, /createGoogleOwnDomain\(\{ clientId: googleWebClientId\(\), mode: "redirect", ownOrigin: GOOGLE_OWN_ORIGIN \}/);
+  assert.match(hook, /createGoogleOwnDomain\(\{ clientId, mode: "redirect", ownOrigin \}/);
   assert.doesNotMatch(hook, /mode: "popup"|window\.open/);
   // Chrome's account list first where Chrome has it, as on a phone: no await before it inside the click.
   assert.match(hook, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && direct;/);
-  assert.match(hook, /createGoogleSheet\(\{ clientId: googleWebClientId\(\), origin: window\.location\.origin \}, \{ credentials: navigator\.credentials \}/);
-  assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) return own\(next\);\s*void sheet\.run\(\)/);
+  assert.match(hook, /createGoogleSheet\(\{ clientId, origin: window\.location\.origin \}, \{ credentials: navigator\.credentials \}/);
+  assert.match(hook, /const start = useCallback\(\(next: string\) => \{\s*asked\.current = next;\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) return own\(next\);\s*const slow = setTimeout\([^\n]*\);\s*void sheet\.run\(\)/);
   assert.match(hook, /outcome === "page-now" && !own\(next\)/);
   assert.match(hook, /auth\.signInWithIdToken\(\{ provider: "google", token, nonce: rawNonce \}\)/);
   // The same end as Sign in: a real session, the post-login action, then the destination replaces the page.

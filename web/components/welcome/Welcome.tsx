@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { RiArrowRightLine, RiBookOpenLine, RiHeart3Fill } from "@remixicon/react";
+import { RiArrowRightLine, RiBookOpenLine, RiHeart3Fill, RiUserAddLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
-import { useGoogleDirect } from "@/components/useGoogleDirect";
+import { useGoogleDirect, type GoogleAtSignIn } from "@/components/useGoogleDirect";
 import AccountAvatar from "@/components/AccountAvatar";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
@@ -41,6 +41,10 @@ const onReducedMotion = (change: () => void) => {
   return () => query.removeEventListener("change", change);
 };
 
+/** The welcome as Sign in's own computer layout (components/web/WebSignIn, Ariq 23 Dec 2026): Google goes on to that
+ *  page's `next`, Continue as guest leaves it the way Not now does, and it says who invited the person and what failed. */
+export type WelcomeAtSignIn = GoogleAtSignIn & { next: string; busy: boolean; error: string | null; onGuest(): void };
+
 type Popup = { cause: HomeCause; story: boolean; photo: number } | null;
 
 /** A card put on screen while the page is hidden comes in still (Welcome.module.css .cause[data-calm]): a hidden page
@@ -55,9 +59,10 @@ function calmIfHidden(node: HTMLDivElement | null) {
  * Trending causes as one story each, over Home's door, with Continue with Google and Continue as guest. The phone layout
  * and the web version's are one screen (Welcome.module.css draws the web one on a computer). Every figure and gift is
  * the live catalog's and Stellar Testnet's: a confirmed gift shows as a toast and rolls the cause's figures; with none,
- * nothing moves. A cause's title opens Quick donate on its photos, Read full story on its story.
+ * nothing moves. A cause's title opens Quick donate on its photos, Read full story on its story. On a computer it is also
+ * the Sign in page itself (`atSignIn`).
  */
-export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null }) {
+export default function Welcome({ catalog, atSignIn }: { catalog: HomeCauseCatalog | null; atSignIn?: WelcomeAtSignIn }) {
   const { locale } = useT();
   const { dismiss } = useWelcome();
   const router = useRouter();
@@ -142,13 +147,18 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   // 2026; components/useGoogleDirect), so email is at Sign in's own address only (/signin?email=1). In an in-app browser Google
   // goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and nothing is marked
   // seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
-  const direct = useGoogleDirect();
-  const googleBusy = direct.phase !== "idle";
+  const direct = useGoogleDirect(atSignIn);
+  const googleBusy = direct.phase !== "idle" || !!atSignIn?.busy;
+  // On Sign in only: once Chrome's list was closed, failed or is slow to come up, Google's own page is one tap away.
+  const sheetNote = atSignIn && !googleBusy && direct.left !== "slow" ? direct.left : null;
+  const signInError = googleBusy || sheetNote ? null : atSignIn?.error;
+  const otherWay = atSignIn && direct.left && (direct.left !== "slow" || direct.phase === "opening");
   const signIn = useCallback((next: string) => {
     if (direct.start(next)) return;
     router.push(`/signin?next=${encodeURIComponent(next)}`);
   }, [direct, router]);
-  useEffect(() => { router.prefetch("/signin"); }, [router]);
+  const signingIn = !!atSignIn;
+  useEffect(() => { if (!signingIn) router.prefetch("/signin"); }, [router, signingIn]);
   // Gifts waiting to toast go with the popup open: its own feed shows them.
   const open = (mode: "photos" | "story") => { if (cause) { setToasts([]); setPopup({ cause, story: mode === "story", photo: story.at }); } };
   const close = useCallback(() => setPopup(null), []);
@@ -168,7 +178,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const offset = causes.slice(0, at).reduce((sum, item) => sum + causeStoryPhotos(item).length, 0) + story.at;
   const ahead = all.length > 1 ? [all[(offset + 1) % all.length], all[(offset + 2) % all.length]] : [];
 
-  return <section className={styles.root} role="dialog" aria-modal="true" aria-labelledby="welcome-title" data-welcome=""
+  return <section className={styles.root} role={atSignIn ? undefined : "dialog"} aria-modal={atSignIn ? undefined : true} aria-labelledby="welcome-title" data-welcome=""
     data-web={web || undefined} data-web-wide={web || undefined} data-paused={popup ? "" : undefined}
     data-empty={catalog && !causes.length ? "" : undefined} data-testid="welcome">
     {web ? <div className={styles.silk} aria-hidden="true">
@@ -247,19 +257,27 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
       <span className={styles.panelBrand}>{/* eslint-disable-next-line @next/next/no-img-element -- the app's own mark */}
         <img src="/salapi-mark-prototype.svg" width={40} height={40} alt="" />Salapi</span>
       <p className={styles.tk}><span className={styles.dot} aria-hidden="true" />{welcomeCopy(locale, "Live on Stellar Testnet")}</p>
+      {atSignIn?.invitedBy ? <p className={styles.invited} data-testid="signin-invited"><RiUserAddLine size={16} aria-hidden="true" />
+        {entryCopy(locale, "@{name} invited you", { name: atSignIn.invitedBy })}</p> : null}
       <h1 id="welcome-title" className={styles.ttl} aria-label={welcomeCopy(locale, "Community giving, traced on-chain.")}>
         <span aria-hidden="true"><span className={styles.dim}>{title[0][0]}</span>{title[0][1]}<br />
           <span className={styles.dim}>{title[1][0]}</span>{title[1][1]}</span>
       </h1>
+      {signInError ? <p className={styles.alert} role="alert">{signInError}</p> : null}
       <div className={styles.btns}>
         <button ref={google} type="button" className={`${styles.btn} ${styles.pri}`} data-testid="welcome-google"
           disabled={googleBusy} aria-busy={googleBusy || undefined}
-          onClick={() => { sparkAt(google.current, { color: "#fff" }); signIn(pathname || "/"); }}>
+          onClick={() => { sparkAt(google.current, { color: "#fff" }); signIn(atSignIn?.next ?? (pathname || "/")); }}>
           <span className={styles.gg} aria-hidden="true"><GoogleMark size={16} /></span>{direct.phase === "signing"
-            ? entryCopy(locale, "Signing you in…") : direct.phase === "opening" ? entryCopy(locale, "Opening Google…")
+            ? entryCopy(locale, "Signing you in…") : googleBusy ? entryCopy(locale, "Opening Google…")
               : welcomeCopy(locale, "Continue with Google")}</button>
         <button ref={guest} type="button" className={`${styles.btn} ${styles.gst}`} data-testid="welcome-guest"
-          onClick={() => { sparkAt(guest.current, { color: "#fff" }); dismiss(); }}>{welcomeCopy(locale, "Continue as guest")}</button>
+          onClick={() => { sparkAt(guest.current, { color: "#fff" }); dismiss(); atSignIn?.onGuest(); }}>{welcomeCopy(locale, "Continue as guest")}</button>
+        {sheetNote ? <p className={styles.note} role="status">{entryCopy(locale, sheetNote === "again"
+          ? "Google's account list closed. Tap Continue with Google to choose an account again."
+          : "Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.")}</p> : null}
+        {otherWay ? <button type="button" className={styles.other} onClick={direct.other}
+          disabled={googleBusy && direct.left !== "slow"}>{entryCopy(locale, "Other way to sign in with Google")}</button> : null}
         <p className={styles.pwr}><span>{welcomeCopy(locale, "Powered by")}</span>
           {/* eslint-disable-next-line @next/next/no-img-element -- the landing's own Stellar wordmark */}
           <img src="/landing/assets/stellar.png" width={64} height={16} alt="Stellar" /></p>
@@ -267,7 +285,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
     </section>
 
     {/* The cause as Home reads it again after each gift, so the popup's figures follow it. */}
-    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} photo={popup.photo} onClose={close} /> : null}
+    {popup && computer ? <WebQuickDonate cause={popupCause ?? popup.cause} story={popup.story} photo={popup.photo} onClose={close} atSignIn={atSignIn} /> : null}
     {popup && !computer ? <WelcomeSheet cause={popupCause ?? popup.cause} story={popup.story} photo={popup.photo} onClose={close} onSignIn={signIn} /> : null}
   </section>;
 }

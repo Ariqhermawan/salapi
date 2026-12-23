@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
 import { openHomeCauses } from "@/lib/home-campaigns";
@@ -6,6 +7,7 @@ import { referralCodeFromNext } from "@/lib/referral";
 import { firstHomeCauses } from "@/lib/server/causePublicRoutes";
 import { readReferralInviter } from "@/lib/server/referrals";
 import { googleSignInHarness, harnessSignInPhotos } from "@/lib/server/e2eHarness";
+import { WEB_VIEW_COOKIE, isWebView } from "@/lib/web-view";
 
 // An invite link (`/r/CODE`) redirects here, so its share preview names Salapi, not the sign-in step.
 export const metadata: Metadata = {
@@ -31,9 +33,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const invitedBy = inviter?.status === "found" ? inviter.username : null;
   // Development and CI E2E only (null in production): on-page Google sign-in against mocked Google and Auth.
   const googleHarness = await googleSignInHarness();
+  // The web version tells the causes as the welcome does; a phone is sent only their photos.
+  const web = isWebView((await cookies()).get(WEB_VIEW_COOKIE)?.value);
   return (
     <Suspense fallback={null}>
-      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} photos={photos} />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} photos={photos} catalog={web ? catalog : null} />
     </Suspense>
   );
 }

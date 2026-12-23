@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiGoogleFill, RiUserAddLine } from "@remixicon/react";
@@ -10,6 +11,7 @@ import { useT } from "@/components/I18nProvider";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { markSignInPending } from "@/lib/entry-toast";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { orReload } from "@/lib/ui/or-reload";
 import { moneyCopy, moneyMessage } from "@/lib/i18n/revamp-money";
 import { authRedirectPath } from "@/lib/authRedirect";
 import { safeAppFallback } from "@/lib/ui/app-navigation";
@@ -18,11 +20,15 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { initializeWallet } from "@/app/wallet-setup-actions";
 import { applySignInReferral } from "@/app/referral-actions";
 import { signupReturnPath } from "@/lib/referral";
+import type { HomeCauseCatalog } from "@/lib/home-campaigns";
 import GoogleSignIn, { googleSignInConfig, type GoogleSignInConfig } from "@/components/GoogleSignIn";
 import { useWebLayoutShown } from "@/components/WebView";
 import MediaImg from "@/components/ui/MediaImg";
-import WebSignInStage from "@/components/web/WebSignInStage";
 import styles from "./SignInPreview.module.css";
+
+/** A computer's layouts, each loaded only where it shows: a phone never fetches the welcome or the stage for Sign in. */
+const WebSignIn = dynamic(() => orReload(import("@/components/web/WebSignIn")));
+const WebSignInStage = dynamic(() => orReload(import("@/components/web/WebSignInStage")));
 
 /** Fewer open causes than this and the wall would repeat itself in every row: the source's drawing is shown instead. */
 const WALL_MIN = 3;
@@ -44,9 +50,13 @@ function PhotoWall({ photos }: { photos: readonly string[] }) {
  *  was on (source `backOut`), never on to `next`. A referral link shows who invited the person (01b). Email and password
  *  (team and test accounts) are at `/signin?email=1`, left off the public screen to keep it short: that hides the form, it
  *  protects nothing. `photos` are the open causes' covers the server read; with too few the source's drawing stands in.
+ *  In the web version on a computer this page is the guest welcome (Ariq, 23 Dec 2026: Welcome A v2, WebSignIn), told
+ *  from `catalog`, the same causes; the email form, the admin host and a build without sign-in keep the card.
  *  With NEXT_PUBLIC_GOOGLE_WEB_CLIENT_ID set, Google signs in on this page (GoogleSignIn) and the redirect
  *  flow below stays the fallback; unset, this screen is exactly the redirect flow. */
-export default function SignInScreen({ invitedBy = null, googleHarness = null, photos = [] }: { invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; photos?: readonly string[] }) {
+export default function SignInScreen({ invitedBy = null, googleHarness = null, photos = [], catalog = null }: {
+  invitedBy?: string | null; googleHarness?: GoogleSignInConfig | null; photos?: readonly string[]; catalog?: HomeCauseCatalog | null;
+}) {
   const router = useRouter();
   const { t, locale } = useT();
   const web = useWebLayoutShown();
@@ -82,17 +92,25 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
   const authError = submitError ?? urlError;
 
   // Sign-in hands over to the screen it was for: replace, so Back from there never reopens Sign in.
-  const enter = () => start(() => void router.replace(next));
+  const enter = (to: string) => start(() => void router.replace(to));
 
-  async function google() {
+  // Said on the page, never in the provider's own words. A gift's sign-in keeps that gift as where to go on to.
+  function stopped(to: string, message: string) {
+    submitting.current = false;
+    setBusy(false);
+    setSubmitError(message);
+    if (to !== next) router.replace(`/signin?next=${encodeURIComponent(to)}`);
+  }
+
+  async function google(to: string = next) {
     if (submitting.current) return;
-    if (!configured) return enter();
+    if (!configured) return enter(to);
     submitting.current = true;
     setBusy(true);
     setSubmitError(null);
     try {
       const embeddedInLanding = window.self !== window.top;
-      const oauthNext = embeddedInLanding && !requestedNext && !adminHost ? "/" : next;
+      const oauthNext = embeddedInLanding && !requestedNext && !adminHost ? "/" : to;
       // Keep the requested in-app destination in a short-lived first-party
       // cookie. The callback URL stays exact (and therefore remains on the
       // Supabase allow-list) while the path survives the external OAuth hop.
@@ -115,26 +133,14 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
           ...(isAdminHost(window.location.hostname) ? { queryParams: { prompt: "select_account" } } : {}),
         },
       });
-      if (error) {
-        submitting.current = false;
-        setBusy(false);
-        setSubmitError(error.message || m("Couldn't start Google sign-in."));
-      } else if (data.url) {
+      if (!error && data.url) {
         const target = window.top ?? window;
         // Replace Sign in with the provider hop, so Back after returning signed in does not reopen it.
         target.location.replace(data.url);
-      } else {
-        submitting.current = false;
-        setBusy(false);
-        setSubmitError(m("Couldn't start Google sign-in."));
-      }
+      } else stopped(to, m("Couldn't start Google sign-in."));
       // success → browser is redirecting to Google
-    } catch (e) {
-      submitting.current = false;
-      setBusy(false);
-      setSubmitError(
-        e instanceof Error ? e.message : m("Couldn't start Google sign-in.")
-      );
+    } catch {
+      stopped(to, m("Couldn't start Google sign-in."));
     }
   }
 
@@ -179,7 +185,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
   // On-page Google sign-in (GIS), or null for the redirect button alone. The harness is local/CI only.
   const gis = googleHarness ?? googleSignInConfig();
   const redirectButton = (
-    <button type="button" className={`${styles.btn} ${configured ? styles.google : styles.primary}`} disabled={working} aria-busy={working || undefined} onClick={google}>
+    <button type="button" className={`${styles.btn} ${configured ? styles.google : styles.primary}`} disabled={working} aria-busy={working || undefined} onClick={() => void google()}>
       {working && !emailMode ? <span className={styles.spinner} aria-hidden="true" /> : configured ? <RiGoogleFill size={18} aria-hidden="true" /> : null}
       {isLocalPreview ? m("Enter local preview") : !configured ? m("Explore demo") : busy && !emailMode ? t("signin.redirecting") : t("signin.google")}
     </button>
@@ -207,7 +213,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
 
         <div className={styles.actions}>
           {gis ? <GoogleSignIn config={gis} next={next} fallback={redirectButton} invitedBy={invitedBy}
-            onRedirect={configured ? google : undefined} disabled={pending || busy}
+            onRedirect={configured ? () => void google() : undefined} disabled={pending || busy}
             onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
         </div>
 
@@ -232,7 +238,13 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
       </footer>
     </div>
   );
-  // The web version on a computer: the same Sign in as a card on the welcome's stage (components/web/WebSignInStage).
+  // The web version on a computer: the guest welcome, which goes on to this page's `next`. Google's failures come back
+  // here instead of opening /signin again, so the page never leads to itself.
+  if (web && !emailMode && !adminHost && (configured || googleHarness)) return <WebSignIn first={catalog} atSignIn={{
+    next, invitedBy, harness: googleHarness, busy: pending || busy, error: authError && moneyMessage(locale, authError), onGuest: cancel,
+    redirect: to => void google(to), failed: to => stopped(to, t("signin.oauthError")),
+  }} />;
+  // There, the email form (and a build without sign-in) is a card on the welcome's stage (components/web/WebSignInStage).
   return web ? <div className={styles.web} data-web-wide="" data-one-page="" data-testid="signin-web">
     <WebSignInStage />
     <div className={styles.webCard}>{screen}</div>
