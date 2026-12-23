@@ -6,19 +6,56 @@ on Stellar Testnet with test money.
 
 ## The split
 
-Organizers choose a fee of 0% to 5% for each cause. For a $10 donation:
+Organizers choose a fee of 0% to 5% for each cause. For a $10 donation to a new cause:
 
 | | Organizer fee 5% | Organizer fee 0% |
 |---|---|---|
 | Organizer | $0.50 | $0.00 |
-| Salapi (1%) | $0.10 | $0.10 |
-| Disaster Vault, a shared relief fund (1%) | $0.10 | $0.10 |
+| Salapi (fixed 2%) | $0.20 | $0.20 |
 | **The cause gets** | **$9.30** | **$9.80** |
 
-Tips go to the organizer, less 1% to the Disaster Vault and 1% to Salapi.
+A tip given with the donation goes to the organizer, less 2% to Salapi. A tip on
+an organizer's profile runs through a separate contract: 1% goes to Salapi and 1%
+to a shared fund for disasters.
 
-## Payouts and refunds
+## Withdrawals, proof and refunds
 
+Since 24 December 2026 every new cause runs on
+[Cause v5](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL).
+The organizer can take out the cause money first, so they don't have to cover the
+costs themselves. Their own pay waits for proof.
+
+- **Withdraw any time.** Until refunds open, the organizer can withdraw any part of
+  the donations, with a public note saying what it is for. Each withdrawal needs a
+  permit signed by Salapi, which gives none while it reviews a report on the cause.
+  The first one to a new address is fixed at $15, or all that is left if that is
+  less, so a wrong address costs little.
+- **Proof opens the organizer's pay.** The fee and tips stay in the contract until
+  the organizer posts photos of what the money bought. Nobody approves the photos
+  first, and no donor ratings are needed. An open report holds the photos back, for
+  at most 23 days.
+- **Refunds.** From 60 days after the deadline, donors can take back their part of
+  what was never withdrawn, less 2%. Refunds stay open for one year. Money already
+  withdrawn and tips are not refunded.
+- **If Salapi stops a cause,** refunds open at once, also for one year, with nothing
+  taken off. Donors also get back their tips and their part of the organizer's fee,
+  if no proof had opened them yet.
+- **What goes to Salapi.** The whole fixed 2%, from each withdrawal, each refund and
+  each tip. After the refund year, so does what nobody claimed, and any fee or tip
+  that no proof ever opened.
+
+On 23 December 2026 the Salapi team tested the full cycle: a gift of 50 USDC with a
+2 USDC tip, two withdrawals sent on to a practice account that stands in for an
+exchange, proof, and the organizer's claim. That test ran on
+[an earlier v5 contract](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2),
+which still paid 1% to the shared disaster fund. The contract in use now does not.
+
+### Older causes
+
+Causes made before Cause v5 opened keep the rules of their own contract:
+
+- **The split.** The same amounts, but the fixed 2% is split in half: 1% for Salapi
+  and 1% for a shared fund for disasters.
 - **Paid in stages.** A stage can be paid out after the organizer posts proof
   and at least three donors to that stage rate it, whatever the stars. The
   organizer claims the fee after the payout.
@@ -27,32 +64,8 @@ Tips go to the organizer, less 1% to the Disaster Vault and 1% to Salapi.
   after that rating at most.
 - **Refunds.** If a cause misses its deadlines, donors can claim back everything
   given to stages not yet paid out, fees included.
-- **Disaster Vault payouts** need two of three Salapi signers and a short wait,
-  with a cap of 20% of the pool per 24 hours.
-
-### Cause v5, in preview
-
-Because proof comes first, an organizer may have to cover costs until a stage is
-paid out. Cause v5 changes the order: the organizer can withdraw donations at
-any time before refunds open, with a public note, and each withdrawal needs a
-permit signed by Salapi. The first one to a new address is fixed at $15, or all
-that is left if that is less, so a wrong address costs little. The organizer's fee
-and tips stay in the contract until there is proof; donor ratings are not needed
-for that. From 60 days after the deadline, donors can take back their part
-of what was never withdrawn, less 2%.
-
-In v5 the whole fixed 2% goes to Salapi: from each withdrawal, each refund and
-each tip. A cause that Salapi stops refunds in full. Refunds stay open for one
-year. What nobody claims by then, and any fee or tip that no proof ever opened,
-goes to Salapi too.
-
-Only selected accounts can create a v5 cause. On 23 December 2026 the Salapi
-team tested the full cycle: a gift of 50 USDC with a 2 USDC tip, two withdrawals
-sent on to a practice account that stands in for an exchange, proof, and the
-organizer's claim. That test ran on
-[an earlier v5 contract](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2),
-which still paid 1% to the Disaster Vault. The contract new v5 causes use since
-24 December does not.
+- **The shared disaster fund** pays out only with two of three Salapi signers and a
+  short wait, with a cap of 20% of the pool per 24 hours.
 
 ## Organizer pay
 
@@ -64,7 +77,7 @@ need, and proof of how the money was used.
 | | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
 |---|---|---|
 | Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
-| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi (Cause v5: 2% to Salapi) |
+| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less a fixed 2% |
 | Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
 
 <sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>
@@ -91,7 +104,7 @@ can include a permit, a registered organization and identity checks.
 flowchart LR
   A["Phone or computer<br/>Next.js web app"] --> B["Salapi server<br/>checks, signs, pays the fee"]
   B --> C["Stellar Testnet<br/>Soroban RPC, Horizon"]
-  C --> E["Contracts<br/>Cause, Disaster Vault,<br/>Tip router, Usernames"]
+  C --> E["Contracts<br/>Cause, Disaster fund,<br/>Tip router, Usernames"]
   B --> D[("Supabase<br/>accounts, encrypted keys")]
 ```
 
@@ -118,7 +131,7 @@ breach of Salapi's servers would not expose wallet keys.
   could send USDC to an exchange that supports USDC on Stellar and serves their
   country.
 - **What Salapi would still control:** the keys that approve cause payouts and
-  withdrawals, the Disaster Vault's signers, and whether it pays the network fee.
+  withdrawals, the disaster fund's signers, and whether it pays the network fee.
 - **Not covered yet:** wallets that run a cause. Creating one, sending proof and
   withdrawing from it still need the key on Salapi's server.
 - **A passkey is the only way in.** Someone who loses every copy of it loses the

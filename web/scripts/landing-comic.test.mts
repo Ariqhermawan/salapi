@@ -116,4 +116,6 @@ test("the comic belongs to the first page alone, says nothing it cannot keep, an
   // Testnet money: every place that names an amount to receive also says it is test money.
   assert.match(landing, /<b>100 USDC<\/b>test money/);
   assert.doesNotMatch(landing + JSON.stringify(rows), /\bguarantee|\bpasti untung|\bpassive income/i);
+  // Owner, 24 Dec 2026: the server still holds the wallets' keys, and the Disaster Vault is hidden.
+  assert.doesNotMatch(landing + JSON.stringify(rows), /non-?custodial|\bvault\b/i);
 });

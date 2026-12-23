@@ -1,9 +1,9 @@
 // The words of the landing's comic and its questions: [English, Indonesian, Filipino]. The English is the one written in
 // index.html (an element marked data-t, an alt or an aria-label); comic.js puts the reader's language in its place, and
 // scripts/landing-comic.test.mts fails when a line is missing here or no longer used there.
-// The questions state rules that hold in the app today (checked 23 Dec 2026): lib/i18n/usdc-faq.ts, lib/i18n/learn-guides.ts
-// (causes paid after three donor ratings; Cause v5 is still a preview), contracts/username-registry and README.md. When
-// Cause v5 opens to everyone, the answers about the $10, the proof and the refund change with it.
+// The questions state rules that hold once every new cause is a Cause v5 (SALAPI_CAUSE_V5=default, checked 24 Dec 2026):
+// contracts/cause-campaign-v5 and lib/i18n/cause-v5-rules.ts for new causes, lib/i18n/learn-guides.ts for older ones (paid
+// after three donor ratings), lib/i18n/usdc-faq.ts, contracts/username-registry and README.md.
 window.COMIC_WORDS = [
   // The first screen
   ["Two comic panels. Romeo, on a ladder, drops a USDC coin into a glass jar, and a village grows inside it. Romeo flies a paper plane past New York, Sydney, Dubai, Jakarta, Manila and Hanoi to bring a USDC coin to @juliet.",
@@ -25,7 +25,7 @@ window.COMIC_WORDS = [
   ["<b>$0.50</b>pays Juliet, who organizes it. She asked for 5%, the most an organizer can ask",
     "<b>$0.50</b>untuk Juliet, penggalangnya. Ia meminta 5%, batas tertinggi untuk penggalang",
     "<b>$0.50</b>para kay Juliet, ang organizer. 5% ang hiningi niya, ang pinakamataas na puwede"],
-  ["<b>$0.20</b>covers the fixed fees, always 2%", "<b>$0.20</b>biaya tetap, selalu 2%", "<b>$0.20</b>fixed na fee, laging 2%"],
+  ["<b>$0.20</b>goes to Salapi, always 2%", "<b>$0.20</b>untuk Salapi, selalu 2%", "<b>$0.20</b>para sa Salapi, laging 2%"],
   ["Juliet earns for the work, too.", "Kerja Juliet juga dibayar.", "Kumikita rin si Juliet."],
   ["Organizers choose their own fee, 0 to 5%, and donors see it first. Donors can add a tip.",
     "Penggalang memilih bagiannya sendiri, 0 sampai 5%, dan donatur melihatnya lebih dulu. Donatur bisa menambah tip.",
@@ -39,9 +39,9 @@ window.COMIC_WORDS = [
   ["Juliet hands books to a child at a door while a woman holds a sack of rice",
     "Juliet memberikan buku ke seorang anak di depan pintu, seorang ibu memegang karung beras",
     "Iniaabot ni Juliet ang mga libro sa bata sa may pinto habang may hawak na sako ng bigas ang isang babae"],
-  ["She delivers. The cause is paid in steps, and donors check the proof.",
-    "Ia mengantar. Dana cair per tahap, dan donatur memeriksa buktinya.",
-    "Naghahatid siya. Bawat stage ang bayad, at sinusuri ng mga donor ang proof."],
+  ["She delivers and posts photos. Only then can she take her own pay.",
+    "Ia mengantar dan mengunggah foto. Baru setelah itu bagiannya cair.",
+    "Naghahatid siya, nagpo-post ng photos, at saka lang makukuha ang fee niya."],
   ["Romeo looks at a jar full of USDC coins and a laptop through a magnifying glass",
     "Romeo mengamati stoples penuh koin USDC dan sebuah laptop dengan kaca pembesar",
     "Sinusuri ni Romeo ang garapong puno ng USDC coin at isang laptop gamit ang magnifying glass"],
@@ -135,25 +135,25 @@ window.COMIC_WORDS = [
     "Visi kami: makin banyak orang bergabung, makin banyak orang terbantu. Misi kami membuat donasi mudah diperiksa, kirim uang semudah mengetik nama, dan galang dana menjadi kerja terbuka yang dibayar dan bisa dimulai siapa saja yang punya ponsel. Kami baru di awal, di Testnet.",
     "Ang vision namin: kapag mas maraming sumali, mas maraming natutulungan. Ang mission namin: gawing madaling suriin ang pagbibigay, gawing kasing-simple ng pag-type ng pangalan ang pagpapadala, at gawing bukas at bayad na trabaho ang pag-organize ng fundraiser na masisimulan ng sinumang may telepono. Nasa simula pa lang kami, sa Testnet."],
   ["Where does my $10 go?", "Ke mana $10 saya pergi?", "Saan napupunta ang $10 ko?"],
-  ["At least $9.30 goes to the cause. Up to $0.50 pays the organizer. The last $0.20 is a fixed 2%: half keeps Salapi running, half goes to a shared fund for disasters. If the organizer asks for less than 5%, the cause gets more. You see this split before you give.",
-    "Paling sedikit $9.30 untuk galang dananya. Paling banyak $0.50 untuk penggalang. Sisa $0.20 adalah biaya tetap 2%: separuh untuk menjalankan Salapi, separuh untuk dana bersama saat bencana. Kalau penggalang meminta kurang dari 5%, galang dananya mendapat lebih banyak. Kamu melihat pembagian ini sebelum memberi.",
-    "Hindi bababa sa $9.30 ang mapupunta sa fundraiser. Hanggang $0.50 ang para sa organizer. Ang huling $0.20 ay fixed na 2%: kalahati para tumakbo ang Salapi, kalahati para sa sama-samang pondo sa sakuna. Kapag mas mababa sa 5% ang hiningi ng organizer, mas malaki ang para sa fundraiser. Nakikita mo ang hatiang ito bago ka magbigay."],
+  ["At least $9.30 goes to the cause. Up to $0.50 pays the organizer. The last $0.20 is a fixed 2% for Salapi. If the organizer asks for less than 5%, the cause gets more. You see this split before you give. In older causes, the ones with three donor ratings, half of that 2% goes to a shared fund for disasters.",
+    "Paling sedikit $9.30 untuk galang dananya. Paling banyak $0.50 untuk penggalang. Sisa $0.20 adalah biaya tetap 2% untuk Salapi. Kalau penggalang meminta kurang dari 5%, galang dananya mendapat lebih banyak. Kamu melihat pembagian ini sebelum memberi. Di galang dana lama, yang memakai tiga penilaian donatur, separuh dari 2% itu untuk dana bersama saat bencana.",
+    "Hindi bababa sa $9.30 ang mapupunta sa fundraiser. Hanggang $0.50 ang para sa organizer. Ang huling $0.20 ay fixed na 2% para sa Salapi. Kapag mas mababa sa 5% ang hiningi ng organizer, mas malaki ang para sa fundraiser. Nakikita mo ang hatiang ito bago ka magbigay. Sa mga lumang fundraiser, na may tatlong rating ng donor, kalahati ng 2% na iyon ay para sa sama-samang pondo sa sakuna."],
   ["Why can organizers set a fee?", "Kenapa penggalang boleh menetapkan bagian?", "Bakit puwedeng magtakda ng fee ang organizer?"],
-  ["Because it is real work: finding who needs help, buying, delivering, and reporting back. When nobody pays for that, only people who can afford it keep going. So each organizer picks 0 to 5%. Donors see it before they give, and it is paid out only after proof is posted and donors have rated it.",
-    "Karena ini kerja sungguhan: mencari yang butuh bantuan, belanja, mengantar, lalu melapor. Kalau tidak ada yang membayarnya, hanya orang mampu yang bisa terus melakukannya. Jadi tiap penggalang memilih 0 sampai 5%. Donatur melihatnya sebelum memberi, dan bagian itu baru cair setelah bukti diunggah dan donatur menilainya.",
-    "Dahil totoong trabaho ito: paghahanap ng nangangailangan, pamimili, paghahatid at pag-uulat. Kapag walang nagbabayad para rito, ang mga may kaya lang ang makakapagpatuloy. Kaya pumipili ang bawat organizer ng 0 hanggang 5%. Nakikita ito ng mga donor bago sila magbigay, at ibinabayad lang ito kapag may proof na at na-rate na ito ng mga donor."],
+  ["Because it is real work: finding who needs help, buying, delivering, and reporting back. When nobody pays for that, only people who can afford it keep going. So each organizer picks 0 to 5%. Donors see it before they give, and the organizer can take it only after posting photos of what the money bought.",
+    "Karena ini kerja sungguhan: mencari yang butuh bantuan, belanja, mengantar, lalu melapor. Kalau tidak ada yang membayarnya, hanya orang mampu yang bisa terus melakukannya. Jadi tiap penggalang memilih 0 sampai 5%. Donatur melihatnya sebelum memberi, dan penggalang baru bisa mengambilnya setelah mengunggah foto hasil belanjanya.",
+    "Dahil totoong trabaho ito: paghahanap ng nangangailangan, pamimili, paghahatid at pag-uulat. Kapag walang nagbabayad para rito, ang mga may kaya lang ang makakapagpatuloy. Kaya pumipili ang bawat organizer ng 0 hanggang 5%. Nakikita ito ng mga donor bago sila magbigay, at makukuha lang ito ng organizer pagka-post ng photos ng nabili ng pera."],
   ["Can running a cause become a job?", "Bisakah galang dana jadi pekerjaan?", "Puwede bang maging trabaho ang pagpapatakbo ng fundraiser?"],
   ["That is what we are working toward. Driving asks for a vehicle and hosting asks for a spare room. Running a cause asks for a phone and people’s trust, with nothing to pay upfront. You earn the fee you set, and donors can add a tip, 98% of it yours. On Testnet all of this is test money, so nobody earns a real income yet.",
     "Itu yang sedang kami tuju. Jadi sopir butuh kendaraan, menyewakan kamar butuh kamar kosong. Galang dana butuh ponsel dan kepercayaan orang, tanpa bayar di depan. Kamu mendapat bagian yang kamu tetapkan, dan donatur bisa menambah tip, 98% untukmu. Di Testnet semua ini uang uji coba, jadi belum ada yang mendapat penghasilan sungguhan.",
     "Iyan ang pinupuntahan namin. Kailangan ng sasakyan sa pagmamaneho at ng bakanteng kuwarto sa pagpapaupa. Sa fundraiser, telepono at tiwala ng mga tao ang kailangan, at walang babayaran sa simula. Kikitain mo ang fee na itinakda mo, at puwedeng magdagdag ng tip ang mga donor, 98% nito ay sa iyo. Sa Testnet, test money ang lahat ng ito, kaya wala pang kumikita ng totoong pera."],
   ["How do I know a cause is honest?", "Bagaimana saya tahu galang dananya jujur?", "Paano ko malalaman kung tapat ang isang fundraiser?"],
-  ["Donations wait in a contract on Stellar. The organizer posts proof, and three different donors have to rate it before a stage is paid. A receipt shows that money moved. It can’t prove that help arrived, so check who runs the cause, and report anything that looks wrong.",
-    "Donasi ditahan di kontrak di Stellar. Penggalang mengunggah bukti, dan tiga donatur berbeda harus menilainya sebelum sebuah tahap dicairkan. Bukti transaksi menunjukkan uangnya berpindah, tapi tidak bisa membuktikan bantuannya sampai. Jadi cek siapa penggalangnya, dan laporkan kalau ada yang janggal.",
-    "Naghihintay sa contract sa Stellar ang mga donasyon. Magpo-post ng proof ang organizer, at tatlong magkakaibang donor ang kailangang mag-rate nito bago mabayaran ang isang stage. Ipinapakita ng resibo na gumalaw ang pera. Hindi nito mapapatunayang nakarating ang tulong, kaya tingnan kung sino ang nagpapatakbo ng fundraiser, at i-report ang anumang mukhang mali."],
+  ["Check who runs it before you give: the organizer can withdraw at any time. Each withdrawal is public on Stellar, with a note. The organizer’s own fee stays locked until they post photos of what the money bought. Photos can’t prove that help arrived, so report anything that looks wrong. Older causes are paid only after proof and three donor ratings.",
+    "Cek siapa penggalangnya sebelum memberi: dana bisa ditarik penggalang kapan saja. Setiap penarikan terbuka di Stellar, beserta catatannya. Bagian penggalang tetap terkunci sampai ia mengunggah foto hasil belanjanya. Foto tidak bisa membuktikan bantuannya sampai, jadi laporkan kalau ada yang janggal. Galang dana lama baru cair setelah ada bukti dan tiga penilaian donatur.",
+    "Tingnan muna kung sino ang nagpapatakbo nito: puwedeng mag-withdraw ang organizer anumang oras. Public sa Stellar ang bawat withdrawal, kasama ang note. Naka-lock ang fee ng organizer hanggang mag-post siya ng photos ng nabili ng pera. Hindi mapapatunayan ng photos na nakarating ang tulong, kaya i-report ang anumang mukhang mali. Nababayaran lang ang mga lumang fundraiser kapag may proof at tatlong rating ng donor."],
   ["Can I get my donation back?", "Bisakah donasi saya kembali?", "Mababawi ko ba ang donasyon ko?"],
-  ["Yes, the part that hasn’t been paid out, if the organizer posts no proof within 7 days or fewer than three donors rate it within 7 days. It isn’t automatic: you claim it on the cause’s page, fees included.",
-    "Bisa, untuk bagian yang belum dicairkan, kalau penggalang tidak mengunggah bukti dalam 7 hari atau kurang dari tiga donatur menilainya dalam 7 hari. Ini tidak otomatis: kamu mengklaimnya di halaman galang dana, termasuk biayanya.",
-    "Oo, ang bahaging hindi pa naibabayad, kung walang na-post na proof ang organizer sa loob ng 7 araw o kulang sa tatlong donor ang nag-rate nito sa loob ng 7 araw. Hindi ito awtomatiko: kini-claim mo ito sa page ng fundraiser, kasama ang fees."],
+  ["Only your part of what the organizer never withdrew. Refunds open 60 days after donations end, for one year. You claim yours on the cause’s page, less the fixed 2%. Tips are not refunded, and what nobody claims goes to Salapi. Older causes give back what was not paid out when the proof or the ratings come too late.",
+    "Hanya bagianmu dari dana yang tidak pernah ditarik penggalang. Refund dibuka 60 hari setelah donasi berakhir, selama satu tahun. Kamu mengklaimnya sendiri di halaman galang dana, dikurangi biaya tetap 2%. Tip tidak dikembalikan, dan yang tidak diklaim masuk ke Salapi. Galang dana lama mengembalikan dana yang belum dicairkan kalau bukti atau penilaiannya terlambat.",
+    "Ang parte mo lang sa hindi na-withdraw ng organizer. Magbubukas ang refund 60 araw matapos magsara ang donasyon, sa loob ng isang taon. Ikaw ang magke-claim nito sa page ng fundraiser, bawas ang fixed na 2%. Hindi nare-refund ang tips, at mapupunta sa Salapi ang hindi na-claim. Sa mga lumang fundraiser, ibinabalik ang hindi pa naibabayad kapag nahuli ang proof o ang mga rating."],
   ["How do I send USDC to someone abroad?", "Bagaimana cara kirim USDC ke luar negeri?", "Paano magpadala ng USDC sa nasa ibang bansa?"],
   ["Type their @username and the amount. That is all, wherever the two of you are. Salapi takes no fee for this. The USDC arrives in their Salapi wallet, and they can move it to another Stellar wallet. It can’t reach a bank account yet.",
     "Ketik @username penerima dan jumlahnya. Itu saja, di mana pun kalian berada. Salapi tidak memotong biaya untuk ini. USDC masuk ke wallet Salapi penerima, dan bisa dipindahkan ke wallet Stellar lain. Belum bisa masuk ke rekening bank.",

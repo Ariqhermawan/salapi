@@ -1,18 +1,18 @@
 # Salapi — Stellar Testnet Deployment Evidence
 
-## Contracts in use (22 December 2026)
+## Contracts in use (24 December 2026)
 
 This page is a dated log, so older sections below describe older contracts. These are the ones that matter today. All run on
 Stellar Testnet, and the app pins them in `CONTRACTS` (`web/lib/server/stellar.ts`).
 
 | Contract | ID | Used for |
 |---|---|---|
-| Cause v3 · USDC | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | New causes |
+| Cause v5 · USDC | [`CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL`](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL) | New causes, since 24 Dec 2026 |
+| Cause v3 · USDC | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | Causes made from 20 Dec 2026 until Cause v5 opened |
 | Cause v2 · USDC | [`CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) | Earlier USDC causes |
 | Disaster Vault v4 · USDC | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | The shared disaster pool |
 | Tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | USDC tips |
 | Username registry | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | `@username` to wallet |
-| Cause v5 · USDC | [`CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL`](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL) | Deployed and kept alive, app screens in preview |
 | Cause v2 · XLM | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive: old causes, refunds and payouts |
 
 ## Revamp integration on 26 November 2026
@@ -262,7 +262,7 @@ SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 ## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (pinned)
 
 **Status: deployed and read back on Stellar Testnet on 20 Dec 2026, and pinned in code** as
-`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes use it since that day. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes used it from that day until Cause v5 opened on 24 Dec 2026. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
 money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
 release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
 (outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
@@ -298,9 +298,9 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
   --cause-wasm-hash 0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2 --vault-state-info
 ```
 
-## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 24 Dec 2026 (pinned, app screens in preview)
+## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 24 Dec 2026 (pinned, every new cause)
 
-**Status: deployed on Testnet and pinned as `CONTRACTS.causeCampaignV5Usdc`; the app screens are in preview (`SALAPI_CAUSE_V5`).** Source `contracts/cause-campaign-v5` (draft PR #624). Organizers withdraw any time; organizer
+**Status: deployed on Testnet, pinned as `CONTRACTS.causeCampaignV5Usdc`, and used by every new cause since 24 Dec 2026 (`SALAPI_CAUSE_V5=default`; going back means `preview`, never `off`).** Source `contracts/cause-campaign-v5` (PR #624). Organizers withdraw any time; organizer
 fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
 on 20 Dec 2026: the same token and Salapi receiver as Cause v3 · USDC (K14), plus the admin below; on
 23 Dec 2026 an attestor key of its own, because the contract fixes that key for good and v5 should not share it with v2 to
