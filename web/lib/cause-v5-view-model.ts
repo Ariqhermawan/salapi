@@ -76,6 +76,23 @@ export function sendBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, r
   return reports === null ? "unavailable" : reports.underReview ? "under_review" : null;
 }
 
+/** A payment already went, or is on its way, to this address (with its memo), and the organizer has not said they saw it. */
+function waitsToBeSeen(rows: CauseV5WithdrawalRow[], key: string | null): boolean {
+  return rows.some(row => row.status !== "not_withdrawn" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
+    && !verifiedDestinations(rows).has(key ?? "");
+}
+
+/**
+ * Why the money of `row` may not go to another address now. All of it goes there at once, also above the first small
+ * payment (Ariq, 24 Dec 2026), so an address still waiting for "Yes, I see it" gets no second payment nobody has seen.
+ */
+export function addressBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports }: Pick<CauseV5OrganizerInput, "rows" | "reports">,
+  row: CauseV5WithdrawalRow, destination: { address: string; memo: string }): CauseV5BlockReason | null {
+  if (row.status !== "held") return "withdrawal_in_flight";
+  return sendBlock(campaign, { rows, reports })
+    ?? (waitsToBeSeen(rows!.filter(other => other.id !== row.id), destinationKey(destination.address, destination.memo)) ? "arrival_not_confirmed" : null);
+}
+
 /**
  * Why this cause cannot be withdrawn from now, for one destination (null: none saved yet). Prepare and Confirm ask it
  * again on fresh reads, so a stale screen can never take a step the server would refuse.
@@ -90,11 +107,9 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, reports, passke
   if (stopped) return stopped;
   if (rows.some(row => row.campaignId === campaign.id && withdrawalInFlight(row))) return "withdrawal_in_flight";
   if (campaign.pool <= 0n) return "nothing_to_withdraw";
-  const key = destination && destinationKey(destination.address, destination.memo);
   // On any of their causes: a second small payment to an address nobody has confirmed proves nothing new, and a wrong
   // address then costs one small payment, not one per cause. One still on its way counts too.
-  return rows.some(row => row.status !== "not_withdrawn" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
-    && !verifiedDestinations(rows).has(key ?? "") ? "arrival_not_confirmed" : null;
+  return waitsToBeSeen(rows, destination && destinationKey(destination.address, destination.memo)) ? "arrival_not_confirmed" : null;
 }
 
 /** The contract refuses a proof on a frozen or a closed cause: the held fee and tips are no longer the organizer's. */

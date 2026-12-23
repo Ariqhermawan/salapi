@@ -32,13 +32,18 @@ export type Row = Record<string, unknown>;
 /** `late`: sent, and not in a ledger yet. The test lands it with `landLate`, if Stellar would still take it. */
 export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused" | "late";
 export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
+  /** Before 20261224100000: nobody may change where a withdrawal goes. */
+  addressFixed?: boolean;
   practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
   /** Unset: no identity check is connected, as on Production today. */
   kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
 
-/** The columns the migration lets service_role change, and the steps its trigger allows. */
-const UPDATABLE = new Set(["status", "withdrawn_at", "forward_attempts", "forward_hash", "forward_inner_hash", "forward_sequence", "forward_max_time",
-  "forwarded_at", "seen_at", "updated_at"]);
+/** The columns the migrations let service_role change, read from their grants, and the steps their trigger allows. */
+const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address"]
+  .flatMap(name => [...readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replace(/^--.*$/gm, "")
+    .matchAll(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_withdrawals to service_role;/gm)]).flatMap(grant => grant[1].split(/,\s*/)));
+/** What says where a withdrawal goes: the trigger lets it change only while the money waits in the cause wallet. */
+const ADDRESS = ["exchange", "destination", "memo", "practice", "first_to_address"];
 const STEPS: Record<string, string[]> = { withdrawing: ["withdrawing", "held", "not_withdrawn"], held: ["held", "forwarding"],
   forwarding: ["forwarding", "held", "forwarded"], forwarded: ["forwarded"], not_withdrawn: ["not_withdrawn"] };
 const OPEN = ["withdrawing", "held", "forwarding"];
@@ -91,6 +96,8 @@ export function world(setup: Setup = {}) {
     behind: 0n,
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
+    /** Something that happens while a payment to the exchange is being built: its row was read, and not saved yet. */
+    beforePayment: () => {},
     /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
     late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
   };
@@ -117,6 +124,11 @@ export function world(setup: Setup = {}) {
     for (const column of Object.keys(change)) assert.ok(UPDATABLE.has(column), `${column} is not granted`);
     const next = { ...row, ...change };
     assert.ok(STEPS[String(row.status)].includes(String(next.status)), `${row.status} cannot become ${next.status}`);
+    if (ADDRESS.some(column => next[column] !== row[column])) {
+      assert.deepEqual([row.status, next.status], ["held", "held"], "an address changes only while the money waits in the cause wallet");
+      assert.deepEqual(Object.keys(change).filter(column => !ADDRESS.includes(column) && column !== "updated_at"), [], "and nothing else changes with it");
+      next.earlier_addresses = [...row.earlier_addresses as Row[], Object.fromEntries(ADDRESS.map(column => [column, row[column]]))];
+    }
     if (row.status === "held" && next.status === "forwarding") {
       assert.equal(next.forward_attempts, Number(row.forward_attempts) + 1);
       assert.notEqual(next.forward_hash, row.forward_hash);
@@ -146,6 +158,7 @@ export function world(setup: Setup = {}) {
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
+      if (change && "destination" in change && setup.addressFixed) return { data: null, error: { code: "42501", message: "permission denied" } };
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (inserted && name !== "cause_v5_withdrawals") {
         const incoming: Row = inserted;
@@ -160,7 +173,7 @@ export function world(setup: Setup = {}) {
       }
       if (inserted) {
         const row: Row = { id: randomUUID(), status: "withdrawing", withdrawn_at: null, forward_attempts: 0, forward_hash: null, forward_inner_hash: null,
-          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
+          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, earlier_addresses: [], created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
         const same = (other: Row) => other.contract_id === row.contract_id && other.campaign_id === row.campaign_id;
         if (rows.some(other => same(other) && (OPEN.includes(String(other.status)) || other.status !== "not_withdrawn" && other.withdrawal_index === row.withdrawal_index)))
           return { data: null, error: { code: "23505", message: "duplicate" } };
@@ -444,7 +457,7 @@ export function world(setup: Setup = {}) {
   }
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
-    async getAccount(address: string) { return new Account(address, (chain.sequence - chain.behind).toString()); }
+    async getAccount(address: string) { chain.beforePayment(); return new Account(address, (chain.sequence - chain.behind).toString()); }
   }
   async function fakeFetch(url: string) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
@@ -608,6 +621,8 @@ export async function withdraw(w: World, input: Partial<typeof FIRST> = {}): Pro
   assert.ok(result.ok, JSON.stringify(result.ok ? null : result.code));
   return result.view;
 }
+/** The review of sending held money somewhere else, and the newest withdrawal it is about. */
+export const newAddress = (w: World, to: Partial<typeof TO> = {}, withdrawalId = String(w.rows().at(-1)?.id)) => w.actions.causeV5PrepareAddress({ withdrawalId, ...TO, ...to });
 export async function code(result: Promise<{ ok: boolean; code?: CauseV5ActionCode }>) { const answer = await result; return answer.ok ? "ok" : answer.code; }
 export const state = (view: CauseV5OrganizerView | undefined) => view?.withdrawals[0]?.state;
 /** Whether anything read the cause wallet's own row, which is how one is set up for a withdrawal. */

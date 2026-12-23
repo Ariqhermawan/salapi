@@ -13,6 +13,7 @@ import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/componen
 import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
+import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -42,7 +43,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   // A fresh read from the server replaces what an action answered before it.
   if (from !== served) { setFrom(served); setView(served); }
   const canStart = view.can.withdraw.allowed && view.recordsAvailable;
-  const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart, id: 0, start: { scan: withdraw?.scan } });
+  // The camera loads the withdraw address anew, also while naming another address for money that waits in the cause wallet.
+  const waits = withdraw?.scan && view.can.send.allowed && view.withdrawals[0]?.state === "not_sent" ? view.withdrawals[0] : undefined;
+  const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart || !!waits, id: 0, start: { scan: withdraw?.scan, held: waits } });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState<"send" | "seen" | "share" | "read" | null>(null);
   const [problem, setProblem] = useState<ScreenProblem | null>(null);
@@ -123,6 +126,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
       <WalletButton busy={busy === "send"} onClick={() => void act("send", () => actions.sendAgain(last.id))}>{t("Send again")}</WalletButton>
       <p>{t("This repeats only the last payment, to the same address.")}</p>
+      <WalletButton kind="secondary" disabled={busy !== null} onClick={() => openWithdraw({ held: last })}>{t("Use a different address")}</WalletButton>
     </Standing>
       : last?.state === "sent" && practice ? <Standing tone="done" icon={<RiCheckLine size={20} aria-hidden />} title={t("{amount} reached the practice exchange", { amount: amountOf(last) })}>
         <p>{t("Checked on Stellar. On Mainnet we will ask if you see it in your own exchange.")}</p>
@@ -212,7 +216,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   </section>;
 
   const history = view.withdrawals.length ? <ul className={styles.history}>{view.withdrawals.map(row => <li key={row.id}>
-      <span className={styles.text}><b>{amountOf(row)} · {moment(row.at)}</b><small>{row.first ? t("First withdrawal, to check the address") : row.note}</small></span>
+      <span className={styles.text}><b>{amountOf(row)} · {moment(row.at)}</b><small>{row.note === FIRST_WITHDRAWAL_NOTE ? t("First withdrawal, to check the address") : row.note}</small></span>
       {row.state === "arrived" || row.state === "sent" ? receipt(row) : <span className={styles.small}>{row.state === "checking" ? t("Checking with Stellar") : row.state === "not_sent" ? t("Not yet") : null}</span>}
     </li>)}</ul> : <p className={styles.small}>{t("No withdrawals yet")}</p>;
 

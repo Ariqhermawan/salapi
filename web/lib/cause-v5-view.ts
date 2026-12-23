@@ -113,7 +113,7 @@ export type CauseV5Destination = {
  * Where a withdrawal stands. Two payments: the contract pays the cause wallet, then the cause wallet pays the exchange.
  * - `checking`: an outcome is not known yet. No button: it is reconciled, never sent again.
  * - `not_sent`: the money left the cause, and the payment to the exchange provably did not land. "Send again" repeats
- *   only that payment, to the same address.
+ *   only that payment, to the same address; the organizer may also name another one for it.
  * - `sent`: both landed on Stellar, and the organizer has not said they see it (first withdrawal to an address only).
  * - `arrived`: confirmed by the organizer, or not a first withdrawal.
  * - `failed`: the first payment provably did not land, so nothing left the cause. Only the newest row is ever listed.
@@ -124,7 +124,7 @@ export type CauseV5WithdrawalState = "checking" | "not_sent" | "sent" | "arrived
 export type CauseV5Withdrawal = {
   id: string;
   state: CauseV5WithdrawalState;
-  /** The first small withdrawal to a new address. */
+  /** To an address nobody had seen money arrive at: the first small withdrawal, or held money sent somewhere else. */
   first: boolean;
   arriveUnits: string;
   grossUnits: string;
@@ -292,6 +292,8 @@ export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV
 export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
 
 export type CauseV5DestinationInput = { routeId: string; exchange: CauseV5Exchange; address: string; memo: string };
+/** Another address for the money of a `not_sent` withdrawal. */
+export type CauseV5AddressInput = Omit<CauseV5DestinationInput, "routeId"> & { withdrawalId: string };
 /** `note` is ignored for a first withdrawal: the server writes it, without the exchange's name (notes are public). */
 export type CauseV5WithdrawInput = CauseV5DestinationInput & { grossUnits: string; note: string };
 export type CauseV5WithdrawReview = {
@@ -306,6 +308,10 @@ export type CauseV5OrganizerActions = {
   confirmWithdraw(intentId: string): Promise<CauseV5ViewResult>;
   /** Repeats only the payment to the exchange of a `not_sent` withdrawal. */
   sendAgain(withdrawalId: string): Promise<CauseV5ViewResult>;
+  /** Reviews sending a `not_sent` withdrawal to another address: all of it, in one payment. Nothing changes yet. */
+  prepareAddress(input: CauseV5AddressInput): Promise<CauseV5WithdrawReview | CauseV5Failure>;
+  /** Saves the reviewed address and pays it. */
+  confirmAddress(intentId: string): Promise<CauseV5ViewResult>;
   /** Reads Stellar for every open payment of this cause. Never sends money out of the cause. */
   reconcile(routeId: string): Promise<CauseV5ViewResult>;
   /** "Yes, I see it": the address and memo become verified. */

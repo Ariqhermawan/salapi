@@ -195,6 +195,8 @@ for (const [name, donor] of [["gives", givingDonor], ["takes their money back", 
 // ── The organizer ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const PLACES = [11, 12].map(byte => ({ exchange: "other" as const, address: key(byte).publicKey(), memo: String(byte) }));
+/** Where held money may go instead: one of theirs, or two nobody withdrew to. */
+const ELSEWHERE = [...PLACES, ...[13, 14].map(byte => ({ exchange: "other" as const, address: key(byte).publicKey(), memo: String(byte) }))];
 const FEE_BPS = 300, FIRST = grossForArrival(MIN_WITHDRAW, FEE_BPS);
 
 const HOLD = 23 * 86_400;
@@ -227,34 +229,46 @@ function organizerRules(w: World, at: string, frozenForwards: number | null): vo
     if (row.status === "not_withdrawn") assert.ok(!landed(w, row.withdraw_hash) && payments === 0, `${at}: called failed, and it went out`);
     if (payments) assert.ok(landed(w, row.withdraw_hash), `${at}: paid from money that never left the cause`);
   }
+  for (const [turn, { to, memo }] of chain.exchangePayments.entries()) {
+    const row = rows.find(({ id }) => id === chain.paidFor[turn])!;
+    assert.deepEqual([to, memo], [row.destination, row.memo], `${at}: the exchange payment went to another address than the one on record`);
+  }
   const received = sum(out.map(row => BigInt(String(row.arrive_units))));
   const paid = sum(chain.exchangePayments.map(payment => BigInt(payment.amount.replace(".", ""))));
   assert.ok(paid <= received, `${at}: the cause wallet paid more than it got`);
   // The fee and the tips: out of what was held, once, and only what a proof unlocked.
   assert.equal(sum(chain.incomePayments), chain.claimed, `${at}: a claim paid twice`);
   assert.ok(rows.filter(row => ["withdrawing", "held", "forwarding"].includes(String(row.status))).length <= 1, `${at}: two withdrawals open`);
-  for (const place of PLACES) {
+  for (const place of ELSEWHERE) {
     const theirs = out.filter(row => row.destination === place.address), seen = theirs.some(row => row.seen_at);
-    if (!seen && theirs.length) assert.ok(theirs.length === 1 && BigInt(String(theirs[0].gross_units)) <= FIRST, `${at}: more than the first small payment to an address nobody confirmed`);
+    // Held money the organizer sent somewhere else goes whole (Ariq, 24 Dec 2026), and is still the only payment there.
+    if (!seen && theirs.length) assert.ok(theirs.length === 1 && (BigInt(String(theirs[0].gross_units)) <= FIRST || (theirs[0].earlier_addresses as unknown[]).length > 0),
+      `${at}: more than the first small payment to an address nobody confirmed`);
   }
   if (frozenForwards !== null) assert.equal(chain.forwards.length, frozenForwards, `${at}: a frozen cause's money was sent on`);
   recordsAreTrue(w, at);
 }
 
 test("an organizer who taps anything, twice, at any time: no withdrawal, fee or exchange payment goes out twice or past what is there", async () => {
-  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, photosHeld: 0, photosFree: 0 };
+  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, photosHeld: 0, photosFree: 0, moved: 0, movedWhole: 0 };
   for (let seed = 1; seed <= 240; seed++) {
     const rng = generator(seed * 7919), w = world({ donated: BigInt(20 + rng(200)) * USD + BigInt(rng(10_000_000)) }), { chain, actions } = w;
-    const reviews: string[] = [], shares: string[] = [];
+    const reviews: string[] = [], moves: string[] = [], shares: string[] = [];
     let frozenForwards: number | null = null;
     const twice = async (run: () => Promise<unknown>) => { await Promise.all(rng(3) ? [run()] : [run(), run()]); };
     const newest = () => String(w.rows().at(-1)?.id ?? "none");
+    if (seed % 4 < 2) { // Half of the causes start with an address their organizer saw money arrive at.
+      const review = await actions.causeV5PrepareWithdraw({ routeId: "v5-7", ...PLACES[0], grossUnits: FIRST.toString(), note: "" });
+      assert.ok(review.ok);
+      await actions.causeV5ConfirmWithdraw(review.intentId);
+      await actions.causeV5MarkSeen(newest());
+    }
     for (let step = 0; step < 80; step++) {
       weather(w, rng);
       if (seed % 2 === 0) moderation(w, rng); // Half of the causes are never reported.
       const at = `seed ${seed}, step ${step}`, reviewing = openReports(w).some(row => row.status === "under_review");
-      const out = chain.withdrawSubmits + chain.forwards.length, reviewed = reviews.length;
-      const doing = rng(25);
+      const out = chain.withdrawSubmits + chain.forwards.length, reviewed = reviews.length + moves.length;
+      const doing = w.rows().at(-1)?.status === "held" && rng(2) === 0 ? 25 : rng(26);
       if (doing < 5) {
         const gross = pick(rng, [FIRST, FIRST, chain.donated - chain.withdrawn, chain.donated, BigInt(16 + rng(60)) * USD]);
         const review = await actions.causeV5PrepareWithdraw({ routeId: "v5-7", ...pick(rng, PLACES), grossUnits: gross.toString(), note: "Books" });
@@ -283,13 +297,19 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         const oldest = Math.min(...openReports(w).map(row => Date.parse(String(row.created_at)) / 1000)), held = oldest + HOLD > Number(chain.now) && oldest !== Infinity;
         if (answer === "open_report") { assert.ok(held, `${at}: photos held past day 23, or by no report`); seen.photosHeld++; }
         if (answer === "invalid_photos") { assert.ok(!held, `${at}: photos taken while an open report holds them`); seen.photosFree++; }
+      } else if (doing > 24) {
+        // Another address for money that waits in the cause wallet, sometimes in two tabs, or while Send again is tapped too.
+        const move = await actions.causeV5PrepareAddress({ withdrawalId: newest(), ...pick(rng, ELSEWHERE) });
+        if (move.ok) moves.push(move.intentId);
+        const taps = moves.length ? [pick(rng, moves.slice(-3)), pick(rng, moves.slice(-3))].slice(rng(2)) : [];
+        await Promise.all([...taps.map(intentId => actions.causeV5ConfirmAddress(intentId)), ...(taps.length && rng(3) === 0 ? [actions.causeV5SendAgain(newest())] : [])]);
       } else if (step > 40 && frozenForwards === null && rng(3) === 0) {
         Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
         frozenForwards = chain.forwards.length; seen.frozen++;
       }
       if (reviewing) {
-        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length, reviews.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
-        if (doing < 13) seen.reviewed++;
+        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length, reviews.length + moves.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
+        if (doing < 13 || doing > 24) seen.reviewed++;
       }
       organizerRules(w, at, frozenForwards);
     }
@@ -306,7 +326,9 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
       assert.deepEqual(open, [], `seed ${seed}: once every service answers, all the money that left the cause reached the exchange`);
     }
     seen.payments += chain.exchangePayments.length; seen.claims += chain.incomePayments.length;
+    const moved = w.rows().filter(row => (row.earlier_addresses as unknown[]).length > 0);
+    seen.moved += moved.length; seen.movedWhole += moved.filter(row => BigInt(String(row.gross_units)) > FIRST).length;
     seen.resent += w.rows().filter(row => Number(row.forward_attempts) > 1).length;
   }
-  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.photosHeld > 10 && seen.photosFree > 10, `the walks reach every part: ${JSON.stringify(seen)}`);
+  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.photosHeld > 10 && seen.photosFree > 10 && seen.moved > 15 && seen.movedWhole > 2, `the walks reach every part: ${JSON.stringify(seen)}`);
 });
