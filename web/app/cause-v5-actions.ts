@@ -254,7 +254,8 @@ export async function causeV5ConfirmAddress(intentId: string): Promise<CauseV5Vi
   try {
     const intent = await consumedReview(intentId, "cause_v5_withdraw");
     const review = record(intent.payload) ? intent.payload : {};
-    const own = await ownWithdrawal(review.withdrawalId);
+    // The first Confirm may have sent it, so for a second one a failed read is never "nothing was sent".
+    const own = await ownWithdrawal(review.withdrawalId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
     routeId = own.routeId;
     if (intent.used) throw new CauseV5Refusal("checking");
     const { row, cause } = own, to = destinationOf(review);

@@ -471,6 +471,20 @@ test("all of the held money goes to the new address at once, also above $15, and
   assert.equal(state(back.view), "arrived");
 });
 
+test("a second tap of a change of address that already paid is never told nothing was sent, whatever cannot be read", async () => {
+  const w = await held(), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "ok");
+  for (const down of ["cause_v5_withdrawals:read", "wallets:read"]) {
+    w.chain.broken.add(down);
+    assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", down);
+    w.chain.broken.clear();
+  }
+  w.chain.rpcDown = true;
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", "Stellar");
+  assert.equal(w.chain.exchangePayments.length, 1);
+});
+
 test("the address changes only while the money waits in the cause wallet", async () => {
   const cases: Array<[string, (w: ReturnType<typeof world>) => void]> = [
     ["withdrawing", w => { w.chain.withdraw = "lost"; }], ["not_withdrawn", w => { w.chain.withdraw = "failed"; }],
