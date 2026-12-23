@@ -115,8 +115,7 @@ test("the Ongoing and Done switch keeps the keyboard's focus, and Show more hand
 test("Money and history does not move its buttons when the history arrives", async ({ page, baseURL }) => {
   const manifest = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(existsSync)!;
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
-  const history = Array.from({ length: 6 }, (_, index) => ({ id: `v5-3:${index}`, kind: "release", at: `2026-12-${20 - index}T08:00:00.000Z`, cause: { version: "v5", id: "3", title: "", asset: "USDC" },
-    amountUnits: "150000000", note: "Tents and rope for 30 families", transactionHash: "a".repeat(64) }));
+  const history = Array.from({ length: 6 }, (_, index) => ({ id: `out:${index}`, kind: "out", at: Date.UTC(2026, 11, 20 - index, 8), units: "150000000", note: "Tents and rope for 30 families", hash: "a".repeat(64) }));
   for (const web of [false, true]) {
     if (web) await webOn(page, baseURL!);
     let answer = () => {};
@@ -135,7 +134,7 @@ test("Money and history does not move its buttons when the history arrives", asy
     await expect.poll(async () => { const [a, b] = [await withdraw.boundingBox(), (await page.waitForTimeout(100), await withdraw.boundingBox())]; return a!.y - b!.y; }).toBe(0);
     const before = (await withdraw.boundingBox())!.y;
     answer();
-    await expect(sheet.getByRole("listitem")).toHaveCount(6);
+    await expect(sheet.getByTestId("cause-history").getByRole("listitem")).toHaveCount(4);
     expect((await withdraw.boundingBox())!.y, web ? "computer" : "phone").toBe(before);
     await page.unrouteAll({ behavior: "ignoreErrors" });
   }

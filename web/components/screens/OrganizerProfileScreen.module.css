@@ -177,6 +177,9 @@
 .causeMoneyOf img { width: 40px; height: 40px; flex: none; border-radius: 8px; object-fit: cover; }
 .causeMoneyRaised { margin: 14px 0 0; padding: 12px 16px; border: 1px solid var(--sl-line); border-radius: 20px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
 .causeMoneyRaised strong { display: block; color: var(--sl-ink); font-size: 26px; font-weight: 500; line-height: 34px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.causeMoney { display: flex; flex-direction: column; }
+/* At the bottom of the sheet from the start, over its own padding, however long the history turns out to be. */
+.causeMoneyActions { --below: calc(24px + env(safe-area-inset-bottom, 0px)); position: sticky; bottom: calc(-1 * var(--below)); margin: auto 0 calc(-1 * var(--below)); padding: 12px 0 var(--below); background: var(--sl-surface); }
 .causeMoney h3 { margin: 16px 0 0; font-size: 16px; font-weight: 500; line-height: 24px; }
 .totalAmount { max-width: 34%; flex: none; font-size: 14px; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .totalSum { display: flex; justify-content: space-between; gap: 8px; padding: 12px 0; border-top: 1px solid var(--sl-line); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }

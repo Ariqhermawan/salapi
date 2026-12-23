@@ -100,8 +100,8 @@ test("the cause's own video is the last thumbnail and the last gallery slide, ne
   // Swiping past the video pauses it; its own controls keep the arrow keys.
   assert.match(parts, /if \(current !== photos\.length\) player\.current\?\.pause\(\);/);
   assert.match(parts, /\?\.tagName === "VIDEO"\) return;/);
-  // Opening on the video focuses its player; closing returns focus to the opener; photo alts count photos only.
-  assert.match(parts, /if \(at === photos\.length\) player\.current\?\.focus\(\{ preventScroll: true \}\);/);
+  // Opening on the video focuses its player, on a photo the close button; closing returns focus to the opener; photo alts count photos only.
+  assert.match(parts, /\(at === photos\.length \? player\.current : box\.current\?\.querySelector\("button"\)\)\?\.focus\(\{ preventScroll: true \}\);/);
   assert.match(parts, /return \(\) => opener\?\.focus\(\{ preventScroll: true \}\);/);
   assert.match(parts, /alt=\{labels\.photo\(index \+ 1, photos\.length\)\}/);
 });

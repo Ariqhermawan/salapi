@@ -45,7 +45,7 @@ const MORE = [v4({ id: 6, title: "School kits for 25 fishing-village kids in Kup
 
 const FIRST = { out: 15.79, unproven: 15.79, locked: 0.47, lockedFee: 0.47 };
 const MONEY: V5[] = [{ ...ACEH, ...FIRST, unsettled: { state: "not_sent", units: String(usd(15)) } }, { ...HAZE, ...FIRST, unsettled: { state: "sent", units: String(usd(15)) } },
-  { ...GARUT, state: "Frozen", out: 0, open: 0 }];
+  { ...GARUT, id: 5, state: "Frozen", out: 0, open: 0 }];
 
 const SETS: Record<string, [V5[], CauseV2Campaign[]]> = { money: [MONEY, []], none: [[], []], one: [[ACEH], []], old: [[], OLD], many: [[ACEH, HAZE, GARUT, SHED], MORE], act: [[ACEH, HAZE, GARUT], []] };
 

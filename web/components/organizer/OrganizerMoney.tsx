@@ -41,13 +41,13 @@ function CauseMoney({ cause, onClose }: { cause: MoneyCause; onClose: () => void
   const xlm = useLegacyXlmDollars();
   const atTime = useXlmValuesAtTime(useMemo(() => cause.asset === "XLM" ? (items ?? []).map(item => ({ key: item.id, stroops: item.units ?? "", at: item.at })) : [], [cause.asset, items]), xlm.dollarsOnly);
   const inXlm = (item: CauseHistoryItem) => xlm.dollarsOnly ? dollarsOrUnavailable(atTime.figure(item.id), locale) : `${formatXlmDisplay(item.units ?? "0")} XLM`;
-  return <div className={styles.causeMoney}>
+  return <div className={styles.causeMoney} data-tall>
     <p className={styles.causeMoneyOf}><Cover image={cause.image} /><strong className="sl-cause-title">{cause.title}</strong></p>
     <p className={styles.causeMoneyRaised}>{c("Total raised")}<strong>{cause.raised}</strong></p>
     <h3>{c("History")}</h3>
     <CauseHistory items={items} none={c("No money has reached the organizer yet.")} amount={cause.asset === "XLM" ? inXlm : undefined}
       onRetry={() => { setItems(undefined); setAttempt(value => value + 1); }} />
-    <div className={`${source.sheetActions2} ${source.mt3}`}>
+    <div className={`${source.sheetActions2} ${styles.causeMoneyActions}`}>
       <Link href={cause.href} className={`${source.btn} ${source.btnSecondary}`}>{c("Open cause")}</Link>
       <button type="button" className={`${source.btn} ${source.btnPrimary}`} onClick={onClose}>{c("Got it")}</button>
     </div>

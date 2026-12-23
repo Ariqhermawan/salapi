@@ -111,9 +111,7 @@
 .empty[data-web] h3 { margin-top: 4px; }
 .empty[data-web] p { margin-bottom: 14px; font-size: 16px; line-height: 24px; }
 
-/* Money and history, in the app's own sheet (components/screens/AccountKit.tsx). It opens at its full height when a history
-   will come, so its buttons do not move under a finger as the history arrives. */
-:global([role="dialog"]):has(> .sheet[data-reads]) { height: 100%; }
+/* Money and history, in the app's own sheet (components/screens/AccountKit.tsx). */
 .close { position: absolute; top: 24px; right: 16px; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); cursor: pointer; }
 .sheet .of { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 15px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
 .of .photo { width: 44px; height: 44px; border-radius: 12px; }
