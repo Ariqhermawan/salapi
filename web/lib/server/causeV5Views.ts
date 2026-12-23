@@ -3,7 +3,7 @@ import "server-only";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseReportStatus } from "@/lib/cause-reports";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import type { CauseV5OrganizerView, CauseV5PublicView } from "@/lib/cause-v5-view";
+import type { CauseV5Failure, CauseV5OrganizerView, CauseV5PublicView, CauseV5ViewResult } from "@/lib/cause-v5-view";
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
@@ -12,6 +12,7 @@ import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
 import { causeV5Pages } from "@/lib/server/causeV5Pages";
 import { publicCauseV5Proofs } from "@/lib/server/causeV5Proofs";
+import { causeV5Failure } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { publicCauseV5Withdrawals, readOrganizerWithdrawals } from "@/lib/server/causeV5Withdrawals";
 import { getConfirmationWallet, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -85,4 +86,15 @@ export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
 export function organizerCauseV5View({ wallet, campaign, rows, passkey, reports, photoUrl }: OrganizerCause): CauseV5OrganizerView {
   return causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports,
     practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() });
+}
+
+/** The same refusal with the cause as it is now, so a stale screen catches up. */
+export async function failureOn(routeId: unknown, error: unknown): Promise<CauseV5Failure> {
+  const failed = causeV5Failure(error);
+  const view = await readOrganizerCause(routeId).then(organizerCauseV5View, () => null);
+  return view ? { ...failed, view } : failed;
+}
+
+export async function latest(routeId: string): Promise<CauseV5ViewResult> {
+  return { ok: true, view: organizerCauseV5View(await readOrganizerCause(routeId)) };
 }

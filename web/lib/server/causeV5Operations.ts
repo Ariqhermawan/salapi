@@ -2,16 +2,21 @@ import "server-only";
 
 import { Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeV5Failure, networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
+import { submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
- * The organizer's one-payment steps on a Cause v5 cause (a proof, a claim), saved with their hash in the shared
+ * The organizer's one-payment steps on a Cause v5 cause (a proof, a claim, a setting), saved with their hash in the shared
  * operations table before they are submitted. An outcome nobody saw is looked up here and never sent again.
  */
 
-export type OrganizerStepAction = "submit_proof" | "claim_fee";
+const INCOME = ["submit_proof", "claim_fee"] as const, SETTINGS = ["set_paused", "set_unlisted", "end"] as const;
+export type OrganizerStepAction = typeof INCOME[number] | typeof SETTINGS[number];
+const isSetting = (action: OrganizerStepAction) => (SETTINGS as readonly string[]).includes(action);
 export type OrganizerStepStatus = "submitting" | "confirmed" | "failed";
 export type OrganizerStep = { id: string; action: OrganizerStepAction; campaignId: bigint; hash: string; maxTime: bigint; mark: bigint };
 
@@ -19,20 +24,21 @@ const TABLE = "cause_campaign_v2_operations";
 const COLUMNS = "operation_id,campaign_id,action,transaction_hash,transaction_xdr,payload";
 const timeout = () => AbortSignal.timeout(4_000);
 
-/** The contract's own figure that only this step raises: higher now than before the step means the step landed. */
+/** The contract's own figure that only this step raises: higher now than before the step means the step landed. A setting
+ *  has none: the organizer can turn it back. */
 export function stepMark(action: OrganizerStepAction, campaign: CauseV5Campaign): bigint {
-  return action === "submit_proof" ? BigInt(campaign.proofCount) : campaign.incomeClaimed;
+  return isSetting(action) ? 0n : action === "submit_proof" ? BigInt(campaign.proofCount) : campaign.incomeClaimed;
 }
 
 function stepOf(value: unknown): OrganizerStep {
   const row = value as Record<string, unknown>, payload = row.payload as Record<string, unknown> | null;
-  if (typeof row.operation_id !== "string" || row.action !== "submit_proof" && row.action !== "claim_fee" || typeof row.campaign_id !== "string"
+  if (typeof row.operation_id !== "string" || ![...INCOME, ...SETTINGS].some(action => action === row.action) || typeof row.campaign_id !== "string"
     || typeof row.transaction_hash !== "string" || typeof row.transaction_xdr !== "string" || typeof payload?.mark !== "string")
     throw new Error("A saved cause step is unreadable.");
   const transaction = TransactionBuilder.fromXDR(row.transaction_xdr, Networks.TESTNET);
   const maxTime = "timeBounds" in transaction ? transaction.timeBounds?.maxTime : undefined;
   if (!maxTime) throw new Error("A saved cause step is unreadable.");
-  return { id: row.operation_id, action: row.action, campaignId: BigInt(row.campaign_id), hash: row.transaction_hash,
+  return { id: row.operation_id, action: row.action as OrganizerStepAction, campaignId: BigInt(row.campaign_id), hash: row.transaction_hash,
     maxTime: BigInt(maxTime), mark: BigInt(payload.mark) };
 }
 
@@ -52,6 +58,8 @@ export async function saveOrganizerStep(input: { ownerId: string; walletAddress:
 /** Asks Stellar what became of a saved step and records the answer. It never sends anything. */
 export async function settleOrganizerStep(step: OrganizerStep): Promise<OrganizerStepStatus> {
   const outcome = await callOutcome(step.hash, step.maxTime, async () => {
+    // For a setting only the record of its hash can tell.
+    if (isSetting(step.action)) return true;
     const read = await readCauseV5(step.campaignId);
     if (!read) throw new Error("The cause could not be read.");
     return stepMark(step.action, read.campaign) > step.mark;
@@ -72,17 +80,40 @@ export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed
   if (error) throw new Error("The cause step could not be saved.");
 }
 
-async function openSteps(ownerId: string, contractId: string, campaignId: bigint): Promise<OrganizerStep[]> {
+/** Submits a saved step, once, and records how it ended. Throws unless it is known to have landed. */
+export async function sendOrganizerStep(step: OrganizerStep, ...call: Parameters<typeof submitPreparedContractCallAs>): Promise<void> {
+  // From here it may have landed, so only Stellar's answer counts, never an error.
+  let status: OrganizerStepStatus = "submitting", feeRefused = false;
+  try {
+    const sent = await submitPreparedContractCallAs(...call);
+    feeRefused = !sent.ok && networkFeeRefused(sent.error);
+    if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
+    // Without a hash it never left (the sponsor refused the fee, say), so it can be reviewed again at once.
+    else if (!sent.hash) await closeOrganizerStep(step, status = "failed");
+    else status = await settleOrganizerStep(step);
+  } catch (error) { causeV5Failure(error); }
+  if (feeRefused) throw new CauseV5Refusal("network_fee");
+  if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
+}
+
+async function openSteps(ownerId: string, contractId: string, campaignId: bigint, actions: readonly OrganizerStepAction[] = INCOME): Promise<OrganizerStep[]> {
   const { data, error } = await createSupabaseAdmin().from(TABLE).select(COLUMNS).eq("owner_id", ownerId).eq("contract_id", contractId)
-    .eq("campaign_id", campaignId.toString()).in("action", ["submit_proof", "claim_fee"]).in("status", ["submitting", "pending"])
+    .eq("campaign_id", campaignId.toString()).in("action", [...actions]).in("status", ["submitting", "pending"])
     .limit(20).abortSignal(timeout());
   if (error || !Array.isArray(data)) throw new Error("The saved cause steps could not be read.");
   return (data as unknown[]).map(stepOf);
 }
 
-/** Settles this organizer's open steps on one cause. True while the outcome of any of them is still unknown. */
+/** Settles this organizer's open proofs and claims on one cause. True while the outcome of any of them is still unknown. */
 export async function organizerStepOpen(ownerId: string, contractId: string, campaignId: bigint): Promise<boolean> {
   return (await Promise.all((await openSteps(ownerId, contractId, campaignId)).map(settleOrganizerStep))).includes("submitting");
+}
+
+/** The same for the settings. One past its expiry holds nothing back: it can never land any more, and the contract says how
+ *  the cause stands. */
+export async function settingOpen(ownerId: string, contractId: string, campaignId: bigint, nowSeconds: bigint): Promise<boolean> {
+  const steps = await openSteps(ownerId, contractId, campaignId, SETTINGS);
+  return (await Promise.all(steps.map(async step => await settleOrganizerStep(step) === "submitting" && nowSeconds <= step.maxTime + EXPIRY_MARGIN_SECONDS))).includes(true);
 }
 
 /** Whether another step was saved in the same moment: two devices confirming at once. Asked after saving and before

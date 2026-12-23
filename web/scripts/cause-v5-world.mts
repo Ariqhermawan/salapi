@@ -70,6 +70,7 @@ export function world(setup: Setup = {}) {
   const calls: string[] = [];
   const chain = {
     now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
+    unlisted: false, deadline: 1_900_000_000n,
     transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
     /** The organizer's fee and the tips: held until a proof, then claimable. `proven`: withdrawn when it was posted. */
     income: 0n, claimable: 0n, claimed: 0n, proven: 0n, proofs: [] as Array<{ hash: string; at: bigint }>, incomePayments: [] as bigint[],
@@ -217,13 +218,13 @@ export function world(setup: Setup = {}) {
 
   // ── Stellar ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const campaign = () => ({
-    id: 7n, config: { creator: ORGANIZER.publicKey(), cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: 1_900_000_000n },
+    id: 7n, config: { creator: ORGANIZER.publicKey(), cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: chain.deadline },
     title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
     metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: LAUNCHED, kyc_waived: true,
     state: [chain.state], donated: chain.donated, donor_count: 4, tips: 0n, withdrawn: chain.withdrawn, withdrawal_count: chain.count, refunded: 0n, forfeited: 0n,
     income_held: chain.income, fee_held: chain.income, fee_base: chain.withdrawn - chain.proven, income_claimable: chain.claimable, income_claimed: chain.claimed,
     proof_count: chain.proofs.length, last_proof_at: chain.proofs.at(-1)?.at ?? null,
-    frozen_at: chain.frozenAt, swept_at: null, unlisted: false,
+    frozen_at: chain.frozenAt, swept_at: null, unlisted: chain.unlisted,
   });
   /** What the network does with an envelope. `apply` moves the money when it lands. */
   function submit(outcome: Outcome, hash: string, apply: () => sdk.xdr.ScVal | void) {
@@ -309,7 +310,15 @@ export function world(setup: Setup = {}) {
     const cut = frozen ? 0n : share / 100n;
     return { share, vault_fee: cut, salapi_fee: cut, income, payout: share - 2n * cut + income };
   }
-  /** `post_proof`, `claim_income`, `donate` and `refund`, as the contract does them. */
+  /** `set_paused`, `set_unlisted` and `end`: what the contract refuses them for, and what they change. */
+  const SETTINGS = ["set_paused", "set_unlisted", "end"];
+  const settingRefused = (method: string) => method === "set_unlisted" ? chain.frozenAt !== null : !["Open", "Paused"].includes(chain.state);
+  function applySetting(method: string, value: unknown) {
+    if (method === "set_unlisted") chain.unlisted = value as boolean;
+    else if (method === "set_paused") chain.state = value ? "Paused" : "Open";
+    else Object.assign(chain, { deadline: chain.now, state: "Ended" });
+  }
+  /** `post_proof`, `claim_income`, `donate`, `refund` and the settings, as the contract does them. */
   function submitStep(xdr: string, { method, args }: { method: string; args: sdk.xdr.ScVal[] }) {
     chain.stepSubmits++;
     const hash = sha256(xdr).toString("hex");
@@ -332,8 +341,10 @@ export function world(setup: Setup = {}) {
     const lands = chain.step === "ok" || chain.step === "landed-unseen";
     if (lands && method === "claim_income" && chain.claimable === 0n) return submit("failed", hash, () => {});
     if (lands && method === "refund" && refundQuote(transaction.source).payout === 0n) return submit("failed", hash, () => {});
+    if (lands && SETTINGS.includes(method) && settingRefused(method)) return submit("failed", hash, () => {});
     let value: unknown = null;
     const sent = submit(chain.step, hash, () => {
+      if (SETTINGS.includes(method)) return applySetting(method, args[1] && sdk.scValToNative(args[1]));
       if (method === "claim_income") { value = chain.claimable; chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
       if (method === "donate") {
         const [, donor, amount, tip] = args.map(arg => sdk.scValToNative(arg)) as [bigint, string, bigint, bigint];
@@ -395,7 +406,7 @@ export function world(setup: Setup = {}) {
     prewarmSubmission: () => {}, txLink: (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`,
     async prepareContractCallAs(sourceAddress: string, contractId: string, method: string, args: sdk.xdr.ScVal[]) {
       assert.deepEqual([sourceAddress, contractId], [method === "donate" || method === "refund" ? viewer.address : ORGANIZER.publicKey(), IDS.v5]);
-      assert.ok(["withdraw", "post_proof", "claim_income", "donate", "refund", "create"].includes(method));
+      assert.ok(["withdraw", "post_proof", "claim_income", "donate", "refund", "create", ...SETTINGS].includes(method));
       if (method === "donate" && chain.giftRefusal) throw new Error(chain.giftRefusal);
       const transaction = new TransactionBuilder(new Account(sourceAddress, sequenceOf(sourceAddress).toString()), { fee: "100", networkPassphrase: Networks.TESTNET,
         timebounds: { minTime: 0, maxTime: Number(chain.now) + 120 } }).addOperation(new sdk.Contract(contractId).call(method, ...args)).build();
@@ -515,6 +526,7 @@ export function world(setup: Setup = {}) {
       getConfirmationWallet: async () => wallet(),
       async createConfirmationIntent(input: Record<string, unknown>) {
         if (chain.broken.has("reviews:limit")) throw new Error(TOO_MANY_REVIEWS);
+        if (chain.broken.has("reviews:insert")) throw new Error("The transaction could not be saved for confirmation. No transaction was submitted.");
         const id = randomUUID();
         const saved = { id, ownerId: viewer.ownerId, walletAddress: viewer.address, ...input, payload: JSON.parse(JSON.stringify(input.payload)) as unknown, expiresAt: new Date(Number(chain.now + 120n) * 1000).toISOString() };
         intents.set(id, saved);
@@ -574,6 +586,7 @@ export function world(setup: Setup = {}) {
     static now() { return Number(chain.now) * 1000; }
   }
   const actions = load<typeof import("../app/cause-v5-actions.ts")>("app/cause-v5-actions.ts");
+  const settings = load<typeof import("../app/cause-v5-settings-actions.ts")>("app/cause-v5-settings-actions.ts");
   const views = load<typeof import("../lib/server/causeV5Views.ts")>("lib/server/causeV5Views.ts");
   const proofs = load<typeof import("../lib/server/causeV5Proofs.ts")>("lib/server/causeV5Proofs.ts");
   const gifts = load<typeof import("../app/cause-v5-gift-actions.ts")>("app/cause-v5-gift-actions.ts");
@@ -596,7 +609,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landing, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landing, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

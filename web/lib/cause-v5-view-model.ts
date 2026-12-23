@@ -1,6 +1,7 @@
 import { withdrawClosesAt, type CauseV5Campaign } from "./cause-campaign-v5.ts";
 import { REPORT_HOLD_SECONDS } from "./cause-v2-manage.ts";
 import { withdrawRule, type WithdrawRule } from "./cause-v5-money.ts";
+import { settingBlock } from "./cause-v5-settings.ts";
 import type {
   CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5Page, CauseV5PublicGift, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
 } from "./cause-v5-view.ts";
@@ -168,6 +169,8 @@ export function causeV5OrganizerView(campaign: CauseV5Campaign, input: CauseV5Or
     withdrawClosesAt: ledgerMs(withdrawClosesAt(campaign)), steps: stepStates(campaign),
     can: { withdraw: capability(withdrawBlock(campaign, input, destination)), send: capability(sendBlock(campaign, input)),
       proof: capability(proofBlock(campaign, input)), claim: capability(claimBlock(campaign, input)) },
+    settings: { unlisted: campaign.unlisted, donations: capability(settingBlock(campaign, "donations", input.passkey)),
+      listing: capability(settingBlock(campaign, "listing", input.passkey)) },
     rule: rule(destination?.verified ?? false), firstRule: rule(false), destination, practiceDestination: input.practiceDestination,
     // A withdrawal that never left the cause is worth a word only while it is the latest thing that happened.
     withdrawals: own.filter((row, at) => row.status !== "not_withdrawn" || at === 0).map(withdrawalView),
