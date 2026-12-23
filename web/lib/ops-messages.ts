@@ -94,9 +94,11 @@ export function causeReportAlert(input: CauseReportAlert): string {
 }
 
 /** A cause whose money an open report holds, and the days left until day 23. Null days: that cause could not be read; below
- *  zero: past day 23, so nothing is held although the report is still open. `stopped` is only set on a Cause v5 cause, where a
- *  report holds the proof that unlocks the fee and tips: whether the team's review also stops its withdrawals, on no day limit. */
-export type HeldPayout = { causeId: string; days: number | null; stopped?: boolean };
+ *  zero: past day 23, so nothing is held although the report is still open. The rest is only set on a Cause v5 cause, where a
+ *  report holds the proof that unlocks the fee and tips. `stopped`: the team's review also stops its withdrawals, on no day
+ *  limit; "none" days: it stops only those, as no fee or tip waits for a proof. `claimable`: an earlier proof unlocked some
+ *  fee and tips, and no report holds those. */
+export type HeldPayout = { causeId: string; days: number | "none" | null; stopped?: boolean; claimable?: boolean };
 
 export type DigestStats = {
   windowHours: number;
@@ -147,18 +149,24 @@ function attention(stats: DigestStats): string[] {
   return lines;
 }
 
-function heldFor({ days, stopped }: HeldPayout): string {
+function heldFor({ days, stopped, claimable }: HeldPayout): string {
   if (days === null) return NA;
-  const left = days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`;
-  if (stopped === undefined) return days < 0 ? "lewat hari ke-23, sudah bisa cair" : left;
-  return `${stopped ? "penarikan dihentikan, " : ""}${days < 0 ? "lewat hari ke-23, bukti sudah bisa diposting" : `fee dan tip tertahan ${left}`}`;
+  const parts = stopped ? ["penarikan dihentikan"] : [];
+  if (days !== "none") {
+    const left = days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`;
+    if (stopped === undefined) return days < 0 ? "lewat hari ke-23, sudah bisa cair" : left;
+    parts.push(days < 0 ? "lewat hari ke-23, bukti sudah bisa diposting" : `fee dan tip tertahan ${left}`);
+  }
+  if (claimable) parts.push("fee dan tip yang sudah dibuka bukti tetap bisa diklaim");
+  return parts.join(", ");
 }
 
-/** Which payouts wait for an open report, the most urgent first. Cause ids only: never what a report says or who sent it. */
+/** Which payouts wait for an open report, the most urgent first; one with no day count comes before those. Cause ids only: never what a report says or who sent it. */
 function heldPayouts(held: HeldPayout[] | null): string {
   if (held === null) return `   Pencairan yang tertahan laporan: ${NA}`;
   if (!held.length) return "   Pencairan yang tertahan laporan: tidak ada";
-  const sorted = [...held].sort((a, b) => (a.days ?? -Infinity) - (b.days ?? -Infinity)), shown = sorted.slice(0, 10);
+  const left = ({ days }: HeldPayout) => typeof days === "number" ? days : -Infinity;
+  const sorted = [...held].sort((a, b) => left(a) === left(b) ? 0 : left(a) - left(b)), shown = sorted.slice(0, 10);
   return `   Pencairan yang tertahan laporan: ${shown.map(cause => `${escapeTelegram(cause.causeId)} (${heldFor(cause)})`).join(", ")}${
     sorted.length > shown.length ? `, dan ${num(sorted.length - shown.length)} lagi` : ""}`;
 }

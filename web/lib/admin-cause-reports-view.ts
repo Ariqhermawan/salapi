@@ -33,12 +33,14 @@ const queueUrl = (status?: CauseReportStatus, offset = 0, reportId?: string) => 
 export function renderCauseReportsInbox(viewer: AdminViewer, input: {
   reports?: readonly AdminCauseReport[]; report?: AdminCauseReport; files?: readonly string[];
   status?: CauseReportStatus; offset?: number; error?: string; notice?: string; more?: boolean;
+  /** When the Cause v5 cause the report names was launched, in ms; null when that cause could not be read. */
+  causeLaunchedAt?: number | null;
 }): SafeHtml {
   const notice: SafeHtml = input.notice === "updated" ? html`<p class="notice" role="status">Report status updated.</p>`
     : input.notice === "conflict" ? html`<p class="notice warn" role="status">The report changed. Reloaded status is shown below.</p>`
       : input.notice === "unavailable" ? html`<p class="notice warn" role="status">The update could not be confirmed. Check the report status before retrying.</p>` : html``;
   const main = input.report
-    ? renderReport(viewer, input.report, input.files ?? [], notice)
+    ? renderReport(viewer, input.report, input.files ?? [], notice, input.causeLaunchedAt ?? null)
     : renderQueue({ ...input, notice });
   return renderShell(viewer, "/", main);
 }
@@ -78,7 +80,18 @@ function renderQueue(input: {
     <footer class="foot">Private moderation queue · evidence links expire after 60 seconds · evidence is purged 90 days after closure</footer>`;
 }
 
-function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml): SafeHtml {
+/** What a report's status does to the money of the Cause v5 cause it names. The server leaves out a report from before the
+ *  cause's launch (lib/server/causeV5Views.ts readCauseV5Reports): that one is about another cause, so it holds nothing. */
+function holdsNote(report: AdminCauseReport, causeLaunchedAt: number | null): string {
+  if (causeLaunchedAt !== null && Date.parse(report.submittedAt) < causeLaunchedAt)
+    return "This report is from before the cause that has this number now was launched. It holds no money, whatever its status.";
+  return `${causeLaunchedAt === null ? "This cause could not be read just now. If this report is from before its launch, it holds no money. If not: " : ""}${
+    report.status === "received" ? "Under review stops every withdrawal of this cause at once." : "Withdrawals of this cause are stopped."
+  } The stop has no day limit: it ends when every report under review on this cause is closed. While a report is open, the organizer's proof waits too, and with it the fee and tips, for at most ${
+    String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report. Fee and tips a proof already unlocked can still be claimed.`;
+}
+
+function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml, causeLaunchedAt: number | null): SafeHtml {
   const nextStatuses = report.status === "received" ? ["under_review"] as const
     : report.status === "under_review" ? ["resolved", "no_action"] as const : [];
   // Only on Cause v5 does the status itself stop money (lib/cause-v5-view-model.ts sendBlock and proofBlock).
@@ -101,8 +114,7 @@ function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: read
       ${files.length ? html`<div class="report-photos">${files.map((url, index) => html`<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="Evidence photo ${index + 1}" loading="lazy"></a>`)}</div>`
         : html`<p class="muted">${report.evidenceCount ? "Evidence could not be loaded." : "Evidence has been purged."}</p>`}
       ${nextStatuses.length ? html`<div class="report-actions"><h3>Update status</h3><p class="muted">The status can move forward once: Received → Under review → Resolved or No action.</p>
-        ${holds ? html`<p class="note" id="report-holds">${report.status === "received"
-          ? "Under review stops every withdrawal of this cause at once." : "Withdrawals of this cause are stopped."} The stop has no day limit: it ends when every report under review on this cause is closed. While a report is open, the organizer's proof waits too, and with it the fee and tips, for at most ${String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report.</p>` : ""}
+        ${holds ? html`<p class="note" id="report-holds">${holdsNote(report, causeLaunchedAt)}</p>` : ""}
         <div class="report-buttons">${nextStatuses.map(status => html`<form method="post" action="/?section=cause-reports">
           <input type="hidden" name="reportId" value="${report.id}"><input type="hidden" name="expectedStatus" value="${report.status}">
           <button class="button${status === "no_action" ? " ghost" : ""}" name="status" value="${status}"${holds ? html` aria-describedby="report-holds"` : ""}>${STATUS_LABEL[status]}</button>

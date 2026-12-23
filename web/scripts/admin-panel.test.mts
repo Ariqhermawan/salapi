@@ -1560,19 +1560,52 @@ test("receipts wiring: a GET section behind the admin gate, in the Pantau menu, 
 });
 
 test("a report on a Cause v5 says what Under review stops, before and while it does", () => {
-  const page = (causeId: string, status: AdminCauseReport["status"]) => renderCauseReportsInbox({ viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app" }, { report: {
+  const submittedAt = "2026-12-20T03:00:00Z", launched = Date.parse(submittedAt);
+  const page = (causeId: string, status: AdminCauseReport["status"], causeLaunchedAt: number | null = launched) => renderCauseReportsInbox({ viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app" }, { causeLaunchedAt, report: {
     id: "00000000-0000-4000-8000-000000000003", reporterId: otherId, causeId, subjectType: "cause", subjectId: causeId, reason: "fraud", details: "The photos are not theirs.", status,
-    submittedAt: "2026-12-20T03:00:00Z", statusUpdatedAt: "2026-12-20T03:00:00Z", closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }).value;
+    submittedAt, statusUpdatedAt: submittedAt, closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }).value;
   const note = (text: string) => /<p class="note" id="report-holds">([^<]+)<\/p>/.exec(text)?.[1];
   const held = `at most ${REPORT_HOLD_SECONDS / 86_400n} days from the oldest open report`;
   const before = page("v5-7", "received"), during = page("v5-7", "under_review");
   assert.match(note(before)!, /^Under review stops every withdrawal of this cause at once\. The stop has no day limit: it ends when every report under review on this cause is closed\./);
   assert.match(before, /<button [^>]*value="under_review" aria-describedby="report-holds">/);
   assert.match(note(during)!, /^Withdrawals of this cause are stopped\. The stop has no day limit/);
-  for (const text of [before, during]) assert.ok(note(text)!.includes(held), "the proof's own limit");
+  for (const text of [before, during]) {
+    assert.ok(note(text)!.includes(held), "the proof's own limit");
+    assert.match(note(text)!, /Fee and tips a proof already unlocked can still be claimed\.$/);
+  }
+  // Every contract counts its causes from 1 again: a report from before this cause's launch is about another one, and the
+  // server lets it hold nothing (readCauseV5Reports). A cause that cannot be read is never taken for either.
+  for (const status of ["received", "under_review"] as const) {
+    assert.equal(note(page("v5-7", status, launched + 1)), "This report is from before the cause that has this number now was launched. It holds no money, whatever its status.");
+    const unread = note(page("v5-7", status, null))!;
+    assert.match(unread, /^This cause could not be read just now\. If this report is from before its launch, it holds no money\. If not: /);
+    assert.ok(unread.includes(held));
+  }
   // An older cause holds a payout by its own rule, and a closed report holds nothing.
   for (const other of [page("v4-7", "received"), page("vault", "received"), page("7", "under_review"), page("v5-7", "resolved")]) {
     assert.equal(note(other), undefined);
     assert.doesNotMatch(other, /aria-describedby/);
   }
+});
+
+test("the admin page of a Cause v5 report asks the contract when that cause was launched", async () => {
+  const causeId = "v5-7", id = "00000000-0000-4000-8000-000000000003", submittedAt = "2026-12-20T03:00:00Z", launched = BigInt(Date.parse(submittedAt)) / 1000n;
+  const open = async (causeId: string, read: () => Promise<unknown>) => {
+    const load = appRequire({ stubs: {
+      "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: "admin", userId: adminId, email: null }) },
+      "@/lib/server/causeReports": { signedCauseReportEvidence: async () => ({ ok: true, files: [] }), getCauseReportForModerators: async () => ({ ok: true, report: {
+        id, reporterId: otherId, causeId, subjectType: "cause", subjectId: causeId, reason: "fraud", details: "x", status: "received", submittedAt, statusUpdatedAt: submittedAt, closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }) },
+      "@/lib/server/causeCampaignV5": { readCauseV5: read },
+    } });
+    const { GET } = load<typeof import("../app/admin/route.ts")>("@/app/admin/route");
+    const response = await GET(new Request(`https://admin.salapi.app/?section=cause-reports&report=${id}`, { headers: { host: "admin.salapi.app" } }));
+    assert.equal(response.status, 200);
+    return /id="report-holds">([^<]+)</.exec(await response.text())?.[1];
+  };
+  const at = (createdAt: bigint) => async (asked?: unknown) => { assert.equal(asked, 7n); return { contractId: "C", campaign: { id: 7n, createdAt } }; };
+  assert.match((await open(causeId, at(launched)))!, /^Under review stops every withdrawal/);
+  assert.match((await open(causeId, at(launched + 1n)))!, /^This report is from before the cause/);
+  for (const unread of [async () => null, async () => { throw new Error("RPC down"); }]) assert.match((await open(causeId, unread))!, /^This cause could not be read just now/);
+  assert.equal(await open("v4-7", async () => assert.fail("an older cause is not looked up")), undefined);
 });
