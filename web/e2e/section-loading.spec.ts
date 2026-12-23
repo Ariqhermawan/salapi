@@ -80,7 +80,7 @@ test("the phone's Home never reads the Vault: no card there shows it", async ({ 
 test.describe("the web version's Home", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 860 } });
 
-  test("reads no Vault either, and fills its big cause once the causes are in", async ({ page, baseURL }) => {
+  test("reads no Vault either; its wallet does not wait for the causes, and the big cause fills once they are in", async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
     await quotes(page);
     const catalog = held();
@@ -89,7 +89,9 @@ test.describe("the web version's Home", () => {
     let reads = 0;
     await page.route("**/api/public/disaster-vault", route => { reads++; return route.fulfill({ json: { ok: true, balance: "156501600000" } }); });
     await page.goto("/app");
-    await expect(page.locator("nav.sl-tabbar")).toBeVisible();
+    // The wallet does not wait for the causes: it stands whole while the catalog is still in flight.
+    await expect(page.getByTestId("home-dashboard").getByText("Guest account", { exact: true })).toBeVisible();
+    await expect(page.locator("[data-web-lead] [data-hero-slide]")).toHaveCount(0);
     await catalog.release();
     await expect(page.locator("[data-web-lead] [data-hero-slide]:not([inert]) h2")).toBeVisible();
     await expect(page.getByTestId("home-dashboard").locator('a[href^="/vault"]')).toHaveCount(0);

@@ -736,6 +736,7 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-tabbar[data-slim] .sl-tabbar-tab[data-create] { height:44px; margin-left:4px; }
   /* Narrower: tighter words, then + alone, then the four icons alone. A hidden word is 0 px, still the button's name. */
   @media (max-width:1499px) { html[data-view="web"] .sl-tabbar-tab { gap:6px; padding:0 11px; } html[data-view="web"] .sl-tabbar-tab[data-create] { padding:0 17px 0 12px; } }
+  @media (min-width:1240px) and (max-width:1499px) { html:not([lang="en"])[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:5px; padding:0 8px; } } /* longer words than English: room for the title and the page's own controls beside them */
   @media (max-width:1365px) { html[data-view="web"] .sl-tabbar-tab[data-create] { gap:0; width:52px; padding:0; font-size:0; } html[data-view="web"] .sl-tabbar[data-slim] .sl-tabbar-tab[data-create] { width:44px; } }
   @media (max-width:1239px) { html[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:0; width:52px; padding:0; font-size:0; } }
   /* A page title that would run under the menu: two lines in the same 56 px row (lib/ui/web-title.ts marks it). */
