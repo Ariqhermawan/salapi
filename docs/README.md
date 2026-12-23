@@ -6,6 +6,7 @@ integration, deployed Testnet contracts, and public evidence links.
 
 Repository references:
 
+- [`how-it-works.md`](how-it-works.md) — the money rules, organizer pay, `@username` and how the parts fit together (English, for readers of the root README)
 - [`feature-map.md`](feature-map.md) — the words people use for a screen, matched to its route, files, settings and checks (Indonesian; a test keeps its paths true)
 - [`product/plan-v42.md`](product/plan-v42.md) — Prototype v4.2 Light redesign plan, per-screen backlog, acceptance gates and release checkpoints
 - [`handoff/2026-12-09-sesi-claude.md`](handoff/2026-12-09-sesi-claude.md) — handoff of the 8-9 Dec 2026 Claude session: shipped PRs with before/after, open items, working method and technical gotchas; §7 adds PRs #302-#322 from other sessions (9-10 Dec)

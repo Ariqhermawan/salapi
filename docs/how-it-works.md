@@ -1,0 +1,99 @@
+# How Salapi works
+
+The longer version of the [README](../README.md): the money rules, organizer
+pay, sending by `@username` and how the parts fit together. Everything here runs
+on Stellar Testnet with test money.
+
+## The split
+
+Organizers choose a fee of 0% to 5% for each cause. For a $10 donation:
+
+| | Organizer fee 5% | Organizer fee 0% |
+|---|---|---|
+| Organizer | $0.50 | $0.00 |
+| Salapi (1%) | $0.10 | $0.10 |
+| Disaster Vault, a shared relief fund (1%) | $0.10 | $0.10 |
+| **The cause gets** | **$9.30** | **$9.80** |
+
+Tips go to the organizer, less 1% to the Disaster Vault and 1% to Salapi.
+
+## Payouts and refunds
+
+- **Paid in stages.** A stage can be paid out after the organizer posts proof
+  and at least three donors to that stage rate it, whatever the stars. The
+  organizer claims the fee after the payout.
+- **A wait before money leaves.** Salapi's server waits 24 hours after the third
+  rating. An open report about the cause holds the payout longer, until day 23
+  after that rating at most.
+- **Refunds.** If a cause misses its deadlines, donors can claim back everything
+  given to stages not yet paid out, fees included.
+- **Disaster Vault payouts** need two of three Salapi signers and a short wait,
+  with a cap of 20% of the pool per 24 hours.
+
+### Cause v5, in preview
+
+Because proof comes first, an organizer may have to cover costs until a stage is
+paid out. Cause v5 changes the order: the organizer can withdraw donations at
+any time before refunds open, with a public note, and each withdrawal needs a
+permit signed by Salapi. The organizer's fee and tips stay in the contract until
+there is proof. From 60 days after the deadline, donors can take back their part
+of what was never withdrawn, less 1% to the Disaster Vault and 1% to Salapi.
+
+Only selected accounts can create a v5 cause. The first one,
+[v5-1](https://salapi.app/cause/v5-1), was made by the Salapi team on 23
+December 2026 to test the full cycle: a gift of 50 USDC with a 2 USDC tip, two
+withdrawals sent on to a practice account that stands in for an exchange, proof,
+and the organizer's claim.
+
+## Organizer pay
+
+**It is not guaranteed.** It depends on what donors give. A percentage fee can
+also tempt an organizer to exaggerate, so it is capped at 5%, shown before you
+give, and claimable only after proof. Running a cause still takes time, a real
+need, and proof of how the money was used.
+
+| | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
+|---|---|---|
+| Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
+| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi |
+| Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
+
+<sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>
+
+Before real money, organizers will need to meet local fundraising rules, which
+can include a permit, a registered organization and identity checks.
+
+## Sending by `@username`
+
+- **No address to copy.** You send to `@username` instead of a 56-character
+  wallet address. The same name works across borders.
+- **Checkable on chain.** Every username is also a Stellar federation address.
+  Look up [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app)
+  on StellarExpert with the network set to Testnet.
+- **No XLM to buy.** Salapi pays the network fee and the reserve that opens a
+  new account, so a new wallet starts with 0 XLM. The current limits are in
+  [the fee sponsorship notes](usdc-migration/FEE-SPONSORSHIP.md).
+
+## How the parts fit together
+
+```mermaid
+flowchart LR
+  A["Phone or computer<br/>Next.js web app"] --> B["Salapi server<br/>checks, signs, pays the fee"]
+  B --> C["Stellar Testnet<br/>Soroban RPC, Horizon"]
+  C --> E["Contracts<br/>Cause, Disaster Vault,<br/>Tip router, Usernames"]
+  B --> D[("Supabase<br/>accounts, encrypted keys")]
+```
+
+## Wallets on Mainnet
+
+Before real money, Salapi plans to move to wallets that users hold themselves,
+built with [Turnkey](https://www.turnkey.com). The key would stay in Turnkey's
+secure hardware and be used only when the user approves with a passkey, so a
+breach of Salapi's servers would not expose wallet keys. Each wallet would stay a
+classic Stellar account with a `G` address, so a user could send USDC to an
+exchange that supports USDC on Stellar and serves their country. We are
+confirming with lawyers what this means in Indonesia and the Philippines.
+
+See also: [`SECURITY.md`](../SECURITY.md) for what you still have to trust,
+[the deployment record](operations/deployments.md) for every contract, and
+[`instawards`](instawards) for older milestone reports.
