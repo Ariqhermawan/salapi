@@ -1,4 +1,5 @@
-import { CAUSE_REPORT_STATUSES, type CauseReportStatus } from "./cause-reports.ts";
+import { CAUSE_REPORT_STATUSES, causeReportDeployment, type CauseReportStatus } from "./cause-reports.ts";
+import { REPORT_HOLD_SECONDS } from "./cause-v2-manage.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 
@@ -80,6 +81,8 @@ function renderQueue(input: {
 function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml): SafeHtml {
   const nextStatuses = report.status === "received" ? ["under_review"] as const
     : report.status === "under_review" ? ["resolved", "no_action"] as const : [];
+  // Only on Cause v5 does the status itself stop money (lib/cause-v5-view-model.ts sendBlock and proofBlock).
+  const holds = nextStatuses.length > 0 && causeReportDeployment(report.causeId) === "v5";
   return html`
     <header class="head"><div><a class="back" href="/?section=cause-reports">← Back to reports</a><h1>Review report</h1>
       <p>${STATUS_LABEL[report.status]} · submitted ${when(report.submittedAt)}</p></div></header>
@@ -98,9 +101,11 @@ function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: read
       ${files.length ? html`<div class="report-photos">${files.map((url, index) => html`<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="Evidence photo ${index + 1}" loading="lazy"></a>`)}</div>`
         : html`<p class="muted">${report.evidenceCount ? "Evidence could not be loaded." : "Evidence has been purged."}</p>`}
       ${nextStatuses.length ? html`<div class="report-actions"><h3>Update status</h3><p class="muted">The status can move forward once: Received → Under review → Resolved or No action.</p>
+        ${holds ? html`<p class="note" id="report-holds">${report.status === "received"
+          ? "Under review stops every withdrawal of this cause at once." : "Withdrawals of this cause are stopped."} The stop has no day limit: it ends when every report under review on this cause is closed. While a report is open, the organizer's proof waits too, and with it the fee and tips, for at most ${String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report.</p>` : ""}
         <div class="report-buttons">${nextStatuses.map(status => html`<form method="post" action="/?section=cause-reports">
           <input type="hidden" name="reportId" value="${report.id}"><input type="hidden" name="expectedStatus" value="${report.status}">
-          <button class="button${status === "no_action" ? " ghost" : ""}" name="status" value="${status}">${STATUS_LABEL[status]}</button>
+          <button class="button${status === "no_action" ? " ghost" : ""}" name="status" value="${status}"${holds ? html` aria-describedby="report-holds"` : ""}>${STATUS_LABEL[status]}</button>
         </form>`)}</div></div>` : html`<p class="note">This report is closed. Its private evidence will be deleted 90 days after closure.</p>`}
     </section>
     <footer class="foot">Report ${report.id} · signed evidence URLs are valid for 60 seconds</footer>`;

@@ -6,6 +6,8 @@ import { appRequire } from "./app-require.ts";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { accountSegment, activationFunnel, activity, dailySignups, filterUsers, markTeam, monthlySignups, parseAdminIds, parseAdminQuery, sentTransactionCount, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type SnapshotState } from "../lib/admin-users.ts";
+import { renderCauseReportsInbox, type AdminCauseReport } from "../lib/admin-cause-reports-view.ts";
+import { REPORT_HOLD_SECONDS } from "../lib/cause-v2-manage.ts";
 import { ADMIN_FILTER_SCRIPT, adminHref, renderAdminDocument, renderAdminGate, renderAdminPanel } from "../lib/admin-view.ts";
 import { renderAdminUserDetail, renderAdminUserMissing } from "../lib/admin-detail-view.ts";
 import { USDC_TESTNET_ISSUER, type WalletActivityItem } from "../lib/wallet-activity.ts";
@@ -1555,4 +1557,22 @@ test("receipts wiring: a GET section behind the admin gate, in the Pantau menu, 
   assert.doesNotMatch(post, /receipt/i, "receipts cannot be changed from the panel");
   assert.match(readFileSync(new URL("../lib/admin-view.ts", import.meta.url), "utf8"),
     /<p class="group">Pantau<\/p>.*<a href="\/\?section=gas-fee">Gas fee<\/a><a href="\/\?section=receipts&amp;state=attention">Receipts<\/a><\/nav>/);
+});
+
+test("a report on a Cause v5 says what Under review stops, before and while it does", () => {
+  const page = (causeId: string, status: AdminCauseReport["status"]) => renderCauseReportsInbox({ viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app" }, { report: {
+    id: "00000000-0000-4000-8000-000000000003", reporterId: otherId, causeId, subjectType: "cause", subjectId: causeId, reason: "fraud", details: "The photos are not theirs.", status,
+    submittedAt: "2026-12-20T03:00:00Z", statusUpdatedAt: "2026-12-20T03:00:00Z", closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }).value;
+  const note = (text: string) => /<p class="note" id="report-holds">([^<]+)<\/p>/.exec(text)?.[1];
+  const held = `at most ${REPORT_HOLD_SECONDS / 86_400n} days from the oldest open report`;
+  const before = page("v5-7", "received"), during = page("v5-7", "under_review");
+  assert.match(note(before)!, /^Under review stops every withdrawal of this cause at once\. The stop has no day limit: it ends when every report under review on this cause is closed\./);
+  assert.match(before, /<button [^>]*value="under_review" aria-describedby="report-holds">/);
+  assert.match(note(during)!, /^Withdrawals of this cause are stopped\. The stop has no day limit/);
+  for (const text of [before, during]) assert.ok(note(text)!.includes(held), "the proof's own limit");
+  // An older cause holds a payout by its own rule, and a closed report holds nothing.
+  for (const other of [page("v4-7", "received"), page("vault", "received"), page("7", "under_review"), page("v5-7", "resolved")]) {
+    assert.equal(note(other), undefined);
+    assert.doesNotMatch(other, /aria-describedby/);
+  }
 });

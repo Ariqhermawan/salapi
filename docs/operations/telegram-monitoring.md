@@ -27,6 +27,7 @@ Without the two variables nothing is sent and nothing fails: feedback and report
 
 ## Rules
 
-- Messages carry the Salapi username, never the email. The digest carries counts and error messages only.
+- Messages carry the Salapi username, never the email. The digest carries counts, error messages and the ids of causes an open report holds, never what a report says or who sent it.
+- A held cause is named with the days left until day 23. On a Cause v5 cause a report holds the fee and tips, and "penarikan dihentikan" means the team's review also stops its withdrawals. That stop has no day limit: it ends when the report is closed.
 - Data that could not be read shows "belum tersedia", never 0.
 - Every figure is Stellar Testnet.

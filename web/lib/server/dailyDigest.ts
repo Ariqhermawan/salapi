@@ -6,12 +6,15 @@ import { readLandingStats } from "@/lib/server/landingStats";
 import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
 import { sendTelegram } from "@/lib/server/telegram";
 import { readCauseV2Campaign } from "@/lib/server/causeCampaignV2";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { nowSeconds, readCauseV5Reports } from "@/lib/server/causeV5Views";
 import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
 import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
-import { causeV2ReportHoldDays } from "@/lib/cause-v2-manage";
-import { formatDigest, type DigestStats } from "@/lib/ops-messages";
+import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manage";
+import { takesProofs } from "@/lib/cause-v5-view-model";
+import { formatDigest, type DigestStats, type HeldPayout } from "@/lib/ops-messages";
 
 // The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
 // once by Vercel Cron (web/vercel.json) through /api/cron/daily-digest. Each part is read on its own; a part that
@@ -47,8 +50,8 @@ async function signups(since: number, directory: Promise<AdminAuthUser[]>): Prom
   };
 }
 
-/** Confirmed Cause gifts in the window, from the donate records Salapi's Confirm writes (v1 table: v1; v2 table: v2 and
- *  v3), dated by confirmation. The asset comes from the pinned deployment of each row's contract; a row that cannot be
+/** Confirmed Cause gifts in the window, from the donate records Salapi's Confirm writes (v1 table: v1; v2 table: v2
+ *  to v5), dated by confirmation. The asset comes from the pinned deployment of each row's contract; a row that cannot be
  *  read, or a full page, fails the whole figure rather than undercount it. */
 async function donations(since: string, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["donations"]> {
   const db = createSupabaseAdmin();
@@ -114,8 +117,6 @@ async function feedback(since: string): Promise<DigestStats["feedback"]> {
   return { total: data.length, byKind };
 }
 
-type HeldPayout = { causeId: string; days: number | null };
-
 /** A reported cause with a payout or a separate organizer fee to claim; null when it has none. */
 async function heldPayout(causeId: string): Promise<HeldPayout | null> {
   try {
@@ -125,13 +126,27 @@ async function heldPayout(causeId: string): Promise<HeldPayout | null> {
   } catch { return { causeId, days: null }; }
 }
 
+/** A reported Cause v5 cause: its open reports hold the proof, so the fee and tips, and a review also stops withdrawals. The days
+ *  end when the server takes a proof again (lib/cause-v5-view-model.ts proofBlock). Null when a report has nothing left to hold:
+ *  the cause was stopped or closed, or no open report is about it. */
+async function heldProof(causeId: string): Promise<HeldPayout | null> {
+  try {
+    const read = await readCauseV5(BigInt(causeReportCampaignId(causeId)!));
+    const reports = read && await readCauseV5Reports(read.campaign);
+    if (!reports) return { causeId, days: null };
+    if (reports.oldest === null || !takesProofs(read.campaign)) return null;
+    const left = reports.oldest + REPORT_HOLD_SECONDS - nowSeconds();
+    return { causeId, days: left > 0n ? Number(left / 86_400n) : -1, stopped: reports.underReview };
+  } catch { return { causeId, days: null }; }
+}
+
 /** ponytail: one Stellar read per reported cause, all at once; batch them once dozens are open. */
 async function heldPayouts(): Promise<HeldPayout[]> {
   const { data, error } = await createSupabaseAdmin().from("cause_reports").select("cause_id").in("status", ["received", "under_review"]).limit(ROWS);
   if (error || !data || data.length >= ROWS) throw new Error("Open reports unreadable.");
-  // Cause v5 has its own rule: a report there holds the proof, not a payout.
-  const causes = [...new Set(data.map(row => row.cause_id).filter(isCauseV2ReportId))];
-  return (await Promise.all(causes.map(heldPayout))).filter(held => held !== null);
+  const causes = [...new Set(data.map(row => String(row.cause_id)))];
+  return (await Promise.all(causes.map(id => causeReportDeployment(id) === "v5" ? heldProof(id) : isCauseV2ReportId(id) ? heldPayout(id) : null)))
+    .filter(held => held !== null);
 }
 
 async function reports(since: string): Promise<DigestStats["reports"]> {
