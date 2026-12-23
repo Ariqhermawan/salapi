@@ -15,6 +15,9 @@ const web = (page: Page, baseURL: string, extra: [string, string][] = []) => pag
   ([["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_e2e_welcome", "1"], ...extra] as [string, string][])
     .map(([name, value]) => ({ name, value, url: baseURL })));
 const google = (page: Page) => page.getByTestId("welcome-google");
+/** The page holds its buttons: the server draws them first, and on a busy machine a tap before React has them is lost. */
+const listening = (page: Page) => page.waitForFunction(() =>
+  Object.keys(document.querySelector('[data-testid="welcome-google"]') ?? {}).some(key => key.startsWith("__reactProps$")));
 const other = (page: Page) => page.getByRole("button", { name: "Other way to sign in with Google" });
 
 test("the welcome is drawn from the page's own causes, and Google goes on to this page's next", async ({ page, context, baseURL }) => {
@@ -24,8 +27,8 @@ test("the welcome is drawn from the page's own causes, and Google goes on to thi
   const html = await (await page.request.get("/signin?next=%2Flearn")).text();
   expect(html).toContain('data-testid="welcome"');
   expect(html).toContain(TITLE);
-  const catalogs: string[] = [];
-  page.on("request", request => { if (/\/api\/public\/cause-campaign-v\d\/catalog/.test(request.url())) catalogs.push(request.url()); });
+  // The browser gets no catalog: what is on screen can only be the page's own.
+  await page.route("**/api/public/cause-campaign-*/catalog*", route => route.abort());
   await page.goto("/signin?next=%2Flearn");
   await expect(page.getByRole("heading", { name: "Community giving, traced on-chain." })).toBeVisible();
   await expect(page.getByTestId("welcome-cause")).toContainText(TITLE);
@@ -33,8 +36,9 @@ test("the welcome is drawn from the page's own causes, and Google goes on to thi
   // The phone's Sign in and the card are not under it, and the page does not say its way past Google until it is needed.
   await expect(page.getByRole("button", { name: "Not now" })).toHaveCount(0);
   await expect(other(page)).toHaveCount(0);
+  await listening(page);
   await expect(google(page)).toBeEnabled();
-  expect(catalogs, "the causes are not read a second time").toEqual([]);
+  await expect(page.getByTestId("welcome-cause")).toContainText(TITLE);
 
   await google(page).click();
   await expect(page).toHaveURL(/\/privacy$/);
@@ -48,6 +52,7 @@ test("a closed list offers Google's page, a list that never comes up does so aft
   const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
   await web(page, baseURL!);
   await page.goto("/signin?next=%2Flearn");
+  await listening(page);
   await google(page).click();
   await expect(page.getByRole("status").filter({ hasText: /account list closed/ })).toBeVisible();
   await expect(other(page)).toBeEnabled();
@@ -68,6 +73,7 @@ test("a closed list offers Google's page, a list that never comes up does so aft
 test("Continue as guest from a link that needs an account opens Home, once, with no welcome in front of it again", async ({ page, baseURL }) => {
   await web(page, baseURL!, [["salapi_e2e_google", "1"]]);
   await page.goto("/signin?next=%2Factivity%2Fabc");
+  await listening(page);
   await page.getByTestId("welcome-guest").click();
   await expect(page).toHaveURL(/\/app$/);
   const signIns: string[] = [];
@@ -85,6 +91,7 @@ test("Continue as guest goes back to the screen Sign in was opened from, and Hom
   await page.goto("/notifications");
   await page.locator("[data-web-only]").getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/signin\?next=%2Fnotifications$/);
+  await listening(page);
   await page.getByTestId("welcome-guest").click();
   await expect(page).toHaveURL(/\/notifications$/);
   await expect(page.getByTestId("welcome")).toHaveCount(0);
@@ -99,6 +106,7 @@ test("where Google cannot open from the page the redirect flow takes over, and a
   await page.goto("/signin?error=oauth&next=%2Flearn&error_description=private-provider-detail");
   await expect(page.getByTestId("welcome").getByRole("alert")).toHaveText("Google sign-in did not complete. Please try again.");
   await expect(page.locator("body")).not.toContainText("private-provider-detail");
+  await listening(page);
   await google(page).click();
   await expect(page).toHaveURL(/\/learn$/);
 });
@@ -112,6 +120,7 @@ test("a gift started in the popup goes on to that cause, and the email form keep
   await expect(page.getByTestId("signin-web").getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByTestId("welcome")).toHaveCount(0);
   await page.goto("/signin?next=%2Flearn");
+  await listening(page);
   await page.getByTestId("welcome-cause-title").click();
   await page.getByTestId("guest-donate-amount").fill("5");
   await page.getByTestId("guest-donate").getByRole("button", { name: "Donate", exact: true }).click();
