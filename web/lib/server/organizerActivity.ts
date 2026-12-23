@@ -1,9 +1,11 @@
 import "server-only";
 
 import type { OrganizerCause } from "@/lib/cause-organizer";
-import { ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type OrganizerActivityItem } from "@/lib/organizer-activity";
+import { newestActivity, ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type OrganizerActivityItem } from "@/lib/organizer-activity";
 import { isLocalPreview } from "@/lib/local-preview";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { causeV5Activity } from "@/lib/server/causeV5News";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SUPABASE_URL, supabaseAdminConfigured } from "@/lib/supabase/env";
 
@@ -15,7 +17,8 @@ const READ_LIMIT = ORGANIZER_ACTIVITY_LIMIT * 3;
 /**
  * The organizer profile's Activity · Organizer feed: their published updates and confirmed proofs and payouts on Cause
  * v2/v3 (cause_v2_updates, cause_campaign_v2_operations; both service-role only), checked against the verified causes
- * by organizerActivityItems. Null when either read fails, so the screen says so instead of a short list.
+ * by organizerActivityItems, and each Cause v5's withdrawals and proofs, from the same lists as its page
+ * (lib/server/causeV5News.ts). Null when any read fails, so the screen says so instead of a short list.
  * ponytail: Cause v1 proofs and payouts (cause_campaign_v1_operations) are not read; v1 causes add only "Started".
  */
 export async function readOrganizerActivity(wallet: string, causes: OrganizerCause[]): Promise<OrganizerActivityItem[] | null> {
@@ -25,7 +28,10 @@ export async function readOrganizerActivity(wallet: string, causes: OrganizerCau
   const ids = [...contracts.keys()];
   try {
     const admin = createSupabaseAdmin();
-    const [updates, operations] = ids.length && causes.some(cause => cause.version !== "v1") ? await Promise.all([
+    // Started before the earlier causes' reads, which do not need it.
+    const v5 = Promise.all(causes.filter(cause => cause.version === "v5").map(async cause => causeV5Activity(await readCauseV5(BigInt(cause.id)))));
+    v5.catch(() => undefined); // awaited below, after the other reads
+    const [updates, operations] = ids.length && causes.some(cause => cause.version !== "v1" && cause.version !== "v5") ? await Promise.all([
       admin.from("cause_v2_updates").select("update_id,contract_id,campaign_id,author_wallet,title,body,media,status,created_at")
         .eq("author_wallet", wallet).eq("status", "published").in("contract_id", ids)
         .order("created_at", { ascending: false }).limit(READ_LIMIT).abortSignal(timeout()),
@@ -36,6 +42,6 @@ export async function readOrganizerActivity(wallet: string, causes: OrganizerCau
     if (updates.error || operations.error) return null;
     let storageOrigin = "";
     try { storageOrigin = new URL(SUPABASE_URL).origin; } catch { /* No media without a known store. */ }
-    return organizerActivityItems({ wallet, causes, contracts, updates: updates.data, operations: operations.data, storageOrigin });
+    return newestActivity([...organizerActivityItems({ wallet, causes, contracts, updates: updates.data, operations: operations.data, storageOrigin }), ...(await v5).flat()]);
   } catch { return null; }
 }

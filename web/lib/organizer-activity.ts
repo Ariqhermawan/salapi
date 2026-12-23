@@ -5,10 +5,12 @@
  *   (causeV2UpdateRows keeps the cause page's own checks);
  * - a proof or a payout is listed only from a confirmed `submit_proof` or `release` operation signed by the organizer's
  *   wallet on one of those causes; a payout's amount is the stage's on-chain funded amount, as the cause page counts it;
- * - every verified cause adds when it started.
+ * - every verified cause adds when it started;
+ * - Cause v5 has no stages: its withdrawals and proofs are the ones its own page lists (causeV5ActivityItems).
  */
 import { causeV2UpdateRows, type CauseV2ActivityMedia } from "./cause-v2-activity.ts";
 import type { OrganizerCause } from "./cause-organizer.ts";
+import type { CauseV5PublicProof, CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
 
 export type OrganizerActivityItem = {
   id: string;
@@ -18,10 +20,14 @@ export type OrganizerActivityItem = {
   cause: { version: OrganizerCause["version"]; id: string; title: string; asset: "XLM" | "USDC" };
   /** An update's own title, body and media. */
   title?: string; body?: string; media?: CauseV2ActivityMedia[];
-  /** A proof's or payout's stage, from 1. */
+  /** A proof's or payout's stage, from 1. None on Cause v5. */
   stage?: number;
   /** A payout's amount in its cause's seven-decimal units (stroops or USDC units). */
   amountUnits?: string;
+  /** Cause v5: what the organizer wrote for donors with a withdrawal. */
+  note?: string;
+  /** Cause v5: the money left the cause and is not with the organizer yet, so it is never said to be withdrawn. */
+  underway?: true;
   transactionHash?: string;
 };
 
@@ -31,6 +37,24 @@ export type ActivityCause = Pick<OrganizerCause, "version" | "id" | "title" | "a
 const HASH = /^[a-f0-9]{64}$/;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const isoTime = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+
+/** Newest first, each once, at most ORGANIZER_ACTIVITY_LIMIT. */
+export function newestActivity(items: readonly OrganizerActivityItem[]): OrganizerActivityItem[] {
+  const seen = new Set<string>();
+  return items.filter(item => !seen.has(item.id) && !!seen.add(item.id))
+    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, ORGANIZER_ACTIVITY_LIMIT);
+}
+
+/** A Cause v5's withdrawals and proofs, from the lists its own page shows: the amount that arrived or will, and no address. */
+export function causeV5ActivityItems({ id, title }: { id: string; title: string },
+  { withdrawals, proofs }: { withdrawals: readonly CauseV5PublicWithdrawal[]; proofs: readonly CauseV5PublicProof[] }): OrganizerActivityItem[] {
+  const cause = { version: "v5" as const, id, title, asset: "USDC" as const };
+  return [
+    ...withdrawals.map(out => ({ id: `release:v5-${id}:${out.index}`, kind: "release" as const, at: new Date(out.at).toISOString(), cause,
+      amountUnits: out.arriveUnits, note: out.note, transactionHash: out.hash, ...(out.forwarded ? {} : { underway: true as const }) })),
+    ...proofs.map(proof => ({ id: `proof:v5-${id}:${proof.index}`, kind: "proof" as const, at: new Date(proof.at).toISOString(), cause })),
+  ];
+}
 
 export function organizerActivityItems({ wallet, causes, contracts, updates, operations, storageOrigin }: {
   wallet: string; causes: ActivityCause[];
@@ -79,7 +103,5 @@ export function organizerActivityItems({ wallet, causes, contracts, updates, ope
       at, cause: about(cause), stage: index + 1, transactionHash: row.transaction_hash, ...(row.action === "release" ? { amountUnits: funded } : {}) });
   }
 
-  const seen = new Set<string>();
-  return items.filter(item => !seen.has(item.id) && !!seen.add(item.id))
-    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, ORGANIZER_ACTIVITY_LIMIT);
+  return newestActivity(items);
 }

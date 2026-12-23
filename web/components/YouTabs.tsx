@@ -2,7 +2,7 @@
 
 // You's News, Supported and Saved tabs (owner pick, board Y1v3, 14 Dec 2026), under Your giving, and first, for an
 // account that started causes, Your causes (owner, 20 Dec 2026: an organizer looked for their cause and found it only in
-// the drawer), public as the organizer page lists them. Only the account sees News, Supported and Saved. News: the supported causes' updates, proofs and payouts (lib/organizer-activity.ts rules), each under the cause
+// the drawer), public unless the organizer page leaves one out. Only the account sees News, Supported and Saved. News: the supported causes' updates, proofs and payouts (lib/organizer-activity.ts rules), each under the cause
 // it belongs to, with its exact local time. A green check only where Stellar confirms something.
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
@@ -16,6 +16,7 @@ import { sparkAt } from "@/components/ui/react-bits/spark";
 import { useWebLayoutShown } from "@/components/WebView";
 import { monthOf } from "@/components/YouProfile";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
+import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
@@ -57,8 +58,8 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
   const title = seedCauseTitle({ routeId: cause.route }, cause.title, locale);
   const handle = cause.organizer.handle;
   const headline = item.kind === "update" ? item.title
-    : item.kind === "proof" ? c("Posted proof for stage {n}", { n: item.stage ?? 1 })
-      : item.cause.asset === "USDC" ? c("Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
+    : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
+      : item.cause.asset === "USDC" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
   return <article className={styles.card} data-news-kind={item.kind}>
     <Link className={styles.banner} href={causeHref(cause.route)} prefetch={false}>
       <Thumb cause={cause} />
@@ -74,10 +75,11 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
           <time dateTime={item.at}>{now === null ? "\u00a0" : newsTime(item.at, now, locale)}</time>
         </span>
         <span className={styles.kind} data-kind={item.kind}><Icon size={14} aria-hidden="true" />
-          {c(item.kind === "update" ? "Update" : item.kind === "proof" ? "Proof" : "Payout")}</span>
+          {c(item.kind === "update" ? "Update" : item.kind === "proof" ? "Proof" : item.stage ? "Payout" : "Withdrawal")}</span>
       </div>
       {headline ? <h3 className={styles.headline}>{headline}</h3> : null}
       {item.kind === "update" && item.body ? <p className={styles.text}>{item.body}</p> : null}
+      {item.note ? <p className={styles.text}>{withdrawalNoteText(item.note, locale)}</p> : null}
       {item.kind === "update" && item.media?.length ? <Media media={item.media} /> : null}
       {item.transactionHash ? <a className={styles.onChain} href={txLink(item.transactionHash)} target="_blank" rel="noopener noreferrer">
         <RiCheckboxCircleFill size={16} aria-hidden="true" />{c("View on Stellar")}</a> : null}
@@ -177,14 +179,15 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   let panel: ReactNode;
   if (tab === "organized") {
     const all = (organized ?? []).map(cause => ({ cause,
-      sub: <><b className={styles.given}>{cause.asset === "USDC" ? formatUsdcList(cause.raised) : formatXlmList(cause.raised)}</b> · {c(cause.done ? "Done" : "Ongoing")}</>,
+      sub: <><b className={styles.given}>{cause.asset === "USDC" ? formatUsdcList(cause.raised) : formatXlmList(cause.raised)}</b> · {c(cause.done ? "Done" : "Ongoing")}{cause.offProfile ? <> · {c("Not on profile")}</> : null}</>,
       end: <Link className={styles.manage} href={cause.manage} prefetch={false}
         aria-label={c("Manage {title}", { title: seedCauseTitle({ routeId: cause.route }, cause.title, locale) })}>{c("Manage")}</Link> }));
-    const done = all.filter(row => row.cause.done).length;
+    const done = all.filter(row => row.cause.done).length, onProfile = all.filter(row => !row.cause.offProfile).length;
     const rows = all.filter(row => row.cause.done === (pick(done, all.length) === "done"));
     panel = loading ? brief(null) : !organized ? brief("These causes couldn't be loaded right now.") : <>
-      {/* Public by default: the organizer page lists every cause it started (owner, 20 Dec 2026). */}
-      {bar(done, all.length, <span className={styles.private}><RiEyeLine size={14} aria-hidden="true" />{c("On your profile")}</span>)}
+      {/* Public by default (owner, 20 Dec 2026). When the organizer page leaves one out, this counts and that row says so. */}
+      {bar(done, all.length, <span className={styles.private}><RiEyeLine size={14} aria-hidden="true" />
+        {onProfile === all.length ? c("On your profile") : c("{count} of {total} on profile", { count: onProfile, total: all.length })}</span>)}
       {rows.length ? <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} /> : none(done, all.length)}
       <Link className={styles.seeAll} href="/manage">{c("Manage all causes")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
     </>;

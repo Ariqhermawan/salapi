@@ -141,6 +141,9 @@ export const ORGANIZER_PROFILE_COPY = {
   "Transaction": ["Transaction", "Transaksi", "Giao dịch"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "Posted proof for stage {n}": ["Nag-post ng proof para sa stage {n}", "Mengunggah bukti untuk tahap {n}", "Đã đăng bằng chứng cho giai đoạn {n}"],
+  // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
+  "Posted proof": ["Nag-post ng proof", "Mengunggah bukti", "Đã đăng bằng chứng"],
+  "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Started a cause": ["Nagsimula ng fundraiser", "Memulai galang dana", "Đã bắt đầu một mục đích"],
   "Update · {cause}": ["Update · {cause}", "Kabar · {cause}", "Cập nhật · {cause}"],

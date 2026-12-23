@@ -113,7 +113,7 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, reports, passke
 }
 
 /** The contract refuses a proof on a frozen or a closed cause: the held fee and tips are no longer the organizer's. */
-const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
+export const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
 
 /** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step.
  *  An open report holds a proof, and never past 23 days from the oldest one still open (Ariq, 23 and 24 Dec 2026). */

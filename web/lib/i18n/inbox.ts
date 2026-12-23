@@ -33,6 +33,12 @@ export const INBOX_COPY = {
   "Stage {stage} of {stages} · You gave to this stage": ["Stage {stage} of {stages} · Nag-donate ka sa stage na ito", "Tahap {stage} dari {stages} · Kamu ikut donasi di tahap ini", "Giai đoạn {stage}/{stages} · Bạn đã góp cho giai đoạn này"],
   "You gave to this cause": ["Nag-donate ka sa cause na ito", "Kamu ikut donasi di galang dana ini", "Bạn đã góp cho mục đích này"],
   "Post your proof by {date}": ["I-post ang proof mo hanggang {date}", "Unggah buktimu paling lambat {date}", "Đăng bằng chứng chậm nhất {date}"],
+  // Cause v5: what donors hear of a withdrawal and its photos, and the organizer's turn. Never where the money went, and
+  // never "withdrawn" for money that is not with the organizer yet. The amount leads: a long title is cut on a phone.
+  "{amount} withdrawn from {title}": ["Na-withdraw ang {amount} mula sa {title}", "{amount} ditarik dari {title}", "Đã rút {amount} từ {title}"],
+  "{amount} on its way to the organizer of {title}": ["Papunta na ang {amount} sa organizer ng {title}", "{amount} dalam perjalanan ke penggalang {title}", "{amount} đang chuyển tới người tổ chức {title}"],
+  "New photos of what {title} bought": ["Bagong photos ng nabili ng {title}", "Foto baru hasil belanja {title}", "Ảnh mới về những gì {title} đã mua"],
+  "Post photos of what the money bought": ["I-post ang photos ng nabili ng pera", "Unggah foto barang yang dibeli", "Đăng ảnh những gì đã mua bằng tiền này"],
   "Refund open: you can take back {amount}": ["Bukas na ang refund mong {amount}", "Refund dibuka: ambil kembali {amount}", "Đã mở hoàn tiền: bạn có thể nhận lại {amount}"],
   "Refund open: you can take back your gift": ["Bukas na ang refund ng donation mo", "Refund dibuka: ambil kembali donasimu", "Đã mở hoàn tiền: bạn có thể nhận lại khoản quyên góp"],
   "{title} is live": ["Live na ang {title}", "{title} sudah LIVE", "{title} đã mở nhận quyên góp"],

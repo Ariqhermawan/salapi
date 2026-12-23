@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems } from "../lib/organizer-activity.ts";
+import { appRequire } from "./app-require.ts";
+import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
+import { ORGANIZER_ACTIVITY_LIMIT, causeV5ActivityItems, organizerActivityItems, type OrganizerActivityItem } from "../lib/organizer-activity.ts";
 import type { OrganizerCause } from "../lib/cause-organizer.ts";
 
 const wallet = "G" + "A".repeat(55), other = "G" + "B".repeat(55);
@@ -89,4 +91,39 @@ test("the web organizer page lists the organizer's updates in its own tab and le
   // Its title is in the shared web header (option A): one column, one 48 px title, Back in the gutter from 1416 px.
   assert.match(css, /\.screen\[data-web-profile\] \{[^}]*width: var\(--web-col\)/);
   assert.match(css, /@media \(min-width: 1416px\) and \(pointer: fine\) \{[\s\S]*?> header > button \{ position: absolute; top: 8px; left: -52px; \}/);
+});
+
+const books = { id: "7", title: "Books for Barangay Malaya" };
+const paid = { index: 0, grossUnits: "153061225", arriveUnits: "150000000", forwarded: true, vaultUnits: "1530612", salapiUnits: "1530613", organizerUnits: "0", note: "Books, first batch", at: Date.UTC(2026, 11, 20), hash: hash(1) };
+
+test("Cause v5 in the feeds: every withdrawal with its date, amount and note, and every proof, with no stage", () => {
+  const about = { version: "v5", asset: "USDC", ...books };
+  assert.deepEqual(causeV5ActivityItems(books, { withdrawals: [{ ...paid, index: 1, forwarded: false, hash: hash(2) }, paid], proofs: [{ index: 0, at: Date.UTC(2026, 11, 21), photos: ["/a.webp"] }] }), [
+    { id: "release:v5-7:1", kind: "release", at: "2026-12-20T00:00:00.000Z", cause: about, amountUnits: "150000000", note: "Books, first batch", underway: true, transactionHash: hash(2) },
+    { id: "release:v5-7:0", kind: "release", at: "2026-12-20T00:00:00.000Z", cause: about, amountUnits: "150000000", note: "Books, first batch", transactionHash: hash(1) },
+    { id: "proof:v5-7:0", kind: "proof", at: "2026-12-21T00:00:00.000Z", cause: about },
+  ]);
+});
+
+test("the organizer's feed puts Cause v5 beside the earlier causes, and one that could not be read is never a shorter feed", async () => {
+  const asked: string[] = [];
+  let answer: () => Promise<OrganizerActivityItem[]> = async () => causeV5ActivityItems(books, { withdrawals: [paid], proofs: [] });
+  const { readOrganizerActivity } = appRequire({ stubs: {
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/server/causeDeployments": causeDeploymentsStub({ v2, v5: "CV5" }),
+    "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { asked.push(`v5-${id}`); return { contractId: "CV5", campaign: { id } }; } },
+    "@/lib/server/causeV5News": { causeV5Activity: async () => answer() },
+    "@/lib/supabase/env": { SUPABASE_URL: origin, supabaseAdminConfigured: () => true },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => {
+      asked.push(table);
+      const query: Record<string, unknown> = new Proxy({}, { get: (_, key) => key === "then" ? (done: (value: unknown) => void) => done({ data: [], error: null }) : () => query });
+      return query;
+    } }) },
+  } })<typeof import("../lib/server/organizerActivity.ts")>("@/lib/server/organizerActivity");
+  const v5 = cause("v5", "7", "1765200000");
+  assert.deepEqual((await readOrganizerActivity(wallet, [v5]))?.map(item => item.id), ["release:v5-7:0", "started:v5-7"]);
+  assert.deepEqual(asked, ["v5-7"], "someone with only Cause v5 costs no read of the earlier tables");
+  assert.deepEqual((await readOrganizerActivity(wallet, [v5, causes[0]]))?.map(item => item.id), ["release:v5-7:0", "started:v5-7", "started:v2-5"]);
+  answer = async () => { throw new Error("Stellar did not answer"); };
+  assert.equal(await readOrganizerActivity(wallet, [v5, causes[0]]), null);
 });
