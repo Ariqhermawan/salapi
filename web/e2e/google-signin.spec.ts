@@ -134,7 +134,7 @@ test.describe("with a Google Web client id (harness)", () => {
     await choose.click();
     // Locked while signing in: one attempt, nothing else on the screen starts.
     await expect(page.getByRole("status").filter({ hasText: "Signing you in…" })).toBeVisible();
-    await expect(page.locator("#app-content").getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+    await expect(page.locator("#app-content").getByRole("button", { name: "Not now", exact: true })).toBeDisabled();
     release();
 
     await expect(page).toHaveURL(/\/privacy$/);

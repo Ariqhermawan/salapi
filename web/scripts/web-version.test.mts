@@ -1153,11 +1153,24 @@ test("web header option A: one column and one 48 px title on Home, Donate, Activ
   assert.match(vault, /@media \(min-width: 1416px\) \{ \.title > \.back \{ position: absolute; top: 8px; left: -52px; \} \}/);
 });
 
-test("Sign in in the web version on a computer is a card on the welcome's stage, and the phone Sign in is unchanged", () => {
+test("Sign in in the web version on a computer is the welcome itself; the email form there is a card on its stage", () => {
   const screen = readFileSync(new URL("../components/screens/SignInScreen.tsx", import.meta.url), "utf8");
   const stage = readFileSync(new URL("../components/web/WebSignInStage.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../components/screens/SignInPreview.module.css", import.meta.url), "utf8");
   assert.match(screen, /const web = useWebLayoutShown\(\);/);
+  // Ariq, 23 Dec 2026: Welcome A v2, the same component. The email form, the admin host and a build without sign-in keep the card.
+  assert.match(screen, /if \(web && !emailMode && !adminHost && \(configured \|\| googleHarness\)\) return <WebSignIn first=\{catalog\} atSignIn=\{\{/);
+  const web = readFileSync(new URL("../components/web/WebSignIn.tsx", import.meta.url), "utf8");
+  assert.match(web, /return <Welcome catalog=\{catalog\} atSignIn=\{atSignIn\} \/>;/);
+  // Read by the server once; the browser asks again only without it, or after a gift.
+  assert.match(web, /if \(had && !giftAt\) return;/);
+  assert.match(readFileSync(new URL("../app/signin/page.tsx", import.meta.url), "utf8"), /catalog=\{web \? catalog : null\}/, "a phone is not sent the catalog");
+  // Neither the welcome nor the stage is in the phone's download.
+  for (const part of ["WebSignIn", "WebSignInStage"]) {
+    assert.ok(screen.includes(`const ${part} = dynamic(() => orReload(import("@/components/web/${part}")));`), part);
+    assert.ok(!screen.includes(`from "@/components/web/${part}"`), part);
+  }
+  assert.doesNotMatch(screen, /from "@\/components\/welcome\//);
   assert.match(screen, /return web \? <div className=\{styles\.web\} data-web-wide="" data-one-page="" data-testid="signin-web">\s*<WebSignInStage \/>\s*<div className=\{styles\.webCard\}>\{screen\}<\/div>\s*<\/div> : screen;/);
   // Only the live catalog's own cause (the welcome's first), never a made-up one; its place is kept so the card never moves.
   assert.match(stage, /welcomeCauses\(catalog\)\[0\]/);

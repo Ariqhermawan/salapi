@@ -223,3 +223,39 @@ test("an account chosen just as Sign in goes away is not exchanged", async () =>
   assert.equal(await running, null);
   assert.deepEqual(s.exchanged, []);
 });
+
+test("a sheet that never came up gives way to Google's page: the button is free at once, nothing is said or logged, and it is not asked again", async () => {
+  const s = sheet();
+  s.control.skip();
+  assert.deepEqual(s.phases, [], "nothing asked yet: nothing to skip");
+  await s.control.prepare();
+  const running = s.control.run();
+  s.control.skip();
+  assert.deepEqual(s.phases, ["opening", "idle"], "free inside the same tap, before Google's page opens");
+  assert.equal(s.requests[0].signal.aborted, true, "the request is let go");
+  assert.equal(await running, null);
+  assert.deepEqual(s.phases, ["opening", "idle"]);
+  assert.deepEqual(s.logs, []);
+  assert.equal(s.control.ready(), false, "the next tap opens Google's page");
+});
+
+test("an account chosen just as the person took Google's page is not exchanged, and once Chrome answered there is nothing to skip", async () => {
+  let answer!: (value: unknown) => void;
+  const late = sheet({ answers: [() => new Promise((resolve) => { answer = resolve; })] });
+  await late.control.prepare();
+  const running = late.control.run();
+  late.control.skip();
+  answer({ token: JWT });
+  assert.equal(await running, null);
+  assert.deepEqual(late.exchanged, []);
+
+  let finish!: () => void;
+  const signing = sheet({ answers: [async () => ({ token: JWT })], exchange: () => new Promise<void>((resolve) => { finish = resolve; }) });
+  await signing.control.prepare();
+  const done = signing.control.run();
+  await tick();
+  signing.control.skip();
+  assert.deepEqual(signing.phases, ["opening", "signing"], "the exchange goes on, the button stays locked");
+  finish();
+  assert.equal(await done, "signed-in");
+});

@@ -87,9 +87,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 14. Masuk, sambutan, dan username
 - **Sebutan:** halaman welcome, Sign in, popup username, onboarding. **Rute:** `/signin`, `/username`, `/heard`.
-- **Berkas:** `components/welcome/Welcome.tsx`, `components/welcome/WelcomeSheet.tsx`, `components/screens/SignInScreen.tsx`, `components/UsernameOnboarding.tsx`. Popup username di Beranda: `components/UsernameOnHome.tsx` (kapan muncul), `components/UsernameHomeSheet.tsx`, dan `components/UsernameAtWork.tsx` (tampilannya). Komputer: `components/web/WebEntryCard.tsx`.
-- **Setelan:** cookie `salapi_welcome` menandai sambutan yang sudah dilihat (`lib/welcome.ts`); popup username paling banyak sekali dalam 24 jam (`lib/ui/username-ask.ts`), di preview lokal lewat `/app?username-popup` (tambah `--wait 8` di `npm run look`).
-- **Cek:** kembali ke layar asal sesudah masuk, akun baru dan akun lama. `e2e/welcome.spec.ts`, `e2e/username-onboarding.spec.ts`.
+- **Berkas:** `components/welcome/Welcome.tsx`, `components/welcome/WelcomeSheet.tsx`, `components/screens/SignInScreen.tsx` (tombol Google: `components/GoogleSignIn.tsx`; komputer: welcome yang sama lewat `components/web/WebSignIn.tsx`; kartu di `components/web/WebSignInStage.tsx` hanya untuk `/signin?email=1`), `components/UsernameOnboarding.tsx`. Popup username di Beranda: `components/UsernameOnHome.tsx` (kapan muncul), `components/UsernameHomeSheet.tsx`, dan `components/UsernameAtWork.tsx` (tampilannya). Komputer: `components/web/WebEntryCard.tsx`.
+- **Setelan:** masuk dengan email dan kata sandi (akun tim dan akun tes) ada di `/signin?email=1`, tidak ditautkan dari layar umum; cookie `salapi_welcome` menandai sambutan yang sudah dilihat (`lib/welcome.ts`); popup username paling banyak sekali dalam 24 jam (`lib/ui/username-ask.ts`), di preview lokal lewat `/app?username-popup` (tambah `--wait 8` di `npm run look`).
+- **Cek:** kembali ke layar asal sesudah masuk, akun baru dan akun lama. `e2e/signin.spec.ts`, `e2e/signin-web.spec.ts` (komputer), `e2e/google-signin-own-domain-desktop.spec.ts`, `e2e/welcome.spec.ts`, `e2e/username-onboarding.spec.ts`.
 
 ## 15. Landing, kartu pembaruan, dan yang baru
 - **Sebutan:** halaman promosi, Try the App, kartu update, What's new, lonceng. **Rute:** `/landing`, `/notifications`.

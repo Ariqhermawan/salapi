@@ -215,6 +215,18 @@ export async function googleSignInHarness(): Promise<{ clientId: string; supabas
   };
 }
 
+/**
+ * Sign in's cause photos for a harness spec (`salapi_e2e_wall=1`): nine of the app's own files, since the harness list has
+ * one cause and no real photo. Null in production, where the photos are the open causes' own.
+ */
+export async function harnessSignInPhotos(): Promise<string[] | null> {
+  if (!causeV2HarnessEnabled()) return null;
+  const { cookies } = await import("next/headers");
+  if ((await cookies()).get("salapi_e2e_wall")?.value !== "1") return null;
+  return ["water-point", "jakarta-kitchen", "learning-kits", "river-cleanup", "bohol-library", "health-screening", "santos-roof", "mural", "tita-ana"]
+    .map(name => `/prototype-causes/cause-${name}.jpg`);
+}
+
 /** The started draft `/create?draft=<this>&step=N` opens in the harness (a UUID, like every real draft id). */
 export const HARNESS_CREATE_DRAFT_ID = "00000000-0000-4000-8000-00000000e2e1";
 

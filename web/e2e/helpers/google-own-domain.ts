@@ -122,7 +122,8 @@ export type SheetCall = { context: string; mode: string; mediation: string; prov
 /**
  * Chrome's sheet as Sign in sees it: Google Chrome's brand (Playwright's Chromium has only "Chromium") and FedCM with
  * active mode, answering each request in turn with a token, a close (Chrome's NetworkError, after a person's 1.2 s) or
- * "refuse" (NetworkError at once, as a Chromium fork without Google's sheet answers). Requests and errors sent to
+ * "refuse" (NetworkError at once, as a Chromium fork without Google's sheet answers), or "never" (no sheet and no answer
+ * until the page lets go). Requests and errors sent to
  * window.reportError (the page error log) are recorded here, so they survive the page leaving for the destination.
  * Each document gets the same answers from the start.
  */
@@ -143,6 +144,7 @@ export async function chromeSheet(context: BrowserContext, answers: string[]) {
       const answer = queue.shift() ?? "close";
       const networkError = () => new DOMException("Error retrieving a token.", "NetworkError");
       if (answer === "refuse") return Promise.reject(networkError());
+      if (answer === "never") return new Promise((_, reject) => (options as CredentialRequestOptions).signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
       if (answer === "close") return new Promise((_, reject) => setTimeout(() => reject(networkError()), 1_200));
       return Promise.resolve({ token: answer });
     } });

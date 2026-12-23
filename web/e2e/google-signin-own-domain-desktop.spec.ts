@@ -20,8 +20,8 @@ test("desktop Chrome: Chrome's account sheet signs in on the page and lands on t
   await page.goto("/terms");
   await page.goto("/signin?next=%2Flearn");
   await expect(sheetButton(page)).toBeEnabled();
-  // The fallback is Option B, and Google's own button script is never loaded.
-  await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toBeEnabled();
+  // One button until it is needed, and Google's own button script is never loaded.
+  await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toHaveCount(0);
   expect(mocks.google.filter(url => url.includes("/gsi/"))).toEqual([]);
 
   await sheetButton(page).click();
@@ -58,6 +58,8 @@ test("desktop Chrome: a closed sheet is offered once more, a second close sends 
   await sheetButton(page).click();
   await expect(page.getByRole("status").filter({ hasText: SHEET_AGAIN })).toBeVisible();
   await expect(sheetButton(page)).toBeEnabled();
+  // From the first close on, Google's own page is one tap away too.
+  await expect(page.getByRole("button", { name: "Other way to sign in with Google" })).toBeEnabled();
   await expect(page.getByRole("alert").filter({ hasText: /\w/ })).toHaveCount(0); // No red message for a close.
 
   await sheetButton(page).click();
@@ -93,6 +95,28 @@ test("desktop Chrome: a sheet that fails is reported by name and the next tap op
   expect(mocks.actions).toEqual([]);
   const [popup] = await Promise.all([page.waitForEvent("popup"), sheetButton(page).click()]);
   await expect(popup.getByRole("button", { name: "Mock Google: choose account" })).toBeVisible();
+});
+
+test("desktop Chrome: a sheet that never comes up offers the other way, which opens Google's popup in one tap and signs in", async ({ page, context, baseURL }) => {
+  const sheet = await chromeSheet(context, ["never"]);
+  const mocks = await harness(context, baseURL!, { answers: { completeGoogleSignIn: { ok: true, destination: "/privacy" } } });
+  await page.goto("/signin?next=%2Flearn");
+  await sheetButton(page).click();
+  const other = page.getByRole("button", { name: "Other way to sign in with Google" });
+  await expect(other).toHaveCount(0);
+  await expect(other).toBeEnabled({ timeout: 10_000 });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), other.click()]);
+  const choose = popup.getByRole("button", { name: "Mock Google: choose account" });
+  await expect(choose).toBeVisible();
+  expectGoogleRequest(popup.url(), new URL(baseURL!).origin);
+  await expect(sheetButton(page)).toBeEnabled(); // No longer waiting for Chrome.
+  const closed = popup.waitForEvent("close");
+  await choose.click();
+  await closed;
+  await expect(page).toHaveURL(/\/privacy$/);
+  expect(sheet.calls).toHaveLength(1);
+  expect(sheet.reported).toEqual([]);
+  expect(mocks.actions.map(call => call.name)).toEqual(["completeGoogleSignIn"]);
 });
 
 test("a browser that passes as Chrome but refuses the sheet at once: the first tap opens Google's popup, logged once", async ({ page, context, baseURL }) => {

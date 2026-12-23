@@ -10,7 +10,7 @@ import { createSupabaseBrowser, type SupabaseBrowserConfig } from "@/lib/supabas
 import { completeGoogleSignIn } from "@/app/google-signin-actions";
 import { GIS_SCRIPT_SRC, createGoogleButton, gisLocale, googleWebClientId, loadGoogleIdentity } from "@/lib/auth/google-identity";
 import { GOOGLE_OWN_ORIGIN, createGoogleOwnDomain, googlePendingStorage, googleSignInPlan, isStandaloneDisplay, type GooglePhase } from "@/lib/auth/google-own-domain";
-import { createGoogleSheet, googleSheetSupported } from "@/lib/auth/google-sheet";
+import { GOOGLE_SHEET_SLOW_MS, createGoogleSheet, googleSheetSupported } from "@/lib/auth/google-sheet";
 import styles from "./GoogleSignIn.module.css";
 
 export type GoogleSignInConfig = {
@@ -76,7 +76,8 @@ type Props = {
  * On Sign in at the canonical origin, Salapi's own button leads (owner, 11 Dec 2026; guide section 8b, as Catatu does).
  * In Chrome on desktop and Android a tap opens Chrome's own account sheet over this page (lib/auth/google-sheet).
  * Where there is no sheet, after the sheet is closed twice or after it fails, the tap runs Option B
- * (lib/auth/google-own-domain), as does "Other way to sign in with Google": Google's screen names salapi.app. On iPhone
+ * (lib/auth/google-own-domain), as does "Other way to sign in with Google", shown once the sheet was closed, failed or is
+ * slow to come up (owner, 23 Dec 2026: one button until it is needed): Google's screen names salapi.app. On iPhone
  * and iPad (every iOS browser and the home-screen app) and other phones, Google opens full page in this tab and
  * /auth/google/callback signs in, finishes and replaces itself with the destination. On desktop the page stays while
  * Google opens in a popup window; the callback tells this page "done" and this page finishes as below.
@@ -100,6 +101,8 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
   const [ownReady, setOwnReady] = useState(false);
   // What a closed or failed sheet leaves to say: offer it once more, or say the next tap opens Google's page.
   const [sheetNote, setSheetNote] = useState<"again" | "page" | null>(null);
+  // "Other way to sign in with Google": "slow" while Chrome was asked and has not answered, "shown" from then on.
+  const [otherWay, setOtherWay] = useState<"slow" | "shown" | null>(null);
   const ownControl = useRef<ReturnType<typeof createGoogleOwnDomain> | null>(null);
   const sheetControl = useRef<ReturnType<typeof createGoogleSheet> | null>(null);
   // Sign in loads Google's script (~100 KB) at once: it is the page's purpose.
@@ -171,6 +174,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
   // Inside the click: no await before the popup opens (desktop) or Google replaces this page (iOS, phones).
   const startOwn = () => {
     setSheetNote(null);
+    sheetControl.current?.skip(); // A sheet still on its way gives up its place; nothing to do otherwise.
     const result = ownControl.current?.start(latest.current.next, latest.current.invitedBy);
     // Storage blocked: the state cannot be checked on return, so the Supabase redirect is the last resort.
     if (result === "unavailable") onRedirect?.();
@@ -183,7 +187,10 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
     const sheet = sheetControl.current;
     if (!sheet?.ready()) { startOwn(); return; }
     setSheetNote(null);
+    const slow = setTimeout(() => setOtherWay("slow"), GOOGLE_SHEET_SLOW_MS);
     void sheet.run().then((outcome) => {
+      clearTimeout(slow);
+      setOtherWay((shown) => shown || outcome === "again" || outcome === "page" ? "shown" : null);
       if (outcome === "page-now") startOwn();
       else if (outcome === "again" || outcome === "page") setSheetNote(outcome);
     });
@@ -221,7 +228,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
     {sheetNote ? <p className={styles.note} role="status">{sheetNote === "again"
       ? e("Google's account list closed. Tap Continue with Google to choose an account again.")
       : e("Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.")}</p> : null}
-    {sheetOn ? <button type="button" className={styles.other} onClick={startOwn} disabled={locked || !ownReady}>{e("Other way to sign in with Google")}</button> : null}
+    {sheetOn && (otherWay === "shown" || otherWay === "slow" && phase === "opening") ? <button type="button" className={styles.other} onClick={startOwn} disabled={disabled || !ownReady || busy && otherWay !== "slow"}>{e("Other way to sign in with Google")}</button> : null}
   </div> : null;
 
   if (button === "own") return ownRoot ?? <>{fallback}</>;

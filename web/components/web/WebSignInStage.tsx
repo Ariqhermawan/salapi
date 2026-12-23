@@ -14,7 +14,8 @@ import styles from "./WebSignInStage.module.css";
  * web"): the guest welcome's stage behind the sign-in card. The welcome's drifting silk, and on the left the first of
  * the welcome's own causes (Home's Trending, lib/welcome.ts) with its cover photo, title and organizer. Only what the live
  * catalog answers is shown: with no open cause, or before the catalog answers, the left side is the silk alone.
- * Drawn only in the web version on a computer (SignInScreen mounts it then); the phone Sign in never loads it.
+ * Drawn only in the web version on a computer, behind the username and referral cards (WebEntryCard) and Sign in's email
+ * form (SignInScreen, whose own page is the welcome since 23 Dec 2026: WebSignIn); the phone never loads it.
  */
 export default function WebSignInStage() {
   const { locale } = useT();

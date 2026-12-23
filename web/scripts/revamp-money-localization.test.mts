@@ -39,7 +39,7 @@ function dictionary(locale: Locale, key: string, vars?: Record<string, string | 
 }
 
 // Runs the real screens and helpers, never browser or SDK APIs.
-function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
+function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; supabase?: boolean; currency?: Locale; next?: string | null; framed?: boolean; gis?: boolean; web?: boolean; oauthRefused?: boolean; hash?: string; denied?: boolean; walletState?: () => Promise<{ ok: false; error: string }>; myHandle?: () => Promise<string | null>; recentRecipients?: string[]; receiveAccount?: () => Promise<AccountDetailsResult> } = {}) {
   const preview = options.preview ?? true;
   const memory = new Map<string, string>();
   const storage = { getItem(key: string) { if (options.denied) throw Error("Isolated denied storage"); return memory.get(key) ?? null; }, setItem(key: string, value: string) { if (options.denied) throw Error("Isolated denied storage"); memory.set(key, value); }, removeItem(key: string) { memory.delete(key); } };
@@ -75,6 +75,7 @@ function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; s
     useState(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial; return [slots[index], (value: unknown) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }]; },
     useRef(initial: unknown) { const index = cursor++; if (!(index in slots)) slots[index] = { current: initial }; return slots[index]; },
     useId: () => "isolated-money-review-title",
+    useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
     useEffect(fn: Handler) { if (!effectsRan) effects.push(fn); },
     useCallback(fn: Handler) { return fn; },
     useTransition: () => [false, (fn: Handler) => transitions.push(Promise.resolve(fn()))],
@@ -109,6 +110,7 @@ function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; s
     "@/components/SessionCookieHint": { useNoSessionCookie: () => true },
     "@/components/screens/PrototypeDoodle": { default: "PrototypeDoodle" },
     "@/components/web/WebSignInStage": { default: "WebSignInStage" },
+    ...(options.web ? { "@/components/WebView": { useWebLayoutShown: () => true } } : {}),
     "@/components/useAccountPhoto": { useAccountPhoto: () => ({ profile: null }) },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable", source: "CoinGecko", reason: "preview" } }) },
     "next/navigation": { useRouter: () => ({
@@ -146,6 +148,7 @@ function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; s
       calls.auth++;
       if (name === "SignInScreen") return { auth: { async signInWithOAuth(input: { options: Record<string, unknown> }) {
         calls.oauthOptions.push(input.options);
+        if (options.oauthRefused) return { data: { url: null }, error: { message: "private-provider-detail" } };
         return { data: { url: "https://gtfgmlfjvahslxhxomac.supabase.co/auth/v1/authorize?provider=google" }, error: null };
       } } };
       if (name === "ReceiveScreen" && !preview) return { auth: {
@@ -339,7 +342,7 @@ test("Google sign-in from the landing phone frame navigates the top window and r
 test("without a Google Web client id Sign in keeps the redirect button exactly; with one it offers it as the fallback", async () => {
   const plain = mount("SignInScreen", "en", { preview: false, next: "/send" }); await plain.flush();
   assert.equal(nodes(plain.tree).some(node => node.type === "GoogleSignIn"), false);
-  assert.equal(plain.find("Continue with Google").type, "button");
+  assert.ok(nodes(plain.tree).some(node => node.type === "button" && text(node.props.children).trim() === "Continue with Google"));
 
   const ui = mount("SignInScreen", "en", { preview: false, gis: true, next: "/send?to=receiver" }); await ui.flush();
   const gis = nodes(ui.tree).find(node => node.type === "GoogleSignIn");
@@ -356,6 +359,43 @@ test("without a Google Web client id Sign in keeps the redirect button exactly; 
 
   const unsafe = mount("SignInScreen", "en", { preview: false, gis: true, next: "//evil.example" }); await unsafe.flush();
   assert.equal(nodes(unsafe.tree).find(node => node.type === "GoogleSignIn")!.props.next, "/app");
+});
+
+test("on a computer the web version's Sign in is the welcome: Google goes on to next, and nothing leads back to /signin", async () => {
+  type AtSignIn = { next: string; busy: boolean; error: string | null; invitedBy: string | null; onGuest(): void; redirect(next: string): void; failed(next: string): void };
+  const welcome = (ui: ReturnType<typeof mount>) => nodes(ui.tree).find(node => node.props.atSignIn)?.props.atSignIn as AtSignIn | undefined;
+  const ui = mount("SignInScreen", "en", { preview: false, web: true, next: "/activity/abc" }); await ui.flush();
+  assert.equal(welcome(ui)!.next, "/activity/abc");
+  assert.equal(nodes(ui.tree).some(node => node.type === "GoogleSignIn" || node.type === "form"), false);
+  // Continue as guest leaves as Not now does.
+  welcome(ui)!.onGuest();
+  assert.deepEqual(ui.calls.navigations, ["back"]);
+  // Where Google cannot open from the page, the redirect flow, for the panel's next and for a gift's own.
+  welcome(ui)!.redirect("/donate/v3-1?amount=5"); await ui.flush();
+  assert.equal(ui.calls.oauthOptions.length, 1);
+  assert.match(ui.calls.cookieValues[0], /^salapi_auth_next=%2Fdonate%2Fv3-1%3Famount%3D5;/);
+  assert.equal(ui.calls.navigations.some(to => to.startsWith("/signin")), false);
+
+  // A failure is said on the page. The panel's own keeps the address; a gift's keeps the gift as next, in place.
+  const failed = mount("SignInScreen", "id", { preview: false, web: true, next: "/you" }); await failed.flush();
+  welcome(failed)!.failed("/you"); await failed.flush();
+  assert.equal(welcome(failed)!.error, dictionary("id", "signin.oauthError"));
+  assert.deepEqual(failed.calls.navigations, []);
+  welcome(failed)!.failed("/donate/v3-1"); await failed.flush();
+  assert.deepEqual(failed.calls.navigations, ["/signin?next=%2Fdonate%2Fv3-1"]);
+
+  // So does a redirect that never started, and the provider's own words stay off the page.
+  const refused = mount("SignInScreen", "en", { preview: false, web: true, oauthRefused: true, next: "/you" }); await refused.flush();
+  welcome(refused)!.redirect("/donate/v3-1"); await refused.flush();
+  assert.equal(welcome(refused)!.error, "Couldn't start Google sign-in.");
+  assert.equal(welcome(refused)!.busy, false);
+  assert.deepEqual(refused.calls.navigations, ["/signin?next=%2Fdonate%2Fv3-1"]);
+
+  const unsafe = mount("SignInScreen", "en", { preview: false, web: true, next: "//evil.example" }); await unsafe.flush();
+  assert.equal(welcome(unsafe)!.next, "/app");
+  // A build without sign-in has nothing to offer there: the card, which says so.
+  const demo = mount("SignInScreen", "en", { preview: false, web: true, supabase: false, next: "/you" }); await demo.flush();
+  assert.equal(welcome(demo), undefined); demo.find("Explore demo");
 });
 
 // One table of a woff2, decompressed. `known` is its index in the format's known-tag list: 0 is cmap, 47 is fvar.
