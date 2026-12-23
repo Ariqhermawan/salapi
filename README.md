@@ -86,7 +86,6 @@ This is the goal Salapi is built around, not a result we can show yet.
 The payout waits for proof. A $10 donation to a cause with a 5% organizer fee:
 
 ```mermaid
-%%{init: {"flowchart": {"rankSpacing": 34}}}%%
 flowchart TD
   D["Donor gives $10"] --> C["Cause contract<br/>on Stellar"]
   C -->|"proof, then<br/>3 donor ratings"| O["Payout"] --> P["Cause $9.30<br/>Organizer $0.50<br/>Fixed 2% $0.20"]
@@ -100,7 +99,6 @@ flowchart TD
 The cause money can go out first, and the organizer's own pay waits for proof. The same $10, plus a $1 tip:
 
 ```mermaid
-%%{init: {"flowchart": {"rankSpacing": 34}}}%%
 flowchart TD
   D["Donor gives $10<br/>and a $1 tip"] --> C["Cause v5<br/>on Stellar"]
   C -->|"any time,<br/>no proof first"| W["Withdrawal<br/>Cause $9.30"] -->|"after proof"| O["Organizer claims<br/>Fee $0.50<br/>Tip $0.98"]
@@ -131,7 +129,6 @@ Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.
 A payment in the new wallet goes like this:
 
 ```mermaid
-%%{init: {"flowchart": {"rankSpacing": 24, "padding": 10}}}%%
 flowchart TD
   A["Salapi prepares<br/>the transaction"] --> B["You approve it<br/>with a passkey"]
   B --> C["Turnkey signs it<br/>with your key"]
