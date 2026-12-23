@@ -740,8 +740,10 @@ input:disabled,button:disabled { cursor:not-allowed; }
   @media (max-width:1239px) { html[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:0; width:52px; padding:0; font-size:0; } }
   /* A page title that would run under the menu: two lines in the same 56 px row (lib/ui/web-title.ts marks it). */
   html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):has([data-web-wide]) h1[data-long] { max-width:232px; font-size:26px; line-height:28px; letter-spacing:-.01em; text-wrap:balance; }
-  /* A screen with no web layout keeps its 480 px column, under the menu's row. */
-  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide])) { top:92px; height:calc(100dvh - 92px); border-radius:24px 24px 0 0; }
+  /* A screen with no web layout keeps its 480 px column, under the menu's row; the column no longer clips, or the menu
+     over it would not show. */
+  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide])) { top:92px; height:calc(100dvh - 92px); border-radius:24px 24px 0 0; overflow:visible; }
+  html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide])) > .sl-main, html[data-view="web"] .sl-app-frame-preview:has(> .sl-tabbar):not(:has([data-web-wide]))::before { border-radius:inherit; }
   html[data-view="web"] .sl-app-frame-preview:not(:has([data-web-wide])) .sl-tabbar { top:-66px; }
   html[data-view="web"] .sl-app-frame:has([data-tab-veil])::after { display:none; }
   /* Home in the web version scrolls the whole window height (the short-phone rule above would stop it 76 px early). */

@@ -73,6 +73,22 @@ test("no page's title runs under the menu, in 4 languages from 1024 px up", asyn
   }
 });
 
+test("a screen with no web layout keeps its column under the menu, and the menu is whole and takes a click", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await cookies(page, baseURL!);
+  await page.goto("/profiles");
+  await expect(page.locator("#app-content")).toBeVisible();
+  await expect(page.locator("[data-web-wide]")).toHaveCount(0);
+  // The menu is wider than the 480 px column and stands over it: a column that clips would hide it (23 Dec 2026).
+  for (const name of ["Home", "Create a cause"]) {
+    const hit = await menu(page).getByRole("button", { name, exact: true }).evaluate(node => {
+      const box = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+    expect(hit, name).toBe(true);
+  }
+  expect((await page.locator("#app-content").boundingBox())!.y).toBe(92);
+});
+
 /** The harness lists one cause; here it trends and stands beside `more` others like it. */
 async function causes(page: Page, more: number) {
   await page.route(/\/api\/public\/cause-campaign-v3\/catalog/, async route => {

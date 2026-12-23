@@ -34,7 +34,8 @@ import styles from "./WebHome.module.css";
 /** "This week on Salapi" beside the big cause, and the cards of "More causes" under it (canvas 89sDHKzHYaJCg5EbU2T8JV). */
 const WEEK_ROWS = 3;
 const MORE_CARDS = 3;
-/** Two rows of the week in a short window (WebHome.module.css hides the third there until the page is live). */
+/** Two rows of the week in a short window, none under an organizer's own causes there (WebHome.module.css and
+ *  PrototypeHomeScreen.module.css hide the others until the page is live). */
 const SHORT = "(max-height:840px)";
 const watchShort = (changed: () => void) => {
   const query = matchMedia(SHORT);
@@ -87,7 +88,7 @@ export function webHomeCauses(causes: HomeCause[], now: string, rows = WEEK_ROWS
  * starts at $0, never the cause's page.
  */
 export default function WebHome({ causes, now, mine = false, waiting = false }: { causes: HomeCause[]; now: string;
-  /** The organizer's own causes stand over the week's, and take its third row's room. */
+  /** The organizer's own causes stand over the week's, and take its third row's room; in a short window all of it. */
   mine?: boolean;
   /** Home's catalog is still read: the lead's and the week's places stand, so nothing under them moves. */
   waiting?: boolean }) {
@@ -97,7 +98,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   const dollarsOnly = useCatalogDollarsOnly();
   const [open, setOpen] = useState<HomeCause | null>(null);
   const short = useSyncExternalStore(watchShort, () => matchMedia(SHORT).matches, () => false);
-  const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now, short || mine ? 2 : WEEK_ROWS);
+  const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now, short && mine ? 0 : short || mine ? 2 : WEEK_ROWS);
   const [picked, setPicked] = useState<HomePickKind | null>(null);
   const tab = tabs.find(item => item.kind === picked) ?? tabs[0] ?? null;
   // With no cause in any tag, the hero shows the lead alone, with no tabs.
