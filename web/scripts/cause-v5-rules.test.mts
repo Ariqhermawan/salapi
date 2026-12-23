@@ -282,6 +282,7 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
       if (seed % 2 === 0) moderation(w, rng); // Half of the causes are never reported.
       const at = `seed ${seed}, step ${step}`, reviewing = openReports(w).some(row => row.status === "under_review");
       const out = chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviewed = reviews.length + moves.length + sends.length;
+      const onwards = chain.onwards.length;
       const doing = w.rows().at(-1)?.status === "held" && rng(2) === 0 ? 25 : rng(30);
       if (doing < 5) {
         const gross = pick(rng, [FIRST, FIRST, chain.donated - chain.withdrawn, chain.donated, BigInt(16 + rng(60)) * USD]);
@@ -337,6 +338,11 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         if (doing < 13 || doing > 24) seen.reviewed++;
       }
       organizerRules(w, at, frozenForwards);
+      for (const { operations: [payment], memo } of chain.onwards.slice(onwards)) {
+        const last = w.rows().filter(row => row.status !== "not_withdrawn").at(-1)!;
+        assert.ok(payment.type === "payment" && last.status === "forwarded" && last.destination === payment.destination && last.memo === String(memo.value ?? ""),
+          `${at}: fee and tips sent elsewhere than where the last withdrawal arrived`);
+      }
       const onward = chain.sentOn.reduce((sum, payment) => sum + BigInt(payment.amount.replace(".", "")), 0n);
       assert.equal(chain.personal + onward + spent, chain.claimed, `${at}: every claim is in Personal, at the exchange or spent, and in one place only`);
     }

@@ -3,7 +3,7 @@ import "server-only";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseReportStatus } from "@/lib/cause-reports";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import { causeV5IncomeView, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
+import { causeV5IncomeView, type CauseV5IncomeRecords } from "@/lib/cause-v5-income";
 import type { CauseV5Failure, CauseV5OrganizerView, CauseV5PublicView, CauseV5ViewResult } from "@/lib/cause-v5-view";
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
@@ -39,8 +39,8 @@ export type OrganizerCause = {
   campaign: CauseV5Campaign;
   /** The organizer's saved withdrawals on every cause of theirs, newest first; null when they could not be read. */
   rows: CauseV5WithdrawalRow[] | null;
-  /** This cause's fee and tips sent to an exchange, newest first; null when they could not be read. */
-  income: CauseV5IncomeRow[] | null;
+  /** This cause's fee and tips sent to an exchange. */
+  income: CauseV5IncomeRecords;
   passkey: boolean;
   /** The reports on this cause the team has not closed; null when they could not be read. */
   reports: CauseV5Reports | null;

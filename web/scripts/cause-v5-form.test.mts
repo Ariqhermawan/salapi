@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
-import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
+import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, unknownYet, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
 import { REPORT_HOLD_SECONDS } from "../lib/cause-v2-manage.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
@@ -131,10 +131,16 @@ test("the preview adds up: donated is what is left, what was withdrawn and nothi
     const out = view.withdrawals.filter(row => row.state !== "failed").reduce((sum, row) => sum + BigInt(row.grossUnits), 0n);
     assert.equal(BigInt(view.poolUnits) + out, BigInt(view.donatedUnits), `${state} ${network}`);
     // Fee and tips that were claimed are in Personal, at the exchange, or on their way there.
-    const { last, sentUnits, movedUnits } = view.income, between = last?.state === "checking" || last?.state === "not_sent" ? BigInt(last.amountUnits!) : 0n;
+    const { last, sentUnits, movedUnits, recordsAvailable } = view.income;
+    if (!recordsAvailable) { assert.deepEqual([last, sentUnits, movedUnits], [null, "0", "0"], "unread sends say nothing"); continue; }
+    const between = last?.state === "checking" || last?.state === "not_sent" ? BigInt(last.amountUnits!) : 0n;
     assert.equal(BigInt(sentUnits) + BigInt(movedUnits) + between, BigInt(view.share.claimedUnits), `${state} ${network}`);
     assert.ok(previewActions(state, network));
   }
+});
+
+test("the page is read again while anything on it is not known yet", () => {
+  for (const state of PREVIEW_STATES) assert.equal(unknownYet(previewView(state, "testnet")), ["checking", "income-checking", "income-unread"].includes(state), state);
 });
 
 test("the page points at one next step, and never at one a stopped cause has closed", () => {

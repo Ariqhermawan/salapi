@@ -1,7 +1,7 @@
 "use server";
 
 import { BASE_FEE, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
-import { incomeDestination, incomeSendBlock, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
+import { incomeAgainBlock, incomeDestination, incomeSendBlock, savedSends, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
 import { parseExchangeMemo, withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
   CauseV5AddressCode, CauseV5AddressInput, CauseV5DestinationInput, CauseV5Failure, CauseV5IncomeReview, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
@@ -274,7 +274,7 @@ export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResu
     const open = cause.rows?.find(row => row.campaignId === cause.campaign.id && withdrawalInFlight(row));
     if (open && open.status !== "held") await settled(open, cause.campaign.causeWallet, false);
     // The money on its way to the exchange comes first; then a proof or a claim nobody saw land.
-    const income = cause.income?.find(row => row.status === "claiming" || row.status === "sending");
+    const income = savedSends(cause.income).find(row => row.status === "claiming" || row.status === "sending");
     if (income) await settleIncomeSend(income);
     if (await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id)) throw new CauseV5Refusal("checking");
     return await latest(routeId);
@@ -466,14 +466,14 @@ export async function causeV5ConfirmIncomeSend(intentId: string): Promise<CauseV
 }
 
 /** One of the signed-in organizer's own sends with its cause, both read fresh, and what Stellar says of it by now. */
-async function ownIncomeSend(sendId: unknown): Promise<{ row: CauseV5IncomeRow; routeId: string }> {
+async function ownIncomeSend(sendId: unknown): Promise<{ row: CauseV5IncomeRow; routeId: string; cause: OrganizerCause }> {
   const wallet = await getConfirmationWallet();
   const row = typeof sendId === "string" ? await readIncomeSend(sendId, wallet.ownerId) : null;
   if (!row) throw new CauseV5Refusal("not_found");
   const routeId = `v5-${row.campaignId}`;
   const cause = await readOrganizerCause(routeId);
   if (cause.contractId !== row.contractId || cause.wallet.address !== row.walletAddress) throw new CauseV5Refusal("not_found");
-  return { row: await settleIncomeSend(row), routeId };
+  return { row: await settleIncomeSend(row), routeId, cause };
 }
 
 export async function causeV5SendIncomeAgain(sendId: string): Promise<CauseV5ViewResult> {
@@ -481,7 +481,13 @@ export async function causeV5SendIncomeAgain(sendId: string): Promise<CauseV5Vie
   try {
     const own = await ownIncomeSend(sendId);
     routeId = own.routeId;
-    const { status } = own.row.status === "held" ? await payIncome(own.row) : own.row;
+    let { row } = own;
+    if (row.status === "held") {
+      const block = incomeAgainBlock(own.cause.campaign, own.cause, row);
+      if (block) throw new CauseV5Refusal(block);
+      row = await payIncome(row);
+    }
+    const { status } = row;
     if (status !== "sent") throw new CauseV5Refusal(status === "held" ? "not_sent" : status === "sending" || status === "claiming" ? "checking" : "not_found");
     return await latest(routeId);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }

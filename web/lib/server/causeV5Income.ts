@@ -1,7 +1,7 @@
 import "server-only";
 
 import { Keypair } from "@stellar/stellar-sdk";
-import type { CauseV5IncomeRow, CauseV5IncomeStatus } from "@/lib/cause-v5-income";
+import type { CauseV5IncomeRecords, CauseV5IncomeRow, CauseV5IncomeStatus } from "@/lib/cause-v5-income";
 import { parseExchangeMemo } from "@/lib/cause-v5-money";
 import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
@@ -9,6 +9,7 @@ import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { destinationRefusal } from "@/lib/server/causeV5Destination";
 import { organizerStepFailed } from "@/lib/server/causeV5Operations";
+import { networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { readAccountSequence, signedPaymentHash, submitSignedPayment } from "@/lib/server/stellar";
 import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
@@ -75,10 +76,11 @@ function rowOf(value: unknown): CauseV5IncomeRow {
   };
 }
 
-/** This organizer's sends of one cause, newest first. Throws when they cannot be read, also before the table exists. */
-export async function readIncomeSends(ownerId: string, contractId: string, campaignId: bigint): Promise<CauseV5IncomeRow[]> {
+/** This organizer's sends of one cause, newest first. Throws when they cannot be read; "no_table" before the migration. */
+export async function readIncomeSends(ownerId: string, contractId: string, campaignId: bigint): Promise<NonNullable<CauseV5IncomeRecords>> {
   const { data, error } = await table().select(COLUMNS).eq("owner_id", ownerId).eq("contract_id", contractId).eq("campaign_id", campaignId.toString())
     .order("created_at", { ascending: false }).limit(MAX_ROWS).abortSignal(timeout());
+  if (error && ["PGRST205", "42P01"].includes(error.code)) return "no_table";
   if (error || !Array.isArray(data)) throw new Error("Fee and tips records are unavailable.");
   return (data as unknown[]).map(rowOf);
 }
@@ -195,7 +197,12 @@ export async function sendIncome(row: CauseV5IncomeRow, causeWallet: string, cla
     forward_inner_hash: prepared.hash, forward_sequence: prepared.sequence, forward_max_time: prepared.maxTime });
   // Another request saved its own payment first: that one is sent, and this one never is.
   if (!saved) return await readIncomeSend(row.id, row.ownerId) ?? row;
-  return settleIncomeSend(saved, (await submitSignedPayment(transaction)).ok);
+  const sent = await submitSignedPayment(transaction);
+  if (sent.ok || sent.hash) return settleIncomeSend(saved, sent.ok);
+  // Without a hash it never left (the sponsor refused the fee, say), so the money waits again at once.
+  const back = await moved(saved, { status: "held" });
+  if (networkFeeRefused(sent.error)) throw new CauseV5Refusal("network_fee");
+  return back;
 }
 
 /** Leaves the money of a `held` send in the Personal wallet, for good. Null when it is not waiting any more. */
