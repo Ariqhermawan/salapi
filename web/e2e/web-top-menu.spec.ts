@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// Owner, 23 Dec 2026 (canvas 89sDHKzHYaJCg5EbU2T8JV): on a computer the web version's menu stands in the page's top row
+// on every page, slim once the page has scrolled, and never on a page's title. Home beside it: a big cause, the week's
+// list, no Vault card, no cause twice, and a donation popup that starts at $0.
+
+test.use({ isMobile: false, hasTouch: false });
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The web version harness runs only on development and CI servers");
+});
+// A catalog re-read still on its way when a test ends is let go.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
+
+const cookies = (page: Page, baseURL: string, locale = "en") => page.context().addCookies(
+  [["salapi_view", "web"], ["salapi_welcome", "1"], ["salapi_e2e_phase", "default"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
+const menu = (page: Page) => page.locator("nav.sl-tabbar");
+
+test("the menu stands at the top with the open page marked, goes slim when the page scrolls, and follows the keyboard", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await cookies(page, baseURL!);
+  await page.goto("/causes");
+  const nav = menu(page);
+  await expect(nav).toHaveCount(1);
+  await expect(nav.locator("[aria-current=page]")).toHaveText("Donate");
+  const top = (await nav.boundingBox())!;
+  expect(top.y).toBe(26);
+  expect(Math.abs(top.x + top.width / 2 - 720), "in the middle of the window").toBeLessThanOrEqual(1);
+  // The mark stands behind the open place.
+  await expect.poll(() => nav.evaluate(node => new DOMMatrix(getComputedStyle(node, "::after").transform).e + parseFloat(getComputedStyle(node, "::after").translate))).toBeGreaterThan(0);
+
+  await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { timeout: 30_000 }).toBeGreaterThan(100);
+  await page.locator("#app-content").evaluate(main => { main.style.scrollBehavior = "auto"; main.scrollTop = 100; });
+  await expect(nav).toHaveAttribute("data-slim", "true");
+  await expect.poll(async () => (await nav.boundingBox())!.y).toBe(8);
+  await page.locator("#app-content").evaluate(main => { main.scrollTop = 0; });
+  await expect(nav).not.toHaveAttribute("data-slim");
+
+  // Every place is a button with its own name, reached with Tab; Enter opens it and the mark follows.
+  const activity = nav.getByRole("button", { name: "Activity", exact: true });
+  await nav.getByRole("button", { name: "Donate", exact: true }).focus();
+  for (let press = 0; press < 3 && !await activity.evaluate(node => node === document.activeElement); press++) await page.keyboard.press("Tab");
+  await expect(activity).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(nav.locator("[aria-current=page]")).toHaveText("Activity");
+  await expect(nav.getByRole("button", { name: "Create a cause", exact: true })).toBeVisible();
+});
+
+test("no page's title runs under the menu, in 4 languages from 1024 px up", async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await cookies(page, baseURL!, locale);
+    for (const path of ["/app", "/causes", "/activity", "/you", "/learn", "/vault", "/notifications", "/saved", "/manage", "/you/account"]) {
+      await page.goto(path);
+      await expect(page.locator("#app-content :is(h1, [data-testid=home-wordmark])").first(), path).toBeVisible({ timeout: 30_000 });
+      for (const width of [1024, 1240, 1366, 1707]) {
+        await page.setViewportSize({ width, height: 768 });
+        const hit = await menu(page).evaluate(nav => {
+          const bar = nav.getBoundingClientRect();
+          return [...document.querySelectorAll("#app-content :is(h1, a, button, input, [data-testid=home-wordmark])")].filter(node => node.checkVisibility()).flatMap(node => {
+            const words = document.createRange(); words.selectNodeContents(node);
+            return [...(/^(H1|SPAN)$/.test(node.tagName) ? words : node).getClientRects()].some(box => box.width > 1 && box.left < bar.right && box.right > bar.left && box.top < bar.bottom && box.bottom > bar.top)
+              ? [`${node.tagName} ${node.textContent!.trim().slice(0, 40)}`] : [];
+          });
+        });
+        expect(hit, `${path} ${locale} ${width}`).toEqual([]);
+        expect(await page.locator("#app-content").evaluate(main => main.scrollWidth - main.clientWidth), `${path} ${locale} ${width} has no sideways scroll`).toBe(0);
+      }
+    }
+  }
+});
+
+/** The harness lists one cause; here it trends and stands beside `more` others like it. */
+async function causes(page: Page, more: number) {
+  await page.route(/\/api\/public\/cause-campaign-v3\/catalog/, async route => {
+    const response = await route.fetch(), json = await response.json(), own = json.page?.causes?.[0];
+    if (own) json.page.causes = [{ ...own, recentDonorCount: 3 }, ...Array.from({ length: more }, (_, index) => ({ ...own, id: String(90101 + index), title: `Another cause ${index + 1}`, recentDonorCount: 0 }))];
+    await route.fulfill({ response, json });
+  });
+}
+
+test("the web Home: the big cause, the week, More causes, each cause once, no Vault card, and Donate starts at $0", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1707, height: 960 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await cookies(page, baseURL!);
+  await causes(page, 7);
+  await page.goto("/app");
+  const home = page.locator("#app-content");
+  await expect(page.getByTestId("web-more-card")).toHaveCount(3, { timeout: 30_000 });
+  await expect(page.getByTestId("web-week-row")).toHaveCount(3);
+  await expect(home.locator('a[href^="/vault"], [data-testid*="vault"], [data-testid="web-phone-version"]')).toHaveCount(0);
+  const titles = await page.locator('[data-testid="web-week-row"] strong, [data-testid="web-more-card"] [class*=title]').allTextContents();
+  const lead = await page.locator("[data-hero-slide]:not([inert]) h2").textContent();
+  expect(titles).toHaveLength(6);
+  expect(new Set([lead, ...titles]).size, "each cause once").toBe(7);
+  // The first screen holds the big cause and the LIVE row's place; the page scrolls, never sideways.
+  const box = (await page.locator("[data-web-lead]").boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(960);
+  expect(await home.evaluate(main => main.scrollWidth - main.clientWidth)).toBe(0);
+
+  const slide = page.locator("[data-hero-slide]:not([inert])");
+  await expect(slide.locator("h2")).toContainText("Harness cause");
+  await slide.getByTestId("web-lead-donate").click();
+  const popup = page.getByTestId("web-quick-donate");
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText("Harness cause");
+  // A guest signs in first; the donor's own form opens empty, with nothing chosen for them.
+  await expect(popup.getByTestId("web-quick-guest")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
+  await page.context().addCookies([["salapi_e2e_balance", "1000000000"], ["salapi_e2e_usdc", "150000000"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  await page.goto("/donate/v3-90001");
+  await expect(page.locator("#app-content input[inputmode=decimal]").first()).toHaveValue("", { timeout: 30_000 });
+});
+
+test("the web Home with no cause to show, and with a catalog that fails, says so in the big cause's place", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await cookies(page, baseURL!);
+  let fail = true;
+  await page.route(/\/api\/public\/cause-campaign-v\d\/catalog/, async route => {
+    if (fail) return route.fulfill({ status: 503, json: { ok: false } });
+    const response = await route.fetch(), json = await response.json();
+    if (json.page?.causes) json.page.causes = [];
+    if (json.page?.campaigns) json.page.campaigns = [];
+    await route.fulfill({ response, json });
+  });
+  await page.goto("/app");
+  const place = page.locator('section[aria-labelledby="prototype-home-causes"]').first();
+  const retry = place.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-web-lead]")).toHaveCount(0);
+  const wallet = (await page.locator("[data-testid=home-wallet-card], [class*=balance]").first().boundingBox())!;
+  const box = (await place.boundingBox())!;
+  expect(box.x + box.width, "beside the wallet, not over it").toBeLessThan(wallet.x);
+  fail = false;
+  await retry.click();
+  await expect(place.getByRole("status")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});

@@ -277,7 +277,7 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide])[data-fit="short"] > .below > :is([data-live-ticker], [data-live-hold]) { display:none; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin:20px 0 12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has([data-web-lead]) section[aria-labelledby="prototype-home-causes"] { display:none; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) > .below > section { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) > section[aria-labelledby="prototype-home-causes"] { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 }
 @media (min-width:1024px) and (max-width:1500px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) { grid-template-columns:minmax(0,1fr) 400px; column-gap:20px; }

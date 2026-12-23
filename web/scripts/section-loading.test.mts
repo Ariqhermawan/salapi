@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { memoizeSuccess } from "../lib/server/memoize-success.ts";
 import { FEATURED_DISASTER_UNAVAILABLE, validFeaturedDisaster } from "../lib/featured-disaster.ts";
-import { homeVaultBalance } from "../lib/home-vault.ts";
 import { splitStroopsEqually } from "../lib/split-stroops.ts";
 import { tabsToWarm, WARM_TABS } from "../lib/ui/app-tabs.ts";
 import { connectionAllowsExtras, whenScreenSettled, type SettleEnv } from "../lib/ui/screen-settled.ts";
@@ -161,7 +160,7 @@ test("a market quote is kept at the edge only when fresh and never for a manual 
   }
 });
 
-test("the Vault's running disaster and Home's pool balance are public GETs, kept at the edge only when verified", async () => {
+test("the Vault's running disaster and its pool balance are public GETs, kept at the edge only when verified", async () => {
   let featured: unknown = { ok: true, featured: null };
   const feed = causeRoute("../app/api/public/cause-campaign-v2/featured-disaster/route.ts", "publicCauseV2FeaturedDisaster", async () => featured);
   const good = await feed(new Request("https://fixture.invalid/api/public/cause-campaign-v2/featured-disaster"));
@@ -182,7 +181,7 @@ test("the Vault's running disaster and Home's pool balance are public GETs, kept
   assert.equal(down.status, 503); assert.equal(down.headers.get("Vercel-CDN-Cache-Control"), null);
 });
 
-test("the featured disaster and the pool balance are accepted only in their verified shapes", () => {
+test("the featured disaster is accepted only in its verified shape", () => {
   const featured = { id: "4", title: "Flood relief in Bekasi", summary: "Kits.", story: "Kits for 40 families.", location: "Bekasi, ID",
     coverSrc: "https://cdn.fixture/a.jpg", media: [{ url: "https://cdn.fixture/a.jpg", cover: true }], goal: "100000000", raised: "2500000",
     createdAt: "1799990000", state: "Funding", fundingDeadline: "1800000000", organizer: "biancacruz",
@@ -215,18 +214,16 @@ test("the featured disaster and the pool balance are accepted only in their veri
     { ...featured, coverSrc: "//elsewhere.example/a.jpg" }])
     assert.deepEqual(validFeaturedDisaster({ ok: true, featured: broken }), { ok: false, error: FEATURED_DISASTER_UNAVAILABLE });
   assert.deepEqual(validFeaturedDisaster("nope"), { ok: false, error: FEATURED_DISASTER_UNAVAILABLE });
-  assert.equal(homeVaultBalance({ ok: true, balance: "156501600000" }), "156501600000");
-  for (const body of [{ ok: true, balance: "-1" }, { ok: true, balance: 15 }, { ok: false }, null, [], { ok: true, balance: "01" }])
-    assert.equal(homeVaultBalance(body), null);
 });
 
-test("Home reads its wallet in one Server Action and its Vault tile with a GET, never three queued actions", () => {
+test("Home reads its wallet in one Server Action, never several queued ones, and reads no Vault figure", () => {
   const home = source("../app/page.tsx");
   assert.match(home, /fresh => homeWalletOverview\(fresh\)/);
   assert.match(home, /: await homeWalletOverview\(\);/);
-  assert.match(home, /readHomeVaultBalance\(request\.signal, at\)/);
-  // Owner (13 Dec 2026): a confirmed gift anywhere reads the tile again past the edge copy (`?at=`), the picks too.
-  assert.match(home, /noteLiveGift\(giftAt\);\s*void loadCatalog\(\);\s*void loadVault\(giftAt\);/);
+  // No Vault card on any Home (owner, 23 Dec 2026), so nothing is read for one.
+  assert.doesNotMatch(home, /disaster-vault|[vV]aultFigure/);
+  // Owner (13 Dec 2026): a confirmed gift anywhere reads the picks again.
+  assert.match(home, /noteLiveGift\(giftAt\);\s*void loadCatalog\(\);/);
   assert.doesNotMatch(home, /disasterV4State|walletState\(\)|myHandle\(\)/);
   const action = source("../app/home-read-actions.ts");
   assert.match(action, /^"use server";/);

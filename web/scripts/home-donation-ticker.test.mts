@@ -318,10 +318,9 @@ test("Home reads the strip as soon as the picks are known, beside the wallet car
   assert.match(page, /keepPublicCopy\("catalog", next\);\s*keepLiveMark\(dollarsOnlyNow\.current\);/);
   assert.match(page, /keepPublicCopy\("recent", \{ ids: tickerIds, donations: \[\.\.\.donations\] \}\);\s*keepLiveMark\(dollarsOnlyNow\.current\);/);
   assert.equal(page.match(/keepLiveMark\(/g)?.length, 3, "no other place keeps the mark");
-  assert.match(page, /if \(figure\) keepPublicCopy\("vault", figure\);/);
   // The first reads still start together, before anything else.
-  // The three reads start together; a stale first catalog read is read once more past the warm copies (lib/catalog-fresh.ts).
-  assert.match(page, /setTimeout\(\(\) => \{\n\s*void loadWallet\(\); void loadVault\(\);\n\s*void loadCatalog\(\)\.then\(now => \{ if \(now && catalogStale\(now\)\) \{ readPastWarmCopies\(\); void loadCatalog\(\); \} \}\);\n\s*\}, 0\)/);
+  // Both reads start together; a stale first catalog read is read once more past the warm copies (lib/catalog-fresh.ts).
+  assert.match(page, /setTimeout\(\(\) => \{\n\s*void loadWallet\(\);\n\s*void loadCatalog\(\)\.then\(now => \{ if \(now && catalogStale\(now\)\) \{ readPastWarmCopies\(\); void loadCatalog\(\); \} \}\);\n\s*\}, 0\)/);
   assert.match(read("../components/screens/PrototypeHomeScreen.tsx"), /<HomeDonationTicker causes=\{openCauses\} donations=\{liveData\?\.recentDonations\} hold=\{catalog\.status === "loading" \|\| !!liveData\?\.liveHold\} \/>/);
 });
 
@@ -351,13 +350,11 @@ test("after this tab's own confirmed gift, Home still draws its kept copy at onc
     const catalog = { status: "ready" as const, causes: [], now: "1800000000", listed: true };
     keepPublicCopy("catalog", catalog, at);
     keepPublicCopy("recent", { ids: "", donations: [] }, at);
-    keepPublicCopy("vault", { balance: "225200000", asset: "USDC" }, at);
     markCatalogFresh(sessionStorage, `0a1b2c3d${"e".repeat(56)}`, at + 60_000);
     // No skeleton after a gift: the copy from before it is drawn, and the read behind it asks past the edge.
     const after = readPublicCopy(at + 2 * 60_000);
     assert.deepEqual(after.catalog?.value, catalog);
     assert.deepEqual(after.recent?.value, { ids: "", donations: [] });
-    assert.equal(after.vault?.value.balance, "225200000");
     assert.equal(catalogFreshQuery(sessionStorage, at + 2 * 60_000), "&fresh=0a1b2c3d");
   } finally {
     delete (globalThis as { window?: unknown }).window;
@@ -377,14 +374,12 @@ test("Home's public copy on the device: under ten minutes, well formed and same-
     const gift = { id: "g1", amountStroops: "10000000", createdAt: "1799999000", display: { kind: "public_handle" as const, handle: "ana", photoUrl: "/api/public/account-photo/ana" } };
     keepPublicCopy("catalog", catalog, at);
     keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [gift]]] }, at);
-    keepPublicCopy("vault", { balance: "225200000", asset: "USDC" }, at + 1000);
-    // Each part keeps its own time; all three are drawn while under ten minutes old.
+    // Each part keeps its own time; both are drawn while under ten minutes old.
     const copy = readPublicCopy(at + 9 * 60_000);
     assert.deepEqual(copy.catalog?.value, catalog);
     assert.deepEqual(copy.recent?.value.donations, [["v3-4", [gift]]]);
-    assert.deepEqual(copy.vault, { at: at + 1000, value: { balance: "225200000", asset: "USDC" } });
     // Ten minutes or older, or from the future (a wrong clock): not drawn.
-    const none = { catalog: undefined, recent: undefined, vault: undefined };
+    const none = { catalog: undefined, recent: undefined };
     assert.deepEqual(readPublicCopy(at + 10 * 60_000 + 1000), none);
     assert.deepEqual(readPublicCopy(at - 1), none);
     // A malformed part (a figure that is not whole units, a photo from another origin) is dropped alone.
@@ -393,7 +388,6 @@ test("Home's public copy on the device: under ten minutes, well formed and same-
     const partial = readPublicCopy(at + 1000);
     assert.equal(partial.catalog, undefined);
     assert.equal(partial.recent, undefined);
-    assert.equal(partial.vault?.value.balance, "225200000");
     keepPublicCopy("recent", { ids: "v3-4", donations: [["v3-4", [{ ...gift, display: { ...gift.display, photoUrl: "//evil.example/a.png" } }]]] }, at);
     assert.equal(readPublicCopy(at + 1000).recent, undefined);
     // Unreadable storage reads as no copy.

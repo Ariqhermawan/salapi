@@ -155,11 +155,11 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: GOOGLE_RETURN_BOOT_SCRIPT }} />
         {/* Keeps Chrome's one-time install event for You › Install Salapi (lib/ui/install.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: INSTALL_BOOT_SCRIPT }} />
+        {/* The web version's Home, opened from the landing page, settles into place once (lib/web-view.ts). */}
+        {webView && <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WEB_ENTER_BOOT_SCRIPT }} />}
         {/* On Home only: holds the LIVE strip's row before the first paint when this device's copy draws it at hydration
             (lib/home-public-copy.ts), so the picks below it never move. A first-ever open holds nothing. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: HOME_LIVE_BOOT_SCRIPT }} />
-        {/* The web version's Home, opened from the landing page, settles into place once (lib/web-view.ts). */}
-        {webView && <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: WEB_ENTER_BOOT_SCRIPT }} />}
       </head>
       <body className="min-h-dvh">
         <ThemeController choice={themeChoice}>
