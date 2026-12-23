@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { CauseV2RouteKey } from "@/lib/cause-deployment";
-import type { UsdcCatalogSet } from "@/lib/cause-v2-catalog";
+import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { parseTickerCauseIds } from "@/lib/cause-v2-recent-donations";
 import { homeCatalogFromSets, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaster, publicCauseV2Metadata, publicCauseV2Proof,
@@ -9,6 +9,7 @@ import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaste
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
 import { causeV2HarnessCatalogPage, harnessDrawsFirstList, harnessRolloutPhase } from "@/lib/server/e2eHarness";
 import { publicCauseV2TickerPage } from "@/lib/server/causeV2Ticker";
+import { causeV5CatalogSnapshot, causeV5Listing } from "@/lib/server/causeV5Catalog";
 import { CATALOG_EDGE_CACHE, publicCatalogSnapshot } from "@/lib/server/publicCatalogSnapshot";
 import { usdcRolloutPhase } from "@/lib/server/usdcRollout";
 
@@ -60,9 +61,26 @@ function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployme
  *  the page, and the screen reads the list itself behind its grey boxes, as before. */
 const FIRST_LIST_MS = 400;
 
+/** Every page of one namespace's browse list, so nothing moves when the screen's own read arrives. Throws when one fails. */
+async function wholeList(source: UsdcCatalogSet["source"], listing: CauseCatalogListing,
+  page: (offset: number, browse: boolean) => Promise<CauseV2CatalogResult>): Promise<UsdcCatalogSet> {
+  // The pages are kept apart and may be of different ages: a cause launched between them puts one cause on both.
+  const causes = new Map<string, CauseV2CatalogCause>();
+  for (let offset = 0; ;) {
+    const result = await page(offset, true);
+    if (!result.ok) throw new Error("Not a whole list.");
+    for (const cause of result.page.causes) if (!causes.has(cause.id)) causes.set(cause.id, cause);
+    if (result.page.nextOffset === null) return { source, listing, causes: [...causes.values()], now: result.page.now };
+    const next = Number(result.page.nextOffset);
+    if (!(next > offset)) throw new Error("Not a whole list.");
+    offset = next;
+  }
+}
+
 /**
- * The causes `/causes` draws in its own HTML: the USDC catalogs (v3, v4) from the snapshots the API answers from, with
- * the same listing rule. Null when they are not the main list in this phase, or a read fails or is slow.
+ * The causes `/causes` draws in its own HTML: the USDC catalogs (v3, v4, and v5 once it is listed) from the snapshots the
+ * API answers from, with the same listing rules. Null when they are not the main list in this phase, or a read fails or is
+ * slow.
  */
 export async function firstCausesList(): Promise<UsdcCatalogSet[] | null> {
   const { harness, phase } = await requestPhase();
@@ -72,15 +90,13 @@ export async function firstCausesList(): Promise<UsdcCatalogSet[] | null> {
     const harnessPage = causeV2HarnessCatalogPage(key, harness);
     const deployment = causeDeployment(key);
     if (!listing.listed || listing.role !== "current" || !harnessPage && !deployment) throw new Error("Not the main list.");
-    const result = harnessPage ? { ok: true as const, page: harnessPage } : await catalogSnapshot(deployment!)(0, true);
-    // ponytail: only a list that fits one page (20 per contract) is drawn early, so nothing moves when later pages
-    // arrive; past that, read the next pages here too.
-    if (!result.ok || result.page.nextOffset !== null) throw new Error("Not a whole list.");
-    return { source: key, listing, causes: result.page.causes, now: result.page.now };
+    return wholeList(key, listing, harnessPage ? async () => ({ ok: true, page: harnessPage }) : catalogSnapshot(deployment!));
   };
+  // A harness list is offline fixtures only; it has no Cause v5.
+  const v5 = !harness && causeV5Listing().listed ? [wholeList("v5", causeV5Listing(), causeV5CatalogSnapshot)] : [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), FIRST_LIST_MS); });
-  return Promise.race([Promise.all([read("v3"), read("v4")]).catch(() => null), late]).finally(() => clearTimeout(timer));
+  return Promise.race([Promise.all([read("v3"), read("v4"), ...v5]).catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
 /** The same causes as Home (`/app`) draws them in its own HTML. Null with none open, so Home's own read says why. */
@@ -207,7 +223,7 @@ export async function causeFeaturedDisasterGET(request: Request, key: CauseV2Rou
 }
 
 /** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order). */
-export async function causeRecentDonationsGET(request: Request, key: CauseV2RouteKey) {
+export async function causeRecentDonationsGET(request: Request, key: CauseV2RouteKey | "v5") {
   const query = new URL(request.url).searchParams;
   // `at` (ms) only names the moment a new gift was pushed to open Homes, so that read gets its own edge copy, shared by
   // every Home that asks after the same push, instead of one up to 30 s old. It changes nothing in the answer.
@@ -219,7 +235,7 @@ export async function causeRecentDonationsGET(request: Request, key: CauseV2Rout
   if (!deployment) return unpinned(noSniff);
   // The page holds no viewer data (Anonymous unless opted in, no address, owner or hash), so one copy serves everyone.
   const { harness, phase } = await requestPhase();
-  if (!causeDeploymentListed(deployment, phase))
+  if (!(key === "v5" ? causeV5Listing().listed : causeDeploymentListed(deployment, phase)))
     return Response.json({ ok: true, page: { deployment: key, now: "0", causes: [] } }, { status: 200, headers: harness ? noSniff : edge(noSniff) });
   const result = await publicCauseV2TickerPage(ids, deployment);
   return result.ok ? Response.json({ ok: true, page: { deployment: key, ...result.page } }, { status: 200, headers: edge(noSniff) })
