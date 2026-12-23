@@ -667,6 +667,11 @@ export const CAUSE_ORGANIZER_COPY = {
     "Akun ini belum bisa membuat galang dana baru dalam USDC. Mulai lagi dari Buat galang dana.",
     "Tài khoản này hiện chưa thể tạo mục đích mới bằng USDC. Hãy bắt đầu lại từ Tạo mục đích.",
   ],
+  "Creating a cause has been updated. Reload this page to go on. What you saved is still here.": [
+    "Na-update ang paggawa ng fundraiser. I-reload ang page na ito para magpatuloy. Nandito pa rin ang na-save mo.",
+    "Cara membuat galang dana sudah diperbarui. Muat ulang halaman ini untuk lanjut. Yang sudah kamu simpan tetap ada.",
+    "Cách tạo mục đích đã được cập nhật. Hãy tải lại trang này để tiếp tục. Những gì bạn đã lưu vẫn còn.",
+  ],
   "Donors already gave more than this goal. Set a higher goal.": [
     "Mas malaki na ang na-donate ng mga donor kaysa sa goal na ito. Mag-set ng mas mataas na goal.",
     "Donasi yang masuk sudah melebihi target ini. Atur target yang lebih tinggi.",

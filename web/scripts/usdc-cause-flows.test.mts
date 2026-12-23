@@ -626,53 +626,6 @@ test("PR-08 [C1]: a launch is reconciled on the contract its own draft row names
   }
 });
 
-test("PR-08 [C23]: resuming after the switch copies a draft, media_uploaded, prepared or failed Cause v2 draft to v3 and returns a submitted one as is", async () => {
-  const resumed = (status: string, copy: Record<string, unknown> = { ok: true, draftId: "new-draft", media: true, existing: false, status: "media_uploaded" }) =>
-    causeV1Actions({ registry: preview(), drafts: {
-      readLatestOwnedCauseV1Draft: async (_owner: unknown, contractId: unknown) => contractId === IDS.v3 ? { ok: true, draft: null }
-        : { ok: true, draft: { ok: true, draftId: "old-draft", status, formData: {}, campaignId: null } },
-      readCauseCreateDrafts: async () => ({ ok: true, emptyDraftId: null, unfinished: { draftId: "old-draft", title: "" } }),
-      copyCauseV2DraftToDeployment: async (...args: unknown[]) => { copies.push(args); return copy; },
-      readOwnedCauseV1Draft: async (_owner: unknown, id: unknown, contractId: unknown) => id === "old-draft"
-        ? contractId === IDS.v2 ? { ok: true, draftId: id, contractId, status } : { ok: false, error: "The cause draft could not be found. Start again." }
-        : { ok: true, draftId: id, contractId, status: copy.status, ...(copy.status === "published" ? { campaignId: "1" } : {}) },
-    } });
-  let copies: unknown[][] = [];
-  // [C1] refuses a prepared Cause v2 review or a failed launch on the archive, so those move on with the copy too.
-  for (const status of ["draft", "media_uploaded", "prepared", "failed"]) {
-    copies = [];
-    const latest = await resumed(status).api.causeV2ReadLatestDraft(ownerId, IDS.v3);
-    assert.deepEqual(plain(copies), [[ownerId, "old-draft", IDS.v2, IDS.v3]], status);
-    assert.deepEqual((latest.draft as Record<string, unknown>).draftId, "new-draft", status);
-  }
-  copies = [];
-  const submitted = await resumed("submitted").api.causeV2ReadLatestDraft(ownerId, IDS.v3);
-  assert.deepEqual(copies, [], "a launch in flight is never duplicated on v3");
-  assert.equal((submitted.draft as Record<string, unknown>).routeKey, "v2");
-  assert.equal((submitted.draft as Record<string, unknown>).contractId, IDS.v2);
-  // Its copy already launched: the latest-draft resume starts fresh, and a link to the old draft opens the launched cause.
-  const launched = { ok: true, draftId: "new-draft", media: false, existing: true, status: "published" };
-  assert.deepEqual(plain(await resumed("media_uploaded", launched).api.causeV2ReadLatestDraft(ownerId, IDS.v3)), { ok: true, draft: null });
-  const linked = await resumed("media_uploaded", launched).api.causeV2ReadDraft(ownerId, "old-draft", IDS.v3);
-  assert.equal(linked.status, "published");
-  assert.equal(linked.draftId, "new-draft");
-  // Nothing started on Cause v2 (only the empty form Create keeps there): nothing is copied, Create starts on v3 as usual.
-  copies = [];
-  const unstarted = causeV1Actions({ registry: preview(), drafts: {
-    readLatestOwnedCauseV1Draft: async (_owner: unknown, contractId: unknown) => contractId === IDS.v3 ? { ok: true, draft: null }
-      : { ok: true, draft: { ok: true, draftId: "empty-draft", status: "draft", formData: {}, campaignId: null } },
-    readCauseCreateDrafts: async () => ({ ok: true, emptyDraftId: "empty-draft", unfinished: null }),
-    copyCauseV2DraftToDeployment: async (...args: unknown[]) => { copies.push(args); return { ok: true }; } } });
-  assert.deepEqual(plain(await unstarted.api.causeV2ReadLatestDraft(ownerId, IDS.v3)), { ok: true, draft: null });
-  assert.deepEqual(copies, []);
-  // While the rollout is off (or for anyone on Cause v2) nothing is copied or looked up on another deployment.
-  copies = [];
-  const offRead = causeV1Actions({ drafts: { readLatestOwnedCauseV1Draft: async () => ({ ok: true, draft: null }),
-    copyCauseV2DraftToDeployment: async (...args: unknown[]) => { copies.push(args); return { ok: true }; } } });
-  assert.deepEqual(plain(await offRead.api.causeV2ReadLatestDraft(ownerId, IDS.v2)), { ok: true, draft: null });
-  assert.deepEqual(copies, []);
-});
-
 const origin = "https://x.supabase.co";
 const publicUrl = (path: string) => `${origin}/storage/v1/object/public/cause-campaign-v1-media/${path}`;
 const fileName = (n: number) => `0000000${n}-0000-4000-8000-000000000000.jpg`;
@@ -750,6 +703,35 @@ function memoryDrafts(initial: Array<Record<string, unknown>>, options: { failCo
   }, env);
   return { drafts, rows, log, storage };
 }
+
+test("PR-08 [C23]: resuming after the switch copies a draft, media_uploaded, prepared or failed Cause v2 draft to v3 and returns a submitted one as is", async () => {
+  const oldId = "44444444-4444-4444-8444-444444444444";
+  const copyId = (memoryDrafts([]).drafts.causeV2DraftCopyId as unknown as (source: string, to: string) => string)(oldId, IDS.v3);
+  const resumed = (rows: Array<Record<string, unknown>>, registry = preview()) => {
+    const table = memoryDrafts(rows);
+    return { ...causeV1Actions({ registry, drafts: table.drafts }), table };
+  };
+  // [C1] refuses a prepared Cause v2 review or a failed launch on the archive, so those move on with the copy too.
+  for (const status of ["draft", "media_uploaded", "prepared", "failed"]) {
+    const { api, table } = resumed([draftWithFiles(oldId, status)]);
+    const latest = await api.causeV2ReadLatestDraft(ownerId, IDS.v3);
+    assert.equal((latest.draft as Record<string, unknown>).draftId, copyId, status);
+    assert.deepEqual(table.rows.map(row => row.contract_id), [IDS.v2, IDS.v3], status);
+  }
+  const submitted = resumed([{ ...draftWithFiles(oldId, "submitted"), updated_at: new Date().toISOString(), transaction_hash: "f".repeat(64) }]);
+  const inFlight = (await submitted.api.causeV2ReadLatestDraft(ownerId, IDS.v3)).draft as Record<string, unknown>;
+  assert.equal(submitted.table.rows.length, 1, "a launch in flight is never duplicated on v3");
+  assert.equal(inFlight.routeKey, "v2");
+  assert.equal(inFlight.contractId, IDS.v2);
+  // Nothing started on Cause v2 (only the empty form Create keeps there): nothing is copied, Create starts on v3 as usual.
+  const unstarted = resumed([{ ...draftWithFiles(oldId, "draft"), form_data: {}, public_media: [], beneficiary_proofs: [] }]);
+  assert.deepEqual(plain(await unstarted.api.causeV2ReadLatestDraft(ownerId, IDS.v3)), { ok: true, draft: null });
+  assert.equal(unstarted.table.rows.length, 1);
+  // While the rollout is off (or for anyone on Cause v2) nothing is copied or looked up on another deployment.
+  const offRead = causeV1Actions({ drafts: { readLatestOwnedCauseV1Draft: async () => ({ ok: true, draft: null }) } });
+  assert.deepEqual(plain(await offRead.api.causeV2ReadLatestDraft(ownerId, IDS.v2)), { ok: true, draft: null });
+  assert.deepEqual(offRead.calls.drafts, []);
+});
 
 test("PR-08 [C23]: resume after publish never copies the same Cause v2 draft again (no duplicate cause)", async () => {
   const oldId = "44444444-4444-4444-8444-444444444444";
