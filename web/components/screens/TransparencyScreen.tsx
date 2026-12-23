@@ -15,7 +15,7 @@ import TypeInRow from "@/components/wallet/TypeInRow";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { VAULT_TABS, vaultTabFromParams, type VaultTab } from "@/lib/vault-flow";
 import { disasterV4State, disasterV4Contribute, type disasterV4PartnerAssignment } from "@/app/disaster-v4-actions";
-import { VAULT_FACTS, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
+import { VAULT_FACTS, VAULT_HIDDEN, vaultPartnerPath, type VaultKey } from "@/lib/vault-key";
 import { deadlineDay, disasterStatus, lastFeaturedDisaster, takesDonations, readFeaturedDisaster, FEATURED_DISASTER_UNAVAILABLE, type FeaturedDisaster, type FeaturedDisasterResult } from "@/lib/featured-disaster";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -668,8 +668,9 @@ export default function TransparencyScreen({ vaultKey, initialPhase = "view", fr
     <>
       {/* [C3] The XLM vault (CB76) stays reachable from the USDC one: its pool, proposals, partner payouts and history.
           Only where the USDC vault is the viewer's current vault: a guardian or partner who opened it by its key still
-          has CB76 as their current vault, so it is not "earlier" for them. */}
-      {vaultKey === "usdc-v4" && contributeOffered ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
+          has CB76 as their current vault, so it is not "earlier" for them. While the Vault is hidden nobody contributes, and
+          the guardians who still open it need this way to CB76. */}
+      {vaultKey === "usdc-v4" && (contributeOffered || VAULT_HIDDEN) ? <section className={styles.payoutDisclosure} aria-labelledby="legacy-v4-title" style={{ padding: "14px 16px", marginTop: 8 }}>
         <h2 id="legacy-v4-title" style={{ fontSize: 14 }}>{copy("Earlier Disaster Vault · Testnet")}</h2>
         <p>{copy("Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.")}</p>
         <Link className={styles.receiptLink} href="/vault/legacy-v4">

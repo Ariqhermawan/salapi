@@ -67,9 +67,9 @@ test("the tip screen fits a phone: a header and a Done that name no one, and a c
   assert.match(thanks, /data-testid="tip-done" onClick=\{onDone\}>\{c\("Done"\)\}/);
   assert.match(thanks, /\{amount && <p className=\{styles\.giftAmount\}>/);
   // Owner decision (13 Dec 2026): a USDC tip goes through the tip router, so its card says the organizer's 98% and draws
-  // the Disaster Vault's column, as the donation's does; an XLM tip (sent whole) keeps "Organizer · 100%" and no column.
+  // the disaster relief column, as the donation's does; an XLM tip (sent whole) keeps "Organizer · 100%" and no column.
   assert.match(thanks, /organizerGets \? c\("Organizer · 98%"\) : c\("Organizer · 100%"\)/);
-  assert.match(thanks, /\{organizerGets && <div><small>\{c\("Disaster Vault"\)\}<\/small>/);
+  assert.match(thanks, /\{organizerGets && <div><small>\{c\("Disaster relief"\)\}<\/small>/);
   assert.match(screen, /const organizerGets = shown && done\.routed \? formatUsdcList\(tipRouterSplit\(BigInt\(done\.units\)\)\.organizer\) : null;/);
 });
 
@@ -107,10 +107,10 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   assert.match(screen, /import donate from "\.\/PrototypeDonationScreen\.module\.css";/);
   assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\} \$\{styles\.webTip\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="" \{\.\.\.webAttrs\(web\)\}>/);
   for (const phrase of ['cc("You pay")', 'c("From")', 'cc("Salapi balance")', 'c("To")', "photoUrl={organizerPhoto}", "donate.causeReceives", 'cc("Arrives instantly.")',
-    'routedSplit ? "98%" : "100%"', 'c("Disaster Vault")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
+    'routedSplit ? "98%" : "100%"', 'c("Disaster relief")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
     '<CtaBar><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
     assert.ok(screen.includes(phrase), phrase);
-  // The vault's i opens Donate's Disaster Vault sheet with this tip's part, without the cause escrow's line.
+  // The disaster relief i opens Donate's sheet about it with this tip's part, without the cause escrow's line.
   assert.match(screen, /vaultLabel=\{c\("From this tip"\)\} escrow=\{false\} \/>/);
   assert.match(read("../components/cause/DonorFeeInfo.tsx"), /\{escrow && <>\{" "\}\{t\("It stays in this cause's escrow/);
   // The box is the opposite of the saved review's showUsername; without a username it is disabled, with the

@@ -265,7 +265,7 @@ test("actual donation review is a full screen stage and changing amount cannot s
   const stage = nodes(ui.root).find(node => node.props["data-testid"] === "d4-donation-review")!; assert.ok(stage);
   assert.equal(nodes(ui.root).some(node => node.props.role === "dialog"), false);
   assert.match(text(stage), /Review before sending/); assert.match(text(stage), /On release/);
-  assert.match(text(stage), /Separate from Disaster Vault/);
+  assert.match(text(stage), /No disaster relief share/);
   assert.ok(nodes(stage).some(node => node.props["data-testid"] === "d4-donation-review-actions"));
   const source = readFileSync(new URL("../components/screens/CampaignScreen.tsx", import.meta.url), "utf8");
   assert.match(source, /donationHeadingRef\.current\?\.focus\(\{ preventScroll: true }\)/);
@@ -421,7 +421,7 @@ test("actual campaign donation announces success only after verified storage and
   assert.match(text(ui.root), /No wallet was called, no tokens moved, and no on-chain transaction exists/);
   assert.match(text(ui.root), /Local receipt ID/);
   assert.match(text(ui.root), /local-d4-/);
-  assert.match(text(ui.root), /Disaster Vault contribution: \$0 from this D4 donation/);
+  assert.match(text(ui.root), /No part of this D4 donation goes to the shared disaster relief fund/);
   assert.match(text(ui.root), /Share cause/); assert.match(text(ui.root), /Done/);
   assert.doesNotMatch(text(ui.root), /Testnet donation confirmed|Transaction hash|View verified Stellar receipt|Donor record saved/);
   const saved = JSON.parse(ui.store.getItem(CAMPAIGN_PREVIEW_KEY)!);

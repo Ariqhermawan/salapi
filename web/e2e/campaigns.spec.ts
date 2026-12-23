@@ -174,7 +174,7 @@ test.describe("D4 isolated local UI and HTTP authorization", () => {
     await expect(review).toContainText("Beneficiary");
     await expect(review).toContainText("Creator");
     await expect(review).toContainText(/two of the three configured wallets/i);
-    await expect(review).toContainText(/does not add funds to the Disaster Vault/i);
+    await expect(review).toContainText(/does not add to the shared disaster relief fund/i);
     await expect(review.getByTestId("available-wallet-balance")).toHaveCount(0);
     await expect(review.getByRole("checkbox", { name: /Show my available/ })).toBeDisabled();
     await expect(review.getByRole("button", { name: "Confirm Testnet donation", exact: true })).toBeEnabled();

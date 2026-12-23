@@ -11,6 +11,7 @@ import { pinnedRegistry, pinnedUsdcIds, IDS, source, strict, type Registry } fro
 // DESIGN.md §2 PR-10: the USDC Disaster Vault becomes current for the viewers the rollout picks, and CB76 becomes the
 // archive. Every test runs the real registry with the ids PR-06 pinned. The hard rule: with SALAPI_USDC_ROLLOUT unset,
 // /vault and contribute are CB76 in XLM exactly as before, and only preview owners get the USDC vault.
+// These are the Vault's own rules, kept ready for when it is shown again; scripts/vault-hidden.test.mts covers it hidden.
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const otherId = "22222222-2222-4222-8222-222222222222";
@@ -120,6 +121,7 @@ function harness(options: Options = {}) {
     "@/lib/server/actionErrors": { noteActionFailure() {} },
     "@/lib/server/landingStats": { refreshLandingStatsAfter() {} },
     "@/lib/server/stellar": stellar,
+    "@/lib/vault-key": { VAULT_HIDDEN: false },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/userWallet": userWallet,
     "@/lib/server/e2eHarness": { harnessRolloutPhase: async () => options.harnessPhase ?? null },
@@ -542,7 +544,7 @@ test("/vault renders the chosen vault, sends a guest to sign in with the same li
       "next/navigation": { redirect(url: string) { redirected = url; throw new Error("NEXT_REDIRECT"); } },
       "react/jsx-runtime": { jsx: (type: unknown, props: Record<string, unknown>) => ({ type, props }) },
       "@/components/screens/TransparencyScreen": { default: "TransparencyScreen" },
-      "@/lib/server/vaultViewer": { vaultPageChoice: async () => choice },
+      "@/lib/server/vaultViewer": { vaultPageChoice: async () => choice, vaultShown: async () => true },
     } })<{ default(input: { searchParams: Promise<Record<string, string>> }): Promise<{ props: Record<string, unknown> }> }>("@/app/vault/(home)/page");
     try { return { element: await Page({ searchParams: Promise.resolve(query) }), redirected }; }
     catch (error) { if ((error as Error).message !== "NEXT_REDIRECT") throw error; return { element: null, redirected }; }
@@ -560,7 +562,7 @@ test("/vault renders the chosen vault, sends a guest to sign in with the same li
 test("the vault pages and screens: the archive, any-vault receipts, the deferred label, tab links and partner links", () => {
   assert.match(source("../app/vault/contribute/page.tsx"), /const vaultKey = await viewerVaultKey\(\);\n[\s\S]*<TransparencyScreen vaultKey=\{vaultKey\} initialPhase="amount"/);
   const legacy = source("../app/vault/legacy-v4/page.tsx");
-  assert.match(legacy, /if \(await viewerVaultKey\(phase\) === "legacy-v4"\) \{[\s\S]*redirect\(`\/vault/);
+  assert.match(legacy, /if \(await viewerVaultKey\(phase\) === "legacy-v4"\) redirect\(`\/vault/);
   assert.match(legacy, /<TransparencyScreen vaultKey="legacy-v4" archive contribute=\{false\} rollout=\{phase !== "off"\} \/>/);
   assert.match(source("../app/vault/success/[id]/page.tsx"), /disasterV4ContributionReceipt\(id, ANY_PINNED_VAULT\)/);
   // #209 → PR-10: "Cause #N" only under the rollout (or on the USDC vault); "Cause v2 #N" stays the off-path literal.
@@ -573,7 +575,7 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
   assert.match(screen, /const plainCauseLabel = rollout \|\| usdc;/);
   // CB76's acceptance links follow the rollout; the "earlier vault" panel shows only where the USDC vault is current.
   assert.match(screen, /partnerPath=\{vaultPartnerPath\(vaultKey, rollout\)\}/);
-  assert.match(screen, /\{vaultKey === "usdc-v4" && contributeOffered \? <section/);
+  assert.match(screen, /\{vaultKey === "usdc-v4" && \(contributeOffered \|\| VAULT_HIDDEN\) \? <section/);
   // A tab switch keeps an explicit vault and its partner reference together (the server serves one only with the other).
   assert.match(screen, /if \(!params\.has\("vault"\)\) params\.delete\("partner"\);/);
   // The USDC contribute has no quote gate, no XLM estimate, and its fee line is XLM.
@@ -584,7 +586,7 @@ test("the vault pages and screens: the archive, any-vault receipts, the deferred
 });
 
 test("every new Disaster Vault line ships in tl, id and vi", () => {
-  const keys = [vaultUsdc.VAULT_CHANGED, ...Object.values(vaultUsdc.VAULT_USDC_LINE_MESSAGES),
+  const keys = [vaultUsdc.VAULT_CHANGED, vaultUsdc.VAULT_CLOSED, ...Object.values(vaultUsdc.VAULT_USDC_LINE_MESSAGES),
     "Enable USDC", "Earlier Disaster Vault", "Earlier Disaster Vault · Testnet",
     "Its pool, proposals, partner payouts and history stay on its earlier Testnet contract. Nothing moves to the USDC vault.",
     "Review the earlier vault, its proposals and guardian controls", "Separate pool · Testnet · archived",

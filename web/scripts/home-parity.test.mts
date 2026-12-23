@@ -102,7 +102,7 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   assert.ok(!home.includes('href="/vaults"'), "Home no longer links to the closed Arisan list");
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
   assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
-  assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current\} rollout=\{phase !== "off"\} \/>/);
+  assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current && await vaultShown\(\)\} rollout=\{phase !== "off"\} \/>/);
   // A bare /vault opens the Vault tab (row H, owner 12 Dec 2026); the tabs write ?tab= into the address.
   assert.match(vaultScreen, /const view = vaultTabFromParams\(searchParams\);/);
   assert.match(vaultScreen, /aria-selected=\{view === tab\}/);

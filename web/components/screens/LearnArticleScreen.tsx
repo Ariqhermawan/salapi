@@ -14,6 +14,7 @@ import { LEARN, LEARN_USDC, LEARN_X, LEARN_X_USDC, type LearnTopicId } from "@/l
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { closedArisanRoute } from "@/lib/arisan-availability";
+import { hiddenVaultRoute } from "@/lib/vault-key";
 
 const CREAM = "#F2EFE7";
 const POSE: Record<LearnTopicId, MascotPose> = { fund: "point", circle: "wave", grow: "cheer" };
@@ -451,8 +452,8 @@ export default function LearnArticleScreen({ topic }: { topic: LearnTopicId }) {
           heading={X.howHeading}
           steps={xtopic.steps.map((st) => ({ t: st.t, s: st.s, doodle: spot(st.icon, { size: 32 }) }))}
         />
-        {/* Arisan is closed to new rooms in production: its guide has no "go to rooms" button. */}
-        {closedArisanRoute(CTA_ROUTE[topic]) ? null : <LearnCTA
+        {/* Arisan is closed to new rooms in production and the Disaster Vault is hidden: their guides have no button there. */}
+        {closedArisanRoute(CTA_ROUTE[topic]) || hiddenVaultRoute(CTA_ROUTE[topic]) ? null : <LearnCTA
           label={xtopic.cta.label}
           sub={xtopic.cta.sub}
           doodle={spot(xtopic.cta.icon, { size: 30, accent: "#fff" })}

@@ -597,7 +597,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     destinationLine: t("to {title}", { title: campaign.title }),
     donor: !handle ? null : anon ? { name: t("Anonymous"), anonymous: true } : { name: `@${handle}`, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizer, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster Vault"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
+    vault: { label: t("Disaster relief"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
   }) : Promise.resolve(null), [anon, campaign.title, cover, giftLine, given, handle, organizer, organizerPhoto, ownPhoto, receiptSplit, t]);
 
   /** One place prepares the donation, so a later option (how the donor appears in Activity) is one argument away. */
@@ -956,9 +956,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing */}
               <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-              <span className={styles.rowMain}><strong>{t("Disaster Vault")}</strong></span>
+              <span className={styles.rowMain}><strong>{t("Disaster relief")}</strong></span>
               <strong className={styles.value}>{money(split?.vault ?? 0)}{shares && <small>{shares.vault}</small>}</strong>
-              {infoButton("vault", t("What is the Disaster Vault?"))}</div>
+              {infoButton("vault", t("What is the disaster relief share?"))}</div>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
@@ -1015,7 +1015,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
                 {/* Owner decision (9 Dec 2026): a larger organizer photo, the vault's piggy bank at the same size, and the
                     vault's line says plainly that it gets 1% of the gift. The poster draws the same (lib/cause-gift-poster.ts). */}
                 <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={28} alt="" /><b>{organizer}</b></span></div>
-                <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true">
+                <div><small>{t("Disaster relief")}</small><span><i aria-hidden="true">
                   {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
                   <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{t("Gets 1% of this gift")}</b></span></div>
               </div>

@@ -85,7 +85,7 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   assert.match(words, /<?Donation/);
   // Owner decision (9 Dec 2026): Review's cards, each part with its share of the gift under it; no Total (the top
   // amount is the gift), and the cause's own "To" row opens it.
-  assert.match(words, /From Your wallet To Clean water for Barangay 7 Organizer fee 0\.5 XLM 5% Disaster Vault 0\.1 XLM 1% Platform fee 0\.1 XLM 1% Cause receives 9\.3 XLM 93%/);
+  assert.match(words, /From Your wallet To Clean water for Barangay 7 Organizer fee 0\.5 XLM 5% Disaster relief 0\.1 XLM 1% Platform fee 0\.1 XLM 1% Cause receives 9\.3 XLM 93%/);
   assert.match(html, /data-receipt-split="cause"/);
   assert.doesNotMatch(words, /Total|View cause/);
   assert.match(html, /<a href="\/cause\/v2-4" class="row line causeLink">/);
@@ -100,7 +100,7 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   assert.doesNotMatch(html, /data-receipt-asset/, "an XLM gift's unit is in its amount");
   assert.ok(html.includes('</section><span class="routeArrow" aria-hidden="true">'), "the arrow sits between From and To");
   assert.deepEqual([...html.matchAll(/aria-label="([^"]+)" aria-haspopup="dialog"/g)].map(match => match[1]),
-    ["What is the organizer fee?", "What is the Disaster Vault?", "What is the platform fee?", "What does the cause receive?"]);
+    ["What is the organizer fee?", "What is the disaster relief share?", "What is the platform fee?", "What does the cause receive?"]);
   let info: Record<string, unknown> | undefined;
   render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }), { info: props => { info = props; } });
   assert.equal(info?.open, null);
@@ -122,8 +122,10 @@ test("a donation whose fee terms were not read, or a legacy D4 gift, shows no in
 });
 
 test("Vault, room and withdrawal receipts take their own titles and links; a transfer offers Send again", () => {
-  assert.match(text(render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } }))), /Vault contribution.*View Disaster Vault/);
-  assert.match(render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } })), /href="\/vault"/);
+  // The Vault is hidden (24 Dec 2026): a gift made before keeps its receipt, with no way to the Vault.
+  const vaultGift = render(base({ context: { type: "disaster-contribution", contractId: contract, referenceId: null, title: null } }));
+  assert.match(text(vaultGift), /^ Disaster relief gift .* To Disaster relief Receipt ID/);
+  assert.doesNotMatch(vaultGift, /Vault\b|href="\/vault/);
   const room = render(base({ context: { type: "arisan-funding", contractId: contract, referenceId: "9", title: "Neighborhood circle" } }));
   assert.match(text(room), /Room deposit.*Neighborhood circle.*View room/);
   assert.match(room, /href="\/arisan\/9"/);
@@ -141,7 +143,7 @@ test("a missing receipt and an unavailable read are different honest states", ()
 test("receipt words follow the language", () => {
   const words = text(render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Air bersih", causeVersion: 2, organizerFeeBps: 0 } }), { locale: "id" }));
   assert.match(words, /Donasi/);
-  assert.match(words, /Bagian penggalang dana 0 XLM 0% Disaster Vault 0\.1 XLM 1% Biaya platform 0\.1 XLM 1% Diterima galang dana 9\.8 XLM 98%/);
+  assert.match(words, /Bagian penggalang dana 0 XLM 0% Bantuan bencana 0\.1 XLM 1% Biaya platform 0\.1 XLM 1% Diterima galang dana 9\.8 XLM 98%/);
 });
 
 test("a plain transfer shares the transfer poster with only the amount, the @username, a consented photo and the date", () => {
@@ -205,13 +207,13 @@ test("a USDC Cause donation splits in dollars with the contract's math, and its 
   const context = { type: "campaign-donation" as const, contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2 as const, organizerFeeBps: 500 };
   const html = render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "100000000", context }));
   const words = text(html);
-  assert.match(words, /Organizer fee \$0\.50 5% Disaster Vault \$0\.10 1% Platform fee \$0\.10 1% Cause receives \$9\.30 93%/);
+  assert.match(words, /Organizer fee \$0\.50 5% Disaster relief \$0\.10 1% Platform fee \$0\.10 1% Cause receives \$9\.30 93%/);
   // Exact, never rounded to Review's cents: a $2.0874 gift with no organizer fee.
   const exact = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "20874000", context: { ...context, organizerFeeBps: 0 } })));
-  assert.match(exact, /−\$2\.0874 .*Organizer fee \$0\.00 0% Disaster Vault \$0\.020874 1% Platform fee \$0\.020874 1% Cause receives \$2\.045652 98%/);
+  assert.match(exact, /−\$2\.0874 .*Organizer fee \$0\.00 0% Disaster relief \$0\.020874 1% Platform fee \$0\.020874 1% Cause receives \$2\.045652 98%/);
   // A 2.5% organizer fee leaves the cause 95.5%, never the 95% a whole-percent label rounded to (Ariq's tester, $17).
   const half = text(render(base({ asset: walletActivity.USDC_ACTIVITY_ASSET, amountStroops: "170000000", context: { ...context, organizerFeeBps: 250 } })));
-  assert.match(half, /Organizer fee \$0\.425 2\.5% Disaster Vault \$0\.17 1% Platform fee \$0\.17 1% Cause receives \$16\.235 95\.5%/);
+  assert.match(half, /Organizer fee \$0\.425 2\.5% Disaster relief \$0\.17 1% Platform fee \$0\.17 1% Cause receives \$16\.235 95\.5%/);
   // USDC is named once, in the chip beside the amount (Home's balance card), and never as an estimate.
   assert.ok(html.includes('<span class="assetChip" data-receipt-asset="USDC">USDC</span>'));
   assert.equal(words.match(/USDC/g)?.length, 1);
@@ -267,7 +269,7 @@ test("[C16] a historic XLM gift for a USDC viewer reads its value at the time, i
   const html = text(render(gift, { prices: freshQuote() }));
   assert.match(html, /≈ −\$2\.50/); assert.doesNotMatch(html, /≈ −\$5\.00/, "today's $0.50 quote is not read");
   // 10 XLM worth $2.50 then: the cause's 9.3 XLM is $2.325, toward zero $2.32; 0.5 XLM is $0.125, so $0.12.
-  assert.match(html, /Organizer fee ≈ \$0\.12 5% Disaster Vault ≈ \$0\.02 1% Platform fee ≈ \$0\.02 1% Cause receives ≈ \$2\.32 93%/,
+  assert.match(html, /Organizer fee ≈ \$0\.12 5% Disaster relief ≈ \$0\.02 1% Platform fee ≈ \$0\.02 1% Cause receives ≈ \$2\.32 93%/,
     "the split is its share of the dollars at the time");
   assert.doesNotMatch(html, /XLM/, "a USDC viewer sees no XLM amount on a gift receipt");
   // No price from that time: "Value unavailable" on the receipt and its card, no split, and still no XLM.

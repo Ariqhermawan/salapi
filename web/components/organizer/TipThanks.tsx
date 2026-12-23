@@ -55,7 +55,7 @@ export default function TipThanks({ c, handle, mine, myPhoto, organizerPhoto, am
           <div className={styles.giftFoot}>
             <div><small>{organizerGets ? c("Organizer · 98%") : c("Organizer · 100%")}</small><span><AccountAvatar name={handle} photoUrl={organizerPhoto} size={28} alt="" />
               <b>{organizerGets ? c("Gets {amount}", { amount: organizerGets }) : amount ? c("Gets {amount}", { amount }) : `@${handle}`}</b></span></div>
-            {organizerGets && <div><small>{c("Disaster Vault")}</small><span><i aria-hidden="true">
+            {organizerGets && <div><small>{c("Disaster relief")}</small><span><i aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
               <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{c("Gets 1% of this tip")}</b></span></div>}
           </div>

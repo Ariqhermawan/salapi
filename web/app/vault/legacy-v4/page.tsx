@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
-import { viewerRolloutPhase, viewerVaultKey } from "@/lib/server/vaultViewer";
+import { vaultAccess, viewerRolloutPhase, viewerVaultKey } from "@/lib/server/vaultViewer";
+import { VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 
 export const metadata = {
   title: "Earlier Disaster Vault · Salapi",
@@ -16,11 +17,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function LegacyV4DisasterVaultPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams;
+  const access = await vaultAccess(query);
+  if (access === "hidden") redirect(VAULT_HIDDEN_HOME);
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
+  if (access === "sign-in") redirect(`/signin?${new URLSearchParams({ next: `/vault/legacy-v4?${params}` })}`);
   const phase = await viewerRolloutPhase();
-  if (await viewerVaultKey(phase) === "legacy-v4") {
-    const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(query)) if (typeof value === "string") params.set(key, value);
-    redirect(`/vault${params.size ? `?${params}` : ""}`);
-  }
+  if (await viewerVaultKey(phase) === "legacy-v4") redirect(`/vault${params.size ? `?${params}` : ""}`);
   return <TransparencyScreen vaultKey="legacy-v4" archive contribute={false} rollout={phase !== "off"} />;
 }

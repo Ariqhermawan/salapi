@@ -9,6 +9,26 @@
  *
  * This module imports nothing, so registry tests can load it on its own.
  */
+
+/**
+ * The Disaster Vault is hidden for now (owner decision, 24 Dec 2026, docs/product/plan-v42.md). `false` opens it again: its
+ * pages, new contributions, and every link and guide that leads there. Until then an old Vault link goes to Donate, except
+ * for a guardian or an assigned partner (lib/server/vaultViewer.ts), who still settle what the pool holds. Contribution
+ * receipts, history, reports, the ledger reads and the contracts' upkeep never stop.
+ */
+export const VAULT_HIDDEN: boolean = true;
+
+/** Where a hidden Vault link goes: the causes, the other way to help. */
+export const VAULT_HIDDEN_HOME = "/causes";
+
+/** The Vault's pages, its old aliases and an NGO's Vault profile. A receipt (/vault/success/…), an aid group's page (Donate
+ *  shows them too) and Arisan's /vaults are not listed. */
+const HIDDEN_ROUTE = /^\/(?:vault(?:\/(?:contribute|legacy-v4|legacy-d3))?|transparency|ngo\/[^/]+)\/?$/;
+
+export function hiddenVaultRoute(path: string, hidden = VAULT_HIDDEN): boolean {
+  return hidden && HIDDEN_ROUTE.test(path.split(/[?#]/)[0]);
+}
+
 export const VAULT_KEYS = ["legacy-v4", "usdc-v4"] as const;
 export type VaultKey = (typeof VAULT_KEYS)[number];
 

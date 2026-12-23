@@ -281,7 +281,7 @@ export function ShowcaseNews({ showcase, copy, locale, className, titleClassName
 /** Under the story: what is real and what is not, then whose video and photos these are. */
 export function ShowcaseStoryNote({ showcase, copy }: { showcase: DisasterShowcase; copy: Copy }) {
   return <>
-    <p className={styles.note}>{copy("Illustration on Testnet: a real event, real news and real aid groups, so you can picture how the Vault helps. No real money moves, and the aid groups are not Salapi partners yet.")}</p>
+    <p className={styles.note}>{copy("Illustration on Testnet: a real event, real news and real aid groups, so you can picture how disaster relief works. No real money moves, and the aid groups are not Salapi partners yet.")}</p>
     <p className={styles.credit}>{copy("Video: {label}.").replace("{label}", copy(showcase.video.label))} {copy(showcase.credit)}</p>
   </>;
 }
@@ -293,7 +293,7 @@ export function ShowcaseAidGroups({ showcase, copy, locale, className, titleClas
   return <section className={className} aria-labelledby="showcase-groups">
     <div className={styles.newsHead}>
       <h2 id="showcase-groups" className={titleClassName}>{copy("Aid groups")}</h2>
-      <span>{copy("20% of the Vault, half each")}</span>
+      <span>{copy("20% of the fund, half each")}</span>
     </div>
     {showcase.groups.map(slug => {
       const group = AID_GROUPS[slug];

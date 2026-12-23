@@ -59,6 +59,17 @@ export async function harnessRolloutPhase(): Promise<UsdcRolloutPhase | null> {
 }
 
 /**
+ * The hidden Disaster Vault's pages (lib/vault-key.ts VAULT_HIDDEN) open for a spec that sends the `salapi_e2e_vault=1`
+ * cookie, which playwright.config.ts sets for a local server, so its specs keep running while it is hidden. Never in
+ * production. A contribution is refused all the same.
+ */
+export async function harnessOpensVault(): Promise<boolean> {
+  if (!causeV2HarnessEnabled()) return false;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get("salapi_e2e_vault")?.value === "1";
+}
+
+/**
  * The donor's @username as the donate route knows it before its first paint, while a harness spec sets the
  * `salapi_e2e_username` cookie ("none" for a donor without one). Undefined in production and without the cookie: the
  * screen then asks for it as usual.

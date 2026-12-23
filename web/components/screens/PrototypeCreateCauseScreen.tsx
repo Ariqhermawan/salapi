@@ -1330,7 +1330,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
             <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}<span className={styles.feeSlot} aria-hidden="true" /></dd></div>
             <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}{feeRowInfo("organizer", c("What is the organizer fee?"))}</dd></div>
             {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. */}
-            <div><dt>{c("Disaster Vault · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the Disaster Vault?"))}</dd></div>
+            <div><dt>{c("Disaster relief · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the disaster relief share?"))}</dd></div>
             <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
