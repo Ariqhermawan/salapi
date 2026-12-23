@@ -4,6 +4,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import type { UsernameStatus, UsernameSaveResult } from "../lib/username-onboarding.ts";
+import type { UsernameClaim } from "../components/UsernameOnboarding.tsx";
 import { usernameOnboardingCopy } from "../lib/i18n/username-onboarding.ts";
 import { entryCopy } from "../lib/i18n/home-entry.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
@@ -90,7 +91,7 @@ function setup(locale: Locale = "en", preview = false, configured = true, props?
   const claim = () => { assert.equal(claimButton().props.disabled, false, "Claim must be enabled"); return submit(); };
   const submit = () => { const form = all().find(x => x.type === "form"); assert.ok(form); return (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} }); };
   const retry = () => { const found = all().find(x => x.type === "button" && x.props.children === usernameOnboardingCopy(locale).retry); assert.ok(found); (found.props.onClick as () => void)(); };
-  return { render: settle, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage, all,
+  return { render: settle, nodes, html, input, claimButton, type, runTimers, claim, submit, retry, reads, writes, lookups, calls, localStorage, all,
     auth(id: string | null, event = "INITIAL_SESSION", anonymous = false) { authCallback(event, id ? { user: { id, is_anonymous: anonymous } } : null); },
     query(next: string) { query = next; }, web() { web = true; }, txResult(next: unknown) { transactionResult = next; }, cleanup() { for (const effect of effects.values()) effect.cleanup?.(); },
   };
@@ -307,24 +308,45 @@ test("in a sheet, Cancel is disabled while a claim is being written", async () =
   h.writes[0].result.resolve({ ok: false, code: "taken" }); await promise;
   assert.equal(sheetCancel(h).props.disabled, false);
 });
-test("over Home, the account the registry just named as unnamed gets the field at once, with no second read, and Not now", async () => {
+test("over Home, the account the registry just named as unnamed gets the field at once, with no second read, and says itself that it worked", async () => {
+  // The popup's own drawing (components/UsernameAtWork.tsx) stands in as "face": what it is handed is what it shows.
   const setupFor = (unnamed: string) => { const cancels: boolean[] = []; const handed: string[] = [];
-    return { cancels, handed, h: setup("en", false, true, { sheet: { unnamed, onClaimed: (name: string) => handed.push(name), onCancel: (sent: boolean) => cancels.push(sent) } }) }; };
+    return { cancels, handed, h: setup("en", false, true, { sheet: { unnamed, Face: "face", onClaimed: (name: string) => handed.push(name), onCancel: (sent: boolean) => cancels.push(sent) } }) }; };
+  const face = (h: ReturnType<typeof setup>) => { const found = h.all().find(x => (x.type as unknown) === "face"); assert.ok(found); return found.props as unknown as UsernameClaim; };
+  const typed = async (h: ReturnType<typeof setup>, result: Availability = "available", name = "Fixture_User") => { face(h).onText(name); h.render(); assert.equal(face(h).status, "checking");
+    await h.runTimers(); h.lookups.at(-1)!.result.resolve(result); await flush(); h.render(); };
+  const submit = async (h: ReturnType<typeof setup>, result: UsernameSaveResult) => { face(h).onSubmit({ preventDefault() {} } as never); await flush(); assert.equal(face(h).busy, true);
+    assert.equal(face(h).claimed, null, "nothing is claimed while it is being sent"); h.writes.at(-1)!.result.resolve(result); await flush(); h.render(); };
   const { h, cancels, handed } = setupFor(ownerId);
-  h.render(); assert.ok(h.input(), "the field, never a checking line first");
+  h.render(); assert.equal(face(h).recovery, null, "the field, never a checking line first");
   h.auth(ownerId); await flush(); h.render();
-  assert.equal(h.reads.length, 0); assert.ok(h.input()); assert.equal(h.calls.asked, 0, "the popup notes that itself");
-  assert.equal(h.all().some(x => x.type === "button" && x.props.children === entryCopy("en", "Cancel")), false);
-  const later = h.all().find(x => x.type === "button" && x.props.children === entryCopy("en", "Not now")); assert.ok(later);
-  (later.props.onClick as () => void)(); assert.deepEqual(cancels, [false]);
-  await available(h); const promise = h.submit(); h.writes[0].result.resolve({ ok: true, ownerId, handle: "fixture_user" }); await promise; h.render();
-  assert.deepEqual(handed, ["fixture_user"]);
+  assert.equal(h.reads.length, 0); assert.equal(face(h).recovery, null); assert.equal(h.calls.asked, 0, "the popup notes that itself");
+  assert.deepEqual([face(h).status, face(h).canClaim], ["typing", false]);
+  face(h).onClose(); assert.deepEqual(cancels, [false]);
+  await typed(h, "taken", "maria"); assert.deepEqual([face(h).status, face(h).canClaim], ["taken", false]);
+  await typed(h); assert.deepEqual([face(h).status, face(h).canClaim], ["available", true]);
+  const hash = "c".repeat(64); await submit(h, { ok: true, ownerId, handle: "fixture_user", hash });
+  assert.deepEqual(face(h).claimed, { handle: "fixture_user", hash }); assert.deepEqual(handed, ["fixture_user"]);
+  assert.deepEqual(h.calls.toasts, [], "the popup says it, not a toast"); assert.deepEqual(h.calls.replacements, []);
+  // The account had its name already: no transaction of this claim, and none is made up from what came back.
+  for (const without of [undefined, "javascript:alert(1)"]) { const had = setupFor(ownerId); had.h.render(); had.h.auth(ownerId); await flush(); await typed(had.h);
+    await submit(had.h, { ok: true, ownerId, handle: "older_name", hash: without }); assert.deepEqual(face(had.h).claimed, { handle: "older_name", hash: null }); }
+  // An unsettled claim: a card says so in the field's place, and success waits for the registry. Its transaction is shown
+  // only when Testnet confirms it and the registry gives the name it was sent for.
+  for (const [confirmed, registered, shown] of [[true, "fixture_user", hash], [true, "other_name", null], [false, "fixture_user", null]] as const) {
+    const late = setupFor(ownerId); late.h.render(); late.h.auth(ownerId); await flush(); await typed(late.h);
+    await submit(late.h, { ok: false, code: "pending", hash }); assert.ok(face(late.h).recovery); assert.equal(face(late.h).claimed, null);
+    late.h.txResult(confirmed ? { ok: true, hash, link: "" } : { ok: false, pending: true, hash, error: "Still pending" });
+    const again = late.h.nodes(face(late.h).recovery).find(x => x.type === "button"); assert.ok(again); (again.props.onClick as () => void)(); await flush();
+    assert.equal(face(late.h).claimed, null); late.h.reads.at(-1)!.result.resolve(ready(ownerId, registered)); await flush(); late.h.render();
+    assert.deepEqual(face(late.h).claimed, { handle: registered, hash: shown }); assert.deepEqual(late.h.calls.statusChecks, [hash]);
+  }
   // Signed out in another tab: a guest never keeps the popup.
   const out = setupFor(ownerId); out.h.render(); out.h.auth(ownerId); await flush(); out.h.render(); assert.deepEqual(out.cancels, []);
   out.h.auth(null, "SIGNED_OUT"); await flush(); out.h.render(); assert.ok(out.cancels.length > 0); assert.deepEqual(out.h.calls.replacements, []);
-  // Another account signed in meanwhile: its own name is read as anywhere else.
+  // Another account signed in meanwhile: the popup was not for it, so it closes and nothing is read or shown for it.
   const other = setupFor(ownerId); other.h.render(); other.h.auth(otherId); await flush(); other.h.render();
-  assert.deepEqual(other.h.reads.map(read => read.owner), [otherId]);
+  assert.ok(other.cancels.length > 0); assert.deepEqual(other.h.reads, []); assert.deepEqual(other.handed, []); assert.equal(face(other.h).claimed, null);
 });
 test("in a sheet, a guest is not sent to Sign in: the flow underneath stays", async () => {
   const { h, handed } = sheetSetup(); h.render(); h.auth(null); await flush(); h.render();

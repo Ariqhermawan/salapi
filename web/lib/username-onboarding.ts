@@ -6,9 +6,19 @@ export type UsernameStatus =
   | { status: "wallet_missing"; ownerId: string }
   | { status: "guest" | "unavailable" | "account_changed" };
 export type UsernameSaveResult =
-  | { ok: true; ownerId: string; handle: string }
+  /** `hash`: the confirmed transaction of this very claim. Left out when the account already had its name. */
+  | { ok: true; ownerId: string; handle: string; hash?: string }
   | { ok: false; code: "invalid" | "taken" | "unavailable" | "account_changed" | "wallet_missing" | "failed" }
   | { ok: false; code: "pending"; hash?: string };
+
+/** The username registry on Testnet (lib/server/stellar.ts `CONTRACTS.usernameRegistry`, which is server only). */
+export const USERNAME_REGISTRY = "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3";
+
+/** Where anyone can check a name: the claim's own transaction, or the registry that keeps every name when this account
+ *  sent none here (it had the name already, or the transaction is not known). */
+export function usernameProofUrl(hash: string | null): string {
+  return `https://stellar.expert/explorer/testnet/${hash ? `tx/${hash}` : `contract/${USERNAME_REGISTRY}`}`;
+}
 
 export function normalizedUsername(value: unknown): string | null {
   if (typeof value !== "string") return null;

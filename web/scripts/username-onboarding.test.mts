@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isAuthSessionMissingError, AuthSessionMissingError } from "@supabase/supabase-js";
-import { normalizedUsername, usernameNextPath, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
+import { USERNAME_REGISTRY, normalizedUsername, usernameNextPath, usernameProofUrl, type UsernameStatus, type UsernameSaveResult } from "../lib/username-onboarding.ts";
 import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
@@ -101,9 +101,18 @@ for (const options of [{ signerThrows: true }, { signer: { publicKey: otherAddre
   });
 test("claim invokes existing registry once and confirms its canonical result", async () => {
   const h = setup({ handles: [notFound(), "fixture_user"] });
-  assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "Fixture_User")), { ok: true, ownerId, handle: "fixture_user" });
+  assert.deepEqual(copy(await h.api.saveOnboardingUsername(ownerId, "Fixture_User")), { ok: true, ownerId, handle: "fixture_user", hash: "a".repeat(64) });
   assert.equal(h.calls.invokes.length, 1); assert.deepEqual(copy(h.calls.invokes[0].slice(1)), ["registry", "register", [address, "fixture_user"]]);
   assert.deepEqual(h.calls.cached, [[address, "fixture_user"]]);
+});
+test("a claim's transaction is handed out only when it registered the name the registry gives", async () => {
+  // The other accounts of this file's outcomes carry no hash: a name the account already had, or one a parallel claim won.
+  const other = setup({ handles: [notFound(), "another_name"] });
+  assert.deepEqual(copy(await other.api.saveOnboardingUsername(ownerId, "fixture_user")), { ok: true, ownerId, handle: "another_name" });
+  // The link: this claim's own transaction, else the registry the server writes to.
+  assert.equal(usernameProofUrl("a".repeat(64)), `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`);
+  assert.equal(usernameProofUrl(null), `https://stellar.expert/explorer/testnet/contract/${USERNAME_REGISTRY}`);
+  assert.match(readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8"), new RegExp(`usernameRegistry: "${USERNAME_REGISTRY}"`));
 });
 test("successful transport alone does not complete onboarding without a confirmed registry name", async () => {
   const h = setup(); const result = await h.api.saveOnboardingUsername(ownerId, "fixture_user");

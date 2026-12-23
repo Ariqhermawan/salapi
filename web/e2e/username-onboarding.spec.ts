@@ -152,3 +152,64 @@ test("an account switch cannot reuse the previous owner's verified ready state",
   await expect(page.getByLabel("Username", { exact: true })).toBeEditable();
   await expect(page.getByLabel("Username", { exact: true })).toHaveValue("");
 });
+
+// Home's popup (components/UsernameHomeSheet.tsx with UsernameAtWork.tsx), in the same isolated browser.
+const popupModules = screenModules(["components/UsernameHomeSheet"], {
+  "app/username-onboarding-actions": "{ completeUsername: (owner, name) => new Promise(resolve => fixture.claims.push({ owner, name, resolve })) }",
+  "app/username/actions": "{ async checkUsernameAvailability(name) { return name === 'maria' ? 'taken' : 'available'; } }",
+  "app/actions": "{ checkSubmittedTransaction() { throw Error('No transaction in this fixture'); } }",
+  "lib/supabase/env": "{ supabaseConfigured: () => true }",
+  "lib/supabase/client": `{ createSupabaseBrowser: () => ({auth: { onAuthStateChange(cb) {
+    queueMicrotask(() => cb('INITIAL_SESSION', {user: {id: '${owner}', is_anonymous: false}})); return {data: {subscription: {unsubscribe() {}}}};
+  } }}) }`,
+  "lib/entry-toast": "{ showToast(text) { fixture.toasts.push(text); } }",
+  "lib/ui/useGoBack": "{ useGoBack: () => () => {} }",
+  "lib/ui/private-cache": "{ PRIVATE_KEYS: {}, writeCached(owner, key, value) { fixture.kept.push(value); }, invalidateCached() {}, invalidateMoneyReads() {} }",
+  "lib/analytics": "{ track() {} }",
+  "components/I18nProvider": "{ useT: () => ({ locale: 'en' }) }",
+  "components/WebView": "{ useWebLayoutShown: () => false }",
+  "components/web/WebEntryCard": "{ __esModule: true, default: () => null }",
+});
+const popupStyles = ["screens/EntryFlow", "cause/CauseSource", "UsernameAtWork"].map(name => readFileSync(join(process.cwd(), `components/${name}.module.css`), "utf8")).join("\n");
+type PopupFixture = { claims: { owner: string; name: string; resolve(value: unknown): void }[]; toasts: string[]; kept: unknown[]; closed: number };
+const fixtureOf = (page: Page) => page.evaluate(() => { const f = (window as unknown as { fixture: PopupFixture }).fixture;
+  return { claims: f.claims.map(claim => claim.name), toasts: f.toasts, kept: f.kept, closed: f.closed }; });
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) test(`Home's popup says the name is yours only once it is, with the claim's own transaction (motion: ${reducedMotion})`, async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion }); await page.setViewportSize({ width: 360, height: 740 });
+  await page.setContent(`<style>${popupStyles}</style><div id="fixture-root"></div><div id="phone-layer" style="position:fixed;inset:0"></div>`);
+  await page.addScriptTag({ content: `${popupModules}
+    const fixture = window.fixture = { claims: [], toasts: [], kept: [], closed: 0 };
+    const React = require('react'); const Sheet = require('@/components/UsernameHomeSheet').default;
+    function Home() { const [open, setOpen] = React.useState(true); return React.createElement(Sheet, { open, owner: '${owner}', onClose() { fixture.closed++; setOpen(false); } }); }
+    require('react-dom/client').createRoot(document.getElementById('fixture-root')).render(React.createElement(Home));` });
+  const dialog = page.getByRole("dialog", { name: "Choose your username" }), field = page.getByLabel("Username", { exact: true }), claim = page.getByRole("button", { name: "Claim" });
+  await expect(field).toBeEditable(); await expect(claim).toBeDisabled();
+  await expect(dialog.getByText("You can't change it after you claim it.")).toBeVisible();
+  // The three places are an example, and follow the field.
+  const example = page.getByRole("region", { name: "Example" });
+  await expect(example.getByText("To @yourname")).toBeVisible();
+  await field.fill("maria"); await expect(dialog.getByText("Taken. Try another.")).toBeVisible(); await expect(claim).toBeDisabled();
+  await field.fill("Juan_1"); await expect(dialog.getByText("Available")).toBeVisible();
+  await expect(example.getByText("To @juan_1")).toBeVisible(); await expect(example.getByText("salapi.app/organizer/juan_1")).toBeVisible();
+  await field.press("Enter");
+  // While it is sent: no success, no link, and no way to close over the answer.
+  await expect(page.getByRole("button", { name: "Claiming…" })).toBeVisible(); await expect(page.getByRole("button", { name: "Not now" })).toBeDisabled();
+  await page.keyboard.press("Escape"); await expect(dialog.getByRole("link")).toHaveCount(0); await expect(dialog.getByText("is yours")).toHaveCount(0);
+  const hash = "0123456789abcdef".repeat(4);
+  await page.evaluate(({ owner, hash }) => (window as unknown as { fixture: PopupFixture }).fixture.claims[0].resolve({ ok: true, ownerId: owner, handle: "juan_1", hash }), { owner, hash });
+  await expect(dialog.getByRole("heading", { name: "@juan_1 is yours" })).toBeFocused();
+  for (const words of ["No wallet address to copy or share.", "Show your name, or stay anonymous.", "One link to your profile and your causes."]) await expect(example.getByText(words)).toBeVisible();
+  const link = dialog.getByRole("link", { name: "View on Stellar Expert" });
+  await expect(link).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${hash}`); await expect(link).toHaveAttribute("target", "_blank");
+  // Neither way does Tab leave the popup from the result.
+  await page.keyboard.press("Shift+Tab"); await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab"); await expect(link).toBeFocused(); await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
+  // Nothing moves with reduced motion: every step is there at once.
+  if (reducedMotion === "reduce") expect(await dialog.evaluate(element => element.getAnimations({ subtree: true }).filter(animation => /up|open|lit|stamp|run|pay|ring|draw/.test((animation as CSSAnimation).animationName ?? "") && !/sheet/.test((animation as CSSAnimation).animationName ?? "")).length)).toBe(0);
+  expect(await fixtureOf(page)).toEqual({ claims: ["juan_1"], toasts: [], kept: [{ ownerId: owner, handle: "juan_1" }], closed: 0 });
+  await page.keyboard.press("Enter"); await expect(dialog).toHaveCount(0); expect((await fixtureOf(page)).closed).toBe(1);
+  expect(errors).toEqual([]);
+});

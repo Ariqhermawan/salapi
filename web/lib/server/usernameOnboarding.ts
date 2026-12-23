@@ -87,7 +87,8 @@ export async function saveOnboardingUsername(expectedOwner: unknown, input: unkn
     const after = await readUsernameStatus(expectedOwner);
     if (after.status === "ready") {
       await cacheVerifiedWalletUsername(after.address, after.handle);
-      return { ok: true, ownerId: after.ownerId, handle: after.handle };
+      // The transaction is this claim's only when it registered the name the registry now gives.
+      return { ok: true, ownerId: after.ownerId, handle: after.handle, ...(result.ok && after.handle === name ? { hash: result.hash } : {}) };
     }
     return { ok: false, code: "pending", ...(result.ok ? { hash: result.hash } : {}) };
   } catch { return { ok: false, code: "pending" }; }

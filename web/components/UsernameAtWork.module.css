@@ -1,0 +1,125 @@
+/* Home's username popup, mockup B "Your name at work" (Ariq, 23 Dec 2026). The buttons, the spinner and the recovery card
+   are the entry flows' own (EntryFlow.module.css); the sheet around it is CauseSheet. */
+.form { color: var(--sl-ink); font: 400 16px/24px var(--font-sans); letter-spacing: -0.011em; }
+.form :is(h3, p, ul) { margin: 0; padding: 0; }
+.ask { display: grid; gap: 12px; margin-bottom: 18px; }
+.ask > *, .after > * { min-width: 0; }
+/* The live sheets' title (CauseSource.module.css .sheetTitle). */
+.title { width: fit-content; max-width: 100%; outline: none; overflow-wrap: anywhere; background: linear-gradient(90deg, var(--sl-sub), var(--sl-ink) 45%, var(--sl-ink) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; font: 500 24px/32px var(--font-sans); -webkit-text-fill-color: transparent; }
+.lead { margin-top: -8px !important; color: var(--sl-sub); }
+
+.field { display: flex; align-items: center; box-sizing: border-box; height: 60px; padding: 0 16px; border: 1.5px solid var(--sl-field-line); border-radius: 18px; background: var(--sl-field); font-size: 22px; font-weight: 500; letter-spacing: -0.02em; transition: border-color 150ms, box-shadow 150ms; }
+.field:focus-within { border-color: var(--sl-primary); box-shadow: 0 0 0 4px var(--sl-tint); }
+.field > span:first-child { color: var(--sl-primary-ink); }
+.field input { flex: 1; min-width: 0; height: 56px; padding: 0 0 0 1px; border: 0; outline: 0; background: none; box-shadow: none; color: var(--sl-ink); font: inherit; letter-spacing: inherit; text-transform: lowercase; }
+.field input::placeholder { color: var(--sl-soft); }
+.sign { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--sl-sub); }
+.field[data-tone="ok"] .sign { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.field[data-tone="error"] .sign { color: var(--sl-warning); }
+.note { margin-top: -6px !important; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.note[data-tone="ok"] { color: var(--sl-success-ink); }
+.note[data-tone="error"] { color: var(--sl-warning); }
+
+/* ---- the three places, on their line ---- */
+.work { position: relative; padding: 14px 14px 14px 46px; border-radius: 20px; background: var(--sl-tint); }
+.example { position: absolute; top: -9px; right: 16px; padding: 0 9px; border-radius: 99px; background: var(--sl-surface); box-shadow: 0 0 0 1px var(--sl-line); color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.rail { position: absolute; top: 34px; bottom: 58px; left: 23px; width: 2px; border-radius: 2px; background: color-mix(in srgb, var(--sl-primary) 24%, transparent); }
+.rail::after { content: ""; position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(#335cff, #1daf61); transform: scaleY(0); transform-origin: top; }
+.spots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; list-style: none; }
+.spot { position: relative; padding: 10px 12px; border-radius: 14px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
+.spot::before { content: ""; position: absolute; top: 19px; left: -32px; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid color-mix(in srgb, var(--sl-primary) 45%, var(--sl-surface)); border-radius: 50%; background: var(--sl-surface); }
+.node { position: absolute; top: 18px; left: -33px; display: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1daf61; color: #fff; }
+.heading { color: var(--sl-sub); font-size: 13px; line-height: 17px; }
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 32px; font-weight: 500; }
+.line img { flex: none; border-radius: 50%; }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.coin { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-left: auto; font-variant-numeric: tabular-nums; }
+.live { display: inline-flex; flex: none; align-items: center; gap: 5px; color: var(--sl-danger); font-size: 13px; }
+.live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #fb3748; }
+.gave { flex: none; font-weight: 400; }
+.url { color: var(--sl-sub); font-weight: 400; }
+.url b { color: var(--sl-ink); font-weight: 500; }
+.why { display: grid; grid-template-rows: 1fr; color: var(--sl-sub); font-size: 14px; line-height: 19px; }
+.why > p { overflow: hidden; }
+
+/* ---- the ways on ---- */
+.actions { display: grid; gap: 8px; margin-top: 12px; }
+.notice { display: flex; gap: 8px; margin-bottom: 4px !important; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.notice svg { flex: none; margin-top: 1px; }
+.actions button { gap: 8px; }
+.actions button[data-busy] { opacity: 1; }
+.after { display: grid; gap: 12px; margin-top: 12px; }
+.proof { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: 1px solid var(--sl-line); border-radius: 20px; box-shadow: var(--sl-card-shadow); color: var(--sl-ink); text-decoration: none; transition: border-color 150ms, scale 150ms ease-out; }
+.proof:active { scale: .98; }
+.proof > svg { flex: none; color: var(--sl-primary-ink); }
+@media (hover: hover) { .proof:hover { border-color: var(--sl-primary); } }
+.star { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sl-tint); color: var(--sl-primary-ink); }
+/* The star of Stellar's own mark, the left quarter of the file. */
+.star > span { width: 22px; height: 22px; background: currentColor; -webkit-mask: url("/prototype-ui/stellar.png") 0 center / 88px 22px no-repeat; mask: url("/prototype-ui/stellar.png") 0 center / 88px 22px no-repeat; }
+.proofText { flex: 1; min-width: 0; }
+.proofText strong { display: block; font-weight: 500; line-height: 22px; }
+.proofText > span { display: block; color: var(--sl-sub); font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+
+/* ---- claimed: the mark, the line running down, each place switched on, then the link ---- */
+.hello { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+/* The live success mark (TransferActivityDetail.module.css .badge): pops, draws its check, two rings, again every 2.8 s. */
+.mark { position: relative; display: block; flex: none; width: 44px; height: 44px; }
+.mark > * { position: absolute; inset: 0; box-sizing: border-box; border-radius: 50%; }
+.mark i { border: 2px solid #1daf61; opacity: 0; animation: ring 2800ms cubic-bezier(.2, 0, 0, 1) 350ms infinite both; }
+.mark i + i { animation-delay: 670ms; }
+.mark b { display: grid; place-items: center; background: #1daf61; color: #fff; box-shadow: 0 10px 20px -10px rgb(18 161 80 / .7); animation: stamp 460ms cubic-bezier(.2, .9, .3, 1.2) 100ms both; }
+.mark path { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; animation: draw 2800ms ease-out 320ms infinite both; }
+.form[data-state="done"] .rail { bottom: 80px; }
+.form[data-state="done"] .rail::after { transform: scaleY(1); animation: run 1350ms cubic-bezier(.4, .1, .3, 1) 450ms both; }
+.form[data-state="done"] .node { display: grid; animation: stamp 380ms cubic-bezier(.2, .9, .3, 1.2) calc(550ms + var(--i) * 500ms) both; }
+.form[data-state="done"] .spot { animation: lit 700ms ease-out calc(550ms + var(--i) * 500ms) both; }
+.form[data-state="done"] .why { animation: open 400ms ease-out calc(650ms + var(--i) * 500ms) both; }
+.form[data-state="done"] .coin { color: var(--sl-success-ink); animation: pay 750ms cubic-bezier(.2, .8, .2, 1) 750ms both; }
+.after > * { animation: up 420ms cubic-bezier(.2, .7, .2, 1) 1500ms both; }
+.after > * + * { animation-delay: 1580ms; }
+@keyframes stamp { 0% { opacity: 0; scale: 2; } 70% { opacity: 1; scale: .94; } 100% { opacity: 1; scale: 1; } }
+@keyframes draw { 0% { stroke-dashoffset: 1; } 14%, 100% { stroke-dashoffset: 0; } }
+@keyframes ring { 0% { opacity: 0; scale: 1; } 4% { opacity: .55; } 32%, 100% { opacity: 0; scale: 1.9; } }
+@keyframes run { from { transform: scaleY(0); } }
+@keyframes lit { 35% { box-shadow: 0 0 0 2px #1daf61, 0 12px 22px -12px rgb(29 175 97 / .6); translate: 0 -3px; } }
+@keyframes open { from { grid-template-rows: 0fr; opacity: 0; } }
+@keyframes pay { from { opacity: 0; translate: 46px 0; } }
+@keyframes up { from { opacity: 0; translate: 0 12px; } }
+@media (prefers-reduced-motion: reduce) {
+  .mark *, .rail::after, .node, .spot, .why, .coin, .after > * { animation: none !important; }
+}
+
+/* The web version: the popup's own X stands in the title's line, and gives way to Done once the name is claimed. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .ask .title { padding-right: 48px; }
+  :global(html[data-view="web"]) [role="dialog"]:has(> .form[data-state="done"]) > button { display: none; }
+}
+
+/* A narrow phone: the name keeps its room beside the words around it. */
+@media (max-width: 380px) {
+  .work { padding-right: 12px; padding-left: 44px; }
+  .spot { padding-inline: 10px; }
+  .line { gap: 6px; font-size: 15px; }
+}
+/* A short window (a phone browser with its bars, a small laptop): the form still shows whole, without scrolling. */
+@media (max-height: 760px) {
+  .ask { gap: 10px; margin-bottom: 16px; }
+  .field { height: 54px; }
+  .field input { height: 50px; }
+  .work { padding-block: 12px; }
+  .spots { gap: 8px; }
+  .spot { padding-block: 7px; }
+  .spot::before { top: 16px; }
+  .node { top: 15px; }
+}
+@media (max-height: 700px) {
+  .ask { gap: 8px; margin-bottom: 14px; }
+  .hello { margin-bottom: 10px; }
+  .hello .title { font-size: 20px; line-height: 26px; }
+  .work { padding-block: 10px; }
+  .spots { gap: 6px; }
+  .after { gap: 8px; margin-top: 8px; }
+  .actions { grid-template-columns: 2fr 1fr; }
+  .notice { grid-column: 1 / -1; }
+  .actions > button:only-child { grid-column: 1 / -1; }
+}

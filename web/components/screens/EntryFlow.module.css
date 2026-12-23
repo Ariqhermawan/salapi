@@ -3,8 +3,9 @@
    rows, the warning banner, the doodle and the pinned glass bar. The source's token names point at the app's --sl-*
    tokens, so the flow follows Light and Dark (app/globals.css). */
 /* The source's token names, on the screen and on the pinned bar drawn outside it (in `#phone-layer`), and on the
-   claim form when it opens in a sheet over another flow (UsernameOnboarding `sheet`). */
-.screen, .ctaBar, .sheetForm {
+   claim form when it opens in a sheet over another flow (UsernameOnboarding `sheet`); `.tokens` is the names alone, for
+   Home's popup (UsernameAtWork). */
+.screen, .ctaBar, .sheetForm, .tokens {
   --primary-base: var(--sl-primary); --alpha-primary-10: var(--sl-primary-10); --text-strong-950: var(--sl-ink); --text-sub-600: var(--sl-sub);
   --text-soft-400: var(--sl-soft); --stroke-soft-200: var(--sl-line); --icon-disabled-300: var(--sl-disabled); --card: var(--sl-surface);
   --card-shadow: var(--sl-card-shadow);
