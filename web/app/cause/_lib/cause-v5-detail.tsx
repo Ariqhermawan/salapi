@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import { causeV5CancelRefund, causeV5CheckRefund, causeV5ConfirmRefund, causeV5PrepareRefund, causeV5RefundStatus } from "@/app/cause-v5-refund-actions";
+import { causeV5CancelRefund, causeV5CheckRefund, causeV5ConfirmRefund, causeV5PrepareRefund, causeV5RefundStatus, causeV5TakeReturn } from "@/app/cause-v5-refund-actions";
 import DonorScreen from "@/components/cause-v5/DonorScreen";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
@@ -10,7 +10,7 @@ import { publicCauseV5 } from "@/lib/server/causeV5Views";
 import { currentWalletPublicKey } from "@/lib/server/userWallet";
 
 const REFUND: CauseV5RefundActions = { refundStatus: causeV5RefundStatus, prepareRefund: causeV5PrepareRefund, confirmRefund: causeV5ConfirmRefund,
-  checkRefund: causeV5CheckRefund, cancelRefund: causeV5CancelRefund };
+  checkRefund: causeV5CheckRefund, cancelRefund: causeV5CancelRefund, takeReturn: causeV5TakeReturn };
 
 /** One read per request, shared by the page and its preview. Null while SALAPI_CAUSE_V5 is off: nothing is read then. */
 const readCause = cache(async (id: string): Promise<CauseV5PublicView | null> => {
@@ -36,7 +36,8 @@ export default async function CauseV5Detail({ id, donate }: { id: string; donate
   const view = await readCause(id);
   if (!view) notFound();
   if (donate) redirect(`/donate/${view.routeId}`);
-  const refunding = view.state === "Refunding" || view.state === "Frozen";
+  // The contract closes a year after a stop. A withdrawal that was stopped waits for its donors longer than that.
+  const refunding = view.state === "Refunding" || view.state === "Frozen" || !!view.withdrawals?.some(out => out.stopped);
   const [viewer, status] = await Promise.all([currentWalletPublicKey().catch(() => null), refunding ? causeV5RefundStatus(view.routeId) : null]);
   return <DonorScreen key={view.routeId} view={view} isOwner={viewer === view.creator} now={serverNow()} refund={status ? { status, actions: REFUND } : undefined} />;
 }

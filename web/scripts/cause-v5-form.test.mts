@@ -10,6 +10,7 @@ import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.t
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
 import { CAUSE_V5_GIVE_COPY, CAUSE_V5_GIVE_RENAMED, causeV5GiveCopy, type CauseV5GivePhrase } from "../lib/i18n/cause-v5-give.ts";
 import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy, type CauseV5RefundPhrase } from "../lib/i18n/cause-v5-refund.ts";
+import { CAUSE_V5_RETURNS_COPY, causeV5ReturnsCopy, type CauseV5ReturnsPhrase } from "../lib/i18n/cause-v5-returns.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
 
@@ -153,7 +154,7 @@ test("the page points at one next step, and never at one a stopped cause has clo
 
 test("every sentence is there in four languages, with the same figures and no dash or test wording", () => {
   const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
-  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY), ...Object.entries(CAUSE_V5_REFUND_COPY)]) {
+  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY), ...Object.entries(CAUSE_V5_REFUND_COPY), ...Object.entries(CAUSE_V5_RETURNS_COPY)]) {
     assert.equal(words.length, 3, english);
     for (const text of [english, ...words]) {
       assert.ok(text.trim(), english);
@@ -167,7 +168,8 @@ test("Donate never promises a refund: those words are only on a cause whose refu
   const read = (name: string) => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
   const donating = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen"].map(read).join("\n"), page = ["cause-v5/DonorScreen", "cause-v5/RefundCard"].map(read).join("\n");
   const screens = donating + page;
-  assert.ok(!donating.includes("cause-v5-refund"));
+  assert.doesNotMatch(donating, /cause-v5-(?:refund|returns)/);
+  for (const english of Object.keys(CAUSE_V5_RETURNS_COPY)) assert.ok((page + read("cause-v5/ManageScreen")).includes(JSON.stringify(english)), `unused: ${english}`);
   for (const english of Object.keys(CAUSE_V5_REFUND_COPY)) assert.ok(page.includes(JSON.stringify(english)), `unused: ${english}`);
   const renamed: string[] = Object.values(CAUSE_V5_GIVE_RENAMED);
   for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
@@ -181,9 +183,9 @@ test("Donate never promises a refund: those words are only on a cause whose refu
 // with their figures are in e2e/cause-v5-fee.spec.ts.
 test("what a donor reads on a Cause v5, giving or taking money back, never names the Vault or a 1% part", () => {
   for (const locale of ["en", "tl", "id", "vi"] as const) {
-    const give = causeV5GiveCopy(locale), refund = causeV5RefundCopy(locale);
+    const give = causeV5GiveCopy(locale), refund = causeV5RefundCopy(locale), back = causeV5ReturnsCopy(locale);
     for (const text of [...[...Object.keys(CAUSE_V5_GIVE_COPY), ...Object.keys(CAUSE_V5_GIVE_RENAMED)].map(phrase => give(phrase as CauseV5GivePhrase)),
-      ...Object.keys(CAUSE_V5_REFUND_COPY).map(phrase => refund(phrase as CauseV5RefundPhrase))]) assert.doesNotMatch(text, /vault|\b1%/i, `${locale}: ${text}`);
+      ...Object.keys(CAUSE_V5_REFUND_COPY).map(phrase => refund(phrase as CauseV5RefundPhrase)), ...Object.keys(CAUSE_V5_RETURNS_COPY).map(phrase => back(phrase as CauseV5ReturnsPhrase))]) assert.doesNotMatch(text, /vault|\b1%/i, `${locale}: ${text}`);
     // What nobody takes in the year refunds are open is Salapi's, and the card says so.
     assert.match(refund("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
   }

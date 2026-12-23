@@ -1,0 +1,361 @@
+// Money of a stopped Cause v5 cause that goes back to its donors: whose it is, to the unit, and the payments that carry it,
+// over the fake Stellar and database of scripts/cause-v5-world.mts.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MAX_SHARES_PER_UNIT, OUTSIDE, returnParts, sharesBeforeLast, splitExactly, type CauseGift, type CauseTakenOut } from "../lib/cause-v5-returns.ts";
+import type { CauseV5Return } from "../lib/cause-v5-view.ts";
+import { DAYS_LATER, DONORS, FIRST_GROSS, GIVER, key, ORGANIZER, OWNER, USD, world, type Outcome, type Setup, type World } from "./cause-v5-world.mts";
+
+// ── Whose money it is ────────────────────────────────────────────────────────────────────────────────────────────────
+
+function generator(seed: number) {
+  let state = seed >>> 0;
+  return (below: number) => {
+    state = (state + 0x6D2B79F5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) % below;
+  };
+}
+type Rng = ReturnType<typeof generator>;
+/** Any whole number of up to `digits` digits, small ones as likely as big ones. */
+const some = (rng: Rng, digits: number) => BigInt("1" + "0".repeat(rng(digits))) * BigInt(1 + rng(9)) + BigInt(rng(1_000_000));
+const sum = (values: Iterable<bigint>) => [...values].reduce((total, value) => total + value, 0n);
+const gap = (a: bigint, b: bigint) => a > b ? a - b : b - a;
+
+test("the parts add up to the money, to the unit, and none is a whole unit away from its exact share", () => {
+  const rng = generator(20261224);
+  for (let turn = 0; turn < 4_000; turn++) {
+    const weights = new Map(Array.from({ length: 1 + rng(40) }, (_, at): [string, bigint] => [`G${at}`, rng(6) ? some(rng, 18) : 0n])), units = some(rng, 14);
+    const total = sum(weights.values());
+    if (total === 0n) { assert.throws(() => splitExactly(units, weights)); continue; }
+    const parts = splitExactly(units, weights);
+    assert.equal(sum(parts.values()), units, `turn ${turn}: the parts are the whole`);
+    for (const [name, part] of parts) assert.ok(gap(part * total, units * weights.get(name)!) < total, `turn ${turn}: ${name} is off by a unit or more`);
+    // The same people always get the same parts, in whatever order they were read.
+    const shuffled = new Map([...weights].map(entry => ({ entry, at: rng(1e9) })).sort((a, b) => a.at - b.at).map(({ entry }) => entry));
+    assert.deepEqual([...splitExactly(units, shuffled)].sort(), [...parts].sort());
+  }
+  // One unit that three people share alike goes to the first by name, and only that one.
+  assert.deepEqual([...splitExactly(100n, new Map([["c", 1n], ["a", 1n], ["b", 1n]]))], [["c", 33n], ["a", 34n], ["b", 33n]]);
+});
+
+/** The same history kept as plain money, with 30 digits to spare: a withdrawal takes from everyone alike. */
+function plainMoney(gifts: CauseGift[], outs: CauseTakenOut[]): { held: Map<string, bigint>; pool: bigint } {
+  const FINE = 10n ** 30n, inOrder = outs.toSorted((a, b) => a.order < b.order ? -1 : 1), last = inOrder.pop()!;
+  let held = new Map<string, bigint>(), pool = 0n;
+  for (const event of [...gifts, ...inOrder].filter(one => one.order < last.order).sort((a, b) => a.order < b.order ? -1 : 1)) {
+    if ("donor" in event) { held.set(event.donor, (held.get(event.donor) ?? 0n) + event.amount * FINE); pool += event.amount; continue; }
+    const left = pool - event.gross;
+    held = left < 100n ? new Map() : new Map([...held].map(([donor, units]) => [donor, units * left / pool]));
+    pool = left < 100n ? 0n : left;
+  }
+  return { held: new Map([...held].map(([donor, units]) => [donor, units / FINE])), pool };
+}
+
+test("each donor's part is their share just before the withdrawal, through emptied pools and halved shares, and a later gift has none", () => {
+  const rng = generator(4242), seen = { emptied: 0, halved: 0, later: 0 };
+  for (let turn = 0; turn < 1_500; turn++) {
+    const gifts: CauseGift[] = [], outs: CauseTakenOut[] = [], big = rng(3) === 0;
+    let order = 1n, pool = 0n;
+    const give = () => { const amount = 1_000n + some(rng, big ? 17 : 10); gifts.push({ donor: `G${rng(6)}`, amount, order: order++ }); pool += amount; };
+    give();
+    for (let step = 0; step < 25; step++) {
+      if (rng(3) || pool < 1_000n) { give(); continue; }
+      // All of it, all but a little, or any part.
+      const gross = [pool, pool - BigInt(rng(400)), pool * BigInt(1 + rng(99)) / 100n][rng(3)];
+      outs.push({ gross, order: order++ }); pool -= gross;
+      if (pool < 100n) { pool = 0n; seen.emptied++; }
+    }
+    if (pool < 1_000n) give();
+    const gross = pool * BigInt(1 + rng(100)) / 100n || 1n, before = pool;
+    outs.push({ gross, order: order++ });
+    const late = `L${turn}`;
+    if (rng(2)) { gifts.push({ donor: late, amount: 50n * USD, order: order++ }); seen.later++; }
+    const plain = plainMoney(gifts, outs), { shares, pool: replayed, short } = sharesBeforeLast(gifts, outs);
+    assert.deepEqual([replayed, plain.pool, short], [before, before, 0n]);
+    if (sum(shares.values()) < plain.pool * MAX_SHARES_PER_UNIT / 2n && big) seen.halved++;
+    const arrive = gross - gross * 5n / 100n || 1n, parts = returnParts({ gifts, outs, outside: 0n, arrive });
+    assert.equal(sum(parts.values()), arrive, `turn ${turn}: the parts are the whole`);
+    assert.ok(!parts.has(late) && !parts.has(OUTSIDE), `turn ${turn}: a part for money that was not in it`);
+    // A share is never worth less than a unit, so each withdrawal before it can round a donor by a unit or two.
+    for (const [donor, held] of plain.held) assert.ok(gap(parts.get(donor) ?? 0n, held * arrive / before) <= BigInt(2 * outs.length + 2), `turn ${turn}: ${donor}`);
+  }
+  assert.ok(seen.emptied > 100 && seen.halved > 100 && seen.later > 500, JSON.stringify(seen));
+});
+
+test("a gift made outside the app never raises a donor's part, wherever it stood, and never stops the others", () => {
+  const rng = generator(77);
+  for (let turn = 0; turn < 1_500; turn++) {
+    const all: CauseGift[] = [], outs: CauseTakenOut[] = [];
+    let order = 1n, pool = 0n;
+    const give = () => { const amount = 10_000n + some(rng, 10); all.push({ donor: rng(4) ? `G${rng(4)}` : "outside", amount, order: order++ }); pool += amount; };
+    give(); give();
+    for (let step = 0; step < 12; step++) {
+      if (rng(3) || pool < 1_000n) { give(); continue; }
+      const gross = [pool, pool - BigInt(rng(400)), pool * BigInt(1 + rng(99)) / 100n][rng(3)];
+      outs.push({ gross, order: order++ }); pool -= gross;
+      if (pool < 100n) pool = 0n;
+    }
+    if (pool < 1_000n) give();
+    const gross = pool * BigInt(1 + rng(100)) / 100n || 1n;
+    outs.push({ gross, order: order++ });
+    const gifts = all.filter(gift => gift.donor !== "outside"), outside = sum(all.filter(gift => gift.donor === "outside").map(gift => gift.amount));
+    const arrive = gross - gross * 5n / 100n || 1n;
+    if (outside === 0n) continue;
+    const parts = returnParts({ gifts, outs, outside, arrive }), whole = returnParts({ gifts: all, outs, outside: 0n, arrive });
+    assert.equal(sum(parts.values()), arrive);
+    for (const [donor, units] of parts) if (donor !== OUTSIDE) assert.ok(units <= (whole.get(donor) ?? 0n) + BigInt(100 * outs.length), `turn ${turn}: ${donor} got ${units}, not ${whole.get(donor)}`);
+  }
+});
+
+test("records that do not explain what the contract holds split nothing", () => {
+  const gifts = [{ donor: "a", amount: 100n * USD, order: 1n }], outs = [{ gross: 60n * USD, order: 2n }];
+  assert.deepEqual([...returnParts({ gifts, outs, outside: 0n, arrive: 57n * USD })], [["a", 57n * USD]]);
+  assert.throws(() => returnParts({ gifts, outs, outside: -1n, arrive: 57n * USD }), "more gifts on record than the contract got");
+  assert.throws(() => returnParts({ gifts, outs: [{ gross: 101n * USD, order: 2n }], outside: 0n, arrive: 57n * USD }), "a withdrawal of more than there was");
+  assert.throws(() => returnParts({ gifts, outs, outside: 0n, arrive: 0n }));
+  assert.throws(() => returnParts({ gifts, outs: [], outside: 0n, arrive: 1n }));
+});
+
+// ── Paying it ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const ID = "v5-7", [A, B, C] = DONORS.map(signer => signer.publicKey());
+const code = async (result: Promise<{ ok: boolean; code?: string }>) => { const answer = await result; return answer.ok ? "ok" : answer.code; };
+const EXCHANGE = { exchange: "other" as const, address: key(11).publicKey(), memo: "4021" };
+const as = (w: World, address: string) => { w.viewer.address = address; w.viewer.ownerId = address === ORGANIZER.publicKey() ? OWNER : GIVER; return w; };
+async function give(w: World, donor: string, amountUsd: string) {
+  const review = await as(w, donor).gifts.causeV5PrepareGift({ routeId: ID, amountUsd, tipUsd: "0" });
+  assert.ok(review.ok, JSON.stringify(review));
+  assert.ok((await w.gifts.causeV5ConfirmGift(review.intentId, false)).ok);
+}
+async function withdraw(w: World, grossUnits: bigint) {
+  const review = await as(w, ORGANIZER.publicKey()).actions.causeV5PrepareWithdraw({ routeId: ID, ...EXCHANGE, grossUnits: grossUnits.toString(), note: "Books" });
+  assert.ok(review.ok, JSON.stringify(review));
+  await w.actions.causeV5ConfirmWithdraw(review.intentId);
+}
+function stop(w: World) { Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); w.chain.now += 60n; }
+/** A gives $60 and B $40; a first withdrawal reached the exchange. Then $50 is taken out and does not get there, C gives
+ *  $100 after that, and Salapi stops the cause. $47.50 waits in the cause wallet: $28.50 is A's, $19.00 is B's. */
+async function stopped(setup: Setup = {}, second: Outcome = "failed"): Promise<World> {
+  const w = world({ phase: "default", donated: 0n, ...setup });
+  await give(w, A, "60"); await give(w, B, "40");
+  await withdraw(w, FIRST_GROSS);
+  assert.equal(await code(w.actions.causeV5MarkSeen(String(w.rows()[0].id))), "ok");
+  w.chain.forward = second;
+  await withdraw(w, 50n * USD);
+  w.chain.forward = "ok";
+  await give(w, C, "100");
+  stop(w);
+  return w;
+}
+const ARRIVE = 475_000_000n;
+const statusOf = async (w: World, donor: string) => { const status = await as(w, donor).refunds.causeV5RefundStatus(ID); assert.ok(status.ok, JSON.stringify(status)); return status; };
+const backOf = async (w: World, donor: string) => { const { back } = await statusOf(w, donor); return back && back !== "unavailable" ? [back.units, back.state] : back; };
+const take = (w: World, donor: string) => as(w, donor).refunds.causeV5TakeReturn(ID);
+async function taken(w: World, donor: string): Promise<CauseV5Return> { const answer = await take(w, donor); assert.ok(answer.ok, JSON.stringify(answer)); return answer.back; }
+const paid = (w: World) => w.chain.returned.map(({ to, amount }) => [to, amount]);
+
+test("each donor whose money was in the stopped withdrawal takes back their part, once, and a later donor has none", async () => {
+  const w = await stopped();
+  assert.equal(w.rows().at(-1)!.arrive_units, ARRIVE.toString());
+  assert.deepEqual([await backOf(w, A), await backOf(w, B), await backOf(w, C)], [["285000000", "waiting"], ["190000000", "waiting"], null]);
+  assert.deepEqual([w.rows().at(-1)!.status, w.chain.returned.length, w.chain.stepSubmits], ["returning", 0, 3], "looking moves nothing");
+  const back = await taken(w, A);
+  assert.deepEqual([back.units, back.state, back.at], ["285000000", "confirmed", Number(w.chain.now) * 1000]);
+  assert.equal(w.chain.transactions.get(back.hash!)?.status, "SUCCESS");
+  assert.deepEqual(await taken(w, A), back, "asked again, it answers with the same payment");
+  assert.equal((await taken(w, B)).state, "confirmed");
+  assert.equal(await code(take(w, C)), "nothing_to_refund");
+  assert.deepEqual(w.chain.returned.map(({ to, amount, memo }) => [to, amount, memo]), [[A, "28.5000000", ""], [B, "19.0000000", ""]]);
+  assert.deepEqual([await backOf(w, A), await backOf(w, B)], [["285000000", "confirmed"], ["190000000", "confirmed"]]);
+});
+
+test("nothing of a stopped cause goes to the exchange any more, before or after donors take theirs", async () => {
+  const w = await stopped(), id = String(w.rows().at(-1)!.id), sent = w.chain.forwards.length, actions = () => as(w, ORGANIZER.publicKey()).actions;
+  const refused = async () => {
+    assert.equal(await code(actions().causeV5SendAgain(id)), "frozen");
+    assert.equal(await code(actions().causeV5PrepareAddress({ withdrawalId: id, ...EXCHANGE, memo: "9" })), "frozen");
+    await actions().causeV5Reconcile(ID);
+    assert.deepEqual([w.chain.forwards.length, w.chain.exchangePayments.length], [sent, 1]);
+  };
+  await refused(); await taken(w, A); await refused();
+  assert.equal(w.rows().at(-1)!.status, "returning");
+  // The cause's own page and the organizer's say where it goes, and neither says it is on its way.
+  const view = await w.views.publicCauseV5(7n);
+  assert.deepEqual(view?.withdrawals?.map(out => [out.arriveUnits, out.forwarded, out.stopped]), [[ARRIVE.toString(), false, true], [w.rows()[0].arrive_units, true, undefined]]);
+  const page = await actions().causeV5Reconcile(ID);
+  assert.ok(page.ok);
+  assert.equal(page.view.withdrawals[0].state, "not_sent");
+});
+
+test("a payment nobody saw land is looked up, never sent twice, and one that never landed is offered again", async () => {
+  for (const [outcome, first] of [["landed-unseen", "confirmed"], ["lost", "checking"], ["late", "checking"]] as const) {
+    const w = await stopped();
+    w.chain.giveBack = outcome;
+    assert.equal((await taken(w, A)).state, first, outcome);
+    if (first === "confirmed") { assert.equal(w.chain.returned.length, 1); continue; }
+    w.chain.giveBack = "ok";
+    // Still open: neither they nor another donor of this cause can be paid until it is known.
+    assert.deepEqual([(await taken(w, A)).state, await code(take(w, B)), w.chain.returned.length], ["checking", "return_busy", 0]);
+    if (outcome === "late") {
+      assert.ok(w.landLate());
+      assert.deepEqual([await backOf(w, A), paid(w)], [["285000000", "confirmed"], [[A, "28.5000000"]]]);
+    } else {
+      w.chain.now += 400n; // Past its last second: it can never land.
+      assert.deepEqual(await backOf(w, A), ["285000000", "waiting"]);
+    }
+    await taken(w, A); await taken(w, B);
+    assert.deepEqual(paid(w), [[A, "28.5000000"], [B, "19.0000000"]], outcome);
+  }
+});
+
+test("refused or failed on Stellar: nothing moved, the donor is told so, and the next try pays once", async () => {
+  for (const outcome of ["failed", "refused"] as const) {
+    const w = await stopped();
+    w.chain.giveBack = outcome;
+    const answer = await code(take(w, A));
+    if (outcome === "failed") assert.equal(answer, "unavailable");
+    w.chain.giveBack = "ok"; w.chain.now += 400n;
+    assert.equal((await taken(w, A)).state, "confirmed");
+    await taken(w, B);
+    assert.deepEqual(paid(w), [[A, "28.5000000"], [B, "19.0000000"]], outcome);
+  }
+});
+
+test("a node that has not seen the last payment yet is not asked to send one that could never land", async () => {
+  const w = await stopped(); // The exchange payment failed on Stellar: its number is used.
+  w.chain.behind = 1n;
+  assert.equal(await code(take(w, A)), "unavailable");
+  assert.deepEqual(w.tables.cause_v5_returns.map(row => [row.status, row.attempts]), [["waiting", 0], ["waiting", 0]]);
+  w.chain.behind = 0n; await taken(w, A); w.chain.behind = 1n;
+  assert.equal(await code(take(w, B)), "unavailable");
+  w.chain.behind = 0n; await taken(w, B);
+  assert.deepEqual(paid(w), [[A, "28.5000000"], [B, "19.0000000"]]);
+});
+
+test("days later, when the RPC forgot the payment, Stellar's history still says it landed", async () => {
+  const w = await stopped();
+  w.chain.giveBack = "late";
+  assert.equal((await taken(w, A)).state, "checking");
+  assert.ok(w.landLate());
+  w.chain.now += DAYS_LATER; w.chain.giveBack = "ok";
+  w.chain.horizonDown = true;
+  assert.equal((await taken(w, A)).state, "checking", "an unread history is no answer");
+  w.chain.horizonDown = false;
+  assert.deepEqual([await backOf(w, A), (await taken(w, A)).state, w.chain.returned.length], [["285000000", "confirmed"], "confirmed", 1]);
+});
+
+test("two tabs, and two donors in the same moment: everybody is paid once", async () => {
+  const w = await stopped();
+  // The very first readers work the parts out together: they are saved once.
+  as(w, A); const one = w.refunds.causeV5TakeReturn(ID), two = w.refunds.causeV5TakeReturn(ID);
+  as(w, B); const three = w.refunds.causeV5TakeReturn(ID);
+  for (const answer of await Promise.all([one, two, three])) assert.ok(answer.ok || answer.code === "return_busy", JSON.stringify(answer));
+  assert.equal(w.tables.cause_v5_returns.length, 2);
+  await taken(w, A); await taken(w, B);
+  assert.deepEqual(paid(w).sort(), [[A, "28.5000000"], [B, "19.0000000"]].sort());
+});
+
+test("a donor who can't hold USDC yet waits, and takes theirs once they can", async () => {
+  const w = await stopped();
+  w.chain.lines.set(A, "no_trustline");
+  assert.equal(await code(take(w, A)), "no_trustline");
+  assert.deepEqual([w.chain.returned.length, (await taken(w, B)).state], [0, "confirmed"], "and holds nobody else up");
+  w.chain.lines.clear(); w.chain.now += DAYS_LATER;
+  assert.equal((await taken(w, A)).state, "confirmed");
+  // A year later the contract is closed. What waits in the cause wallet is still theirs.
+  const later = await stopped();
+  later.chain.state = "Closed"; later.chain.now += 400n * 86_400n;
+  assert.equal((await taken(later, A)).state, "confirmed");
+});
+
+test("a payment to the exchange that was under way at the stop is settled first: it arrived, or it goes back", async () => {
+  const arrived = await stopped({}, "late");
+  assert.equal((await statusOf(arrived, A)).back, "unavailable", "not known yet");
+  assert.ok(arrived.landLate());
+  assert.deepEqual([await backOf(arrived, A), await code(take(arrived, A))], [null, "nothing_to_refund"]);
+  assert.deepEqual([arrived.rows().at(-1)!.status, arrived.tables.cause_v5_returns.length], ["forwarded", 0]);
+  const never = await stopped({}, "lost");
+  assert.equal(await code(take(never, A)), "unavailable");
+  never.chain.now += 400n;
+  await taken(never, A); await taken(never, B);
+  assert.deepEqual([paid(never), never.chain.exchangePayments.length], [[[A, "28.5000000"], [B, "19.0000000"]], 1]);
+});
+
+test("the contract's refund and this part are two payments, and neither waits for the other", async () => {
+  const w = await stopped();
+  w.chain.owed = { share: 20n * USD, income: 1n * USD };
+  const status = await statusOf(w, A);
+  assert.deepEqual([status.offer?.payoutUnits, status.back], ["210000000", { units: "285000000", state: "waiting", hash: null, at: 0 }]);
+  const me = { ownerId: GIVER, address: A };
+  assert.deepEqual((await w.openRefunds(me)).refunds.map(refund => refund.payoutUnits), ["495000000"], "the inbox adds them up, as the card does");
+  const review = await w.refunds.causeV5PrepareRefund(ID);
+  assert.ok(review.ok);
+  assert.ok((await w.refunds.causeV5ConfirmRefund(review.intentId)).ok);
+  assert.deepEqual((await w.openRefunds(me)).refunds.map(refund => refund.payoutUnits), ["285000000"]);
+  await taken(w, A);
+  assert.deepEqual([(await w.openRefunds(me)).refunds, w.chain.refunds.length, paid(w)], [[], 1, [[A, "28.5000000"]]]);
+});
+
+test("while a part can't be worked out nothing is saved, the card says so, and the contract's refund still works", async () => {
+  // Before 20261224130000 is applied.
+  const early = await stopped({ returnsMissing: true });
+  early.chain.owed = { share: 20n * USD, income: 0n };
+  const status = await statusOf(early, A);
+  assert.deepEqual([status.back, status.offer?.payoutUnits, early.rows().at(-1)!.status], ["unavailable", "200000000", "held"]);
+  assert.equal(await code(take(early, A)), "unavailable");
+  assert.equal((await early.openRefunds({ ownerId: GIVER, address: A })).complete, false);
+  const review = await early.refunds.causeV5PrepareRefund(ID);
+  assert.ok(review.ok && (await early.refunds.causeV5ConfirmRefund(review.intentId)).ok);
+  assert.deepEqual([early.chain.refunds.length, early.chain.returned.length], [1, 0]);
+  // Horizon's history has not passed the stop, or is away: a gift could be missing from it.
+  const w = await stopped();
+  w.chain.horizonBehind = 45n;
+  assert.deepEqual([await backOf(w, A), w.tables.cause_v5_returns.length, w.rows().at(-1)!.status], ["unavailable", 0, "held"]);
+  w.chain.horizonBehind = 0n; w.chain.horizonDown = true;
+  assert.equal(await backOf(w, A), "unavailable");
+  w.chain.horizonDown = false;
+  // The request died right after the withdrawal was turned around: the next reader saves the parts.
+  w.chain.broken.add("cause_v5_returns:insert");
+  assert.deepEqual([await backOf(w, A), w.rows().at(-1)!.status, w.tables.cause_v5_returns.length], ["unavailable", "returning", 0]);
+  w.chain.broken.clear();
+  await taken(w, A); await taken(w, B);
+  assert.deepEqual(paid(w), [[A, "28.5000000"], [B, "19.0000000"]]);
+});
+
+test("a payment that can't be saved is not sent", async () => {
+  const w = await stopped();
+  await backOf(w, A);
+  w.chain.broken.add("cause_v5_returns:update");
+  assert.equal(await code(take(w, A)), "unavailable");
+  assert.equal(w.chain.returned.length, 0);
+  w.chain.broken.clear();
+  assert.equal((await taken(w, A)).state, "confirmed");
+});
+
+test("gifts made outside the app keep their own part, which nobody can take here", async () => {
+  const w = world({ phase: "default", donated: 0n });
+  await give(w, A, "60"); w.chain.donated += 40n * USD;
+  w.chain.forward = "failed";
+  await withdraw(w, FIRST_GROSS);
+  stop(w);
+  await taken(w, A);
+  const arrive = BigInt(String(w.rows()[0].arrive_units)), rows = w.tables.cause_v5_returns;
+  assert.deepEqual(rows.map(row => [row.wallet_address, row.status, row.units]), [[A, "paid", (arrive * 60n / 100n).toString()], [null, "waiting", (arrive - arrive * 60n / 100n).toString()]]);
+  assert.equal(await backOf(w, B), null);
+});
+
+test("nothing to give back: no withdrawal, all of them arrived, or not stopped", async () => {
+  const none = world({ phase: "default", donated: 0n });
+  await give(none, A, "60"); stop(none);
+  assert.equal(await backOf(none, A), null);
+  const all = await stopped({}, "ok");
+  assert.deepEqual([await backOf(all, A), await code(take(all, A)), all.rows().at(-1)!.status], [null, "nothing_to_refund", "forwarded"]);
+  const open = world({ phase: "default", donated: 0n });
+  await give(open, A, "60");
+  open.chain.forward = "failed"; await withdraw(open, FIRST_GROSS);
+  open.chain.state = "Refunding";
+  assert.equal(await backOf(open, A), null);
+  assert.deepEqual([await code(take(open, A)), open.rows()[0].status], ["nothing_to_refund", "held"], "its organizer can still send it on");
+});

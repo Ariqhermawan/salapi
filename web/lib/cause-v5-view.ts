@@ -29,6 +29,8 @@ export type CauseV5PublicWithdrawal = {
   arriveUnits: string;
   /** Whether that has reached their exchange. Until then it is in the cause's own wallet: never say it was paid out. */
   forwarded: boolean;
+  /** Salapi stopped the cause before that: it stays in the cause's own wallet until its donors take it back. */
+  stopped?: true;
   vaultUnits: string;
   salapiUnits: string;
   organizerUnits: string;
@@ -248,6 +250,10 @@ export type CauseV5RefundFigures = {
 };
 export type CauseV5RefundReview = CauseV5RefundFigures & { ok: true; intentId: string; expiresAt: number };
 export type CauseV5RefundReceipt = CauseV5RefundFigures & { hash: string; at: number };
+/** This donor's part of a withdrawal that was still in the cause's own wallet when Salapi stopped the cause: Salapi pays it
+ *  back from there, apart from the contract's refund and once. `checking` is looked up and never sent again. */
+export type CauseV5Return = { units: string; state: "waiting" | "checking" | "confirmed"; hash: string | null; at: number };
+export type CauseV5ReturnResult = { ok: true; back: CauseV5Return } | CauseV5RefundFailure;
 /** What became of a confirmed refund, as `CauseV5Gift`: `checking` is looked up and never sent again. */
 export type CauseV5Refund = { state: "confirmed"; receipt: CauseV5RefundReceipt } | { state: "checking"; hash: string | null } | { state: "failed"; hash: string };
 export type CauseV5RefundCode =
@@ -255,12 +261,16 @@ export type CauseV5RefundCode =
   /** The donor's own wallet cannot receive USDC yet, or Circle froze it. */
   | "no_trustline" | "unauthorized"
   /** An earlier refund from this cause has no known outcome yet: show it (`refundStatus`), do not offer a new one. */
-  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews";
+  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews"
+  /** The cause's wallet is paying another donor back right now. It pays one at a time. */
+  | "return_busy";
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
 export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
 /** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
  *  `closesAt` what nobody took goes to Salapi. */
-export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number };
+export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number;
+  /** Their part of a stopped withdrawal, null when they have none. "unavailable": it can't be read now, and there may be one. */
+  back: CauseV5Return | "unavailable" | null };
 
 /** The refund card's `actions`. */
 export type CauseV5RefundActions = {
@@ -271,6 +281,8 @@ export type CauseV5RefundActions = {
   /** The refund behind a hash. Reads Stellar, never sends. */
   checkRefund(hash: string): Promise<CauseV5RefundResult>;
   cancelRefund(intentId: string): Promise<{ ok: boolean }>;
+  /** Pays them their part of a stopped withdrawal, once. It goes to their own wallet and nothing is signed by them. */
+  takeReturn(routeId: string): Promise<CauseV5ReturnResult>;
 };
 
 /** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still

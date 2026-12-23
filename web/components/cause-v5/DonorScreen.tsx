@@ -32,6 +32,7 @@ import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
+import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -89,8 +90,10 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
-  const left = view.poolUnits !== "0";
-  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: left
+  const left = view.poolUnits !== "0", returning = !!view.withdrawals?.some(out => out.stopped);
+  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: returning
+      ? causeV5ReturnsCopy(locale)("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of the money that never reached the organizer.")
+      : left
       ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
       : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
     : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: left && state === "Refunding"
@@ -233,7 +236,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           </div>}
           {barInCard && ctaBar}
         </section>
-        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left} status={refund.status} actions={refund.actions} onToast={toast.show} />}
+        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left && !returning} status={refund.status} actions={refund.actions} onToast={toast.show} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
@@ -282,7 +285,7 @@ function galleryLabels(t: ReturnType<typeof useCauseCopy>, dialog: string, video
 function MoneyWent({ view }: { view: CauseV5PublicView }) {
   const t = useCauseCopy();
   const locale = useCauseLocale();
-  const v = causeV5GiveCopy(locale);
+  const v = causeV5GiveCopy(locale), b = causeV5ReturnsCopy(locale);
   const [all, setAll] = useState(false);
   const [gallery, setGallery] = useState<{ photos: string[]; at: number | null }>({ photos: [], at: null });
   const rows: ({ proof: CauseV5PublicProof; at: number } | { out: CauseV5PublicWithdrawal; at: number })[] = [
@@ -309,8 +312,10 @@ function MoneyWent({ view }: { view: CauseV5PublicView }) {
           : <small className={own.small}>{v("These photos can't be shown right now.")}</small>}
       </li>
       : <li key={`w${row.out.index}`}>
-        <span className={own.text}><b>{v(row.out.forwarded ? "{amount} withdrawn" : "{amount} on its way", { amount: formatUsdcList(row.out.arriveUnits) })}</b>
-          <small>{row.out.note}{row.out.note && " · "}{row.out.forwarded ? day(row.at) : v("Not with the organizer yet")}</small></span>
+        <span className={own.text}><b>{row.out.stopped ? b("{amount} goes back to donors", { amount: formatUsdcList(row.out.arriveUnits) })
+          : v(row.out.forwarded ? "{amount} withdrawn" : "{amount} on its way", { amount: formatUsdcList(row.out.arriveUnits) })}</b>
+          <small>{row.out.note}{row.out.note && " · "}{row.out.stopped ? b("Salapi stopped it before it reached the organizer")
+            : row.out.forwarded ? day(row.at) : v("Not with the organizer yet")}</small></span>
         <a className={own.link} href={`${explorer}${row.out.hash}`} target="_blank" rel="noopener noreferrer" aria-label={v("See on Stellar")}><RiArrowRightUpLine size={20} aria-hidden="true" /></a>
       </li>)}</ul>}
     {!all && rows.length > SHOWN && <button type="button" className={`${styles.btn} ${styles.btnSecondary} ${styles.btnFull} ${styles.mt3}`} onClick={() => setAll(true)}>

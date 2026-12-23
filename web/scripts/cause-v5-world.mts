@@ -22,7 +22,9 @@ export const ORGANIZER = key(1), CAUSE_WALLET = key(2), ATTESTOR = key(3), EXCHA
 /** The two Salapi wallets v5 pays 1% each to (`salapi`, `vault`), written out so a changed pin in lib/server/causeCampaignV5.ts fails here. */
 export const FEE_WALLETS = ["GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"] as const;
 export const OWNER = "22222222-2222-4222-8222-222222222222", STRANGER = "33333333-3333-4333-8333-333333333333", GIVER = "44444444-4444-4444-8444-444444444444";
-const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.publicKey(), signer]));
+/** Three donors, for money that goes back to each: the first is DONOR. */
+export const DONORS = [DONOR, key(8), key(9)];
+const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, ...DONORS].map(signer => [signer.publicKey(), signer]));
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
 export const USERNAMES = sdk.StrKey.encodeContract(Buffer.alloc(32, 77));
 export const USD = 10_000_000n;
@@ -38,6 +40,8 @@ export type Outcome = "ok" | "landed-unseen" | "lost" | "failed" | "refused" | "
 export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMissing?: boolean; custody?: string; owner?: string; address?: string;
   /** Before 20261224100000: nobody may change where a withdrawal goes. */
   addressFixed?: boolean;
+  /** Before 20261224130000: money of a stopped cause can't go back to anyone yet. */
+  returnsMissing?: boolean;
   practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
   /** Unset: no identity check is connected, as on Production today. */
   kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
@@ -46,9 +50,12 @@ export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMi
 const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address"]
   .flatMap(name => [...readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replace(/^--.*$/gm, "")
     .matchAll(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_withdrawals to service_role;/gm)]).flatMap(grant => grant[1].split(/,\s*/)));
+const RETURNS_UPDATABLE = new Set(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_returns to service_role;/m
+  .exec(readFileSync(new URL("../supabase/migrations/20261224130000_cause_v5_returns.sql", import.meta.url), "utf8"))![1].split(/,\s*/));
+const RETURN_STEPS: Record<string, string[]> = { waiting: ["paying"], paying: ["waiting", "paid"], paid: [] };
 /** What says where a withdrawal goes: the trigger lets it change only while the money waits in the cause wallet. */
 const ADDRESS = ["exchange", "destination", "memo", "practice", "first_to_address"];
-const STEPS: Record<string, string[]> = { withdrawing: ["withdrawing", "held", "not_withdrawn"], held: ["held", "forwarding"],
+const STEPS: Record<string, string[]> = { withdrawing: ["withdrawing", "held", "not_withdrawn"], held: ["held", "forwarding", "returning"], returning: [],
   forwarding: ["forwarding", "held", "forwarded"], forwarded: ["forwarded"], not_withdrawn: ["not_withdrawn"] };
 const OPEN = ["withdrawing", "held", "forwarding"];
 
@@ -70,7 +77,7 @@ export function world(setup: Setup = {}) {
   const chain = {
     now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
     unlisted: false, deadline: 1_900_000_000n,
-    transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
+    transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal; order?: number }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
     /** The organizer's fee and the tips: held until a proof, then claimable. `proven`: withdrawn when it was posted. */
     income: 0n, claimable: 0n, claimed: 0n, proven: 0n, proofs: [] as Array<{ hash: string; at: bigint }>, incomePayments: [] as bigint[],
     step: "ok" as Outcome, stepSubmits: 0,
@@ -105,6 +112,10 @@ export function world(setup: Setup = {}) {
     beforePayment: () => {},
     /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
     late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
+    /** What became of the payments back to donors: the outcome of the next one, and each that landed. */
+    giveBack: "ok" as Outcome, returned: [] as Array<{ id: string; to: string; amount: string; memo: string }>,
+    /** How far behind the ledger Horizon's own history is, in seconds. */
+    horizonBehind: 0n,
   };
   /** The oldest payment still on its way lands now, unless it expired. False when there is none. */
   function landLate(): boolean {
@@ -119,7 +130,7 @@ export function world(setup: Setup = {}) {
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
-    cause_v5_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
+    cause_v5_withdrawals: [], cause_v5_returns: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
     cause_wallets: [{ draft_id: DRAFT, owner_id: OWNER, contract_id: IDS.v5, campaign_id: "7", public_key: CAUSE_WALLET.publicKey(), state: "ready",
       secret_cipher: walletCrypto.encryptSecret(CAUSE_WALLET.secret(), `cause-wallet:v5:${CAUSE_WALLET.publicKey()}`) }],
     cause_campaign_v2_drafts: [{ draft_id: DRAFT, owner_id: OWNER, status: "published", contract_id: IDS.v5, campaign_id: "7" }],
@@ -141,6 +152,34 @@ export function world(setup: Setup = {}) {
     }
     return next;
   }
+  /** The triggers, checks and unique indexes of 20261224130000. */
+  const refusal = (code: string, message: string) => ({ data: null, error: { code, message } });
+  function saveReturns(incoming: Row[]) {
+    const rows = tables.cause_v5_returns, key = (row: Row) => `${row.withdrawal_id} ${row.wallet_address ?? ""}`;
+    const added = incoming.map((row): Row => ({ id: randomUUID(), wallet_address: null, status: "waiting", attempts: 0, payment_hash: null, payment_inner_hash: null, payment_sequence: null,
+      payment_max_time: null, paid_at: null, created_at: new Date(Number(chain.now) * 1000).toISOString(), ...row }));
+    if (new Set([...rows, ...added].map(key)).size !== rows.length + added.length) return refusal("23505", "duplicate");
+    for (const id of new Set(added.map(row => row.withdrawal_id))) {
+      const taken = tables.cause_v5_withdrawals.find(row => row.id === id), parts = [...rows, ...added].filter(row => row.withdrawal_id === id).map(row => BigInt(String(row.units)));
+      if (taken?.status !== "returning" || parts.some(units => units <= 0n) || parts.reduce((sum, units) => sum + units, 0n) !== BigInt(String(taken.arrive_units))) return refusal("P0001", "the parts must add up");
+    }
+    rows.push(...added);
+    return { data: added, error: null };
+  }
+  function moveReturn(row: Row, change: Row) {
+    for (const column of Object.keys(change)) assert.ok(RETURNS_UPDATABLE.has(column), `${column} is not granted`);
+    const next = { ...row, ...change }, others = tables.cause_v5_returns.filter(other => other.withdrawal_id === row.withdrawal_id);
+    assert.ok(RETURN_STEPS[String(row.status)].includes(String(next.status)), `${row.status} cannot become ${next.status}`);
+    assert.equal(next.status === "paid", next.paid_at !== null);
+    if (next.status === "paying") {
+      assert.ok(next.wallet_address !== null && next.payment_hash !== row.payment_hash && next.attempts === Number(row.attempts) + 1);
+      if (others.some(other => other !== row && other.status === "paying")) return refusal("23505", "duplicate");
+      const number = BigInt(String(next.payment_sequence));
+      if (others.some(other => other.payment_sequence !== null && (other.status === "paid" ? BigInt(String(other.payment_sequence)) >= number : BigInt(String(other.payment_sequence)) > number)))
+        return refusal("P0001", "another payment already used that number");
+    }
+    return Object.assign(row, next) && null;
+  }
   /** The photo store: path to bytes. */
   const files = new Map<string, Uint8Array>();
   const storage = { from: (bucket: string) => {
@@ -157,14 +196,17 @@ export function world(setup: Setup = {}) {
     calls.push(`db:${name}`);
     const rows = tables[name];
     assert.ok(rows, `unexpected table ${name}`);
-    const missing = setup.tableMissing && name === "cause_v5_withdrawals";
+    const missing = setup.tableMissing && name === "cause_v5_withdrawals" || setup.returnsMissing && name === "cause_v5_returns";
     const filters: Array<(row: Row) => boolean> = [];
-    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, sorted: { by: string; ascending: boolean } | null = null;
+    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", first = 0, limit = Infinity;
+    const sorted: { by: string; ascending: boolean }[] = [];
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
       if (change && "destination" in change && setup.addressFixed) return { data: null, error: { code: "42501", message: "permission denied" } };
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
+      if (change?.status === "returning" && setup.returnsMissing) return refusal("23514", "violates check constraint cause_v5_withdrawals_status_check");
+      if (inserted && name === "cause_v5_returns") return saveReturns([inserted].flat());
       if (inserted && name !== "cause_v5_withdrawals") {
         const incoming: Row = inserted;
         if (ignoreOn && rows.some(other => other[ignoreOn] === incoming[ignoreOn])) return { data: [], error: null };
@@ -186,10 +228,13 @@ export function world(setup: Setup = {}) {
         return { data: [row], error: null };
       }
       let hits = rows.filter(row => filters.every(filter => filter(row)));
+      if (change && name === "cause_v5_returns") {
+        for (const row of hits) { const refused = moveReturn(row, change); if (refused) return refused; }
+        return { data: hits.map(row => ({ ...row })), error: null };
+      }
       if (change) for (const row of hits) Object.assign(row, name === "cause_v5_withdrawals" ? guard(row, change) : change);
-      const order = sorted;
-      if (order) hits = hits.toSorted((a, b) => String(a[order.by]).localeCompare(String(b[order.by]), "en", { numeric: true }) * (order.ascending ? 1 : -1));
-      return { data: hits.slice(0, limit).map(row => ({ ...row })), error: null };
+      if (sorted.length) hits = hits.toSorted((a, b) => sorted.map(({ by, ascending }) => String(a[by]).localeCompare(String(b[by]), "en", { numeric: true }) * (ascending ? 1 : -1)).find(Boolean) ?? 0);
+      return { data: hits.slice(first, first + limit).map(row => ({ ...row })), error: null };
     };
     const query = {
       select: () => query, abortSignal: () => query,
@@ -199,8 +244,10 @@ export function world(setup: Setup = {}) {
       lt(column: string, value: number) { filters.push(row => Number(row[column]) < value); return query; },
       gte(column: string, value: string) { filters.push(row => String(row[column]) >= value); return query; },
       is(column: string, value: unknown) { filters.push(row => row[column] === value); return query; },
-      order(column: string, options?: { ascending?: boolean }) { sorted = { by: column, ascending: options?.ascending ?? true }; return query; },
+      not(column: string, _is: "is", value: null) { filters.push(row => row[column] !== value); return query; },
+      order(column: string, options?: { ascending?: boolean }) { sorted.push({ by: column, ascending: options?.ascending ?? true }); return query; },
       limit(count: number) { limit = count; return query; },
+      range(from: number, to: number) { first = from; limit = to - from + 1; return query; },
       insert(row: Row) { inserted = row; return query; },
       upsert(row: Row, options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
         inserted = name === "cause_wallets" ? { contract_id: null, campaign_id: null, state: "pending", ...row } : row;
@@ -227,13 +274,13 @@ export function world(setup: Setup = {}) {
   });
   /** What the network does with an envelope. `apply` moves the money when it lands. */
   function submit(outcome: Outcome, hash: string, apply: () => sdk.xdr.ScVal | void) {
-    if (outcome === "ok" || outcome === "landed-unseen") { const value = apply() ?? undefined; chain.transactions.set(hash, { status: "SUCCESS", at: Number(chain.now), value }); }
-    if (outcome === "failed") chain.transactions.set(hash, { status: "FAILED", at: Number(chain.now) });
+    if (outcome === "ok" || outcome === "landed-unseen") { const value = apply() ?? undefined; chain.transactions.set(hash, { status: "SUCCESS", at: Number(chain.now), value, order: chain.transactions.size + 1 }); }
+    if (outcome === "failed") chain.transactions.set(hash, { status: "FAILED", at: Number(chain.now), order: chain.transactions.size + 1 });
     return outcome === "ok" ? { ok: true, hash, value: null } : { ok: false, hash, error: "unknown", ...(outcome === "refused" || outcome === "failed" ? {} : { pending: true }) };
   }
-  function pay(transaction: Transaction, outcome: Outcome, withdrawal: string) {
+  function pay(transaction: Transaction, outcome: Outcome, withdrawal: string, landed?: (payment: { amount: string; memo: string; to: string }) => void) {
     if (outcome === "late") {
-      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => { pay(transaction, "landed-unseen", withdrawal); } });
+      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => { pay(transaction, "landed-unseen", withdrawal, landed); } });
       return submit("lost", hashOf(transaction), () => {});
     }
     const [payment] = transaction.operations;
@@ -244,6 +291,7 @@ export function world(setup: Setup = {}) {
     if (outcome === "failed") chain.sequence += 1n;
     return submit(outcome, hashOf(transaction), () => {
       chain.sequence += 1n;
+      if (landed) { landed({ amount: payment.amount, memo: String(transaction.memo.value ?? ""), to: payment.destination }); return; }
       chain.paidFor.push(withdrawal);
       chain.exchangePayments.push({ amount: payment.amount, memo: String(transaction.memo.value ?? ""), sequence: transaction.sequence, to: payment.destination });
     });
@@ -447,6 +495,11 @@ export function world(setup: Setup = {}) {
     },
     signedPaymentHash: (transaction: Transaction) => { assert.equal(transaction.signatures.length, 1); return hashOf(transaction); },
     async submitSignedPayment(transaction: Transaction) {
+      const part = tables.cause_v5_returns.find(row => row.payment_hash === hashOf(transaction));
+      if (part) {
+        assert.ok(part.status === "paying" && part.payment_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
+        return pay(transaction, chain.giveBack, "", payment => { chain.returned.push({ id: String(part.id), ...payment }); });
+      }
       chain.forwards.push(transaction);
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
       assert.ok(saved && saved.status === "forwarding" && saved.forward_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
@@ -478,10 +531,11 @@ export function world(setup: Setup = {}) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
     const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
     if (chain.horizonDown) return json({}, 503);
+    if (url.endsWith(".invalid/")) return json({ history_latest_ledger_closed_at: new Date(Number(chain.now - chain.horizonBehind) * 1000).toISOString() });
     const transaction = /\/transactions\/([a-f0-9]{64})$/.exec(url)?.[1];
     if (transaction) {
       const found = chain.transactions.get(transaction);
-      return found ? json({ hash: transaction, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString() }) : json({}, 404);
+      return found ? json({ hash: transaction, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString(), paging_token: String(found.order ?? 0) }) : json({}, 404);
     }
     const address = /\/accounts\/(G[A-Z2-7]{55})$/.exec(url)?.[1];
     assert.ok(address, `unexpected request ${url}`);

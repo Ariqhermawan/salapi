@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Networks, scValToNative, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
-import { code, DONOR, GIVER, key, report, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
+import { code, DONOR, DONORS, GIVER, key, ORGANIZER, OWNER, report, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
 
 type Rng = (below: number) => number;
 /** mulberry32. */
@@ -331,4 +331,85 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     seen.resent += w.rows().filter(row => Number(row.forward_attempts) > 1).length;
   }
   assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.photosHeld > 10 && seen.photosFree > 10 && seen.moved > 15 && seen.movedWhole > 2, `the walks reach every part: ${JSON.stringify(seen)}`);
+});
+
+// ── The donors of a stopped cause ────────────────────────────────────────────────────────────────────────────────
+
+test("donors of a stopped cause who tap anything, twice, at any time: each gets their part once, and nothing goes to the exchange", async () => {
+  const seen = { paid: 0, again: 0, arrived: 0, lastWaited: 0 }, addresses = DONORS.map(donor => donor.publicKey()), organizer = ORGANIZER.publicKey();
+  for (let seed = 1; seed <= 200; seed++) {
+    const rng = generator(seed * 6007), w = world({ phase: "default", donated: 0n }), { chain } = w, parts = () => w.tables.cause_v5_returns;
+    const as = (address: string) => { w.viewer.address = address; w.viewer.ownerId = address === organizer ? OWNER : GIVER; };
+    // Three gifts of any size, the last one sometimes after the withdrawal. What became of the exchange payment is unknown.
+    const gave = addresses.map(() => 10 + rng(90)), lateDonor = rng(2) === 0;
+    const give = async (donor: number) => {
+      as(addresses[donor]);
+      const gift = await w.gifts.causeV5PrepareGift({ routeId: "v5-7", amountUsd: String(gave[donor]), tipUsd: "0" });
+      assert.ok(gift.ok && (await w.gifts.causeV5ConfirmGift(gift.intentId, false)).ok);
+    };
+    await give(0); await give(1); if (!lateDonor) await give(2);
+    as(organizer);
+    chain.forward = pick(rng, ["failed", "refused", "lost", "late"]);
+    const review = await w.actions.causeV5PrepareWithdraw({ routeId: "v5-7", ...PLACES[0], grossUnits: FIRST.toString(), note: "" });
+    assert.ok(review.ok);
+    await w.actions.causeV5ConfirmWithdraw(review.intentId);
+    if (lateDonor) await give(2);
+    Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
+    chain.now += BigInt(rng(60));
+    const sent = chain.forwards.length, [taken] = w.rows(), arrive = BigInt(String(taken.arrive_units));
+    /** What must hold after every step. */
+    const rules = (at: string) => {
+      assert.equal(chain.forwards.length, sent, `${at}: a stopped cause's money was sent to the exchange`);
+      if (chain.exchangePayments.length) assert.equal(chain.returned.length, 0, `${at}: the money went to the exchange and to donors`);
+      const rows = parts(), landedParts = chain.returned.map(payment => payment.id);
+      assert.equal(new Set(landedParts).size, landedParts.length, `${at}: a part was paid twice`);
+      if (rows.length) assert.equal(rows.reduce((total, row) => total + BigInt(String(row.units)), 0n), arrive, `${at}: the parts are the money`);
+      for (const { id, to, amount } of chain.returned) {
+        const row = rows.find(part => part.id === id)!;
+        assert.deepEqual([to, amount.replace(".", "").replace(/^0+/, "")], [row.wallet_address, row.units], `${at}: another payment than the saved part`);
+        assert.notEqual(row.status, "waiting", `${at}: offered again, and it was paid`);
+      }
+      for (const row of rows) if (row.status === "paid") assert.ok(landedParts.includes(String(row.id)), `${at}: called paid, and it was not`);
+      if (lateDonor) assert.ok(!rows.some(row => row.wallet_address === addresses[2]), `${at}: a part for a gift made after the withdrawal`);
+    };
+    const told = async (answer: Promise<{ ok: boolean; code?: string; back?: unknown }>, address: string, at: string) => {
+      const { ok, back } = await answer, state = ok && back && back !== "unavailable" ? (back as { state: string }).state : null;
+      if (state === "confirmed") assert.ok(chain.returned.some(payment => payment.to === address), `${at}: told it is back in their wallet, and it is not`);
+      if (state === "waiting") assert.ok(!chain.returned.some(payment => payment.to === address), `${at}: offered what was paid`);
+    };
+    for (let step = 0; step < 40; step++) {
+      weather(w, rng);
+      chain.giveBack = pick(rng, OUTCOMES);
+      if (rng(12) === 0) chain.broken.add(`cause_v5_returns:${pick(rng, ["insert", "update", "read"])}`);
+      const at = `seed ${seed}, step ${step}`, doing = rng(10), address = pick(rng, addresses);
+      if (doing < 6) {
+        // Taps from one or two donors, or from two tabs of one, in the same moment.
+        const taps = [address, ...(rng(2) ? [pick(rng, addresses)] : [])];
+        await Promise.all(taps.map(who => { as(who); return told(w.refunds.causeV5TakeReturn("v5-7"), who, at); }));
+      } else if (doing < 8) { as(address); await told(w.refunds.causeV5RefundStatus("v5-7"), address, at); }
+      else {
+        // The organizer keeps trying too.
+        as(organizer);
+        await w.actions.causeV5SendAgain(String(taken.id));
+        await w.actions.causeV5Reconcile("v5-7");
+      }
+      rules(at);
+    }
+    while (w.landLate());
+    rules(`seed ${seed}, landed`);
+    calm(w, rng); chain.giveBack = "ok"; chain.now += 400n;
+    for (const address of [...addresses, ...addresses]) { as(address); await w.refunds.causeV5TakeReturn("v5-7"); }
+    rules(`seed ${seed}, end`);
+    if (chain.exchangePayments.length) { seen.arrived++; assert.equal(parts().length, 0); continue; }
+    // Once every service answers, everybody has theirs and nothing is left in the cause wallet.
+    const total = BigInt(gave[0] + gave[1] + (lateDonor ? 0 : gave[2]));
+    assert.deepEqual(parts().map(row => row.status), addresses.slice(0, lateDonor ? 2 : 3).map(() => "paid"), `seed ${seed}: everybody is paid in the end`);
+    for (const [donor, address] of addresses.slice(0, lateDonor ? 2 : 3).entries()) {
+      const got = BigInt(String(parts().find(row => row.wallet_address === address)!.units)) * total - arrive * BigInt(gave[donor]);
+      assert.ok(got > -total && got < total, `seed ${seed}: donor ${donor} is a unit or more away from their share`);
+    }
+    seen.paid++; seen.again += parts().filter(row => Number(row.attempts) > 1).length;
+    if (lateDonor) seen.lastWaited++;
+  }
+  assert.ok(seen.paid > 100 && seen.again > 50 && seen.arrived > 10 && seen.lastWaited > 40, `the walks reach every part: ${JSON.stringify(seen)}`);
 });

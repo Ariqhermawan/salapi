@@ -22,13 +22,24 @@ const COLUMNS = "id,owner_id,wallet_address,contract_id,campaign_id::text,withdr
   + "vault_units::text,salapi_units::text,organizer_units::text,note,first_to_address,practice,exchange,destination,memo,status,"
   + "withdraw_hash,withdraw_max_time::text,withdrawn_at,forward_attempts,forward_hash,forward_sequence::text,forward_max_time::text,"
   + "seen_at,created_at";
-const STATUSES: readonly CauseV5WithdrawalStatus[] = ["withdrawing", "not_withdrawn", "held", "forwarding", "forwarded"];
+const STATUSES: readonly CauseV5WithdrawalStatus[] = ["withdrawing", "not_withdrawn", "held", "forwarding", "forwarded", "returning"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = /^(?:0|[1-9]\d{0,18})$/;
 const HASH = /^[a-f0-9]{64}$/;
 /** ponytail: one page of an organizer's own withdrawals; page by created_at once someone passes it. */
 const MAX_ROWS = 200;
 const timeout = () => AbortSignal.timeout(4_000);
+
+/** Every row a query finds, however many: the database answers at most a page at once, and says nothing of the rest. */
+const PAGE = 500;
+export async function everyRow(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<unknown[]> {
+  for (const rows: unknown[] = []; ;) {
+    const { data, error } = await page(rows.length, rows.length + PAGE - 1);
+    if (error || !Array.isArray(data)) throw new Error("The saved records are unavailable.");
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
+}
 
 function table() {
   if (isLocalPreview || !supabaseAdminConfigured()) throw new Error("Withdrawal records are unavailable.");
@@ -116,6 +127,26 @@ export function saveForward(row: CauseV5WithdrawalRow, payment: { hash: string; 
     forward_inner_hash: payment.innerHash, forward_sequence: payment.sequence, forward_max_time: payment.maxTime });
 }
 
+/** Salapi stopped the cause: from here on this money only goes back to donors. Null when the row moved first. */
+export function startReturn(row: CauseV5WithdrawalRow) {
+  return advance(row, { status: "returning" });
+}
+
+/** The last withdrawal of a cause that landed, whoever asks. */
+export async function lastWithdrawal(contractId: string, campaign: Pick<CauseV5Campaign, "id" | "withdrawalCount">): Promise<CauseV5WithdrawalRow> {
+  const { data, error } = await table().select(COLUMNS).eq("contract_id", contractId).eq("campaign_id", campaign.id.toString())
+    .eq("withdrawal_index", campaign.withdrawalCount - 1).neq("status", "not_withdrawn").abortSignal(timeout()).maybeSingle();
+  if (error || !data) throw new Error("Withdrawal records are unavailable.");
+  return rowOf(data);
+}
+
+/** The withdrawal a donor's part comes from (lib/server/causeV5Returns.ts), or null unless it goes back to donors. */
+export async function readReturning(id: string): Promise<CauseV5WithdrawalRow | null> {
+  const { data, error } = await table().select(COLUMNS).eq("id", id).eq("status", "returning").abortSignal(timeout()).maybeSingle();
+  if (error) throw new Error("Withdrawal records are unavailable.");
+  return data ? rowOf(data) : null;
+}
+
 /** "Yes, I see it": the first withdrawal's address and memo are verified. Null when it has not landed or is not theirs. */
 export async function markWithdrawalSeen(id: string, ownerId: string): Promise<CauseV5WithdrawalRow | null> {
   const row = await readWithdrawal(id, ownerId);
@@ -169,20 +200,28 @@ async function settleWithdraw(row: CauseV5WithdrawalRow) {
   return advance(row, { status, ...(answer?.status === "SUCCESS" ? { withdrawn_at: new Date(answer.at).toISOString() } : {}) });
 }
 
-async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
-  if (row.forwardHash === null || row.forwardSequence === null || row.forwardMaxTime === null) return row;
-  const answer = await chainAnswer(row.forwardHash);
-  let after: { sequence: bigint; landed: boolean | null } | null = null;
+/** What became of one saved payment out of a cause wallet, by `forwardOutcome`'s rules, and when it landed. */
+export async function causeWalletPayment(payment: { hash: string; sequence: bigint; maxTime: bigint }, causeWallet: string): Promise<
+  { status: "forwarded"; at: number } | { status: "held"; sequence: bigint } | { status: "checking" }> {
+  const answer = await chainAnswer(payment.hash);
+  let after: { sequence: bigint; landed: boolean | null } | null = null, at = answer?.status === "SUCCESS" ? answer.at : 0;
   if (answer?.status === "NOT_FOUND") {
     const sequence = await readAccountSequence(causeWallet).catch(() => null);
-    after = sequence === null ? null
-      : { sequence, landed: sequence >= row.forwardSequence ? (await landedOnHorizon(row.forwardHash))?.landed ?? null : null };
+    const kept = sequence !== null && sequence >= payment.sequence ? await landedOnHorizon(payment.hash) : null;
+    after = sequence === null ? null : { sequence, landed: kept?.landed ?? null };
+    at = kept?.at ?? 0;
   }
-  const outcome = forwardOutcome(answer, { forwardSequence: row.forwardSequence, forwardMaxTime: row.forwardMaxTime }, after);
+  const outcome = forwardOutcome(answer, { forwardSequence: payment.sequence, forwardMaxTime: payment.maxTime }, after);
+  return outcome.status === "forwarded" ? { status: "forwarded", at } : outcome.status === "held" ? outcome : { status: "checking" };
+}
+
+async function settleForward(row: CauseV5WithdrawalRow, causeWallet: string) {
+  if (row.forwardHash === null || row.forwardSequence === null || row.forwardMaxTime === null) return row;
+  const outcome = await causeWalletPayment({ hash: row.forwardHash, sequence: row.forwardSequence, maxTime: row.forwardMaxTime }, causeWallet);
   if (outcome.status === "checking") return row;
   return outcome.status === "held"
     ? advance(row, { status: "held", forward_sequence: outcome.sequence.toString() })
-    : advance(row, { status: "forwarded", forwarded_at: new Date(answer?.status === "SUCCESS" ? answer.at : Date.now()).toISOString() });
+    : advance(row, { status: "forwarded", forwarded_at: new Date(outcome.at).toISOString() });
 }
 
 /** Asks Stellar what became of an open withdrawal and records the answer. It never sends anything. */
@@ -192,20 +231,25 @@ export async function settleWithdrawal(row: CauseV5WithdrawalRow, causeWallet: s
   return settled ?? await readWithdrawal(row.id, row.ownerId) ?? row;
 }
 
-/** The withdrawals donors see, newest first, or null when the saved rows and the contract do not agree: the page then
- *  says it could not read them instead of showing a list that leaves money out. A row below the contract's own count
- *  landed (a permit fits one index), even while nobody has asked Stellar about its hash yet. */
+/** Every withdrawal of a cause that landed, newest first. Throws when the saved rows and the contract do not agree. A row
+ *  below the contract's own count landed (a permit fits one index), even while nobody has asked Stellar about its hash yet. */
+export async function landedWithdrawals(contractId: string, campaign: Pick<CauseV5Campaign, "id" | "withdrawalCount" | "withdrawn">): Promise<CauseV5WithdrawalRow[]> {
+  const rows = (await everyRow((from, to) => table().select(COLUMNS).eq("contract_id", contractId).eq("campaign_id", campaign.id.toString())
+    .neq("status", "not_withdrawn").lt("withdrawal_index", campaign.withdrawalCount).order("withdrawal_index", { ascending: false }).range(from, to)
+    .abortSignal(timeout()))).map(rowOf);
+  if (rows.length !== campaign.withdrawalCount || rows.reduce((sum, row) => sum + row.gross, 0n) !== campaign.withdrawn)
+    throw new Error("The saved withdrawals and the contract do not agree.");
+  return rows;
+}
+
+/** The withdrawals donors see, newest first, or null when they can't be read whole: the page then says so instead of showing
+ *  a list that leaves money out. Money that waited in the cause wallet when the cause was stopped is the donors' again. */
 export async function publicCauseV5Withdrawals(contractId: string, campaign: CauseV5Campaign): Promise<CauseV5PublicWithdrawal[] | null> {
   if (campaign.withdrawalCount === 0) return [];
   try {
-    const { data, error } = await table().select(COLUMNS).eq("contract_id", contractId).eq("campaign_id", campaign.id.toString())
-      .neq("status", "not_withdrawn").lt("withdrawal_index", campaign.withdrawalCount).order("withdrawal_index", { ascending: false }).limit(MAX_ROWS)
-      .abortSignal(timeout());
-    if (error || !Array.isArray(data)) return null;
-    const rows = (data as unknown[]).map(rowOf);
-    if (rows.length !== campaign.withdrawalCount || rows.reduce((sum, row) => sum + row.gross, 0n) !== campaign.withdrawn) return null;
-    return rows.map(row => ({ index: row.index, grossUnits: row.gross.toString(), arriveUnits: row.arrive.toString(),
+    return (await landedWithdrawals(contractId, campaign)).map(row => ({ index: row.index, grossUnits: row.gross.toString(), arriveUnits: row.arrive.toString(),
       vaultUnits: row.vault.toString(), salapiUnits: row.salapi.toString(), organizerUnits: row.organizer.toString(),
-      note: row.note, at: row.at, hash: row.withdrawHash, forwarded: row.status === "forwarded" }));
+      note: row.note, at: row.at, hash: row.withdrawHash, forwarded: row.status === "forwarded",
+      ...(campaign.frozenAt !== null && row.status !== "forwarded" && row.status !== "forwarding" ? { stopped: true as const } : {}) }));
   } catch { return null; }
 }
