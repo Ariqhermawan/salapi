@@ -174,7 +174,7 @@ export type PrototypeHomeLiveData = {
 
 /** The web version's own parts of Home (components/web/WebHome.tsx), drawn inside Home's box so the wallet card, actions
  *  and LIVE strip are this screen's own, laid out across a computer's window (PrototypeHomeScreen.module.css). */
-export type HomeWebParts = (parts: { causes: HomeCause[] }) => ReactNode;
+export type HomeWebParts = (parts: { causes: HomeCause[]; mine: boolean }) => ReactNode;
 
 /** The web version's Light/Dark switch beside the bell (owner, 17 Dec 2026). It keeps the choice You › Appearance keeps
  *  (lib/ui/theme-store.ts), so both stay in step and a reload opens on it. From Device it goes to the other look from
@@ -417,7 +417,7 @@ export default function PrototypeHomeScreen({ liveData, web, organizer }: { live
 
     {organizer ? <div className={styles.organizer}>{organizer.list}</div> : null}
     {/* After the wallet card, so Tab reaches Sign in first (it was the 21st stop, 22 Dec 2026); the web grid places each part by name. */}
-    {liveData && web?.({ causes: openCauses })}
+    {liveData && web?.({ causes: openCauses, mine: !!organizer })}
 
     <Below organizer={!!organizer}>
     {catalog ? <HomeDonationTicker causes={openCauses} donations={liveData?.recentDonations} hold={catalog.status === "loading" || !!liveData?.liveHold} /> :

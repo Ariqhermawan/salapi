@@ -51,7 +51,7 @@ export default function VaultLoading() {
     <div className={web.main}>
       <header className={web.title}>
         <button type="button" className={web.back} aria-label={copy("Back")} onClick={goBack}>{Ico.back({ size: 20, c: "var(--sl-ink)" })}</button>
-        <h1>Disaster Vault</h1>
+        <h1 data-long="">Disaster Vault</h1>
       </header>
       <div className={`${web.banner} sl-skel`} aria-hidden="true" />
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { RiAddLine, RiArrowLeftSLine, RiArrowRightSLine, RiArrowRightUpLine, RiBookOpenLine, RiFireFill, RiFlag2Fill, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
@@ -34,6 +34,13 @@ import styles from "./WebHome.module.css";
 /** "This week on Salapi" beside the big cause, and the cards of "More causes" under it (canvas 89sDHKzHYaJCg5EbU2T8JV). */
 const WEEK_ROWS = 3;
 const MORE_CARDS = 3;
+/** Two rows of the week in a short window (WebHome.module.css hides the third there until the page is live). */
+const SHORT = "(max-height:840px)";
+const watchShort = (changed: () => void) => {
+  const query = matchMedia(SHORT);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
 /** The hero's tabs (owner, 16 Dec 2026: "trending, almost there sama new"), each holding the causes the phone Home's
  *  own rule gives that tag (lib/home-campaigns.ts rankHomeCauses, Trending as #421 set it), best first. Almost there is
  *  the exception: every open cause, closest to its goal first, so the tab always shows (owner, 16 Dec 2026). */
@@ -53,18 +60,18 @@ const quick = (cause: HomeCause) => /^v[234]-/.test(cause.id);
 /** Every cause has one place on the page (owner, 23 Dec 2026): the lead; the disaster in the news on its own card; the
  *  week's rows; the cards of More causes; whatever is left moves through the hero under its tags. A tag's best cause goes
  *  to the lists last, so its tab keeps it while there are causes enough. */
-export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCause | null; week: HomeCause[]; more: HomeCause[]; news: HomeCause | null;
+export function webHomeCauses(causes: HomeCause[], now: string, rows = WEEK_ROWS): { lead: HomeCause | null; week: HomeCause[]; more: HomeCause[]; news: HomeCause | null;
   trending: ReadonlySet<string>; tabs: { kind: HomePickKind; causes: HomeCause[] }[] } {
   const ranked = homeCausePickLists(causes, now);
   const order = [...ranked.trending, ...ranked.almost, ...ranked.new, ...causes];
   const unique = order.filter((cause, index) => order.findIndex(other => other.id === cause.id) === index);
   const hero = { ...ranked, almost: homeCausesClosestFirst(causes) };
-  const news = unique.length > 1 + WEEK_ROWS ? unique.find(cause => quick(cause) && showcaseOf(cause)?.past === false) ?? null : null;
+  const news = unique.length > 1 + rows ? unique.find(cause => quick(cause) && showcaseOf(cause)?.past === false) ?? null : null;
   const [lead = null, ...rest] = unique.filter(cause => cause !== news);
   const best = new Set(HERO_TABS.map(kind => hero[kind].find(cause => cause !== lead && cause !== news)));
   const listed = [...rest.filter(cause => !best.has(cause)), ...rest.filter(cause => best.has(cause))];
-  const week = listed.slice(0, WEEK_ROWS);
-  const cards = listed.slice(WEEK_ROWS, WEEK_ROWS + MORE_CARDS);
+  const week = listed.slice(0, rows);
+  const cards = listed.slice(rows, rows + MORE_CARDS);
   // A row with a gap in it is left out; its causes stay in the hero.
   const more = cards.length === MORE_CARDS ? cards : [];
   const placed = new Set([news, ...week, ...more].map(cause => cause?.id));
@@ -79,7 +86,9 @@ export function webHomeCauses(causes: HomeCause[], now: string): { lead: HomeCau
  * card, actions and LIVE strip; CSS shows them on a computer only. A cause opens Quick donate, a popup over Home that
  * starts at $0, never the cause's page.
  */
-export default function WebHome({ causes, now, waiting = false }: { causes: HomeCause[]; now: string;
+export default function WebHome({ causes, now, mine = false, waiting = false }: { causes: HomeCause[]; now: string;
+  /** The organizer's own causes stand over the week's, and take its third row's room. */
+  mine?: boolean;
   /** Home's catalog is still read: the lead's and the week's places stand, so nothing under them moves. */
   waiting?: boolean }) {
   const { locale } = useT();
@@ -87,7 +96,8 @@ export default function WebHome({ causes, now, waiting = false }: { causes: Home
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
   const [open, setOpen] = useState<HomeCause | null>(null);
-  const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now);
+  const short = useSyncExternalStore(watchShort, () => matchMedia(SHORT).matches, () => false);
+  const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now, short || mine ? 2 : WEEK_ROWS);
   const [picked, setPicked] = useState<HomePickKind | null>(null);
   const tab = tabs.find(item => item.kind === picked) ?? tabs[0] ?? null;
   // With no cause in any tag, the hero shows the lead alone, with no tabs.
@@ -153,7 +163,7 @@ export default function WebHome({ causes, now, waiting = false }: { causes: Home
   </div>;
   /** A whole row or card that opens Quick donate (an earlier cause: its page). */
   const opener = (cause: HomeCause, className: string, testId: string, body: ReactNode) => quick(cause)
-    ? <button type="button" className={className} aria-haspopup="dialog" aria-label={`${webCopy(locale, "Quick donate")}: ${cause.title}`} onClick={() => setOpen(cause)} data-testid={testId}>{body}</button>
+    ? <button type="button" className={className} aria-haspopup="dialog" onClick={() => setOpen(cause)} data-testid={testId}><span className="sr-only">{webCopy(locale, "Quick donate")}: </span>{body}</button>
     : <Link href={homeCauseHref(cause.id)} className={className}>{body}</Link>;
   const source = news ? showcaseOf(news)?.news[0] : undefined;
   const illustrated = <IllustrationChip copy={disasterVaultCopy(locale)} className={styles.illustration} />;

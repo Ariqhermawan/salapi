@@ -1050,6 +1050,10 @@ test("web Home: every cause once, the news card only for a running illustrated d
   assert.ok(full.tabs.length > 0 && full.tabs.every(tab => tab.causes.length > 0), "no empty tab");
   // Another cause under the same id (another network's catalog) has its own cover: never the illustrated disaster.
   assert.equal(webHomeCauses([...many, make("v4-2")], now).news, null);
+  // A short window, or an organizer's own causes over the week: two rows, and the third cause goes to another place.
+  const short = webHomeCauses([...many, make("v4-2", { coverSrc: haze.photos[0].src })], now, 2);
+  assert.equal(places(short).length, 7);
+  assert.equal(short.week.length, 2);
   // A few causes: the lead first, then the week; no row with a gap in it, and nothing said twice.
   for (let count = 0; count <= 7; count++) {
     const few = webHomeCauses(many.slice(0, count), now);

@@ -13,6 +13,7 @@ import { copyCauseText, downloadCausePoster, drawCausePoster, shareCausePoster, 
 import { useExitDelay } from "@/lib/ui/useExitDelay";
 import { useScrolled } from "./AccountKit";
 import styles from "./CauseOrganizerParts.module.css";
+import { longTitle } from "@/lib/ui/web-title";
 
 export type ChipTone = "info" | "success" | "warning" | "faded" | "solid-info";
 
@@ -170,6 +171,6 @@ export function CauseScreenHeader({ title, onBack, backLabel }: { title: string;
   const scrolled = useScrolled();
   return <header className={styles.screenHeader} data-top-bar="veil" data-scrolled={scrolled}>
     <IconButton ariaLabel={backLabel} onClick={onBack}>{Ico.back({})}</IconButton>
-    <h1>{title}</h1>
+    <h1 data-long={longTitle(title)}>{title}</h1>
   </header>;
 }

@@ -214,7 +214,7 @@
   :global(html[data-view="web"]) .screen[data-web-profile] > header h1 { font-size: 48px; line-height: 56px; letter-spacing: -.02em; }
   :global(html[data-view="web"]) .screen[data-web-profile] > .publicNote { margin: 0; padding: 12px 16px; }
   :global(html[data-view="web"]) .screen[data-web-profile] > :is(.webSide, .webMain) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-width: 0; }
-  :global(html[data-view="web"]) .screen[data-web-profile] > .webSide { position: sticky; top: 20px; grid-column: 1; }
+  :global(html[data-view="web"]) .screen[data-web-profile] > .webSide { position: sticky; top: 76px; grid-column: 1; }
   :global(html[data-view="web"]) .screen[data-web-profile] > .webMain { grid-column: 2; }
   :global(html[data-view="web"]) .screen[data-web-profile] .tabs { margin-top: 0; gap: 12px; }
   :global(html[data-view="web"]) .screen[data-web-profile] .tabs button { min-height: 76px; border-radius: 18px; }

@@ -225,7 +225,6 @@
    (56 px) and lifts the tab bar like the desktop handset, so Home is laid out as there: the header at 56 (source
    `--statusbar-h` 54 + `--screen-pt` 8 - 6) and its last row ending at 742. */
 :global(html[data-landing-embed="framed"]) .liveHome { padding-top:0; padding-bottom:12px; }
-/* The web version's Vault card while the pool is read: its figure's place shimmers (globals .sl-skel; still under reduced motion). */
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .notificationDot { border-color: var(--sl-line); }
@@ -271,13 +270,11 @@
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .balance { grid-area:balance; min-height:154px; margin-bottom:14px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .actions { grid-area:actions; margin:0 0 14px; padding:12px 0; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .organizer { grid-area:mine; margin:0 0 14px; }
-  /* An organizer's own causes take the third row's room. */
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has(> .organizer) [data-testid="web-week-row"]:is(li:nth-child(n+3) > *) { display:none; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) > .below { display:contents; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide])[data-fit="short"] > .below > :is([data-live-ticker], [data-live-hold]) { display:none; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) :is([data-live-ticker], [data-live-hold]) { grid-area:ticker; margin:20px 0 12px; }
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]):has([data-web-lead]) section[aria-labelledby="prototype-home-causes"] { display:none; }
-  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) > section[aria-labelledby="prototype-home-causes"] { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
+  :global(html[data-view="web"]) .liveHome:has([data-web-wide]):not(:has([data-web-lead])) :is(.liveHome > section, .below > section)[aria-labelledby="prototype-home-causes"] { grid-area:lead; box-sizing:border-box; min-height:max(480px, calc(100dvh - 244px)); padding:24px; border-radius:28px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
 }
 @media (min-width:1024px) and (max-width:1500px) and (pointer:fine) {
   :global(html[data-view="web"]) .liveHome:has([data-web-wide]) { grid-template-columns:minmax(0,1fr) 400px; column-gap:20px; }

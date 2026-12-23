@@ -318,7 +318,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     return whenScreenSettled(() => { void warmPrivateReads().catch(() => {}); });
   }, [guest, photo.status, photo.profile]);
 
-  const web: HomeWebParts | undefined = webView ? ({ causes }) => <WebHome causes={causes} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
+  const web: HomeWebParts | undefined = webView ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
   // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
   const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : null;
   const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
