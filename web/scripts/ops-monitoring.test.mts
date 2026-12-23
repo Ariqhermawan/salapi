@@ -120,9 +120,15 @@ test("a Cause v5 report names the fee and tips it holds, and a withdrawal the re
   assert.equal(line([{ causeId: "v5-1", days: 22, stopped: false }, { causeId: "v5-2", days: 0, stopped: true }, { causeId: "v5-3", days: -1, stopped: false }, { causeId: "v5-4", days: -1, stopped: true }]),
     "   Pencairan yang tertahan laporan: v5-3 (lewat hari ke-23, bukti sudah bisa diposting), v5-4 (penarikan dihentikan, lewat hari ke-23, bukti sudah bisa diposting), "
       + "v5-2 (penarikan dihentikan, fee dan tip tertahan kurang dari 1 hari lagi), v5-1 (fee dan tip tertahan 22 hari lagi)");
+  // Only the review's stop is left, which no day ends: it stands first. What a proof already unlocked is never called held.
+  assert.equal(line([{ causeId: "v5-1", days: 3, stopped: false, claimable: true }, { causeId: "v5-2", days: "none", stopped: true }, { causeId: "v5-3", days: "none", stopped: true, claimable: true }]),
+    "   Pencairan yang tertahan laporan: v5-2 (penarikan dihentikan), v5-3 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim), "
+      + "v5-1 (fee dan tip tertahan 3 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim)");
 });
 
-/** The real digest over saved rows and v5 causes, at one fixed moment. A table that is not given is down. */
+/** The real digest over saved rows and v5 causes, at one fixed moment. A table that is not given is down. A cause has taken
+ *  donations out since its last proof, so a proof is due, unless the test says otherwise. */
+const PROOF_DUE = { state: "Open", withdrawn: 100n, feeBase: 100n, incomeHeld: 5n, incomeClaimable: 0n } as const;
 type Row = Record<string, unknown>;
 const NOW = Date.parse("2026-12-24T01:00:00Z"), DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
@@ -157,7 +163,7 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
     "@/lib/server/causeCampaignV5": { async readCauseV5(id: bigint) {
       if (!campaigns[`v5-${id}`]) throw new Error("RPC down");
-      return { contractId: "C", campaign: { id, createdAt: BigInt(NOW - 60 * DAY) / 1000n, state: "Open", ...campaigns[`v5-${id}`] } };
+      return { contractId: "C", campaign: { id, createdAt: BigInt(NOW - 60 * DAY) / 1000n, ...PROOF_DUE, ...campaigns[`v5-${id}`] } };
     } },
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign() { throw new Error("RPC down"); } },
     "@/lib/server/landingStats": { readLandingStats: async () => null }, "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null },
@@ -187,8 +193,25 @@ test("the digest names each reported Cause v5 cause with the days its fee and ti
   assert.deepEqual(selected.filter(read => read.startsWith("cause_reports") && /details|reason|reporter|evidence|\*/.test(read)), [], "the digest never reads them either");
   // The digest counts the days the way the server that refuses the proof does.
   for (const [id, age] of [[1, 1], [2, 22], [3, 23]] as const)
-    assert.equal(proofBlock({ state: "Open", withdrawn: 1n, feeBase: 1n } as CauseV5Campaign, { rows: [], passkey: false, nowSeconds: BigInt(NOW) / 1000n,
+    assert.equal(proofBlock(PROOF_DUE as Partial<CauseV5Campaign> as CauseV5Campaign, { rows: [], passkey: false, nowSeconds: BigInt(NOW) / 1000n,
       reports: { oldest: BigInt(NOW - age * DAY) / 1000n, underReview: false } }) === "open_report", new RegExp(`v5-${id} \\([^)]*tertahan`).test(message), `day ${age}`);
+});
+
+test("the digest never calls money held that the organizer can claim, or that is not there yet", async () => {
+  const nothingHeld = { feeBase: 0n, incomeHeld: 0n };
+  const causes: Record<string, Partial<CauseV5Campaign>> = {
+    // The photos are posted: nothing waits for a proof any more, and the claim never asks about reports.
+    "v5-1": { ...nothingHeld, incomeClaimable: 5n }, "v5-2": { ...nothingHeld, incomeClaimable: 5n },
+    // Nothing was ever taken out, without and with a tip: there is nothing to post a proof of.
+    "v5-3": { ...nothingHeld, withdrawn: 0n }, "v5-4": { ...nothingHeld, withdrawn: 0n }, "v5-5": { feeBase: 0n, withdrawn: 0n },
+    // Taken out again after a proof: the new part waits, the part before it does not.
+    "v5-6": { incomeClaimable: 7n },
+  };
+  const report = (cause_id: string, age: number, status = "received"): Row => ({ cause_id, status, created_at: daysAgo(age) });
+  const { message } = await runDigest({ cause_reports: [report("v5-1", 1), report("v5-2", 1, "under_review"), report("v5-3", 24), report("v5-4", 24, "under_review"), report("v5-5", 1), report("v5-6", 1)] }, causes);
+  assert.equal(message.split("\n").find(line => line.includes("tertahan laporan")), "   Pencairan yang tertahan laporan: "
+    + "v5-2 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim), v5-4 (penarikan dihentikan), "
+    + "v5-6 (fee dan tip tertahan 22 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim)");
 });
 
 test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {

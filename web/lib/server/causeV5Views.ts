@@ -1,7 +1,7 @@
 import "server-only";
 
 import { causeV5RouteId } from "@/lib/cause-deployment";
-import type { CauseReportStatus } from "@/lib/cause-reports";
+import { causeReportCampaignId, causeReportDeployment, type CauseReportStatus } from "@/lib/cause-reports";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5OrganizerView, CauseV5PublicView } from "@/lib/cause-v5-view";
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
@@ -64,6 +64,17 @@ export async function readCauseV5Reports({ id, createdAt }: Pick<CauseV5Campaign
   try {
     const [open, underReview] = await Promise.all([oldest("received", "under_review"), oldest("under_review")]);
     return { oldest: open, underReview: underReview !== null };
+  } catch { return null; }
+}
+
+/** When the Cause v5 cause a report names was launched, in ms: an older report is not about it, as above. Null when the report names
+ *  no Cause v5 cause, or that cause cannot be read now. */
+export async function reportedCauseV5LaunchedAt(causeId: string): Promise<number | null> {
+  const id = causeReportDeployment(causeId) === "v5" ? causeReportCampaignId(causeId) : null;
+  if (id === null) return null;
+  try {
+    const read = await readCauseV5(BigInt(id));
+    return read && ledgerMs(read.campaign.createdAt);
   } catch { return null; }
 }
 

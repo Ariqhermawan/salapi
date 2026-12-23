@@ -13,7 +13,7 @@ import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
 import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
 import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manage";
-import { takesProofs } from "@/lib/cause-v5-view-model";
+import { proofBlock, takesProofs } from "@/lib/cause-v5-view-model";
 import { formatDigest, type DigestStats, type HeldPayout } from "@/lib/ops-messages";
 
 // The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
@@ -126,17 +126,20 @@ async function heldPayout(causeId: string): Promise<HeldPayout | null> {
   } catch { return { causeId, days: null }; }
 }
 
-/** A reported Cause v5 cause: its open reports hold the proof, so the fee and tips, and a review also stops withdrawals. The days
- *  end when the server takes a proof again (lib/cause-v5-view-model.ts proofBlock). Null when a report has nothing left to hold:
- *  the cause was stopped or closed, or no open report is about it. */
+/** A reported Cause v5 cause: its open reports hold the proof, so the fee and tips, and a review also stops withdrawals. Whether a
+ *  proof waits for the report, can be posted again or has nothing to unlock is the server's own answer (proofBlock), asked for the
+ *  report alone. Null when a report holds nothing: the cause was stopped or closed, no open report is about it, or no fee or tip
+ *  waits for a proof and no review stops a withdrawal. */
 async function heldProof(causeId: string): Promise<HeldPayout | null> {
   try {
     const read = await readCauseV5(BigInt(causeReportCampaignId(causeId)!));
     const reports = read && await readCauseV5Reports(read.campaign);
     if (!reports) return { causeId, days: null };
     if (reports.oldest === null || !takesProofs(read.campaign)) return null;
-    const left = reports.oldest + REPORT_HOLD_SECONDS - nowSeconds();
-    return { causeId, days: left > 0n ? Number(left / 86_400n) : -1, stopped: reports.underReview };
+    const now = nowSeconds(), block = proofBlock(read.campaign, { rows: [], passkey: false, reports, nowSeconds: now });
+    const days = block === "open_report" ? Number((reports.oldest + REPORT_HOLD_SECONDS - now) / 86_400n) : block === null ? -1 : "none";
+    if (days === "none" && !reports.underReview) return null;
+    return { causeId, days, stopped: reports.underReview, claimable: read.campaign.incomeClaimable > 0n };
   } catch { return { causeId, days: null }; }
 }
 
