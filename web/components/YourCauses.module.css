@@ -1,5 +1,5 @@
 /* Your causes on You (canvas "Your causes di Profile", option A, 24 Dec 2026). The phone draws cards and the computer
-   rows: YourCauses picks one, so nothing here asks how wide the screen is. */
+   rows: YourCauses picks one. */
 .list { display: grid; gap: 12px; }
 .list h3, .list p, .empty h3, .empty p, .problem p, .sheet h3, .sheet p { margin: 0; }
 .card, .row, .empty { overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); }
@@ -51,7 +51,7 @@
 .button:disabled { opacity: .6; cursor: default; }
 .button[data-look="need"] { border-color: transparent; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)) border-box; color: #fff; box-shadow: 0 6px 14px -4px #2547d080; }
 .button[data-look="tint"] { border-color: transparent; background: var(--sl-tint); color: var(--sl-info-ink); }
-:is(.button, .link, .balances, .close):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+:is(.button, .link, .balances, .close, .card, .row):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 
 /* A computer: photo, figures, then the balances and the step beside them. */
 .row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 292px; min-height: 166px; }
@@ -85,6 +85,14 @@
 .row[data-solo] .do > div { justify-content: start; gap: 4px 16px; }
 .row[data-solo] .do .link { margin-left: 0; }
 
+/* A narrower window: the balances and the step go under the figures, so nothing in them breaks or is cut. */
+@media (max-width: 1279px) {
+  .row:not([data-solo]), .list[data-dense] .row { grid-template-columns: 140px minmax(0, 1fr); }
+  .row:not([data-solo]) > .photo { grid-row: 1 / span 2; }
+  .row:not([data-solo]) .do { grid-column: 2; margin: 0 18px; padding: 12px 0 14px; border-top: 1px solid var(--sl-line); border-left: 0; }
+  .row[data-solo] { grid-template-columns: 200px minmax(0, 1fr); }
+}
+
 .more { display: flex; justify-content: center; margin-top: 14px; }
 .note { display: flex; align-items: flex-start; gap: 6px; margin: 14px 4px 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
 .note svg { flex: none; margin-top: 1px; }
@@ -103,7 +111,9 @@
 .empty[data-web] h3 { margin-top: 4px; }
 .empty[data-web] p { margin-bottom: 14px; font-size: 16px; line-height: 24px; }
 
-/* Money and history, in the app's own sheet (components/screens/AccountKit.tsx). */
+/* Money and history, in the app's own sheet (components/screens/AccountKit.tsx). It opens at its full height when a history
+   will come, so its buttons do not move under a finger as the history arrives. */
+:global([role="dialog"]):has(> .sheet[data-reads]) { height: 100%; }
 .close { position: absolute; top: 24px; right: 16px; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); cursor: pointer; }
 .sheet .of { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 15px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
 .of .photo { width: 44px; height: 44px; border-radius: 12px; }

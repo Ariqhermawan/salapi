@@ -3,7 +3,7 @@ import test from "node:test";
 import { homeMoney } from "../lib/cause-v5-money.ts";
 import type { CauseV5HomeRow } from "../lib/cause-v5-view.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
-import { causeV5Step, earlierCauseStep, type OwnedCauseStep } from "../lib/owned-cause-step.ts";
+import { causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "../lib/owned-cause-step.ts";
 
 // The one next step of a cause on Your causes, for every contract and every state (canvas option A, 24 Dec 2026).
 // USDC and XLM amounts are 7-decimal digit strings: "1000000000" is 100.00.
@@ -18,7 +18,7 @@ const told = (step: OwnedCauseStep) => {
 // ── Cause v5 ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const ZERO = { toWithdrawUnits: "0", firstUnits: "0", reachedUnits: "0", unprovenUnits: "0", lockedUnits: "0", lockedFeeUnits: "0", openUnits: "0", movedUnits: "0" };
 type V5 = Partial<Omit<CauseV5HomeRow, "money">> & { money?: Partial<typeof ZERO> };
-const v5 = ({ money, ...change }: V5, first = false) => causeV5Step({ routeId: "v5-3", state: "Open", donorCount: 4, donatedUnits: "2000000000", withdrawnUnits: "0", poolUnits: "0", ...change,
+const v5 = ({ money, ...change }: V5, first = false) => causeV5Step({ routeId: "v5-3", state: "Open", donorCount: 4, donatedUnits: "2000000000", withdrawnUnits: "0", poolUnits: "0", unsettled: null, ...change,
   money: { ...ZERO, ...money } }, first);
 
 test("Cause v5: photos of what was withdrawn come first, and say what they open", () => {
@@ -66,6 +66,27 @@ test("Cause v5: every other state has one sentence", () => {
   assert.deepEqual(told(v5({ state: "Frozen", withdrawnUnits: "1000000000", poolUnits: "1000000000", money: { unprovenUnits: "950000000" } })), [null, "Salapi stopped this cause and is checking it.", "wait"]);
 });
 
+test("Cause v5: a withdrawal that has not settled comes before photos and before the next one", () => {
+  const row = { withdrawnUnits: "157900000", poolUnits: "1000000000", money: { toWithdrawUnits: "950000000", reachedUnits: "150000000", unprovenUnits: "150000000", lockedUnits: "4700000" } };
+  const after = (state: "not_sent" | "sent" | "checking" | "unread", change: V5 = {}) => v5({ ...row, ...change, unsettled: { state, units: state === "unread" ? "0" : "150000000" } });
+  assert.equal(v5(row).action?.kind, "photos", "it arrived: its photos are next");
+  assert.deepEqual(told(after("not_sent")), ["Check it > /manage/v5-3", "{amount} has not reached your exchange yet. It is safe in this cause's wallet.", "need"]);
+  assert.deepEqual(told(after("sent")), ["Check it > /manage/v5-3", "{amount} was sent to your exchange. Check that it arrived.", "need"]);
+  assert.deepEqual(told(after("checking")), ["Check it > /manage/v5-3", "Your last withdrawal is still being checked with Stellar.", "need"]);
+  assert.equal(after("not_sent").amount, "150000000");
+  for (const state of ["Ended", "Refunding", "Closed"] as const) assert.equal(after("not_sent", { state }).action?.kind, "check", `${state}: the money still waits in the cause's wallet`);
+  assert.equal(after("not_sent", { state: "Frozen", money: { reachedUnits: "150000000" } }).why, "Salapi stopped this cause and is checking it.");
+  // What was withdrawn may not have arrived, so nothing says that it bought something. Before a first withdrawal there is nothing to doubt.
+  assert.deepEqual(told(after("unread")), [null, "Your withdrawals can't be loaded right now.", "wait"]);
+  assert.equal(after("unread", { withdrawnUnits: "0", money: { toWithdrawUnits: "950000000", firstUnits: "150000000" } }).action?.kind, "withdraw");
+});
+
+test("Cause v5: a locked fee waits for photos only while the contract still takes them", () => {
+  const over = (state: CauseV5HomeRow["state"], withdrawnUnits = "1000000000") => causeV5PhotosOver({ state, withdrawnUnits });
+  assert.deepEqual((["Open", "Paused", "Ended", "Refunding", "Frozen", "Closed"] as const).map(state => over(state)), [false, false, false, false, true, true]);
+  assert.deepEqual([over("Refunding", "0"), over("Ended", "0")], [true, false], "with refunds open nothing can be withdrawn any more, so there is nothing to show photos of");
+});
+
 test("the two balances are what arrives after fees, and nothing is offered on a cause that cannot pay it", () => {
   const campaign = { state: "Open", pool: 1_000_000_000n, withdrawn: 500_000_000n, feeBase: 500_000_000n, organizerFeeBps: 300, incomeHeld: 60_000_000n, feeHeld: 15_000_000n, incomeClaimable: 10n, incomeClaimed: 20n };
   assert.deepEqual(homeMoney(campaign), { toWithdrawUnits: "950000000", firstUnits: "150000000", reachedUnits: "475000000", unprovenUnits: "475000000",
@@ -78,8 +99,8 @@ test("the two balances are what arrives after fees, and nothing is offered on a 
 const NOW = 1_800_000_000n, DAY = 86_400n;
 const stage = (change = {}) => ({ dueDate: String(NOW + 5n * DAY), proofHash: null, approved: false, approvedAt: null, released: false, grossFunded: "1000000000", organizerFee: "30000000", ...change });
 type Earlier = Record<string, unknown> & { stages?: Array<Record<string, unknown>> };
-const earlier = (key: "v1" | "v2" | "v3" | "v4", { stages = [stage()], ...change }: Earlier = {}) => earlierCauseStep(key, { id: "7", state: "Funding", paused: false, donorCount: 3, escrow: "1000000000",
-  currentStage: 0, stages, fundingClosedAt: String(NOW), lastReleaseAt: null, config: { recurring: false, fundingDeadline: String(NOW) }, ...(key === "v4" ? { feeClaims: stages.map(() => null) } : {}), ...change } as never, NOW);
+const earlier = (key: "v1" | "v2" | "v3" | "v4", { stages = [stage()], ...change }: Earlier = {}, reported: boolean | null = false) => earlierCauseStep(key, { id: "7", state: "Funding", paused: false, donorCount: 3, escrow: "1000000000",
+  currentStage: 0, stages, fundingClosedAt: String(NOW), lastReleaseAt: null, config: { recurring: false, fundingDeadline: String(NOW) }, ...(key === "v4" ? { feeClaims: stages.map(() => null) } : {}), ...change } as never, NOW, reported);
 
 test("Cause v2 to v4: proof, then the donors' check, then the claim a day after the third rating", () => {
   const proof = earlier("v3", { state: "AwaitingProof" });
@@ -101,6 +122,19 @@ test("Cause v4: the organizer's own fee waits after the payout, and is claimed o
   assert.equal(step.amount, "30000000");
   assert.deepEqual(told(earlier("v4", { ...paid, escrow: "0", feeClaims: [{ amount: "30000000" }] })), [null, "All money is released. Nothing left to do.", "done"]);
   assert.deepEqual(told(earlier("v3", { ...paid, escrow: "0" })), [null, "All money is released. Nothing left to do.", "done"], "v3 paid the fee with the stage");
+});
+
+test("Cause v2 to v4: an open report holds the payout and the fee, and an unread one never promises the money", () => {
+  const claimable = { state: "Approved", stages: [stage({ proofHash: "a", approved: true, approvedAt: String(NOW - 2n * DAY) })] };
+  const fee = { state: "Released", escrow: "30000000", stages: [stage({ proofHash: "a", approved: true, approvedAt: String(NOW - 2n * DAY), released: true })] };
+  for (const held of [earlier("v3", claimable, true), earlier("v4", fee, true)]) {
+    assert.deepEqual(told(held), [null, "Salapi is checking a report about this cause. The payout opens by {date}.", "wait"]);
+    // The same limit as the claim itself: 23 days after the third rating (REPORT_HOLD_SECONDS).
+    assert.equal(held.date, String(NOW + 21n * DAY));
+  }
+  const old = { ...claimable, stages: [stage({ proofHash: "a", approved: true, approvedAt: String(NOW - 24n * DAY) })] };
+  assert.equal(earlier("v3", old, true).action?.kind, "claim", "a report holds a payout only so long");
+  assert.deepEqual(told(earlier("v3", claimable, null)), ["Claim > /manage/v3-7/claim", "Donors checked your proof.", "need"]);
 });
 
 test("Cause v2 to v4: every other state has one sentence", () => {

@@ -5,7 +5,7 @@ import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cau
 import type { CauseV5HomeMoney, CauseV5HomeRow, CauseV5OwnedResult, CauseV5State } from "@/lib/cause-v5-view";
 import type { CauseStatusPhrase } from "@/lib/i18n/cause-status";
 import { ledgerMs } from "@/lib/ledger-time";
-import { causeV5Step, earlierCauseStep, type OwnedCauseStep } from "@/lib/owned-cause-step";
+import { causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "@/lib/owned-cause-step";
 
 /*
  * "Your causes": every cause an account launched, whichever contract holds it, as one list any screen can draw. What each
@@ -36,8 +36,9 @@ export type OwnedCause = {
   asset: "USDC" | "XLM";
   /** What donors gave, on Cause v5 (fees come off when it is withdrawn); what is left after the fees, on the earlier kinds. */
   raisedUnits: string; goalUnits: string;
-  /** The two balances of a Cause v5 (`feePercent`: the organizer's fee). Null for the earlier kinds, which pay out in stages. */
-  money: CauseV5HomeMoney & { feePercent: number } | null;
+  /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more). Null
+   *  for the earlier kinds, which pay out in stages. */
+  money: CauseV5HomeMoney & { feePercent: number; photosOver: boolean } | null;
   /** Whether the organizer's public profile lists it. People with its link open it either way. */
   onProfile: boolean;
   step: OwnedCauseStep;
@@ -69,7 +70,8 @@ type EarlierKey = Exclude<CauseRouteKey, "v5">;
 type EarlierPage<Campaign> = { ok: true; causes: Campaign[]; nextBefore: string | null } | { ok: false; error: string; guest: boolean };
 /** What readOwnedCausePages answers: one result per contract, null for one that was not asked. */
 export type OwnedCauseReads = { [Key in EarlierKey]: EarlierPage<Key extends "v1" ? CauseV1Campaign : CauseV2Campaign> | null }
-  & { v5: CauseV5OwnedResult | null; /** Cover photos of the earlier kinds, by route id. */ photos: Record<string, string> };
+  & { v5: CauseV5OwnedResult | null; /** Cover photos of the earlier kinds, by route id. */ photos: Record<string, string>;
+    /** The earlier causes with money to claim that a report still open holds back; null when that could not be read. */ reported: string[] | null };
 
 export type OwnedCauses = {
   /** Newest first. */
@@ -87,20 +89,23 @@ const START: OwnedCauses = { causes: [], next: { v1: "0", v2: "0", v3: "0", v4: 
 /** Nothing of the list could be read. */
 export const UNREAD_OWNED_CAUSES: OwnedCauses = { ...START, problem: true };
 
-function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campaign, photos: Record<string, string>, nowMs: number): OwnedCause {
-  const status = earlierCauseStatus(campaign), routeId = causeRouteId(key, campaign.id);
-  return { routeId, title: campaign.title, category: campaign.category, photoUrl: photos[routeId] ?? null, createdAt: ledgerMs(BigInt(campaign.createdAt)),
+function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campaign, { photos, reported }: OwnedCauseReads, nowMs: number): OwnedCause {
+  const routeId = causeRouteId(key, campaign.id);
+  const step = earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000)), reported ? reported.includes(routeId) : null);
+  // The contract still says "Awaiting proof", then "Refundable", of a cause nobody gave to or that is emptied: it is over.
+  const status = step.done && campaign.state !== "Released" ? "Ended" : earlierCauseStatus(campaign);
+  return { routeId, title: campaign.title, category: campaign.category, photoUrl: photos?.[routeId] ?? null, createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
     raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
-    onProfile: !campaign.unlisted && !(campaign.state === "Closed" && campaign.total === "0"), step: earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000))) };
+    onProfile: !campaign.unlisted && !(campaign.state === "Closed" && campaign.total === "0"), step };
 }
 
 function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
   const status = causeV5Status(row);
   return { routeId: row.routeId, title: row.title, category: row.category, photoUrl: row.photoUrl, createdAt: row.createdAt, donorCount: row.donorCount,
     status, tone: TONE[status], asset: "USDC", raisedUnits: row.donatedUnits, goalUnits: row.goalUnits,
-    money: { ...row.money, feePercent: row.organizerFeeBps / 100 }, onProfile: row.onProfile, step: causeV5Step(row, first) };
+    money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row) }, onProfile: row.onProfile, step: causeV5Step(row, first) };
 }
 
 /** What waits for the organizer first, then what goes on, then what is over; each as the list has it (newest first). */
@@ -111,7 +116,7 @@ export const byNextStep = (causes: readonly OwnedCause[]): OwnedCause[] =>
 export function addOwnedCauses(held: OwnedCauses | null, reads: OwnedCauseReads, nowMs = Date.now()): OwnedCauses {
   const { causes: before, next: asked } = held ?? START, { v5 } = reads;
   const pages = EARLIER.flatMap(key => { const page = reads[key]; return page ? [{ key, page }] : []; });
-  const causes = [...before, ...pages.flatMap(({ key, page }) => page.ok ? page.causes.map(campaign => earlierCause(key, campaign, reads.photos ?? {}, nowMs)) : []),
+  const causes = [...before, ...pages.flatMap(({ key, page }) => page.ok ? page.causes.map(campaign => earlierCause(key, campaign, reads, nowMs)) : []),
     ...(v5?.ok ? v5.rows.map(row => v5Cause(row, v5.rows.every(({ withdrawnUnits }) => withdrawnUnits === "0"))) : [])].sort((a, b) => b.createdAt - a.createdAt);
   const next = { ...asked };
   for (const { key, page } of pages) if (page.ok) next[key] = page.nextBefore;
@@ -119,6 +124,7 @@ export function addOwnedCauses(held: OwnedCauses | null, reads: OwnedCauseReads,
   return { causes, next, problem: pages.some(({ page }) => !page.ok) || v5?.ok === false };
 }
 
+/** Some contract is not read to its end: with no causes this is a list not finished, never "no causes yet". */
 export const hasOlderCauses = ({ next }: OwnedCauses): boolean => Object.values(next).some(Boolean);
 
 /** Reads the signed-in organizer's causes: the first page with null, then on from `held`, which also asks again for whatever
@@ -129,14 +135,18 @@ export async function loadOwnedCauses(held: OwnedCauses | null): Promise<OwnedCa
   catch { return { ...(held ?? START), problem: true }; }
 }
 
-/** The whole list, for the server: an account's causes sit among everyone's on their contract, so its own may be on a
- *  later page. `count` is how many it launched, by its launch rows (null when unknown). */
-export async function loadEveryOwnedCause(count: number | null): Promise<OwnedCauses> {
-  if (count === 0) return NONE;
-  let list = await loadOwnedCauses(null);
+/** Reads on from `held`: an account's causes sit among everyone's on their contract, so its own may be some pages back.
+ *  Until the list holds the `count` causes it launched, by its launch rows; with that unknown (null), until one more. */
+export async function loadMoreOwnedCauses(held: OwnedCauses | null, count: number | null): Promise<OwnedCauses> {
+  const enough = count ?? (held?.causes.length ?? 0) + 1;
+  let list = await loadOwnedCauses(held);
   // ponytail: 12 pages of 20 campaigns per contract; past that the tab offers "Load older causes". Read by organizer once
   // a contract holds more than 240 campaigns.
-  for (let page = 1; page < 12 && count !== null && list.causes.length < count && !list.problem && hasOlderCauses(list); page += 1)
+  for (let page = 1; page < 12 && list.causes.length < enough && !list.problem && hasOlderCauses(list); page += 1)
     list = await loadOwnedCauses(list);
-  return list;
+  // All of theirs are here: the older pages hold only other people's causes, so none is offered.
+  return count !== null && !list.problem && list.causes.length >= count ? { ...list, next: NONE.next } : list;
 }
+
+/** The whole list, for the server. An account that launched none costs no read on Stellar. */
+export const loadEveryOwnedCause = async (count: number | null): Promise<OwnedCauses> => count === 0 ? NONE : loadMoreOwnedCauses(null, count);

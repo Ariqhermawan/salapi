@@ -1,7 +1,7 @@
 import type { CauseV1Campaign } from "./cause-campaign-v1.ts";
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "./cause-deployment.ts";
-import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ProofOpen } from "./cause-v2-manage.ts";
+import { causeV2Claimable, causeV2ClaimHold, causeV2FeeStage, causeV2ProofOpen, type CauseV2ClaimHold } from "./cause-v2-manage.ts";
 import { causeV2ProofDue } from "./cause-v2-view.ts";
 import type { CauseV5HomeRow } from "./cause-v5-view.ts";
 import type { YouPhrase } from "./i18n/you-profile.ts";
@@ -12,7 +12,7 @@ import type { YouPhrase } from "./i18n/you-profile.ts";
  */
 
 /** What a step does. Each has its own icon and, but for `share`, its own Manage page. */
-export type OwnedCauseAction = "photos" | "withdraw" | "move" | "proof" | "claim" | "update" | "share";
+export type OwnedCauseAction = "check" | "photos" | "withdraw" | "move" | "proof" | "claim" | "update" | "share";
 
 export type OwnedCauseStep = {
   /** The button; null when nothing is the organizer's to do now. A null `href` shares the cause's page. */
@@ -40,13 +40,32 @@ const ENDED = over("This cause has ended", "This cause has ended.");
 const share = (donors: number) => act("share", "Share your cause", null,
   { why: donors ? "Send the link to more people." : "No donors yet. Send the link to people you know." });
 
-/** A Cause v5: photos of what was withdrawn come before the next withdrawal, then moving the fee and tips they opened.
+/** The contract takes no photos of this cause any more, so a fee or tip still locked never opens: it was stopped or closed,
+ *  or its refunds opened before anything was withdrawn (photos show what a withdrawal bought). */
+export const causeV5PhotosOver = ({ state, withdrawnUnits }: Pick<CauseV5HomeRow, "state" | "withdrawnUnits">): boolean =>
+  state === "Frozen" || state === "Closed" || state === "Refunding" && withdrawnUnits === "0";
+
+/** Money that left the cause and is not settled at the exchange. Its page says what to do, so one button fits all three. */
+const UNSETTLED = {
+  not_sent: "{amount} has not reached your exchange yet. It is safe in this cause's wallet.",
+  sent: "{amount} was sent to your exchange. Check that it arrived.",
+  checking: "Your last withdrawal is still being checked with Stellar.",
+} as const satisfies Record<string, YouPhrase>;
+const UNREAD = "Your withdrawals can't be loaded right now.";
+
+/** A Cause v5: a withdrawal that has not settled comes first, as its money has bought nothing yet and the next one waits
+ *  for it. Then photos of what was withdrawn, the next withdrawal, and moving the fee and tips the photos opened.
  *  `first`: this organizer has never withdrawn, so the first withdrawal only checks their exchange address. */
-export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "donorCount" | "donatedUnits" | "withdrawnUnits" | "poolUnits" | "money">, first: boolean): OwnedCauseStep {
-  const { routeId, state, money } = row, manage = `/manage/${routeId}`;
+export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "donorCount" | "donatedUnits" | "withdrawnUnits" | "poolUnits" | "unsettled" | "money">, first: boolean): OwnedCauseStep {
+  const { routeId, state, money, unsettled } = row, manage = `/manage/${routeId}`;
   const locked = money.lockedUnits !== "0", unproven = money.unprovenUnits !== "0";
-  // The contract takes no proof on a stopped or a closed cause.
-  if (state !== "Frozen" && state !== "Closed" && row.withdrawnUnits !== "0" && (unproven || locked && row.poolUnits === "0"))
+  // On a stopped cause nothing can be sent on, and it says so below.
+  if (unsettled && state !== "Frozen") {
+    if (unsettled.state !== "unread") return act("check", "Check it", manage, { why: UNSETTLED[unsettled.state], amount: unsettled.units }, true);
+    // Whether what was withdrawn arrived is unknown, so nothing says that it bought something.
+    if (row.withdrawnUnits !== "0") return wait(UNREAD, { why: UNREAD });
+  }
+  if (!causeV5PhotosOver(row) && row.withdrawnUnits !== "0" && (unproven || locked && row.poolUnits === "0"))
     return act("photos", "Add photos", manage, { amount: money.unprovenUnits, fee: money.lockedUnits,
       why: !unproven ? "Show donors what their money bought. This opens your {fee}." : locked ? "Show donors what their {amount} bought. This opens your {fee}." : "Show donors what their {amount} bought." }, true);
   if (money.toWithdrawUnits !== "0") return act("withdraw", "Withdraw", `${manage}/withdraw`,
@@ -62,22 +81,30 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
     ? over("All money is out", "All money is out and donors saw the photos.") : ENDED;
 }
 
-/** The earlier contracts pay out in stages: proof, three ratings, a day's wait, then the claim. */
-export function earlierCauseStep(key: Exclude<CauseRouteKey, "v5">, campaign: CauseV1Campaign | CauseV2Campaign, nowSeconds: bigint): OwnedCauseStep {
+const held = ({ reason, until }: CauseV2ClaimHold): OwnedCauseStep => reason === "report"
+  ? wait("Salapi is checking a report", { why: "Salapi is checking a report about this cause. The payout opens by {date}.", date: until })
+  : wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: until, clock: true });
+
+/** The earlier contracts pay out in stages: proof, three ratings, a day's wait, then the claim. `reported`: a report about
+ *  the cause is open, which holds its payouts as the server does (claimHold, app/cause-v2-actions.ts); null when unread. */
+export function earlierCauseStep(key: Exclude<CauseRouteKey, "v5">, campaign: CauseV1Campaign | CauseV2Campaign, nowSeconds: bigint, reported: boolean | null): OwnedCauseStep {
   const manage = `/manage/${causeRouteId(key, campaign.id)}`, { state } = campaign, stage = campaign.stages[campaign.currentStage];
   if (key !== "v1") {
     const cause = campaign as CauseV2Campaign;
-    const hold = causeV2Claimable(cause) ? causeV2ClaimHold(cause.stages[cause.currentStage].approvedAt, nowSeconds, false) : null;
-    if (causeV2Claimable(cause) && !hold) return act("claim", "Claim", `${manage}/claim`, { why: "Donors checked your proof. The money is ready to claim." }, true);
+    const holdOf = (index: number) => causeV2ClaimHold(cause.stages[index].approvedAt, nowSeconds, reported === true);
+    const hold = causeV2Claimable(cause) ? holdOf(cause.currentStage) : null;
+    if (causeV2Claimable(cause) && !hold) return act("claim", "Claim", `${manage}/claim`,
+      { why: reported === null ? "Donors checked your proof." : "Donors checked your proof. The money is ready to claim." }, true);
     if (causeV2ProofOpen(cause)) {
       const due = causeV2ProofDue(cause);
       return act("proof", "Upload proof", `${manage}/proof`, due ? { why: "Show donors what their money bought by {date}. After that, refunds open.", date: due }
         : { why: "Show donors what their money bought." }, true);
     }
     // Cause v4 holds the organizer's fee apart until it is claimed on its own.
-    const fee = causeV2FeeStage(cause);
-    if (fee >= 0) return act("claim", "Claim {amount}", `${manage}/payout`, { why: "Your fee is still in escrow.", amount: cause.stages[fee].organizerFee });
-    if (hold) return wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: hold.until, clock: true });
+    const fee = causeV2FeeStage(cause), feeHold = fee >= 0 ? holdOf(fee) : null;
+    if (fee >= 0 && !feeHold) return act("claim", "Claim {amount}", `${manage}/payout`, { why: "Your fee is still in escrow.", amount: cause.stages[fee].organizerFee });
+    const waits = hold ?? feeHold;
+    if (waits) return held(waits);
   } else if (state === "AwaitingProof" || state === "Approved") return wait("Nothing to do in the app", { why: "Proof and payouts for this older cause aren't in the app." });
   if (state === "Released") return over("All money is released", "All money is released. Nothing left to do.");
   if (state === "Refundable" && campaign.escrow !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });

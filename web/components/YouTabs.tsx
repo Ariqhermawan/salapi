@@ -144,12 +144,13 @@ export function YouTabs({ gifts, tabs, owned, launched, onOwned, ownerId, shown,
   const supported = gifts ? supportedCauses(gifts) : null;
   const saved = read?.saved ?? null;
   const loading = tabs === null;
-  // What waits for the organizer comes first; the tab counts it. A cause that could not be read is still theirs, so the
-  // tab leads then too, and says so.
+  // What waits for the organizer comes first; the tab counts it. A cause that could not be read, or is on a page not read
+  // yet, is still theirs, so the tab leads then too, and says so. Until anything is known, a link to this tab keeps it first.
   const mine = owned ? byNextStep(owned.causes) : [], needs = mine.filter(cause => cause.step.need).length;
   const needText = needs === 1 ? c("1 needs you") : c("{count} need you", { count: needs });
-  const causeCount = owned && !owned.problem && !hasOlderCauses(owned) ? mine.length : launched ?? (owned ? mine.length : null);
-  const leads = owned ? mine.length > 0 || owned.problem : (launched ?? 0) > 0;
+  const unfinished = owned !== null && (owned.problem || hasOlderCauses(owned));
+  const causeCount = owned && !unfinished ? mine.length : launched ?? (mine.length || null);
+  const leads = owned ? mine.length > 0 || unfinished : launched === null ? asked : launched > 0;
   const order: Tab[] = leads ? ["causes", "news", "supported", "saved"] : ["news", "supported", "saved", "causes"];
   // An empty, loading or unread tab is one short line under the tabs, without its title and lead, so You still fits one
   // phone screen (owner, 14 Dec 2026: "no news yet, yet it still scrolls a little"; 74 px over at 390 x 788).
@@ -190,7 +191,7 @@ export function YouTabs({ gifts, tabs, owned, launched, onOwned, ownerId, shown,
   if (tab === "causes") {
     const done = mine.filter(cause => cause.step.done).length, half = pick(done, mine.length), split = mine.length > 3;
     const rows = split ? mine.filter(cause => cause.step.done === (half === "done")) : mine;
-    panel = <YourCauses key={half} owned={owned} rows={rows} count={causeCount} onOwned={onOwned} toast={toast} locale={locale} c={c} none={none(done, mine.length)}
+    panel = <YourCauses owned={owned} rows={rows} half={half} count={causeCount} launched={launched} onOwned={onOwned} toast={toast} locale={locale} c={c} none={none(done, mine.length)}
       head={split ? bar(done, mine.length, needs && half === "ongoing" ? <span className={styles.private}>{needText}</span> : null) : null} />;
   } else if (tab === "news") {
     const items = newsItems;

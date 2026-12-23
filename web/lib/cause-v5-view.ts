@@ -288,6 +288,9 @@ export type CauseV5HomeRow = {
   poolUnits: string;
   /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview. */
   onProfile: boolean;
+  /** The newest withdrawal while its money has not settled at the exchange, and what should arrive; null when all of it
+   *  did. `unread`: the saved withdrawals could not be read, so nothing may say that the money arrived. */
+  unsettled: { state: Exclude<CauseV5WithdrawalState, "arrived" | "failed"> | "unread"; units: string } | null;
   money: CauseV5HomeMoney;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
