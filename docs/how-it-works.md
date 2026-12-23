@@ -35,8 +35,10 @@ Tips go to the organizer, less 1% to the Disaster Vault and 1% to Salapi.
 Because proof comes first, an organizer may have to cover costs until a stage is
 paid out. Cause v5 changes the order: the organizer can withdraw donations at
 any time before refunds open, with a public note, and each withdrawal needs a
-permit signed by Salapi. The organizer's fee and tips stay in the contract until
-there is proof. From 60 days after the deadline, donors can take back their part
+permit signed by Salapi. The first one to a new address is fixed at $15, or all
+that is left if that is less, so a wrong address costs little. The organizer's fee
+and tips stay in the contract until there is proof; donor ratings are not needed
+for that. From 60 days after the deadline, donors can take back their part
 of what was never withdrawn, less 1% to the Disaster Vault and 1% to Salapi.
 
 Only selected accounts can create a v5 cause. The first one,
