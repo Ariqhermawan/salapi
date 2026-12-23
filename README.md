@@ -86,6 +86,7 @@ This is the goal Salapi is built around, not a result we can show yet.
 The payout waits for proof. A $10 donation to a cause with a 5% organizer fee:
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 34}}}%%
 flowchart TD
   D["Donor gives $10"] --> C["Cause contract<br/>on Stellar"]
   C -->|"proof, then<br/>3 donor ratings"| O["Payout"] --> P["Cause $9.30<br/>Organizer $0.50<br/>Fixed 2% $0.20"]
@@ -99,9 +100,10 @@ flowchart TD
 The cause money can go out first, and the organizer's own pay waits for proof. The same $10, plus a $1 tip:
 
 ```mermaid
+%%{init: {"flowchart": {"rankSpacing": 34}}}%%
 flowchart TD
-  D["Donor gives $10<br/>and a $1 tip"] --> C["Cause v5 contract<br/>on Stellar"]
-  C -->|"any time,<br/>no proof first"| W["Withdrawal<br/>Cause $9.30"] -->|"then<br/>proof"| O["Organizer claims<br/>Fee $0.50<br/>Tip $0.98"]
+  D["Donor gives $10<br/>and a $1 tip"] --> C["Cause v5<br/>on Stellar"]
+  C -->|"any time,<br/>no proof first"| W["Withdrawal<br/>Cause $9.30"] -->|"after proof"| O["Organizer claims<br/>Fee $0.50<br/>Tip $0.98"]
   C -->|"never<br/>withdrawn"| R["Refund to donors"]
   classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
   class C,W main
@@ -111,7 +113,7 @@ flowchart TD
 - **The fee and tip** stay in the contract until the organizer posts proof. No donor ratings are needed.
 - **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%.
 
-The fixed 2% is split in half: one part for Salapi, one for a shared disaster
+The fixed 2% ($0.20 of the $10, $0.02 of a $1 tip) is split in half: one part for Salapi, one for a shared disaster
 fund. With no organizer fee, the cause gets $9.80. [How it works](docs/how-it-works.md)
 has the full rules and what we found in the terms of seven other donation platforms.
 
