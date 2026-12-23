@@ -12,6 +12,7 @@ import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
+import { donationsOpen } from "@/lib/cause-v5-settings";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
 import { exchangeName } from "@/lib/i18n/cause-v5";
@@ -167,15 +168,17 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   const reaches = all ? percent > 0
     ? t("From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.", { donations: money(pool), fees, share, percent })
     : t("From {donations} in donations. {fees} is fees.", { donations: money(pool), fees }) : null;
-  const empty = pool === 0n && withdrawn === 0n;
+  // Not the pool: donors can have taken every donation back.
+  const empty = view.donatedUnits === "0";
   const figure = <div className={styles.figure}><small>{over ? t("Donations left") : t("Still to withdraw")}</small><b>{money(over ? pool : all?.toCause ?? 0n)}</b></div>;
 
   const step1 = <section className={styles.card} aria-label={t("This cause's donations")} data-next={(steps.withdraw === "open" && !empty) || undefined} data-done={steps.withdraw === "done" || undefined}>
     <div className={styles.cardHead}><span className={styles.badge} aria-hidden><RiHeart3Line size={20} /></span>
       <span className={styles.text}><b>{t("This cause's donations")}</b><small>{t("From donors. Kept safe until you withdraw it.")}</small></span></div>
     {standing}
-    {empty ? <div className={styles.stackTight}><b className={kit.labelMd}>{t("No donations yet")}</b><p className={styles.small}>{t("When someone donates, the money waits here until you withdraw it.")}</p>
-      <ShareCause routeId={view.routeId} title={view.title} label={t("Share your cause")} /></div> : <>
+    {empty ? donationsOpen(view.state) ? <div className={styles.stackTight}><b className={kit.labelMd}>{t("No donations yet")}</b><p className={styles.small}>{t("When someone donates, the money waits here until you withdraw it.")}</p>
+      <ShareCause routeId={view.routeId} title={view.title} label={t("Share your cause")} /></div>
+      : <p className={styles.small}>{t("This cause closed without any donations.")}</p> : <>
       <div className={styles.phoneOnly}>{figure}{reaches ? <p className={cx(styles.small, styles.calm)}>{reaches}</p> : null}</div>
       {!view.recordsAvailable ? <div className={styles.stackTight}><p className={cx(styles.small, styles.warn)} role="alert">{t("Your withdrawals can't be loaded right now. Your money is safe. Try again in a moment.")}</p>
         <WalletButton kind="secondary" busy={busy === "read"} onClick={() => void act("read", () => actions.reconcile(view.routeId))}>{t("Try again")}</WalletButton></div>
