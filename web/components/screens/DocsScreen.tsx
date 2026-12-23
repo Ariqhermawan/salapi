@@ -90,7 +90,7 @@ function ContractRow({ contract: [key, id], copy, onCopy }: { contract: DocsCont
 export default function DocsScreen({ active, archive, sourceRef }: { active: DocsContract[]; archive: DocsContract[]; sourceRef: string }) {
   const back = useGoBack("/app");
   const { locale } = useT();
-  const copy = docsCopy(locale);
+  const copy = docsCopy(locale, active.some(([key]) => key === "causesV5"));
   const [toast, showToast] = useToast();
   const copyId = (id: string) => void (navigator.clipboard?.writeText(id) ?? Promise.reject()).then(() => showToast(copy.copied), () => showToast(copy.copyFailed));
 
