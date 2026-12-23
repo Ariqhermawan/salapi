@@ -56,15 +56,15 @@ test("no page draws anything under the menu, and its title stands level with it,
     for (const path of ["/app", "/causes", "/activity", "/you", "/learn", "/vault", "/notifications", "/saved", "/manage", "/you/account"]) {
       await page.goto(path);
       await expect(page.locator("#app-content :is(h1, [data-testid=home-wordmark])").first(), path).toBeVisible({ timeout: 30_000 });
-      for (const [width, height] of [1024, 1240, 1366, 1707].flatMap(width => [[width, 768], [width, 960]])) {
+      for (const [width, height] of [1024, 1240, 1366, 1500, 1707].flatMap(width => [[width, 768], [width, 960]])) {
         await page.setViewportSize({ width, height });
-        // Everything drawn (words, pictures, controls, and any box with a fill or a line) keeps out of the menu and 8 px
-        // under it. Donate's short-window rule once pulled its Testnet badge under the menu (23 Dec 2026).
+        // Everything drawn (words, pictures, controls, and any box with a fill or a line) keeps 12 px beside the menu
+        // and 8 px under it (1500 px is where its places stand widest). Donate's short-window rule once pulled its Testnet badge under the menu (23 Dec 2026).
         const { hit, off } = await menu(page).evaluate(nav => {
           const bar = nav.getBoundingClientRect(), main = document.querySelector("#app-content")!;
           const title = [...main.querySelectorAll("h1, [data-testid=home-wordmark]")].find(node => node.checkVisibility())!;
           const drawn = (node: Element) => { const look = getComputedStyle(node); return /^(IMG|svg|VIDEO|CANVAS|A|BUTTON|INPUT)$/.test(node.tagName) || look.backgroundImage !== "none" || !/^rgba\(.*, 0\)$/.test(look.backgroundColor) || parseFloat(look.borderTopWidth) > 0; };
-          const meets = (box: DOMRect) => box.width > 1 && box.height > 1 && box.left < bar.right && box.right > bar.left && box.top < bar.bottom + 8 && box.bottom > bar.top;
+          const meets = (box: DOMRect) => box.width > 1 && box.height > 1 && box.left < bar.right + 12 && box.right > bar.left - 12 && box.top < bar.bottom + 8 && box.bottom > bar.top;
           const hit = [...main.querySelectorAll("*")].filter(node => !node.contains(title) && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })).flatMap(node => {
             const words = [...node.childNodes].filter(child => child.nodeType === 3 && child.textContent!.trim()).flatMap(child => { const range = document.createRange(); range.selectNodeContents(child); return [...range.getClientRects()]; });
             return [...words, ...(drawn(node) ? node.getClientRects() : [])].some(meets) ? [`${node.tagName} ${node.textContent!.trim().slice(0, 40)}`] : [];

@@ -80,39 +80,20 @@ test("the phone's Home never reads the Vault: no card there shows it", async ({ 
 test.describe("the web version's Home", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 860 } });
 
-  test("fills its Vault card while the causes are still loading, and the reverse", async ({ page, baseURL }) => {
+  test("reads no Vault either, and fills its big cause once the causes are in", async ({ page, baseURL }) => {
     await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
     await quotes(page);
     const catalog = held();
     await page.route("**/api/public/cause-campaign-v1/catalog*", route => route.fulfill({ json: v1Page }));
     await page.route("**/api/public/cause-campaign-v2/catalog*", catalog.handler(route => route.fulfill({ json: v2Page })));
-    await page.route("**/api/public/disaster-vault", route => route.fulfill({ json: { ok: true, balance: "156501600000" } }));
+    let reads = 0;
+    await page.route("**/api/public/disaster-vault", route => { reads++; return route.fulfill({ json: { ok: true, balance: "156501600000" } }); });
     await page.goto("/app");
-    // The Vault's own read finished: its figure is there although the catalog is still in flight.
-    const vault = page.locator('a[href="/vault"][data-web-only]');
-    await expect(vault).toContainText("≈");
-    await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
+    await expect(page.locator("nav.sl-tabbar")).toBeVisible();
     await catalog.release();
-
-    // A visit within ten minutes draws the figure this device read while the Vault is read again (owner decision 2).
-    const again = held();
-    await page.unroute("**/api/public/disaster-vault");
-    await page.route("**/api/public/disaster-vault", again.handler(route => route.fulfill({ json: { ok: true, balance: "156501600000" } })));
-    await page.reload();
-    await expect(vault).toContainText("≈");
-    await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
-    await again.release();
-
-    // And the other way round: with no copy on the device, a slow Vault read shimmers its figure alone.
-    const pool = held();
-    await page.unroute("**/api/public/disaster-vault");
-    await page.route("**/api/public/disaster-vault", pool.handler(route => route.fulfill({ json: { ok: true, balance: "156501600000" } })));
-    await page.evaluate(() => localStorage.removeItem("salapi:home-public:v1"));
-    await page.reload();
-    await expect(page.locator("[data-home-vault-loading]")).toBeVisible();
-    await pool.release();
-    await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
-    await expect(vault).toContainText("≈");
+    await expect(page.locator("[data-web-lead] [data-hero-slide]:not([inert]) h2")).toBeVisible();
+    await expect(page.getByTestId("home-dashboard").locator('a[href^="/vault"]')).toHaveCount(0);
+    expect(reads).toBe(0);
   });
 });
 

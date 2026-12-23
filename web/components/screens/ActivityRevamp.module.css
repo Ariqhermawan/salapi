@@ -525,7 +525,7 @@
   :global(html[data-view="web"]) .screen[data-web-activity] { display: grid; grid-template-columns: minmax(0, 1fr) var(--act-side); grid-template-rows: auto minmax(0, 1fr); column-gap: var(--act-gap); row-gap: 24px; width: var(--web-col); height: 100dvh; margin: 0 auto; padding: 24px 0 20px; overflow: hidden; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .header { grid-column: 1; grid-row: 1; position: static; z-index: auto; height: 56px; padding: 0; margin: 0; } /* a grid item keeps its z-index without a position, and its box covered the tabs (no click) */
   :global(html[data-view="web"]) .screen[data-web-activity] > .header h1 { font-size: 48px; font-weight: 500; line-height: 56px; letter-spacing: -.02em; }
-  :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 280px; margin: 0; }
+  :global(html[data-view="web"]) .screen[data-web-activity] > .tabs { grid-column: 1; grid-row: 1; justify-self: end; align-self: center; width: 248px; margin: 0; } /* clear of the menu's words, the longest in Tagalog */
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .creamPanel > [data-personal-history-state] { flex: 1; min-height: 0; margin: 0 -6px 12px; padding: 4px 6px 12px; overflow-y: auto; }
   :global(html[data-view="web"]) .screen[data-web-activity] > .proofPanel { max-width: 640px; margin-bottom: 12px; overflow-y: auto; }
