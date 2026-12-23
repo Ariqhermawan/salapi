@@ -150,9 +150,9 @@ async function settled(row: CauseV5WithdrawalRow, causeWallet: string, landed: b
 /** Pays the exchange once from a `held` row and records the outcome. The cause and the reports on it are read again first:
  *  while Salapi reviews one, and once it stopped the cause, that money stays in the cause wallet. */
 async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<CauseV5WithdrawalRow> {
-  const [cause, reports] = await Promise.all([readCauseV5(row.campaignId), readCauseV5Reports(row.campaignId)]);
+  const cause = await readCauseV5(row.campaignId);
   if (!cause) throw new CauseV5Refusal("unavailable");
-  const block = sendBlock(cause.campaign, { rows: [row], reports });
+  const block = sendBlock(cause.campaign, { rows: [row], reports: await readCauseV5Reports(cause.campaign) });
   if (block) throw new CauseV5Refusal(block);
   const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId });
   const now = await readWithdrawal(row.id, row.ownerId);
@@ -256,7 +256,8 @@ export async function causeV5ConfirmAddress(intentId: string): Promise<CauseV5Vi
   try {
     const intent = await consumedReview(intentId, "cause_v5_withdraw");
     const review = record(intent.payload) ? intent.payload : {};
-    const own = await ownWithdrawal(review.withdrawalId);
+    // The first Confirm may have sent it, so for a second one a failed read is never "nothing was sent".
+    const own = await ownWithdrawal(review.withdrawalId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
     routeId = own.routeId;
     if (intent.used) throw new CauseV5Refusal("checking");
     const { row, cause } = own, to = destinationOf(review);
@@ -326,9 +327,9 @@ async function stepCause(routeId: unknown): Promise<OrganizerCause> {
 /** Pays the exchange once from a `held` send, as `forward` does for a withdrawal: the cause and the reports on it are read
  *  again first, and money that may not go out now stays in the Personal wallet. */
 async function payIncome(row: CauseV5IncomeRow, claimSequence?: bigint): Promise<CauseV5IncomeRow> {
-  const [cause, reports] = await Promise.all([readCauseV5(row.campaignId), readCauseV5Reports(row.campaignId)]);
+  const cause = await readCauseV5(row.campaignId);
   if (!cause) throw new CauseV5Refusal("unavailable");
-  const block = sendBlock(cause.campaign, { rows: [], reports });
+  const block = sendBlock(cause.campaign, { rows: [], reports: await readCauseV5Reports(cause.campaign) });
   if (block) throw new CauseV5Refusal(block);
   return sendIncome(row, cause.campaign.causeWallet, claimSequence);
 }

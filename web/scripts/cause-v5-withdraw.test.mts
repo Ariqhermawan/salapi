@@ -7,7 +7,7 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
@@ -390,6 +390,18 @@ test("money already in the cause wallet waits there too, its outcome is still to
   assert.equal(state(told.view), "sent");
 });
 
+test("a review of a report from before the cause was launched stops neither of the two payments", async () => {
+  const w = world();
+  report(w, "under_review", "v5-7", LAUNCHED - 1n);
+  assert.equal(state(await withdraw(w)), "sent");
+  const held = world();
+  held.chain.forward = "failed";
+  const id = (await withdraw(held)).withdrawals[0].id;
+  report(held, "under_review", "v5-7", LAUNCHED - 1n);
+  held.chain.forward = "ok";
+  assert.equal(await code(held.actions.causeV5SendAgain(id)), "ok");
+});
+
 /** Somewhere else: another exchange account, with its own memo. */
 const ELSEWHERE = { exchange: "binance" as const, address: key(13).publicKey(), memo: "777" };
 /** A withdrawal whose money waits in the cause wallet, because its payment to the exchange failed on Stellar. */
@@ -457,6 +469,20 @@ test("all of the held money goes to the new address at once, also above $15, and
   const back = await moveTo(w, { ...ELSEWHERE, ...TO } as typeof ELSEWHERE);
   assert.ok(back.ok);
   assert.equal(state(back.view), "arrived");
+});
+
+test("a second tap of a change of address that already paid is never told nothing was sent, whatever cannot be read", async () => {
+  const w = await held(), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "ok");
+  for (const down of ["cause_v5_withdrawals:read", "wallets:read"]) {
+    w.chain.broken.add(down);
+    assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", down);
+    w.chain.broken.clear();
+  }
+  w.chain.rpcDown = true;
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", "Stellar");
+  assert.equal(w.chain.exchangePayments.length, 1);
 });
 
 test("the address changes only while the money waits in the cause wallet", async () => {

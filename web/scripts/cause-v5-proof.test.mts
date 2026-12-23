@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import type { CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
-import { code, FIRST, FIRST_GROSS, key, report, sha256, STRANGER, USD, withdraw, world, type World } from "./cause-v5-world.mts";
+import { code, FIRST, FIRST_GROSS, key, LAUNCHED, report, sha256, STRANGER, USD, withdraw, world, type World } from "./cause-v5-world.mts";
 
 const FEE = withdrawSplit(FIRST_GROSS, 300).organizer;
 const TIPS = 3n * USD;
@@ -306,6 +306,20 @@ test("an open report holds the photos for at most 23 days from the oldest one, a
   report(w, "under_review");
   await done(w.actions.causeV5ConfirmShare(await share(w)));
   assert.deepEqual(w.chain.incomePayments, [FEE + TIPS], "a claim never waits for a report");
+});
+
+test("a report from before the cause was launched is about another one: it holds no photos, and never shortens the days of a real one", async () => {
+  const w = await withdrawn(), asked = async () => code(w.actions.causeV5PrepareProof(await form([await photo(1)])));
+  report(w, "received", "v5-7", LAUNCHED - 1n);
+  w.chain.now = LAUNCHED + 5n * 86_400n;
+  assert.equal(await asked(), "ok");
+  w.chain.now = LAUNCHED + 30n * 86_400n;
+  report(w);
+  assert.equal(await asked(), "open_report", "the older one is past day 23, and this one is not");
+  const first = await withdrawn();
+  report(first, "received", "v5-7", LAUNCHED);
+  first.chain.now = LAUNCHED + 86_400n;
+  assert.equal(await code(first.actions.causeV5PrepareProof(await form([await photo(1)]))), "open_report", "one from its first second counts");
 });
 
 test("reports that can't be read hold the photos, and say so", async () => {

@@ -7,6 +7,7 @@ import { causeV5IncomeView, type CauseV5IncomeRow } from "@/lib/cause-v5-income"
 import type { CauseV5OrganizerView, CauseV5PublicView } from "@/lib/cause-v5-view";
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
@@ -52,15 +53,17 @@ async function passkeyWallet(ownerId: string): Promise<boolean> {
   return data.custody === "turnkey";
 }
 
-/** The open reports on `v5-<id>`, read now, or null when they cannot be read: then no money moves and no proof is posted.
- *  Two reads of one row each, so any number of reports on one cause can hide neither answer. */
-export async function readCauseV5Reports(id: bigint): Promise<CauseV5Reports | null> {
+/** The open reports on this cause, read now, or null when they cannot be read: then no money moves and no proof is posted.
+ *  Two reads of one row each, so any number of reports on one cause can hide neither answer. A report names only the
+ *  cause's number, and every deployment counts from 1 again, so one from before this cause's launch is about another. */
+export async function readCauseV5Reports({ id, createdAt }: Pick<CauseV5Campaign, "id" | "createdAt">): Promise<CauseV5Reports | null> {
   const oldest = async (...statuses: CauseReportStatus[]) => {
     const { data, error } = await createSupabaseAdmin().from("cause_reports").select("created_at").eq("cause_id", `v5-${id}`)
-      .in("status", statuses).order("created_at", { ascending: true }).limit(1).abortSignal(AbortSignal.timeout(4_000));
+      .gte("created_at", new Date(ledgerMs(createdAt)).toISOString()).in("status", statuses)
+      .order("created_at", { ascending: true }).limit(1).abortSignal(AbortSignal.timeout(4_000));
     if (error || !Array.isArray(data)) throw new Error("Cause reports are unavailable.");
     // A day nobody can read is a RangeError here, so it is never taken for "no report".
-    return data.length ? BigInt(Math.floor(Date.parse(String(data[0].created_at)) / 1000)) : null;
+    return data.length ? BigInt(Date.parse(String(data[0].created_at))) / 1000n : null;
   };
   try {
     const [open, underReview] = await Promise.all([oldest("received", "under_review"), oldest("under_review")]);
@@ -77,7 +80,7 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   if (!read) throw new CauseV5Refusal("unavailable");
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
   const [rows, income, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null),
-    readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Reports(route.id), causeV5Pages(read.contractId, [read.campaign])]);
+    readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Reports(read.campaign), causeV5Pages(read.contractId, [read.campaign])]);
   return { wallet, ...read, rows, income, passkey, reports, photoUrl: pages.get(route.id)?.photos[0] ?? null };
 }
 
