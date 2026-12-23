@@ -1,5 +1,6 @@
 import type { CauseBudgetLine } from "./cause-budget.ts";
 import type { CausePartner } from "./cause-partner.ts";
+import type { CauseV5SettingChange } from "./cause-v5-settings.ts";
 import type { CauseBeneficiaryProof } from "./cause-v2-view.ts";
 import type { UsdcBalanceRefusedResult, UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import type { UsdcBalanceUnavailableResult, UsdcShortfallResult } from "./usdc-spend-check.ts";
@@ -13,11 +14,11 @@ export type CauseV5Network = "testnet" | "mainnet";
 export type CauseV5Exchange = "binance" | "other";
 
 /** Why an action is off. `under_review`: the team is reviewing a report, so no money goes out. `open_report`: any report
- *  is open, which holds the photos for at most 23 days. */
+ *  is open, which holds the photos for at most 23 days. `ended`: donations are over, so they cannot be paused or ended. */
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
   | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
-  | "proof_needed" | "nothing_to_claim" | "unavailable";
+  | "proof_needed" | "nothing_to_claim" | "ended" | "unavailable";
 export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
 
 /** One withdrawal as Stellar recorded it, for donors. The exchange, its address and its memo are never in here. */
@@ -176,6 +177,8 @@ export type CauseV5OrganizerView = {
   steps: { withdraw: CauseV5StepState; proof: CauseV5StepState; share: CauseV5StepState };
   /** `send`: whether money already in the cause wallet (a `not_sent` withdrawal) may go on to the exchange. */
   can: { withdraw: CauseV5Capability; send: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
+  /** `donations`: pause, resume and end. `listing`: hide and show. */
+  settings: { unlisted: boolean; donations: CauseV5Capability; listing: CauseV5Capability };
   /** For `destination`. A changed address or memo is always `kind: "first"` again; prepareWithdraw answers the figures. */
   rule: CauseV5WithdrawRule;
   /** The rule for a new address, for the sheet behind "Change". */
@@ -321,4 +324,9 @@ export type CauseV5OrganizerActions = {
   confirmProof(intentId: string): Promise<CauseV5ViewResult>;
   prepareShare(routeId: string): Promise<{ ok: true; intentId: string; expiresAt: number; amountUnits: string } | CauseV5Failure>;
   confirmShare(intentId: string): Promise<CauseV5ViewResult>;
+  /** Reviews one change of the settings. Nothing changes yet. */
+  prepareSetting(routeId: string, change: CauseV5SettingChange): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  confirmSetting(intentId: string): Promise<CauseV5ViewResult>;
+  /** What became of a setting nobody saw land: `checking` while that is still unknown. Never sends. */
+  checkSetting(routeId: string): Promise<CauseV5ViewResult>;
 };

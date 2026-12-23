@@ -17,6 +17,7 @@ import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import CauseSettings from "./CauseSettings";
 import { cx, ends, lastFour, receiptHref, useCauseV5 } from "./parts";
 import ProofSheet from "./ProofSheet";
 import WithdrawSheet, { type WithdrawStart } from "./WithdrawSheet";
@@ -235,6 +236,7 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <button type="button" className={kit.iconBtn} aria-label={t("Back")} onClick={goBack}><RiArrowLeftSLine size={20} aria-hidden /></button>
       <Thumb src={view.photoUrl} size={44} />
       <h1>{view.title}</h1>
+      <CauseSettings view={view} actions={actions} onView={setView} />
     </header>
     <ol className={styles.rail} aria-label={t("Steps")}>
       <Step n={1} state={steps.withdraw} busy={waiting} done={t("Done")} locked={t("Locked")}>{step1}</Step>

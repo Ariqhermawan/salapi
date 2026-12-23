@@ -5,6 +5,7 @@ import {
   causeV5CheckDestination, causeV5ConfirmAddress, causeV5ConfirmProof, causeV5ConfirmShare, causeV5ConfirmWithdraw, causeV5MarkSeen,
   causeV5PrepareAddress, causeV5PrepareProof, causeV5PrepareShare, causeV5PrepareWithdraw, causeV5Reconcile, causeV5SendAgain,
 } from "@/app/cause-v5-actions";
+import { causeV5CheckSetting, causeV5ConfirmSetting, causeV5PrepareSetting } from "@/app/cause-v5-settings-actions";
 import ManageScreen from "@/components/cause-v5/ManageScreen";
 import type { CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
 import { causeV5RouteId } from "@/lib/cause-deployment";
@@ -18,6 +19,7 @@ const ACTIONS: CauseV5OrganizerActions = {
   checkDestination: causeV5CheckDestination, prepareWithdraw: causeV5PrepareWithdraw, confirmWithdraw: causeV5ConfirmWithdraw, sendAgain: causeV5SendAgain,
   prepareAddress: causeV5PrepareAddress, confirmAddress: causeV5ConfirmAddress, reconcile: causeV5Reconcile, markSeen: causeV5MarkSeen, prepareProof: causeV5PrepareProof, confirmProof: causeV5ConfirmProof,
   prepareShare: causeV5PrepareShare, confirmShare: causeV5ConfirmShare,
+  prepareSetting: causeV5PrepareSetting, confirmSetting: causeV5ConfirmSetting, checkSetting: causeV5CheckSetting,
 };
 
 /**

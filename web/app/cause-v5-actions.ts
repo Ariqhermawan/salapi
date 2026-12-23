@@ -12,12 +12,12 @@ import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
-import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
+import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, sendOrganizerStep } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
-import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
-import { nowSeconds, organizerCauseV5View, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
+import { causeV5Failure as failure, consumedReview, record } from "@/lib/server/causeV5Request";
+import { failureOn, latest, nowSeconds, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
@@ -37,17 +37,6 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
 /** How often a payment Stellar just confirmed is asked for again, while the RPC node that answers has not seen it yet. */
 const SETTLE_TRIES = 4;
 const SETTLE_PAUSE_MS = 1_000;
-
-/** The same refusal with the cause as it is now, so a stale screen catches up. */
-async function failureOn(routeId: unknown, error: unknown): Promise<CauseV5Failure> {
-  const failed = failure(error);
-  const view = await readOrganizerCause(routeId).then(organizerCauseV5View, () => null);
-  return view ? { ...failed, view } : failed;
-}
-
-async function latest(routeId: string): Promise<CauseV5ViewResult> {
-  return { ok: true, view: organizerCauseV5View(await readOrganizerCause(routeId)) };
-}
 
 function destinationOf(input: unknown): ExchangeDestination {
   if (!record(input) || input.exchange !== "binance" && input.exchange !== "other" || typeof input.address !== "string"
@@ -335,18 +324,7 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
       await closeOrganizerStep(step, "failed");
       throw new CauseV5Refusal("checking");
     }
-    // From here it may have landed, so only Stellar's answer counts, never an error.
-    let status: OrganizerStepStatus = "submitting", feeRefused = false;
-    try {
-      const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
-      feeRefused = !sent.ok && networkFeeRefused(sent.error);
-      if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
-      // Without a hash it never left (the sponsor refused the fee, say), so it can be reviewed again at once.
-      else if (!sent.hash) await closeOrganizerStep(step, status = "failed");
-      else status = await settleOrganizerStep(step);
-    } catch (error) { failure(error); }
-    if (feeRefused) throw new CauseV5Refusal("network_fee");
-    if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
+    await sendOrganizerStep(step, signing, intent.transactionXdr, expected);
     return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
