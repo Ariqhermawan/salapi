@@ -426,14 +426,14 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           <strong className={donate.value}>{routedSplit ? formatUsdcExact(routedSplit.organizer) : reviewedAmount}<small>{routedSplit ? "98%" : "100%"}</small></strong>
           <span className={donate.slot} />
         </div></section>
-        {/* A USDC tip goes through the tip router: 1% to the Disaster Vault and 1% to Salapi. An XLM tip goes whole. */}
+        {/* A USDC tip goes through the tip router: 1% to disaster relief (the Vault contract) and 1% to Salapi. An XLM tip goes whole. */}
         <section className={donate.breakdown}>
           {routedSplit ? <div className={donate.row} data-tip-row="vault"><span className={`${donate.rowIcon} ${donate.vaultIcon}`} aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Donate's Review */}
             <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-            <span className={donate.rowMain}><strong>{c("Disaster Vault")}</strong></span>
+            <span className={donate.rowMain}><strong>{c("Disaster relief")}</strong></span>
             <strong className={donate.value}>{formatUsdcExact(routedSplit.vault)}<small>1%</small></strong>
-            <span className={donate.slot}><button type="button" className={donate.info} aria-label={cc("What is the Disaster Vault?")} aria-haspopup="dialog"
+            <span className={donate.slot}><button type="button" className={donate.info} aria-label={cc("What is the disaster relief share?")} aria-haspopup="dialog"
               onClick={() => setVaultInfo(true)}><RiInformationFill size={18} aria-hidden="true" /></button></span></div> : null}
           <div className={donate.row} data-tip-row="platform"><span className={donate.rowIcon} aria-hidden="true"><RiPercentLine size={20} /></span>
             <span className={donate.rowMain}><strong>{cc("Platform fee")}</strong></span>
@@ -472,7 +472,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     <div className={styles.content}>
       <section className={styles.recipient} aria-label={c("To")}>
         <AccountAvatar name={handle.replaceAll("_", " ")} photoUrl={organizerPhoto} size={48} alt="" />
-        <div><strong>@{handle}</strong><small>{usdcMode ? c("98% goes to @{handle}’s own wallet, 1% to the Disaster Vault and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle })
+        <div><strong>@{handle}</strong><small>{usdcMode ? c("98% goes to @{handle}’s own wallet, 1% to disaster relief and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle })
           : c("Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.", { handle })}</small></div>
       </section>
       {unresolved ? <Card>

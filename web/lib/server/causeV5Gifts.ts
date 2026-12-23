@@ -3,6 +3,8 @@ import "server-only";
 import { Networks, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { tipSplit } from "@/lib/cause-v5-money";
 import type { CauseV5Gift, CauseV5GiftFigures, CauseV5PublicGift } from "@/lib/cause-v5-view";
+import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -167,16 +169,43 @@ export async function readPayment(owner: GiftOwner, action: "donate" | "refund",
   return (await readPayments(owner, action, by, 1))[0] ?? null;
 }
 
-/** The causes this wallet gave to, the newest gift first. One whose outcome nobody saw counts: the contract knows.
- *  ponytail: from its newest 1,000 gifts, the most the database answers at once. */
-export async function causesGivenTo({ ownerId, address }: GiftOwner): Promise<bigint[]> {
+/** The causes this wallet gave to, the newest gift first, each with when its first one was saved. One whose outcome nobody
+ *  saw counts: the contract knows. ponytail: from its newest 1,000 gifts, the most the database answers at once. */
+async function causesGivenTo({ ownerId, address }: GiftOwner): Promise<Map<bigint, number>> {
   const contractId = causeDeployment("v5")?.contractId;
   if (!contractId) throw new Error("The saved donor payments could not be read.");
-  const { data, error } = await createSupabaseAdmin().from(TABLE).select("campaign_id").eq("owner_id", ownerId).eq("wallet_address", address)
+  const { data, error } = await createSupabaseAdmin().from(TABLE).select("campaign_id,created_at").eq("owner_id", ownerId).eq("wallet_address", address)
     .eq("contract_id", contractId).eq("action", "donate").in("status", ["submitting", "pending", "confirmed"])
     .order("created_at", { ascending: false }).limit(1_000).abortSignal(timeout());
   if (error || !Array.isArray(data)) throw new Error("The saved donor payments could not be read.");
-  return [...new Set(data.map(row => String(row.campaign_id)))].map(BigInt);
+  // Newest first, so the last one kept for a cause is its first gift.
+  return new Map(data.map(row => [BigInt(String(row.campaign_id)), Date.parse(String(row.created_at)) || 0]));
+}
+
+/** How many causes are asked at the same time. */
+const AT_ONCE = 40;
+
+/** Asks about each one, a few at a time. `complete`: false when an answer is missing. */
+export async function settledInTurn<T, R>(items: readonly T[], ask: (item: T) => Promise<R>): Promise<{ values: R[]; complete: boolean }> {
+  const read: PromiseSettledResult<R>[] = [];
+  for (let from = 0; from < items.length; from += AT_ONCE) read.push(...await Promise.allSettled(items.slice(from, from + AT_ONCE).map(ask)));
+  return { values: read.flatMap(one => one.status === "fulfilled" ? [one.value] : []), complete: read.every(one => one.status === "fulfilled") };
+}
+
+/** A cause this wallet gave to, as the contract has it now, and when its first gift was saved. */
+export type GivenCause = { contractId: string; campaign: CauseV5Campaign; since: number };
+
+/** Every cause this wallet gave to, the newest gift first. `complete`: false when one is missing because it could not be
+ *  read. Nothing is read while the switch is off. */
+export async function givenCauses(donor: GiftOwner): Promise<{ causes: GivenCause[]; complete: boolean }> {
+  if (causeV5Phase() === "off") return { causes: [], complete: true };
+  const given = await causesGivenTo(donor).catch(() => null);
+  const { values: causes, complete } = await settledInTurn([...given ?? []], async ([id, since]): Promise<GivenCause> => {
+    const cause = await readCauseV5(id);
+    if (!cause) throw new Error("The cause is unavailable.");
+    return { ...cause, since };
+  });
+  return { causes, complete: given !== null && complete };
 }
 
 /** ponytail: how many of a wallet's newest payments to one cause are compared. An open one keeps newer ones out, so only

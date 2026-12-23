@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Keypair } from "@stellar/stellar-sdk";
+import { Account, Contract, Keypair, Networks, StrKey, TransactionBuilder, nativeToScVal, type Transaction, type xdr } from "@stellar/stellar-sdk";
 import {
   passkeyWalletsConfigured, isPasskeyWalletHost, passkeyLinkMessage, passkeyWalletHostRoute, passkeyWalletOrigins, turnkeySignatureBase64,
 } from "../lib/passkey-wallet.ts";
+import { describeTransaction } from "../lib/passkey-review.ts";
 
 // Passkey wallets (docs/noncustodial-wallet/DESIGN.md), allowlist only. No request leaves the process and no key below
 // is real.
@@ -124,4 +125,36 @@ test("wallet pages: every signature asks the passkey, and the approve page reads
   assert.doesNotMatch(page, /StamperType\.ApiKey/);
   assert.match(page, /TransactionBuilder\.fromXDR\(review\.transactionXdr, Networks\.TESTNET\)/);
   assert.match(page, /operation\.masterWeight !== 0 \|\| operation\.signer !== undefined/);
+});
+
+test("approve page: a Cause v5 gift or refund reads in words, and any other call is shown raw", () => {
+  const wallet = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey(), other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8)).publicKey();
+  const v5 = StrKey.encodeContract(Buffer.alloc(32, 34)), unknown = StrKey.encodeContract(Buffer.alloc(32, 35));
+  const u64 = (value: bigint) => nativeToScVal(value, { type: "u64" }), i128 = (value: bigint) => nativeToScVal(value, { type: "i128" });
+  const who = (address: string) => nativeToScVal(address, { type: "address" });
+  // As the page gets it: a prepared transaction back from its XDR.
+  const lines = (contract: string, name: string, ...args: xdr.ScVal[]) => {
+    const built = new TransactionBuilder(new Account(wallet, "1"), { fee: "100", networkPassphrase: Networks.TESTNET })
+      .addOperation(new Contract(contract).call(name, ...args)).setTimeout(60).build();
+    return describeTransaction(TransactionBuilder.fromXDR(built.toXDR(), Networks.TESTNET) as Transaction, v5);
+  };
+  const short = `Cause contract ${v5.slice(0, 4)}…${v5.slice(-4)}`;
+  assert.deepEqual(lines(v5, "donate", u64(12n), who(wallet), i128(125_000_000n), i128(5_000_000n)),
+    ["Donate $12.50 USDC to cause 12", "Tip $0.50 USDC to its organizer", short]);
+  // A small amount keeps every digit it has, and no tip is said, not left out.
+  assert.deepEqual(lines(v5, "donate", u64(12n), who(wallet), i128(10_000_001n), i128(0n)), ["Donate $1.0000001 USDC to cause 12", "No tip", short]);
+  assert.deepEqual(lines(v5, "refund", u64(12n), who(wallet)),
+    ["Take back your refund from cause 12", "The cause contract works out the amount and pays it to this wallet", short]);
+  // The same call on another contract, for another wallet, with other values, or another function: raw, never in words.
+  for (const raw of [
+    lines(unknown, "donate", u64(12n), who(wallet), i128(125_000_000n), i128(0n)),
+    lines(v5, "donate", u64(12n), who(other), i128(125_000_000n), i128(0n)),
+    lines(v5, "donate", u64(12n), who(wallet), i128(-125_000_000n), i128(0n)),
+    lines(v5, "donate", u64(12n), who(wallet), i128(125_000_000n)),
+    lines(v5, "refund", u64(12n), who(other)),
+    lines(v5, "claim_income", u64(12n)),
+  ]) assert.match(raw[0], /^(?:donate|refund|claim_income) on C[A-Z2-7]{7}…$/);
+  // "amount" is for money only: a long id or time is shown as it is, and a small amount is not left as bare units.
+  assert.deepEqual(lines(unknown, "pay", u64(1_798_761_600n), i128(500_000n)).slice(1), ["1798761600", "amount 0.05 (7-decimal units)"]);
+  assert.match(read("../app/passkey-wallet/sign/page.tsx"), /causeV5=\{CONTRACTS\.causeCampaignV5Usdc\}/, "the contract it knows is the pinned one");
 });

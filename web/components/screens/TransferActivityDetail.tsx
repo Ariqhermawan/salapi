@@ -241,7 +241,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   async function share() {
     if (gift && context) { setSharing("poster"); return; }
     if (plainTransfer) { setSharing("transfer"); return; }
-    if (kind === "vault" && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
+    // The Vault's own poster invites people to it, so only while its page opens for this row (lib/wallet-activity.ts).
+    if (kind === "vault" && purposeHref && receipt?.asset.code === "XLM") { setSharing("vault"); return; }
     try {
       if (navigator.share) await navigator.share({ text: `${receiptTitle(receipt!, locale)} · ${atTime ? signedAmount : `${sign}${native}`} · Salapi`, ...(hiddenTipper ? {} : { url: stellar }) });
       else { await navigator.clipboard.writeText(stellar); showToast(t("linkCopied")); }
@@ -302,7 +303,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
           <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
           <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
           <strong className={review.value}>{splitAmount(split.vault)}<small>{shares?.vault}</small></strong>
-          {infoButton("vault", c("What is the Disaster Vault?"))}</div>
+          {infoButton("vault", c("What is the disaster relief share?"))}</div>
         <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
           <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
           <strong className={review.value}>{splitAmount(split.platform)}<small>{shares?.salapi}</small></strong>

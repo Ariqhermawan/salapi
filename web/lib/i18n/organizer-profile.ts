@@ -30,7 +30,7 @@ export const ORGANIZER_PROFILE_COPY = {
   // Tip the organizer (owner request, 5 Dec 2026): straight to the organizer's own wallet, with a public history.
   "Tip": ["Tip", "Beri tip", "Tặng tip"],
   "Tips": ["Mga tip", "Tip", "Tip"],
-  "Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to the Disaster Vault and 1% to Salapi. Every tip is on Stellar Testnet.": ["Napupunta ang mga tip sa sariling wallet ni @{handle}, hindi sa fundraiser: 98% sa kanila, 1% sa Disaster Vault at 1% sa Salapi. Naka-record sa Stellar Testnet ang bawat tip.", "Tip masuk ke wallet pribadi @{handle}, bukan ke galang dana: 98% untuknya, 1% ke Disaster Vault, dan 1% ke Salapi. Setiap tip tercatat di Stellar Testnet.", "Tip vào ví riêng của @{handle}, không vào mục đích nào: 98% cho họ, 1% vào Disaster Vault và 1% cho Salapi. Mọi lượt tip đều được ghi trên Stellar Testnet."],
+  "Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.": ["Napupunta ang mga tip sa sariling wallet ni @{handle}, hindi sa fundraiser: 98% sa kanila, 1% sa tulong sa sakuna at 1% sa Salapi. Naka-record sa Stellar Testnet ang bawat tip.", "Tip masuk ke wallet pribadi @{handle}, bukan ke galang dana: 98% untuknya, 1% untuk bantuan bencana, dan 1% untuk Salapi. Setiap tip tercatat di Stellar Testnet.", "Tip vào ví riêng của @{handle}, không vào mục đích nào: 98% cho họ, 1% cho cứu trợ thiên tai và 1% cho Salapi. Mọi lượt tip đều được ghi trên Stellar Testnet."],
   "Organizer received": ["Natanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],
   "No tips yet": ["Wala pang tip", "Belum ada tip", "Chưa có lượt tip nào"],
   "Be the first to thank @{handle} with a tip.": ["Ikaw na ang unang mag-thank you kay @{handle} gamit ang tip.", "Yuk, jadi yang pertama berterima kasih ke @{handle} lewat tip.", "Hãy là người đầu tiên gửi lời cảm ơn @{handle} bằng một lượt tip."],
@@ -141,6 +141,9 @@ export const ORGANIZER_PROFILE_COPY = {
   "Transaction": ["Transaction", "Transaksi", "Giao dịch"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "Posted proof for stage {n}": ["Nag-post ng proof para sa stage {n}", "Mengunggah bukti untuk tahap {n}", "Đã đăng bằng chứng cho giai đoạn {n}"],
+  // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
+  "Posted proof": ["Nag-post ng proof", "Mengunggah bukti", "Đã đăng bằng chứng"],
+  "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Started a cause": ["Nagsimula ng fundraiser", "Memulai galang dana", "Đã bắt đầu một mục đích"],
   "Update · {cause}": ["Update · {cause}", "Kabar · {cause}", "Cập nhật · {cause}"],

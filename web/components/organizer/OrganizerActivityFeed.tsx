@@ -12,6 +12,7 @@ import { formatCauseDate } from "@/lib/cause-date";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
+import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
 import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
 import type { OrganizerActivityItem } from "@/lib/organizer-activity";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -50,26 +51,28 @@ export default function OrganizerActivityFeed({ handle, items, onRetry }: { hand
       {items.map(item => {
         const Icon = ICON[item.kind];
         const route = `${item.cause.version}-${item.cause.id}`;
-        // An update opens the cause at Proof, the tab that holds it.
-        const tab = item.kind === "update" ? "proof" as const : undefined;
+        // An update or a proof opens the cause at Proof, the tab that holds it.
+        const tab = item.kind === "update" || item.kind === "proof" ? "proof" as const : undefined;
         const causeHref = item.cause.version === "v1" ? causeV1DetailPath(item.cause.id, { tab }) : `/cause/${route}${tab ? `?tab=${tab}` : ""}`;
         // A seeded example cause reads in the viewer's language; any other cause as written.
         const causeTitle = item.cause.version === "v1" ? item.cause.title : seedCauseTitle({ routeId: route }, item.cause.title, locale);
-        const title = item.kind === "update" ? item.title : item.kind === "proof" ? c("Posted proof for stage {n}", { n: item.stage ?? 1 })
-          : item.kind === "release" ? c("Withdrew {amount}", { amount: amount(item) }) : c("Started a cause");
+        const title = item.kind === "update" ? item.title : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
+          : item.kind === "release" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: amount(item) }) : c("Started a cause");
         const confirmed = item.kind === "proof" || item.kind === "release";
         return <article key={item.id} className={styles.caItem} data-activity-kind={item.kind}>
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><Icon size={18} /></span>
           <div className={styles.caMain}>
             <p className={styles.labelSm}>@{handle}<span className={`${styles.paraXs} ${styles.sub}`}>{" · "}{ready ? formatCauseDate(seconds(item.at), locale) : ""}</span></p>
             <p className={`${styles.paraSm} ${styles.tabular}`}>{title}</p>
+            {item.note ? <p className={`${styles.paraXs} ${styles.sub}`}>{withdrawalNoteText(item.note, locale)}</p> : null}
             <p className={`${styles.caBubble} ${styles.paraSm}`}>{item.kind === "update" ? item.body : causeTitle}</p>
             {item.kind === "update" && item.media?.length ? <div className={styles.pfPhotos}>
               {item.media.map(media => media.type === "video"
                 ? <video key={media.url} src={media.url} muted playsInline controls />
                 : <MediaImg key={media.url} src={media.url} alt="" loading="lazy" sizes="88px" maxWidth={256} />)}
             </div> : null}
-            <p className={styles.caMeta}>
+            {/* Too narrow for both: the link takes its own line, rather than a word broken in the middle. */}
+            <p className={styles.caMeta} style={{ flexWrap: "wrap" }}>
               {confirmed ? <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{item.kind === "proof" ? c("Proof on Stellar") : c("Confirmed Testnet")}</span>
                 : <span className={`${styles.paraXs} ${styles.sub}`} style={{ minWidth: 0 }}>{item.kind === "update" ? c("Update · {cause}", { cause: causeTitle }) : c("Started")}</span>}
               {confirmed && item.transactionHash

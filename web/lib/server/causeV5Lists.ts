@@ -5,6 +5,7 @@ import { causeTrendStats } from "@/lib/cause-trending";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
+import { ledgerMs } from "@/lib/ledger-time";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
@@ -35,7 +36,7 @@ async function readPage(contractId: string, before: bigint, limit = PAGE): Promi
 }
 
 /** Every cause this account launched, newest first, hidden and ended ones too: any of them may still hold money. */
-export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
+export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise<Array<{ contractId: string; campaign: CauseV5Campaign }>> {
   // Asked first, from the database: someone who never launched one costs no read on Stellar.
   if (!await hasLaunchedCauseV5(ownerId)) return [];
   const { contractId } = await verifiedCauseV5();
@@ -43,11 +44,19 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
   // ponytail: one read per 20 causes ever launched, side by side; give the drafts table an index by organizer past a few hundred.
   const older: Array<ReturnType<typeof readPage>> = [];
   for (let before = first.newest - BigInt(PAGE) + 1n; before > 1n; before -= BigInt(PAGE)) older.push(readPage(contractId, before));
-  const mine = [first, ...await Promise.all(older)].flatMap(page => page.campaigns).filter(campaign => campaign.creator === wallet);
-  const pages = await causeV5Pages(contractId, mine);
-  return mine.map(campaign => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
-    state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
-    withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString() }));
+  return [first, ...await Promise.all(older)].flatMap(page => page.campaigns).flatMap(campaign => campaign.creator === wallet ? [{ contractId, campaign }] : []);
+}
+
+/** The same, as the rows Home and Your causes draw. */
+export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
+  const mine = await ownedCampaignsV5(ownerId, wallet);
+  if (!mine.length) return [];
+  const pages = await causeV5Pages(mine[0].contractId, mine.map(({ campaign }) => campaign));
+  return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
+    state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
+    donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
+    withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
+    poolUnits: campaign.pool.toString() }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";
@@ -70,6 +79,10 @@ function catalogCause(campaign: CauseV5Campaign, row: Awaited<ReturnType<typeof 
     total: donated, netTotal: donated, state: open(campaign) ? "Funding" : "Closed", paused: campaign.state === "Paused",
     donorCount: campaign.donorCount, recentDonorCount: null, recurring: false };
 }
+
+/** One cause's card wherever its organizer is shown in public: null for one the Causes list leaves out. */
+export const publicCauseV5Card = (campaign: CauseV5Campaign, row: Parameters<typeof catalogCause>[1]): CauseV2CatalogCause | null =>
+  listed(campaign, true) ? catalogCause(campaign, row) : null;
 
 /** One page of the public catalog, in the shape of the v3 and v4 ones. `offset` counts causes from the newest. */
 export async function publicCauseV5Catalog(offset: number, browse: boolean): Promise<CauseV2CatalogResult> {

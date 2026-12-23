@@ -18,6 +18,9 @@ import { causeV1DetailPath, causeV1DonationPath, type CauseV1DonationStep } from
 import PrototypeFeeStory, { donorStoryStart, type FeeStorySlide } from "./PrototypeFeeStory";
 import styles from "./PrototypeDonationScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { VAULT_HIDDEN } from "@/lib/vault-key";
+import { useT } from "@/components/I18nProvider";
+import { causeCopy } from "@/lib/i18n/cause-v42";
 
 type DonationPreview = Extract<Awaited<ReturnType<typeof causeV1PrepareDonation>>, { ok: true }>;
 type DonationReceipt = {
@@ -91,8 +94,8 @@ function donorStory(inStages: boolean): FeeStorySlide[] {
   return [
     { art: art("work"), title: "Helping takes real work", body: "The organizer shops, travels, delivers the help and posts proof, often over many days." },
     { art: art("share"), title: "So they set a small share", body: "Up to 5%, set before the cause opens and never raised later. It covers their fuel, phone data and time. Some organizers choose 0%." },
-    { art: art("split"), title: "Where your $10 goes", body: "At least $9.30 reaches the people in need. Up to $0.50 goes to the organizer, $0.10 keeps Salapi going and $0.10 goes to the Disaster Vault." },
-    { art: art("vault"), title: "What's the Disaster Vault?", body: "A shared emergency fund. Every donation adds 1%, and when a flood, typhoon or earthquake strikes, 20% of the fund goes to two NGOs working on that disaster." },
+    { art: art("split"), title: "Where your $10 goes", body: "At least $9.30 reaches the people in need. Up to $0.50 goes to the organizer, $0.10 keeps Salapi going and $0.10 goes to disaster relief." },
+    { art: art("vault"), title: "What's the 1% for disaster relief?", body: "A shared emergency fund. Every donation adds 1%, and when a flood, typhoon or earthquake strikes, 20% of the fund goes to two NGOs working on that disaster." },
     inStages
       ? { art: art("stages"), title: "Paid in stages", body: "The need is checked before the cause opens. The organizer gets the family's part in stages, each unlocked by receipts for the last. Their own share waits for proof of delivery and your rating." }
       : { art: art("two-steps"), title: "Paid in two steps", body: "The need is checked before the cause opens, and the family's part goes straight to them. The organizer's share waits until they prove delivery and donors like you rate it." },
@@ -127,6 +130,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const [receiptError, setReceiptError] = useState("");
   const [story, setStory] = useState<StoryKey | null>(null);
   const [vaultInfo, setVaultInfo] = useState(false);
+  const t = causeCopy(useT().locale);
   const [copied, setCopied] = useState(false);
   const focusReturnRef = useRef<HTMLElement | null>(null);
   const overlayWasOpen = useRef(false);
@@ -412,7 +416,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
   const shareReceipt = async () => {
     if (!receipt) return;
     const url = `${window.location.origin}${detailPath}`;
-    const text = `I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}, organized by ${organizer}. 1% goes to the Disaster Vault for disasters.`;
+    const text = `I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}, organized by ${organizer}. 1% goes to disaster relief.`;
     try {
       if (navigator.share) await navigator.share({ title: `I gave to ${campaign.title}`, text, url });
       else { await navigator.clipboard.writeText(`${text} ${url}`); setCopied(true); window.setTimeout(() => setCopied(false), 1600); }
@@ -491,8 +495,8 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
           </div></section>
           <section className={styles.breakdown}>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`}><Image src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-              <span className={styles.rowMain}><strong>Disaster Vault</strong></span><strong className={styles.value}>{vaultShare ?? "—"}<small>{percentOf(split.vaultFeeStroops, split.amountStroops)}</small></strong>
-              <button type="button" aria-label="What is the Disaster Vault?" aria-haspopup="dialog" onClick={event => openVaultInfo(event.currentTarget)}><Info size={18} /></button></div>
+              <span className={styles.rowMain}><strong>{t("Disaster relief")}</strong></span><strong className={styles.value}>{vaultShare ?? "—"}<small>{percentOf(split.vaultFeeStroops, split.amountStroops)}</small></strong>
+              <button type="button" aria-label={t("What is the disaster relief share?")} aria-haspopup="dialog" onClick={event => openVaultInfo(event.currentTarget)}><Info size={18} /></button></div>
             <div className={styles.row}><span className={styles.rowIcon}>%</span><span className={styles.rowMain}><strong>Platform fee</strong></span>
               <strong className={styles.value}>{platformShare ?? "—"}<small>{percentOf(split.salapiFeeStroops, split.amountStroops)}</small></strong>
               <button type="button" aria-label="What is the platform fee?" aria-haspopup="dialog" onClick={event => openStory("platform", event.currentTarget)}><Info size={18} /></button></div>
@@ -521,7 +525,7 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
             {cover && <MediaImage src={cover} width={370} height={150} alt="" />}
             <strong>{formatUsd(Number(receipt.amountUsd))}</strong>
             <span>{`I gave ${formatUsd(Number(receipt.amountUsd))} to ${campaign.title}.`}</span>
-            <small>{`Organized by ${organizer} · 1% goes to the Disaster Vault for disasters.`}</small>
+            <small>{`Organized by ${organizer} · 1% goes to disaster relief.`}</small>
           </figure>
           <a className={styles.txLink} href={`https://stellar.expert/explorer/testnet/tx/${tx}`} target="_blank" rel="noreferrer">View transaction on Stellar</a>
         </> : <>
@@ -560,15 +564,15 @@ export default function CauseV1DonationScreen({ campaign, metadata: metadataValu
         <div className={styles.sheetHandle} /><PrototypeFeeStory key={story} slides={storySlides}
           start={donorStoryStart[story]} ariaLabel="Where your donation goes" onDone={closeOverlays} />
       </section>}
-      {vaultInfo && <section className={styles.helpSheet} role="dialog" aria-modal="true" aria-label="Disaster Vault" onClick={event => event.stopPropagation()}>
+      {vaultInfo && <section className={styles.helpSheet} role="dialog" aria-modal="true" aria-label={t("Disaster relief")} onClick={event => event.stopPropagation()}>
         <div className={styles.sheetHandle} /><figure className={styles.vaultStory}>
             <Image src="/prototype-fee-story/illo-vault.png" width={400} height={220} alt="" /><figcaption>A shared pool for the next disaster.</figcaption>
         </figure>
-        <p>1% of every donation goes into the Disaster Vault, a shared pool for disaster relief. Every amount in and out is public on Stellar.</p>
+        <p>1% of every donation goes into a shared fund for disaster relief. Every amount in and out is public on Stellar.</p>
         <div className={styles.vaultRows}><div><span>From this donation</span><strong>{vaultShare ?? "—"}</strong></div>
           <div><span>Network</span><strong>Stellar Testnet</strong></div></div>
         <Btn onClick={closeOverlays}>Got it</Btn>
-        <Link href="/vault" className={styles.vaultLink}>See the vault</Link>
+        {!VAULT_HIDDEN && <Link href="/vault" className={styles.vaultLink}>See the vault</Link>}
       </section>}
     </div>, portalHost)}
   </>;

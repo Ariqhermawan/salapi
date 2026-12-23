@@ -20,10 +20,10 @@ export const FEE_STORY_COPY = {
     "Butuh inisiatif untuk memulai galang dana ini. Lalu ada waktu di jalan, malam yang panjang, bensin, kuota, dan tenaga yang sebenarnya bisa mereka berikan untuk keluarganya sendiri. Penggalang dana menetapkan bagiannya untuk semua itu, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan.",
     "Cần có sự chủ động để khởi động mục đích này. Rồi còn những giờ trên đường, những đêm thức khuya, tiền xăng, tiền mạng và sức lực lẽ ra họ dành cho gia đình mình. Người tổ chức đã đặt phần của mình cho tất cả những điều đó, tối đa 5%, trước khi mục đích này mở, và con số này không bao giờ tăng."],
   "Want to thank them more?": ["Gusto mo pa silang pasalamatan?", "Ingin berterima kasih lebih?", "Muốn cảm ơn họ nhiều hơn?"],
-  "An extra tip is your own thank-you, on top of your donation. It's optional and sent as its own payment: they receive 98%, 1% goes to the Disaster Vault and 1% keeps Salapi running.": [
-    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at hiwalay na ipinapadala: 98% ang matatanggap nila, 1% sa Disaster Vault at 1% para tuloy-tuloy ang Salapi.",
-    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan dikirim sebagai pembayaran terpisah: mereka menerima 98%, 1% ke Disaster Vault, dan 1% untuk menjalankan Salapi.",
-    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và được gửi thành một khoản riêng: họ nhận 98%, 1% vào Disaster Vault và 1% để duy trì Salapi."],
+  "An extra tip is your own thank-you, on top of your donation. It's optional and sent as its own payment: they receive 98%, 1% goes to disaster relief and 1% keeps Salapi running.": [
+    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at hiwalay na ipinapadala: 98% ang matatanggap nila, 1% sa tulong sa sakuna at 1% para tuloy-tuloy ang Salapi.",
+    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan dikirim sebagai pembayaran terpisah: mereka menerima 98%, 1% untuk bantuan bencana, dan 1% untuk menjalankan Salapi.",
+    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và được gửi thành một khoản riêng: họ nhận 98%, 1% cho cứu trợ thiên tai và 1% để duy trì Salapi."],
   "One organizer inspires the next": ["Isang organizer, inspirasyon ng susunod", "Satu penggalang dana menginspirasi yang lain", "Một người tổ chức truyền cảm hứng cho người tiếp theo"],
   "A fair share turns helping into work people can live on. When others see that, they start causes too, and every new organizer on Salapi means more families get help.": [
     "Sa patas na share, nagiging trabahong nakabubuhay ang pagtulong. Kapag nakita ito ng iba, nagsisimula rin sila ng fundraiser, at bawat bagong organizer sa Salapi ay mas maraming pamilyang natutulungan.",
@@ -50,10 +50,10 @@ export const FEE_STORY_COPY = {
 
   // Cause receives
   "Most of it is for the cause": ["Halos lahat ay para sa fundraiser", "Sebagian besar untuk galang dana ini", "Phần lớn dành cho mục đích"],
-  "After the organizer's share, 1% for Salapi and 1% for the Disaster Vault, the rest of your donation is for this cause. It's recorded on Stellar, where anyone can check it.": [
-    "Pagkatapos ng share ng organizer, 1% para sa Salapi at 1% para sa Disaster Vault, para sa fundraiser na ito ang natitira sa donation mo. Nakatala ito sa Stellar, kung saan puwedeng i-check ng kahit sino.",
-    "Setelah bagian penggalang dana, 1% untuk Salapi, dan 1% untuk Disaster Vault, sisa donasimu untuk galang dana ini. Semuanya tercatat di Stellar, dan siapa pun bisa mengeceknya.",
-    "Sau phần của người tổ chức, 1% cho Salapi và 1% cho Disaster Vault, phần còn lại của khoản quyên góp dành cho mục đích này. Mọi thứ được ghi trên Stellar, ai cũng có thể kiểm tra."],
+  "After the organizer's share, 1% for Salapi and 1% for disaster relief, the rest of your donation is for this cause. It's recorded on Stellar, where anyone can check it.": [
+    "Pagkatapos ng share ng organizer, 1% para sa Salapi at 1% para sa tulong sa sakuna, para sa fundraiser na ito ang natitira sa donation mo. Nakatala ito sa Stellar, kung saan puwedeng i-check ng kahit sino.",
+    "Setelah bagian penggalang dana, 1% untuk Salapi, dan 1% untuk bantuan bencana, sisa donasimu untuk galang dana ini. Semuanya tercatat di Stellar, dan siapa pun bisa mengeceknya.",
+    "Sau phần của người tổ chức, 1% cho Salapi và 1% cho cứu trợ thiên tai, phần còn lại của khoản quyên góp dành cho mục đích này. Mọi thứ được ghi trên Stellar, ai cũng có thể kiểm tra."],
   "Turned into real help": ["Nagiging totoong tulong", "Menjadi bantuan nyata", "Thành sự giúp đỡ thật sự"],
   // One of three, by the cause's payout route: unknown (a receipt), in stages, or straight to the family.
   "It becomes what the cause needs, like books, meals or medicine, and reaches the people waiting.": [

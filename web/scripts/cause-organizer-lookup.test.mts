@@ -1,18 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
-import ts from "typescript";
-import { organizerRating } from "../lib/organizer-rating.ts";
-import { parseCauseV1Id } from "../lib/cause-v1-route.ts";
+import { appRequire } from "./app-require.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 
-const source = readFileSync(new URL("../lib/server/causeOrganizer.ts", import.meta.url), "utf8");
-const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-
 function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registered_handle",
-  options: { failVerify?: "v1" | "v2" | "v3" | "both"; pinned?: { v1?: string | null; v2?: string | null; v3?: string | null };
-    v3Token?: string; d4?: { id: string }[] | null } = {}) {
+  options: { failVerify?: "v1" | "v2" | "v3" | "v5" | "both"; pinned?: { v1?: string | null; v2?: string | null; v3?: string | null; v5?: string | null };
+    phase?: "off" | "preview" | "default"; /** Changes one Cause v5 record. */ v5?: (id: bigint) => Record<string, unknown>; v3Token?: string; d4?: { id: string }[] | null } = {}) {
   let release: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const count = { username: 0, campaign: 0, publications: 0, verify: 0, v2Reviews: [] as [string | null, string[]][] };
@@ -22,11 +15,8 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       count: totals.count + stage.ratingsCount, sum: totals.sum + stage.ratingsSum,
     }), { count: 0, sum: 0 }) } : null;
   const modules: Record<string, unknown> = {
-    "server-only": {},
     "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (value: unknown) => value },
     "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
-    "@/lib/cause-v1-route": { parseCauseV1Id },
-    "@/lib/organizer-rating": { organizerRating },
     "@/lib/server/causeCampaignV1": { verifiedCauseV1Deployment: async () => {
       count.verify++;
       if (options.failVerify === "v1" || options.failVerify === "both") throw new Error("Temporary Cause v1 RPC error.");
@@ -37,6 +27,15 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       if (options.failVerify === deployment.key || (options.failVerify === "both" && deployment.key === "v2")) throw new Error(`Temporary Cause ${deployment.key} RPC error.`);
       return deployment.contractId;
     }, projectCauseV2CatalogCause: projectCatalog },
+    "@/lib/server/causeV5Rollout": { causeV5Phase: () => options.phase ?? "off" },
+    "@/lib/server/causeCampaignV5": { verifiedCauseV5: async () => {
+      count.verify++;
+      if (options.failVerify === "v5") throw new Error("Temporary Cause v5 RPC error.");
+      return { contractId: "v5" };
+    } },
+    // Already in its parsed shape below.
+    "@/lib/cause-campaign-v5": { parseCauseV5Campaign: (value: unknown) => value },
+    "@/lib/server/causeV5Pages": { causeV5PageOf: () => ({ photos: ["/cover.webp"], location: "Cebu" }) },
     // Every pinned deployment is read; an unpinned one is skipped (lib/server/causeDeployments.ts).
     "@/lib/server/causeDeployments": causeDeploymentsStub({ v1: "v1", v2: "v2", tokenXlmSac: "token", ...options.pinned }),
     "@/lib/server/d4CreatorCampaigns": { publicD4CreatorCampaigns: async () => options.d4 === null ? { ok: false, error: "Campaigns unavailable" }
@@ -58,7 +57,7 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
         // 33 for the profile; 1 for createdAnyCause, which asks only whether any cause exists.
         assert.ok(limit === 33 || limit === 1, `limit ${limit}`);
         if (count.publications === 1 && failFirstRead) throw new Error("Temporary catalog error.");
-        return { count: rowCount, rows: Array.from({ length: rowCount }, (_, index) => ({ campaignId: String(index + 1), metadataHash: "match", publishedAt: 1_800_000_000 - index })) };
+        return { count: rowCount, rows: Array.from({ length: rowCount }, (_, index) => ({ campaignId: String(index + 1), metadataHash: "match", media: [], publishedAt: 1_800_000_000 - index })) };
       },
     },
     "@/lib/server/stellar": {
@@ -72,6 +71,9 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
         }
         if (method === "clock") return 1_800_000_000n;
         count.campaign++;
+        if (contract === "v5") return { id: args[0], creator: "wallet-0", causeWallet: `pass-through-${args[0]}`, token: "usdc-token", title: `Books ${args[0]}`, category: "Education",
+          summary: "", createdAt: 1_800_000_000n, deadline: 1_900_000_000n, goal: 500_0000000n, donated: 25_0000000n, donorCount: 2, proofCount: 1, state: "Open", unlisted: false,
+          ...options.v5?.(args[0] as bigint) };
         // The v3 deployment holds USDC causes (its own token); v1 and v2 hold XLM ones.
         return { id: String(args[0]), config: { creator: "wallet-0", token: contract === "v3" ? options.v3Token ?? "usdc-token" : "token" }, metadataHash: "match",
           unlisted: false, state: "Released", total: "1000",
@@ -79,9 +81,8 @@ function harness(rowCount = 1, failFirstRead = false, handle: unknown = "registe
       },
     },
   };
-  const exported = {};
-  runInNewContext(code, { exports: exported, require: (name: string) => modules[name] });
-  return { api: exported as typeof import("../lib/server/causeOrganizer.ts"), count, release: () => release() };
+  const api = appRequire({ stubs: modules })<typeof import("../lib/server/causeOrganizer.ts")>("@/lib/server/causeOrganizer");
+  return { api, count, release: () => release() };
 }
 
 test("organizer ratings coalesce and cache lookups with a bounded distinct-wallet concurrency", async () => {
@@ -253,4 +254,44 @@ test("only a wallet that made a cause opens as an organizer; any failed read kee
   assert.equal(await harness(0, false, "h", { d4: [{ id: "12" }] }).api.createdAnyCause("wallet-0"), true, "an earlier D4 cause");
   assert.equal(await harness(0, false, "h", { d4: null }).api.createdAnyCause("wallet-0"), null, "D4 unread");
   assert.equal(await harness(0, true).api.createdAnyCause("wallet-0"), null, "a published-causes read failed");
+});
+
+const profileOf = async (options: Parameters<typeof harness>[3], causes = 1) => {
+  const { api, count, release } = harness(causes, false, "registered_handle", options);
+  release();
+  return { ...await api.publicCauseOrganizer("wallet-0"), count, api };
+};
+
+test("the public profile lists Cause v5 only while its switch is default, and nothing reads it before", async () => {
+  for (const phase of ["off", "preview"] as const) {
+    const { profile, rating, count } = await profileOf({ phase, pinned: { v5: "v5" } });
+    assert.deepEqual([profile?.causes.map(cause => cause.version), rating?.count, count.publications, count.verify], [["v1", "v2"], 4, 2, 2], phase);
+  }
+  const { profile, rating, count } = await profileOf({ phase: "default", pinned: { v5: "v5" } });
+  assert.deepEqual([profile?.causes.map(cause => cause.version).sort(), profile?.partial, count.publications], [["v1", "v2", "v5"], false, 3]);
+  // The card the catalog draws: what donors gave whole, in USDC, and no rating of its own, so the organizer's stays.
+  assert.deepEqual(profile!.causes.find(cause => cause.version === "v5"), { version: "v5", asset: "USDC", id: "1", title: "Books 1", category: "Education", location: "Cebu", coverSrc: "/cover.webp", createdAt: "1800000000",
+    state: "Funding", paused: false, netTotal: "250000000", goal: "5000000000", goalUsdCents: null, fundingDeadline: "1900000000", donorCount: 2, ratings: { count: 0, sum: 0 }, proofDocumented: true });
+  assert.deepEqual(rating, { count: 4, figure: "4.0" });
+  assert.doesNotMatch(JSON.stringify(profile), /pass-through/, "the wallet a withdrawal passes through is nobody's profile");
+});
+
+test("two Cause v5 causes with a wallet each are one organizer's, and what the catalog leaves out stays out here", async () => {
+  const only = { v1: null, v2: null, v5: "v5" };
+  const both = await profileOf({ phase: "default", pinned: only }, 2);
+  assert.deepEqual([both.profile?.causes.map(cause => cause.id).sort(), both.rating], [["1", "2"], { figure: null, count: 0 }]);
+  const left = async (change: Record<string, unknown>) => (await profileOf({ phase: "default", pinned: only, v5: id => id === 1n ? change : {} }, 2)).profile?.causes.map(cause => cause.id);
+  for (const change of [{ unlisted: true }, { state: "Frozen" }, { state: "Ended", donated: 0n }, { creator: "wallet-1" }, { creator: "wallet-1", causeWallet: "wallet-0" }, { token: "token" }, { id: 9n }])
+    assert.deepEqual(await left(change), ["2"], JSON.stringify(change, (_, value) => typeof value === "bigint" ? String(value) : value as unknown));
+  assert.deepEqual(await left({ state: "Ended" }), ["1", "2"], "one that raised something stays, as finished");
+});
+
+test("Stellar failing on Cause v5 alone keeps the earlier causes and says the profile is not whole", async () => {
+  const { profile, rating } = await profileOf({ phase: "default", pinned: { v5: "v5" }, failVerify: "v5" });
+  assert.deepEqual([profile?.causes.map(cause => cause.version).sort(), profile?.degraded, rating], [["v1", "v2"], true, null]);
+});
+
+test("someone whose only cause is a Cause v5 is an organizer, not a donor", async () => {
+  const opens = (phase: "preview" | "default") => harness(1, false, "h", { phase, pinned: { v1: null, v2: null, v5: "v5" } }).api.createdAnyCause("wallet-0");
+  assert.deepEqual([await opens("default"), await opens("preview")], [true, false]);
 });

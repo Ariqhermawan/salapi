@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import DocsScreen, { type DocsContract } from "@/components/screens/DocsScreen";
 import { CONTRACTS, causeCampaignV1Id, causeCampaignV2Id, disasterId, disasterV4Id, donationCampaignId, recurringCampaignId } from "@/lib/server/stellar";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 
 export const dynamic = "force-dynamic";
 
@@ -46,5 +47,7 @@ export default function PublicDocsPage() {
     ["d5", recurringCampaignId()],
   ];
   const archive = [...configured.filter((entry): entry is DocsContract => !!entry[1]), ...HISTORICAL];
-  return <DocsScreen active={ACTIVE} archive={archive} sourceRef={process.env.VERCEL_GIT_COMMIT_SHA ?? "main"} />;
+  // Docs is public, so it names Cause v5 and its rules only once every new cause is one, never for a preview account.
+  const active: DocsContract[] = causeV5Phase() === "default" ? [["causesV5", CONTRACTS.causeCampaignV5Usdc], ...ACTIVE] : ACTIVE;
+  return <DocsScreen active={active} archive={archive} sourceRef={process.env.VERCEL_GIT_COMMIT_SHA ?? "main"} />;
 }

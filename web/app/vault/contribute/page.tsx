@@ -6,7 +6,8 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 import { PrototypeDisasterVaultContributeScreen } from "@/components/screens/PrototypeDisasterVaultScreen";
 import TransparencyScreen from "@/components/screens/TransparencyScreen";
 import { harnessSpendingBalance, harnessUsdcSpending } from "@/lib/server/e2eHarness";
-import { viewerVaultKey } from "@/lib/server/vaultViewer";
+import { vaultShown, viewerVaultKey } from "@/lib/server/vaultViewer";
+import { VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 
 export const metadata = { title: "Contribute to Disaster Vault · Salapi" };
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 // including in an environment without auth configured, where nobody can sign in.
 export default async function DisasterVaultContributePage({ searchParams }: { searchParams: Promise<{ from?: string | string[] }> }) {
   if (isLocalPreview) return <PrototypeDisasterVaultContributeScreen />;
+  if (!await vaultShown()) redirect(VAULT_HIDDEN_HOME);
   const from = vaultFlowOrigin((await searchParams).from);
   const here = `/vault/contribute${from ? `?${new URLSearchParams({ from })}` : ""}`;
   if (supabaseConfigured() && !(await currentUserId())) redirect(`/signin?${new URLSearchParams({ next: here })}`);

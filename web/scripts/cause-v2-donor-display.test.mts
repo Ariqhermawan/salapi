@@ -321,7 +321,7 @@ test("Donate shows every fee at entry in the contract's split, and the pay panel
   const all = await ui.settle();
   const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
   // $10 at a 5% organizer fee: $0.50, then $0.10 to the vault and $0.10 platform fee, each with its share.
-  assert.equal(fees, "MA@maria_sOrganizer fee$0.505%Disaster Vault$0.101%Platform fee$0.101%");
+  assert.equal(fees, "MA@maria_sOrganizer fee$0.505%Disaster relief$0.101%Platform fee$0.101%");
   assert.equal(youPay(all), "$10.00");
   assert.ok(all.some(node => node.type === "small" && text(node) === "From Salapi balance"));
   assert.equal(ui.tipPill(all), undefined, "an XLM cause has no tip pill: the tip router moves USDC");
@@ -608,7 +608,7 @@ test("a cause with no organizer fee reads \"No organizer fee\" $0.00, and still 
   const ui = review({ usdc: true, handle: "rina_p", organizerFeeBps: 0 });
   const all = await ui.settle();
   const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
-  assert.ok(fees.startsWith("MA@maria_sNo organizer feeAdd an extra tip$0.00Disaster Vault"), fees);
+  assert.ok(fees.startsWith("MA@maria_sNo organizer feeAdd an extra tip$0.00Disaster relief"), fees);
   assert.ok(ui.tipPill(all), "the pill stays");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "the exact USDC split matches the rows: sent");
 });
@@ -1300,7 +1300,7 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.equal(text(card.find(node => node.props.className === "giftName")), "@rina_p");
   assert.equal(text(card.find(node => node.props.className === "giftChip")), "$10");
   assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
-  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster VaultGets 1% of this gift$/);
+  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster reliefGets 1% of this gift$/);
   // The doodle, light and dark, sits after the link.
   assert.deepEqual(nodes(all.find(node => node.props.className === "successDoodle")).filter(node => node.type === "img").map(node => node.props.src),
     ["/prototype-causes/doodle-share.png", "/prototype-causes/doodle-share-dark.png"]);

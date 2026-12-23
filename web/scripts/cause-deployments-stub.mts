@@ -1,11 +1,11 @@
 /**
  * A stand-in for lib/server/causeDeployments.ts in tests that run a transpiled module with stubbed imports. It pins
- * only the ids given (v1 and/or v2, as Cause v1 and Cause v2 XLM; v3 as Cause v3 USDC only when given) and reads the rollout as `off`,
+ * only the ids given (v1 and/or v2, as Cause v1 and Cause v2 XLM; v3 and v5 as the USDC causes only when given) and reads the rollout as `off`,
  * which is the registry's behaviour today. The real registry is covered by cause-deployments.test.mts.
  */
-type Ids = { v1?: string | null; v2?: string | null; v3?: string | null; tokenXlmSac?: string; tokenUsdcSac?: string };
+type Ids = { v1?: string | null; v2?: string | null; v3?: string | null; v5?: string | null; tokenXlmSac?: string; tokenUsdcSac?: string };
 
-export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, tokenXlmSac = "token", tokenUsdcSac = "usdc-token" }: Ids) {
+export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, v5 = null, tokenXlmSac = "token", tokenUsdcSac = "usdc-token" }: Ids) {
   const entries = [
     v1 ? { key: "v1", contractId: v1, wasm: 1, asset: "XLM", tokenSac: tokenXlmSac, apiNamespace: "cause-campaign-v1",
       draftsTable: "cause_campaign_v1_drafts", opsTable: "cause_campaign_v1_operations", vaultKey: null, attestorEnv: null,
@@ -16,6 +16,8 @@ export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, tokenXlm
     v3 ? { key: "v3", contractId: v3, wasm: 2, asset: "USDC", tokenSac: tokenUsdcSac, apiNamespace: "cause-campaign-v3",
       draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations", vaultKey: "usdc-v4",
       attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true } : null,
+    v5 ? { key: "v5", contractId: v5, wasm: 5, asset: "USDC", tokenSac: tokenUsdcSac, apiNamespace: "cause-campaign-v5",
+      draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations" } : null,
   ].filter(entry => entry !== null);
   const causeDeployment = (key: unknown) => entries.find(entry => entry.key === key) ?? null;
   const causeDeploymentByContract = (id: unknown) => typeof id === "string" && id ? entries.find(entry => entry.contractId === id) ?? null : null;
@@ -36,7 +38,7 @@ export function causeDeploymentsStub({ v1 = null, v2 = null, v3 = null, tokenXlm
       return entry;
     },
     causeDeploymentRole: (deployment: { key: string }) => deployment.key === "v1" ? "archive" : "current",
-    causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3",
+    causeDeploymentListed: (deployment: { key: string }) => deployment.key !== "v3" && deployment.key !== "v5",
     causeDeploymentListingRole: () => "current",
   };
 }

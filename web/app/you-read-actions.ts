@@ -4,11 +4,13 @@ import { walletState } from "./actions";
 import { settingsHandle } from "./account-actions";
 import { readAccountSavedCauses } from "./cause-saved-actions";
 import { readOrganizedCauses } from "@/lib/server/causeOrganizer";
+import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readOwnedCauseCount } from "@/lib/server/ownedCauseCount";
 import { currentUserId, storedWalletPublicKey } from "@/lib/server/userWallet";
 import { readYouCauses } from "@/lib/server/youCauses";
 import { readYouProfile } from "@/lib/server/youProfile";
-import { YOU_TAB_CAUSES, organizedCauses, supportedCauses, youCauseRoutes, type YouOrganizedCause, type YouTabsResult } from "@/lib/you-causes";
+import { YOU_TAB_CAUSES, organizedCauses, organizedCausesV5, supportedCauses, youCauseRoutes, type YouOrganizedCause, type YouTabsResult } from "@/lib/you-causes";
 import type { YouProfile } from "@/lib/you-profile";
 
 type HandleResult = Awaited<ReturnType<typeof settingsHandle>>;
@@ -34,12 +36,13 @@ async function readSavedList(owner: Promise<string | null>): Promise<SavedList> 
 }
 
 /** The causes the account started (owner, 20 Dec 2026: an organizer's causes show on You), read only when its launch
- *  rows say it started any (or cannot tell): [] for none, null when unread. */
+ *  rows say it started any (or cannot tell): [] for none, null when unread. Cause v5 comes from the organizer's own list,
+ *  not the public profile, which leaves out what the public may not see. */
 async function organized(counts: Promise<YouCounts>, address: Promise<string | null>): Promise<YouOrganizedCause[] | null> {
-  const [{ causes }, wallet] = await Promise.all([counts, address]);
+  const [{ ownerId, causes }, wallet] = await Promise.all([counts, address]);
   if (!wallet || causes === 0) return [];
-  const read = await readOrganizedCauses(wallet);
-  return read ? organizedCauses(read.causes, wallet, read.handle) : null;
+  const [read, v5] = await Promise.all([readOrganizedCauses(wallet), ownerId && causeV5Phase() !== "off" ? ownedCausesV5(ownerId, wallet) : []]);
+  return read ? [...organizedCausesV5(v5, wallet, read.handle, read.causes), ...organizedCauses(read.causes.filter(cause => cause.version !== "v5"), wallet, read.handle)] : null;
 }
 
 /** You's Your causes, News, Supported and Saved tabs (board Y1v3): the causes it started, the newest supported and saved

@@ -13,6 +13,7 @@ export function usdcRolloutModule(env: Env = {}): typeof import("../lib/server/u
   return appRequire({ globals: { process: { env } } })("@/lib/server/usdcRollout");
 }
 
+/** The rollout's gate alone: the Vault's own switch is off here; scripts/vault-hidden.test.mts covers it on. */
 export function legacyXlmModule(env: Env = {}): LegacyXlmModule {
-  return appRequire({ globals: { process: { env } } })("@/lib/server/legacyXlmDonations");
+  return appRequire({ globals: { process: { env } }, stubs: { "@/lib/vault-key": { VAULT_HIDDEN: false } } })("@/lib/server/legacyXlmDonations");
 }
