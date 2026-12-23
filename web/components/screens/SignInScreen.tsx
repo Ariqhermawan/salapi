@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiGoogleFill, RiUserAddLine } from "@remixicon/react";
@@ -27,6 +27,7 @@ import styles from "./SignInPreview.module.css";
 /** Fewer open causes than this and the wall would repeat itself in every row: the source's drawing is shown instead. */
 const WALL_MIN = 3;
 const WALL_ROWS = [0, 1, 2];
+const subscribeNothing = () => () => {};
 
 /** The open causes' own photos in three slow rows (Ariq, 23 Dec 2026: Opsi 2, "dinding foto"). Each row holds its three
  *  photos three times, so it has no end on a tablet either. Decoration only: nothing in it is read out or tapped. */
@@ -58,6 +59,9 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const emailMode = searchParams?.get("email") === "1" && !isLocalPreview;
+  // The form waits for the app's code: sent as plain HTML, before anything stops the browser's own submit, the password
+  // would land in the address.
+  const ready = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const wall = !web && !emailMode && photos.length >= WALL_MIN;
   const submitting = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -207,7 +211,7 @@ export default function SignInScreen({ invitedBy = null, googleHarness = null, p
             onBusyChange={(value) => { setGoogleBusy(value); if (value) setSubmitError(null); }} onError={setSubmitError} /> : redirectButton}
         </div>
 
-        {emailMode ? <form className={styles.emailForm} onSubmit={emailSignIn}>
+        {emailMode && ready ? <form className={styles.emailForm} method="post" onSubmit={emailSignIn}>
           <label>{t("signin.emailLabel")}
             <input name="email" type="email" autoComplete="username" required disabled={working || !configured} />
           </label>

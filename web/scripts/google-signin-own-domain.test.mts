@@ -870,7 +870,7 @@ test("Sign in's own button runs Chrome's sheet while it is ready, else Option B 
   // The sheet only in front of Option B, and "Other way to sign in with Google" goes straight to Option B: shown once the
   // sheet was closed or failed, or is slow to come up (then it can be pressed while the button still waits).
   assert.match(source, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && !!ownMode;/);
-  assert.match(source, /\{sheetOn && otherWay \? <button type="button" className=\{styles\.other\} onClick=\{startOwn\}/);
+  assert.match(source, /\{sheetOn && \(otherWay === "shown" \|\| otherWay === "slow" && phase === "opening"\) \? <button type="button" className=\{styles\.other\} onClick=\{startOwn\}/);
   assert.match(source, /onClick=\{onRedirect\}/);
   // Leaving Sign in closes the sheet.
   assert.match(source, /return \(\) => \{ alive = false; sheet\.dispose\(\);/);

@@ -14,10 +14,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     id: 224,
     date: "2026-12-23",
     items: {
-      en: ["Sign in is simpler: photos of the causes open right now, one sentence, and one button to continue with Google."],
-      tl: ["Mas simple na ang pag-sign in: mga larawan ng mga cause na bukas ngayon, isang pangungusap, at isang button para tumuloy gamit ang Google."],
-      id: ["Halaman masuk kini lebih sederhana: foto galang dana yang sedang dibuka, satu kalimat, dan satu tombol untuk lanjut dengan Google."],
-      vi: ["Trang đăng nhập giờ đơn giản hơn: ảnh các chiến dịch đang mở, một câu ngắn và một nút để tiếp tục với Google."],
+      en: ["Sign in is simpler: one sentence and one button to continue with Google. On your phone it also shows photos of the causes open right now."],
+      tl: ["Mas simple na ang pag-sign in: isang pangungusap at isang button para tumuloy gamit ang Google. Sa phone mo, may mga larawan din ng mga cause na bukas ngayon."],
+      id: ["Halaman masuk kini lebih sederhana: satu kalimat dan satu tombol untuk lanjut dengan Google. Di HP, ada juga foto galang dana yang sedang dibuka."],
+      vi: ["Trang đăng nhập giờ đơn giản hơn: một câu ngắn và một nút để tiếp tục với Google. Trên điện thoại còn có ảnh các chiến dịch đang mở."],
     },
   },
   {

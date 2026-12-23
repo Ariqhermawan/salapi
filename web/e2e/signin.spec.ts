@@ -23,6 +23,13 @@ test.describe("sign-in safety", () => {
     await expect(main.getByRole("button", { name: "Sign in", exact: true })).toBeDisabled();
   });
 
+  test("the email form is never in the page's own HTML, where a browser would send the password in the address", async ({ page }) => {
+    const html = await (await page.request.get("/signin?email=1")).text();
+    expect(html).toContain("Sign in to Salapi");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain('type="password"');
+  });
+
   test("the cause photos fill what the sign-in leaves: one page on every phone and language, still for reduced motion", async ({ page, baseURL }) => {
     test.setTimeout(90_000);
     await page.context().addCookies([{ name: "salapi_e2e_wall", value: "1", url: baseURL! }]);

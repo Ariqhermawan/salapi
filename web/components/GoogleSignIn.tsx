@@ -228,7 +228,7 @@ export default function GoogleSignIn({ config, next, fallback, onRedirect, onErr
     {sheetNote ? <p className={styles.note} role="status">{sheetNote === "again"
       ? e("Google's account list closed. Tap Continue with Google to choose an account again.")
       : e("Google's account list closed or didn't finish. Tap Continue with Google again to continue on Google's page.")}</p> : null}
-    {sheetOn && otherWay ? <button type="button" className={styles.other} onClick={startOwn} disabled={disabled || !ownReady || busy && !(otherWay === "slow" && phase === "opening")}>{e("Other way to sign in with Google")}</button> : null}
+    {sheetOn && (otherWay === "shown" || otherWay === "slow" && phase === "opening") ? <button type="button" className={styles.other} onClick={startOwn} disabled={disabled || !ownReady || busy && otherWay !== "slow"}>{e("Other way to sign in with Google")}</button> : null}
   </div> : null;
 
   if (button === "own") return ownRoot ?? <>{fallback}</>;
