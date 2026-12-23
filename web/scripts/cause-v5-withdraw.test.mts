@@ -7,7 +7,7 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, code, EXCHANGE, FIRST, FIRST_GROSS, key, ORGANIZER, paid, PRACTICE, review, SALAPI, type Setup, state, STRANGER, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
@@ -338,6 +338,267 @@ test("held money of a frozen cause is not sent on", async () => {
   assert.equal(between.chain.forwards.length, 0);
 });
 
+test("a withdrawal waits while the team reviews a report, not from the moment it comes in", async () => {
+  const w = world(), other = report(w, "under_review", "v5-70"), row = report(w);
+  const ready = await review(w), early = await review(w);
+  row.status = "under_review";
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "under_review");
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(early.intentId)), "under_review", "a review from before it");
+  assert.deepEqual([w.rows().length, w.chain.withdrawSubmits], [0, 0]);
+  const page = await w.actions.causeV5Reconcile("v5-7");
+  assert.ok(page.ok);
+  assert.deepEqual([page.view.can.withdraw, page.view.can.send], [{ allowed: false, reason: "under_review" }, { allowed: false, reason: "under_review" }]);
+  // No number of days ends it: only the team does.
+  w.chain.now += 90n * 86_400n;
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "under_review");
+  w.chain.now -= 90n * 86_400n;
+  for (const closed of ["resolved", "no_action"]) { row.status = closed; assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "ok", closed); }
+  w.chain.broken.add("cause_reports:read");
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable", "reports nobody can read stop it too");
+  w.chain.broken.clear();
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(ready.intentId)), "ok");
+  assert.equal(other.status, "under_review");
+});
+
+test("money already in the cause wallet waits there too, its outcome is still told, and it goes on once the report is closed", async () => {
+  const w = world();
+  w.chain.forward = "failed";
+  const id = (await withdraw(w)).withdrawals[0].id;
+  const row = report(w, "under_review");
+  w.chain.forward = "ok";
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "under_review");
+  w.chain.broken.add("cause_reports:read");
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "unavailable");
+  w.chain.broken.clear();
+  assert.equal(w.chain.forwards.length, 1);
+  row.status = "no_action";
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(paid(w).length, 1);
+  // The review starts in the seconds between the two payments of one Confirm.
+  const between = world();
+  between.chain.afterWithdraw = () => { report(between, "under_review"); };
+  assert.equal(state(await withdraw(between)), "not_sent");
+  assert.equal(between.chain.forwards.length, 0);
+  // A payment that was on its way when the review started: reading what became of it is never refused.
+  const sent = world();
+  sent.chain.forward = "landed-unseen"; sent.chain.forgets = "payments";
+  await withdraw(sent);
+  report(sent, "under_review");
+  sent.chain.forgets = "none";
+  const told = await sent.actions.causeV5Reconcile("v5-7");
+  assert.ok(told.ok);
+  assert.equal(state(told.view), "sent");
+});
+
+test("a review of a report from before the cause was launched stops neither of the two payments", async () => {
+  const w = world();
+  report(w, "under_review", "v5-7", LAUNCHED - 1n);
+  assert.equal(state(await withdraw(w)), "sent");
+  const held = world();
+  held.chain.forward = "failed";
+  const id = (await withdraw(held)).withdrawals[0].id;
+  report(held, "under_review", "v5-7", LAUNCHED - 1n);
+  held.chain.forward = "ok";
+  assert.equal(await code(held.actions.causeV5SendAgain(id)), "ok");
+});
+
+/** Somewhere else: another exchange account, with its own memo. */
+const ELSEWHERE = { exchange: "binance" as const, address: key(13).publicKey(), memo: "777" };
+/** A withdrawal whose money waits in the cause wallet, because its payment to the exchange failed on Stellar. */
+async function held(setup?: Setup, input?: Partial<typeof FIRST>) {
+  const w = world(setup);
+  w.chain.forward = "failed";
+  assert.equal(state(await withdraw(w, input)), "not_sent");
+  w.chain.forward = "ok";
+  return w;
+}
+const moveTo = async (w: ReturnType<typeof world>, to = ELSEWHERE) => {
+  const ready = await newAddress(w, to);
+  assert.ok(ready.ok, JSON.stringify(ready));
+  return w.actions.causeV5ConfirmAddress(ready.intentId);
+};
+
+test("an address that can no longer be paid: the organizer names another, and the money goes there once", async () => {
+  for (const [change, refusal] of [[{ memoRequired: true }, "memo_required"], [{}, "no_trustline"], [{}, "no_account"]] as const) {
+    const w = world();
+    w.chain.afterWithdraw = () => {
+      Object.assign(w.chain.exchange, change);
+      if (refusal !== "memo_required") w.chain.lines.set(EXCHANGE.publicKey(), refusal);
+    };
+    assert.equal(state(await withdraw(w, { memo: "" })), "not_sent");
+    const id = String(w.rows()[0].id), before = { ...w.rows()[0] };
+    assert.equal(await code(w.actions.causeV5SendAgain(id)), refusal);
+    const ready = await newAddress(w, ELSEWHERE);
+    assert.ok(ready.ok);
+    assert.deepEqual([ready.arriveUnits, ready.first], [String(15n * USD), true]);
+    assert.deepEqual([w.rows()[0].destination, w.chain.forwards.length], [EXCHANGE.publicKey(), 0], "a review changes nothing");
+    const moved = await w.actions.causeV5ConfirmAddress(ready.intentId);
+    assert.ok(moved.ok);
+    assert.equal(state(moved.view), "sent");
+    assert.deepEqual(w.chain.exchangePayments.map(({ to, memo, amount }) => ({ to, memo, amount })), [{ to: ELSEWHERE.address, memo: "777", amount: "15.0000000" }]);
+    assert.deepEqual([moved.view.destination?.address, moved.view.destination?.memo, moved.view.destination?.exchange], [ELSEWHERE.address, "777", "binance"]);
+    assert.deepEqual(w.rows()[0].earlier_addresses, [{ exchange: before.exchange, destination: before.destination, memo: "", practice: false, first_to_address: true }]);
+    assert.equal(w.chain.withdrawSubmits, 1, "the contract is not asked again");
+    assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", "the same tap again");
+    assert.equal(await code(newAddress(w, TO)), "withdrawal_in_flight", "and it cannot be called back");
+    assert.equal(w.chain.forwards.length, 1);
+  }
+});
+
+test("all of the held money goes to the new address at once, also above $15, and nothing more until they saw it", async () => {
+  const w = world();
+  await withdraw(w);
+  await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
+  w.chain.forward = "failed";
+  assert.equal(state(await withdraw(w, { grossUnits: String(60n * USD), note: "Lamp heads" })), "not_sent");
+  w.chain.forward = "ok";
+  const arrive = String(w.rows()[1].arrive_units);
+  const moved = await moveTo(w);
+  assert.ok(moved.ok);
+  assert.equal(BigInt(w.chain.exchangePayments[1].amount.replace(".", "")), BigInt(arrive));
+  assert.ok(BigInt(arrive) > 50n * USD);
+  assert.equal(state(moved.view), "sent", "the page asks whether it arrived");
+  assert.equal(moved.view.withdrawals[0].note, "Lamp heads", "donors still read what it is for");
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw({ ...FIRST, ...ELSEWHERE })), "arrival_not_confirmed");
+  await w.actions.causeV5MarkSeen(String(w.rows()[1].id));
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw({ ...FIRST, ...ELSEWHERE, grossUnits: String(20n * USD) })), "ok", "seen there, it is their address");
+  // Back to an address they already confirmed: nothing to ask.
+  w.chain.forward = "failed";
+  await withdraw(w, { ...ELSEWHERE, grossUnits: String(20n * USD) });
+  w.chain.forward = "ok";
+  const back = await moveTo(w, { ...ELSEWHERE, ...TO } as typeof ELSEWHERE);
+  assert.ok(back.ok);
+  assert.equal(state(back.view), "arrived");
+});
+
+test("a second tap of a change of address that already paid is never told nothing was sent, whatever cannot be read", async () => {
+  const w = await held(), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "ok");
+  for (const down of ["cause_v5_withdrawals:read", "wallets:read"]) {
+    w.chain.broken.add(down);
+    assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", down);
+    w.chain.broken.clear();
+  }
+  w.chain.rpcDown = true;
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "checking", "Stellar");
+  assert.equal(w.chain.exchangePayments.length, 1);
+});
+
+test("the address changes only while the money waits in the cause wallet", async () => {
+  const cases: Array<[string, (w: ReturnType<typeof world>) => void]> = [
+    ["withdrawing", w => { w.chain.withdraw = "lost"; }], ["not_withdrawn", w => { w.chain.withdraw = "failed"; }],
+    ["forwarding", w => { w.chain.forward = "lost"; }], ["forwarded", () => {}],
+  ];
+  for (const [status, arrange] of cases) {
+    const w = world();
+    arrange(w);
+    await withdraw(w);
+    assert.equal(w.rows()[0].status, status);
+    assert.equal(await code(newAddress(w, ELSEWHERE)), "withdrawal_in_flight", status);
+    assert.deepEqual([w.rows()[0].destination, w.rows()[0].earlier_addresses], [EXCHANGE.publicKey(), []]);
+  }
+  // A review from before the payment went out changes nothing after it.
+  const w = await held(), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  await w.actions.causeV5SendAgain(String(w.rows()[0].id));
+  const late = await w.actions.causeV5ConfirmAddress(ready.intentId);
+  assert.ok(!late.ok && late.code === "withdrawal_in_flight");
+  assert.equal(state(late.view), "sent", "and it answers with the cause as it is");
+  assert.deepEqual(w.chain.exchangePayments.map(payment => payment.to), [EXCHANGE.publicKey()]);
+});
+
+test("no other address while the cause is stopped or under review, for someone else, or one that cannot be paid", async () => {
+  const w = await held(), id = String(w.rows()[0].id), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  const row = report(w, "under_review");
+  assert.equal(await code(newAddress(w, ELSEWHERE)), "under_review");
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(ready.intentId)), "under_review", "a review from before it");
+  row.status = "no_action";
+  for (const [to, expected] of [[{ address: ORGANIZER.publicKey() }, "own_wallet"], [{ address: CAUSE_WALLET.publicKey() }, "own_wallet"],
+    [{ address: "0x8f3a4be19d07c6a2f53e8b1d9473ce05a6b1d2e4" }, "not_stellar"], [{ memo: "" }, "memo_required"], [{ memo: "01" }, "memo_leading_zero"]] as const)
+    assert.equal(await code(newAddress(w, { ...ELSEWHERE, ...to })), expected);
+  w.chain.exchange.limit = "14.9999999";
+  assert.equal(await code(newAddress(w, ELSEWHERE)), "unauthorized", "no room for all of it");
+  w.chain.exchange.limit = "922337203685.4775807";
+  Object.assign(w.viewer, { ownerId: STRANGER, address: key(9).publicKey() });
+  assert.equal(await code(newAddress(w, ELSEWHERE)), "not_found");
+  w.viewer.signedIn = false;
+  assert.equal(await code(newAddress(w, ELSEWHERE)), "signed_out");
+  Object.assign(w.viewer, { ownerId: String(w.rows()[0].owner_id), address: ORGANIZER.publicKey(), signedIn: true });
+  const reviewed = await newAddress(w, ELSEWHERE);
+  assert.ok(reviewed.ok);
+  Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now });
+  assert.equal(await code(newAddress(w, ELSEWHERE)), "frozen");
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(reviewed.intentId)), "frozen");
+  assert.deepEqual([w.rows()[0].destination, w.chain.exchangePayments.length], [EXCHANGE.publicKey(), 0]);
+  // An address still waiting for "Yes, I see it" from another cause gets no second payment nobody has seen.
+  const two = await held();
+  two.tables.cause_v5_withdrawals.unshift({ ...two.rows()[0], id: randomUUID(), campaign_id: "8", status: "forwarded", destination: ELSEWHERE.address, memo: "777" });
+  assert.equal(await code(newAddress(two, ELSEWHERE)), "arrival_not_confirmed");
+  assert.equal(await code(newAddress(two, { ...ELSEWHERE, memo: "778" })), "ok", "another account there");
+  assert.equal(await code(w.actions.causeV5PrepareAddress({ withdrawalId: id, ...TO, address: 5 as unknown as string })), "not_stellar");
+});
+
+test("Send again and another address at the same moment: one payment, to the address on record", async () => {
+  // Send again read the old address, and the organizer changed it before that payment was saved.
+  const w = await held(), id = String(w.rows()[0].id), sent = w.chain.forwards.length;
+  w.chain.beforePayment = () => { w.chain.beforePayment = () => {}; Object.assign(w.rows()[0], { destination: ELSEWHERE.address, memo: ELSEWHERE.memo }); };
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "not_sent");
+  assert.equal(w.chain.forwards.length, sent, "the old address is not paid any more");
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.deepEqual(w.chain.exchangePayments.map(payment => payment.to), [ELSEWHERE.address]);
+  for (const order of [0, 1, 2]) {
+    const both = await held(), ready = await newAddress(both, ELSEWHERE), other = await newAddress(both, { ...ELSEWHERE, memo: "778" });
+    assert.ok(ready.ok && other.ok);
+    const again = () => both.actions.causeV5SendAgain(String(both.rows()[0].id));
+    const taps = [again, () => both.actions.causeV5ConfirmAddress(ready.intentId), () => both.actions.causeV5ConfirmAddress(other.intentId)];
+    await Promise.all([...taps.slice(order), ...taps.slice(0, order)].map(tap => tap()));
+    if (both.rows()[0].status === "held") await again();
+    assert.deepEqual(both.chain.exchangePayments.map(({ to, memo }) => [to, memo]), [[both.rows()[0].destination, both.rows()[0].memo]], `order ${order}`);
+  }
+});
+
+test("a new address keeps the number of the last attempt, and an older review never brings a dropped address back", async () => {
+  const w = world();
+  w.chain.forward = "lost";
+  await withdraw(w);
+  w.chain.now += 151n;
+  await w.actions.causeV5Reconcile("v5-7");
+  assert.equal(w.rows()[0].status, "held");
+  const dropped = await newAddress(w, ELSEWHERE), kept = await newAddress(w, { ...ELSEWHERE, memo: "778" }), other = await newAddress(w, { ...ELSEWHERE, memo: "779" });
+  assert.ok(dropped.ok && kept.ok && other.ok);
+  w.chain.horizonDown = true;
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(other.intentId)), "unavailable", "an address nobody can check changes nothing");
+  assert.equal(w.rows()[0].memo, "123456");
+  w.chain.horizonDown = false;
+  w.chain.beforePayment = () => { w.chain.beforePayment = () => {}; throw new Error("the RPC went away"); };
+  const saved = await w.actions.causeV5ConfirmAddress(kept.intentId);
+  assert.ok(saved.ok);
+  assert.deepEqual([state(saved.view), w.rows()[0].memo], ["not_sent", "778"], "the address is saved, and the money still waits");
+  assert.equal(await code(w.actions.causeV5ConfirmAddress(dropped.intentId)), "expired", "reviewed for the address before this one");
+  assert.equal(w.rows()[0].memo, "778");
+  w.chain.forward = "ok";
+  assert.equal(await code(w.actions.causeV5SendAgain(String(w.rows()[0].id))), "ok");
+  assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"], "the old and the new payment exclude each other");
+  assert.deepEqual(w.chain.exchangePayments.map(({ to, memo }) => [to, memo]), [[ELSEWHERE.address, "778"]]);
+});
+
+test("a review of one kind confirms nothing of the other, and before the migration no address changes", async () => {
+  const w = await held(), ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(ready.intentId)), "expired");
+  const other = world(), withdrawal = await review(other);
+  assert.equal(await code(other.actions.causeV5ConfirmAddress(withdrawal.intentId)), "not_found");
+  assert.deepEqual([w.chain.exchangePayments.length, other.chain.withdrawSubmits], [0, 0]);
+  const early = await held({ addressFixed: true });
+  const asked = await newAddress(early, ELSEWHERE);
+  assert.ok(asked.ok);
+  assert.equal(await code(early.actions.causeV5ConfirmAddress(asked.intentId)), "unavailable");
+  assert.deepEqual([early.rows()[0].destination, early.chain.exchangePayments.length], [EXCHANGE.publicKey(), 0]);
+  assert.equal(await code(early.actions.causeV5SendAgain(String(early.rows()[0].id))), "ok", "the old address still works");
+});
+
 test("an address the exchange cannot credit is refused before anything moves", async () => {
   const muxed = new MuxedAccount(new Account(EXCHANGE.publicKey(), "0"), "77").accountId();
   const own = new MuxedAccount(new Account(ORGANIZER.publicKey(), "0"), "77").accountId();
@@ -417,8 +678,10 @@ test("only the cause's organizer, signed in, with a wallet the server can sign f
 test("a permit key that is not the contract's own signs nothing", async () => {
   for (const attestorSecret of [SALAPI.secret(), "", `${ATTESTOR.secret()}X`]) {
     const w = world({ attestorSecret });
+    w.calls.length = 0;
     assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable");
     assert.equal(w.intents.size, 0);
+    assert.ok(!causeWalletOpened(w), "nor is the cause wallet set up for a withdrawal that cannot be signed");
     assert.ok(!w.calls.some(call => call.includes(ATTESTOR.secret()) || call.includes(SALAPI.secret())), "no key in the log");
   }
 });

@@ -39,9 +39,12 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 16 | One withdrawal pays the exchange at most once, exactly what its cause wallet received | `an organizer who taps anything…` |
 | 17 | A withdrawal is offered to be sent again only while no payment for it landed, or still can | same |
 | 18 | One withdrawal at a time per cause, and never more than the cause holds | same |
-| 19 | An address nobody confirmed gets one small payment (or all of a cause that holds less) | same |
+| 19 | An address nobody confirmed gets one payment, and a small one (or all of a cause that holds less). Only money that already waits in the cause wallet goes there whole (24) | same |
 | 20 | Nothing is sent on from the wallet of a frozen cause | same |
 | 21 | Amounts are whole units, never floating point | `scripts/check-money-path.mjs` |
+| 22 | No withdrawal is reviewed, signed or sent on while the team reviews a report on the cause. A report that only came in stops none, and one that cannot be read stops all | `an organizer who taps anything…`, and `a withdrawal waits while the team reviews a report…` in `cause-v5-withdraw.test.mts` |
+| 23 | An open report holds the proof, so the fee and tips, for at most 23 days from the oldest one still open. What a proof already unlocked can always be claimed. A report from before the cause was launched is about another cause, for this rule and for 22 | same, and `an open report holds the photos…` and `a report from before the cause was launched…` in `cause-v5-proof.test.mts` |
+| 24 | The exchange address of a withdrawal changes only while its money waits in the cause wallet, and only to one that passes every check of a first withdrawal. All of it then goes there in one payment, on the number the last attempt would have used, so the old and the new address are never both paid. Every exchange payment goes to the address on record | `an organizer who taps anything…`, and the tests from `an address that can no longer be paid…` on in `cause-v5-withdraw.test.mts`. The database holds it too: `20261224100000_cause_v5_change_address.sql` |
 
 ## What the rules do not promise
 

@@ -203,9 +203,10 @@ export function causeV2Claimable(campaign: CauseV2PayoutCampaign) {
 
 /** A rated stage opens for the claim a day after its third rating, so a donor who sees a problem has time to report it.
  *  An open report holds the claim until a moderator closes it, but never past day 23: the contract opens refunds on day
- *  30, and a report nobody answered must not cost an honest recipient the payout (owner decision, 22 Dec 2026). */
+ *  30, and a report nobody answered must not cost an honest recipient the payout (owner decision, 22 Dec 2026).
+ *  Cause v5 holds a proof for as many days, from the oldest open report (lib/cause-v5-view-model.ts). */
 const CLAIM_WAIT_SECONDS = 86_400n;
-const REPORT_HOLD_SECONDS = 23n * 86_400n;
+export const REPORT_HOLD_SECONDS = 23n * 86_400n;
 export type CauseV2ClaimHold = { reason: "wait" | "report"; until: string };
 
 /** Why an approved stage cannot be claimed yet and until when (ledger seconds), or null when nothing holds it. */

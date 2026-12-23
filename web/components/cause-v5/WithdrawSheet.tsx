@@ -2,14 +2,15 @@
 
 // Withdraw from a Cause v5 to the organizer's exchange, one sheet with steps: the address and memo (Q1, Q3, Q5, U6, U7),
 // scan or photo (Q2, Q7, Q8), the amount (U5, U9) and the check before sending (Q6). Nothing leaves the cause before the
-// last button. The address QR never fills in the memo: that one is typed, pasted or read from its own QR.
+// last button. The address QR never fills in the memo: that one is typed, pasted or read from its own QR. With `held` the
+// money already left the cause and waits in its wallet: only the address and the check, then all of it goes there at once.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { RiArrowRightSLine, RiCameraOffLine, RiCheckLine, RiErrorWarningLine, RiImageLine, RiInformationLine, RiQrCodeLine, RiQrScan2Line, RiShieldCheckLine } from "@remixicon/react";
 import { useWebView } from "@/components/WebView";
 import { ListRow, Rows, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { addressProblem, amountPlan, arrivalLimits, earlierFirst, isMemoCode, isMuxedAddress, isStellarAddress, memoProblem, NOTE_MAX, memoFromQr, problemText, withAddress, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { MIN_WITHDRAW, withdrawSplit } from "@/lib/cause-v5-money";
-import type { CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
+import type { CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5Withdrawal, CauseV5WithdrawReview } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { addressFromQr, cameraNeedsReload, qrInPhoto, scanWithCamera, type CameraProblem } from "@/lib/qr-read";
 import { formatUsdcAvailable, formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
@@ -19,7 +20,7 @@ import styles from "./CauseV5.module.css";
 type Step = "address" | "memo-guide" | "exchange-info" | "camera" | "camera-off" | "no-qr" | "amount" | "review";
 type Target = "address" | "memo";
 type Draft = { exchange: CauseV5Exchange; address: string; memo: string; noMemo: boolean };
-export type WithdrawStart = { fresh?: boolean; scan?: boolean };
+export type WithdrawStart = { fresh?: boolean; scan?: boolean; held?: CauseV5Withdrawal };
 
 const draftKey = (routeId: string) => `salapi:v5-withdraw:${routeId}`;
 
@@ -36,8 +37,8 @@ function takeDraft(routeId: string): { draft: Draft; target: Target } | null {
 }
 
 function firstDraft(view: CauseV5OrganizerView, start: WithdrawStart): Draft {
-  const saved = start.fresh ? null : view.destination;
-  const practice = start.fresh || view.network !== "testnet" ? null : view.practiceDestination;
+  const blank = start.fresh || start.held, saved = blank ? null : view.destination;
+  const practice = blank || view.network !== "testnet" ? null : view.practiceDestination;
   return { exchange: saved?.exchange ?? "binance", address: saved?.address ?? practice?.address ?? "", memo: saved?.memo ?? practice?.memo ?? "", noMemo: saved ? saved.memo === "" : false };
 }
 
@@ -58,7 +59,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   const { t } = useCauseV5();
   const web = useWebView();
   const ids = useId();
-  const verified = !!view.destination?.verified && view.rule.kind === "range" && !start.fresh;
+  const held = start.held;
+  const verified = !!view.destination?.verified && view.rule.kind === "range" && !start.fresh && !held;
   const [draft, setDraft] = useState(() => firstDraft(view, start));
   const [step, setStep] = useState<Step>(start.scan ? "camera" : verified ? "amount" : "address");
   const [touched, setTouched] = useState(false);
@@ -153,7 +155,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
   }
 
   async function prepare(gross: string, noteText: string, back: Step) {
-    const result = await actions.prepareWithdraw({ routeId: view.routeId, exchange: draft.exchange, address, memo, grossUnits: gross, note: noteText });
+    const result = held ? await actions.prepareAddress({ withdrawalId: held.id, exchange: draft.exchange, address, memo })
+      : await actions.prepareWithdraw({ routeId: view.routeId, exchange: draft.exchange, address, memo, grossUnits: gross, note: noteText });
     if (result.ok) { setReview({ ...result, address, memo }); setStep("review"); return; }
     setProblem(result.code);
     setStep(isMemoCode(result.code) || ["not_stellar", "no_account", "no_trustline", "unauthorized", "own_wallet"].includes(result.code) ? "address" : back);
@@ -166,6 +169,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
 
   const continueFromAddress = () => run(async () => {
     setTouched(true);
+    if (held) { await prepare(held.grossUnits, held.note, "address"); return; }
     const checked = await actions.checkDestination({ routeId: view.routeId, exchange: draft.exchange, address, memo });
     if (!checked.ok) { setProblem(checked.code); return; }
     if (sameAsSaved) { setStep("amount"); return; }
@@ -173,23 +177,24 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     await prepare(view.firstRule.grossUnits, "", "address");
   });
 
+  const beforeReview: Step = held || review?.first ? "address" : "amount";
   const send = async () => {
     if (!review) return;
     setBusy(true); setProblem(null);
     try {
-      const result = await actions.confirmWithdraw(review.intentId);
+      const result = await (held ? actions.confirmAddress : actions.confirmWithdraw)(review.intentId);
       if (result.ok) { onSent(result.view); return; }
       // Something left the cause, or may have: the page says how it stands, and this button is gone.
       if (result.view && withdrawalMark(result.view) !== withdrawalMark(view)) { onSent(result.view); return; }
       if (result.code === "checking" || result.code === "not_sent") { onSent(result.view ?? null, review.expiresAt); return; }
       setProblem(result.code);
-      if (result.code === "expired") setStep(review.first ? "address" : "amount");
+      if (result.code === "expired") setStep(beforeReview);
     } catch { onSent(null, review.expiresAt); } finally { setBusy(false); }
   };
 
   const shown = !open ? null : addressIssue || memoIssue;
   const titles: Record<Step, string> = {
-    address: t("Withdraw to your exchange"), amount: t("Withdraw to your exchange"), review: t("Check before you send"),
+    address: held ? t("Use a different address") : t("Withdraw to your exchange"), amount: t("Withdraw to your exchange"), review: t("Check before you send"),
     "memo-guide": t("Where do I find the memo?"), "exchange-info": t("Which exchange can I use?"),
     camera: target === "memo" ? t("Scan the memo QR from {ex}", { ex }) : t("Scan the QR from {ex}", { ex }), "camera-off": camera === "missing" ? t("No camera found") : camera === "reader" ? t("The QR reader didn't load") : t("The camera is off"), "no-qr": t("No QR in this photo"),
   };
@@ -362,7 +367,11 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     const fees = { vault, salapi, fee };
     const detail = (label: string, hint: string) => <span className={styles.rowLabel}>{label}<small>{hint}</small></span>;
     body = <>
-      {review.first ? <section className={styles.notice}><RiInformationLine size={20} aria-hidden /><div>
+      {held ? <section className={styles.notice} data-tone="warning"><RiErrorWarningLine size={20} aria-hidden /><div>
+        <b>{t("All {amount} goes to this address at once", { amount: arrive })}</b>
+        <p>{t("There is no small first payment this time. If the address or memo is wrong, Salapi can't bring the money back.")}</p>
+        {practice ? <p>{t("Testnet USDC, no real value. It moves on Stellar as it will on Mainnet.")}</p> : null}
+      </div></section> : review.first ? <section className={styles.notice}><RiInformationLine size={20} aria-hidden /><div>
         <b>{t("First, a small {amount} withdrawal", { amount: arrive })}</b>
         <p>{practice ? `${t("Testnet USDC, no real value. It moves on Stellar as it will on Mainnet.")} ${t("Once it arrives, you can withdraw the rest.")}`
           : t("This is real money from this cause's donations, not test money. It goes to {ex}. Once you see it there, you can withdraw the rest.", { ex })}</p>
@@ -372,16 +381,16 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <ListRow label={t("To")} value={<span className={styles.toRow}><ExchangeMark exchange={draft.exchange} practice={practice} size={24} />{practice ? t("Practice exchange") : draft.exchange === "binance" ? "Binance" : t("Another exchange")}</span>} />
         <div className={kit.row}>{detail(t("Address"), t("Check the first and last 4"))}<b className={styles.code}><span className="sr-only">{address}</span><span aria-hidden>{ends(address)}</span></b></div>
         <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={cx(styles.code, memo.length < 13 && styles.memo)}>{memo || t("No memo")}</b></div>
-        {review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
+        {held || review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
         <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{arrive}</b></div>
-        <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>
+        {held ? null : <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>}
       </Rows>
       <p className={styles.small}>{t("A withdrawal can't be reversed. Compare the address and memo with {ex}.", { ex })} {t("The address and memo are visible on Stellar.")}</p>
       {problem ? <Problem tone="warning">{problemText(t, problem, ex, address)}</Problem> : null}
     </>;
     foot = <>
-      <WalletButton busy={busy} onClick={() => void send()}>{busy ? t("Sending…") : review.first ? t("Send {amount} to {ex} first", { amount: arrive, ex }) : t("Send {amount} to {ex}", { amount: arrive, ex })}</WalletButton>
-      <WalletButton kind="secondary" disabled={busy} onClick={() => { setProblem(null); setStep(review.first ? "address" : "amount"); }}>{review.first ? t("Change address or memo") : t("Change the amount")}</WalletButton>
+      <WalletButton busy={busy} onClick={() => void send()}>{busy ? t("Sending…") : review.first && !held ? t("Send {amount} to {ex} first", { amount: arrive, ex }) : t("Send {amount} to {ex}", { amount: arrive, ex })}</WalletButton>
+      <WalletButton kind="secondary" disabled={busy} onClick={() => { setProblem(null); setStep(beforeReview); }}>{beforeReview === "address" ? t("Change address or memo") : t("Change the amount")}</WalletButton>
     </>;
   } else {
     // The rule changed under an open sheet (the last withdrawal emptied the cause): say so instead of an empty sheet.
