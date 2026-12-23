@@ -8,7 +8,8 @@
 --   select pg_get_constraintdef(oid) from pg_constraint where conname = 'wallet_confirmation_intents_action_check';
 -- A later migration that writes this list again must keep 'cause_v5_setting' (scripts/cause-v5-settings.test.mts checks).
 --
--- Additive only: no existing row is read, changed or removed. Until it is applied, a setting is refused at its review and
+-- Additive only: no existing row is changed or removed. Postgres checks the existing rows against the new list, so it stops
+-- without changing anything if one holds another value. Until it is applied, a setting is refused at its review and
 -- nothing is sent. Apply after 20261222110000, before the code that uses it is live.
 --
 -- Rollback (down). Only while no intent uses the new value; check first, read-only:
