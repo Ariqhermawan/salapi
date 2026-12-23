@@ -65,7 +65,7 @@ export default function HomeDonationTicker({ causes, donations, hold = false }: 
   const items = homeTickerDonations(causes, donations, dollarsOnly)
     .map(({ cause, donation }) => ({ cause, donation, handle: donation.display.kind === "public_handle" ? donation.display.handle : null,
       photoUrl: donation.display.kind === "public_handle" ? donation.display.photoUrl ?? null : null,
-      amount: /^v[34]-/.test(cause.id) ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) }));
+      amount: /^v[345]-/.test(cause.id) ? causeTickerAmount(donation.amountStroops, prices, "USDC") : causeTickerAmount(donation.amountStroops, prices) }));
   const track = useRef<HTMLDivElement>(null);
   const [seconds, setSeconds] = useState<number | null>(null);
   // Before the first paint, and again for other donations or another language; the observer catches the rest.

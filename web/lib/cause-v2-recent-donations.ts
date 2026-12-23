@@ -1,4 +1,5 @@
 import { causeV2DonationRows } from "./cause-v2-activity.ts";
+import { causeHasRoom, causeRouteId, type CauseRouteKey } from "./cause-deployment.ts";
 import { publicAccountPhotoPath } from "./public-account-photo.ts";
 
 /**
@@ -65,12 +66,12 @@ export function parseTickerCauseIds(value: string | null): string[] | null {
   return ids;
 }
 
-/** Open as Home counts it (`openHomeCauses`): listed, funding, not paused, live, before its deadline, under its goal. */
-export function causeV2TickerOpen(campaign: CauseV2TickerCampaign | null, id: string, now: bigint): boolean {
+/** Open as Home counts it (`openHomeCauses`): listed, funding, not paused, live, before its deadline, with room for gifts. */
+export function causeV2TickerOpen(campaign: CauseV2TickerCampaign | null, id: string, now: bigint, key: CauseRouteKey = "v2"): boolean {
   if (!campaign || campaign.id !== id || campaign.unlisted || campaign.state !== "Funding" || campaign.paused) return false;
   try {
     return BigInt(campaign.createdAt) <= now && BigInt(campaign.config.fundingDeadline) > now
-      && BigInt(campaign.netTotal) < BigInt(campaign.goal);
+      && causeHasRoom(causeRouteId(key, id), campaign.netTotal, campaign.goal);
   } catch { return false; }
 }
 
@@ -117,13 +118,13 @@ function namedCandidates(rows: unknown[], displays: unknown[], wallets: unknown[
 /**
  * The strip's page for the requested causes. Causes that are not open are left out. A failed Stellar or donation read
  * throws (the route answers 503 and Home leaves the strip out); a failed opt-in, wallet or registry read only leaves
- * those donors Anonymous, the safe default.
+ * those donors Anonymous, the safe default. `key`: the namespace the causes are in.
  */
-export async function readCauseV2TickerPage(ids: readonly string[], reads: CauseV2TickerReads): Promise<CauseV2TickerPage> {
+export async function readCauseV2TickerPage(ids: readonly string[], reads: CauseV2TickerReads, key: CauseRouteKey = "v2"): Promise<CauseV2TickerPage> {
   const wanted = ids.slice(0, HOME_TICKER_CAUSES);
   const { now, campaigns } = await reads.campaigns(wanted);
   if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
-  const open = wanted.filter((id, index) => causeV2TickerOpen(campaigns[index] ?? null, id, now));
+  const open = wanted.filter((id, index) => causeV2TickerOpen(campaigns[index] ?? null, id, now, key));
   const lists = await Promise.all(open.map(id => reads.operations(id, HOME_TICKER_ROWS_READ)));
   const operations = new Map(open.map((id, index) => [id, Array.isArray(lists[index]) ? lists[index] : []]));
   const rows = [...operations.values()].flat();
