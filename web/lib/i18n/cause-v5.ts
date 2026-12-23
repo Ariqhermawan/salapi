@@ -39,6 +39,7 @@ export const CAUSE_V5_COPY = {
   "First withdrawal, to check the address": ["Unang withdrawal, para i-check ang address", "Penarikan pertama, untuk mengecek alamat", "Lần rút đầu tiên, để kiểm tra địa chỉ"],
   "No donations yet": ["Wala pang donation", "Belum ada donasi", "Chưa có lượt quyên góp"],
   "When someone donates, the money waits here until you withdraw it.": ["Kapag may nag-donate, dito maghihintay ang pera hanggang i-withdraw mo.", "Saat ada yang berdonasi, uangnya menunggu di sini sampai kamu tarik.", "Khi có người quyên góp, tiền chờ ở đây đến khi bạn rút."],
+  "This cause closed without any donations.": ["Nagsara ang fundraiser na ito nang walang donation.", "Galang dana ini ditutup tanpa ada donasi.", "Mục đích này đã đóng mà không có lượt quyên góp nào."],
   "Share your cause": ["I-share ang fundraiser mo", "Bagikan galang danamu", "Chia sẻ mục đích của bạn"],
   "Link copied": ["Nakopya ang link", "Tautan disalin", "Đã sao chép liên kết"],
   "Add your P2P receipt and photos of what you bought": ["I-add ang P2P receipt at photos ng binili mo", "Tambah bukti P2P dan foto barang yang kamu beli", "Thêm biên lai P2P và ảnh những gì bạn đã mua"],
