@@ -159,13 +159,16 @@ export type CauseV5Share = {
 /**
  * The fee and tips sent on to the exchange: the contract pays the Personal wallet, then that wallet pays the exchange.
  * - `checking`: an outcome is not known yet. No button: it is reconciled, never sent again.
- * - `not_sent`: the claim landed, and the payment to the exchange provably did not. The money is in the Personal wallet.
+ * - `not_sent`: the claim landed, and Salapi's payment to the exchange provably did not. The money went to the Personal
+ *   wallet; the organizer may have used or sent it from there since, which nobody can tell apart.
  * - `sent`: both landed on Stellar.
  * - `failed`: the claim provably did not land, so nothing left the cause.
  */
 export type CauseV5IncomeSend = {
   id: string;
   state: "checking" | "not_sent" | "sent" | "failed";
+  /** Whether a `not_sent` one may still go on to this address now. */
+  again: CauseV5Capability;
   /** What the contract said the claim paid. Null until it is known to have landed. */
   amountUnits: string | null;
   at: number;
@@ -180,6 +183,8 @@ export type CauseV5Income = {
   can: CauseV5Capability;
   /** The exchange this cause's last withdrawal went to, once the organizer saw money arrive there. */
   destination: Omit<CauseV5Destination, "verified"> | null;
+  /** False when the saved sends could not be read: `last`, `sentUnits` and `movedUnits` then say nothing. */
+  recordsAvailable: boolean;
   /** The newest send, or null when there is none or its money was left in the Personal wallet. */
   last: CauseV5IncomeSend | null;
   /** What was claimed, in two parts: what reached the exchange this way, and what stays in the Personal wallet. A send that
@@ -360,7 +365,7 @@ export type CauseV5OrganizerActions = {
   prepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure>;
   /** Claims them into the Personal wallet, then sends exactly what the claim paid on to the reviewed address. */
   confirmIncomeSend(intentId: string): Promise<CauseV5ViewResult>;
-  /** Repeats only the payment to the exchange of a `not_sent` one. */
+  /** Repeats only the payment to the exchange of a `not_sent` one, from the Personal wallet as it is now: reviewed first. */
   sendIncomeAgain(sendId: string): Promise<CauseV5ViewResult>;
   /** Leaves the money of a `not_sent` one in the Personal wallet, for good. */
   keepIncome(sendId: string): Promise<CauseV5ViewResult>;

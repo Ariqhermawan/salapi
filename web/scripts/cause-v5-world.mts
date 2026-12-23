@@ -493,8 +493,10 @@ export function world(setup: Setup = {}) {
       chain.forwards.push(transaction);
       const onward = tables.cause_v5_income_sends.find(row => row.forward_hash === hashOf(transaction));
       if (onward) {
-        chain.forwards.pop(); chain.onwards.push(transaction);
+        chain.forwards.pop();
         assert.ok(onward.status === "sending" && onward.forward_inner_hash === hashOf(transaction) && transaction.source === onward.wallet_address, "both hashes are saved before the payment is submitted");
+        if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
+        chain.onwards.push(transaction);
         return payOn(transaction, chain.onward, String(onward.id));
       }
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
@@ -572,7 +574,8 @@ export function world(setup: Setup = {}) {
       return { publicKey: signer.publicKey(), signing: signer.secret() };
     }, async getAuthenticatedSigner(expectedOwnerId: string) {
       const signer = SIGNERS.get(viewer.address);
-      if (!viewer.signedIn || !signer || expectedOwnerId !== viewer.ownerId || setup.custody === "turnkey") throw new Error("Signer actions are blocked.");
+      if (!viewer.signedIn || !signer || expectedOwnerId !== viewer.ownerId
+        || tables.wallets.some(row => row.user_id === viewer.ownerId && row.custody === "turnkey")) throw new Error("Signer actions are blocked.");
       return { publicKey: signer.publicKey(), secret: signer.secret(), demo: false };
     } }),
     "@/lib/server/confirmationIntent": strict("confirmationIntent", {

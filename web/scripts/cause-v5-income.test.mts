@@ -300,6 +300,96 @@ test("money already spent from Personal is not sent, and nothing is submitted fo
   assert.equal(await code(again(w)), "ok");
 });
 
+/** The claim landed and its payment to the exchange did not. */
+async function halfway(): Promise<World> {
+  const w = await open();
+  w.chain.onward = "failed";
+  await send(w);
+  w.chain.onward = "ok";
+  assert.equal((await now(w)).income.last?.state, "not_sent");
+  return w;
+}
+
+test("the organizer who already sent it from Home ends it with Keep it in Personal, and their other money stays", async () => {
+  const w = await halfway(), id = String(w.sends()[0].id);
+  // Their own payment from Home takes the wallet's next number. Nothing on Stellar says which dollars it was made of.
+  w.chain.personal += 50n * USD - AMOUNT;
+  w.chain.sequences.set(w.viewer.address, w.chain.sequences.get(w.viewer.address)! + 1n);
+  const { last } = (await now(w)).income;
+  assert.deepEqual([last?.state, last?.again, last?.address, last?.memo, last?.amountUnits], ["not_sent", { allowed: true }, TO.address, TO.memo, AMOUNT.toString()], "the review has all it shows");
+  assert.equal(seenBy(await w.actions.causeV5KeepIncome(id)).income.last, null);
+  assert.equal(await code(again(w)), "not_found");
+  assert.deepEqual([w.chain.personal, landed(w).length], [50n * USD, 0]);
+});
+
+test("Send again never pays an address the organizer has left, confirmed or not", async () => {
+  const w = await halfway(), next = { address: key(12).publicKey(), memo: "77" };
+  w.chain.donated += 100n * USD;
+  await withdraw(w, next);
+  for (const confirmed of [false, true]) {
+    if (confirmed) assert.equal(await code(w.actions.causeV5MarkSeen(String(w.rows().at(-1)!.id))), "ok");
+    assert.deepEqual((await now(w)).income.last?.again, { allowed: false, reason: "address_not_confirmed" });
+    assert.equal(await code(again(w)), "address_not_confirmed");
+    assert.deepEqual([landed(w).length, w.chain.personal], [0, AMOUNT]);
+  }
+  // The same account with another memo is another person's.
+  const memo = await halfway();
+  memo.chain.donated += 100n * USD;
+  await withdraw(memo, { memo: "4242" });
+  assert.equal(await code(again(memo)), "address_not_confirmed");
+  assert.equal(await code(w.actions.causeV5KeepIncome(String(w.sends()[0].id))), "ok");
+  w.chain.income = USD;
+  prove(w);
+  assert.equal(await code(send(w)), "ok");
+  assert.deepEqual(landed(w).map(({ to, memo: tag }) => [to, tag]), [[next.address, next.memo]], "later fee and tips go to the new one");
+});
+
+test("fee and tips wait while the last withdrawal has not arrived, also at an address confirmed before", async () => {
+  const w = await open(), held = await halfway();
+  for (const { chain } of [w, held]) { chain.donated += 100n * USD; chain.forward = "failed"; }
+  for (const one of [w, held]) { await withdraw(one); assert.equal(one.rows().at(-1)?.status, "held"); }
+  const { income } = await now(w);
+  assert.deepEqual([income.can, income.destination], [{ allowed: false, reason: "withdrawal_in_flight" }, null]);
+  assert.equal(await code(prepare(w)), "withdrawal_in_flight");
+  assert.deepEqual((await now(held)).income.last?.again, { allowed: false, reason: "withdrawal_in_flight" });
+  assert.equal(await code(again(held)), "withdrawal_in_flight");
+  for (const one of [w, held]) { one.chain.forward = "ok"; assert.equal(await code(one.actions.causeV5SendAgain(String(one.rows().at(-1)!.id))), "ok"); }
+  assert.equal(await code(send(w)), "ok");
+  assert.equal(await code(again(held)), "ok");
+  for (const one of [w, held]) assert.deepEqual(landed(one), [PAID]);
+});
+
+test("a payment the fee sponsor refuses never left: it waits again at once, and the reason is given", async () => {
+  const w = await open();
+  w.chain.afterClaim = () => { w.chain.sponsorRefuses = true; };
+  assert.equal(seenBy(await send(w)).income.last?.state, "not_sent", "not \"checking\": Stellar never saw it");
+  w.chain.now += 1n;
+  const refused = await again(w);
+  assert.deepEqual([refused.ok ? "ok" : refused.code, refused.view?.income.last?.state, w.chain.onwards.length], ["network_fee", "not_sent", 0]);
+  // Something else uses the number it was built on, and the RPC forgets: nothing is stuck, for it was never sent.
+  w.chain.sequences.set(w.viewer.address, w.chain.sequences.get(w.viewer.address)! + 1n);
+  Object.assign(w.chain, { sponsorRefuses: false, now: w.chain.now + DAYS_LATER });
+  assert.equal(await code(again(w)), "ok");
+  assert.deepEqual([landed(w), w.chain.personal], [[PAID], 0n]);
+});
+
+test("records that can't be read say so: nothing is called moved to Personal, and nothing is sent", async () => {
+  const sent = await open(), checking = await open(), held = await halfway();
+  await send(sent);
+  checking.chain.onward = "lost";
+  await send(checking);
+  for (const w of [sent, checking, held]) {
+    const before = (await now(w)).income;
+    w.chain.broken.add("cause_v5_income_sends:read");
+    const { income } = await now(w);
+    assert.deepEqual([income.recordsAvailable, income.last, income.movedUnits, income.sentUnits, income.can], [false, null, "0", "0", { allowed: false, reason: "unavailable" }]);
+    w.chain.broken.clear();
+    assert.deepEqual((await now(w)).income, before, "and all of it is back with the records");
+    assert.equal(before.recordsAvailable, true);
+  }
+  assert.equal((await now(await open({ incomeTableMissing: true }))).income.recordsAvailable, true, "before the migration there is nothing to read");
+});
+
 test("a node that has not seen the claim yet is asked again, and never gets a payment on an old number", async () => {
   const w = await open();
   w.chain.stale = 2;
@@ -329,6 +419,13 @@ test("only the organizer can send, repeat or keep it, and a wallet Salapi can't 
   const passkey = await open();
   passkey.tables.wallets[0].custody = "turnkey";
   assert.equal(await code(prepare(passkey)), "passkey_wallet");
+  // Moved to a passkey while the money waits in Personal: it can only stay there.
+  const moved = await halfway();
+  moved.tables.wallets[0].custody = "turnkey";
+  assert.deepEqual((await now(moved)).income.last?.again, { allowed: false, reason: "passkey_wallet" });
+  assert.equal(await code(again(moved)), "passkey_wallet");
+  assert.equal(await code(moved.actions.causeV5KeepIncome(String(moved.sends()[0].id))), "ok");
+  assert.deepEqual([landed(moved).length, moved.chain.personal], [0, AMOUNT]);
 });
 
 test("the exchange's address and memo stay with the organizer: the cause's public page never holds them", async () => {

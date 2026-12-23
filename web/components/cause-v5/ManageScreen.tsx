@@ -10,7 +10,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText, readBack, shownSteps, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, shownSteps, unknownYet, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
@@ -28,7 +28,7 @@ const RECONCILE_MS = 5_000;
 const RECONCILE_TRIES = 72;
 const PAYMENT_LIFE_MS = 5 * 60_000;
 
-type Sheet = "history" | "help" | "proof" | "share" | "send" | "how" | null;
+type Sheet = "history" | "help" | "proof" | "share" | "send" | "again" | "how" | null;
 
 export default function ManageScreen({ view: served, actions, withdraw }: {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions;
@@ -63,12 +63,14 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const money = formatUsdcList;
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
   const steps = shownSteps(view);
+  // A review of money that is no longer there to send is over: it closes, and what came of it is told on the page.
+  if (sheet === "again" ? view.income.last?.state !== "not_sent" : sheet === "send" && (claimable === 0n || !view.income.destination)) setSheet(null);
   // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
   // It reads as closed a year later, and then `can.send` still says it.
   const stop = view.can.send.allowed ? null : view.can.send.reason;
   const frozen = view.state === "Frozen" || stop === "frozen" || problem === "frozen", over = steps.withdraw === "locked";
   const checking = last?.state === "checking" || unanswered;
-  const reading = checking || view.income.last?.state === "checking";
+  const reading = unanswered || unknownYet(view);
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
 
   async function act(kind: NonNullable<typeof busy>, work: () => Promise<CauseV5ViewResult>): Promise<boolean> {
@@ -200,7 +202,8 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       : percent > 0 && withdrawn > 0n ? t("Your fee {fee} + tips from donors {tips}", { fee: money(view.share.feeHeldUnits), tips: money(tips) })
         : percent > 0 ? t("Your {percent}% fee is added each time you withdraw.", { percent })
           : tips > 0n ? t("Tips from donors {tips}", { tips: money(tips) }) : t("Tips from donors collect here.");
-  const moved = BigInt(view.income.movedUnits), income = { view, actions, busy, act };
+  const moved = BigInt(view.income.movedUnits);
+  const income = (kind: "send" | "again") => ({ view, actions, busy, act, problem, open: sheet === kind, setOpen: (open: boolean) => { setProblem(null); setSheet(open ? kind : null); } });
   // "So far" only while it is still growing: open or already moved, it is simply the fee and tips.
   const shareName = ready || mine === 0n ? t("Fee and tips") : t("Fee and tips so far");
   const step3 = <section className={styles.card} data-next={ready || undefined} data-locked={(!ready && steps.share === "locked") || undefined} aria-label={t("Fee and tips")}>
@@ -210,11 +213,12 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
       <button type="button" className={styles.round} aria-label={t("How your fee and tips open")} onClick={() => setSheet("how")}><RiInformationLine size={20} aria-hidden /></button>
     </div>
     {moved > 0n ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("Moved to Personal · {amount}", { amount: money(moved) })}</p> : null}
-    <IncomeStatus {...income} />
+    {!view.income.recordsAvailable && BigInt(view.share.claimedUnits) > 0n ? <p className={cx(styles.small, styles.warn)} role="status">{t("We can't load where your fee and tips went right now. Salapi keeps checking.")}</p> : null}
+    <IncomeStatus {...income("again")} />
     {shareLine ? <p className={styles.small}>{shareLine}</p> : null}
     {ready ? <>
       <WalletButton disabled={!view.can.claim.allowed || busy !== null} onClick={() => setSheet("share")}>{t("Move {amount} to Personal", { amount: money(claimable) })}</WalletButton>
-      <IncomeSend {...income} problem={problem} open={sheet === "send"} setOpen={open => { setProblem(null); setSheet(open ? "send" : null); }} />
+      <IncomeSend {...income("send")} />
       {blocked("claim") ?? <p className={styles.small}>{view.income.can.allowed ? t("This is your own money, not the cause's.") : t("This is your own money, not the cause's. Withdraw it from Home like your other money.")}</p>}
     </> : steps.share === "done" && held === 0n ? null : <Lock>{over && steps.proof === "locked" ? t("No longer open for this cause") : t("Opens after step 2")}</Lock>}
   </section>;

@@ -7,7 +7,7 @@ import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5IncomeSend, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
 export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "not-sent-more", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "frozen", "frozen-held", "closed", "no-records", "no-fee",
-  "income-unconfirmed", "income-reviewing", "income-checking", "income-not-sent", "income-stopped", "income-failed", "income-sent"] as const;
+  "income-unconfirmed", "income-reviewing", "income-checking", "income-not-sent", "income-old-address", "income-stopped", "income-failed", "income-sent", "income-unread"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 /** Valid Stellar addresses nobody holds a key for: the format check needs a real checksum. */
@@ -42,7 +42,7 @@ function prove(books: Books, at: number) { books.claimable += books.held; books.
 /** The open fee and tips claimed on their way to the exchange, as far as `state` says. */
 function sendIncome(books: Books, state: CauseV5IncomeSend["state"], at: number) {
   const amount = books.claimable;
-  books.income = { id: "i1", state, amountUnits: state === "failed" ? null : String(amount), at, exchange: "binance", practice: books.network === "testnet",
+  books.income = { id: "i1", state, again: { allowed: true }, amountUnits: state === "failed" ? null : String(amount), at, exchange: "binance", practice: books.network === "testnet",
     address: PREVIEW_ADDRESS, memo: PREVIEW_MEMO, hash: state === "sent" ? HASH : null };
   if (state === "failed") return;
   books.moved += amount; books.claimable = 0n;
@@ -62,7 +62,7 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   }
   if (["f2", "moved", "again"].includes(state) || state.startsWith("income-")) prove(books, STARTED + 48 * hour);
   if (["moved", "again"].includes(state)) { books.moved = books.claimable; books.claimable = 0n; }
-  const on = ({ "income-checking": "checking", "income-not-sent": "not_sent", "income-stopped": "not_sent", "income-failed": "failed", "income-sent": "sent" } as const)[state as "income-sent"];
+  const on = ({ "income-checking": "checking", "income-not-sent": "not_sent", "income-old-address": "not_sent", "income-stopped": "not_sent", "income-failed": "failed", "income-sent": "sent", "income-unread": "sent" } as const)[state as "income-sent"];
   if (on) sendIncome(books, on, STARTED + 49 * hour);
   if (state === "again") withdraw(books, grossForArrival(usd(30), books.feeBps), "Poles and cables", "arrived", STARTED + 72 * hour);
   if (state === "last") withdraw(books, grossForArrival(usd(37), books.feeBps), "Poles and cables", "arrived", STARTED + 72 * hour);
@@ -81,6 +81,7 @@ function viewOf(books: Books): CauseV5OrganizerView {
   const frozen = books.flag === "frozen" || books.flag === "frozen-held", closed = frozen || books.flag === "closed";
   const reviewing = books.flag === "reviewing" || books.flag === "reviewing-held" || books.flag === "income-reviewing" || books.flag === "income-stopped";
   const row = last ?? null;
+  const unread = books.flag === "income-unread", again = reviewing ? no("under_review") : books.flag === "income-old-address" ? no("address_not_confirmed") : { allowed: true as const };
   const sending = books.income?.state === "checking" || books.income?.state === "not_sent";
   return {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", network: books.network,
@@ -107,8 +108,8 @@ function viewOf(books: Books): CauseV5OrganizerView {
       can: stopped ?? (books.claimable === 0n ? no("proof_needed") : frozen ? no("frozen") : reviewing ? no("under_review") : sending ? no("withdrawal_in_flight")
         : books.verified ? { allowed: true } : no("address_not_confirmed")),
       destination: row && books.verified ? { exchange: row.exchange, address: row.address, memo: row.memo, practice: books.network === "testnet" } : null,
-      last: books.income, sentUnits: String(books.sentOn),
-      movedUnits: String(books.moved - books.sentOn - (sending ? BigInt(books.income?.amountUnits ?? "0") : 0n)),
+      recordsAvailable: !unread, last: unread || !books.income ? null : { ...books.income, again }, sentUnits: unread ? "0" : String(books.sentOn),
+      movedUnits: unread ? "0" : String(books.moved - books.sentOn - (sending ? BigInt(books.income?.amountUnits ?? "0") : 0n)),
     },
     proofCount: books.proofs, lastProofAt: books.proofs ? books.provenUntil : null,
   };

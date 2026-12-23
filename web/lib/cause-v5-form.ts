@@ -33,6 +33,11 @@ export function withdrawalMark(view: Pick<CauseV5OrganizerView, "withdrawals">):
   return row ? `${row.id}:${row.state}` : "";
 }
 
+/** Something on this page is not known yet, so it is read again until it is. Records that could not be read count too: a
+ *  payment on its way may be among them. */
+export const unknownYet = ({ withdrawals, income }: Pick<CauseV5OrganizerView, "withdrawals" | "income">): boolean =>
+  withdrawals[0]?.state === "checking" || income.last?.state === "checking" || !income.recordsAvailable;
+
 /** A photo or share confirm whose answer was lost: read the cause once. News of it is the answer; anything else stays
  *  `checking`, never "nothing was sent". */
 export async function readBack(actions: Pick<CauseV5OrganizerActions, "reconcile">, routeId: string, landed: (view: CauseV5OrganizerView) => boolean): Promise<CauseV5ViewResult> {
