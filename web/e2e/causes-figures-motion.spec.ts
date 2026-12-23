@@ -2,8 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 
 // Owner, 10 Dec 2026 ("only real changes"): a screen appears whole and nothing moves on its first paint; a figure moves
-// only when a fresh answer changes the copy already on screen, never from 0. On Causes the featured card's raised figure
-// and share of the goal roll (MoneyFlow) and its bar slides (source ProgressFill: translate, 500 ms) when the read
+// only when a fresh answer changes the copy already on screen, never from 0. On Causes a card's raised figure
+// rolls (MoneyFlow) and its bar slides (source ProgressFill: translate, 500 ms) when the read
 // behind the kept list moves them.
 
 test.beforeEach(({ baseURL }) => {
@@ -39,7 +39,7 @@ async function recordMoves(page: Page) {
 }
 const moves = (page: Page) => page.evaluate(() => (window as unknown as { __moves: string[] }).__moves.splice(0));
 
-test("a Causes card's raised figure and share roll and its bar slides when the read behind the kept list moves them, and never on first paint", async ({ page }) => {
+test("a Causes card's raised figure rolls and its bar slides when the read behind the kept list moves them, and never on first paint", async ({ page }) => {
   let netTotal = "50000000";
   let held: Promise<void> | null = null;
   await recordMoves(page);
@@ -57,8 +57,7 @@ test("a Causes card's raised figure and share roll and its bar slides when the r
   // First visit: the cards appear with their figures where they are; nothing rolls or slides.
   await page.goto("/causes");
   const main = page.locator("#app-content");
-  await expect(main.locator('number-flow-react[aria-label="50%"]')).toBeVisible();
-  await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]')).toBeVisible();
+  await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]').first()).toBeVisible();
   await expect(main.getByRole("img", { name: "50% of goal", exact: true }).first()).toBeVisible();
   await page.waitForTimeout(800);
   expect(await moves(page)).toEqual([]);
@@ -72,15 +71,15 @@ test("a Causes card's raised figure and share roll and its bar slides when the r
   held = new Promise(done => { release = done; });
   await tabs.getByRole("button", { name: "Donate", exact: true }).click();
   await expect(page).toHaveURL(/\/causes$/);
-  await expect(main.locator('number-flow-react[aria-label="50%"]')).toBeVisible();
+  await expect(main.locator('number-flow-react[aria-label="5.00 XLM"]').first()).toBeVisible();
   await page.waitForTimeout(600);
   expect(await moves(page)).toEqual([]);
 
-  // The fresh answer: 60% and 6.00 XLM roll in from the kept 50% and 5.00 XLM (never from 0), and the bars slide to it.
+  // The fresh answer: 6.00 XLM rolls in from the kept 5.00 XLM (never from 0), and the bars slide to 60%.
   release();
-  await expect(main.locator('number-flow-react[aria-label="60%"]')).toBeVisible();
+  await expect(main.locator('number-flow-react[aria-label="6.00 XLM"]').first()).toBeVisible();
   await expect(main.getByRole("img", { name: "60% of goal", exact: true }).first()).toBeVisible();
   const seen = new Set<string>();
   await expect.poll(async () => { for (const move of await moves(page)) seen.add(move); return [...seen].sort(); }, { timeout: 3000 })
-    .toEqual(["roll:6.00 XLM", "roll:60%", "slide"]);
+    .toEqual(["roll:6.00 XLM", "slide"]);
 });

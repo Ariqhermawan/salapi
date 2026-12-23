@@ -15,6 +15,10 @@ export const WEB_CAUSES_COPY = {
   "Closest to goal": ["Pinakamalapit sa target", "Paling dekat target", "Gần mục tiêu nhất"],
   "Most donors this week": ["Pinakamaraming donor ngayong linggo", "Donatur terbanyak minggu ini", "Nhiều nhà hảo tâm nhất tuần này"],
   "Started in the last 14 days": ["Nagsimula sa nakaraang 14 na araw", "Dimulai dalam 14 hari terakhir", "Bắt đầu trong 14 ngày qua"],
+  // The phone's Donate tabs say the rule their list follows.
+  "Based on causes you helped": ["Batay sa mga natulungan mong cause", "Dari galang dana yang pernah kamu bantu", "Dựa trên chiến dịch bạn đã giúp"],
+  "3 or more donors in 7 days": ["3 o higit pang donor sa 7 araw", "3 donatur atau lebih dalam 7 hari", "Từ 3 nhà hảo tâm trong 7 ngày"],
+  "Halfway or more, closest first": ["Lampas kalahati, pinakamalapit muna", "Sudah separuh lebih, terdekat dulu", "Đã quá nửa, gần nhất trước"],
   "Still taking gifts, closest to goal first": ["Tumatanggap pa ng donasyon, nauuna ang pinakamalapit sa target",
     "Masih menerima donasi, yang paling dekat target lebih dulu", "Vẫn đang nhận quyên góp, gần mục tiêu nhất xếp trước"],
   "{n} donor this week": ["{n} donor ngayong linggo", "{n} donatur minggu ini", "{n} nhà hảo tâm tuần này"],

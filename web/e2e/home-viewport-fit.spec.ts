@@ -96,7 +96,7 @@ for (const viewport of viewports) {
   });
 }
 
-test("short Home keeps the cause cards and More from Salapi tiles in separate rows", async ({ page }) => {
+test("short Home ends its cause cards above the tab bar, with nothing to scroll", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -105,25 +105,21 @@ test("short Home keeps the cause cards and More from Salapi tiles in separate ro
   const geometry = await page.evaluate(() => {
     const main = document.querySelector<HTMLElement>("#app-content")!;
     const causes = document.querySelector<HTMLElement>('section[aria-labelledby="prototype-home-causes"]')!;
-    const tiles = document.querySelector<HTMLElement>('section[aria-label="More from Salapi"]')!;
+    const card = document.querySelector<HTMLElement>('[data-testid="home-cause-pick"]')!;
     const nav = document.querySelector<HTMLElement>("nav.sl-tabbar")!;
     return {
+      cardBottom: card.getBoundingClientRect().bottom,
       causeBottom: causes.getBoundingClientRect().bottom,
-      tileTop: tiles.getBoundingClientRect().top,
-      mainBottom: main.getBoundingClientRect().bottom,
       navTop: nav.getBoundingClientRect().top,
+      scroll: main.scrollHeight - main.clientHeight,
     };
   });
-  expect(geometry.tileTop).toBeGreaterThanOrEqual(geometry.causeBottom);
-  expect(geometry.mainBottom).toBeLessThanOrEqual(geometry.navTop + 1);
-  const main = page.locator("#app-content");
-  await main.evaluate(element => element.scrollTo({ top: element.scrollHeight, behavior: "instant" }));
-  const tilesBottom = await page.locator('section[aria-label="More from Salapi"]').evaluate(element => element.getBoundingClientRect().bottom);
-  const navTop = await page.locator("nav.sl-tabbar").evaluate(element => element.getBoundingClientRect().top);
-  expect(tilesBottom).toBeLessThanOrEqual(navTop);
+  expect(geometry.cardBottom).toBeLessThanOrEqual(geometry.causeBottom + 1);
+  expect(geometry.causeBottom).toBeLessThanOrEqual(geometry.navTop);
+  expect(geometry.scroll).toBeLessThanOrEqual(1);
 });
 
-test("Home shows a wide Trending pick above New and Almost there and searches categories in place", async ({ page }) => {
+test("Home swipes through Trending, New and Almost there in one row and searches categories in place", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockHomeCauses(page, [
@@ -139,10 +135,12 @@ test("Home shows a wide Trending pick above New and Almost there and searches ca
   await expect(picks.nth(2)).toHaveAttribute("data-pick", "almost");
   await expect(picks.nth(2).getByRole("img", { name: "87.65% of goal" })).toBeVisible();
   const bounds = await picks.evaluateAll(cards => cards.map(card => card.getBoundingClientRect().toJSON()));
-  expect(bounds[0].width).toBeGreaterThan(bounds[1].width + bounds[2].width);
-  expect(bounds[0].bottom).toBeLessThan(bounds[1].top);
-  expect(bounds[1].top).toBe(bounds[2].top);
-  expect(bounds[1].right).toBeLessThan(bounds[2].left);
+  // One row of equal cards: the first is whole and the next one shows its edge, so the row says it moves.
+  expect(new Set(bounds.map(({ top, bottom, width }) => [top, bottom, width].map(Math.round).join())).size).toBe(1);
+  expect(bounds[0].right).toBeLessThan(390);
+  expect(bounds[1].left).toBeGreaterThan(bounds[0].right);
+  expect(bounds[1].left).toBeLessThan(390 - 24);
+  expect(bounds[2].left).toBeGreaterThan(bounds[1].right);
 
   const seeAll = page.getByRole("link", { name: "See all", exact: true });
   await expect(seeAll).toHaveAttribute("href", "/causes");
@@ -233,22 +231,21 @@ for (const viewport of [{ width: 393, height: 659 }, { width: 320, height: 568 }
       const point = create.getBoundingClientRect();
       const hit = document.elementFromPoint(point.left + point.width / 2, point.top + point.height / 2);
       return {
-        card: box('[data-testid="home-causes-empty"]'), create: point, tiles: box('[data-testid="home-shortcuts"]'),
-        nav: box("nav.sl-tabbar"), createOnTop: !!hit && create.contains(hit),
+        card: box('[data-testid="home-causes-empty"]'), create: point, nav: box("nav.sl-tabbar"), createOnTop: !!hit && create.contains(hit),
       };
     });
-    // The button is inside its card, the card ends above the tiles, and nothing is drawn over the button.
+    // The button is inside its card, the card ends above the tab bar, and nothing is drawn over the button.
     expect(geometry.create.bottom).toBeLessThanOrEqual(geometry.card.bottom);
-    expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.tiles.top);
+    expect(geometry.card.bottom).toBeLessThanOrEqual(geometry.nav.top);
     expect(geometry.createOnTop).toBe(true);
     // No empty band above the tab bar (it was about 100 px at 393x659).
-    expect(geometry.nav.top - geometry.tiles.bottom).toBeLessThanOrEqual(viewport.height > 760 ? 32 : 16);
+    expect(geometry.nav.top - geometry.card.bottom).toBeLessThanOrEqual(viewport.height > 760 ? 32 : 16);
     await empty.getByRole("link", { name: "See all causes", exact: true }).click();
     await expect(page).toHaveURL(/\/causes$/, { timeout: 20000 });
   });
 }
 
-test("Home says No causes yet only when Causes lists nothing, with Create cause clear of the tiles on a short phone", async ({ page }) => {
+test("Home says No causes yet only when Causes lists nothing, with Create cause clear of the tab bar on a short phone", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 659 });
   await mockHomeCauses(page, []);
   await page.goto("/app", { waitUntil: "domcontentloaded", timeout: 45000 });
@@ -260,10 +257,10 @@ test("Home says No causes yet only when Causes lists nothing, with Create cause 
   const covered = await create.evaluate(button => {
     const box = button.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
-    return { onTop: !!hit && button.contains(hit), below: box.bottom <= tiles.top };
+    const nav = document.querySelector("nav.sl-tabbar")!.getBoundingClientRect();
+    return { onTop: !!hit && button.contains(hit), above: box.bottom <= nav.top };
   });
-  expect(covered).toEqual({ onTop: true, below: true });
+  expect(covered).toEqual({ onTop: true, above: true });
 });
 
 // The Causes title is exactly the source's: t-h5, 24/32 weight 500, on a tall phone (full fit), and its short-fit
@@ -290,12 +287,12 @@ for (const [viewport, size] of [
       const heading = element.parentElement!;
       const pill = heading.querySelector("button")!.getBoundingClientRect();
       const see = heading.querySelector("a")!.getBoundingClientRect();
-      const tiles = document.querySelector('[data-testid="home-shortcuts"]')!.getBoundingClientRect();
+      const nav = document.querySelector("nav.sl-tabbar")!.getBoundingClientRect();
       const cards = [...document.querySelectorAll('[data-testid="home-cause-pick"]')].map(card => card.getBoundingClientRect().bottom);
       return { overflow: heading.scrollWidth - heading.clientWidth, gap: see.left - pill.right, titleClipped: element.scrollWidth > element.clientWidth,
-        cardsAboveTiles: Math.max(...cards) <= tiles.top };
+        cardsAboveNav: Math.max(...cards) <= nav.top };
     });
-    expect(row).toEqual({ overflow: 0, gap: expect.any(Number), titleClipped: false, cardsAboveTiles: true });
+    expect(row).toEqual({ overflow: 0, gap: expect.any(Number), titleClipped: false, cardsAboveNav: true });
     expect(row.gap).toBeGreaterThanOrEqual(0);
   });
 }
@@ -330,7 +327,6 @@ test.describe("the drawn phone on a computer", () => {
         art: bounds(home.querySelector('img[src="/illustrations/empty-causes.png"]')!),
         heading: bounds(home.querySelector('[class*="emptyMessage"] h2')!),
         button: bounds(home.querySelector('[class*="createSlot"] button')!),
-        tiles: bounds(home.querySelector('[aria-label="More from Salapi"]')!),
       };
     });
     expect(geometry.frame).toEqual({ width: 390, height: 844 });
@@ -339,15 +335,13 @@ test.describe("the drawn phone on a computer", () => {
     expect(geometry.wordmark.y).toBe(62);
     expect(geometry.wordmark.height).toBe(28);
     expect(geometry.balance.y).toBe(106);
-    // Full fit: the Causes title is the source's t-h5, 24/32 (owner, 3 Dec), 4 px taller than before: the card starts 4 px
-    // lower and its drawing, which takes only the room left over (at most the source's 96 px), is 92 px in this frame.
-    expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 266 });
-    expect(geometry.art).toMatchObject({ width: 92, height: 92 });
+    // The card has the room down to the tab bar (owner, 23 Dec 2026: no tile under it), so its drawing is the source's 96 px.
+    expect(geometry.card).toMatchObject({ x: 16, y: 398, width: 358, height: 344 });
+    expect(geometry.art).toMatchObject({ width: 96, height: 96 });
     expect(Math.abs(geometry.heading.width - 105.25)).toBeLessThan(5);
-    expect(geometry.button.y).toBe(591);
+    expect(geometry.button.y).toBe(632);
     expect(Math.abs(geometry.button.width - 121.11)).toBeLessThan(5);
     expect(geometry.button.height).toBe(52);
-    expect(geometry.tiles.y).toBe(674);
     await expect(page.locator(".sl-prototype-statusbar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(home.getByTestId("home-wordmark")).toHaveCSS("text-rendering", "auto");
     const guestTitle = home.locator('section[aria-label="Your Testnet wallet"] [class*="liveGuest"] strong');
@@ -355,8 +349,6 @@ test.describe("the drawn phone on a computer", () => {
     await expect(guestTitle).toHaveCSS("line-height", "44px");
     await expect(home.locator('section[aria-label="Your Testnet wallet"] [class*="testnet"]')).toHaveCSS("font-size", "14px");
     await expect(home.getByRole("heading", { name: "Donate", exact: true })).toHaveCSS("background-image", /linear-gradient/);
-    // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width.
-    await expect(home.getByTestId("home-shortcuts").locator("a, button")).toHaveCount(1);
   });
 });
 
@@ -421,18 +413,14 @@ test("Profile: a guest's card title is never cut on a narrow phone, in any langu
   }
 });
 
-// Owner, 17 Dec 2026: Arisan and Social feed (both Coming soon) are gone; the Disaster Vault fills the row and opens /vault.
-test("Home's only tile is the Disaster Vault, across the row", async ({ page }) => {
+// Owner, 23 Dec 2026 ("Bangun Opsi 2"): the Disaster Vault card left Home too, and Donate's cards have its room.
+test("Home has no Disaster Vault, Arisan or Social feed tile", async ({ page }) => {
   await mockHomeCauses(page, [homeCause("20", "QA Testnet cause")]);
   await page.goto("/", { waitUntil: "networkidle", timeout: 45000 });
-  const row = page.getByTestId("home-shortcuts");
-  const vault = row.getByRole("link", { name: /Disaster Vault/ });
-  await expect(row.locator("a, button")).toHaveCount(1);
-  await expect(vault).toHaveAttribute("href", "/vault");
+  await expect(page.getByTestId("home-cause-pick")).toHaveCount(1);
+  await expect(homeLocator(page).locator('a[href^="/vault"]')).toHaveCount(0);
   await expect(page.getByTestId("social-feed-coming-soon")).toHaveCount(0);
   await expect(page.getByTestId("arisan-coming-soon")).toHaveCount(0);
-  const [rowBox, vaultBox] = await Promise.all([row.boundingBox(), vault.boundingBox()]);
-  expect(Math.abs((vaultBox?.width ?? 0) - (rowBox?.width ?? 0))).toBeLessThanOrEqual(1);
 });
 
 test.describe("the landing's phone page on a computer", () => {
@@ -489,7 +477,7 @@ test.describe("the landing's phone page on a computer", () => {
 });
 
 // Owner, 7 Dec 2026: in this handset Home scrolled and a bar ran down its right edge. Home fits the 390 x 844 frame as
-// the source does (header at 56, tiles ending at 742 over the tab bar at 758), and no bar is drawn.
+// the source does (header at 56, Donate's cards ending over the tab bar at 758), and no bar is drawn.
 test.describe("the landing's phone page on a computer", () => {
   // The phone page and the drawn phone are for a computer; a touch screen opens the app itself (owner, 10 Dec 2026).
   test.use({ isMobile: false, hasTouch: false });
@@ -512,11 +500,14 @@ test.describe("the landing's phone page on a computer", () => {
       const top = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       return {
         header: Math.round(element.querySelector("header")!.getBoundingClientRect().top - frame.top),
-        tilesBottom: Math.round(element.querySelector('[aria-label="More from Salapi"]')!.getBoundingClientRect().bottom - frame.top),
+        cardBottom: Math.round(element.querySelector('[data-testid="home-cause-pick"]')!.getBoundingClientRect().bottom - frame.top),
         tabBar: Math.round(top(".sl-tabbar").top - frame.top),
       };
     });
-    expect(geometry).toEqual({ header: 56, tilesBottom: 742, tabBar: 758 });
+    expect(geometry).toMatchObject({ header: 56, tabBar: 758 });
+    // The card ends just over the tab bar: no empty band, nothing under it.
+    expect(geometry.cardBottom).toBeLessThanOrEqual(758);
+    expect(geometry.cardBottom).toBeGreaterThanOrEqual(758 - 24);
   });
 });
 

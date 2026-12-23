@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { HOME_CATALOG_NOW, homeCause, mockHomeCauses } from "./helpers/home-campaigns";
 
-// Owner, 4 Dec 2026, on Home: (1) the small New and Almost there cards cut their figures ("47.47%", "78.89%") in half
-// when their title took two lines; (2) the Category picker showed seven tiles, only the categories an open cause sat
+// Owner on Home: (1) a pick never cuts its title or its figures (4 Dec 2026: "47.47%" was cut in half; 23 Dec 2026: one row
+// of cards, the photo takes the height the words leave); (2) the Category picker showed seven tiles, only the categories an open cause sat
 // in, where the prototype shows every category. Every read is mocked.
 
 test.beforeEach(({ baseURL }) => {
@@ -37,31 +37,21 @@ async function openHome(page: Page, baseURL: string, { locale = "en", theme = "l
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Each pick card's box, its raised figure's, its "raised of" line's, its bar's, its title's and top row's, and whether
- *  the figure is the thing drawn on top at its middle. */
+/** Each pick card's box and its parts', in the order they are drawn, and what is cut, covered or left of its photo. */
 function cardGeometry(page: Page) {
   return page.getByTestId("home-cause-pick").evaluateAll(cards => cards.map(card => {
+    const part = (name: string) => card.querySelector<HTMLElement>(`:scope > [class*="${name}"]`);
     const box = (element: Element | null) => element ? element.getBoundingClientRect().toJSON() as DOMRect : null;
-    const foot = card.querySelector('[role="img"]')!.parentElement!;
-    const figure = foot.querySelector(":scope > b")!;
-    const goal = foot.querySelector(":scope > b + span");
-    const title = card.querySelector('[class*="title"]:not([class*="titleBox"])')!;
-    const f = figure.getBoundingClientRect();
-    const hit = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
-    const titleStyle = getComputedStyle(title);
-    const borders = getComputedStyle(card);
-    // A narrow phone draws Home smaller (CSS zoom, lib/home-fit.ts): boxes are measured zoomed, styles are not.
-    const zoom = Number(getComputedStyle(card.closest('[data-testid="home-dashboard"]')!).zoom) || 1;
+    const title = part("title")!, money = part("money")!, photo = part("photo")!;
+    const raised = money.querySelector("b") ?? money.firstElementChild!;
+    const cut = (element: Element) => element.scrollWidth > element.clientWidth + 1;
     return {
-      kind: card.getAttribute("data-pick"), card: box(card), figure: box(figure), goal: box(goal), bar: box(card.querySelector('[role="img"]')),
-      tag: box(card.querySelector('[class*="tag"]')), title: titleStyle.display === "none" ? null : box(title),
-      titleLine: parseFloat(titleStyle.lineHeight) * zoom, figureLine: parseFloat(getComputedStyle(figure).lineHeight) * zoom,
+      kind: card.getAttribute("data-pick"), card: box(card)!, photo: box(photo)!,
+      words: [part("line"), title, card.querySelector('[role="img"]'), money].map(box),
       // The raised figure rolls through MoneyFlow (@number-flow/react): its digits live in a shadow root, its label holds the figure.
-      figureText: figure.querySelector("[aria-label]")?.getAttribute("aria-label") ?? figure.textContent, figureSize: getComputedStyle(figure).fontSize,
-      goalText: goal?.textContent ?? "", goalCut: goal ? goal.scrollWidth > goal.clientWidth + 1 : false,
-      figureOnTop: !!hit && figure.contains(hit), border: parseFloat(borders.borderBottomWidth) * zoom,
-      // The card's own size in CSS px (its container query box: the border box less its borders).
-      inner: { width: card.clientWidth, height: card.clientHeight },
+      figure: raised.querySelector("[aria-label]")?.getAttribute("aria-label") ?? raised.textContent,
+      cut: [...money.children].some(cut) || title.scrollHeight > title.clientHeight + 1 || cut(title),
+      photoText: photo.textContent,
     };
   }));
 }
@@ -82,45 +72,32 @@ for (const { viewport, locale, theme } of looks) {
     await page.setViewportSize(viewport);
     await openHome(page, baseURL!, { locale, theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    const fit = await page.getByTestId("home-dashboard").getAttribute("data-fit");
     const cards = await cardGeometry(page);
     expect(cards.map(card => card.kind)).toEqual(["trending", "new", "almost"]);
-    // Each card says what it raised of its goal (board farreledwin/salapi#15), in one number format in every language.
-    for (const card of cards) {
-      expect(card.figureText, `${card.kind}: raised figure`).toMatch(/^(?:[\d,]+\.\d{2} XLM|≈ \$[\d,]+\.\d{2}|\$[\d,]+\.\d{2})$|^(Value unavailable|Nilai tidak tersedia|Hindi available ang halaga|Chưa có giá trị)$/);
-      expect(card.goalCut, `${card.kind}: "${card.goalText}" is cut`).toBe(false);
-    }
-    for (const card of cards) {
-      const inner = { top: card.card.top + card.border, bottom: card.card.bottom - card.border, left: card.card.left, right: card.card.right };
-      // The figures and the bar sit wholly inside the card, and nothing is drawn over the raised figure.
-      for (const part of [card.figure!, card.bar!, ...card.goal ? [card.goal] : []]) {
-        expect(part.top, `${card.kind}: top`).toBeGreaterThanOrEqual(inner.top - 0.5);
-        expect(part.bottom, `${card.kind}: bottom`).toBeLessThanOrEqual(inner.bottom + 0.5);
-        expect(part.left, `${card.kind}: left`).toBeGreaterThanOrEqual(inner.left - 0.5);
-        expect(part.right, `${card.kind}: right`).toBeLessThanOrEqual(inner.right + 0.5);
+    for (const { kind, card, photo, words, figure, cut, photoText } of cards) {
+      // Each card says what it raised (board farreledwin/salapi#15), in one number format in every language.
+      expect(figure, `${kind}: raised figure`).toMatch(/^(?:[\d,]+\.\d{2} XLM|≈ \$[\d,]+\.\d{2}|\$[\d,]+\.\d{2})$|^(Value unavailable|Nilai tidak tersedia|Hindi available ang halaga|Chưa có giá trị)$/);
+      expect(cut, `${kind}: a title or a figure is cut`).toBe(false);
+      // Nothing is written on the photo, which keeps a height worth looking at.
+      expect(photoText, `${kind}: words on the photo`).toBe("");
+      expect(photo.height, `${kind}: the photo's height`).toBeGreaterThanOrEqual(40);
+      // Photo, line, title, bar and money stand under one another, all inside the card.
+      let above = photo.bottom;
+      for (const part of words) {
+        expect(part!.top, `${kind}: order`).toBeGreaterThanOrEqual(above - 0.5);
+        expect(part!.left, `${kind}: left`).toBeGreaterThanOrEqual(card.left - 0.5);
+        expect(part!.right, `${kind}: right`).toBeLessThanOrEqual(card.right + 0.5);
+        above = part!.bottom;
       }
-      expect(card.figure!.height, `${card.kind}: the figure's whole line`).toBeGreaterThanOrEqual(card.figureLine - 0.5);
-      expect(card.figureOnTop, `${card.kind}: the figure is not covered or clipped`).toBe(true);
-      // A card drawn short (under 100 px, or under 120 px for a narrow one) takes the short fit's 11 px, as the short fit does.
-      const compact = fit === "short" || card.inner.height < 100 || (card.inner.width < 240 && card.inner.height < 120);
-      expect(card.figureSize, `${card.kind}: ${card.inner.width}x${card.inner.height}`).toBe(compact ? "11px" : "13px");
-      // The title shows whole lines only, sits under the top row and above the figures.
-      if (card.title) {
-        const lines = card.title.height / card.titleLine;
-        expect(Math.abs(lines - Math.round(lines)), `${card.kind}: ${card.title.height}px title`).toBeLessThan(0.05);
-        expect(Math.round(lines)).toBeGreaterThanOrEqual(1);
-        expect(Math.round(lines)).toBeLessThanOrEqual(fit === "short" ? 3 : 4);
-        expect(card.title.bottom).toBeLessThanOrEqual(Math.min(card.bar!.top, card.figure!.top) + 0.5);
-        expect(card.title.top).toBeGreaterThanOrEqual(card.tag!.bottom - 0.5);
-        // 17 Dec 2026 (owner, a 390×844 phone): a narrow card's words leave its photo room on a tall phone.
-        if (card.inner.width < 240 && viewport.height >= 740) {
-          expect(Math.round(lines), `${card.kind}: narrow title lines`).toBeLessThanOrEqual(2);
-          expect((inner.bottom - card.title.top) / (inner.bottom - inner.top), `${card.kind}: words over the photo`).toBeLessThanOrEqual(0.65);
-        }
-      }
+      expect(above, `${kind}: bottom`).toBeLessThanOrEqual(card.bottom + 0.5);
     }
-    // The wide Trending card has room for its title on a tall phone.
-    if (fit === "full") expect(cards[0].title).not.toBeNull();
+    // The cards end above the tab bar and Home never scrolls.
+    const room = await page.evaluate(() => {
+      const main = document.querySelector<HTMLElement>("#app-content")!;
+      return { bar: document.querySelector("nav.sl-tabbar")!.getBoundingClientRect().top, scroll: main.scrollHeight - main.clientHeight };
+    });
+    expect(Math.max(...cards.map(({ card }) => card.bottom))).toBeLessThanOrEqual(room.bar);
+    expect(room.scroll).toBeLessThanOrEqual(1);
   });
 }
 
@@ -135,13 +112,13 @@ test("Home cards show the @organizer and what each cause raised of its goal, and
   const cards = page.getByTestId("home-cause-pick");
   await expect(cards).toHaveCount(3, { timeout: 20_000 });
   const trending = cards.filter({ hasText: "Emergency dialysis for Ate Mei" });
-  await expect(trending.getByTestId("home-cause-pick-organizer")).toBeVisible();
-  await expect(trending.getByTestId("home-cause-pick-organizer")).toContainText("@readers_club · Quezon City, PH");
-  // The initials beside the name are not spoken: the card reads its tag, organizer, title, share and figures.
-  await expect(trending).toHaveAccessibleName(/^Trending @readers_club Quezon City, PH Emergency dialysis for Ate Mei in Quezon City 25% of goal .+ (raised of|Goal) /);
-  for (const card of await cards.all()) await expect(card).toContainText(/raised of |Goal |Value unavailable/);
+  await expect(trending.getByTestId("cause-card-organizer")).toBeVisible();
+  await expect(trending.getByTestId("cause-card-organizer")).toHaveText("R@readers_clubQuezon City, PH");
+  // The initials beside the name are not spoken: the card reads its organizer, tag, days left, title, share and figures.
+  await expect(trending).toHaveAccessibleName(/^@readers_club ?Quezon City, PH ?Trending ?\d+ days? left ?Emergency dialysis for Ate Mei in Quezon City ?25% of goal .+ (raised|Goal) /);
+  for (const card of await cards.all()) await expect(card).toContainText(/ raised|Goal |Value unavailable/);
   // A row with no organizer fields keeps its tag alone.
-  await expect(cards.nth(1).getByTestId("home-cause-pick-organizer")).toHaveCount(0);
+  await expect(cards.nth(1).getByTestId("cause-card-organizer")).toHaveCount(0);
   await trending.click();
   const peek = page.getByTestId("cause-peek");
   await expect(peek).toBeVisible();

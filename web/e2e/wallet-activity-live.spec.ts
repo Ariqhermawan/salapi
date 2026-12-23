@@ -23,9 +23,11 @@ const modules = screenModules(["components/screens/ActivityScreen", "lib/wallet-
   "components/WebView": "{useWebView:()=>false,useWebLayoutShown:()=>false}",
   "components/web/WebActivity": "{WebActivityRail:()=>null,WebActivityHistory:()=>null,WebActivityRailWaiting:()=>null,WebActivityHistoryWaiting:()=>null}",
   "components/screens/ActivityReceiptSheet.module.css": "{__esModule:true,default:new Proxy({},{get:(_,key)=>'receiptSheet-'+key})}",
+  "components/screens/ActivityDiary.module.css": "{__esModule:true,default:new Proxy({},{get:(_,key)=>'diary-'+key})}",
 });
 const readCss = (name: string) => readFileSync(join(process.cwd(), `components/screens/${name}.module.css`), "utf8");
-const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}`;
+const css = `${readCss("ActivityRevamp")}\n${readCss("ActivityReceiptSheet").replace(/\.([a-zA-Z][\w-]*)/g, ".receiptSheet-$1")}\n${
+  readCss("ActivityDiary").replace(/:global\(([^()]*(?:\([^)]*\))?[^()]*)\)/g, "$1").replace(/(?<![\w-])\.(?!sl-|webp)([a-zA-Z][\w-]*)(?![^{]*\})/g, ".diary-$1")}`;
 async function mount(page: Page, width = 390, stream = true, withQuote = false) {
   await page.setViewportSize({ width, height: 844 });
   await page.clock.install();
@@ -72,13 +74,12 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   await mount(page, width, true, true);
   const first = page.locator("[data-activity-native-amount]").first(); await expect(first).toHaveText("+1 XLM");
   const firstReceipt = page.locator("[data-activity-receipt-trigger]").first();
-  // A fresh quote shows the card in dollars (ActivityCard), the exact XLM under it, and (layout B, owner 10 Dec 2026)
-  // the date on the line above the amount.
+  // A fresh quote shows the row in dollars, the exact XLM under it, and the hour under who sent it, left of the amount.
   const firstDollars = firstReceipt.locator('[data-activity-equivalent="fresh"]');
   await expect(firstDollars).toHaveText("≈ +$0.20");
   const amountBounds = await firstDollars.boundingBox();
   const dateBounds = await firstReceipt.locator("time").boundingBox();
-  expect(amountBounds && dateBounds && dateBounds.y + dateBounds.height <= amountBounds.y + 1).toBe(true);
+  expect(amountBounds && dateBounds && dateBounds.x + dateBounds.width <= amountBounds.x + 1).toBe(true);
   const primary = await first.boundingBox();
   expect(primary && primary.width > 0 && primary.height > 0).toBe(true);
   await expect(page.locator('[data-activity-equivalent="fresh"]')).toHaveCount(12);
@@ -86,11 +87,11 @@ for (const width of [375, 1280]) test(`compact Activity and open receipt survive
   const campaigns = page.locator('[data-activity-purpose="campaign-donation"]');
   const linked = campaigns.first();
   await expect(linked).toContainText(campaignTitle);
-  await expect(linked.locator("[data-activity-native-amount]")).toHaveText("−1 XLM");
-  await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveText("≈ −$0.20");
-  // The purpose mark and, under the card-colour wash, the row's own lazy cover photo (source ActivityCard).
-  await expect(linked.locator(`img[src="${coverPath}"]`)).toHaveCount(2);
-  const cover = linked.locator(`[data-cover] > img[src="${coverPath}"]`);
+  // A gift's figure takes no sign: its cause's photo stands beside it.
+  await expect(linked.locator("[data-activity-native-amount]")).toHaveText("1 XLM");
+  await expect(linked.locator('[data-activity-equivalent="fresh"]')).toHaveText("≈ $0.20");
+  const cover = linked.locator(`[data-cover] img[src="${coverPath}"]`);
+  await expect(cover).toHaveCount(1);
   await expect(cover).toBeVisible();
   await expect(cover).toHaveAttribute("loading", "lazy");
   await expect.poll(() => cover.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);

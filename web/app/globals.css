@@ -600,6 +600,12 @@ input:disabled,button:disabled { cursor:not-allowed; }
   width:54px; height:54px; display:grid; place-items:center; border-radius:50%;
   background:linear-gradient(180deg,var(--sl-grad-top),var(--sl-grad-bottom)); color:#fff; box-shadow:0 6px 14px -4px #2547d080;
 }
+/* A long list (Donate, Activity) fades out behind the floating tab bar, so no name or amount shows half cut around it. */
+.sl-app-frame:has([data-tab-veil]):has(> .sl-tabbar)::after {
+  content:""; position:absolute; z-index:18; inset:auto 0 0; height:118px; pointer-events:none;
+  background:linear-gradient(transparent, var(--sl-canvas) 46%);
+}
+.sl-app-frame:has([data-tab-veil]) .sl-preview-home-indicator { z-index:19; }
 /* TopFade (components/AppShell.tsx, source `.top-fade`): once a top bar has scrolled, the progressive blur grows down
    behind it and runs 48 px past it, so the bar sits in the stronger part of the ramp. A top bar opts in with
    `data-top-bar`; Home and the tab roots have none, so their backdrop stays empty. */

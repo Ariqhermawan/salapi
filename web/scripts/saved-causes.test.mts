@@ -170,10 +170,9 @@ test("live Saved and the bookmark use the account list; guests are sent to sign-
   // A saved cause that left the catalog stays on Saved.
   assert.match(screen, /useOffCatalogTitles\(/);
   // :hover only for a fine pointer (DESIGN.md Motion).
-  const css = read("../components/screens/PrototypeCausesScreen.module.css");
+  const css = read("../components/screens/PrototypeCausesScreen.module.css") + read("../components/CauseSwipeCard.module.css") + read("../components/ui/SwipeStrip.module.css");
   const outside = css.replace(/@media \(hover: hover\) and \(pointer: fine\) \{[^}]*\{[^}]*\}\s*\}/g, "");
   assert.doesNotMatch(outside, /:hover/);
-  assert.match(css, /\.strip > li \{[^}]*width: 166px/);
 });
 
 test("raised and goal read in one unit, and the figure never disappears without a market price", () => {
@@ -219,7 +218,6 @@ test("card chips keep the prototype's fills with readable text", () => {
   assert.match(screen, /Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",/);
   assert.match(screen, /"Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",/);
   // The rating on a card is the global OrganizerRating: the module must target it with :global to align it.
-  assert.match(css, /\.smallByline > :global\(\.sl-organizer-rating\) \{ grid-column: 1 \/ -1; grid-row: 2; justify-self: end; \}/);
   assert.match(css, /\.byline > :global\(\.sl-organizer-rating\) \{ margin-left: auto; \}/);
 });
 

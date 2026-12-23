@@ -86,9 +86,11 @@ test("the Donate list's first pick asks for its cover at once and ahead of the r
   assert.match(cards, /<Image src=\{src\} fill sizes=\{sizes\} alt="" unoptimized=\{!optimize\} loading=\{first \? "eager" : undefined\}\s*fetchPriority=\{first \? "high" : undefined\}/);
   // The cover only (the collage's other panels get their own width as sizes), and only the first slide of the picks.
   assert.match(cards, /<CardImage src=\{src\} sizes=\{[^}]*\} live=\{live\} first=\{first && sizes === null\} \/>/);
-  assert.match(cards, /<CausePhoto cause=\{cause\} large live=\{live\} first=\{first\} \/>/);
-  assert.match(cards, /reason=\{reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
-  assert.equal((cards.match(/first=\{/g) ?? []).length, 3, "no other card is marked first");
+  assert.match(cards, /<CausePhoto cause=\{cause\} width=\{[^}]*\} live=\{live\} first=\{first\} \/>/);
+  assert.match(cards, /reason=\{current\.reasons\?\.get\(cause\.id\)\} first=\{index === 0\} \/>/);
+  // The picks' first card, and the first result of a search or a category; no other card is marked first.
+  assert.equal((cards.match(/first=\{index === 0\}/g) ?? []).length, 2);
+  assert.equal((cards.match(/first=\{/g) ?? []).length, 4);
   assert.doesNotMatch(cards, /<Image[^>]*\spriority[\s/>=]/, "Next 16 deprecates priority");
 });
 
@@ -119,9 +121,9 @@ test("no screen downloads a public Storage photo at its upload size (Supabase eg
   }
 });
 
-test("Home's Disaster Vault tile draws a small copy of the vault art, not the 1080 px poster", () => {
-  const home = source("../components/screens/PrototypeHomeScreen.tsx");
-  assert.match(home, /src="\/prototype-ui\/disaster-vault-funded-288\.webp"/);
+test("the small vault art on Thank you and in Activity is its 288 px copy, not the 1080 px poster", () => {
+  for (const file of ["../components/screens/CauseV2DonationScreen.tsx", "../components/screens/ActivityScreen.tsx"])
+    assert.match(source(file), /"\/prototype-ui\/disaster-vault-funded-288\.webp"/, file);
   assert.ok(statSync(new URL("../public/prototype-ui/disaster-vault-funded-288.webp", import.meta.url)).size < 40_000);
 });
 

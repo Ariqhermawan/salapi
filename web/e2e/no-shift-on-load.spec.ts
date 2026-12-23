@@ -64,8 +64,8 @@ const shifts = (page: Page) => page.evaluate(() => (window as unknown as { __shi
 const settled = (page: Page) => page.evaluate(() => document.fonts.ready.then(() => new Promise<void>(resolve => {
   requestIdleCallback(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())), { timeout: 5000 });
 })));
-/** Home's three public reads, answered (each 400 ms behind the page). */
-const homeAnswers = (page: Page) => Promise.all(["/cause-campaign-v3/catalog", "/cause-campaign-v3/recent-donations", "/api/public/disaster-vault"]
+/** Home's two public reads, answered (each 400 ms behind the page). */
+const homeAnswers = (page: Page) => Promise.all(["/cause-campaign-v3/catalog", "/cause-campaign-v3/recent-donations"]
   .map(path => page.waitForResponse(response => new URL(response.url()).pathname.includes(path))));
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }]) {
@@ -82,13 +82,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 412, height: 915 }
       await expect(page.locator("[data-live-hold]")).toBeHidden();
       await expect(page.getByTestId("home-donation-ticker")).toBeVisible();
       await expect(page.getByRole("link", { name: /A water tank for a school/ }).first()).toBeVisible();
-      // The first open's answers are all in, so only the reload's are awaited below.
-      await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
 
       const answered = homeAnswers(page);
       await page.reload();
       await expect(page.getByTestId("home-donation-ticker")).toBeVisible();
-      await expect(page.locator("[data-home-vault-loading]")).toHaveCount(0);
       // The fresh answers (400 ms behind the copy) have arrived and changed nothing.
       await answered;
       await settled(page);

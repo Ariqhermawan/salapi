@@ -134,7 +134,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   // On a page load whose copy draws the LIVE strip, the boot script held its row (lib/home-public-copy.ts) and noted its
   // clock: the copy is read at that time, so the strip it held is drawn in it. The mark serves this first draw only.
   useLayoutEffect(() => {
-    if (lastPublic.catalog && lastPublic.recent && lastPublic.vault) return;
+    if (lastPublic.catalog && lastPublic.recent && (lastPublic.vault || !webView)) return;
     const held = Number(document.documentElement.dataset.homeLive);
     // The held row stays until the strip's own read answers (below), however old the copy (owner, 13 Dec 2026).
     if (held > 0) setLiveHeld(true);
@@ -147,10 +147,10 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       setRecent(lastPublic.recent);
     }
     if (!lastPublic.vault && copy.vault) { lastPublic.vault = copy.vault.value; setVaultFigure(copy.vault.value); setVaultLoading(false); }
-  }, [page]);
+  }, [page, webView]);
 
   // Each section reads on its own and fills when its read finishes: the wallet card (one Server Action for balance and
-  // @username), the cause picks and the Vault tile (public GETs). None waits for another.
+  // @username), the cause picks and the web version's Vault figure (public GETs). None waits for another.
   // Stale-while-revalidate: the card this tab last read for this account shows at once (never after a money write,
   // which drops it), and the read always runs behind it and replaces it.
   const loadWallet = useCallback(async () => {
@@ -225,7 +225,9 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     }
   }, []);
 
+  // Only the web version's Home shows the Vault's figure (owner, 23 Dec 2026: no Vault card on the phone).
   const loadVault = useCallback(async (at = "") => {
+    if (!webView) return;
     vaultRequest.current?.abort();
     const request = new AbortController();
     vaultRequest.current = request;
@@ -238,7 +240,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     } finally {
       if (!request.signal.aborted) setVaultLoading(false);
     }
-  }, []);
+  }, [webView]);
 
   useEffect(() => {
     // A stale warm copy is drawn at once, then read once more past the warm copies (lib/catalog-fresh.ts).
@@ -302,7 +304,7 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
     return () => { request.abort(); };
   }, [tickerIds, giftAt]);
   // Owner (13 Dec 2026): every figure is live. The same gift reads the cause picks (their raised totals and bars) and the
-  // Vault tile again, past the warm copies; each keeps what it shows until the new answer, and the figures roll.
+  // web version's Vault figure again, past the warm copies; each keeps what it shows until the new answer, and the figures roll.
   useEffect(() => {
     if (!giftAt) return;
     noteLiveGift(giftAt);

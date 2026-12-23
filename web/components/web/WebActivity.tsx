@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { RiArrowDownLine, RiArrowLeftDownLine, RiArrowRightSLine, RiArrowUpLine, RiDoorLockBoxLine, RiHandCoinLine, RiHandHeartLine, RiListUnordered, RiSendPlaneLine } from "@remixicon/react";
 import { homeWalletOverview } from "@/app/home-read-actions";
@@ -10,8 +10,8 @@ import { receiptCopy } from "@/lib/i18n/activity-receipts";
 import { webCopy, type WebPhrase } from "@/lib/i18n/web-version";
 import { PRIVATE_KEYS, readCached, revalidateCached } from "@/lib/ui/private-cache";
 import { formatUsdcList } from "@/lib/usdc-money";
-import { activityMonth, monthRange, monthTotalsFromJson, outTotal, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup, type WebActivityTotals } from "@/lib/web-activity";
-import { readWalletActivityMonth } from "@/lib/ui/wallet-activity-read";
+import { activityMonth, monthRange, outTotal, partyTotal, signedUsdcTotal, WEB_ACTIVITY_FILTERS, type WebActivityFilter, type WebActivityOutGroup } from "@/lib/web-activity";
+import { useActivityMonth } from "@/lib/ui/useActivityMonth";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 import styles from "./WebActivity.module.css";
@@ -61,29 +61,11 @@ export function WebActivityRail({ items, morePages, filter, onFilter, owner, ref
   // it answers, or if it fails, the card shows the loaded rows' month.
   const range = items.length ? monthRange(items[0].createdAt) : null;
   const key = owner && range ? `${owner}:${range.from}:${range.to}` : "";
-  const [read, setRead] = useState<{ key: string; totals: WebActivityTotals; complete: boolean } | { key: string; failed: true } | null>(null);
-  const seenHead = useRef<string | null>(null);
-  useEffect(() => {
-    // Read once the list is ready (its head known), then again past the server's few-second copy for each new head.
-    if (!key || !refreshKey) return;
-    const fresh = seenHead.current !== null && seenHead.current !== refreshKey;
-    seenHead.current = refreshKey;
-    const [, from, to] = key.split(":").map(Number);
-    const controller = new AbortController();
-    readWalletActivityMonth(from, to, controller.signal, fresh)
-      .then(value => {
-        const answer = value as { ok?: unknown; complete?: unknown } | null;
-        const totals = answer?.ok === true && typeof answer.complete === "boolean" ? monthTotalsFromJson(answer) : null;
-        setRead(current => totals ? { key, totals, complete: answer!.complete as boolean }
-          : current?.key === key && "totals" in current ? current : { key, failed: true });
-      },
-        () => { if (!controller.signal.aborted) setRead(current => current?.key === key && "totals" in current ? current : { key, failed: true }); });
-    return () => controller.abort();
-  }, [key, refreshKey]);
+  const read = useActivityMonth(key, refreshKey);
   const loaded = activityMonth(items, morePages);
-  const full = read?.key === key && "totals" in read ? read : null;
+  const full = read !== "failed" ? read : null;
   const month = loaded && full ? { ...loaded, ...full.totals, outUnits: outTotal(full.totals.out), partial: false } : loaded;
-  const readFailed = read?.key === key && "failed" in read;
+  const readFailed = read === "failed";
   // Orchestrator's check of #498: the loaded rows' month showed first, then jumped to the whole month (like $100 coming
   // in). Until the month read answers, the card's figures wait; the loaded rows stand in only when that read fails.
   const waiting = Boolean(key) && !full && !readFailed;

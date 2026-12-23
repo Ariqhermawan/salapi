@@ -93,18 +93,17 @@ test("Home actions and cause tiles retain the prototype's mobile layout", () => 
   };
   assert.deepEqual(declarations(".actions", "display"), ["grid"]);
   assert.deepEqual(declarations(".actions", "grid-template-columns"), ["repeat(4,minmax(0,1fr))"]);
-  // Owner, 17 Dec 2026: the Disaster Vault is the row's only tile, across its width (Arisan and Social feed are gone).
-  assert.deepEqual(declarations(".tiles", "grid-template-columns"), ["minmax(0,1fr)"]);
+  // Owner, 23 Dec 2026 ("Bangun Opsi 2"): no Disaster Vault tile on Home; Donate's picks have its room.
+  assert.doesNotMatch(css, /\.(?:tiles|tile|vaultTile)\b/);
+  assert.doesNotMatch(home, /href="\/vault"/);
   assert.ok(declarations(".action", "min-height").every(value => Number.parseFloat(value) >= 44));
-  assert.ok(declarations(".tile", "min-height").some(value => Number.parseFloat(value) >= 44));
   assert.doesNotMatch(css, /transform:\s*scale\(\s*0\./);
   assert.doesNotMatch(css, /data-coming-soon|\.tile:nth-child\(2\)/);
   assert.ok(!home.includes('href="/vaults"'), "Home no longer links to the closed Arisan list");
-  assert.ok(home.includes('href="/vault"'));
   // The viewer's current vault (CB76 while the USDC rollout is off, PR-10).
   assert.match(vaultRoute, /const choice = await vaultPageChoice\(query\);/);
   assert.match(vaultRoute, /return <TransparencyScreen vaultKey=\{vaultKey\} contribute=\{vaultKey === current\} rollout=\{phase !== "off"\} \/>/);
-  // The Home tile's bare /vault opens the Vault tab (row H, owner 12 Dec 2026); the tabs write ?tab= into the address.
+  // A bare /vault opens the Vault tab (row H, owner 12 Dec 2026); the tabs write ?tab= into the address.
   assert.match(vaultScreen, /const view = vaultTabFromParams\(searchParams\);/);
   assert.match(vaultScreen, /aria-selected=\{view === tab\}/);
   assert.match(vaultScreen, /params\.set\("tab", tab\)/);

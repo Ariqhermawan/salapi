@@ -15,7 +15,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 2. Beranda
 - **Sebutan:** Home, halaman depan aplikasi. **Rute:** `/app`.
-- **HP:** `components/screens/PrototypeHomeScreen.tsx`, `components/HomeCausePicks.tsx`, `components/HomeDonationTicker.tsx` (strip LIVE), `components/HomeLanguageMenu.tsx` (pil bahasa di header).
+- **HP:** `components/screens/PrototypeHomeScreen.tsx`, `components/HomeCausePicks.tsx` (kartu foto yang digeser, `components/CauseSwipeCard.tsx` di dalam `components/ui/SwipeStrip.tsx`), `components/HomeDonationTicker.tsx` (strip LIVE), `components/HomeLanguageMenu.tsx` (pil bahasa di header).
 - **Komputer:** `components/web/WebHome.tsx` (hero cerita galang dana, kartu bencana, "This week on Salapi").
 - **Setelan:** mata uang, sembunyikan saldo.
 - **Cek:** muat satu layar di HP tanpa scroll, tidak bergeser saat dimuat. `e2e/home-viewport-fit.spec.ts`, `e2e/no-shift-on-load.spec.ts`.
@@ -34,7 +34,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 5. Daftar galang dana
 - **Sebutan:** tab Donasi, Causes, katalog. **Rute:** `/causes`, `/causes/[category]`, `/saved`.
-- **Berkas:** data dan pilihan versi `components/screens/CauseV1CausesScreen.tsx`; tampilan HP `components/screens/PrototypeCausesScreen.tsx`; komputer `components/web/WebCauses.tsx`.
+- **Berkas:** data dan pilihan versi `components/screens/CauseV1CausesScreen.tsx`; tampilan HP `components/screens/PrototypeCausesScreen.tsx` dengan kartu `components/CauseSwipeCard.tsx`; komputer `components/web/WebCauses.tsx`.
 - **Setelan:** galang dana tersimpan `lib/ui/useSavedCauses.ts` (milik akun, bukan perangkat).
 - **Cek:** jumlah dan urutan sama dengan Beranda, judul panjang, foto yang belum dimuat. `e2e/cause-v1-catalog.spec.ts`, `e2e/causes-first-list.spec.ts`.
 
@@ -65,7 +65,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 10. Aktivitas dan resi
 - **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
-- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
+- **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (baris dan kartu buku harian di HP), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
 - **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih).
 - **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya. `e2e/wallet-activity.spec.ts`.
 

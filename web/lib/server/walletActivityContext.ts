@@ -221,7 +221,7 @@ export async function readActivityContextTitles(items: WalletActivityItem[], vie
 export async function resolveActivityContextTitles(items: WalletActivityItem[], viewer: string): Promise<(rows: WalletActivityItem[]) => WalletActivityItem[]> {
   const candidates = new Map<string, Extract<WalletActivityContext, { type: Exclude<WalletActivityContext["type"], "wallet-withdrawal"> }>>();
   for (const { context } of items) if (context && context.type !== "wallet-withdrawal" && context.referenceId && /^(campaign|arisan)-/.test(context.type)) candidates.set(`${context.contractId}:${context.referenceId}`, context);
-  const names = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
+  const names = new Map<string, string>(), organizers = new Map<string, string>(), snapshots = new Map<string, unknown>(), deadline = Date.now() + 2_000;
   const terms = new Map<string, { organizerFeeBps?: number; category?: string }>();
   // Discovery metadata is not linkage proof. It is checked against the full
   // immutable contract config below, never inferred from a QA-looking title.
@@ -230,10 +230,10 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
     ? readCircleDiscoveryMappings().catch(() => []) : Promise.resolve([]);
   let next = 0;
   const pending = [...candidates.entries()];
-  // A Cause v1/v2/v3 donation's cover: the published rows of these campaigns, read beside the campaigns themselves (one
+  // A Cause donation's, refund's or payout's cover: the published rows of these campaigns, read beside the campaigns themselves (one
   // batched read per deployment, kept like the campaign snapshots) and verified against them below.
   const coverScope = new Map<string, string[]>();
-  for (const [, context] of pending) if (context.type === "campaign-donation" && context.causeVersion && context.referenceId)
+  for (const [, context] of pending) if (context.causeVersion && context.referenceId)
     coverScope.set(context.contractId, [...coverScope.get(context.contractId) ?? [], context.referenceId]);
   const coversRead: Promise<Map<string, DonationCoverPublication>> = Promise.all([...coverScope].map(([contractId, ids]) =>
     (cachedContextSnapshot(`covers:${contractId}:${[...new Set(ids)].sort().join(",")}`, () => readDonationCoverPublications(contractId, ids)) as Promise<DonationCoverPublication[]>)
@@ -268,6 +268,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
         const matches = object(raw) && (campaign ? String(raw.id) === campaignId : typeof raw.host === "string" && StrKey.isValidEd25519PublicKey(raw.host));
         const name = matches ? title(raw[campaign ? "title" : "name"]) : null;
         if (name) names.set(key, name);
+        if (matches && context.causeVersion && object(raw.config) && typeof raw.config.creator === "string" && StrKey.isValidEd25519PublicKey(raw.config.creator)) organizers.set(key, raw.config.creator);
         // Cause v1/v2 lock the organizer fee at launch, so a donation's fee split can be derived
         // exactly from the campaign's own immutable config, never guessed.
         if (matches && context.causeVersion && object(raw.config)) {
@@ -288,7 +289,7 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
       timer = setTimeout(() => resolve(new Map()), Math.max(0, deadline - Date.now()));
     })]).finally(() => clearTimeout(timer));
     for (const [key, context] of pending) {
-      if (context.type !== "campaign-donation" || !context.causeVersion || !snapshots.has(key)) continue;
+      if (!context.causeVersion || !snapshots.has(key)) continue;
       const cover = verifiedDonationCover(context.causeVersion, context.contractId, snapshots.get(key), publications.get(key));
       if (cover) covers.set(key, cover);
     }
@@ -303,8 +304,8 @@ export async function resolveActivityContextTitles(items: WalletActivityItem[], 
   return rows => rows.map(item => {
     if (!item.context || item.context.type === "wallet-withdrawal") return item;
     const key = `${item.context.contractId}:${item.context.referenceId}`, circle = linked.get(key);
-    const cover = item.context.type === "campaign-donation" && item.context.causeVersion ? covers.get(key) : undefined;
+    const cover = covers.get(key), organizer = organizers.get(key);
     return { ...item, context: { ...item.context, title: circle?.name ?? names.get(key) ?? item.context.title, ...(circle ? { circleId: circle.circleId } : {}), ...terms.get(key),
-      ...(cover ? { coverSrc: cover } : {}) } };
+      ...(cover ? { coverSrc: cover } : {}), ...(organizer ? { organizer } : {}) } };
   });
 }

@@ -28,27 +28,35 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { homeCauseHref, homeCausePickList, homeCausePicks, homeCauseProgress, homePickCategories, type HomeCause, type HomeListedCauses, type HomePickKind } from "@/lib/home-campaigns";
+import { causeDaysLeft } from "@/lib/cause-v2-view";
 import CausePeek from "@/components/CausePeek";
+import CauseSwipeCard, { causeSwipeCardClass, CauseSwipeSkeleton } from "@/components/CauseSwipeCard";
+import SwipeStrip from "@/components/ui/SwipeStrip";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
-import AccountAvatar from "@/components/AccountAvatar";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
-import { causePeekAmounts } from "@/lib/ui/cause-amounts";
+import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
+import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
-import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
-import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
+import { donateTabWord, homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import styles from "./HomeCausePicks.module.css";
 
-const PICKS = {
+/** Each pick's word and icon, here and on Donate's tabs. */
+export const PICKS = {
   trending: { label: "Trending", Icon: RiFireFill },
   new: { label: "New", Icon: RiSparkling2Fill },
   almost: { label: "Almost there", Icon: RiFlag2Fill },
 };
+
+/** "9 days left", or "Last day", as every cause card counts them. */
+export function daysLeftText(locale: ReturnType<typeof useT>["locale"], days: number): string {
+  return days > 0 ? homeCount(locale, days, "{count} day left", "{count} days left") : causesCopy(locale, "Last day");
+}
 
 export default function HomeCausePicks({ causes, listed = null, now, loading, unavailable, onRetry }: {
   /** The open causes (funding, not paused, before the deadline, under the goal): only these are picks. */
@@ -106,12 +114,12 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
   const peekCard = () => document.querySelector<HTMLElement>(`[data-testid="home-cause-pick"][data-pick="${peek}"]`);
   // Each card names who runs the cause and what it has raised of its goal, as the Causes cards do (board
   // farreledwin/salapi#15, 17 Dec 2026: a title and a percentage alone read as untrustworthy). The figures are the
-  // peek's own (Home's one money format). Home's first load never asks for organizer photos (e2e
-  // public-account-photo.spec.ts): a card shows the photo this tab already read (the peek, Causes), else initials.
+  // peek's own (Home's one money format).
   const { prices: marketPrices } = useMarketPrices();
   const checkedPrices = validateMarketPrices(marketPrices);
   const dollarsOnly = useCatalogDollarsOnly();
-  const photos = usePublicAccountPhotos(picks.map(({ cause }) => cause.organizer?.wallet), false);
+  // The organizers' photos are read once the cards are drawn with initials, except on a slow or data-saving connection.
+  const photos = usePublicAccountPhotos(picks.map(({ cause }) => cause.organizer?.wallet), useConnectionAllowsExtras());
 
   function changeCategory(next: string) {
     const params = new URLSearchParams(search);
@@ -129,51 +137,39 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
       {causes.length > 0 && <CategoryPicker categories={categories} value={category} onChange={changeCategory} copy={copy} />}
       {(causes.length > 0 || listed === true) && <Link prefetch={false} href={browseHref} data-tab-link="">{copy("See all")}</Link>}
     </div>
-    {loading ? <div className={styles.picks} data-count={3} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
-      {/* The three pick tiles shimmer in their places while the Testnet catalog is read, in the shape three picks take:
-          the first spans the row. The spoken line comes after them, so the grid's first child is a tile. */}
-      {[0, 1, 2].map(key => <span key={key} className={`${styles.tileSkeleton} sl-skel`} aria-hidden="true" />)}
+    {loading ? <div className={styles.loading} role="status" aria-busy="true" data-testid="home-cause-picks-loading">
+      {/* The pick cards shimmer in their places while the Testnet catalog is read. */}
+      <SwipeStrip size="home" aria-hidden="true">{[0, 1].map(key => <li key={key}><CauseSwipeSkeleton /></li>)}</SwipeStrip>
       <span className="sr-only">{copy("Loading Testnet causes…")}</span>
     </div> : unavailable ? <section className={styles.state} aria-labelledby="prototype-home-causes">
       <div role="status">{copy("Causes could not be loaded. Please try again.")}</div>
       <button type="button" onClick={onRetry}>{copy("Retry")}</button>
-    </section> : picks.length > 0 ? <div className={styles.picks} data-count={picks.length} data-testid="home-cause-picks">
+    </section> : picks.length > 0 ? <SwipeStrip size="home" aria-labelledby="prototype-home-causes" data-count={picks.length} data-testid="home-cause-picks">
       {picks.map(({ kind, cause }, index) => {
         const { label, Icon } = PICKS[kind];
-        const progress = homeCauseProgress(cause);
-        const progressLabel = `${progress}%`;
+        const { organizer } = cause;
+        const amounts = causePeekAmounts(cause, checkedPrices.status === "unavailable" ? null : checkedPrices, dollarsOnly);
+        const money = (figure: string | null) => figure !== null && amounts.unit === "XLM" ? `${figure} XLM` : figure;
+        const raised = money(amounts.raised);
         // Before the app's code is in, a tap submits the empty form below: the browser itself opens the cause's page.
-        return <button key={cause.id} type="submit" form="home-picks" formAction={homeCauseHref(cause.id)} className={styles.tile} data-pick={kind} aria-haspopup="dialog"
+        return <li key={cause.id}><button type="submit" form="home-picks" formAction={homeCauseHref(cause.id)} className={causeSwipeCardClass} data-pick={kind} aria-haspopup="dialog"
           data-photo={cause.coverSrc ? undefined : "none"} data-testid="home-cause-pick" data-cause-href={homeCauseHref(cause.id)}
           onClick={event => { event.preventDefault(); openPeek(kind, cause.id); }}>
-          {cause.coverSrc ? <>
-            {/* Catalog covers are validated public media on the configured origin. */}
-            {/* The first (largest) tile is usually Home's largest paint: fetch its cover first. */}
-            {/* The first tile spans the row, the others half of it (the frame is the phone's width below 640 px, else 390 px). */}
-            {/* A portrait or square cover is joined by the cause's next photos side by side (Opsi 3 Kolase, owner
-                16 Dec 2026), on every pick: Trending, New and Almost there. */}
-            <CauseCollage className={styles.collage} photos={[cause.coverSrc, ...cause.morePhotos ?? []]} draw={(src, sizes) =>
+          <CauseSwipeCard title={cause.title} percent={homeCauseProgress(cause)}
+            // Catalog covers are validated public media on the configured origin. The first card is usually Home's largest
+            // paint: fetch its cover first. A portrait or square cover is joined by the cause's next photos side by side
+            // (Opsi 3 Kolase, owner 16 Dec 2026).
+            photo={cause.coverSrc ? <CauseCollage photos={[cause.coverSrc, ...cause.morePhotos ?? []]} draw={(src, sizes) =>
               <MediaImg className={styles.cover} src={src} alt="" fetchPriority={index === 0 && !sizes ? "high" : undefined}
-                sizes={sizes ?? (index === 0 ? "(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px" : "(max-width: 639px) 50vw, (pointer: coarse) 50vw, 195px")} minWidth={256} />} />
-            <span className={styles.shade} aria-hidden="true" />
-          </> : <span className={`${styles.cover} ${styles.noPhoto}`} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
-          <span className={styles.inner}>
-            <span className={styles.top}>
-              {/* A narrow card keeps the tag's icon and speaks its name (CSS); the organizer keeps the room. */}
-              <span className={styles.tag}><Icon size={14} aria-hidden="true" /><span className={styles.tagLabel}>{copy(label)}</span></span>
-              {cause.organizer && <PickOrganizer organizer={cause.organizer} photoUrl={photos.get(cause.organizer.wallet) ?? null} />}
-            </span>
-            <span className={styles.body}>
-              {/* The title takes the room left between the top row and the figures, in whole lines (CSS); the bar and the
-                  figures keep theirs, so they are never cut off. */}
-              <span className={styles.titleBox}><span className={styles.title}>{cause.title}</span></span>
-              <PickFunding progress={progress} progressLabel={progressLabel}
-                amounts={causePeekAmounts(cause, checkedPrices.status === "unavailable" ? null : checkedPrices, dollarsOnly)} />
-            </span>
-          </span>
-        </button>;
+                sizes={sizes ?? "292px"} minWidth={256} />} />
+              : <span className={styles.noPhoto} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
+            organizer={organizer ? organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}` : null}
+            photoUrl={organizer ? photos.get(organizer.wallet) ?? null : null} place={organizer?.place}
+            tag={<><Icon size={14} aria-hidden="true" />{copy(label)}</>} note={daysLeftText(locale, causeDaysLeft(cause.fundingDeadline, now))}
+            raised={raised === null ? null : <MoneyFlow value={raised} />} toGo={causeToGo(cause)} goal={money(amounts.goal)} />
+        </button></li>;
       })}
-    </div> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}
+    </SwipeStrip> : <section className={styles.state} aria-labelledby="prototype-home-causes" data-empty={!causes.length || undefined}
       data-testid={causes.length ? undefined : "home-causes-empty"} data-listed={causes.length ? undefined : noneListed ? "none" : "some"}>
       <div className={styles.emptyContent}>
         {!causes.length && <span className={styles.emptyArt}><Image src="/illustrations/empty-causes.png" alt="" width={128} height={128} unoptimized /></span>}
@@ -190,41 +186,6 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
     <form id="home-picks" hidden />
     <CausePeek kind={peek} causes={peekList} start={search.get("cause")} now={now} onClose={closePeek} onMove={movePeek} returnFocus={peekCard} />
   </section>;
-}
-
-/** Who runs the cause, as the Causes cards name them: their photo (when this tab has read it) or initials, the @username (or the
- *  short wallet when they have none) and, where the card is wide enough, the place. */
-function PickOrganizer({ organizer, photoUrl }: { organizer: NonNullable<HomeCause["organizer"]>; photoUrl: string | null }) {
-  const name = organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}`;
-  return <span className={styles.organizer} data-testid="home-cause-pick-organizer">
-    {/* The initials repeat the name beside them: only the name is spoken. */}
-    <span className={styles.avatar} aria-hidden="true"><AccountAvatar name={organizer.handle?.replaceAll("_", " ") ?? organizer.wallet} photoUrl={photoUrl} size={16} alt="" /></span>
-    <span className={styles.handle}>{name}</span>
-    {organizer.place && <span className={styles.place}><span aria-hidden="true"> · </span>{organizer.place}</span>}
-  </span>;
-}
-
-/** The bar (its share is its spoken name) and what the cause has raised of its goal ("$82.32 raised of $1,500.00"), in the Home peek's
- *  figures. The raised figure rolls (MoneyFlow) only when a re-read changes it: the first value, kept or read, is drawn
- *  still. An earlier XLM cause with no usable quote says "Value unavailable" and the goal alone, as the Causes cards do. */
-function PickFunding({ progress, progressLabel, amounts }: {
-  progress: number; progressLabel: string; amounts: ReturnType<typeof causePeekAmounts>;
-}) {
-  const { locale } = useT();
-  const xlm = amounts.unit === "XLM";
-  const raised = amounts.raised === null ? null : xlm ? `${amounts.raised} XLM` : amounts.raised;
-  // The goal figure never breaks across lines ("10.00 XLM", "≈ $5.00"); the words around it may, on a narrow card.
-  const goal = amounts.goal === null ? null : (xlm ? `${amounts.goal} XLM` : amounts.goal).replaceAll(" ", "\u00a0");
-  const line = raised === null ? goal && causesCopy(locale, "Goal {goal}").replace("{goal}", () => goal)
-    : goal ? causesCopy(locale, "raised of {goal}").replace("{goal}", () => goal) : causesCopy(locale, "raised");
-  // A narrow card says it shorter, "$345.72 of $1,440.00" on one row, so its photo keeps its room.
-  const short = raised !== null && goal ? causesCopy(locale, "of {goal}").replace("{goal}", () => goal) : null;
-  return <span className={styles.foot}>
-    <span className={styles.progress} role="img" aria-label={homeCopy(locale, "{percent} of goal").replace("{percent}", progressLabel)}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></span>
-    {/* A re-read that moves the total rolls the figure and slides the bar with it (owner, 10 Dec 2026). */}
-    <b className={styles.raised} data-unavailable={raised === null || undefined}>{raised === null ? VALUE_UNAVAILABLE[locale] : <MoneyFlow value={raised} />}</b>
-    {line && <span className={styles.goal}><span className={styles.goalLong}>{line}</span>{short && <span className={styles.goalShort}>{short}</span>}</span>}
-  </span>;
 }
 
 const CATEGORY_ICONS = {

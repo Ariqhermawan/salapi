@@ -98,8 +98,8 @@
 }
 .statusMenuOption > svg { flex: none; color: var(--sl-sub); }
 
-.picks { min-width: 0; overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); }
-.pickTabs { display: flex; gap: 4px; margin: 12px; padding: 4px; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 10px; background: var(--sl-surface-alt); scrollbar-width: none; }
+.picks { min-width: 0; }
+.pickTabs { display: flex; gap: 4px; margin: 0 0 10px; padding: 4px; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 10px; background: var(--sl-fill); scrollbar-width: none; }
 .pickTabs::-webkit-scrollbar { display: none; }
 .pickTabs[data-more] { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .pickTabs > button {
@@ -115,13 +115,23 @@
   white-space: nowrap;
 }
 .pickTabs > button[aria-selected="true"] { background: var(--sl-segment); color: var(--sl-ink); box-shadow: var(--sl-shadow-sm); }
-.pickTrack { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.slide { min-width: 0; flex: 0 0 100%; scroll-snap-align: start; }
-.dots { display: flex; min-height: 28px; align-items: center; justify-content: center; padding-bottom: 4px; }
-/* Prototype story dots: an 8px dot that opens by a clip into a 20x8 blue pill. */
-.dots > button { display: grid; width: 20px; height: 24px; place-items: center; padding: 0; }
-.dots > button::before { width: 20px; height: 8px; border-radius: 999px; background: var(--sl-line); clip-path: inset(0 6px round 4px); content: ""; }
-.dots > button[aria-current="true"]::before { background: var(--sl-primary); clip-path: inset(0 round 4px); }
+/* What a tab's list is, and how many causes are in it. */
+.pickRule { display: flex; min-height: 20px; align-items: center; gap: 6px; margin: 0 0 10px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; }
+.pickRule > svg { flex: none; color: var(--sl-primary); }
+.pickRule[data-kind="trending"] > svg { color: #c2560a; }
+.pickRule[data-kind="almost"] > svg { color: #14803c; }
+.pickRule > span:last-child:not(:only-child) { flex: none; margin-left: auto; }
+.pickList .reason { align-items: flex-start; font-size: 13px; line-height: 18px; }
+.pickList .reason > span { white-space: normal; }
+@keyframes pickIn { from { opacity: 0; translate: var(--from) 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .pickList[data-from] { --from: 24px; animation: pickIn 320ms cubic-bezier(.16, 1, .3, 1); }
+  .pickList[data-from="left"] { --from: -24px; }
+}
+/* A card's bookmark: at the right of the organizer's line, under the photo's edge (the photo is 3:2 of the card's width). */
+.cardSave { position: absolute; top: calc(100cqw * 2 / 3 - 11px); right: -6px; display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border-radius: 999px; color: var(--sl-sub); }
+.cardSave[aria-pressed="true"] { color: var(--sl-primary); }
+.cardSave[aria-busy="true"] { opacity: .6; }
 
 .featuredWrap {
   --cover-height: 112px;
@@ -132,7 +142,6 @@
   background: var(--sl-surface);
   box-shadow: var(--sl-card-shadow);
 }
-.featuredWrap[data-embedded] { --cover-height: 128px; border: 0; border-radius: 0; box-shadow: none; }
 .featured { display: block; overflow: hidden; border-radius: inherit; color: inherit; text-decoration: none; }
 .featuredImage { position: relative; display: block; height: var(--cover-height); }
 .photo { position: absolute; inset: 0; display: block; overflow: hidden; background: var(--sl-surface-alt); }
@@ -207,20 +216,19 @@
 .byline { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; contain: inline-size; }
 .featuredBody .byline { margin-top: 4px; }
 .who { display: flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; }
-.who > :first-child, .smallByline > :first-child { flex: none; margin-right: 2px; }
+.who > :first-child { flex: none; margin-right: 2px; }
 .organizer { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .byline > :global(.sl-organizer-rating) { margin-left: auto; }
 /* Prototype .avatar-initials at 20px: grey circle, the handle's initials. */
 .initials { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border-radius: 999px; background: var(--sl-fill); color: var(--sl-ink); font-size: 8px; font-weight: 500; line-height: 20px; letter-spacing: 0; }
-:is(.byline, .smallByline) :global(.sl-organizer-rating) { letter-spacing: -.006em; }
-:is(.byline, .smallByline) :global(.sl-organizer-rating) > svg { color: #f5a524; }
+.byline :global(.sl-organizer-rating) { letter-spacing: -.006em; }
+.byline :global(.sl-organizer-rating) > svg { color: #f5a524; }
 .progress { display: block; height: 6px; overflow: hidden; margin-top: 12px; border-radius: 999px; background: var(--sl-line); }
 /* Source ProgressFill (.progress-fill): the fill moves by translate, so its rounded end keeps its shape and no layout runs. */
 .progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2547d0, #4d82ff); transition: translate 500ms cubic-bezier(0.32, 0.72, 0, 1); }
 .featureAmount { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 8px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
 .featureAmount b { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; letter-spacing: -.011em; }
 .featureAmount strong { flex: none; color: var(--sl-primary); font-weight: 500; }
-.reach { margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; font-variant-numeric: tabular-nums; }
 
 .collectionHead { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; padding-left: 4px; }
 .collectionHead h2, .rowHeading h3 { min-width: 0; overflow: hidden; margin: 0; font-size: 24px; font-weight: 500; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; }
@@ -236,23 +244,6 @@
 @media (hover: hover) and (pointer: fine) {
   .seeAll:hover { text-decoration: underline; }
 }
-.strip {
-  display: flex;
-  min-width: 0;
-  gap: 10px;
-  overflow-x: auto;
-  margin: -2px -16px -16px;
-  padding: 2px 16px 16px;
-  list-style: none;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: 16px;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-}
-.strip > li { display: flex; width: 166px; flex: none; scroll-snap-align: start; }
-.strip > li > a { width: 100%; }
-.strip[data-more] { mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent); }
-.strip:focus-within { mask-image: none; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .smallCard {
   display: flex;
@@ -288,12 +279,8 @@
 }
 /* The bar and the figures sit at the card's foot, so they line up across a row where only one organizer has a rating. */
 .smallBody > .progress { margin-top: auto; }
-.smallBody > :is(strong, .smallByline) { margin-bottom: 8px; }
+.smallBody > strong { margin-bottom: 8px; }
 .smallBody .smallRaised { margin-top: 8px; }
-/* Prototype .cc-small-by: photo and handle on line 1, the rating at the right of line 2. Unlike the prototype, line 2
-   takes no room without a rating: that room goes to the title's third line, which was cut on every card (22 Dec 2026). */
-.smallByline { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 20px auto; align-items: center; column-gap: 4px; row-gap: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; letter-spacing: -.006em; white-space: nowrap; }
-.smallByline > :global(.sl-organizer-rating) { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
 .smallRaised, .smallSub { overflow: hidden; font-size: 14px; line-height: 20px; letter-spacing: -.006em; text-overflow: ellipsis; white-space: nowrap; }
 .smallRaised { font-weight: 500; }
 .smallSub { color: var(--sl-sub); }
@@ -344,15 +331,13 @@
 
 :is(.featured, .smallCard):focus-visible { outline: 2px solid var(--sl-primary); outline-offset: -2px; }
 /* DESIGN.md Motion: a press scales 0.96 on small controls and 0.98 on wide cards, 150ms ease-out; the bookmark 0.94.
-   The big card inside the picks card does not scale (prototype `.cc-wrap[data-in-card]`). */
+   */
 @media (prefers-reduced-motion: no-preference) {
-  :is(.smallCard, .back, .searchClear, .pickTabs > button, .dots > button, .primaryButton, .secondaryButton, .statusPicker, .elsewhereLink),
-  .featuredWrap:not([data-embedded]) > .featured { transition: scale 150ms ease-out; }
-  :is(.smallCard, .back, .searchClear, .pickTabs > button, .dots > button, .primaryButton, .secondaryButton, .statusPicker):active { scale: .96; }
-  :is(.featuredWrap:not([data-embedded]) > .featured, .elsewhereLink):active { scale: .98; }
-  .save { transition: scale 120ms ease-out; }
-  .save:active { scale: .94; }
-  .dots > button::before { transition: clip-path 180ms ease-out, background-color 180ms ease-out; }
+  :is(.smallCard, .back, .searchClear, .pickTabs > button, .primaryButton, .secondaryButton, .statusPicker, .elsewhereLink, .featured) { transition: scale 150ms ease-out; }
+  :is(.smallCard, .back, .searchClear, .pickTabs > button, .primaryButton, .secondaryButton, .statusPicker):active { scale: .96; }
+  :is(.featured, .elsewhereLink):active { scale: .98; }
+  :is(.save, .cardSave) { transition: scale 120ms ease-out; }
+  :is(.save, .cardSave):active { scale: .94; }
 }
 
 .smallCard[data-list] { display: grid; grid-template-columns: minmax(96px, 36%) minmax(0, 1fr); }
@@ -369,9 +354,10 @@
 .skeletonBar { display: block; height: 6px; border-radius: 3px; }
 .skeletonPill { display: block; flex: 1; height: 28px; border-radius: 6px; }
 .skeletonArt { display: block; width: 32px; height: 32px; flex: none; border-radius: 50%; }
-.skeletonStrip { overflow: hidden; }
-.skeletonStrip > .smallCard { width: 166px; flex: none; }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .save { color: var(--sl-ink); }
+:global([data-theme="dark"]) .pickTabs { background: var(--sl-surface-alt); }
+:global([data-theme="dark"]) .pickRule[data-kind="trending"] > svg { color: #ffb347; }
+:global([data-theme="dark"]) .pickRule[data-kind="almost"] > svg { color: #7ee2a8; }
 

@@ -730,9 +730,10 @@ test("web Activity month: the whole calendar month, its edges, rows past the fir
   assert.match(route, /end - start < 27 \* DAY \|\| end - start > 32 \* DAY/);
   assert.match(route, /"Cache-Control": "private, no-store", Vary: "Cookie"/);
   // The rail reads it once per month shown and again when a new movement heads the list; the loaded rows stand in until then.
-  const rail = read("../components/web/WebActivity.tsx");
-  assert.match(rail, /\}, \[key, refreshKey\]\);/);
-  assert.match(rail, /if \(!key \|\| !refreshKey\) return;\n\s+const fresh = seenHead\.current !== null && seenHead\.current !== refreshKey;/);
+  const rail = read("../components/web/WebActivity.tsx"), monthRead = read("../lib/ui/useActivityMonth.ts");
+  assert.match(rail, /const read = useActivityMonth\(key, refreshKey\);/);
+  assert.match(monthRead, /\}, \[key, refreshKey\]\);/);
+  assert.match(monthRead, /if \(!key \|\| !refreshKey\) return;\n\s+const fresh = seenHead\.current !== null && seenHead\.current !== refreshKey;/);
   assert.match(route, /currentWalletActivityMonth\(start, end, \{ fresh: freshRequested\(request\) \}\)/);
   assert.match(rail, /const month = loaded && full \? \{ \.\.\.loaded, \.\.\.full\.totals, outUnits: outTotal\(full\.totals\.out\), partial: false \} : loaded;/);
   assert.match(rail, /\{readFailed && month\.partial \?/);

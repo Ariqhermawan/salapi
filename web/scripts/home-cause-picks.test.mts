@@ -1,33 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import React from "react";
-import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-import { donateTabWord, homeCopy } from "../lib/i18n/revamp-home.ts";
 import { causesCopy } from "../lib/i18n/causes-catalog.ts";
-import * as homeCampaigns from "../lib/home-campaigns.ts";
 import { CAUSE_CATEGORIES } from "../lib/cause-categories.ts";
 import { PROTOTYPE_CATEGORY_ASSETS } from "../lib/prototype-causes.ts";
-import * as stroopsDisplay from "../lib/format-stroops-display.ts";
-import * as marketPrices from "../lib/market-prices.ts";
-import * as usdcMoney from "../lib/usdc-money.ts";
 import type { HomeCause } from "../lib/home-campaigns.ts";
+import { appRequire } from "./app-require.ts";
 
 // Home's cause picks (prototype `HomePicks` and `CategoryButton`), rendered with their real data helpers. The Radix
 // popover is drawn open, so the Category dropdown's tiles are in the markup.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const code = ts.transpileModule(read("../components/HomeCausePicks.tsx"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
-}).outputText;
-const css = read("../components/HomeCausePicks.module.css");
-// The card's figures are the Home peek's (lib/ui/cause-amounts.ts causePeekAmounts), loaded through its "@/" imports.
-const amounts = {} as typeof import("../lib/ui/cause-amounts.ts");
-runInNewContext(ts.transpileModule(read("../lib/ui/cause-amounts.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: amounts, require: (name: string) => name === "@/lib/format-stroops-display" ? stroopsDisplay : name === "@/lib/market-prices" ? marketPrices
-    : name === "@/lib/usdc-money" ? usdcMoney : (() => { throw new Error(name); })() });
+const css = read("../components/HomeCausePicks.module.css"), cardCss = read("../components/CauseSwipeCard.module.css"), stripCss = read("../components/ui/SwipeStrip.module.css");
 const icons = new Proxy({}, { get: (_target, name) => function Icon() { return React.createElement("svg", { "data-icon": String(name) }); } });
 const passthrough = ({ children }: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, children);
 const popover = {
@@ -37,48 +22,33 @@ const popover = {
 };
 
 function render(causes: HomeCause[], { locale = "en", search = "", loading = false, dollarsOnly = false, photos = new Map<string, string>() } = {}) {
-  const picks = {} as { default: React.ComponentType<Record<string, unknown>> };
-  runInNewContext(code, {
-    exports: picks,
-    require(name: string) {
-      if (name === "react") return React;
-      if (name === "react/jsx-runtime") return jsxRuntime;
-      if (name === "next/link") return { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
-        React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) };
-      if (name === "next/image") return { default: ({ src, alt }: Record<string, unknown>) => React.createElement("img", { src, alt }) };
-      if (name === "@radix-ui/react-popover") return popover;
-      if (name === "@remixicon/react") return icons;
-      if (name === "next/navigation") return { usePathname: () => "/app", useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams(search) };
-      // The resized-photo <img> (scripts/media-performance.test.mts covers it); with no public bucket configured here it
-      // draws the file as given, as the plain <img> did.
-      if (name === "@/components/ui/MediaImg") return { default: ({ src, alt, ...rest }: Record<string, unknown>) => {
-        for (const prop of ["sizes", "minWidth", "maxWidth"]) delete rest[prop];
-        return React.createElement("img", { src, alt, ...rest });
-      } };
-      if (name === "@/components/I18nProvider") return { useT: () => ({ locale }) };
-      // The figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
-      if (name === "@/components/ui/MoneyFlow") return { default: function MoneyFlow({ value }: { value: string }) { return value; } };
-      if (name === "@/lib/home-campaigns") return homeCampaigns;
-      // The organizer's photo, or their initials (components/AccountAvatar.tsx); the photos read once the picks are drawn.
-      if (name === "@/components/AccountAvatar") return { default: ({ name: who, photoUrl, size }: { name: string; photoUrl: string | null; size: number }) =>
-        React.createElement("span", { "data-account-avatar": "", "data-name": who, "data-photo": photoUrl ?? "", "data-size": size }) };
-      if (name === "@/lib/ui/usePublicAccountPhotos") return { usePublicAccountPhotos: () => photos };
-      if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: { status: "unavailable" } }) };
-      if (name === "@/components/XlmDisplayProvider") return { useCatalogDollarsOnly: () => dollarsOnly };
-      if (name === "@/lib/market-prices") return marketPrices;
-      if (name === "@/lib/ui/cause-amounts") return amounts;
-      if (name === "@/lib/i18n/causes-catalog") return { causesCopy };
-      if (name === "@/lib/xlm-dollars") return { VALUE_UNAVAILABLE: { en: "Value unavailable", tl: "Hindi available ang halaga", id: "Nilai tidak tersedia", vi: "Chưa có giá trị" } };
-      if (name === "@/components/CausePeek") return { default: () => null };
-      // The photo frame (Opsi 3 Kolase) is measured in the browser; drawn here, it is its cover, with the photos it was given.
-      if (name === "@/components/ui/CauseCollage") return { default: ({ photos, draw }: { photos: string[]; draw: (src: string, sizes: string | null) => React.ReactNode }) =>
-        React.createElement("span", { "data-collage": photos.join(" ") }, draw(photos[0], null)) };
-      if (name === "@/lib/i18n/revamp-home") return { donateTabWord, homeCopy };
-      if (name === "@/lib/prototype-causes") return { PROTOTYPE_CATEGORY_ASSETS };
-      if (name === "./HomeCausePicks.module.css") return { default: new Proxy({}, { get: (_target, key) => String(key) }) };
-      throw new Error(`Unexpected HomeCausePicks dependency: ${name}`);
-    },
-  });
+  const load = appRequire({ stubs: {
+    "next/link": { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
+      React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) },
+    "next/image": { default: ({ src, alt }: Record<string, unknown>) => React.createElement("img", { src, alt }) },
+    "@radix-ui/react-popover": popover, "@remixicon/react": icons,
+    "next/navigation": { usePathname: () => "/app", useRouter: () => ({ push() {} }), useSearchParams: () => new URLSearchParams(search) },
+    // The resized-photo <img> (scripts/media-performance.test.mts covers it), as the plain <img>.
+    "@/components/ui/MediaImg": { default: ({ src, alt, sizes, minWidth, maxWidth, ...rest }: Record<string, unknown>) => {
+      void sizes; void minWidth; void maxWidth;
+      return React.createElement("img", { src, alt, ...rest });
+    } },
+    "@/components/I18nProvider": { useT: () => ({ locale }) },
+    // The figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
+    "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value, MONEY_SLOT: "{money}",
+      MoneyLine: ({ line, value }: { line: string; value: string }) => line.replace("{money}", value) },
+    // The organizer's photo, or their initials (components/AccountAvatar.tsx); the photos read once the picks are drawn.
+    "@/components/AccountAvatar": { default: ({ name: who, photoUrl, size }: { name: string; photoUrl: string | null; size: number }) =>
+      React.createElement("span", { "data-account-avatar": "", "data-name": who, "data-photo": photoUrl ?? "", "data-size": size }) },
+    "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => photos },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable" } }) },
+    "@/components/XlmDisplayProvider": { useCatalogDollarsOnly: () => dollarsOnly },
+    "@/components/CausePeek": { default: () => null },
+    // The photo frame (Opsi 3 Kolase) is measured in the browser; drawn here, it is its cover, with the photos it was given.
+    "@/components/ui/CauseCollage": { default: ({ photos: given, draw }: { photos: string[]; draw: (src: string, sizes: string | null) => React.ReactNode }) =>
+      React.createElement("span", { "data-collage": given.join(" ") }, draw(given[0], null)) },
+  } });
+  const picks = load<{ default: React.ComponentType<Record<string, unknown>> }>("@/components/HomeCausePicks");
   return renderToStaticMarkup(React.createElement(picks.default, { causes, listed: causes.length > 0, now: String(NOW), loading, unavailable: false, onRetry() {} }));
 }
 
@@ -97,15 +67,18 @@ const live = [
   cause("2", "Reading room", { category: "Community" }),
   cause("1", "Hot meals", { category: "Care & meals" }),
 ];
+/** The pick cards in order: the button's attributes and what is inside it. */
+const cardsOf = (html: string) => [...html.matchAll(/<li><button type="submit"([^>]*)>(.*?)<\/button><\/li>/g)].map(([, attributes, inner]) => ({ attributes, inner }));
+const textOf = (html: string) => html.replace(/<[^>]+>/g, "");
 const tiles = (html: string) => [...html.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(.*?)<\/button>/g)]
   .map(([, checked, inner]) => ({ checked: checked === "true", label: inner.replace(/<[^>]+>/g, "").replaceAll("&amp;", "&"), art: /<img src="([^"]+)"/.exec(inner)?.[1] ?? null }));
 
-// Owner recording, 10 Dec 2026: the placeholder was three tiles in a 2 + 1 grid, a shape the picks never take. The grid
-// spans its first child, so that child is a tile (1 + 2, as three picks draw), and the spoken line comes after them.
-test("the loading picks shimmer in the shape three picks take: the first tile spans the row", () => {
+// Owner recording, 10 Dec 2026: the placeholder had a shape the picks never take. It is the pick card itself, in bones.
+test("the loading picks shimmer in the picks' own shape: the same row, the same card", () => {
   const html = render([], { loading: true });
-  assert.match(html, /data-testid="home-cause-picks-loading"><span class="tileSkeleton sl-skel" aria-hidden="true"><\/span>/);
+  assert.match(html, /data-testid="home-cause-picks-loading"><ul[^>]* class="strip" data-size="home"[^>]*><li><span class="card" data-skeleton="" aria-hidden="true"><span class="photo sl-skel"><\/span>/);
   assert.match(html, /<span class="sr-only">Loading Testnet causes…<\/span><\/div>/);
+  for (const part of ["who", "line", "title", "bar", "money"]) assert.match(html, new RegExp(`class="${part}[ "]`), part);
 });
 
 test("Home's Category dropdown shows every category in the prototype's order, not only the six that hold a cause", () => {
@@ -154,50 +127,25 @@ test("the Category dropdown keeps clear of the tab bar and scrolls its grid in t
   assert.match(css, /^\.categoryGrid \{[^}]*min-height: 0; overflow-y: auto;[^}]*overscroll-behavior: contain; \}/m);
 });
 
-test("a pick card keeps its bar and figures inside the card: the title takes the room left, in whole lines", () => {
-  const html = render(live);
-  const cards = [...html.matchAll(/<button type="submit"[^>]* class="tile"[^>]*data-testid="home-cause-pick"[^>]*>(.*?)<\/button>/g)].map(match => match[1]);
+test("a pick card is a bright photo with nothing on it, then the whole title, the bar and the money", () => {
+  const cards = cardsOf(render(live));
   assert.equal(cards.length, 3);
-  for (const card of cards) {
-    assert.match(card, /<span class="top"><span class="tag">.*?<\/span><\/span><span class="body"><span class="titleBox"><span class="title">[^<]+<\/span><\/span><span class="foot"><span class="progress" role="img" aria-label="[^"]+ of goal">/);
+  for (const { attributes, inner } of cards) {
+    assert.match(attributes, / class="card"/);
+    assert.match(attributes, / data-testid="home-cause-pick"/);
+    // The photo's element holds the picture alone; the tag, the days left and the title come after it.
+    assert.match(inner, /^<span class="photo">.*?<\/span><span class="line"><span class="tag">.*?<\/span><span class="note">[^<]+<\/span><\/span><strong class="title">[^<]+<\/strong><span class="bar" role="img" aria-label="[^"]+ of goal">/);
   }
+  assert.deepEqual(cards.map(({ inner }) => textOf(/<span class="line">.*?<\/span><\/span>/.exec(inner)![0])), ["Trending1 day left", "New1 day left", "Almost there1 day left"]);
   // A re-read that moves the total rolls the figure (MoneyFlow) and slides the bar with it, as a transform (owner, 10 Dec 2026).
-  assert.match(cards[2], /<span class="progress" role="img" aria-label="78\.89% of goal"><span style="translate:-21\.11% 0"><\/span><\/span>/);
-  // An earlier XLM cause before the dollars phase reads as the Home peek does: XLM on both sides.
-  assert.match(cards[2], /<b class="raised">78\.89 XLM<\/b><span class="goal"><span class="goalLong">raised of 100\.00 XLM<\/span><span class="goalShort">of 100\.00 XLM<\/span><\/span><\/span>/);
-  assert.match(read("../components/HomeCausePicks.tsx"), /\{raised === null \? VALUE_UNAVAILABLE\[locale\] : <MoneyFlow value=\{raised\} \/>\}/);
-  assert.match(css, /^\.progress > span \{[^}]*transition: translate 900ms cubic-bezier\(0\.32, 0\.72, 0, 1\); \}/m);
-  // The card packs from its foot, so a card too short for everything gives up its top row, not its figures. The card is
-  // a size container (its own height picks the sizes below); the grid's rows are minmax(0, …), so it never sized them.
-  assert.match(css, /^\.tile \{[^}]*flex-direction: column; justify-content: flex-end; padding: 0; overflow: hidden;[^}]*container: pick \/ size; \}/m);
-  assert.match(css, /^\.inner \{ display: flex; flex: 1 1 0; width: 100%; min-width: 0; min-height: 0; flex-direction: column; justify-content: flex-end; gap: 3px; padding: 7px 10px 8px; \}/m);
-  // A card drawn short on a tall phone (the LIVE strip on 360x740) takes the short fit's sizes, so its title keeps a line.
-  assert.match(css, /@container pick \(\(max-height: 99\.98px\) or \(\(max-width: 239\.98px\) and \(max-height: 119\.98px\)\)\) \{\n  \.inner \{ gap:1px; padding:4px 8px 5px; \}\n  \.title \{ -webkit-line-clamp:1; line-clamp:1; font-size:13px; line-height:16px; \}/);
-  // The body is never shorter than the figures' rows (min-height stays auto), the title's box takes what is left.
-  assert.match(css, /^\.body \{ display: flex; flex: 1 1 0; width: 100%; min-width: 0; flex-direction: column; \}/m);
-  // iPad Safari sized the body to its content ("1.89%"), cutting the title to "Glov…": every part takes the full width.
-  assert.match(css, /^\.body > \.titleBox, \.body > \.foot \{ width: 100%; \}/m);
-  assert.doesNotMatch(css, /^\.body \{[^}]*min-height/m);
-  assert.match(css, /^\.titleBox \{ display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; justify-content: flex-end; overflow: hidden; container-type: size; \}/m);
-  // Wide: "$82.32 raised of $1,500.00" then the bar, one row. Narrow: the figure beside the bar, "raised of" under them.
-  assert.match(css, /^\.foot \{ flex: none; display: grid; grid-template-columns: auto minmax\(0, auto\) minmax\(32px, 1fr\); grid-template-areas: "raised goal bar";[^}]*margin-top: 3px; font-size: 13px; font-weight: 500; line-height: 16px;/m);
-  assert.match(css, /@container pick \(max-width: 239\.98px\) \{\n  \.foot \{ grid-template-areas: "raised bar bar" "goal goal goal"; \}/);
-  assert.match(css, /^\.raised \{ grid-area: raised; font-weight: 700; white-space: nowrap; \}/m);
-  assert.match(css, /^\.goal \{ grid-area: goal; min-width: 0; \}/m);
-  // Prototype title 16/20, two lines where they fit, one where only one does, none where not even that; more lines
-  // where the card has the room, so a long title keeps its meaning (board farreledwin/salapi#15).
-  assert.match(css, /^\.title \{ flex: none; display: -webkit-box;[^}]*-webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: 16px; font-weight: 600; line-height: 20px;/m);
-  assert.match(css, /^@container \(max-height: 39\.98px\) \{ \.title \{ -webkit-line-clamp: 1; line-clamp: 1; \} \}/m);
-  assert.match(css, /^@container \(max-height: 19\.98px\) \{ \.title \{ display: none; \} \}/m);
-  assert.match(css, /^@container \(min-height: 60px\) \{ \.title \{ -webkit-line-clamp: 3; line-clamp: 3; \} \}/m);
-  assert.match(css, /^@container \(min-height: 80px\) \{ \.title \{ -webkit-line-clamp: 4; line-clamp: 4; \} \}/m);
-  assert.match(css, /@container pick \(max-width: 239\.98px\) \{\n  \.title \{ font-size: 14px; line-height: 18px; \}\n  @container \(min-height: 36px\) \{ \.title \{ -webkit-line-clamp: 2; line-clamp: 2; \} \}/);
-  // A short phone's 13/16 lines: one wherever 16 px are left, two from 32 px, three from 48 px.
-  assert.match(css, /\[data-fit="short"\]\) \.title \{ -webkit-line-clamp:1; line-clamp:1; font-size:13px; line-height:16px; \}/);
-  assert.match(css, /^@container \(min-height: 16px\) \{ :global\(\[data-fit="short"\]\) \.title \{ display:-webkit-box; \} \}/m);
-  assert.match(css, /^@container \(min-height: 32px\) \{ :global\(\[data-fit="short"\]\) \.title \{ -webkit-line-clamp:2; line-clamp:2; \} \}/m);
-  // Three picks: the half-width cards' row is the taller one (their figures take two rows).
-  assert.match(css, /^\.picks\[data-count="3"\] \{ grid-template-rows: minmax\(0, 1fr\) minmax\(0, 1\.2fr\); \}/m);
+  assert.match(cards[2].inner, /<span class="bar" role="img" aria-label="78\.89% of goal"><span style="translate:-21\.11% 0"><\/span><\/span>/);
+  assert.match(cardCss, /^\.bar > span \{[^}]*transition: translate 900ms cubic-bezier\(\.32, \.72, 0, 1\); \}/m);
+  // An earlier XLM cause before the dollars phase reads as the Home peek does: XLM on both sides, and no "to go", which is
+  // counted in dollars only.
+  assert.equal(textOf(/<span class="money">.*$/.exec(cards[2].inner)![0]), "78.89 XLM raisedof 100.00\u00a0XLM");
+  // The title is never cut to a line count, and the photo takes the height that is left.
+  assert.doesNotMatch(cardCss, /\.title[^{]*\{[^}]*(?:line-clamp|text-overflow)/);
+  assert.match(stripCss, /^\.strip\[data-size="home"\] \{[^}]*flex: 1 1 0; min-height: 168px;/m);
 });
 
 test("a pick's figures read one number format in every language, as the amounts beside it do (source, en-US)", () => {
@@ -222,24 +170,25 @@ test("Home cards show the @organizer and what the cause raised of its goal", () 
     cause("v3-15", "Morning porridge and eggs for 45 toddlers in Cianjur", { goal: "6600000000", netTotal: "5280000000" }),
   ];
   const html = render(usdc, { photos: new Map([[wallet("A"), "https://media.example/a.jpg"]]) });
-  const cards = Object.fromEntries([...html.matchAll(/<button type="submit"[^>]* class="tile"[^>]*data-cause-href="\/cause\/(v3-\d+)"[^>]*>(.*?)<\/button>/g)]
-    .map(([, id, inner]) => [id, inner]));
+  const cards = Object.fromEntries(cardsOf(html).map(({ attributes, inner }) => [/data-cause-href="\/cause\/(v3-\d+)"/.exec(attributes)![1], inner]));
+  const money = (inner: string) => textOf(/<span class="money">.*$/.exec(inner)![0]);
   assert.deepEqual(Object.keys(cards).sort(), ["v3-14", "v3-15", "v3-17"]);
-  // The organizer: photo (one this tab already read; Home's first load never asks for one), @username and place.
-  assert.match(cards["v3-14"], /<span class="organizer" data-testid="home-cause-pick-organizer"><span class="avatar" aria-hidden="true"><span data-account-avatar="" data-name="adityapratama" data-photo="https:\/\/media\.example\/a\.jpg" data-size="16"><\/span><\/span><span class="handle">@adityapratama<\/span><span class="place"><span aria-hidden="true"> · <\/span>Central Lombok, West Nusa Tenggara, Indonesia<\/span><\/span>/);
-  assert.match(cards["v3-14"], /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">raised of \$1,450\.00<\/span><span class="goalShort">of \$1,450\.00<\/span><\/span>/);
+  // The organizer: photo, @username and place; what it raised and what it still needs, exact to the cent.
+  assert.match(cards["v3-14"], /<span class="who" data-testid="cause-card-organizer"><span class="face" aria-hidden="true"><span data-account-avatar="" data-name="adityapratama" data-photo="https:\/\/media\.example\/a\.jpg" data-size="44"><\/span><\/span><span class="name"><b>@adityapratama<\/b><span class="place">/);
+  assert.equal(money(cards["v3-14"]), "$467.46 raised$982.54 to go");
   // No @username: the short wallet, as the peek's organizer row names them; initials without a photo; no place.
-  assert.match(cards["v3-17"], /data-photo=""[^>]*><\/span><\/span><span class="handle">@?GBBBBB…BBBB<\/span><\/span>/);
-  assert.match(cards["v3-17"], /<b class="raised">\$242\.82<\/b><span class="goal"><span class="goalLong">raised of \$1,440\.00<\/span><span class="goalShort">of \$1,440\.00<\/span><\/span>/);
+  assert.match(cards["v3-17"], /data-photo=""[^>]*><\/span><\/span><span class="name"><b>GBBBBB…BBBB<\/b><\/span><\/span>/);
+  assert.equal(money(cards["v3-17"]), "$242.82 raised$1,197.18 to go");
   // A row without organizer fields keeps its tag alone, never an empty pill.
-  assert.doesNotMatch(cards["v3-15"], /class="organizer"/);
-  assert.match(cards["v3-15"], /<b class="raised">\$528\.00<\/b><span class="goal"><span class="goalLong">raised of \$660\.00<\/span><span class="goalShort">of \$660\.00<\/span><\/span>/);
+  assert.doesNotMatch(cards["v3-15"], /cause-card-organizer/);
+  assert.equal(money(cards["v3-15"]), "$528.00 raised$132.00 to go");
+  // The photos are read after the cards are drawn, and not at all on a slow or data-saving connection.
+  assert.match(read("../components/HomeCausePicks.tsx"), /usePublicAccountPhotos\(picks\.map\(\(\{ cause \}\) => cause\.organizer\?\.wallet\), useConnectionAllowsExtras\(\)\)/);
   // In every language the words around the figures are the Causes cards' own.
-  assert.match(read("../components/HomeCausePicks.tsx"), /usePublicAccountPhotos\(picks\.map\(\(\{ cause \}\) => cause\.organizer\?\.wallet\), false\)/);
-  assert.match(render(usdc, { locale: "id" }), /<b class="raised">\$467\.46<\/b><span class="goal"><span class="goalLong">dari \$1,450\.00<\/span><span class="goalShort">dari \$1,450\.00<\/span><\/span>/);
+  assert.match(render(usdc, { locale: "id" }), /<b>\$467\.46<\/b> terkumpul<\/span><span class="toGo">[^<]*\$982\.54/);
   // An earlier XLM cause once lists read in dollars, with no usable quote: "Value unavailable", never a made-up figure.
   const legacy = render([cause("9", "Clinic transport", { recentDonorCount: 9 })], { dollarsOnly: true });
-  assert.match(legacy, /<b class="raised" data-unavailable="true">Value unavailable<\/b><\/span>/);
+  assert.match(legacy, /<span class="money"><span>Value unavailable<\/span>/);
 });
 
 test("in vi the All pill drops its label in the 104-114px gap; a chosen category keeps its name", () => {
@@ -252,14 +201,12 @@ test("in vi the All pill drops its label in the 104-114px gap; a chosen category
 test("every pick, Trending, New and Almost there, hands its cover and the cause's next photos to the photo frame", () => {
   const photos = (id: string) => ({ coverSrc: `https://media.example/${id}-0.jpg`, morePhotos: [`https://media.example/${id}-1.jpg`, `https://media.example/${id}-2.jpg`] });
   const html = render(live.map(item => item.id === "3" ? { ...item, coverSrc: "https://media.example/3-0.jpg" } : { ...item, ...photos(item.id) }));
-  const cards = [...html.matchAll(/<button type="submit"[^>]* class="tile" data-pick="(\w+)"[^>]*>(.*?)<\/button>/g)]
-    .map(([, pick, inner]) => ({ pick, inner, id: /media\.example\/(\d+)-0\.jpg/.exec(inner)?.[1] ?? "" }));
+  const cards = cardsOf(html).map(({ attributes, inner }) => ({ pick: /data-pick="(\w+)"/.exec(attributes)![1], inner, id: /media\.example\/(\d+)-0\.jpg/.exec(inner)?.[1] ?? "" }));
   assert.deepEqual(cards.map(card => card.pick), ["trending", "new", "almost"]);
   const single = cards.find(card => card.id === "3");
   if (single) assert.match(single.inner, /<span data-collage="https:\/\/media\.example\/3-0\.jpg"><img src="https:\/\/media\.example\/3-0\.jpg" alt="" class="cover"/);
   for (const { id, inner } of cards.filter(card => card.id !== "3")) {
     assert.match(inner, new RegExp(`<span data-collage="https://media\\.example/${id}-0\\.jpg https://media\\.example/${id}-1\\.jpg https://media\\.example/${id}-2\\.jpg"><img src="https://media\\.example/${id}-0\\.jpg" alt="" class="cover"`));
   }
-  assert.match(read("../components/HomeCausePicks.tsx"), /<CauseCollage className=\{styles\.collage\} photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\}/);
-  assert.match(css, /^\.collage \{ z-index: -2; \}/m);
+  assert.match(read("../components/HomeCausePicks.tsx"), /<CauseCollage photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\}/);
 });
