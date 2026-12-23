@@ -24,6 +24,8 @@ const SIGNERS = new Map([ORGANIZER, CAUSE_WALLET, DONOR].map(signer => [signer.p
 export const DRAFT = "11111111-1111-4111-8111-111111111111";
 export const USERNAMES = sdk.StrKey.encodeContract(Buffer.alloc(32, 77));
 export const USD = 10_000_000n;
+/** When cause 7 was launched, in the ledger's seconds. */
+export const LAUNCHED = 1_797_900_000n;
 export const FIRST_GROSS = grossForArrival(MIN_WITHDRAW, 300);
 export const sha256 = (value: string | Uint8Array) => createHash("sha256").update(value).digest();
 export const hashOf = (transaction: Transaction) => Buffer.from(transaction.hash()).toString("hex");
@@ -201,7 +203,7 @@ export function world(setup: Setup = {}) {
   const campaign = () => ({
     id: 7n, config: { creator: ORGANIZER.publicKey(), cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: 1_900_000_000n },
     title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
-    metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: 1_797_900_000n, kyc_waived: true,
+    metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: LAUNCHED, kyc_waived: true,
     state: [chain.state], donated: chain.donated, donor_count: 4, tips: 0n, withdrawn: chain.withdrawn, withdrawal_count: chain.count, refunded: 0n, forfeited: 0n,
     income_held: chain.income, fee_held: chain.income, fee_base: chain.withdrawn - chain.proven, income_claimable: chain.claimable, income_claimed: chain.claimed,
     proof_count: chain.proofs.length, last_proof_at: chain.proofs.at(-1)?.at ?? null,
@@ -579,9 +581,9 @@ export function world(setup: Setup = {}) {
 }
 export type World = ReturnType<typeof world>;
 
-/** Somebody reports a cause now. The team moves it on by changing `status`. */
-export function report(w: World, status: "received" | "under_review" = "received", causeId = "v5-7"): Row {
-  const row: Row = { id: randomUUID(), cause_id: causeId, status, created_at: new Date(Number(w.chain.now) * 1000).toISOString() };
+/** Somebody reports a cause, now or `at` that second. The team moves it on by changing `status`. */
+export function report(w: World, status: "received" | "under_review" = "received", causeId = "v5-7", at = w.chain.now): Row {
+  const row: Row = { id: randomUUID(), cause_id: causeId, status, created_at: new Date(Number(at) * 1000).toISOString() };
   w.tables.cause_reports.push(row);
   return row;
 }
