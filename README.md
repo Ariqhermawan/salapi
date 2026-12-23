@@ -46,16 +46,12 @@ A phone, internet and a Google account are enough to start.
 A $10 donation to a cause with a 5% organizer fee:
 
 ```mermaid
-flowchart LR
-  D["Donor gives $10"] --> C["Cause contract<br/>holds the money"]
-  C -->|"proof, then 3 donor ratings"| P["Payout"]
-  C -->|"deadline missed"| R["Refund to donors"]
-  P --> A["The cause · $9.30"]
-  P --> O["Organizer, 5% · $0.50"]
-  P --> V["Disaster Vault, 1% · $0.10"]
-  P --> S["Salapi, 1% · $0.10"]
-  classDef hold fill:#2547d0,stroke:#2547d0,color:#ffffff
-  class C,P hold
+flowchart TD
+  D["Donor gives $10"] --> C["Cause contract on Stellar<br/>holds the money"]
+  C --->|"proof, then<br/>3 donor ratings"| P["$9.30 to the cause<br/>$0.50 to the organizer, 5%<br/>$0.10 to the Disaster Vault, 1%<br/>$0.10 to Salapi, 1%"]
+  C -->|"deadline<br/>missed"| R["Refund to donors"]
+  classDef main fill:#2547d0,stroke:#2547d0,color:#ffffff
+  class C,P main
 ```
 
 With no organizer fee, the cause gets $9.80. Organizer pay is not guaranteed: it
@@ -65,10 +61,10 @@ rules and what we found in the terms of seven other donation platforms.
 ## See it in the app
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-fee-dark.webp"><img src="docs/readme/card-fee-light.webp" width="160" alt="The fee, before you give. A cause page explains that the organizer chose the fee, from 0 to 5% of each donation."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-money-dark.webp"><img src="docs/readme/card-money-light.webp" width="160" alt="What the money bought. A cause lists two withdrawals of 31.50 and 15.00 dollars with their notes, and a photo."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-receipt-dark.webp"><img src="docs/readme/card-receipt-light.webp" width="160" alt="A receipt for every payout. One payout shows 50.22 to the cause, 0.54 to the Disaster Vault and 0.54 to Salapi."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-docs-dark.webp"><img src="docs/readme/card-docs-light.webp" width="160" alt="Contracts you can open. The Docs screen lists each contract with buttons to copy its address or open it."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-fee-dark.webp"><img src="docs/readme/card-fee-light.webp" width="144" alt="The fee, before you give. A cause page explains that the organizer chose the fee, from 0 to 5% of each donation."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-money-dark.webp"><img src="docs/readme/card-money-light.webp" width="144" alt="What the money bought. A cause lists two withdrawals of 31.50 and 15.00 dollars with their notes, and a photo."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-receipt-dark.webp"><img src="docs/readme/card-receipt-light.webp" width="144" alt="A receipt for every payout. One payout shows 50.22 to the cause, 0.54 to the Disaster Vault and 0.54 to Salapi."></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-docs-dark.webp"><img src="docs/readme/card-docs-light.webp" width="144" alt="Contracts you can open. The Docs screen lists each contract with buttons to copy its address or open it."></picture>
 </p>
 
 <p align="center"><sub>The live app on 23 December 2026. Demo causes, test money.</sub></p>
@@ -110,7 +106,7 @@ Earlier contracts are in [the deployment record](docs/operations/deployments.md)
 
 ## What works today
 
-| | Status |
+| Feature | Status |
 |---|---|
 | Start a cause, donate, tip an organizer | Live on Testnet |
 | Payouts after proof and three donor ratings, refunds when deadlines are missed | Live on Testnet |
