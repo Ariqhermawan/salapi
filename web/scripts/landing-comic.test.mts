@@ -60,6 +60,54 @@ test("every drawing the comic names is there, and no other is shipped", () => {
   assert.deepEqual(files.filter(name => !named.has(name) && !/^u-\d+\.webp$/.test(name)), [], "there, not named");
 });
 
+// 24 Dec 2026: the browser measures the whole path again on each read of a place along it, so the 2,500 reads of one
+// drawing, made twice, froze the landing for 1.5 s and more under its loading veil. comic.js keeps its own table instead.
+test("the coin's way is worked out once with arithmetic, never read from the browser, and lies on the way as written", () => {
+  const js = file("comic.js");
+  for (const name of ["comic.js", "landing.js"]) assert.doesNotMatch(file(name), /getPointAtLength|getTotalLength/, name);
+  // Drawn once as the page opens: the observer's first answer finds the same width.
+  assert.match(js, /new ResizeObserver\(\(\) => \{ if \(comic\.clientWidth !== drawn\) drawPage\(\); \}\)\.observe\(comic\);/);
+
+  const from = js.indexOf("  function measure("), to = js.indexOf("  let table = []");
+  assert.ok(from > 0 && to > from);
+  type Table = [number, number, number][];
+  const { measure, pointAt } = new Function(`${js.slice(from, to)}\nreturn { measure, pointAt };`)() as {
+    measure(path: string): Table; pointAt(table: Table, length: number): { x: number; y: number } };
+  const ways = [...js.matchAll(/^ {4}"(M[^"]+)",$/gm)].map(([, way]) => way);
+  assert.equal(ways.length, 2, "a computer's way and a phone's");
+  for (const way of ways) {
+    assert.match(way, /^M[\d. ]+(?:[CL][\d. ]+)+$/, "only the commands measure() knows");
+    // The same way walked again here in 4,000 steps a piece, between its control points (de Casteljau).
+    const steps = way.match(/[MCL][^MCL]*/g)!.map(step => ({ command: step[0], n: step.slice(1).trim().split(" ").map(Number) }));
+    const walked: Table = [];
+    let at = [0, 0], length = 0;
+    const go = (point: number[]) => { length += walked.length ? Math.hypot(point[0] - at[0], point[1] - at[1]) : 0; walked.push([length, point[0], point[1]]); at = point; };
+    const between = (a: number[], b: number[], t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (const { command, n } of steps) {
+      assert.equal(n.length, command === "C" ? 6 : 2, `${command}${n}`);
+      if (command === "M") { go(n); continue; }
+      const hull = [at, ...(command === "C" ? [n.slice(0, 2), n.slice(2, 4), n.slice(4)] : [n])];
+      for (let i = 1; i <= 4000; i++) {
+        let points = hull;
+        while (points.length > 1) points = points.slice(1).map((point, j) => between(points[j], point, i / 4000));
+        go(points[0]);
+      }
+    }
+    const table = measure(way), total = table.at(-1)![0];
+    assert.ok(Math.abs(total - length) < 0.1, `${total} long, walked ${length}`);
+    let next = 0, worst = 0;
+    for (let i = 0; i <= 2000; i++) {
+      const goal = length * i / 2000, point = pointAt(table, goal);
+      while (next < walked.length - 1 && walked[next][0] < goal) next++;
+      worst = Math.max(worst, Math.hypot(point.x - walked[next][1], point.y - walked[next][2]));
+    }
+    // In hundredths of the page's width: 0.1 is 1.4 px on a 1440 px page, half the trail's own line.
+    assert.ok(worst < 0.1, `a place is ${worst} away from the way`);
+    assert.deepEqual(pointAt(table, 0), { x: steps[0].n[0], y: steps[0].n[1] });
+    assert.deepEqual(pointAt(table, total + 1), { x: steps.at(-1)!.n.at(-2), y: steps.at(-1)!.n.at(-1) });
+  }
+});
+
 test("the comic belongs to the first page alone, says nothing it cannot keep, and moves only for those who want it", () => {
   assert.match(file("comic.css"), /\[data-lp='app'\] :is\(\.hero-scene, \.below\) \{ display: none; \}/);
   // Off the first screen: a drawing in the comic loads as it comes near.

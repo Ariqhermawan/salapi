@@ -152,6 +152,38 @@ test.describe("links", () => {
     await expect(page.getByText(/save together|Money for everyone/i)).toHaveCount(0);
   });
 
+  // 24 Dec 2026: the drawn phone belongs to Try with Mobile Version. The web version and the landing itself have no phone,
+  // so the veil before them is plain.
+  test("the loading veil draws a phone only on the way to the page that has one", async ({ page }) => {
+    await page.addInitScript(() => {
+      const drawn: boolean[] = [];
+      Object.assign(window, { drawn });
+      new MutationObserver(() => {
+        const veil = document.querySelector<HTMLElement>("#lp-veil");
+        if (veil?.dataset.state === "on") drawn.push(veil.querySelector("svg")!.getClientRects().length > 0);
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const opened = () => page.evaluate(() => (window as unknown as { drawn: boolean[] }).drawn);
+    // Read as the link is pressed: the next page is on its way a moment later.
+    const press = (link: string) => page.evaluate(link => {
+      document.querySelector<HTMLElement>(link)!.click();
+      const veil = document.querySelector<HTMLElement>("#lp-veil")!;
+      return { state: veil.dataset.state, phone: veil.querySelector("svg")!.getClientRects().length > 0 };
+    }, link);
+    await openHero(page, "en", FIGURES.today);
+    expect(new Set(await opened())).toEqual(new Set([false]));
+    expect(await press("[data-tab='app']")).toEqual({ state: "on", phone: true });
+    await page.waitForURL(/view=app/);
+    await expect(page.locator("#lp-veil")).toHaveAttribute("data-state", "off", { timeout: 15000 });
+    expect(new Set(await opened())).toEqual(new Set([true]));
+    expect(await press(".lp-back")).toEqual({ state: "on", phone: false });
+    await page.waitForURL(/\/landing$/);
+    await expect(page.locator("#lp-veil")).toHaveAttribute("data-state", "off", { timeout: 15000 });
+    expect(new Set(await opened())).toEqual(new Set([false]));
+    expect(await press(".lp-tab-web")).toEqual({ state: "on", phone: false });
+    await page.waitForURL(/\/app$/);
+  });
+
   // Owner, 10 Dec 2026: Sign-ups stands second, after the amount; a window 800 px tall or more stacks each count's doodle
   // over its figure, a shorter one keeps it beside the figure.
   test("Sign-ups stands after the amount, stacked on a tall window and in one row on a short one", async ({ page }) => {
@@ -187,6 +219,37 @@ test.describe("the comic and the questions", () => {
         await expect(comic.locator("[data-organizers]")).toHaveText(count);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
       }
+    });
+  }
+
+  // 24 Dec 2026: the way is worked out in comic.js, because reading it from the browser froze the page for 1.5 s.
+  for (const [name, width, height, step] of [["a phone", 390, 844, 5.4], ["a computer", 1440, 900, 1.95]] as const) {
+    test(`on ${name} the coin's trail lies where the browser itself draws its way, and the page never asks it`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const real = SVGGeometryElement.prototype.getPointAtLength;
+        SVGGeometryElement.prototype.getPointAtLength = function (length) { Object.assign(window, { asked: true }); return real.call(this, length); };
+      });
+      await page.setViewportSize({ width, height });
+      await openHero(page, "en", FIGURES.today);
+      await page.locator("#questions").scrollIntoViewIfNeeded();
+      await expect(page.locator(".dots .past").first()).toBeAttached();
+      const { asked, count, worst } = await page.evaluate(async ({ phone, step }) => {
+        const asked = "asked" in window;
+        const ways = [...(await (await fetch("/landing/comic.js")).text()).matchAll(/^ {4}"(M[^"]+)",$/gm)].map(([, way]) => way);
+        const way = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        way.setAttribute("d", ways[phone ? 1 : 0]);
+        const dots = [...document.querySelectorAll(".dots path")];
+        let worst = 0;
+        for (let i = 0; i < dots.length; i += 12) {
+          const [x, y] = dots[i].getAttribute("d")!.slice(1).split(/[ L]/).map(Number), there = way.getPointAtLength(i * step);
+          worst = Math.max(worst, Math.hypot(x - there.x, y - there.y));
+        }
+        return { asked, count: dots.length, worst };
+      }, { phone: width < 820, step });
+      expect(asked).toBe(false);
+      expect(count).toBeGreaterThan(400);
+      // In hundredths of the page's width: a quarter of the trail's own line.
+      expect(worst).toBeLessThan(0.15);
     });
   }
 

@@ -90,6 +90,13 @@ const nextConfig: NextConfig = {
         source: "/landing/:path*",
         headers: [{ key: "Content-Security-Policy", value: landingCsp }],
       },
+      // The landing's drawings and typeface stay on the device for a day, then show once more while a newer copy is
+      // fetched; without this every visit asked the server about each of them again. A redrawn picture gets a new name to
+      // be seen at once. The page, its scripts and its styles are still asked for each time: they must match each other.
+      {
+        source: "/landing/:folder(comic|assets)/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
       ...(process.env.VERCEL_ENV === "production"
         ? [{ source: "/", headers: [{ key: "Content-Security-Policy", value: landingCsp }] }]
         : []),
