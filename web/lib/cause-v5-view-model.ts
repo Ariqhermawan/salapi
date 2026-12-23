@@ -151,8 +151,9 @@ function withdrawalView(row: CauseV5WithdrawalRow): CauseV5Withdrawal {
     hash: row.status === "forwarded" ? row.forwardHash : null };
 }
 
-/** The organizer's page: contract figures, their own saved withdrawals, and what they may do now. */
-export function causeV5OrganizerView(campaign: CauseV5Campaign, input: CauseV5OrganizerInput): CauseV5OrganizerView {
+/** The organizer's page: contract figures, their own saved withdrawals, and what they may do now. `income` is
+ *  lib/cause-v5-income.ts's part. */
+export function causeV5OrganizerView(campaign: CauseV5Campaign, input: CauseV5OrganizerInput): Omit<CauseV5OrganizerView, "income"> {
   const rows = input.rows ?? [];
   const own = rows.filter(row => row.campaignId === campaign.id);
   const verified = verifiedDestinations(rows);

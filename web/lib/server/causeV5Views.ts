@@ -3,12 +3,14 @@ import "server-only";
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import type { CauseReportStatus } from "@/lib/cause-reports";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { causeV5IncomeView, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
 import type { CauseV5OrganizerView, CauseV5PublicView } from "@/lib/cause-v5-view";
 import { causeV5OrganizerView, causeV5PublicView, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { practiceExchange } from "@/lib/server/causeV5Destination";
 import { publicCauseV5Gifts } from "@/lib/server/causeV5Gifts";
+import { readIncomeSends } from "@/lib/server/causeV5Income";
 import { causeV5Pages } from "@/lib/server/causeV5Pages";
 import { publicCauseV5Proofs } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -35,6 +37,8 @@ export type OrganizerCause = {
   campaign: CauseV5Campaign;
   /** The organizer's saved withdrawals on every cause of theirs, newest first; null when they could not be read. */
   rows: CauseV5WithdrawalRow[] | null;
+  /** This cause's fee and tips sent to an exchange, newest first; null when they could not be read. */
+  income: CauseV5IncomeRow[] | null;
   passkey: boolean;
   /** The reports on this cause the team has not closed; null when they could not be read. */
   reports: CauseV5Reports | null;
@@ -72,14 +76,15 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   const read = await readCauseV5(route.id);
   if (!read) throw new CauseV5Refusal("unavailable");
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
-  const [rows, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null),
-    passkeyWallet(wallet.ownerId), readCauseV5Reports(route.id), causeV5Pages(read.contractId, [read.campaign])]);
-  return { wallet, ...read, rows, passkey, reports, photoUrl: pages.get(route.id)?.photos[0] ?? null };
+  const [rows, income, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null),
+    readIncomeSends(wallet.ownerId, read.contractId, route.id).catch(() => null), passkeyWallet(wallet.ownerId), readCauseV5Reports(route.id), causeV5Pages(read.contractId, [read.campaign])]);
+  return { wallet, ...read, rows, income, passkey, reports, photoUrl: pages.get(route.id)?.photos[0] ?? null };
 }
 
 export const nowSeconds = (): bigint => BigInt(Date.now()) / 1000n;
 
-export function organizerCauseV5View({ wallet, campaign, rows, passkey, reports, photoUrl }: OrganizerCause): CauseV5OrganizerView {
-  return causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports,
-    practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() });
+export function organizerCauseV5View({ wallet, campaign, rows, income, passkey, reports, photoUrl }: OrganizerCause): CauseV5OrganizerView {
+  return { ...causeV5OrganizerView(campaign, { photoUrl, rows, passkey, reports,
+    practiceDestination: practiceExchange(wallet.ownerId), nowSeconds: nowSeconds() }),
+  income: causeV5IncomeView(campaign, { rows, income, passkey, reports }) };
 }

@@ -85,6 +85,14 @@ export async function organizerStepOpen(ownerId: string, contractId: string, cam
   return (await Promise.all((await openSteps(ownerId, contractId, campaignId)).map(settleOrganizerStep))).includes("submitting");
 }
 
+/** Whether the step with this hash is on record as one that never landed and never will. */
+export async function organizerStepFailed(contractId: string, hash: string): Promise<boolean> {
+  const { data, error } = await createSupabaseAdmin().from(TABLE).select("operation_id").eq("contract_id", contractId)
+    .eq("transaction_hash", hash).eq("status", "failed").limit(1).abortSignal(timeout());
+  if (error || !Array.isArray(data)) throw new Error("The saved cause steps could not be read.");
+  return data.length > 0;
+}
+
 /** Whether another step was saved in the same moment: two devices confirming at once. Asked after saving and before
  *  sending, so at least one of the two sees the other and neither is sent on the other's figures. */
 export async function anotherStepOpen(step: OrganizerStep, ownerId: string, contractId: string): Promise<boolean> {
