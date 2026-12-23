@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
@@ -8,10 +8,14 @@ import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-mo
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.ts";
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
-import { CAUSE_V5_GIVE_COPY, CAUSE_V5_GIVE_RENAMED, causeV5GiveCopy, type CauseV5GivePhrase } from "../lib/i18n/cause-v5-give.ts";
-import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy, type CauseV5RefundPhrase } from "../lib/i18n/cause-v5-refund.ts";
+import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
+import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy } from "../lib/i18n/cause-v5-refund.ts";
+import { causeV5Rules } from "../lib/i18n/cause-v5-rules.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
+import { usdcFaqCopy } from "../lib/i18n/usdc-faq.ts";
+import { causeOrganizerCopy } from "../lib/i18n/cause-organizer.ts";
+import { appRequire } from "./app-require.ts";
 
 const usd = (dollars: number) => BigInt(Math.round(dollars * 100)) * 100_000n;
 const range = (min: bigint, max: bigint) => ({ kind: "range" as const, minUnits: String(min), maxUnits: String(max) });
@@ -172,26 +176,38 @@ test("Donate never promises a refund: those words are only on a cause whose refu
   const screens = donating + page;
   assert.ok(!donating.includes("cause-v5-refund"));
   for (const english of Object.keys(CAUSE_V5_REFUND_COPY)) assert.ok(page.includes(JSON.stringify(english)), `unused: ${english}`);
-  const renamed: string[] = Object.values(CAUSE_V5_GIVE_RENAMED);
   for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
     assert.doesNotMatch(english, /refund|money back/i);
-    assert.ok(renamed.includes(english) || screens.includes(JSON.stringify(english)), `unused: ${english}`);
+    assert.ok(screens.includes(JSON.stringify(english)), `unused: ${english}`);
   }
-  for (const old of Object.keys(CAUSE_V5_GIVE_RENAMED)) assert.ok(screens.includes(JSON.stringify(old)), `no screen asks by these words any more, delete them: ${old}`);
 });
 
-// Ariq, 24 Dec 2026: a Cause v5 pays one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. The screens drawn
-// with their figures are in e2e/cause-v5-fee.spec.ts.
-test("what a donor reads on a Cause v5, giving or taking money back, never names the Vault or a 1% part", () => {
+// Ariq, 24 Dec 2026: a Cause v5 pays one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. Every file of its
+// screens and words is read from its folder, so a new one is checked too. The screens drawn with their figures, and the
+// stories behind the i's, are in e2e/cause-v5-fee.spec.ts.
+test("nothing on a Cause v5's screens names the Vault, disaster relief or a 1% part, in any language", () => {
+  const folder = (path: string) => readdirSync(new URL(`../${path}/`, import.meta.url)).filter(name => /\.tsx?$/.test(name)).map(name => `${path}/${name}`);
+  // Comments may say how the contract splits it; `vault` in lower case is the name of its first part of 1%.
+  const code = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\/\*[^]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "");
+  const screens = folder("components/cause-v5"), words = folder("lib/i18n").filter(path => /\/cause-v5[^/]*$/.test(path) && !path.endsWith("cause-v5-rules.ts"));
+  assert.ok(screens.length > 10 && words.length > 4, "the folders moved");
+  for (const path of [...screens, ...words])
+    assert.doesNotMatch(code(path), /Vault|disaster|tile-vault|"vault"|\/vault|(?<![\d.])1\s?%/, `${path}: a Cause v5 has one fee, "Salapi (2%)", its vault and salapi parts added up`);
+
+  const story = appRequire()<typeof import("../components/screens/PrototypeFeeStory.tsx")>("@/components/screens/PrototypeFeeStory");
   for (const locale of ["en", "tl", "id", "vi"] as const) {
-    const give = causeV5GiveCopy(locale), refund = causeV5RefundCopy(locale);
-    for (const text of [...[...Object.keys(CAUSE_V5_GIVE_COPY), ...Object.keys(CAUSE_V5_GIVE_RENAMED)].map(phrase => give(phrase as CauseV5GivePhrase)),
-      ...Object.keys(CAUSE_V5_REFUND_COPY).map(phrase => refund(phrase as CauseV5RefundPhrase))]) assert.doesNotMatch(text, /vault|\b1%/i, `${locale}: ${text}`);
-    // What nobody takes in the year refunds are open is Salapi's, and the card says so.
-    assert.match(refund("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
+    const { guides, terms, olderTerms } = causeV5Rules(locale), told = JSON.stringify([guides, terms, olderTerms]), c = causeOrganizerCopy(locale);
+    const slides = story.organizerFeeStory(c, true), older = story.organizerFeeStory(c);
+    for (const text of [told, JSON.stringify(slides)]) assert.doesNotMatch(text, /vault|(?<![\d.])1\s?%/i, locale);
+    // Create's i opens the story by its number: the slide left out comes after them all.
+    assert.deepEqual([slides.length, slides[story.organizerStoryStart.platform].title], [older.length - 1, c("2% keeps Salapi going")], locale);
+    for (const start of [story.organizerStoryStart.story, story.organizerStoryStart.cause, story.organizerStoryStart.organizer]) assert.equal(slides[start].art, older[start].art, locale);
+    // Every other cause still pays 1% and 1%.
+    assert.match(JSON.stringify(older), /1%.*1%/, locale);
+    // What nobody takes in the year refunds are open is Salapi's, and the card, Learn and Terms say so.
+    assert.match(causeV5RefundCopy(locale)("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
+    for (const last of [guides[2].body[1], terms.paragraphs[2]]) assert.match(last, /Salapi\.$/, locale);
   }
-  for (const name of ["DonateScreen", "DonateAfter", "RefundCard"])
-    assert.doesNotMatch(readFileSync(new URL(`../components/cause-v5/${name}.tsx`, import.meta.url), "utf8"), /Vault|disaster-vault|tile-vault|"vault"|\/vault/, name);
 });
 
 test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the contract's own numbers, in every language", () => {
@@ -207,7 +223,7 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
     // The older answers stay word for word; the two that spoke for every cause say which causes they are about.
     assert.deepEqual(guides.slice(3).map(guide => guide.body[0]), usual.map(guide => guide.body[0]));
     assert.deepEqual(guides.slice(3).flatMap((guide, index) => guide.title === usual[index].title ? [] : [index]), [0, 5]);
-    // The Vault's guide, which gains Cause v5's 1%, is hidden with the Vault (lib/vault-key.ts); shown again it is the second.
+    // The Vault's guide, which says new causes add nothing to it, is hidden with the Vault (lib/vault-key.ts); shown again it is the second.
     const longer = (hidden: boolean) => learnGuidesCopy(locale, true, hidden).guides.slice(3).flatMap((guide, index) =>
       guide.body.length === learnGuidesCopy(locale, false, hidden).guides[index].body.length ? [] : [index]);
     assert.deepEqual([longer(true), longer(false)], [[], [1]]);
@@ -221,16 +237,24 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
     const days = String(REPORT_HOLD_SECONDS / 86_400n);
     assert.ok(guides[1].body[1].includes(days) && problemText(causeV5Copy(locale), "open_report", "").includes(days), `${locale}: ${days} days`);
     for (const text of [JSON.stringify(guides.slice(0, 3)), JSON.stringify(terms[1])]) {
-      for (const number of ["60", "1%", "0–5%", "Disaster Vault"]) assert.ok(text.includes(number), `${locale}: ${number}`);
+      for (const number of ["60", "2%", "0–5%"]) assert.ok(text.includes(number), `${locale}: ${number}`);
       assert.doesNotMatch(text.replaceAll("0–5%", ""), /[–—]|\bQA\b|Binance|v5/i, locale);
     }
     // Nobody else reads a word of it, and Privacy is the same for everyone.
     assert.ok(!JSON.stringify([usual, usualTerms]).includes(guides[0].body[0]) && !JSON.stringify(usualTerms).includes(terms[1].heading), locale);
     assert.equal(legalPage(locale, "privacy", true), legalPage(locale, "privacy"));
   }
+  // The USDC FAQ tells the older causes' fees; a viewer who sees Cause v5 also reads what those take, and nobody else does.
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const usual = usdcFaqCopy(locale).guides, own = usdcFaqCopy(locale, true).guides, changed = own.filter((guide, index) => guide.body.length !== usual[index].body.length);
+    assert.equal(changed.length, 1, locale);
+    assert.match(changed[0].body.at(-2)!, /1%.*1%/, locale);
+    assert.match(changed[0].body.at(-1)!, /2%.*Salapi/, locale);
+    assert.doesNotMatch(changed[0].body.at(-1)!, /[–—]|vault|\b1%/i, locale);
+  }
   const page = (path: string) => readFileSync(new URL(`../app/${path}/page.tsx`, import.meta.url), "utf8");
-  for (const path of ["learn", "terms"]) assert.match(page(path), /causeV5=\{await causeV5ShownTo\(currentUserId\)\}/, path);
-  for (const path of ["privacy", "learn/usdc"]) assert.doesNotMatch(page(path), /causeV5/, path);
+  for (const path of ["learn", "terms", "learn/usdc"]) assert.match(page(path), /causeV5=\{await causeV5ShownTo\(currentUserId\)\}/, path);
+  assert.doesNotMatch(page("privacy"), /causeV5/);
 });
 
 test("the sample donor page adds up: what was given is what left plus what is still there", () => {

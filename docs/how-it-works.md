@@ -39,13 +39,20 @@ permit signed by Salapi. The first one to a new address is fixed at $15, or all
 that is left if that is less, so a wrong address costs little. The organizer's fee
 and tips stay in the contract until there is proof; donor ratings are not needed
 for that. From 60 days after the deadline, donors can take back their part
-of what was never withdrawn, less 1% to the Disaster Vault and 1% to Salapi.
+of what was never withdrawn, less 2%.
 
-Only selected accounts can create a v5 cause. The first one,
-[v5-1](https://salapi.app/cause/v5-1), was made by the Salapi team on 23
-December 2026 to test the full cycle: a gift of 50 USDC with a 2 USDC tip, two
-withdrawals sent on to a practice account that stands in for an exchange, proof,
-and the organizer's claim.
+In v5 the whole fixed 2% goes to Salapi: from each withdrawal, each refund and
+each tip. A cause that Salapi stops refunds in full. Refunds stay open for one
+year. What nobody claims by then, and any fee or tip that no proof ever opened,
+goes to Salapi too.
+
+Only selected accounts can create a v5 cause. On 23 December 2026 the Salapi
+team tested the full cycle: a gift of 50 USDC with a 2 USDC tip, two withdrawals
+sent on to a practice account that stands in for an exchange, proof, and the
+organizer's claim. That test ran on
+[an earlier v5 contract](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2),
+which still paid 1% to the Disaster Vault. The contract new v5 causes use since
+24 December does not.
 
 ## Organizer pay
 
@@ -57,7 +64,7 @@ need, and proof of how the money was used.
 | | Donation platforms we checked (Dec 2026) | Salapi (Testnet) |
 |---|---|---|
 | Organizer pay | No built-in organizer fee found in their terms | Optional fee of 0% to 5%, set per cause, shown before you pay |
-| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi |
+| Tips | On GoFundMe, WhyDonate and Ketto, tips go to the platform | Go to the organizer, less 1% to the Disaster Vault and 1% to Salapi (Cause v5: 2% to Salapi) |
 | Proof | Platform records and organizer updates | A public Stellar receipt for each donation, fee, tip and payout |
 
 <sub>Checked: the public terms of [GoFundMe](https://www.gofundme.com/c/terms), [Givebutter](https://givebutter.com/terms), [GoGetFunding](https://gogetfunding.com/terms-and-conditions/), [JustGiving](https://www.justgiving.com/about/info/terms-of-service), [Ketto](https://www.ketto.org/terms-of-use), [Milaap](https://milaap.org/about-us/terms-and-conditions) and [WhyDonate](https://whydonate.com/terms-and-conditions). Some platforms may allow organizer pay case by case.</sub>

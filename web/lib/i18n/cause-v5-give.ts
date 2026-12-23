@@ -45,6 +45,15 @@ export const CAUSE_V5_GIVE_COPY = {
     "Itinakda ng organizer ang share nila, hanggang 5%, bago nagbukas ang fundraiser na ito, at hindi na ito tataas. Naka-lock ito hanggang mag-post sila ng photos ng nabili ng pera.",
     "Penggalang dana menetapkan bagiannya, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan. Bagian itu terkunci sampai mereka mengunggah foto hasil belanjanya.",
     "Người tổ chức đặt phần của mình, tối đa 5%, trước khi mục đích này mở, và không bao giờ tăng được. Phần đó bị khóa đến khi họ đăng ảnh những gì đã mua."],
+  "2% keeps Salapi going": ["2% para tuloy-tuloy ang Salapi", "2% untuk menjalankan Salapi", "2% để duy trì Salapi"],
+  "2% is all Salapi takes from your donation, and you see it before you donate. Every amount is public on Stellar.": [
+    "2% lang ang kinukuha ng Salapi sa donation mo, at nakikita mo ito bago ka mag-donate. Public sa Stellar ang bawat halaga.",
+    "2% adalah satu-satunya bagian Salapi dari donasimu, dan kamu melihatnya sebelum berdonasi. Setiap nominal tercatat terbuka di Stellar.",
+    "Salapi chỉ lấy 2% từ khoản quyên góp của bạn, và bạn thấy rõ trước khi quyên góp. Mọi số tiền đều công khai trên Stellar."],
+  "After the organizer's share and 2% for Salapi, the rest of your donation is for this cause. It's recorded on Stellar, where anyone can check it.": [
+    "Pagkatapos ng share ng organizer at 2% para sa Salapi, para sa fundraiser na ito ang natitira sa donation mo. Nakatala ito sa Stellar, kung saan puwedeng i-check ng kahit sino.",
+    "Setelah bagian penggalang dana dan 2% untuk Salapi, sisa donasimu untuk galang dana ini. Semuanya tercatat di Stellar, dan siapa pun bisa mengeceknya.",
+    "Sau phần của người tổ chức và 2% cho Salapi, phần còn lại của khoản quyên góp dành cho mục đích này. Mọi thứ được ghi trên Stellar, ai cũng có thể kiểm tra."],
   "Every withdrawal is public": ["Public ang bawat withdrawal", "Setiap penarikan terbuka", "Mọi lần rút đều công khai"],
   "Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.": [
     "Naghihintay ang donation mo sa fundraiser hanggang i-withdraw ito ng organizer. Nasa Stellar ang bawat withdrawal, may note kung para saan ito.",
@@ -78,20 +87,12 @@ export const CAUSE_V5_GIVE_COPY = {
   "The full story can't be read right now.": ["Hindi mabasa ang buong kuwento ngayon.", "Cerita lengkapnya belum bisa dibaca.", "Hiện chưa đọc được toàn bộ câu chuyện."],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
-/** The tip's story in components/cause/DonorFeeInfo.tsx still asks by the words from before the 2% (24 Dec 2026), and reads
- *  the line above. ponytail: delete this once it asks by that line; scripts/cause-v5-form.test.mts fails from then on. */
-export const CAUSE_V5_GIVE_RENAMED = {
-  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 1% goes to the Disaster Vault, 1% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.":
-    "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 2% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.",
-} as const satisfies Record<string, keyof typeof CAUSE_V5_GIVE_COPY>;
-
-export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY | keyof typeof CAUSE_V5_GIVE_RENAMED;
+export type CauseV5GivePhrase = keyof typeof CAUSE_V5_GIVE_COPY;
 export type CauseV5GiveCopy = (phrase: CauseV5GivePhrase, vars?: Record<string, string | number>) => string;
 
 export function causeV5GiveCopy(locale: Locale | undefined): CauseV5GiveCopy {
   const index = locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
-  return (asked, vars) => {
-    const phrase = asked in CAUSE_V5_GIVE_RENAMED ? CAUSE_V5_GIVE_RENAMED[asked as keyof typeof CAUSE_V5_GIVE_RENAMED] : asked as keyof typeof CAUSE_V5_GIVE_COPY;
+  return (phrase, vars) => {
     const text: string = index === -1 ? phrase : CAUSE_V5_GIVE_COPY[phrase][index];
     return vars ? text.replace(/\{(\w+)\}/g, (match, name: string) => name in vars ? String(vars[name]) : match) : text;
   };

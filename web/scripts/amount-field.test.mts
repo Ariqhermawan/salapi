@@ -145,6 +145,20 @@ test("Create's goal box has no 0 placeholder and its preview lists the disaster 
   assert.doesNotMatch(create, /projection\.salapi \+ projection\.vault/);
 });
 
+// Ariq, 24 Dec 2026: on a Cause v5 both parts of 1% are Salapi's, so its preview has one row for them, "Salapi · 2%".
+test("Create's preview of a Cause v5 has one Salapi row of 2%, rounded once, and none for disaster relief", async () => {
+  const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
+  assert.match(create, /\{!v5 && <div><dt>\{c\("Disaster relief · 1%"\)\}/);
+  assert.match(create, /<dt>\{v5 \? c\("Salapi · 2%"\) : c\("Platform fee · 1%"\)\}<\/dt>/);
+  assert.match(create, /: splitDonation\(targetCents, feeBps, v5\) : null;/);
+  const ts = (await import("typescript")).default;
+  const code = `${create.match(/const VAULT_BPS = \d+;/)![0]}${create.match(/const SALAPI_BPS = \d+;/)![0]}${create.match(/const ORGANIZER_FEE_MAX_BPS = \d+;/)![0]}${create.match(/function splitDonation\([^]*?\n\}/)![0]}`;
+  const split = Function(`${ts.transpile(code)}; return splitDonation;`)() as (cents: number, bps: number, v5?: boolean) => Record<string, number>;
+  assert.deepEqual(split(150, 500, true), { donation: 150, vault: 0, salapi: 3, organizerFee: 8, campaignReceives: 139 }, "3 cents, as Donate shows it");
+  assert.deepEqual(split(150, 500), { donation: 150, vault: 2, salapi: 2, organizerFee: 8, campaignReceives: 138 }, "every other cause: a row for each 1%");
+  assert.deepEqual(split(100_000, 300, true), { donation: 100_000, vault: 0, salapi: 2_000, organizerFee: 3_000, campaignReceives: 95_000 });
+});
+
 test("every fee line in Create's preview has Donate's i, opening its own explanation", () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   for (const [key, label] of [["organizer", "What is the organizer fee?"], ["vault", "What is the disaster relief share?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])

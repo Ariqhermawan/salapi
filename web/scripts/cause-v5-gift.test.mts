@@ -183,9 +183,9 @@ test("a tip that a Salapi wallet cannot take is what is refused, at Review and a
   for (const wallet of FEE_WALLETS) for (const line of ["no_account", "no_trustline", "unauthorized"] as const) {
     const w = giver(), before = await review(w);
     w.chain.lines.set(wallet, line);
-    // Stellar refuses the whole payment, with a code the contract also uses for something else.
-    w.chain.step = "failed";
     assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(before.intentId, false)), "invalid_tip", `${wallet} ${line}`);
+    assert.deepEqual([saved(w), w.chain.stepSubmits], [[], 0], "asked before it is saved and sent, so nothing fails on Stellar");
+    // Stellar would refuse the whole payment, with a code the contract also uses for something else.
     w.chain.giftRefusal = "HostError: Error(Contract, #13)"; w.chain.now += 1n;
     assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "invalid_tip", `${wallet} ${line}`);
     assert.equal(await codeOf(w.gifts.causeV5PrepareGift({ ...GIFT, tipUsd: "" })), "unavailable", "without a tip it was something else");
@@ -196,6 +196,11 @@ test("a tip that a Salapi wallet cannot take is what is refused, at Review and a
   const w = giver();
   w.chain.giftRefusal = "HostError: Error(Contract, #13)";
   assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "unavailable", "both wallets are fine, so the tip is not to blame");
+  w.chain.giftRefusal = "";
+  const ready = await review(w);
+  w.chain.horizonDown = true; w.chain.step = "failed";
+  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(ready.intentId, false)), "unavailable");
+  assert.equal(w.chain.stepSubmits, 1, "a fee wallet that cannot be read stops no gift");
 });
 
 test("two tabs that reviewed the same gift in the same second hold one transaction: it is sent once and both show it", async () => {

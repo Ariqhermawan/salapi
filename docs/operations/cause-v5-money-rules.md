@@ -13,11 +13,15 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 
 ## In the contract
 
+`Vault` in the contract and its tests is only the name of the first receiver. Since the deployment of 24 Dec 2026 it holds
+Salapi's second fee wallet, so both parts of 1% are Salapi's and the Disaster Vault gets nothing (`deployments.md`). Screens
+show the two parts added up, as "Salapi (2%)".
+
 | # | Rule | Random test (R) |
 |---|---|---|
 | 1 | Money in = money out + what is left, to the stroop, after every call | `randomized_calls_keep_every_partys_book_to_the_stroop` |
 | 2 | One cause never pays for another: each owes exactly what it took in less what it paid out | same |
-| 3 | A gift enters whole. A tip is split 1% Vault, 1% Salapi and the rest held; a withdrawal 1%, 1%, the organizer's fee and the rest to the cause wallet. Parts always add up to the whole | same |
+| 3 | A gift enters whole. A tip is split 1% and 1% to Salapi's two fee wallets and the rest held; a withdrawal 1%, 1%, the organizer's fee and the rest to the cause wallet. Each part of 1% rounds down on its own, so Salapi's fee is their sum, never 2% worked out in one go. Parts always add up to the whole | same |
 | 4 | A withdrawal never passes what is left in the cause | same |
 | 5 | A withdrawal permit works once, for its own cause, amount and note | same, and `withdraw_needs_a_fresh_server_permission_for_this_cause_amount_and_note` |
 | 6 | Withdrawn + refunded never passes what was given, for the cause and for each donor | same as 1 |
@@ -25,7 +29,7 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 8 | Each donor's part of the cause, and of the held fee and tips after a freeze, is paid once | same as 1, and `randomized_entry_points_and_freezes_match_the_income_model` |
 | 9 | Nothing is given to a cause after its deadline, and nothing withdrawn once its refunds are open or it is frozen | same as 1 |
 | 10 | A refund is the donor's fair part of what is left, whatever came before it | `randomized_gifts_and_take_outs_keep_refunds_at_fair_value` |
-| 11 | What nobody claimed goes to the Vault, once, only after the refund window | same as 1, and `after_one_year_anyone_sweeps_unclaimed_refunds_and_unproven_income_to_the_vault` |
+| 11 | What nobody claimed (refunds, and any fee or tip no proof opened, also of a stopped cause) goes to Salapi's second fee wallet, once, only after the refund window | same as 1, and `after_one_year_anyone_sweeps_unclaimed_refunds_and_unproven_income_to_the_vault` |
 
 ## On the server
 
@@ -38,6 +42,7 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 15a | A refund's receipt says what the contract paid, and when, also when the cause was stopped in between or the RPC forgot | `a donor who takes their money back once…` |
 | 16 | One withdrawal pays the exchange at most once, exactly what its cause wallet received | `an organizer who taps anything…` |
 | 17 | A withdrawal is offered to be sent again only while no payment for it landed, or still can | same |
+| 17a | No withdrawal is reviewed or sent, no refund reviewed and no tip sent while either of Salapi's fee wallets cannot take USDC: the contract pays both in the same call. A stopped cause pays neither, so its refunds go on | examples: `both Salapi wallets a withdrawal pays…` in `cause-v5-withdraw.test.mts`, `a tip that a Salapi wallet cannot take…` in `cause-v5-gift.test.mts`, `a wallet that cannot receive USDC…` in `cause-v5-refund.test.mts` |
 | 18 | One withdrawal at a time per cause, and never more than the cause holds | same |
 | 19 | An address nobody confirmed gets one payment, and a small one (or all of a cause that holds less). Only money that already waits in the cause wallet goes there whole (24) | same |
 | 20 | Nothing is sent on from the wallet of a frozen cause | same |

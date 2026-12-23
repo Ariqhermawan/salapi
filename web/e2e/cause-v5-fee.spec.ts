@@ -140,12 +140,12 @@ test("the cause page opened after a gift lists it at once, one time, also from a
   expect(await page.evaluate(() => [(window as unknown as { reads: number }).reads, sessionStorage.getItem("salapi.cause-v2-just-donated.v1")])).toEqual([1, null]);
 });
 
-// The stories behind the i's (components/cause/DonorFeeInfo.tsx) still tell a Cause v5 donor of 1% for Salapi and 1% for the
-// Disaster Vault. Expected to fail until its `v5` branches say 2%: from then on this test fails until `.fail` is deleted.
-for (const locale of LOCALES) test.fail(`the stories behind the fee rows tell of the same 2%, never 1% or the Vault (${locale})`, async ({ page }) => {
+// The stories behind the i's (components/cause/DonorFeeInfo.tsx), which every cause version shares.
+for (const locale of LOCALES) test(`the stories behind the fee rows tell of the same 2%, never 1% or the Vault (${locale})`, async ({ page }) => {
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25',");
   const stories: string[] = [];
-  for (const row of [page.getByTestId("cause-v5-donate-fees").locator(":scope > div").nth(1), page.locator(".causeReceives")]) {
+  const fees = page.getByTestId("cause-v5-donate-fees").locator(":scope > div");
+  for (const row of [fees.nth(0), fees.nth(1), page.locator(".causeReceives")]) {
     await row.locator("button[aria-haspopup=dialog]").click();
     const story = page.getByRole("dialog");
     stories.push(...await story.locator("strong, p").allInnerTexts());
@@ -153,4 +153,6 @@ for (const locale of LOCALES) test.fail(`the stories behind the fee rows tell of
     await expect(story).toHaveCount(0);
   }
   expect(stories.join("\n")).not.toMatch(/\b1\s?%|vault|disaster/i);
+  // The tip, Salapi's part and the cause's: each story says it once.
+  expect(stories.join("\n").match(/(?<!\d)2\s?%/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
 });

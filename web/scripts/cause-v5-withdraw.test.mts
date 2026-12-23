@@ -7,7 +7,7 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FEE_WALLETS, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
@@ -400,6 +400,23 @@ test("a review of a report from before the cause was launched stops neither of t
   report(held, "under_review", "v5-7", LAUNCHED - 1n);
   held.chain.forward = "ok";
   assert.equal(await code(held.actions.causeV5SendAgain(id)), "ok");
+});
+
+test("both Salapi wallets a withdrawal pays are asked at Review, before anything is signed, and again at Confirm, before anything is saved", async () => {
+  for (const wallet of FEE_WALLETS) for (const line of ["no_account", "no_trustline", "unauthorized"] as const) {
+    const w = world();
+    w.chain.lines.set(wallet, line);
+    assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable", `${wallet} ${line}`);
+    assert.ok(!causeWalletOpened(w), "refused before the cause wallet is set up");
+    assert.ok(w.calls.some(call => call.startsWith("log:") && call.includes("fee wallet")), "the log says which wallets to look at");
+    w.chain.lines.delete(wallet);
+    const ready = await review(w);
+    w.chain.lines.set(wallet, line);
+    assert.equal(await code(w.actions.causeV5ConfirmWithdraw(ready.intentId)), "unavailable", `${wallet} ${line}`);
+    assert.deepEqual([w.rows().length, w.chain.withdrawSubmits], [0, 0], "nothing saved, nothing sent");
+    w.chain.lines.delete(wallet);
+    assert.equal(state(await withdraw(w)), "sent");
+  }
 });
 
 /** Somewhere else: another exchange account, with its own memo. */

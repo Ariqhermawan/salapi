@@ -9,7 +9,7 @@ import type {
 import { addressBlock, claimBlock, proofBlock, sendBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
-import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
@@ -71,6 +71,14 @@ export async function causeV5CheckDestination(input: CauseV5DestinationInput): P
   }
 }
 
+/** Every account a withdrawal pays has to take USDC now: the exchange's, and both Salapi fee wallets, which the contract pays in
+ *  the same call. One that cannot would fail the whole withdrawal on Stellar. */
+async function refuseReceivers(cause: OrganizerCause, destination: ExchangeDestination, toCause: bigint): Promise<void> {
+  const [refusal, feesReady] = await Promise.all([destinationRefusal(destination, ownWallets(cause), toCause), causeV5FeeWalletsReady()]);
+  if (refusal) throw new CauseV5Refusal(refusal);
+  if (!feesReady) throw new CauseV5Refusal("unavailable");
+}
+
 type WithdrawTerms = { gross: bigint; note: string; first: boolean; vault: bigint; salapi: bigint; organizer: bigint; toCause: bigint };
 
 /** What this organizer may withdraw to this address now, worked out from fresh reads. The amounts are the server's. */
@@ -107,8 +115,7 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
     const cause = await readOrganizerCause(input.routeId);
     const { campaign, contractId, wallet } = cause;
     const terms = withdrawTerms(cause, destination, input.grossUnits, input.note);
-    const refusal = await destinationRefusal(destination, ownWallets(cause), terms.toCause);
-    if (refusal) throw new CauseV5Refusal(refusal);
+    await refuseReceivers(cause, destination, terms.toCause);
     const { attestor } = await verifiedCauseV5();
     requirePermitKey(attestor);
     // The contract pays the cause wallet, so its account and USDC line must exist before the money can move.
@@ -161,9 +168,8 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
     const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
     if (wallet.address !== intent.walletAddress || contractId !== review.contractId || campaign.withdrawalCount !== review.index
       || terms.first !== review.first || terms.note !== review.note) throw new CauseV5Refusal("expired");
-    // The exchange account may have changed since the review: money it cannot take must not leave the cause.
-    const refusal = await destinationRefusal(review, ownWallets(cause), terms.toCause);
-    if (refusal) throw new CauseV5Refusal(refusal);
+    // These accounts may have changed since the review: money the exchange cannot take must not leave the cause.
+    await refuseReceivers(cause, review, terms.toCause);
     const { signing } = await getConfirmSigning(intent);
     const expected = { source: wallet.address, contractId, method: "withdraw", feeStroops: intent.feeStroops,
       args: withdrawArgs({ contractId, campaignId: campaign.id, gross: terms.gross, index: review.index, note: terms.note }, review.permit) };
