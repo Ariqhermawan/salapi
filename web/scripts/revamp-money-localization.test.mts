@@ -339,7 +339,7 @@ test("Google sign-in from the landing phone frame navigates the top window and r
 test("without a Google Web client id Sign in keeps the redirect button exactly; with one it offers it as the fallback", async () => {
   const plain = mount("SignInScreen", "en", { preview: false, next: "/send" }); await plain.flush();
   assert.equal(nodes(plain.tree).some(node => node.type === "GoogleSignIn"), false);
-  assert.equal(plain.find("Continue with Google").type, "button");
+  assert.ok(nodes(plain.tree).some(node => node.type === "button" && text(node.props.children).trim() === "Continue with Google"));
 
   const ui = mount("SignInScreen", "en", { preview: false, gis: true, next: "/send?to=receiver" }); await ui.flush();
   const gis = nodes(ui.tree).find(node => node.type === "GoogleSignIn");

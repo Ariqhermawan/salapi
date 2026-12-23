@@ -32,7 +32,7 @@ const serverSheet = () => false;
  * this page where Chrome has it (lib/auth/google-sheet: a computer and Android), else Google full page in this tab, back
  * through /auth/google/callback (Option B "redirect": iPhone Safari), never a popup window. Once signed in, the same
  * post-login steps as Sign in run and the destination replaces the page. `start` returns false where it cannot run (an
- * in-app browser, another origin, nothing ready yet): the caller then opens Sign in, where email also is. A failure
+ * in-app browser, another origin, nothing ready yet): the caller then opens Sign in. A failure
  * after Google answered opens Sign in with its error.
  */
 export function useGoogleDirect(): { start(next: string): boolean; phase: GooglePhase } {

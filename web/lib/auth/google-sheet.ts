@@ -20,6 +20,9 @@ import type { GooglePhase } from "./google-own-domain.ts";
 export const GOOGLE_SHEET_CONFIG_URL = "https://accounts.google.com/gsi/fedcm/config/active.json";
 /** A sheet left open this long counts as closed. */
 export const GOOGLE_SHEET_CEILING_MS = 90_000;
+/** Asked this long ago and still no answer: Sign in offers "Other way to sign in with Google" beside the wait, since a
+ *  sheet that never came up would otherwise hold the button until the ceiling. */
+export const GOOGLE_SHEET_SLOW_MS = 5_000;
 /** Refused faster than this, nobody saw a sheet: no person closes one this fast. The browser has no sheet to show. */
 export const GOOGLE_SHEET_INSTANT_MS = 1_000;
 
@@ -115,6 +118,7 @@ export function createGoogleSheet(
   let off = false;
   let done = false;
   let disposed = false;
+  let waiting = false; // Chrome was asked and has not answered yet.
   let generation = 0;
 
   async function prepare(): Promise<boolean> {
@@ -137,9 +141,12 @@ export function createGoogleSheet(
     let step = "sheet";
     const asked = now();
     handlers.onPhase("opening");
+    waiting = true;
     try {
       const credential = await deps.credentials.get(googleSheetRequest(options.clientId, options.origin, attempt.hashed, mine.signal));
+      waiting = false;
       clearTimeout(timer);
+      if (off) return null; // skip() went to Google's page: an account chosen that late is not used.
       step = "token";
       const token = readSheetToken(credential);
       if (!token) throw Object.assign(new Error("No ID token"), { name: "EmptyToken" });
@@ -151,7 +158,8 @@ export function createGoogleSheet(
       done = true; // Navigation has begun: stay locked.
       return "signed-in";
     } catch (error) {
-      if (disposed) return null;
+      waiting = false;
+      if (disposed || off) return null;
       handlers.onPhase("idle");
       const name = errorName(error);
       // Refused at once: this browser has no sheet (a Chromium fork that passed as Chrome, third-party sign-in blocked).
@@ -181,6 +189,15 @@ export function createGoogleSheet(
     run,
     /** Whether the next tap asks for the sheet. False: Option B in the same tap. */
     ready: () => !!nonce && !controller && !done && !off && !disposed,
+    /** The sheet never came up and the person takes Google's page instead: let go of the request, say nothing, and leave
+     *  the button free for Option B in this same tap. Once Chrome has answered there is nothing left to skip. */
+    skip() {
+      if (!waiting) return;
+      waiting = false;
+      off = true;
+      handlers.onPhase("idle");
+      controller?.abort();
+    },
     /** The screen is gone: close the sheet; its outcome is ignored. */
     dispose() {
       disposed = true;

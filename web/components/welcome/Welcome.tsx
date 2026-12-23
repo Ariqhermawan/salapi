@@ -139,7 +139,7 @@ export default function Welcome({ catalog }: { catalog: HomeCauseCatalog | null 
   const google = useRef<HTMLButtonElement>(null);
   const guest = useRef<HTMLButtonElement>(null);
   // On a computer and a phone Google signs in from here in one tap, with no Sign in page between (Welcome A, Ariq 20 Dec
-  // 2026; components/useGoogleDirect), so email is on Sign in only, after Continue as guest. In an in-app browser Google
+  // 2026; components/useGoogleDirect), so email is at Sign in's own address only (/signin?email=1). In an in-app browser Google
   // goes to Sign in with the welcome still on screen (not dismiss): Home never shows in between, and nothing is marked
   // seen, so a guest who leaves Sign in without signing in gets the welcome again (WelcomeProvider).
   const direct = useGoogleDirect();

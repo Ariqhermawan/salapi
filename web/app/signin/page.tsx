@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import SignInScreen from "@/components/screens/SignInScreen";
+import { openHomeCauses } from "@/lib/home-campaigns";
 import { referralCodeFromNext } from "@/lib/referral";
+import { firstHomeCauses } from "@/lib/server/causePublicRoutes";
 import { readReferralInviter } from "@/lib/server/referrals";
-import { googleSignInHarness } from "@/lib/server/e2eHarness";
+import { googleSignInHarness, harnessSignInPhotos } from "@/lib/server/e2eHarness";
 
 // An invite link (`/r/CODE`) redirects here, so its share preview names Salapi, not the sign-in step.
 export const metadata: Metadata = {
@@ -22,13 +24,16 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const { next } = await searchParams;
   // A referral link (`/r/CODE`) opened Sign in: it says who invited the person (source 01b). Read only.
   const code = typeof next === "string" ? referralCodeFromNext(next) : null;
-  const inviter = code ? await readReferralInviter(code) : null;
+  // The open causes' photos, from the same warm copy Home and /causes draw from; it never waits longer than they do, and
+  // without it the screen keeps its drawing.
+  const [inviter, catalog] = await Promise.all([code ? readReferralInviter(code) : null, firstHomeCauses().catch(() => null)]);
+  const photos = await harnessSignInPhotos() ?? (catalog ? openHomeCauses(catalog).flatMap(cause => cause.coverSrc ? [cause.coverSrc] : []).slice(0, 9) : []);
   const invitedBy = inviter?.status === "found" ? inviter.username : null;
   // Development and CI E2E only (null in production): on-page Google sign-in against mocked Google and Auth.
   const googleHarness = await googleSignInHarness();
   return (
     <Suspense fallback={null}>
-      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} />
+      <SignInScreen invitedBy={invitedBy} googleHarness={googleHarness} photos={photos} />
     </Suspense>
   );
 }

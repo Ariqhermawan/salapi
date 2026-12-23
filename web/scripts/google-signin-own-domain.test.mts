@@ -866,10 +866,11 @@ test("Sign in's own button runs Chrome's sheet while it is ready, else Option B 
   const source = code("../components/GoogleSignIn.tsx");
   assert.match(source, /className=\{styles\.own\} onClick=\{tapOwn\}/);
   // No await before either request: both need the user's activation.
-  assert.match(source, /const tapOwn = \(\) => \{\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) \{ startOwn\(\); return; \}\s*setSheetNote\(null\);\s*void sheet\.run\(\)/);
-  // The sheet only in front of Option B, and "Other way to sign in with Google" goes straight to Option B.
+  assert.match(source, /const tapOwn = \(\) => \{\s*const sheet = sheetControl\.current;\s*if \(!sheet\?\.ready\(\)\) \{ startOwn\(\); return; \}\s*setSheetNote\(null\);\s*const slow = setTimeout\([^\n]+\s*void sheet\.run\(\)/);
+  // The sheet only in front of Option B, and "Other way to sign in with Google" goes straight to Option B: shown once the
+  // sheet was closed or failed, or is slow to come up (then it can be pressed while the button still waits).
   assert.match(source, /const sheetOn = useSyncExternalStore\(noSubscription, browserSheet, serverSheet\) && !!ownMode;/);
-  assert.match(source, /\{sheetOn \? <button type="button" className=\{styles\.other\} onClick=\{startOwn\}/);
+  assert.match(source, /\{sheetOn && otherWay \? <button type="button" className=\{styles\.other\} onClick=\{startOwn\}/);
   assert.match(source, /onClick=\{onRedirect\}/);
   // Leaving Sign in closes the sheet.
   assert.match(source, /return \(\) => \{ alive = false; sheet\.dispose\(\);/);
@@ -881,7 +882,7 @@ test("Sign in's own button runs Chrome's sheet while it is ready, else Option B 
   assert.match(source, /data\.session\.user\.is_anonymous !== true/);
   assert.match(source, /ownControl\.current = control;[\s\S]*control\.resume\(\);\s*void control\.prepare\(\)/, "a reloaded Sign in finishes from the popup's result");
   // The click handler starts Option B with no await before it.
-  assert.match(source, /const startOwn = \(\) => \{\s*setSheetNote\(null\);\s*const result = ownControl\.current\?\.start\(latest\.current\.next, latest\.current\.invitedBy\);/);
+  assert.match(source, /const startOwn = \(\) => \{\s*setSheetNote\(null\);\s*sheetControl\.current\?\.skip\(\);[^\n]*\s*const result = ownControl\.current\?\.start\(latest\.current\.next, latest\.current\.invitedBy\);/);
   assert.doesNotMatch(source, /localStorage|sessionStorage|id_token/);
   // The page's origin decides whether Option B is on and is the sheet's ss_domain (Google's own script sends
   // location.origin there too); Option B's redirect URI is the constant (googleCallbackUrl).

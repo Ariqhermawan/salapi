@@ -8,19 +8,30 @@
 }
 :global(.sl-main):has(> :global(.sl-state-enter) > .screen) { display: flex; flex-direction: column; }
 :global(.sl-main) > :global(.sl-state-enter):has(> .screen) { display: flex; flex: 1 0 auto; flex-direction: column; }
-.brand { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin-bottom: 16px; padding: 0 4px; }
+.brand { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; margin-bottom: 10px; padding: 0 0 0 4px; }
 .brand img { display: block; width: 28px; height: 28px; }
 .wordmark { font: 500 24px/28px var(--font); letter-spacing: -0.01em; }
 .wordmark > span { color: var(--primary-base); }
+.notNow { min-height: 44px; margin-left: auto; padding: 0 4px; border: 0; background: transparent; color: var(--primary-base); font: 500 16px/24px var(--font); letter-spacing: -0.011em; cursor: pointer; }
+.notNow:disabled { cursor: not-allowed; opacity: 0.45; }
 .middle { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: center; }
 /* The drawing gives way (data-give, app/globals.css): it takes the room the sign-in leaves, up to 240 px, and shrinks
    first on a short phone, so the screen stays one page. object-fit keeps the drawing whole at any height. */
 .doodle { display: block; align-self: center; width: 240px; max-width: 100%; max-height: 240px; object-fit: contain; margin-bottom: 12px; opacity: 0.32; pointer-events: none; }
+/* The cause photos (Ariq, 23 Dec 2026), edge to edge. Like the drawing they give way (data-give): the rows share the
+   height the sign-in leaves, so a short phone, or a note under the button, takes it from the photos and never from the
+   text. Every tile keeps its place and a quiet fill before its photo comes, so nothing moves when one arrives. */
+.wall { --rows: 3; container-type: size; display: flex; flex-direction: column; gap: 12px; margin: 0 -16px 20px; overflow: hidden; pointer-events: none; }
+.wall > div { display: flex; flex: none; width: max-content; margin-left: -32px; animation: drift 90s linear infinite; }
+.wall > div:nth-child(2) { margin-left: 0; animation-direction: reverse; }
+.wall > div:nth-child(3) { margin-left: -64px; animation-duration: 110s; }
+.wall img { display: block; flex: none; height: 120px; height: calc((100cqh - (var(--rows) - 1) * 12px) / var(--rows)); aspect-ratio: 3 / 2; margin-right: 12px; border-radius: 20px; background: var(--sl-fill); object-fit: cover; }
+@keyframes drift { to { transform: translateX(calc(-100% / 3)); } }
 .copy { text-align: center; }
 .copy h1 { width: fit-content; max-width: 100%; margin: 0 auto; font: 500 32px/40px var(--font); letter-spacing: -0.005em;
   /* Titles carry the cover headline's gradient (source `index.css`, v4.0). */
   background: linear-gradient(90deg, var(--text-sub-600), var(--text-strong-950) 45%, var(--text-strong-950) 70%, var(--sl-title-end)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-.copy > p:last-child { margin: 6px 0 0; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; text-wrap: pretty; }
+.copy > p:last-child { margin: 6px 0 0; color: var(--text-sub-600); font: 400 16px/24px var(--font); letter-spacing: -0.011em; text-wrap: balance; }
 .invited {
   display: inline-flex; align-items: center; gap: 6px; margin: 0 0 12px; padding: 4px 12px 4px 10px; border-radius: 999px;
   background: var(--alpha-primary-10); color: var(--primary-base); font: 500 14px/20px var(--font);
@@ -35,19 +46,12 @@
 .btn:active:not(:disabled) { scale: 0.96; }
 .btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .btn[aria-busy="true"] { cursor: wait; opacity: 1; }
-.btn:focus-visible, .emailToggle:focus-visible, .smallPrint a:focus-visible { outline: 2px solid var(--primary-base); outline-offset: 2px; }
+.btn:focus-visible, .notNow:focus-visible, .legal a:focus-visible { outline: 2px solid var(--primary-base); outline-offset: 2px; }
 .google { border-color: var(--stroke-soft-200); background: var(--sl-surface); color: var(--text-sub-600); }
 .primary { background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; }
-.tint { background: var(--alpha-primary-10); color: var(--primary-base); }
 .spinner { width: 18px; height: 18px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 999px; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
-.emailToggle {
-  align-self: center; min-height: 44px; margin-top: 4px; padding: 4px 8px; border: 0; background: transparent; color: var(--text-sub-600);
-  font: 400 14px/20px var(--font); text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
-}
-.emailToggle:disabled { color: var(--sl-soft); cursor: not-allowed; }
-.emailForm { display: grid; gap: 10px; margin-top: 4px; }
-.emailHelp { color: var(--text-sub-600); font-size: 14px; line-height: 20px; }
+.emailForm { display: grid; gap: 10px; margin-top: 16px; }
 .emailForm label { display: grid; gap: 6px; font: 500 14px/20px var(--font); }
 /* The form sits right on the page, with no card behind it: a field takes the card colour (white in Light, as before;
    one step above the page in Dark). --sl-field is for a field inside a card. */
@@ -55,13 +59,13 @@
 .emailForm input:focus-visible { border-color: var(--primary-base); outline: none; box-shadow: 0 0 0 3px var(--alpha-primary-10); }
 .emailForm > button { height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); color: #fff; font: 500 16px/24px var(--font); cursor: pointer; }
 .emailForm > button:disabled { cursor: wait; opacity: 0.55; }
-.smallPrint { margin: 16px 0 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); letter-spacing: -0.006em; text-align: center; }
-.smallPrint a { color: var(--primary-base); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.legal { display: flex; align-items: center; justify-content: center; margin: 4px 0 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); letter-spacing: -0.006em; }
+.legal a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 8px; color: inherit; text-decoration: none; }
 .sandboxNote { margin: 8px 0 0; color: var(--text-sub-600); font-size: 12px; line-height: 16px; text-align: center; }
-.footer { display: flex; flex: 0 0 auto; justify-content: center; margin-top: 20px; padding-bottom: env(safe-area-inset-bottom, 0px); }
+.footer { display: flex; flex: 0 0 auto; justify-content: center; margin-top: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .poweredBy { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 .stellar { display: inline-block; width: 68px; height: 17px; background: var(--text-strong-950); -webkit-mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; mask: url('/illustrations/home-stellar-mask.png') center / contain no-repeat; }
-@media (max-height: 700px) { .doodle { width: 190px; max-height: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
+@media (max-height: 700px) { .wall { --rows: 2; margin-bottom: 12px; } .wall > div:nth-child(3) { display: none; } .doodle { width: 190px; max-height: 190px; } .copy h1 { font-size: 28px; line-height: 34px; } }
 /* A short phone (320×568) keeps the whole screen in view, "Powered by" included: the doodle, type and gaps
    shrink, as the live screen did before the port (the source scrolls there). */
 @media (max-height: 600px) {
@@ -73,12 +77,13 @@
   .invited { margin-bottom: 8px; }
   .actions { gap: 8px; margin-top: 12px; }
   .btn { height: 44px; min-height: 44px; }
-  .emailToggle { margin-top: 0; }
-  .smallPrint { margin-top: 6px; font-size: 12px; line-height: 16px; }
+  .legal { margin-top: 0; }
   .sandboxNote { margin-top: 4px; font-size: 11px; line-height: 14px; }
-  .footer { margin-top: 8px; }
 }
-@media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: var(--sl-surface-alt); } .tint:hover:not(:disabled) { background: #476cff26; } }
+/* A phone held sideways: one row of photos, large enough to reach both edges. */
+@media (max-height: 480px) { .wall { --rows: 1; } .wall > div:nth-child(2) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .wall > div { animation: none; } }
+@media (hover: hover) and (pointer: fine) { .google:hover:not(:disabled) { background: var(--sl-surface-alt); } .notNow:hover:not(:disabled), .legal a:hover { text-decoration: underline; text-underline-offset: 2px; } }
 
 /* The web version on a computer (Farrel, 18 Dec 2026): Sign in as a card on the guest welcome's stage, the welcome's
    cause photo on the left (components/web/WebSignInStage). The phone Sign in above is the card's content, unchanged. */
