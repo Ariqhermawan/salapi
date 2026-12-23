@@ -14,6 +14,14 @@
 --                     can take that part in the app; it stays in the cause wallet.
 --   payment_sequence  while waiting: the number the next payment out of that wallet must use, as in cause_v5_withdrawals.
 --
+-- Two records the parts are worked out from:
+--   cause_v5_withdrawals.donated_units        all the cause had been given when this withdrawal was seen to land. Money that
+--                                             came later has no part of it. Null on rows from before this migration.
+--   cause_v5_left_gifts                       gifts to a Cause v5 whose donor deleted their account. Their own rows go with
+--                                             the account; without this copy that money would count as nobody's and lower
+--                                             the other donors' parts. No account id: a wallet, a hash and an amount, which
+--                                             Stellar shows to everybody. Written by a trigger only.
+--
 -- A payment stays `paying` when its number was used and nobody can say by what: the app never sends again on a guess. Once
 -- Horizon answers 404 for BOTH payment_hash and payment_inner_hash, and its newest ledger closed more than 30 seconds after
 -- payment_max_time, it can never land; the owner may then free it (the trigger allows this step):
@@ -27,14 +35,21 @@
 --   select pg_get_functiondef('public.cause_v5_withdrawals_guard()'::regprocedure);
 --   select pg_get_constraintdef(oid) from pg_constraint where conname = 'cause_v5_withdrawals_status_check';
 --
+-- Donors who deleted their account before this ran left no row to copy. Their gifts count as money nobody has a record of.
+--
 -- Rollback (down). Only while nothing goes back to anyone; check first, read-only:
 --   select count(*) from public.cause_v5_withdrawals where status = 'returning';      -- must be 0
 --   select count(*) from public.cause_v5_returns;                                     -- must be 0
+--   select count(*) from public.cause_v5_left_gifts;                                  -- keep a copy when it is not 0
 -- then:
+--   drop trigger if exists cause_v5_keep_left_gift on public.cause_campaign_v2_operations;
+--   drop function if exists public.cause_v5_keep_left_gift();
+--   drop table if exists public.cause_v5_left_gifts;
 --   drop table if exists public.cause_v5_returns;
 --   drop function if exists public.cause_v5_returns_guard();
 --   drop function if exists public.cause_v5_returns_whole();
 --   re-run the `create or replace function public.cause_v5_withdrawals_guard()` of 20261224100000
+--   alter table public.cause_v5_withdrawals drop column if exists donated_units;
 --   alter table public.cause_v5_withdrawals drop constraint cause_v5_withdrawals_status_check, add constraint
 --     cause_v5_withdrawals_status_check check (status in ('withdrawing', 'not_withdrawn', 'held', 'forwarding', 'forwarded'));
 
@@ -44,7 +59,11 @@ alter table public.cause_v5_withdrawals drop constraint if exists cause_v5_withd
 alter table public.cause_v5_withdrawals add constraint cause_v5_withdrawals_status_check
   check (status in ('withdrawing', 'not_withdrawn', 'held', 'forwarding', 'forwarded', 'returning'));
 
--- 20261224100000's function with one step more: held -> returning.
+alter table public.cause_v5_withdrawals add column if not exists donated_units bigint
+  constraint cause_v5_withdrawals_donated_check check (donated_units >= gross_units);
+grant update (donated_units) on public.cause_v5_withdrawals to service_role;
+
+-- 20261224100000's function with one step more, held -> returning, and donated_units, which is saved as the money lands.
 create or replace function public.cause_v5_withdrawals_guard() returns trigger
 language plpgsql
 security invoker
@@ -60,6 +79,9 @@ begin
       old.withdraw_inner_hash, old.withdraw_max_time, old.created_at, old.earlier_addresses)
   then
     raise exception 'cause_v5_withdrawals: a saved withdrawal never changes its cause, amounts or earlier addresses';
+  end if;
+  if new.donated_units is distinct from old.donated_units and not (old.status = 'withdrawing' and new.status = 'held') then
+    raise exception 'cause_v5_withdrawals: what donors had given is saved once, as the withdrawal lands';
   end if;
   if (new.exchange, new.destination, new.memo, new.practice, new.first_to_address)
     is distinct from (old.exchange, old.destination, old.memo, old.practice, old.first_to_address)
@@ -186,6 +208,44 @@ create trigger cause_v5_returns_whole after insert on public.cause_v5_returns
 drop trigger if exists cause_v5_returns_guard on public.cause_v5_returns;
 create trigger cause_v5_returns_guard before update on public.cause_v5_returns
   for each row execute function public.cause_v5_returns_guard();
+
+create table if not exists public.cause_v5_left_gifts (
+  contract_id text not null constraint cause_v5_left_gifts_contract_check check (contract_id ~ '^C[A-Z2-7]{55}$'),
+  campaign_id text not null constraint cause_v5_left_gifts_campaign_check check (campaign_id ~ '^[1-9][0-9]{0,19}$'),
+  transaction_hash text not null constraint cause_v5_left_gifts_hash_check check (transaction_hash ~ '^[a-f0-9]{64}$'),
+  wallet_address text not null constraint cause_v5_left_gifts_wallet_check check (wallet_address ~ '^G[A-Z2-7]{55}$'),
+  amount_stroops text not null constraint cause_v5_left_gifts_amount_check check (amount_stroops ~ '^[1-9][0-9]{0,18}$'),
+  status text not null constraint cause_v5_left_gifts_status_check check (status in ('submitting', 'pending', 'confirmed')),
+  primary key (contract_id, transaction_hash)
+);
+
+-- Runs for every deleted row, also when the account's deletion takes it along: that deletion is made by another role, so
+-- the function runs as its owner. If the copy can't be written, the account is not deleted either.
+create or replace function public.cause_v5_keep_left_gift() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.cause_v5_left_gifts (contract_id, campaign_id, transaction_hash, wallet_address, amount_stroops, status)
+  values (old.contract_id, old.campaign_id, old.transaction_hash, old.wallet_address, old.amount_stroops, old.status)
+  on conflict do nothing;
+  return null;
+end;
+$$;
+
+-- 'cause_v5_donate' is what lib/server/causeV5Gifts.ts saves with every gift to a Cause v5.
+drop trigger if exists cause_v5_keep_left_gift on public.cause_campaign_v2_operations;
+create trigger cause_v5_keep_left_gift after delete on public.cause_campaign_v2_operations
+  for each row when (old.action = 'donate' and old.status <> 'failed' and old.payload ->> 'kind' = 'cause_v5_donate')
+  execute function public.cause_v5_keep_left_gift();
+
+alter table public.cause_v5_left_gifts enable row level security;
+revoke all on public.cause_v5_left_gifts from public, anon, authenticated, service_role;
+grant select on public.cause_v5_left_gifts to service_role;
+drop policy if exists "cause_v5_left_gifts_no_client_access" on public.cause_v5_left_gifts;
+create policy "cause_v5_left_gifts_no_client_access" on public.cause_v5_left_gifts as restrictive
+  for all to anon, authenticated using (false) with check (false);
 
 alter table public.cause_v5_returns enable row level security;
 revoke all on public.cause_v5_returns from public, anon, authenticated, service_role;

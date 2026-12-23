@@ -68,6 +68,14 @@ export async function readCauseV5Reports({ id, createdAt }: Pick<CauseV5Campaign
   } catch { return null; }
 }
 
+/** The rows, with money that waits for a cause Salapi stopped as its donors' (`returning`), also before the first of them came
+ *  and that was saved: it never reaches the exchange, so nobody can confirm it did, and it must not hold another cause back. */
+async function withStopped(rows: CauseV5WithdrawalRow[]): Promise<CauseV5WithdrawalRow[]> {
+  const frozen = (row: CauseV5WithdrawalRow) => row.status === "held" ? readCauseV5(row.campaignId).then(cause => !!cause && cause.campaign.frozenAt !== null, () => false) : false;
+  const stopped = await Promise.all(rows.map(frozen));
+  return rows.map((row, at) => stopped[at] ? { ...row, status: "returning" } : row);
+}
+
 /** The signed-in organizer's own cause, read fresh. Throws a CauseV5Refusal for anyone else, and while the switch is off. */
 export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCause> {
   const route = causeV5RouteId(routeId);
@@ -76,7 +84,7 @@ export async function readOrganizerCause(routeId: unknown): Promise<OrganizerCau
   const read = await readCauseV5(route.id);
   if (!read) throw new CauseV5Refusal("unavailable");
   if (read.campaign.creator !== wallet.address) throw new CauseV5Refusal("not_owner");
-  const [rows, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).catch(() => null),
+  const [rows, passkey, reports, pages] = await Promise.all([readOrganizerWithdrawals(wallet.ownerId, read.contractId).then(withStopped).catch(() => null),
     passkeyWallet(wallet.ownerId), readCauseV5Reports(read.campaign), causeV5Pages(read.contractId, [read.campaign])]);
   return { wallet, ...read, rows, passkey, reports, photoUrl: pages.get(route.id)?.photos[0] ?? null };
 }

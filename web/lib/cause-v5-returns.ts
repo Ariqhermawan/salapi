@@ -58,12 +58,25 @@ export function splitExactly(units: bigint, weights: ReadonlyMap<string, bigint>
 export const OUTSIDE = "";
 
 /**
+ * At most how much of the money the contract was given before the last of `outs` no saved gift explains. `donated`: all it
+ * was ever given. `then`: the same, read right after that withdrawal landed, or null when nobody kept it. Money that came
+ * later has no part, so the smaller answer counts: neither is ever less than what was really there.
+ */
+export function outsideBefore({ gifts, outs, donated, then }: { gifts: CauseGift[]; outs: CauseTakenOut[]; donated: bigint; then: bigint | null }): bigint {
+  const given = (some: CauseGift[]) => some.reduce((sum, gift) => sum + gift.amount, 0n), all = donated - given(gifts);
+  if (then === null) return all;
+  const last = outs.reduce((order, out) => out.order > order ? out.order : order, 0n);
+  const before = then - given(gifts.filter(gift => gift.order < last));
+  return before < all ? before : all;
+}
+
+/**
  * Who gets what of `arrive`, the money the last of `outs` left in the cause wallet. The parts always add up to it.
  *
- * `outside`: money the contract was given that no saved gift explains, because someone called it without the app. Nobody
- * knows when it came. So the earlier withdrawals are counted as paid by the saved gifts as far as those went, and what is
- * left of the outside money as if all of it was in this withdrawal. That can lower a donor's part and never raise one, and
- * the outside money's own part stays in the cause wallet.
+ * `outside`: money the contract was given that no saved gift explains, because someone called it without the app
+ * (`outsideBefore`). Nobody knows when it came. So the earlier withdrawals are counted as paid by the saved gifts as far as
+ * those went, and what is left of the outside money as if all of it was in this withdrawal. That can lower a donor's part
+ * and never raise one, and the outside money's own part stays in the cause wallet.
  */
 export function returnParts({ gifts, outs, outside, arrive }: { gifts: CauseGift[]; outs: CauseTakenOut[]; outside: bigint; arrive: bigint }): Map<string, bigint> {
   const { shares, pool, short } = sharesBeforeLast(gifts, outs), all = [...shares.values()].reduce((sum, held) => sum + held, 0n);

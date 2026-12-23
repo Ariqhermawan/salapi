@@ -2,7 +2,7 @@
 // over the fake Stellar and database of scripts/cause-v5-world.mts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_SHARES_PER_UNIT, OUTSIDE, returnParts, sharesBeforeLast, splitExactly, type CauseGift, type CauseTakenOut } from "../lib/cause-v5-returns.ts";
+import { MAX_SHARES_PER_UNIT, OUTSIDE, outsideBefore, returnParts, sharesBeforeLast, splitExactly, type CauseGift, type CauseTakenOut } from "../lib/cause-v5-returns.ts";
 import type { CauseV5Return } from "../lib/cause-v5-view.ts";
 import { DAYS_LATER, DONORS, FIRST_GROSS, GIVER, key, ORGANIZER, OWNER, USD, world, type Outcome, type Setup, type World } from "./cause-v5-world.mts";
 
@@ -107,6 +107,36 @@ test("a gift made outside the app never raises a donor's part, wherever it stood
     assert.equal(sum(parts.values()), arrive);
     for (const [donor, units] of parts) if (donor !== OUTSIDE) assert.ok(units <= (whole.get(donor) ?? 0n) + BigInt(100 * outs.length), `turn ${turn}: ${donor} got ${units}, not ${whole.get(donor)}`);
   }
+});
+
+test("money that comes after the withdrawal moves nobody's part, once what the contract had been given by then is kept", () => {
+  const rng = generator(31), seen = { turns: 0, lower: 0 };
+  for (let turn = 0; turn < 1_500; turn++) {
+    const gifts: CauseGift[] = [], outs: CauseTakenOut[] = [];
+    let order = 1n, pool = 0n, outside = 0n;
+    for (let step = 0; step < 10; step++) {
+      const amount = 10_000n + some(rng, 10);
+      if (step === 0 || rng(4)) gifts.push({ donor: `G${rng(4)}`, amount, order: order++ });
+      else outside += amount;
+      pool += amount;
+      if (rng(3) || step === 9) continue;
+      const gross = pool * BigInt(1 + rng(99)) / 100n;
+      outs.push({ gross, order: order++ });
+      pool = pool - gross < 100n ? 0n : pool - gross;
+    }
+    if (pool < 1_000n) continue;
+    const gross = pool * BigInt(1 + rng(100)) / 100n || 1n, arrive = gross - gross * 5n / 100n || 1n;
+    outs.push({ gross, order: order++ });
+    const then = sum(gifts.map(gift => gift.amount)) + outside, exact = returnParts({ gifts, outs, outside, arrive });
+    // Afterwards: a gift in the app, and money straight to the contract, some of it before anybody looked how much there was.
+    const early = BigInt(rng(2)) * some(rng, 12), late = some(rng, 13), after = [...gifts, { donor: "late", amount: 50n * USD, order: order++ }];
+    const before = (kept: bigint | null) => outsideBefore({ gifts: after, outs, donated: then + early + late + 50n * USD, then: kept });
+    assert.deepEqual([before(then), before(then + early), before(null)], [outside, outside + early, outside + early + late], `turn ${turn}`);
+    assert.deepEqual([...returnParts({ gifts: after, outs, outside: before(then), arrive })].sort(), [...exact].sort(), `turn ${turn}: later money moved a part`);
+    seen.turns++;
+    if ((returnParts({ gifts: after, outs, outside: before(null), arrive }).get(OUTSIDE) ?? 0n) > (exact.get(OUTSIDE) ?? 0n)) seen.lower++;
+  }
+  assert.ok(seen.turns > 800 && seen.lower > 800, JSON.stringify(seen));
 });
 
 test("records that do not explain what the contract holds split nothing", () => {
@@ -344,6 +374,93 @@ test("gifts made outside the app keep their own part, which nobody can take here
   const arrive = BigInt(String(w.rows()[0].arrive_units)), rows = w.tables.cause_v5_returns;
   assert.deepEqual(rows.map(row => [row.wallet_address, row.status, row.units]), [[A, "paid", (arrive * 60n / 100n).toString()], [null, "waiting", (arrive - arrive * 60n / 100n).toString()]]);
   assert.equal(await backOf(w, B), null);
+});
+
+const savedParts = (w: World) => w.tables.cause_v5_returns.map(row => [row.wallet_address, row.units]);
+const FAIR = [[A, "285000000"], [B, "190000000"]];
+
+test("money sent straight to the contract after the withdrawal takes nothing from its donors, however much it is", async () => {
+  for (const late of [100n, 1_000n, 10_000n]) {
+    const w = await stopped();
+    w.chain.donated += late * USD;
+    await taken(w, A); await taken(w, B);
+    assert.deepEqual([savedParts(w), paid(w)], [FAIR, [[A, "28.5000000"], [B, "19.0000000"]]], `$${late}`);
+  }
+  // A withdrawal from before that figure was kept: still on the careful side, and still to the unit.
+  const old = await stopped();
+  old.rows().at(-1)!.donated_units = null; old.chain.donated += 100n * USD;
+  await taken(old, A);
+  const units = old.tables.cause_v5_returns.map(row => BigInt(String(row.units)));
+  assert.ok(units[0] > 0n && units[0] < 285_000_000n && sum(units) === ARRIVE, JSON.stringify(savedParts(old)));
+});
+
+test("what the contract had been given is read from a node that has the withdrawal, and nothing is sent on before that", async () => {
+  const w = world({ phase: "default", donated: 0n });
+  await give(w, A, "60");
+  w.chain.afterWithdraw = () => { w.chain.count -= 1; };
+  await withdraw(w, FIRST_GROSS);
+  assert.deepEqual([w.rows()[0].status, w.rows()[0].donated_units, w.chain.forwards.length], ["withdrawing", null, 0]);
+  w.chain.count += 1;
+  await w.actions.causeV5Reconcile(ID);
+  assert.deepEqual([w.rows()[0].status, w.rows()[0].donated_units], ["held", (60n * USD).toString()]);
+});
+
+test("a donor who deleted their account leaves the others' parts as they were, and their own part stays theirs", async () => {
+  const w = await stopped();
+  w.leave(B);
+  assert.ok(!w.tables.cause_campaign_v2_operations.some(row => row.wallet_address === B));
+  await taken(w, A);
+  assert.deepEqual([savedParts(w), paid(w)], [FAIR, [[A, "28.5000000"]]]);
+  // The account went while the gifts were being read: one found in both places counts once.
+  const both = await stopped(), kept = [...both.tables.cause_campaign_v2_operations];
+  both.leave(B);
+  both.tables.cause_campaign_v2_operations = kept;
+  await taken(both, A);
+  assert.deepEqual(savedParts(both), FAIR);
+});
+
+test("a cause stopped while the payment to the exchange was being signed: it is not sent, and the money goes back", async () => {
+  const w = world({ phase: "default", donated: 0n });
+  await give(w, A, "60"); await give(w, B, "40");
+  w.chain.beforePayment = () => { w.chain.beforePayment = () => {}; Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); };
+  await withdraw(w, FIRST_GROSS);
+  assert.deepEqual([w.rows()[0].status, w.chain.forwards.length], ["forwarding", 0], "saved, and not sent");
+  w.chain.now += 400n;
+  await taken(w, A); await taken(w, B);
+  assert.deepEqual([w.chain.exchangePayments.length, w.chain.returned.length, w.rows()[0].status], [0, 2, "returning"]);
+  // While the cause can't be read, nobody knows whether it was stopped.
+  const blind = world({ phase: "default", donated: 0n });
+  await give(blind, A, "60");
+  blind.chain.beforePayment = () => { blind.chain.beforePayment = () => {}; blind.chain.rpcDown = true; };
+  await withdraw(blind, FIRST_GROSS);
+  assert.deepEqual([blind.rows()[0].status, blind.chain.forwards.length], ["forwarding", 0]);
+});
+
+test("an account whose part is on its way can't be deleted until Stellar says what became of it", async () => {
+  const underWay = (w: World, wallet: string) => w.load<typeof import("../lib/server/causeV5Returns.ts")>("lib/server/causeV5Returns.ts").returnUnderWay(wallet);
+  const w = await stopped();
+  assert.equal(await underWay(w, A), false, "nothing was worked out yet");
+  w.chain.giveBack = "late";
+  await taken(w, A);
+  assert.deepEqual([await underWay(w, A), await underWay(w, B)], [true, false]);
+  assert.ok(w.landLate());
+  assert.equal(await underWay(w, A), false, "it landed: the balance says so now");
+  w.chain.broken.add("cause_v5_returns:read");
+  await assert.rejects(underWay(w, A), "not known is not no");
+  assert.equal(await underWay(await stopped({ returnsMissing: true }), A), false, "before 20261224130000");
+});
+
+test("money that waits for a stopped cause's donors does not hold back another cause with the same address", async () => {
+  for (const [frozen, answer] of [[false, "arrival_not_confirmed"], [true, "ok"]] as const) {
+    const w = world({ phase: "default", donated: 0n });
+    await give(w, A, "60");
+    w.chain.forward = "failed"; await withdraw(w, FIRST_GROSS); w.chain.forward = "ok";
+    // That withdrawal is cause 8's, of the same organizer.
+    w.chain.launched.push({ ...w.campaign(), id: 8n, state: [frozen ? "Frozen" : "Open"], frozen_at: frozen ? w.chain.now : null });
+    w.rows()[0].campaign_id = "8"; Object.assign(w.chain, { withdrawn: 0n, count: 0 });
+    const review = as(w, ORGANIZER.publicKey()).actions.causeV5PrepareWithdraw({ routeId: ID, ...EXCHANGE, grossUnits: FIRST_GROSS.toString(), note: "Books" });
+    assert.deepEqual([await code(review), w.rows()[0].status], [answer, "held"], "looking writes nothing");
+  }
 });
 
 test("nothing to give back: no withdrawal, all of them arrived, or not stopped", async () => {

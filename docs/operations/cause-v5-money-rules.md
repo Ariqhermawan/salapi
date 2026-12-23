@@ -45,7 +45,7 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 22 | No withdrawal is reviewed, signed or sent on while the team reviews a report on the cause. A report that only came in stops none, and one that cannot be read stops all | `an organizer who taps anything…`, and `a withdrawal waits while the team reviews a report…` in `cause-v5-withdraw.test.mts` |
 | 23 | An open report holds the proof, so the fee and tips, for at most 23 days from the oldest one still open. What a proof already unlocked can always be claimed. A report from before the cause was launched is about another cause, for this rule and for 22 | same, and `an open report holds the photos…` and `a report from before the cause was launched…` in `cause-v5-proof.test.mts` |
 | 24 | The exchange address of a withdrawal changes only while its money waits in the cause wallet, and only to one that passes every check of a first withdrawal. All of it then goes there in one payment, on the number the last attempt would have used, so the old and the new address are never both paid. Every exchange payment goes to the address on record | `an organizer who taps anything…`, and the tests from `an address that can no longer be paid…` on in `cause-v5-withdraw.test.mts`. The database holds it too: `20261224100000_cause_v5_change_address.sql` |
-| 30 | Money of the last withdrawal that still waits in the cause wallet when a cause is frozen goes back to the donors it came from, in proportion to their shares just before that withdrawal. A later gift has no part | `donors of a stopped cause who tap anything…`, and `each donor's part is their share just before the withdrawal…` in `cause-v5-return.test.mts` |
+| 30 | Money of the last withdrawal that still waits in the cause wallet when a cause is frozen goes back to the donors it came from, in proportion to their shares just before that withdrawal. A later gift has no part, and money that came to the contract later, in or outside the app, lowers nobody's: what the cause had been given is saved as the withdrawal lands. The gifts of a donor who deleted their account still count | `donors of a stopped cause who tap anything…`, and `each donor's part is their share just before the withdrawal…`, `money sent straight to the contract after the withdrawal…` and `a donor who deleted their account…` in `cause-v5-return.test.mts` |
 | 31 | The parts are whole units that add up to exactly that money. Each is rounded down, and the units left over go one each to the parts that lost the most by it, the first wallet address on a tie. They are worked out once, saved together, and never change | `the parts add up to the money, to the unit…` in `cause-v5-return.test.mts`. The database holds it too: `20261224130000_cause_v5_returns.sql` |
 | 32 | A donor takes their part from the cause's page, once, into the wallet that gave. Its hashes are saved before it is sent, one is paid at a time per cause, and it is offered again only while no payment for it landed, or still can. One who can't hold USDC yet waits, and holds nobody up | `donors of a stopped cause who tap anything…`. The database holds it too |
 
@@ -61,11 +61,13 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
   Activity shows it meanwhile, the cause's list of gifts does not.
 - A gift that never landed stays "confirming" when its wallet number went to another payment, a later gift to the same cause
   landed too, and neither the RPC nor Horizon knows it: nobody can prove what became of it. The same goes for a refund.
-- A payment to the exchange that was signed in the seconds before a freeze can still land. Donors are offered nothing until
-  its outcome is known, and it is never paid twice.
-- Gifts made straight to the contract, or by an account that was deleted since, are counted as if all of them were in the
-  withdrawal that goes back. That can lower a donor's part and never raise one. Nobody can take their own part in the app: it
-  stays in the cause wallet.
+- The cause is read once more right before a payment to the exchange is sent. One sent in the second before a freeze can still
+  land. Donors are offered nothing until its outcome is known, and it is never paid twice.
+- Gifts made straight to the contract before a withdrawal are counted as if all of them were in the withdrawal that goes back.
+  That can lower a donor's part and never raise one. The same goes for a gift from the seconds between a withdrawal and the
+  first look at it, for every such gift when the withdrawal was saved before `20261224130000`, and for donors who deleted
+  their account before it. Nobody can take the part of such a gift in the app: it stays in the cause wallet. So does the part
+  of a deleted account.
 - A payment back to a donor whose number was used, and that nobody can say anything about, holds up the other donors of that
   cause. The migration says how the owner frees it by hand.
 - The fake network of **S** follows Stellar's rules as `scripts/cause-v5-world.mts` writes them down. It is no proof about

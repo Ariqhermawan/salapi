@@ -112,6 +112,8 @@ async function advance(row: CauseV5WithdrawalRow, change: Record<string, unknown
     .eq("id", row.id).eq("owner_id", row.ownerId).eq("status", row.status).eq("forward_attempts", row.forwardAttempts)
     .eq("destination", row.destination).eq("memo", row.memo)
     .select(COLUMNS).maybeSingle();
+  // Before 20261224130000 there is no place for that figure, and the withdrawal goes on without it.
+  if (error?.code === "PGRST204" && "donated_units" in change) return advance(row, Object.fromEntries(Object.entries(change).filter(([column]) => column !== "donated_units")));
   if (error) throw new Error("The withdrawal could not be saved.");
   return data ? rowOf(data) : null;
 }
@@ -145,6 +147,14 @@ export async function readReturning(id: string): Promise<CauseV5WithdrawalRow | 
   const { data, error } = await table().select(COLUMNS).eq("id", id).eq("status", "returning").abortSignal(timeout()).maybeSingle();
   if (error) throw new Error("Withdrawal records are unavailable.");
   return data ? rowOf(data) : null;
+}
+
+/** All the cause had been given when this withdrawal was seen to land, or null for one from before that was kept. */
+export async function donatedByThen({ id }: Pick<CauseV5WithdrawalRow, "id">): Promise<bigint | null> {
+  const { data, error } = await table().select("donated_units::text").eq("id", id).abortSignal(timeout()).maybeSingle();
+  const units: unknown = data?.donated_units;
+  if (error || units !== null && !(typeof units === "string" && UNITS.test(units))) throw new Error("Withdrawal records are unavailable.");
+  return units === null ? null : BigInt(units);
 }
 
 /** "Yes, I see it": the first withdrawal's address and memo are verified. Null when it has not landed or is not theirs. */
@@ -192,12 +202,15 @@ export async function callOutcome(hash: string, maxTime: bigint, raised: () => P
 
 async function settleWithdraw(row: CauseV5WithdrawalRow) {
   const answer = await chainAnswer(row.withdrawHash);
-  // The cause is read after the hash, so its count is at least as new as the answer.
-  const count = answer?.status === "NOT_FOUND"
-    ? await readCauseV5(row.campaignId).then(read => read?.campaign.withdrawalCount ?? null, () => null) : null;
-  const status = withdrawOutcome(answer, row, count);
+  // The cause is read after the hash, so it is at least as new as the answer.
+  const cause = answer === null || answer.status === "FAILED" ? null : await readCauseV5(row.campaignId).then(read => read?.campaign ?? null, () => null);
+  const status = withdrawOutcome(answer, row, cause?.withdrawalCount ?? null);
   if (status === "checking") return row;
-  return advance(row, { status, ...(answer?.status === "SUCCESS" ? { withdrawn_at: new Date(answer.at).toISOString() } : {}) });
+  if (status === "not_withdrawn") return advance(row, { status });
+  // What donors had given by now is kept with it: should Salapi stop the cause, money that comes later has no part of this
+  // withdrawal (lib/cause-v5-returns.ts). A node that does not have the withdrawal yet can't say, so the next look asks again.
+  if (cause === null || cause.withdrawalCount <= row.index) return row;
+  return advance(row, { status, donated_units: cause.donated.toString(), ...(answer?.status === "SUCCESS" ? { withdrawn_at: new Date(answer.at).toISOString() } : {}) });
 }
 
 /** What became of one saved payment out of a cause wallet, by `forwardOutcome`'s rules, and when it landed. */

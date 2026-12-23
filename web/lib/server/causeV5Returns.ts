@@ -1,12 +1,14 @@
 import "server-only";
 
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import { OUTSIDE, returnParts, type CauseGift } from "@/lib/cause-v5-returns";
+import { OUTSIDE, outsideBefore, returnParts, type CauseGift } from "@/lib/cause-v5-returns";
 import type { CauseV5Return } from "@/lib/cause-v5-view";
 import { EXPIRY_MARGIN_SECONDS, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
+import { NO_TABLE } from "@/lib/server/accountDeletion";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { donorTotal, savedUnits } from "@/lib/server/causeV5Gifts";
-import { causeWalletPayment, everyRow, landedWithdrawals, lastWithdrawal, settleWithdrawal, startReturn } from "@/lib/server/causeV5Withdrawals";
+import { causeWalletPayment, donatedByThen, everyRow, landedWithdrawals, lastWithdrawal, readReturning, settleWithdrawal, startReturn } from "@/lib/server/causeV5Withdrawals";
 import { HORIZON } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
@@ -87,17 +89,24 @@ async function ordersOf(hashes: string[]): Promise<Map<string, bigint | null>> {
   return orders;
 }
 
+/** Every saved gift to this cause that did not fail, whoever's. The database keeps those of a donor who deleted their account
+ *  apart, as they go (20261224130000). Asked for in that order, one that moves in between is read twice, never missed. */
+async function savedGifts(contractId: string, campaignId: bigint): Promise<Record<string, unknown>[]> {
+  const rows = (from: string) => createSupabaseAdmin().from(from).select("wallet_address,transaction_hash,amount_stroops,status")
+    .eq("contract_id", contractId).eq("campaign_id", campaignId.toString()).neq("status", "failed");
+  const theirs = await everyRow((from, to) => rows("cause_campaign_v2_operations").eq("action", "donate").order("operation_id").range(from, to).abortSignal(timeout())) as Record<string, unknown>[];
+  const left = await everyRow((from, to) => rows("cause_v5_left_gifts").order("transaction_hash").range(from, to).abortSignal(timeout())) as Record<string, unknown>[];
+  return [...new Map([...theirs, ...left].map(gift => [String(gift.transaction_hash), gift])).values()];
+}
+
 /** Works out every donor's part of a stopped withdrawal and saves them all, once. Throws while any figure can't be read or
  *  does not agree with the contract: nothing is saved then, and the next reader tries again. */
 async function saveParts(contractId: string, campaign: CauseV5Campaign, withdrawal: CauseV5WithdrawalRow): Promise<void> {
   const newest = Date.parse(String((await horizon("/"))?.history_latest_ledger_closed_at));
   // No gift or withdrawal comes after the stop, so a history that passed it holds every one of them.
   if (campaign.frozenAt === null || !(newest > 0) || BigInt(newest) / 1000n <= campaign.frozenAt + EXPIRY_MARGIN_SECONDS) throw new Error("Stellar's history does not cover the stop yet.");
-  const [outs, saved] = await Promise.all([landedWithdrawals(contractId, campaign),
-    everyRow((from, to) => createSupabaseAdmin().from("cause_campaign_v2_operations").select("wallet_address,transaction_hash,amount_stroops,status")
-      .eq("contract_id", contractId).eq("campaign_id", campaign.id.toString()).eq("action", "donate").neq("status", "failed")
-      .order("operation_id").range(from, to).abortSignal(timeout())) as Promise<Record<string, unknown>[]>]);
-  const orders = await ordersOf([...outs.map(out => out.withdrawHash), ...saved.map(gift => String(gift.transaction_hash))]);
+  const [landedOuts, saved, then] = await Promise.all([landedWithdrawals(contractId, campaign), savedGifts(contractId, campaign.id), donatedByThen(withdrawal)]);
+  const orders = await ordersOf([...landedOuts.map(out => out.withdrawHash), ...saved.map(gift => String(gift.transaction_hash))]);
   const landed = (hash: string) => {
     const order = orders.get(hash);
     if (!order) throw new Error("Stellar has no record of a saved payment.");
@@ -109,8 +118,8 @@ async function saveParts(contractId: string, campaign: CauseV5Campaign, withdraw
     if (gift.status !== "confirmed" && orders.get(hash) === null) return [];
     return [{ donor: String(gift.wallet_address), amount: savedUnits(gift.amount_stroops), order: landed(hash) }];
   });
-  const parts = returnParts({ gifts, outs: outs.map(out => ({ gross: out.gross, order: landed(out.withdrawHash) })),
-    outside: campaign.donated - gifts.reduce((sum, gift) => sum + gift.amount, 0n), arrive: withdrawal.arrive });
+  const outs = landedOuts.map(out => ({ gross: out.gross, order: landed(out.withdrawHash) }));
+  const parts = returnParts({ gifts, outs, outside: outsideBefore({ gifts, outs, donated: campaign.donated, then }), arrive: withdrawal.arrive });
   // From this step on the money can only go back. A request that stops right after it leaves the parts to the next reader.
   if (withdrawal.status !== "returning") await startReturn(withdrawal);
   const { error } = await table().insert([...parts].map(([wallet, units]) => ({ withdrawal_id: withdrawal.id, wallet_address: wallet === OUTSIDE ? null : wallet, units: units.toString() })));
@@ -175,6 +184,18 @@ export async function settlePart(part: CauseV5Part, causeWallet: string): Promis
 export async function anotherIsPaid(part: CauseV5Part, causeWallet: string): Promise<boolean> {
   const other = await onePart(table().select(COLUMNS).eq("withdrawal_id", part.withdrawalId).eq("status", "paying").neq("id", part.id).abortSignal(timeout()).maybeSingle());
   return other !== null && (await settlePart(other, causeWallet)).status === "paying";
+}
+
+/** Whether a payment back to this wallet can still land, once Stellar was asked. Throws while that can't be known. */
+export async function returnUnderWay(wallet: string): Promise<boolean> {
+  const { data, error } = await table().select(COLUMNS).eq("wallet_address", wallet).eq("status", "paying").abortSignal(timeout());
+  if (error && NO_TABLE.has(error.code)) return false;
+  if (error || !Array.isArray(data)) throw new Error("The saved returns are unavailable.");
+  for (const part of data.map(partOf)) {
+    const withdrawal = await readReturning(part.withdrawalId), cause = withdrawal && await readCauseV5(withdrawal.campaignId);
+    if (!cause || (await settlePart(part, cause.campaign.causeWallet)).status === "paying") return true;
+  }
+  return false;
 }
 
 /** The number the next payment out of this cause wallet must use, or null when the next free one is right. */

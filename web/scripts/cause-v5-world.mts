@@ -47,7 +47,7 @@ export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMi
   kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
 
 /** The columns the migrations let service_role change, read from their grants, and the steps their trigger allows. */
-const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address"]
+const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address", "20261224130000_cause_v5_returns"]
   .flatMap(name => [...readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replace(/^--.*$/gm, "")
     .matchAll(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_withdrawals to service_role;/gm)]).flatMap(grant => grant[1].split(/,\s*/)));
 const RETURNS_UPDATABLE = new Set(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_returns to service_role;/m
@@ -130,7 +130,7 @@ export function world(setup: Setup = {}) {
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
-    cause_v5_withdrawals: [], cause_v5_returns: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
+    cause_v5_withdrawals: [], cause_v5_returns: [], cause_v5_left_gifts: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
     cause_wallets: [{ draft_id: DRAFT, owner_id: OWNER, contract_id: IDS.v5, campaign_id: "7", public_key: CAUSE_WALLET.publicKey(), state: "ready",
       secret_cipher: walletCrypto.encryptSecret(CAUSE_WALLET.secret(), `cause-wallet:v5:${CAUSE_WALLET.publicKey()}`) }],
     cause_campaign_v2_drafts: [{ draft_id: DRAFT, owner_id: OWNER, status: "published", contract_id: IDS.v5, campaign_id: "7" }],
@@ -140,6 +140,7 @@ export function world(setup: Setup = {}) {
     for (const column of Object.keys(change)) assert.ok(UPDATABLE.has(column), `${column} is not granted`);
     const next = { ...row, ...change };
     assert.ok(STEPS[String(row.status)].includes(String(next.status)), `${row.status} cannot become ${next.status}`);
+    if (next.donated_units !== row.donated_units) assert.deepEqual([row.status, next.status, BigInt(String(next.donated_units)) >= BigInt(String(row.gross_units))], ["withdrawing", "held", true], "kept once, as it lands");
     if (ADDRESS.some(column => next[column] !== row[column])) {
       assert.deepEqual([row.status, next.status], ["held", "held"], "an address changes only while the money waits in the cause wallet");
       assert.deepEqual(Object.keys(change).filter(column => !ADDRESS.includes(column) && column !== "updated_at"), [], "and nothing else changes with it");
@@ -196,13 +197,14 @@ export function world(setup: Setup = {}) {
     calls.push(`db:${name}`);
     const rows = tables[name];
     assert.ok(rows, `unexpected table ${name}`);
-    const missing = setup.tableMissing && name === "cause_v5_withdrawals" || setup.returnsMissing && name === "cause_v5_returns";
+    const missing = setup.tableMissing && name === "cause_v5_withdrawals" || setup.returnsMissing && (name === "cause_v5_returns" || name === "cause_v5_left_gifts");
     const filters: Array<(row: Row) => boolean> = [];
     let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", first = 0, limit = Infinity;
     const sorted: { by: string; ascending: boolean }[] = [];
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
+      if (change && "donated_units" in change && setup.returnsMissing) return { data: null, error: { code: "PGRST204", message: "Could not find the 'donated_units' column" } };
       if (change && "destination" in change && setup.addressFixed) return { data: null, error: { code: "42501", message: "permission denied" } };
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (change?.status === "returning" && setup.returnsMissing) return refusal("23514", "violates check constraint cause_v5_withdrawals_status_check");
@@ -220,7 +222,7 @@ export function world(setup: Setup = {}) {
       }
       if (inserted) {
         const row: Row = { id: randomUUID(), status: "withdrawing", withdrawn_at: null, forward_attempts: 0, forward_hash: null, forward_inner_hash: null,
-          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, earlier_addresses: [], created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
+          forward_sequence: null, forward_max_time: null, forwarded_at: null, seen_at: null, earlier_addresses: [], donated_units: null, created_at: new Date(1_800_000_000_000 + rows.length).toISOString(), ...inserted };
         const same = (other: Row) => other.contract_id === row.contract_id && other.campaign_id === row.campaign_id;
         if (rows.some(other => same(other) && (OPEN.includes(String(other.status)) || other.status !== "not_withdrawn" && other.withdrawal_index === row.withdrawal_index)))
           return { data: null, error: { code: "23505", message: "duplicate" } };
@@ -653,13 +655,20 @@ export function world(setup: Setup = {}) {
       return { screen: type, props };
     } catch (error) { if (error instanceof Gone) return error.message; throw error; }
   };
+  /** The account behind a wallet is deleted: its rows go with it, and the trigger of 20261224130000 keeps its gifts to a Cause v5. */
+  function leave(address: string) {
+    const rows = tables.cause_campaign_v2_operations, theirs = rows.filter(row => row.wallet_address === address);
+    rows.splice(0, rows.length, ...rows.filter(row => row.wallet_address !== address));
+    if (!setup.returnsMissing) tables.cause_v5_left_gifts.push(...theirs.filter(row => row.action === "donate" && row.status !== "failed" && (row.payload as Row).kind === "cause_v5_donate")
+      .map(({ contract_id, campaign_id, transaction_hash, wallet_address, amount_stroops, status }) => ({ contract_id, campaign_id, transaction_hash, wallet_address, amount_stroops, status })));
+  }
   /** `/manage/<id>`. */
   const manage = (id: string, parts: string[] = [], scan = false) =>
     drawn(load<typeof import("../app/manage/_lib/cause-v5-manage.tsx")>("app/manage/_lib/cause-v5-manage.tsx").default({ id, parts, scan }));
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, landLate, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
 }
 export type World = ReturnType<typeof world>;
 

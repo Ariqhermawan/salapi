@@ -9,6 +9,7 @@ import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
 import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
+import { returnUnderWay } from "@/lib/server/causeV5Returns";
 import { rememberGrantIdentity } from "@/lib/server/usdcGrants";
 import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
@@ -84,6 +85,7 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       },
       usdcUnits,
       grantInFlight: id => grantInFlight(admin, id),
+      returnInFlight: returnUnderWay,
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
         await removeDraftFiles(admin, id).catch(() => undefined);
