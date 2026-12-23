@@ -60,8 +60,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
   const steps = shownSteps(view);
   // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
-  // It reads as closed a year later, and then only the server's answer tells.
-  const frozen = view.state === "Frozen" || problem === "frozen", over = steps.withdraw === "locked";
+  // It reads as closed a year later, and then `can.send` still says it.
+  const stop = view.can.send.allowed ? null : view.can.send.reason;
+  const frozen = view.state === "Frozen" || stop === "frozen" || problem === "frozen", over = steps.withdraw === "locked";
   const checking = last?.state === "checking" || unanswered;
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
 
@@ -99,12 +100,12 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const openWithdraw = (start: WithdrawStart = {}) => { setSheet(null); setProblem(null); setFlow(now => ({ open: true, id: now.id + 1, start })); };
   const closeWithdraw = () => { setFlow(now => ({ ...now, open: false })); if (withdraw) router.replace(`/manage/${view.routeId}`, { scroll: false }); };
 
-  const blockLine = (reason: CauseV5BlockReason, step: "withdraw" | "proof" | "claim") =>
+  const blockLine = (reason: CauseV5BlockReason) =>
     reason === "withdrawals_closed" ? t("Withdrawals closed on {date}.", { date: day(view.withdrawClosesAt) })
-      : reason === "under_review" && step === "proof" ? problemText(t, "open_report", ex) : problemText(t, reason, ex);
+      : problemText(t, reason, ex);
   /** Reasons the page already says in another way (the step is locked, a card asks, the amount is $0.00). */
   const saidElsewhere: CauseV5BlockReason[] = ["nothing_to_withdraw", "withdrawal_in_flight", "arrival_not_confirmed", "nothing_withdrawn", "nothing_new_to_prove", "proof_needed", "nothing_to_claim"];
-  const blocked = (step: "withdraw" | "proof" | "claim") => { const can = view.can[step]; return can.allowed || saidElsewhere.includes(can.reason) ? null : <p className={cx(styles.small, styles.warn)}>{blockLine(can.reason, step)}</p>; };
+  const blocked = (step: "withdraw" | "proof" | "claim") => { const can = view.can[step]; return can.allowed || saidElsewhere.includes(can.reason) ? null : <p className={cx(styles.small, styles.warn)}>{blockLine(can.reason)}</p>; };
 
   const amountOf = (row: CauseV5Withdrawal) => money(row.arriveUnits);
   const receipt = (row: CauseV5Withdrawal) => row.hash ? <Link className={styles.link} href={receiptHref(row.hash)}>{t("See receipt")}</Link> : null;
@@ -113,9 +114,9 @@ export default function ManageScreen({ view: served, actions, withdraw }: {
   const standing = checking ? <Standing tone="wait" icon={<RiTimeLine size={20} aria-hidden />} title={t("Checking with Stellar")}>
       <p role="status">{unanswered ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
     </Standing>
-    : last?.state === "not_sent" && frozen ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
+    : last?.state === "not_sent" && (frozen || stop === "under_review") ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
       <p>{t("It is not lost. It is still in this cause's own wallet.")}</p>
-      <p>{t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex })}</p>
+      <p>{frozen ? t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex }) : t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>

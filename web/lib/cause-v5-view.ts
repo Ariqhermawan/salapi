@@ -12,7 +12,8 @@ export type CauseV5State = "Open" | "Paused" | "Ended" | "Refunding" | "Closed" 
 export type CauseV5Network = "testnet" | "mainnet";
 export type CauseV5Exchange = "binance" | "other";
 
-/** Why an action is off. */
+/** Why an action is off. `under_review`: the team is reviewing a report, so no money goes out. `open_report`: any report
+ *  is open, which holds the photos for at most 23 days. */
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
   | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
@@ -173,7 +174,8 @@ export type CauseV5OrganizerView = {
   /** The deadline plus 60 days: no withdrawal after it. */
   withdrawClosesAt: number;
   steps: { withdraw: CauseV5StepState; proof: CauseV5StepState; share: CauseV5StepState };
-  can: { withdraw: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
+  /** `send`: whether money already in the cause wallet (a `not_sent` withdrawal) may go on to the exchange. */
+  can: { withdraw: CauseV5Capability; send: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
   /** For `destination`. A changed address or memo is always `kind: "first"` again; prepareWithdraw answers the figures. */
   rule: CauseV5WithdrawRule;
   /** The rule for a new address, for the sheet behind "Change". */

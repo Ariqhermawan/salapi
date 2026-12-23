@@ -42,6 +42,8 @@ The random tests use fixed seeds, so a failing run replays exactly. No new depen
 | 19 | An address nobody confirmed gets one small payment (or all of a cause that holds less) | same |
 | 20 | Nothing is sent on from the wallet of a frozen cause | same |
 | 21 | Amounts are whole units, never floating point | `scripts/check-money-path.mjs` |
+| 22 | No withdrawal is reviewed, signed or sent on while the team reviews a report on the cause. A report that only came in stops none, and one that cannot be read stops all | `an organizer who taps anything…`, and `a withdrawal waits while the team reviews a report…` in `cause-v5-withdraw.test.mts` |
+| 23 | An open report holds the proof, so the fee and tips, for at most 23 days from the oldest one still open. What a proof already unlocked can always be claimed | same, and `an open report holds the photos…` in `cause-v5-proof.test.mts` |
 
 ## What the rules do not promise
 

@@ -7,7 +7,7 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, code, EXCHANGE, FIRST, FIRST_GROSS, key, ORGANIZER, paid, PRACTICE, review, SALAPI, type Setup, state, STRANGER, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FIRST, FIRST_GROSS, key, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
 
@@ -338,6 +338,58 @@ test("held money of a frozen cause is not sent on", async () => {
   assert.equal(between.chain.forwards.length, 0);
 });
 
+test("a withdrawal waits while the team reviews a report, not from the moment it comes in", async () => {
+  const w = world(), other = report(w, "under_review", "v5-70"), row = report(w);
+  const ready = await review(w), early = await review(w);
+  row.status = "under_review";
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "under_review");
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(early.intentId)), "under_review", "a review from before it");
+  assert.deepEqual([w.rows().length, w.chain.withdrawSubmits], [0, 0]);
+  const page = await w.actions.causeV5Reconcile("v5-7");
+  assert.ok(page.ok);
+  assert.deepEqual([page.view.can.withdraw, page.view.can.send], [{ allowed: false, reason: "under_review" }, { allowed: false, reason: "under_review" }]);
+  // No number of days ends it: only the team does.
+  w.chain.now += 90n * 86_400n;
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "under_review");
+  w.chain.now -= 90n * 86_400n;
+  for (const closed of ["resolved", "no_action"]) { row.status = closed; assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "ok", closed); }
+  w.chain.broken.add("cause_reports:read");
+  assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable", "reports nobody can read stop it too");
+  w.chain.broken.clear();
+  assert.equal(await code(w.actions.causeV5ConfirmWithdraw(ready.intentId)), "ok");
+  assert.equal(other.status, "under_review");
+});
+
+test("money already in the cause wallet waits there too, its outcome is still told, and it goes on once the report is closed", async () => {
+  const w = world();
+  w.chain.forward = "failed";
+  const id = (await withdraw(w)).withdrawals[0].id;
+  const row = report(w, "under_review");
+  w.chain.forward = "ok";
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "under_review");
+  w.chain.broken.add("cause_reports:read");
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "unavailable");
+  w.chain.broken.clear();
+  assert.equal(w.chain.forwards.length, 1);
+  row.status = "no_action";
+  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(paid(w).length, 1);
+  // The review starts in the seconds between the two payments of one Confirm.
+  const between = world();
+  between.chain.afterWithdraw = () => { report(between, "under_review"); };
+  assert.equal(state(await withdraw(between)), "not_sent");
+  assert.equal(between.chain.forwards.length, 0);
+  // A payment that was on its way when the review started: reading what became of it is never refused.
+  const sent = world();
+  sent.chain.forward = "landed-unseen"; sent.chain.forgets = "payments";
+  await withdraw(sent);
+  report(sent, "under_review");
+  sent.chain.forgets = "none";
+  const told = await sent.actions.causeV5Reconcile("v5-7");
+  assert.ok(told.ok);
+  assert.equal(state(told.view), "sent");
+});
+
 test("an address the exchange cannot credit is refused before anything moves", async () => {
   const muxed = new MuxedAccount(new Account(EXCHANGE.publicKey(), "0"), "77").accountId();
   const own = new MuxedAccount(new Account(ORGANIZER.publicKey(), "0"), "77").accountId();
@@ -417,8 +469,10 @@ test("only the cause's organizer, signed in, with a wallet the server can sign f
 test("a permit key that is not the contract's own signs nothing", async () => {
   for (const attestorSecret of [SALAPI.secret(), "", `${ATTESTOR.secret()}X`]) {
     const w = world({ attestorSecret });
+    w.calls.length = 0;
     assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "unavailable");
     assert.equal(w.intents.size, 0);
+    assert.ok(!causeWalletOpened(w), "nor is the cause wallet set up for a withdrawal that cannot be signed");
     assert.ok(!w.calls.some(call => call.includes(ATTESTOR.secret()) || call.includes(SALAPI.secret())), "no key in the log");
   }
 });

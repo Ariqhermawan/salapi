@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Networks, scValToNative, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
-import { DONOR, GIVER, key, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
+import { code, DONOR, GIVER, key, report, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
 
 type Rng = (below: number) => number;
 /** mulberry32. */
@@ -197,6 +197,19 @@ for (const [name, donor] of [["gives", givingDonor], ["takes their money back", 
 const PLACES = [11, 12].map(byte => ({ exchange: "other" as const, address: key(byte).publicKey(), memo: String(byte) }));
 const FEE_BPS = 300, FIRST = grossForArrival(MIN_WITHDRAW, FEE_BPS);
 
+const HOLD = 23 * 86_400;
+const openReports = (w: World) => w.tables.cause_reports.filter(row => row.status === "received" || row.status === "under_review");
+/** Somebody reports the cause, or the team moves a report on. */
+function moderation(w: World, rng: Rng): void {
+  const open = openReports(w);
+  if (rng(20) === 0) { report(w); return; }
+  const row = open.length ? pick(rng, open) : null;
+  // A review ends soon; a report nobody has read yet may lie there for weeks.
+  if (!row || rng(row.status === "under_review" ? 3 : 25)) return;
+  row.status = row.status === "received" ? "under_review" : pick(rng, ["resolved", "no_action"]);
+}
+const routeForm = () => { const form = new FormData(); form.set("routeId", "v5-7"); return form; };
+
 /** What must hold after every step of a cause's life. */
 function organizerRules(w: World, at: string, frozenForwards: number | null): void {
   const { chain } = w, rows = w.rows(), sum = (values: bigint[]) => values.reduce((total, value) => total + value, 0n);
@@ -229,8 +242,8 @@ function organizerRules(w: World, at: string, frozenForwards: number | null): vo
 }
 
 test("an organizer who taps anything, twice, at any time: no withdrawal, fee or exchange payment goes out twice or past what is there", async () => {
-  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0 };
-  for (let seed = 1; seed <= 120; seed++) {
+  const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, photosHeld: 0, photosFree: 0 };
+  for (let seed = 1; seed <= 240; seed++) {
     const rng = generator(seed * 7919), w = world({ donated: BigInt(20 + rng(200)) * USD + BigInt(rng(10_000_000)) }), { chain, actions } = w;
     const reviews: string[] = [], shares: string[] = [];
     let frozenForwards: number | null = null;
@@ -238,7 +251,10 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     const newest = () => String(w.rows().at(-1)?.id ?? "none");
     for (let step = 0; step < 80; step++) {
       weather(w, rng);
-      const doing = rng(23);
+      if (seed % 2 === 0) moderation(w, rng); // Half of the causes are never reported.
+      const at = `seed ${seed}, step ${step}`, reviewing = openReports(w).some(row => row.status === "under_review");
+      const out = chain.withdrawSubmits + chain.forwards.length, reviewed = reviews.length;
+      const doing = rng(25);
       if (doing < 5) {
         const gross = pick(rng, [FIRST, FIRST, chain.donated - chain.withdrawn, chain.donated, BigInt(16 + rng(60)) * USD]);
         const review = await actions.causeV5PrepareWithdraw({ routeId: "v5-7", ...pick(rng, PLACES), grossUnits: gross.toString(), note: "Books" });
@@ -260,15 +276,28 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         const share = await actions.causeV5PrepareShare("v5-7");
         if (share.ok) shares.push(share.intentId);
         if (shares.length) await twice(() => actions.causeV5ConfirmShare(pick(rng, shares.slice(-2))));
+      } else if (doing < 24) {
+        // Without a photo: "invalid_photos" is the answer of a cause that takes a proof now.
+        const answer = await code(actions.causeV5PrepareProof(routeForm()));
+        // The oldest report still open counts: a newer one never starts the days over.
+        const oldest = Math.min(...openReports(w).map(row => Date.parse(String(row.created_at)) / 1000)), held = oldest + HOLD > Number(chain.now) && oldest !== Infinity;
+        if (answer === "open_report") { assert.ok(held, `${at}: photos held past day 23, or by no report`); seen.photosHeld++; }
+        if (answer === "invalid_photos") { assert.ok(!held, `${at}: photos taken while an open report holds them`); seen.photosFree++; }
       } else if (step > 40 && frozenForwards === null && rng(3) === 0) {
         Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
         frozenForwards = chain.forwards.length; seen.frozen++;
       }
-      organizerRules(w, `seed ${seed}, step ${step}`, frozenForwards);
+      if (reviewing) {
+        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length, reviews.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
+        if (doing < 13) seen.reviewed++;
+      }
+      organizerRules(w, at, frozenForwards);
     }
     while (w.landLate());
     organizerRules(w, `seed ${seed}, landed`, frozenForwards);
     calm(w, rng);
+    // The team closes every report: nothing stays behind because of one.
+    for (const row of openReports(w)) row.status = "no_action";
     await actions.causeV5Reconcile("v5-7");
     if (frozenForwards === null && w.rows().at(-1)?.status === "held") await actions.causeV5SendAgain(newest());
     organizerRules(w, `seed ${seed}, end`, frozenForwards);
@@ -279,5 +308,5 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     seen.payments += chain.exchangePayments.length; seen.claims += chain.incomePayments.length;
     seen.resent += w.rows().filter(row => Number(row.forward_attempts) > 1).length;
   }
-  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10, `the walks reach every part: ${JSON.stringify(seen)}`);
+  assert.ok(seen.payments > 60 && seen.claims > 20 && seen.resent > 15 && seen.frozen > 10 && seen.reviewed > 100 && seen.photosHeld > 10 && seen.photosFree > 10, `the walks reach every part: ${JSON.stringify(seen)}`);
 });

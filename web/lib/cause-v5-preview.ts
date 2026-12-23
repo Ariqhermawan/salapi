@@ -5,7 +5,7 @@ import { grossForArrival, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./ca
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
-export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "frozen", "frozen-held", "closed", "no-records", "no-fee"] as const;
+export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "frozen", "frozen-held", "closed", "no-records", "no-fee"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 /** Valid Stellar addresses nobody holds a key for: the format check needs a real checksum. */
@@ -42,8 +42,8 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   const tips = state === "empty" ? 0n : usd(2.94);
   const books: Books = { donated, feeBps: state === "no-fee" ? 0 : 500, tips, network, withdrawals: [], provenUntil: 0, proofs: 0, moved: 0n, held: tips, feeHeld: 0n, claimable: 0n, verified: false, flag: state };
   const first = grossForArrival(MIN_WITHDRAW, books.feeBps), second = grossForArrival(usd(50), books.feeBps);
-  if (["checking", "not-sent", "frozen-held", "failed", "sent"].includes(state)) withdraw(books, first, "First withdrawal", ["not-sent", "frozen-held"].includes(state) ? "not_sent" : state as "checking", STARTED);
-  if (["f1", "f2", "moved", "again", "last", "all-out", "report", "frozen"].includes(state)) {
+  if (["checking", "not-sent", "reviewing-held", "frozen-held", "failed", "sent"].includes(state)) withdraw(books, first, "First withdrawal", ["not-sent", "reviewing-held", "frozen-held"].includes(state) ? "not_sent" : state as "checking", STARTED);
+  if (["f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "frozen"].includes(state)) {
     withdraw(books, first, "First withdrawal", "arrived", STARTED);
     withdraw(books, second, "20 lamp heads, first batch", "arrived", STARTED + 5 * hour);
   }
@@ -64,6 +64,7 @@ function viewOf(books: Books): CauseV5OrganizerView {
   const no = (reason: Extract<CauseV5Capability, { allowed: false }>["reason"]): CauseV5Capability => ({ allowed: false, reason });
   const stopped = books.flag === "no-records" ? no("unavailable") : null;
   const frozen = books.flag === "frozen" || books.flag === "frozen-held", closed = frozen || books.flag === "closed";
+  const reviewing = books.flag === "reviewing" || books.flag === "reviewing-held";
   const row = last ?? null;
   return {
     routeId: "v5-1", title: "Solar lamps for Sitio Malinis", photoUrl: "/circles/generated/cebu-community-water.png", network: books.network,
@@ -76,8 +77,9 @@ function viewOf(books: Books): CauseV5OrganizerView {
       share: books.claimable > 0n ? "open" : books.moved > 0n && books.held === 0n ? "done" : "locked",
     },
     can: {
-      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
-      proof: stopped ?? (books.flag === "report" ? no("open_report") : frozen ? no("frozen") : unproven ? { allowed: true } : no("nothing_new_to_prove")),
+      withdraw: stopped ?? (frozen ? no("frozen") : books.flag === "closed" ? no("withdrawals_closed") : reviewing ? no("under_review") : pool === 0n ? no("nothing_to_withdraw") : open === "sent" ? no("arrival_not_confirmed") : open ? no("withdrawal_in_flight") : { allowed: true }),
+      send: stopped ?? (frozen ? no("frozen") : reviewing ? no("under_review") : { allowed: true }),
+      proof: stopped ?? (books.flag === "report" || reviewing ? no("open_report") : frozen ? no("frozen") : unproven ? { allowed: true } : no("nothing_new_to_prove")),
       claim: stopped ?? (books.claimable > 0n ? { allowed: true } : no("proof_needed")),
     },
     rule: asRule(books, pool, books.verified), firstRule: asRule(books, pool, false),

@@ -142,7 +142,7 @@ export function world(setup: Setup = {}) {
     assert.ok(rows, `unexpected table ${name}`);
     const missing = setup.tableMissing && name === "cause_v5_withdrawals";
     const filters: Array<(row: Row) => boolean> = [];
-    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, newest: string | null = null;
+    let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", limit = Infinity, sorted: { by: string; ascending: boolean } | null = null;
     const run = async () => {
       await Promise.resolve();
       if (missing) return { data: null, error: { code: "PGRST205", message: "missing" } };
@@ -169,8 +169,8 @@ export function world(setup: Setup = {}) {
       }
       let hits = rows.filter(row => filters.every(filter => filter(row)));
       if (change) for (const row of hits) Object.assign(row, name === "cause_v5_withdrawals" ? guard(row, change) : change);
-      const by = newest;
-      if (by) hits = hits.toSorted((a, b) => String(b[by]).localeCompare(String(a[by]), "en", { numeric: true }));
+      const order = sorted;
+      if (order) hits = hits.toSorted((a, b) => String(a[order.by]).localeCompare(String(b[order.by]), "en", { numeric: true }) * (order.ascending ? 1 : -1));
       return { data: hits.slice(0, limit).map(row => ({ ...row })), error: null };
     };
     const query = {
@@ -181,7 +181,7 @@ export function world(setup: Setup = {}) {
       lt(column: string, value: number) { filters.push(row => Number(row[column]) < value); return query; },
       gte(column: string, value: string) { filters.push(row => String(row[column]) >= value); return query; },
       is(column: string, value: unknown) { filters.push(row => row[column] === value); return query; },
-      order(column: string) { newest = column; return query; },
+      order(column: string, options?: { ascending?: boolean }) { sorted = { by: column, ascending: options?.ascending ?? true }; return query; },
       limit(count: number) { limit = count; return query; },
       insert(row: Row) { inserted = row; return query; },
       upsert(row: Row, options?: { onConflict?: string; ignoreDuplicates?: boolean }) {
@@ -579,6 +579,13 @@ export function world(setup: Setup = {}) {
 }
 export type World = ReturnType<typeof world>;
 
+/** Somebody reports a cause now. The team moves it on by changing `status`. */
+export function report(w: World, status: "received" | "under_review" = "received", causeId = "v5-7"): Row {
+  const row: Row = { id: randomUUID(), cause_id: causeId, status, created_at: new Date(Number(w.chain.now) * 1000).toISOString() };
+  w.tables.cause_reports.push(row);
+  return row;
+}
+
 /** The twin of an earlier review, from another tab in the same instant: saved, sent, and dropped on the way to Stellar. */
 export function lostTwin(w: World, intentId: string): void {
   const row = w.tables.cause_campaign_v2_operations.at(-1)!, xdr = String(w.intents.get(intentId)!.transactionXdr);
@@ -603,4 +610,6 @@ export async function withdraw(w: World, input: Partial<typeof FIRST> = {}): Pro
 }
 export async function code(result: Promise<{ ok: boolean; code?: CauseV5ActionCode }>) { const answer = await result; return answer.ok ? "ok" : answer.code; }
 export const state = (view: CauseV5OrganizerView | undefined) => view?.withdrawals[0]?.state;
+/** Whether anything read the cause wallet's own row, which is how one is set up for a withdrawal. */
+export const causeWalletOpened = (w: World) => w.calls.includes("db:cause_wallets");
 export const paid = (w: World) => w.chain.exchangePayments.map(payment => payment.amount);

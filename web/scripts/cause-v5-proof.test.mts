@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import sharp from "sharp";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import type { CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
-import { code, FIRST, FIRST_GROSS, key, sha256, STRANGER, USD, withdraw, world, type World } from "./cause-v5-world.mts";
+import { code, FIRST, FIRST_GROSS, key, report, sha256, STRANGER, USD, withdraw, world, type World } from "./cause-v5-world.mts";
 
 const FEE = withdrawSplit(FIRST_GROSS, 300).organizer;
 const TIPS = 3n * USD;
@@ -271,17 +271,51 @@ test("no proof while somebody's report on the cause is open, and never one that 
   const w = await withdrawn();
   assert.equal(await code(w.actions.causeV5PrepareShare("v5-7")), "proof_needed");
   const ready = await proof(w);
-  const report = { id: "r1", cause_id: "v5-7", status: "received" };
-  w.tables.cause_reports.push({ id: "r0", cause_id: "v5-70", status: "received" }, { id: "r2", cause_id: "v5-7", status: "no_action" }, report);
+  report(w, "received", "v5-70");
+  report(w).status = "no_action";
+  const open = report(w);
   assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(1)]))), "open_report");
   assert.equal(await code(w.actions.causeV5ConfirmProof(ready)), "open_report");
-  report.status = "resolved";
+  open.status = "resolved";
   const pictures = await Promise.all([1, 2, 3, 4, 5, 6].map(red => photo(red)));
   for (const bad of [[], ["text"], pictures, [Buffer.from("<svg onload=alert(1)>")], [pictures[0].subarray(0, 60)], [Buffer.alloc(0)]])
     assert.equal(await code(w.actions.causeV5PrepareProof(await form(bad))), "invalid_photos");
   assert.equal(await code(w.actions.causeV5PrepareProof(await form(pictures.slice(0, 5), pictures[5]))), "ok");
   await done(w.actions.causeV5ConfirmProof(await proof(w)));
   assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(1)]))), "nothing_new_to_prove");
+});
+
+test("an open report holds the photos for at most 23 days from the oldest one, and never what a proof already unlocked", async () => {
+  const DAY = 86_400n, asked = async (w: World) => code(w.actions.causeV5PrepareProof(await form([await photo(1)])));
+  for (const status of ["received", "under_review"] as const) {
+    const w = await withdrawn();
+    const first = report(w, status);
+    w.chain.now += 10n * DAY;
+    report(w); // A second report does not start the days over.
+    w.chain.now += 12n * DAY;
+    assert.equal(await asked(w), "open_report", `${status}: day 22`);
+    w.chain.now += DAY - 1n;
+    assert.equal(await asked(w), "open_report", `${status}: the last second of day 23`);
+    w.chain.now += 1n;
+    assert.equal(await asked(w), "ok", `${status}: 23 days`);
+    first.status = "no_action"; // The oldest one still open is now 13 days old.
+    assert.equal(await asked(w), "open_report");
+  }
+  const w = await withdrawn();
+  await done(w.actions.causeV5ConfirmProof(await proof(w)));
+  report(w, "under_review");
+  await done(w.actions.causeV5ConfirmShare(await share(w)));
+  assert.deepEqual(w.chain.incomePayments, [FEE + TIPS], "a claim never waits for a report");
+});
+
+test("reports that can't be read hold the photos, and say so", async () => {
+  const w = await withdrawn(), ready = await proof(w);
+  w.chain.broken.add("cause_reports:read");
+  assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(1)]))), "unavailable");
+  assert.equal(await code(w.actions.causeV5ConfirmProof(ready)), "unavailable");
+  w.chain.broken.clear();
+  report(w).created_at = "yesterday";
+  assert.equal(await code(w.actions.causeV5PrepareProof(await form([await photo(1)]))), "unavailable", "a report with no readable day");
 });
 
 test("a claim needs a Personal wallet that can hold USDC", async () => {

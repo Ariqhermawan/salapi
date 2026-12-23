@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Keypair, MuxedAccount } from "@stellar/stellar-sdk";
 import { addressProblem, amountPlan, arrivalLimits, arrivedSince, earlierFirst, isMemoCode, memoFromQr, memoProblem, problemText, readBack, shownSteps, withAddress, withdrawalMark } from "../lib/cause-v5-form.ts";
+import { REPORT_HOLD_SECONDS } from "../lib/cause-v2-manage.ts";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
 import { PREVIEW_ADDRESS, PREVIEW_STATES, previewActions, previewView } from "../lib/cause-v5-preview.ts";
 import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.ts";
@@ -141,7 +142,11 @@ test("the page points at one next step, and never at one a stopped cause has clo
   assert.equal(steps("again"), "done,open,locked");
   assert.equal(steps("frozen"), "locked,locked,locked");
   assert.equal(steps("frozen-held"), "locked,locked,locked");
-  assert.equal(previewView("frozen-held", "testnet").withdrawals[0].state, "not_sent");
+  for (const held of ["frozen-held", "reviewing-held"] as const) {
+    const view = previewView(held, "testnet");
+    assert.deepEqual([view.withdrawals[0].state, view.can.send.allowed], ["not_sent", false], held);
+  }
+  assert.equal(steps("reviewing"), "done,open,locked");
   // Unread rows are not "nothing arrived": the server's own step stands.
   assert.equal(shownSteps({ ...previewView("f1", "testnet"), withdrawals: [], recordsAvailable: false }).proof, "open");
 });
@@ -190,6 +195,9 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
     // Only the first sentence changes: "New causes run on…" is no longer about these.
     const kept = before[0].slice(before[0].indexOf(". ") + 1);
     assert.ok(kept.includes("0–5%") && after[0].endsWith(kept) && !after[0].startsWith(before[0].slice(0, before[0].indexOf(". "))), locale);
+    // How long a report holds the photos, as the server counts it.
+    const days = String(REPORT_HOLD_SECONDS / 86_400n);
+    assert.ok(guides[1].body[1].includes(days) && problemText(causeV5Copy(locale), "open_report", "").includes(days), `${locale}: ${days} days`);
     for (const text of [JSON.stringify(guides.slice(0, 3)), JSON.stringify(terms[1])]) {
       for (const number of ["60", "1%", "0–5%", "Disaster Vault"]) assert.ok(text.includes(number), `${locale}: ${number}`);
       assert.doesNotMatch(text.replaceAll("0–5%", ""), /[–—]|\bQA\b|Binance|v5/i, locale);

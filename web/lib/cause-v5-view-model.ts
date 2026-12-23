@@ -1,4 +1,5 @@
 import { withdrawClosesAt, type CauseV5Campaign } from "./cause-campaign-v5.ts";
+import { REPORT_HOLD_SECONDS } from "./cause-v2-manage.ts";
 import { withdrawRule, type WithdrawRule } from "./cause-v5-money.ts";
 import type {
   CauseV5BlockReason, CauseV5Capability, CauseV5OrganizerView, CauseV5Page, CauseV5PublicGift, CauseV5PublicProof, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Withdrawal, CauseV5WithdrawRule,
@@ -27,14 +28,22 @@ export function causeV5PublicView(campaign: CauseV5Campaign,
   };
 }
 
-/** What the organizer screen needs beside the contract record. Null `rows` or `openReport`: they could not be read. */
+/** The reports on one cause that the team has not closed. */
+export type CauseV5Reports = {
+  /** The team is reviewing one of them. */
+  underReview: boolean;
+  /** When the oldest of them came in, in seconds; null when none is open. */
+  oldest: bigint | null;
+};
+
+/** What the organizer screen needs beside the contract record. Null `rows` or `reports`: they could not be read. */
 export type CauseV5OrganizerInput = {
   photoUrl: string | null;
   /** All of this organizer's saved withdrawals on the contract, newest first: an address is verified across causes. */
   rows: CauseV5WithdrawalRow[] | null;
   /** The wallet is signed by a passkey, so the server cannot sign a withdrawal for it. */
   passkey: boolean;
-  openReport: boolean | null;
+  reports: CauseV5Reports | null;
   practiceDestination: { address: string; memo: string } | null;
   nowSeconds: bigint;
 };
@@ -52,20 +61,33 @@ export function verifiedDestinations(rows: CauseV5WithdrawalRow[]): Set<string> 
   return new Set(rows.filter(row => row.status === "forwarded" && row.seen).map(row => destinationKey(row.destination, row.memo)));
 }
 
-/**
- * Why this cause cannot be withdrawn from now, for one destination (null: none saved yet). Prepare and Confirm ask it
- * again on fresh reads, so a stale screen can never take a step the server would refuse.
- */
 /** Its money goes back to donors from here on: the contract takes no more withdrawals, whatever is left. */
 export const withdrawalsOver = ({ state }: Pick<CauseV5Campaign, "state">): boolean =>
   state === "Frozen" || state === "Refunding" || state === "Closed";
 
-export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "passkey" | "nowSeconds">,
+/**
+ * Why no money of this cause may go to an exchange now, whichever of the two payments it is: Salapi stopped the cause, or
+ * is reviewing a report on it (Ariq, 23 Dec 2026: from "Under review" on, not from the moment a report comes in). The
+ * exchange payment asks it right before it is signed, on fresh reads.
+ */
+export function sendBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports }: Pick<CauseV5OrganizerInput, "rows" | "reports">): CauseV5BlockReason | null {
+  if (rows === null) return "unavailable";
+  if (campaign.frozenAt !== null) return "frozen";
+  return reports === null ? "unavailable" : reports.underReview ? "under_review" : null;
+}
+
+/**
+ * Why this cause cannot be withdrawn from now, for one destination (null: none saved yet). Prepare and Confirm ask it
+ * again on fresh reads, so a stale screen can never take a step the server would refuse.
+ */
+export function withdrawBlock(campaign: CauseV5Campaign, { rows, reports, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "passkey" | "nowSeconds">,
   destination: { address: string; memo: string } | null): CauseV5BlockReason | null {
   if (rows === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
   if (withdrawalsOver(campaign) || nowSeconds >= withdrawClosesAt(campaign)) return "withdrawals_closed";
   if (passkey) return "passkey_wallet";
+  const stopped = sendBlock(campaign, { rows, reports });
+  if (stopped) return stopped;
   if (rows.some(row => row.campaignId === campaign.id && withdrawalInFlight(row))) return "withdrawal_in_flight";
   if (campaign.pool <= 0n) return "nothing_to_withdraw";
   const key = destination && destinationKey(destination.address, destination.memo);
@@ -78,15 +100,16 @@ export function withdrawBlock(campaign: CauseV5Campaign, { rows, passkey, nowSec
 /** The contract refuses a proof on a frozen or a closed cause: the held fee and tips are no longer the organizer's. */
 const takesProofs = (campaign: CauseV5Campaign) => campaign.state !== "Frozen" && campaign.state !== "Closed";
 
-/** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step. */
-export function proofBlock(campaign: CauseV5Campaign, { rows, openReport, passkey }: Pick<CauseV5OrganizerInput, "rows" | "openReport" | "passkey">): CauseV5BlockReason | null {
+/** Why no proof can be posted now, and `claimBlock` why nothing can be claimed: asked again on fresh reads by every step.
+ *  An open report holds a proof, and never past 23 days from the oldest one still open (Ariq, 23 and 24 Dec 2026). */
+export function proofBlock(campaign: CauseV5Campaign, { rows, reports, passkey, nowSeconds }: Pick<CauseV5OrganizerInput, "rows" | "reports" | "passkey" | "nowSeconds">): CauseV5BlockReason | null {
   if (passkey) return "passkey_wallet";
-  if (rows === null || openReport === null) return "unavailable";
+  if (rows === null || reports === null) return "unavailable";
   if (campaign.state === "Frozen") return "frozen";
   if (campaign.state === "Closed") return "withdrawals_closed";
   if (campaign.withdrawn === 0n) return "nothing_withdrawn";
   if (campaign.feeBase === 0n && campaign.incomeHeld === 0n) return "nothing_new_to_prove";
-  return openReport ? "open_report" : null;
+  return reports.oldest !== null && nowSeconds < reports.oldest + REPORT_HOLD_SECONDS ? "open_report" : null;
 }
 
 export function claimBlock(campaign: CauseV5Campaign, { rows, passkey }: Pick<CauseV5OrganizerInput, "rows" | "passkey">): CauseV5BlockReason | null {
@@ -128,8 +151,8 @@ export function causeV5OrganizerView(campaign: CauseV5Campaign, input: CauseV5Or
     kycWaived: campaign.kycWaived, organizerFeeBps: campaign.organizerFeeBps, donatedUnits: campaign.donated.toString(),
     goalUnits: campaign.goal.toString(), poolUnits: campaign.pool.toString(), withdrawnUnits: campaign.withdrawn.toString(),
     withdrawClosesAt: ledgerMs(withdrawClosesAt(campaign)), steps: stepStates(campaign),
-    can: { withdraw: capability(withdrawBlock(campaign, input, destination)), proof: capability(proofBlock(campaign, input)),
-      claim: capability(claimBlock(campaign, input)) },
+    can: { withdraw: capability(withdrawBlock(campaign, input, destination)), send: capability(sendBlock(campaign, input)),
+      proof: capability(proofBlock(campaign, input)), claim: capability(claimBlock(campaign, input)) },
     rule: rule(destination?.verified ?? false), firstRule: rule(false), destination, practiceDestination: input.practiceDestination,
     // A withdrawal that never left the cause is worth a word only while it is the latest thing that happened.
     withdrawals: own.filter((row, at) => row.status !== "not_withdrawn" || at === 0).map(withdrawalView),
