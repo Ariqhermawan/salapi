@@ -20,6 +20,7 @@ export type CauseV5WithdrawalRow = {
   index: number;
   gross: bigint;
   arrive: bigint;
+  /** Salapi's 2%, in the contract's two parts of 1%. */
   vault: bigint;
   salapi: bigint;
   organizer: bigint;
@@ -49,7 +50,7 @@ export type CauseV5WithdrawalRow = {
 export type ChainAnswer = { status: "SUCCESS"; at: number; value?: unknown } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
 
 /** Leeway past an envelope's expiry before its absence proves anything. */
-const EXPIRY_MARGIN_SECONDS = 30n;
+export const EXPIRY_MARGIN_SECONDS = 30n;
 /** How long a reviewed payment is valid (lib/server/stellar.ts CONFIRMATION_TTL_SECONDS), and a little more. */
 const ENVELOPE_SECONDS = 150n;
 

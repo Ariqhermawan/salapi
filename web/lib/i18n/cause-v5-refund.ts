@@ -15,10 +15,10 @@ export const CAUSE_V5_REFUND_COPY = {
 
   // The card
   "You can take money back": ["May mababawi kang pera", "Ada dana yang bisa kamu ambil kembali", "Bạn có thể lấy lại tiền"],
-  "Your part of what was never withdrawn, after 1% to the Disaster Vault and 1% to Salapi.": [
-    "Parte mo sa hindi na-withdraw, bawas ang 1% para sa Disaster Vault at 1% para sa Salapi.",
-    "Bagianmu dari dana yang belum ditarik, setelah 1% untuk Disaster Vault dan 1% untuk Salapi.",
-    "Phần của bạn trong số tiền chưa được rút, sau khi trừ 1% cho Disaster Vault và 1% cho Salapi."],
+  "Your part of what was never withdrawn, after 2% to Salapi.": [
+    "Parte mo sa hindi na-withdraw, bawas ang 2% para sa Salapi.",
+    "Bagianmu dari dana yang belum ditarik, setelah 2% untuk Salapi.",
+    "Phần của bạn trong số tiền chưa được rút, sau khi trừ 2% cho Salapi."],
   "Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.": [
     "Parte mo sa hindi na-withdraw. Walang bawas na fee dahil itinigil ng Salapi ang fundraiser na ito.",
     "Bagianmu dari dana yang belum ditarik. Tidak ada potongan biaya karena Salapi menghentikan galang dana ini.",
@@ -27,10 +27,10 @@ export const CAUSE_V5_REFUND_COPY = {
     "Ang tips mo at ang fee ng organizer na naka-hold pa. Walang bawas na fee dahil itinigil ng Salapi ang fundraiser na ito.",
     "Tipmu dan biaya penggalang dana yang masih ditahan. Tidak ada potongan biaya karena Salapi menghentikan galang dana ini.",
     "Tip của bạn và phí người tổ chức vẫn đang được giữ. Không trừ phí vì Salapi đã dừng mục đích này."],
-  "Take it by {date}. After that, it goes to the Disaster Vault.": [
-    "Kunin ito hanggang {date}. Pagkatapos niyon, mapupunta ito sa Disaster Vault.",
-    "Ambil sebelum {date}. Setelah itu, dananya masuk ke Disaster Vault.",
-    "Hãy lấy trước {date}. Sau đó tiền sẽ chuyển vào Disaster Vault."],
+  "Take it by {date}. After that, it goes to Salapi.": [
+    "Kunin ito hanggang {date}. Pagkatapos niyon, mapupunta ito sa Salapi.",
+    "Ambil sebelum {date}. Setelah itu, dananya masuk ke Salapi.",
+    "Hãy lấy trước {date}. Sau đó tiền sẽ chuyển cho Salapi."],
   "Review refund": ["I-review ang refund", "Tinjau refund", "Xem lại hoàn tiền"],
   "{amount} is back in your wallet": ["Nasa wallet mo na ulit ang {amount}", "{amount} sudah kembali ke wallet kamu", "{amount} đã về lại ví của bạn"],
   "See receipt": ["Tingnan ang resibo", "Lihat bukti", "Xem biên nhận"],
@@ -48,8 +48,7 @@ export const CAUSE_V5_REFUND_COPY = {
   // The review
   "Review your refund": ["I-review ang refund mo", "Cek refund kamu", "Xem lại khoản hoàn tiền"],
   "Your part": ["Parte mo", "Bagianmu", "Phần của bạn"],
-  "Disaster Vault (1%)": ["Disaster Vault (1%)", "Disaster Vault (1%)", "Disaster Vault (1%)"],
-  "Salapi (1%)": ["Salapi (1%)", "Salapi (1%)", "Salapi (1%)"],
+  "Salapi (2%)": ["Salapi (2%)", "Salapi (2%)", "Salapi (2%)"],
   "Tips and organizer fee": ["Tips at fee ng organizer", "Tip dan biaya penggalang dana", "Tip và phí người tổ chức"],
   "You get": ["Matatanggap mo", "Kamu terima", "Bạn nhận được"],
   "It arrives in your Salapi wallet in USDC, in one payment.": ["Darating ito sa Salapi wallet mo sa USDC, sa iisang bayad.", "Dananya masuk ke wallet Salapi-mu dalam USDC, sekali bayar.", "Tiền vào ví Salapi của bạn bằng USDC, trong một lần thanh toán."],

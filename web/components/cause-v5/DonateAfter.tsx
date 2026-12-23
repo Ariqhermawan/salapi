@@ -15,7 +15,7 @@ import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import MediaImg from "@/components/ui/MediaImg";
 import source from "@/components/cause/CauseSource.module.css";
 import styles from "@/components/screens/PrototypeDonationScreen.module.css";
-import { drawGiftPoster } from "@/lib/cause-gift-poster";
+import { drawGiftPoster, loadPosterImage, POSTER_MARK } from "@/lib/cause-gift-poster";
 import type { CauseV5Gift, CauseV5GiftReceipt } from "@/lib/cause-v5-view";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { useOwnAccountPhoto } from "@/lib/ui/useOwnAccountPhoto";
@@ -24,12 +24,22 @@ import { formatUsdcList } from "@/lib/usdc-money";
 /** `lost`: the answer never came and nothing says what the gift did. `error`: the last status check could not be read. */
 export type AfterDonate = (CauseV5Gift & { error?: string }) | { state: "lost" };
 
-const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 /** "$5" or "$12.50", as the live gift card writes it. */
 export const shortUsd = (units: string) => formatUsdcList(units).replace(/\.00$/, "");
 function withChip(text: string, amount: string) {
   const at = text.indexOf(amount);
   return at < 0 ? text : <>{text.slice(0, at)}<span className={styles.giftChip}>{amount}</span>{text.slice(at + amount.length)}</>;
+}
+
+/** Salapi's mark for the poster's second column. The poster stretches that picture to 3:2, so the square mark goes in the
+ *  middle of a clear 3:2 one. ponytail: pass POSTER_MARK itself once lib/cause-gift-poster.ts keeps a picture's own shape. */
+async function salapiPosterArt(): Promise<string | null> {
+  const mark = await loadPosterImage(POSTER_MARK);
+  if (!mark) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 168; canvas.height = 112;
+  canvas.getContext("2d")?.drawImage(mark, 28, 0, 112, 112);
+  return canvas.toDataURL();
 }
 
 /** Under this height the donor's photo, on the cover's edge, would cover Salapi's name in its corner: the name moves right. */
@@ -114,10 +124,11 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
   const giftLine = donor ? t("gave {amount}", { amount: given }) : t("I gave {amount}", { amount: given });
   const thankYou = t("Thank you, @{name}", { name: "\u0000" }).split("@\u0000");
   const organizerName = organizer.name, organizerPhoto = organizer.photoUrl;
-  const draw = useCallback(() => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }),
+  const draw = useCallback(async () => drawGiftPoster({ cover, title, amount: given, amountLine: giftLine, destinationLine: t("to {title}", { title }),
     donor: !donor ? null : anonymous ? { name: donor, anonymous: true } : { name: donor, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizerName, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster Vault"), line: v("Gets 1% at withdrawal"), art: VAULT_PIG },
+    // The poster always draws a second column (lib/cause-gift-poster.ts); the card on screen has the organizer alone.
+    vault: { label: "Salapi", line: v("Gets 2% at withdrawal"), art: await salapiPosterArt() },
   }), [cover, title, given, giftLine, donor, anonymous, ownPhoto, organizerName, organizerPhoto, t, v]);
   return <section ref={section} className={styles.success} data-testid="cause-v5-donation-status" data-state="confirmed" data-tip={tip ? "" : undefined}>
     <ThanksBadge />
@@ -137,10 +148,7 @@ function Thanks({ receipt, title, photoUrl: cover, causePath, organizer, handle,
         <p className={styles.giftAmount}>{withChip(giftLine, given)}</p>
         <p className={styles.giftTitle}>{t("to {title}", { title })}</p>
         <div className={styles.giftFoot}>
-          <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
-          <div><small>{t("Disaster Vault")}</small><span><i aria-hidden="true">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-            <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{v("Gets 1% at withdrawal")}</b></span></div>
+          <div style={{ gridColumn: "1 / -1" }}><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.name.replace(/^@/, "")} photoUrl={organizer.photoUrl} size={28} alt="" /><b>{organizer.name}</b></span></div>
         </div>
       </figcaption>
     </figure>

@@ -77,6 +77,27 @@ test("a launch whose answer was lost is found on Stellar, and is never sent agai
   }
 });
 
+test("the landing counts its causes and organizers again once, when a launch is public", async () => {
+  const w = wizard(), { intentId } = await review(w);
+  assert.deepEqual(w.landing, []);
+  assert.ok((await w.launches.causeV5ConfirmCreate(intentId)).ok);
+  assert.deepEqual(w.landing, [{}]);
+  await w.launches.causeV5ConfirmCreate(intentId); await w.launches.causeV5ReconcileCreate(OWNER, NEW);
+  assert.deepEqual(w.landing, [{}], "a launch that is already public changes nothing");
+
+  const lost = wizard(), sent = await review(lost);
+  lost.chain.launch = "landed-unseen";
+  await lost.launches.causeV5ConfirmCreate(sent.intentId);
+  assert.deepEqual(lost.landing, [], "still being checked");
+  assert.ok((await lost.launches.causeV5ReconcileCreate(OWNER, NEW)).ok);
+  assert.deepEqual(lost.landing, [{}]);
+
+  const failed = wizard(), refused = await review(failed);
+  failed.chain.launch = "failed";
+  await failed.launches.causeV5ConfirmCreate(refused.intentId);
+  assert.deepEqual(failed.landing, []);
+});
+
 test("a launch nobody has seen stays checking until its envelope has expired, and only then can be reviewed again", async () => {
   const w = wizard();
   const { intentId } = await review(w);

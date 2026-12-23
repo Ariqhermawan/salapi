@@ -29,8 +29,12 @@ async function openQuickDonate(page: Page) {
   }).toPass({ timeout: 60_000 });
 }
 
-test("Quick donate closes when its View profile opens the organizer, and when Forward changes the page", async ({ page, baseURL }) => {
+// `lost`: the dialog's `close` event never arrives. React hears no event while a page transition starts, and on a slow
+// computer Chrome sends it just then (CI, 23 Dec 2026, at 85 to 155 ms a frame): the closed popup stayed mounted, and its
+// cause opened no popup again until a reload.
+for (const lost of [false, true]) test(`Quick donate closes when its View profile opens the organizer, and when Forward changes the page${lost ? ", also without the dialog's close event" : ""}`, async ({ page, baseURL }) => {
   test.setTimeout(120_000);
+  if (lost) await page.addInitScript(() => window.addEventListener("close", event => event.stopImmediatePropagation(), true));
   await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
   await openQuickDonate(page);
 
