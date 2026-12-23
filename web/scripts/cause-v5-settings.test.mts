@@ -3,8 +3,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { previewView } from "../lib/cause-v5-preview.ts";
 import type { CauseV5SettingChange } from "../lib/cause-v5-settings.ts";
+import type { CauseV5OrganizerView, CauseV5State } from "../lib/cause-v5-view.ts";
+import { causeV5Copy } from "../lib/i18n/cause-v5.ts";
 import { CAUSE_V5_SETTINGS_COPY } from "../lib/i18n/cause-v5-settings.ts";
+import { appRequire } from "./app-require.ts";
 import { code, DAYS_LATER, key, STRANGER, withdraw, world, type World } from "./cause-v5-world.mts";
 
 const CHANGES = ["pause", "resume", "hide", "show", "end"] as const;
@@ -167,6 +173,27 @@ test("nothing is sent when the review or its hash cannot be saved, as before the
   const off = world({ phase: "off" });
   assert.equal(await refused(off, "hide"), "not_found");
   assert.equal(before.chain.stepSubmits + w.chain.stepSubmits + off.chain.stepSubmits, 0);
+});
+
+test("a cause that got no donations asks to be shared only while it can still take them", () => {
+  for (const locale of ["en", "tl", "id", "vi"] as const) {
+    const t = causeV5Copy(locale), load = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale }) }, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+      "next/navigation": { useRouter: () => ({}), usePathname: () => "/manage/v5-1" } } });
+    const { default: Screen } = load<typeof import("../components/cause-v5/ManageScreen.tsx")>("@/components/cause-v5/ManageScreen");
+    const page = (state: CauseV5State, given: Partial<CauseV5OrganizerView> = {}) =>
+      renderToStaticMarkup(createElement(Screen, { view: { ...previewView("empty", "testnet"), state, ...given }, actions: {} as never }));
+    const asks = [t("Share your cause"), t("No donations yet"), t("When someone donates, the money waits here until you withdraw it.")], closed = t("This cause closed without any donations.");
+    for (const state of ["Open", "Paused"] as const) {
+      const html = page(state);
+      assert.ok(asks.every(words => html.includes(words)) && !html.includes(closed), `${locale} ${state}`);
+    }
+    for (const state of ["Ended", "Refunding", "Closed", "Frozen"] as const) {
+      const html = page(state);
+      assert.ok(asks.every(words => !html.includes(words)) && html.includes(closed), `${locale} ${state}`);
+      // Donors took every donation back: that is not a cause nobody gave to.
+      assert.ok(!page(state, { donatedUnits: "50000000" }).includes(closed), `${locale} ${state}: refunded`);
+    }
+  }
 });
 
 test("the newest list of reviews in the database takes every action the code asks for, and this step adds only its own", () => {
