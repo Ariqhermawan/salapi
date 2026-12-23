@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Gift, CauseV5GiftReceipt, CauseV5GiftResult } from "../lib/cause-v5-view.ts";
-import { CAUSE_WALLET, DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { CAUSE_WALLET, DAYS_LATER, DONOR, FEE_WALLETS, GIVER, lostTwin, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const giver = (setup: Setup = {}) => world({ owner: GIVER, address: DONOR.publicKey(), phase: "default", ...setup });
@@ -142,6 +142,25 @@ test("a gift Stellar refused moved nothing and can be reviewed again at once", a
   w.chain.step = "ok"; w.chain.now += 1n;
   await receiptOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false));
   assert.equal(w.chain.gifts.length, 1);
+});
+
+test("a tip that a Salapi wallet cannot take is what is refused, at Review and at Confirm, and the gift without it goes through", async () => {
+  for (const wallet of FEE_WALLETS) for (const line of ["no_account", "no_trustline", "unauthorized"] as const) {
+    const w = giver(), before = await review(w);
+    w.chain.lines.set(wallet, line);
+    // Stellar refuses the whole payment, with a code the contract also uses for something else.
+    w.chain.step = "failed";
+    assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(before.intentId, false)), "invalid_tip", `${wallet} ${line}`);
+    w.chain.giftRefusal = "HostError: Error(Contract, #13)"; w.chain.now += 1n;
+    assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "invalid_tip", `${wallet} ${line}`);
+    assert.equal(await codeOf(w.gifts.causeV5PrepareGift({ ...GIFT, tipUsd: "" })), "unavailable", "without a tip it was something else");
+    w.chain.giftRefusal = ""; w.chain.step = "ok";
+    await receiptOf(w.gifts.causeV5ConfirmGift((await review(w, { tipUsd: "" })).intentId, false));
+    assert.deepEqual(w.chain.gifts.map(gift => [gift.amount, gift.tip]), [[25n * USD, 0n]]);
+  }
+  const w = giver();
+  w.chain.giftRefusal = "HostError: Error(Contract, #13)";
+  assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "unavailable", "both wallets are fine, so the tip is not to blame");
 });
 
 test("two tabs that reviewed the same gift in the same second hold one transaction: it is sent once and both show it", async () => {

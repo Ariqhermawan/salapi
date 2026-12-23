@@ -306,7 +306,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
 
   const refusal = (code: CauseV5GiftCode): string => {
     switch (code) {
-      case "invalid_amount": case "invalid_tip": return t("Enter $1 or more.");
+      case "invalid_amount": return t("Enter $1 or more.");
+      case "invalid_tip": return v("The tip can't be sent right now, and nothing was sent. You can still donate without it.");
       case "paused": return t("The organizer isn't taking donations right now.");
       case "closed": return t("It no longer takes donations.");
       case "own_wallet": return v("This wallet belongs to the cause, so it can't donate to it.");

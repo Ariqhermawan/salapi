@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { CauseV5Refund, CauseV5RefundReceipt, CauseV5RefundResult, CauseV5RefundStatus } from "../lib/cause-v5-view.ts";
-import { DAYS_LATER, DONOR, GIVER, lostTwin, ORGANIZER, SALAPI, SECOND_FEE_WALLET, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
+import { DAYS_LATER, DONOR, FEE_WALLETS, GIVER, lostTwin, ORGANIZER, STRANGER, USD, key, world, type Setup, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 /** A cause whose refunds are open: this donor's part of what was never withdrawn is $40.00. */
@@ -303,10 +303,11 @@ test("a wallet that cannot receive USDC is told before anything is prepared, and
     const w = donor();
     w.chain.lines.set(DONOR.publicKey(), line);
     assert.equal(await codeOf(w.refunds.causeV5PrepareRefund(ID)), code);
-    for (const receiver of [SALAPI.publicKey(), SECOND_FEE_WALLET]) {
+    for (const receiver of FEE_WALLETS) {
       const fee = donor();
       fee.chain.lines.set(receiver, line);
       assert.equal(await codeOf(fee.refunds.causeV5PrepareRefund(ID)), "unavailable", receiver);
+      assert.ok(fee.calls.some(call => call.startsWith("log:") && call.includes("fee wallet")), "the log says which wallets to look at");
       const stopped = donor("Frozen");
       stopped.chain.lines.set(receiver, line);
       assert.equal(await codeOf(stopped.refunds.causeV5PrepareRefund(ID)), "ok", "a stopped cause pays Salapi nothing");
