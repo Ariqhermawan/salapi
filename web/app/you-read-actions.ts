@@ -65,7 +65,7 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
   // You shows the wallet's address (its copy button), never its balance: the saved address needs no Horizon read,
   // which took 0.3 to 1.1 s from sin1. Without a saved wallet (a guest, or a first sign-in still setting it up),
   // walletState as before.
-  const address = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null);
+  const stored = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null), address = stored.catch(() => null);
   const counts = accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null }));
   return {
     handle: settingsHandle().catch((): HandleResult => ({ ok: false })),
@@ -75,7 +75,8 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
     profile,
     tabs: wantTabs ? youTabs(profile, savedList).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
     // Your causes, the one list of them (owner pick A, 24 Dec 2026). An account that launched none costs no read on Stellar.
-    owned: wantTabs ? Promise.all([counts, address]).then(([{ ownerId, causes }, wallet]) => ownerId ? loadEveryOwnedCause(wallet ? causes : 0) : null)
+    // Only one without a wallet launched none: a wallet that could not be read leaves the list unread (null), never empty.
+    owned: wantTabs ? Promise.all([counts, stored]).then(([{ ownerId, causes }, wallet]) => ownerId ? loadEveryOwnedCause(wallet ? causes : 0) : null)
       .catch(() => null) : Promise.resolve(null),
   };
 }

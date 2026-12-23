@@ -1,6 +1,7 @@
 /**
  * Local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1, never Production): sample causes for Your causes, in the states of its
- * canvas. `/you?causes=none|one|old|many`; without it, three causes of which two need the organizer. Loaded on demand,
+ * canvas. `/you?causes=none|one|old|many|money`; without it, three causes of which two need the organizer. `money`: a payment
+ * that did not reach the exchange, one that waits to be confirmed, and one cause Salapi stopped. Loaded on demand,
  * so a real build never carries it to anyone. No key, account or transaction is behind any of them.
  */
 import type { CauseV2Campaign } from "./cause-campaign-v2";
@@ -14,11 +15,11 @@ const photo = (name: string) => `/circles/generated/${name}.png`;
 const DAY = 86_400, NOW = Math.floor(Date.now() / 1000);
 
 type V5 = { id: number; title: string; image: string; state?: CauseV5HomeRow["state"]; goal: number; given: number; donors: number; out?: number; percent?: number;
-  unproven?: number; locked?: number; lockedFee?: number; open?: number; moved?: number };
-function v5({ id, title, image, state = "Open", goal, given, donors, out = 0, percent = 3, unproven = 0, locked = 0, lockedFee = 0, open = 0, moved = 0 }: V5): CauseV5HomeRow {
+  unproven?: number; locked?: number; lockedFee?: number; open?: number; moved?: number; unsettled?: CauseV5HomeRow["unsettled"] };
+function v5({ id, title, image, state = "Open", goal, given, donors, out = 0, percent = 3, unproven = 0, locked = 0, lockedFee = 0, open = 0, moved = 0, unsettled = null }: V5): CauseV5HomeRow {
   const organizerFeeBps = percent * 100, pool = usd(given) - usd(out);
   return { routeId: `v5-${id}`, title, photoUrl: photo(image), state, organizerFeeBps, category: "Community", createdAt: (NOW - (10 - id) * DAY) * 1000, donorCount: donors,
-    unlisted: false, donatedUnits: String(usd(given)), goalUnits: String(usd(goal)), withdrawableUnits: String(pool), withdrawnUnits: String(usd(out)), poolUnits: String(pool), onProfile: true,
+    unlisted: false, donatedUnits: String(usd(given)), goalUnits: String(usd(goal)), withdrawableUnits: String(pool), withdrawnUnits: String(usd(out)), poolUnits: String(pool), onProfile: true, unsettled,
     money: homeMoney({ state, pool, withdrawn: usd(out), feeBase: usd(unproven), organizerFeeBps, incomeHeld: usd(locked), feeHeld: usd(lockedFee), incomeClaimable: usd(open), incomeClaimed: usd(moved) }) };
 }
 
@@ -42,12 +43,16 @@ const MORE = [v4({ id: 6, title: "School kits for 25 fishing-village kids in Kup
   v4({ id: 10, title: "Sterilise and vaccinate 40 village dogs in Gianyar", goal: 1350, raised: 1350, donors: 48, state: "Released", escrow: 0 }),
   v4({ id: 11, title: "Plant 6,000 mangrove seedlings on the Cà Mau coastline", goal: 2400, raised: 310, donors: 12, state: "Closed", escrow: 0 })];
 
-const SETS: Record<string, [V5[], CauseV2Campaign[]]> = { none: [[], []], one: [[ACEH], []], old: [[], OLD], many: [[ACEH, HAZE, GARUT, SHED], MORE], act: [[ACEH, HAZE, GARUT], []] };
+const FIRST = { out: 15.79, unproven: 15.79, locked: 0.47, lockedFee: 0.47 };
+const MONEY: V5[] = [{ ...ACEH, ...FIRST, unsettled: { state: "not_sent", units: String(usd(15)) } }, { ...HAZE, ...FIRST, unsettled: { state: "sent", units: String(usd(15)) } },
+  { ...GARUT, state: "Frozen", out: 0, open: 0 }];
+
+const SETS: Record<string, [V5[], CauseV2Campaign[]]> = { money: [MONEY, []], none: [[], []], one: [[ACEH], []], old: [[], OLD], many: [[ACEH, HAZE, GARUT, SHED], MORE], act: [[ACEH, HAZE, GARUT], []] };
 
 export function previewOwnedCauses(name: string | null): OwnedCauses {
   const [mine, earlier] = SETS[name ?? "act"] ?? SETS.act;
   return addOwnedCauses(null, { v1: { ok: true, causes: [], nextBefore: null }, v2: { ok: true, causes: [], nextBefore: null }, v3: { ok: true, causes: [], nextBefore: null },
-    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS });
+    v4: { ok: true, causes: earlier, nextBefore: null }, v5: { ok: true, rows: mine.map(v5) }, photos: PHOTOS, reported: [] });
 }
 
 const at = (days: number) => new Date((NOW - days * DAY) * 1000).toISOString();

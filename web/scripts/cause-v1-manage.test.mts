@@ -122,9 +122,9 @@ const GUEST = { ok: false as const, error: "Sign in to see your causes.", guest:
 const earlier = (id: number, change: Record<string, unknown> = {}) => ({ id: String(id), title: `Earlier ${id}`, category: "Health", state: "Funding", paused: false, unlisted: false,
   createdAt: String(1_800_000_000 + id), netTotal: "50000000", total: "60000000", goal: "1000000000", donorCount: 2, escrow: "50000000", currentStage: 0, stages: [], ...change });
 const v5Row = (id: number, change: Record<string, unknown> = {}) => ({ routeId: `v5-${id}`, title: `Cause ${id}`, photoUrl: null, state: "Open", organizerFeeBps: 300, category: "Education",
-  createdAt: (1_800_000_100 + id) * 1000, donorCount: 3, unlisted: false, donatedUnits: "250000000", goalUnits: "1000000000", poolUnits: "250000000", withdrawableUnits: "250000000", withdrawnUnits: "0", onProfile: true,
+  createdAt: (1_800_000_100 + id) * 1000, donorCount: 3, unlisted: false, donatedUnits: "250000000", goalUnits: "1000000000", poolUnits: "250000000", withdrawableUnits: "250000000", withdrawnUnits: "0", onProfile: true, unsettled: null,
   money: { toWithdrawUnits: "237500000", firstUnits: "150000000", reachedUnits: "0", unprovenUnits: "0", lockedUnits: "0", lockedFeeUnits: "0", openUnits: "0", movedUnits: "0" }, ...change });
-const reads = (change: Record<string, unknown> = {}) => ({ v1: NONE, v2: NONE, v3: NONE, v4: NONE, v5: NO_V5, photos: {}, ...change }) as unknown as Reads;
+const reads = (change: Record<string, unknown> = {}) => ({ v1: NONE, v2: NONE, v3: NONE, v4: NONE, v5: NO_V5, photos: {}, reported: [], ...change }) as unknown as Reads;
 
 /** The real list rules over an action that answers `answers` one by one and keeps what it was asked for. */
 function ownedList(...answers: unknown[]) {
@@ -186,13 +186,66 @@ test("a history that could not be read is said, never drawn as no causes, and it
 test("the server reads on until the list holds every cause the account launched, and no further", async () => {
   const none = ownedList();
   assert.deepEqual([(await none.loadEveryOwnedCause(0)).causes, none.asked], [[], []], "no launched cause: nothing is read");
-  const page = (id: number | null, nextBefore: string | null) => reads({ v1: null, v2: null, v3: { ok: true, causes: id === null ? [] : [earlier(id)], nextBefore }, v4: null, v5: null });
+  const page = (id: number | null, nextBefore: string | null) => reads({ v3: { ok: true, causes: id === null ? [] : [earlier(id)], nextBefore } });
   const list = ownedList(page(40, "21"), page(null, "11"), page(7, "3"));
-  assert.deepEqual((await list.loadEveryOwnedCause(2)).causes.map(cause => cause.routeId), ["v3-40", "v3-7"]);
+  const whole = await list.loadEveryOwnedCause(2);
+  assert.deepEqual(whole.causes.map(cause => cause.routeId), ["v3-40", "v3-7"]);
   assert.deepEqual(list.asked.map(cursors => cursors[2]), ["0", "21", "11"]);
+  // Page 3 is left, and it is other people's: nothing offers to load it.
+  assert.equal(list.hasOlderCauses(whole), false);
+  const short = await ownedList(page(40, "21"), page(null, null)).loadEveryOwnedCause(2);
+  assert.deepEqual([short.causes.length, short.problem], [1, false], "one launch is not on its contract any more: the list ends where the contract does");
   const once = ownedList(page(40, "21"));
   assert.equal((await once.loadEveryOwnedCause(null)).causes.length, 1, "how many it launched is unknown: one page, then Load older causes");
   assert.equal(once.asked.length, 1);
+});
+
+test("Load older causes reads on until one more is found, the list is whole, or a read fails", async () => {
+  const page = (id: number | null, nextBefore: string | null) => reads({ v3: { ok: true, causes: id === null ? [] : [earlier(id)], nextBefore } });
+  // The first page held none of this account's: that is a list not finished, and the next press finds the cause two pages on.
+  const deep = ownedList(page(null, "61"), page(null, "41"), page(12, "21"));
+  const first = await deep.loadOwnedCauses(null);
+  assert.deepEqual([first.causes, first.problem, deep.hasOlderCauses(first)], [[], false, true]);
+  const found = await deep.loadMoreOwnedCauses(first, null);
+  assert.deepEqual([found.causes.map(cause => cause.routeId), deep.hasOlderCauses(found)], [["v3-12"], true], "how many there are is unknown: older pages stay on offer");
+  const ends = ownedList(page(null, "61"), page(null, null)), none = await ends.loadMoreOwnedCauses(null, null);
+  assert.deepEqual([none.causes, ends.hasOlderCauses(none), ends.asked.length], [[], false, 2]);
+  const broken = ownedList(page(null, "61"), new Error("offline")), lost = await broken.loadMoreOwnedCauses(null, 1);
+  assert.deepEqual([lost.problem, lost.next.v3, broken.asked.length], [true, "61", 2], "what failed is asked again on the next press");
+  const far = ownedList(...Array.from({ length: 20 }, (_, index) => page(null, String(900 - index))));
+  await far.loadMoreOwnedCauses(null, 1);
+  assert.equal(far.asked.length, 12, "one press never reads without end");
+});
+
+test("an earlier cause that nobody gave to is over, on its chip as in its sentence", () => {
+  const { addOwnedCauses } = ownedList();
+  const shown = (change: Record<string, unknown>) => { const [cause] = addOwnedCauses(null, reads({ v4: { ...NONE, causes: [earlier(9, change)] } })).causes; return [cause.status, cause.tone, cause.step.done]; };
+  for (const state of ["AwaitingProof", "Refundable"]) assert.deepEqual(shown({ state, total: "0", netTotal: "0", escrow: "0", donorCount: 0 }), ["Ended", "quiet", true], state);
+  assert.deepEqual(shown({ state: "Released", escrow: "0" }), ["Released", "quiet", true]);
+  assert.deepEqual(shown({ state: "Refundable" }), ["Refunds open", "refund", false]);
+});
+
+test("Your causes holds a claim while a report is open, and never says the money is ready when that could not be read", async () => {
+  const at = (days: number) => String(Math.floor(Date.now() / 1000) - days * 86_400);
+  const ready = (id: number) => earlier(id, { state: "Approved", stages: [{ proofHash: "a", approved: true, approvedAt: at(2), released: false, grossFunded: "60000000", organizerFee: "0" }] });
+  const asked: unknown[][] = [];
+  const read = async (answer: { data: unknown; error: unknown }, causes = [ready(9), ready(8), earlier(7)]) => {
+    asked.length = 0;
+    const query = { select: () => query, in: (...args: unknown[]) => { asked.push(args); return query; }, limit: () => query, abortSignal: async () => answer };
+    const { readOwnedCausePages } = appRequire({ stubs: {
+      "@/app/cause-v1-actions": { causeV1ReadOwnedCauses: async () => NONE }, "@/app/cause-v5-actions": { causeV5OwnedCauses: async () => NO_V5 },
+      "@/app/cause-v2-actions": { causeV2ReadOwnedCauses: async (_before: string, key: string) => key === "v3" ? { ...NONE, causes } : NONE },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: (table: string) => { assert.equal(table, "cause_reports"); return query; } }) },
+    } })<typeof import("../app/owned-causes-actions.ts")>("@/app/owned-causes-actions");
+    const { addOwnedCauses } = ownedList();
+    return addOwnedCauses(null, await readOwnedCausePages("0", "0", "0", "0", "0")).causes.map(cause => cause.step.why);
+  };
+  const update = "Tell your donors how it is going.", open = "Donors checked your proof. The money is ready to claim.";
+  assert.deepEqual(await read({ data: [{ cause_id: "v3-8" }], error: null }), [open, "Salapi is checking a report about this cause. The payout opens by {date}.", update]);
+  assert.deepEqual(asked, [["cause_id", ["v3-9", "v3-8"]], ["status", ["received", "under_review"]]], "only what can be claimed is asked about");
+  assert.deepEqual(await read({ data: null, error: { message: "down" } }), ["Donors checked your proof.", "Donors checked your proof.", update]);
+  await read({ data: [], error: null }, [earlier(7)]);
+  assert.deepEqual(asked, [], "nothing to claim: no read");
 });
 
 test("what waits for the organizer comes first, then what goes on, then what is over", () => {

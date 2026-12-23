@@ -7,7 +7,7 @@ import { appRequire } from "./app-require.ts";
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
-  let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; });
+  let resolve!: (value: T | PromiseLike<T>) => void; const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
 }
 const ownerA = "11111111-1111-4111-8111-111111111111", ownerB = "22222222-2222-4222-8222-222222222222";
@@ -130,7 +130,7 @@ test("You without a saved wallet address reads walletState as before, and an unk
 });
 
 test("Your causes: the list behind the tab is asked for the count of launched causes, and an unread one is never empty", async () => {
-  async function ownedWith(count: number | null, address: string | null = walletA) {
+  async function ownedWith(count: number | null, address: string | null | Promise<never> = walletA) {
     const { started, parts, exports } = youOverviewHarness();
     const overview = await exports.youOverview({ tabs: true });
     parts.owner.resolve(ownerA); parts.address.resolve(address); parts.saved.resolve({ ok: true, causeIds: [] }); parts.wallet.resolve({ ok: false });
@@ -147,10 +147,28 @@ test("Your causes: the list behind the tab is asked for the count of launched ca
   const down = await ownedWith(1);
   down.parts.owned.resolve(Promise.reject(new Error("down")));
   assert.equal(await down.owned, null, "the tab then says it could not be read");
+  // A wallet row that could not be read is not "no wallet": nothing is asked for and nothing is called empty.
+  const unread = await ownedWith(null, Promise.reject(new Error("timeout")));
+  assert.deepEqual([unread.started, await unread.owned], [[], null]);
   // A guest has no list at all.
   const guest = youOverviewHarness(), overview = await guest.exports.youOverview({ tabs: true });
   guest.parts.owner.resolve(null); guest.parts.wallet.resolve({ ok: false });
   assert.equal(await overview.owned, null);
+});
+
+test("a saved wallet that could not be read is said, and only an account without a row has none", async () => {
+  const wallet = (answer: { data: unknown; error: unknown }) => {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => answer };
+    return appRequire({ stubs: {
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) }, "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
+      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: ownerA } }, error: null }) } }) },
+    } })<typeof import("../lib/server/userWallet.ts")>("@/lib/server/userWallet");
+  };
+  assert.equal(await wallet({ data: { public_key: walletA }, error: null }).storedWalletPublicKey(ownerA), walletA);
+  assert.equal(await wallet({ data: null, error: null }).storedWalletPublicKey(ownerA), null);
+  const down = wallet({ data: null, error: { message: "timeout" } });
+  await assert.rejects(down.storedWalletPublicKey(ownerA));
+  assert.equal(await down.currentWalletPublicKey(), null, "every other screen keeps its own answer for that");
 });
 
 test("the causes count is the account's confirmed launches on the pinned deployments, and null rather than a guess", async () => {

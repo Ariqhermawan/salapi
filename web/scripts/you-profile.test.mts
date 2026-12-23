@@ -461,6 +461,35 @@ test("Your causes holds its place while it is read, and says when it could not b
   assert.match(some.panel, /Some of your causes couldn't be loaded right now\.\|Try again/);
 });
 
+test("a list that is not read to its end is never \"No causes yet\", and the tab still leads", async () => {
+  const none = previewOwnedCauses("none"), further = { ...none, next: { ...none.next, v4: "21" } };
+  const drawn = await drawnTabs({ owned: further, launched: null });
+  assert.deepEqual([drawn.order[0], drawn.open], ["causes", "causes"]);
+  assert.match(drawn.panel, /Your causes may be further back\.\|Load older causes/);
+  assert.doesNotMatch(drawn.panel, /No causes yet/);
+  assert.match(drawn.tab, /\|—\|Your causes\|/, "no count is made up");
+  // Causes above, and older pages left: the same button under them.
+  const some = previewOwnedCauses("act");
+  assert.match((await drawnTabs({ owned: { ...some, next: { ...some.next, v4: "21" } }, launched: null })).panel, /\|Load older causes\|/);
+  assert.doesNotMatch((await drawnTabs({ owned: some, launched: 3 })).panel, /Load older causes/);
+});
+
+test("a link to Your causes opens it first from the start, so the tabs do not change places once it is read", async () => {
+  const asked = await drawnTabs({}, { query: "tab=causes" });
+  assert.deepEqual([asked.order[0], asked.open], ["causes", "causes"]);
+  assert.equal((await drawnTabs({ owned: previewOwnedCauses("act"), launched: 3 }, { query: "tab=causes" })).order[0], "causes");
+  // Nobody asked and nothing is known: News, as for a donor.
+  assert.deepEqual([(await drawnTabs()).order.at(-1), (await drawnTabs({ launched: 0 }, { query: "tab=causes" })).order.at(-1)], ["causes", "causes"]);
+});
+
+test("a withdrawal that has not settled is the cause's next step, and a stopped cause promises no fee", async () => {
+  const drawn = await drawnTabs({ owned: previewOwnedCauses("money"), launched: 3 });
+  assert.match(drawn.panel, /\|\$15\.00 has not reached your exchange yet\. It is safe in this cause's wallet\.\|Check it\|/);
+  assert.match(drawn.panel, /\|\$15\.00 was sent to your exchange\. Check that it arrived\.\|Check it\|/);
+  assert.match(drawn.html, /href="\/manage\/v5-3"[^>]*>Check it/);
+  assert.match(drawn.html, /Fee and tips \$0\.00, No longer open for this cause/);
+});
+
 test("earlier causes have no second balance, and their step follows their contract", async () => {
   const drawn = await drawnTabs({ owned: previewOwnedCauses("old"), launched: 3 });
   assert.doesNotMatch(drawn.panel, /To withdraw|Fee and tips/);

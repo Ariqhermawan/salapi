@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 // Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp"): on a computer with
@@ -12,6 +13,10 @@ test.beforeEach(({ baseURL }) => {
 });
 
 const webOn = (page: Page, baseURL: string) => page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL }]);
+
+/** The texts and buttons of Your causes that do not fit their own box. */
+const cutIn = (page: Page) => page.getByTestId("you-tabs").evaluate(node => [...node.querySelectorAll("div, article, h3, p, a, button, b, small")]
+  .filter(item => item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline").map(item => item.textContent));
 
 test("Notifications on a computer is the web layout, with the guest state in its main column", async ({ page, baseURL }) => {
   await webOn(page, baseURL!);
@@ -49,26 +54,97 @@ test("the old address of Your causes opens the profile on that tab", async ({ pa
 });
 
 test("Your causes fits a phone in every language: whole titles, both balances, and what waits first", async ({ page, baseURL }) => {
-  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "An account's own causes without an account are the local preview's samples only");
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 360, height: 740 });
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    await page.goto("/you?causes=many");
-    const cards = page.getByTestId("you-tabs").locator("[data-cause]");
-    await expect(cards).toHaveCount(4, { timeout: 30_000 });
-    await expect(cards.first()).toHaveAttribute("data-cause", "v5-3");
-    const cut = await page.getByTestId("you-tabs").evaluate(node => [...node.querySelectorAll("h3, p, a, button")].filter(item => item.scrollWidth > item.clientWidth + 1).map(item => item.textContent));
-    expect(cut, locale).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), locale).toBe(0);
+    for (const [causes, shown] of [["many", 4], ["money", 3], ["old", 3]] as const) {
+      await page.goto(`/qa-your-causes?causes=${causes}`);
+      const cards = page.getByTestId("you-tabs").locator("[data-cause]");
+      await expect(cards).toHaveCount(shown, { timeout: 30_000 });
+      if (causes !== "old") await expect(cards.first()).toHaveAttribute("data-cause", "v5-3");
+      expect(await cutIn(page), `${locale} ${causes}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${locale} ${causes}`).toBe(0);
+    }
+  }
+});
+
+test("Your causes fits every computer width in every language, with nothing over its neighbour", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  await webOn(page, baseURL!);
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    for (const causes of ["one", "act", "money", "many"]) {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/qa-your-causes?causes=${causes}`);
+      const rows = page.getByTestId("you-tabs").locator("[data-cause]");
+      await expect(rows).toHaveCount({ one: 1, act: 3, money: 3, many: 5 }[causes]!, { timeout: 30_000 });
+      for (const width of [1024, 1180, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const where = `${locale} ${causes} ${width}`;
+        expect(await cutIn(page), where).toEqual([]);
+        // Every part stands inside its row, and the row inside the window.
+        expect(await rows.evaluateAll(items => items.flatMap(item => { const row = item.getBoundingClientRect();
+          return [...item.querySelectorAll("h3, p, a, button, small, b, span")].filter(part => { const box = part.getBoundingClientRect(); return box.width > 0 && (box.right > row.right + 1 || box.bottom > row.bottom + 1); }).map(part => part.textContent); })), where).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), where).toBeLessThanOrEqual(0);
+        // The status and the number of donors stay on one line each, and a button on at most two.
+        expect(await rows.locator("a, button").evaluateAll(items => items.filter(item => item.getBoundingClientRect().height > 72).map(item => item.textContent)), where).toEqual([]);
+      }
+    }
+  }
+});
+
+test("the Ongoing and Done switch keeps the keyboard's focus, and Show more hands it to the first cause it brings", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/qa-your-causes?causes=many");
+  const tabs = page.getByTestId("you-tabs"), cards = tabs.locator("[data-cause]"), done = tabs.getByRole("button", { name: /^Done/ });
+  await expect(cards).toHaveCount(4, { timeout: 30_000 });
+  await done.focus();
+  await page.keyboard.press("Enter");
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveCount(3);
+  await expect(done).toBeFocused();
+  await tabs.getByRole("button", { name: /^Ongoing/ }).click();
+  const more = tabs.getByRole("button", { name: "Show 3 more" });
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(cards).toHaveCount(7);
+  await expect(cards.nth(4)).toBeFocused();
+});
+
+test("Money and history does not move its buttons when the history arrives", async ({ page, baseURL }) => {
+  const manifest = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(existsSync)!;
+  const names = new Map(Object.entries(JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
+  const history = Array.from({ length: 6 }, (_, index) => ({ id: `v5-3:${index}`, kind: "release", at: `2026-12-${20 - index}T08:00:00.000Z`, cause: { version: "v5", id: "3", title: "", asset: "USDC" },
+    amountUnits: "150000000", note: "Tents and rope for 30 families", transactionHash: "a".repeat(64) }));
+  for (const web of [false, true]) {
+    if (web) await webOn(page, baseURL!);
+    let answer = () => {};
+    const asked = new Promise<void>(resolve => { answer = resolve; });
+    await page.route("**/*", async route => {
+      if (names.get(route.request().headers()["next-action"] ?? "") !== "readOwnedCauseHistory") return route.fallback();
+      await asked;
+      return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(history)}\n` });
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize(web ? { width: 1440, height: 900 } : { width: 390, height: 844 });
+    await page.goto("/qa-your-causes?causes=act");
+    await page.locator('[data-cause="v5-3"]').getByTestId("cause-balances").click();
+    const sheet = page.getByRole("dialog", { name: "Money and history" }), withdraw = sheet.getByRole("link", { name: "Withdraw to your exchange" });
+    await expect(sheet.getByRole("status", { name: "Loading…" })).toBeVisible();
+    await expect.poll(async () => { const [a, b] = [await withdraw.boundingBox(), (await page.waitForTimeout(100), await withdraw.boundingBox())]; return a!.y - b!.y; }).toBe(0);
+    const before = (await withdraw.boundingBox())!.y;
+    answer();
+    await expect(sheet.getByRole("listitem")).toHaveCount(6);
+    expect((await withdraw.boundingBox())!.y, web ? "computer" : "phone").toBe(before);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   }
 });
 
 test("Your causes on a computer: rows with the balances beside them, their sheet, and a profile card the menu never covers", async ({ page, baseURL }) => {
-  test.skip(process.env.NEXT_PUBLIC_LOCAL_PREVIEW !== "1", "An account's own causes without an account are the local preview's samples only");
   await webOn(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 700 });
-  await page.goto("/you?causes=many");
+  await page.goto("/qa-your-causes?causes=many");
   const rows = page.getByTestId("you-tabs").locator("[data-cause]");
   await expect(rows).toHaveCount(5, { timeout: 30_000 });
   await rows.first().getByTestId("cause-balances").click();

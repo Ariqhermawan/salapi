@@ -6,6 +6,7 @@ import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign
 import { homeMoney } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
+import { withdrawalState, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
 import { causeDeployment } from "@/lib/server/causeDeployments";
 import { verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
@@ -13,6 +14,7 @@ import { hasLaunchedCauseV5 } from "@/lib/server/causeV5Launch";
 import { causeV5PageOf, causeV5Pages } from "@/lib/server/causeV5Pages";
 import { record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { readOrganizerWithdrawals } from "@/lib/server/causeV5Withdrawals";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -49,16 +51,27 @@ export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise
   return [first, ...await Promise.all(older)].flatMap(page => page.campaigns).flatMap(campaign => campaign.creator === wallet ? [{ contractId, campaign }] : []);
 }
 
+/** `rows` is newest first. A cause has one open withdrawal at a time, and the next one waits for "Yes, I see it". */
+function unsettled(rows: CauseV5WithdrawalRow[] | null, id: bigint): CauseV5HomeRow["unsettled"] {
+  if (!rows) return { state: "unread", units: "0" };
+  const last = rows.find(row => row.campaignId === id);
+  if (!last) return null;
+  const state = withdrawalState(last);
+  return state === "arrived" || state === "failed" ? null : { state, units: last.arrive.toString() };
+}
+
 /** The same, as the rows Home and Your causes draw. */
 export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
   const mine = await ownedCampaignsV5(ownerId, wallet);
   if (!mine.length) return [];
-  const pages = await causeV5Pages(mine[0].contractId, mine.map(({ campaign }) => campaign)), everyone = causeV5Phase() === "default";
+  const { contractId } = mine[0], everyone = causeV5Phase() === "default";
+  const [pages, rows] = await Promise.all([causeV5Pages(contractId, mine.map(({ campaign }) => campaign)), readOrganizerWithdrawals(ownerId, contractId).catch(() => null)]);
   return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
-    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length, money: homeMoney(campaign) }));
+    poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length,
+    unsettled: unsettled(rows, campaign.id), money: homeMoney(campaign) }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";
