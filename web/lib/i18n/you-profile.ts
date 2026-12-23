@@ -74,6 +74,8 @@ export const YOU_COPY = {
   "Nothing saved yet. Tap the bookmark on a cause to keep it here.": ["Wala pang naka-save. I-tap ang bookmark sa isang cause para itago ito rito.", "Belum ada yang disimpan. Ketuk ikon simpan di galang dana untuk menyimpannya di sini.", "Chưa lưu mục nào. Nhấn dấu trang trên một mục để giữ ở đây."],
   "See all saved": ["Tingnan lahat ng naka-save", "Lihat semua yang disimpan", "Xem tất cả mục đã lưu"],
   "On profile": ["Nasa profile", "Di profil", "Trên hồ sơ"],
+  // A cause its organizer hid, one that was stopped, or one the lists do not show yet: people with its link still open it.
+  "Not on profile": ["Wala sa profile", "Tidak di profil", "Không trên hồ sơ"],
   "Show all on profile": ["Ipakita lahat sa profile", "Tampilkan semua di profil", "Hiện tất cả trên hồ sơ"],
   "{count} of {total} on profile": ["{count} sa {total} ang nasa profile", "{count} dari {total} di profil", "{count}/{total} trên hồ sơ"],
   // One small row above News and Supported: Ongoing and Done, then the tab's own control (owner, 14 Dec 2026).
