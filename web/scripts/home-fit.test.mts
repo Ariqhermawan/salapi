@@ -61,7 +61,7 @@ test("Home fills the handset without scrolling and no scroller draws a bar", () 
   assert.deepEqual(visibleBars, []);
 
   // The full fit is exactly the scroller's room, and the shell keeps 90 px of it for the tab bar.
-  assert.match(home, /^\.liveHome\[data-fit="full"\] \{ height:100cqh; \}$/m);
+  assert.match(home, /^\.liveHome\[data-fit="full"\] \{ height:calc\(100cqh \/ var\(--home-zoom,1\)\); \}$/m);
   assert.doesNotMatch(home, /100cqh \+/);
   assert.match(globals, /\.sl-main:has\(\[data-testid="home-dashboard"\]\) \{ container:prototype-home-viewport \/ size; padding-bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 90px\); \}/);
   // 390 x 844 handset, on desktop (status bar 54, Home padding 2/12) and in the landing's iframe (status bar 56, padding

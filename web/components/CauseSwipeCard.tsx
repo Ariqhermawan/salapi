@@ -48,7 +48,8 @@ export default function CauseSwipeCard({ photo, organizer, photoUrl, place, tag,
       <span className={styles.name}><b>{organizer}</b>{place && <span className={styles.place}>{place}</span>}</span>
     </span>}
     <span className={styles.line}><span className={styles.tag}>{tag}</span><span className={styles.note}>{note}</span></span>
-    <strong className={styles.title}>{title}</strong>
+    {/* A title that may need a fourth line: a low card on Home then leaves the tag out. */}
+    <strong className={styles.title} data-long={title.length > 60 || undefined}>{title}</strong>
     {percent !== null && <span className={styles.bar} role="img" aria-label={causesCopy(locale, "{percent} of goal").replace("{percent}", `${percent}%`)}>
       {/* The full fill slid left by what is still to raise, so a new total slides it (transform) with the figure's roll. */}
       <span style={{ translate: `${(Math.min(100, percent) - 100).toFixed(2)}% 0` }} />

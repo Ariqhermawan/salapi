@@ -28,10 +28,10 @@ img.face { display: block; object-fit: cover; }
 @keyframes liveSlide { to { transform: translateX(-50%); } }
 @keyframes liveDot { 50% { opacity: .35; } }
 
-:global([data-fit="short"]) > .row { height: 42px; margin-top: 8px; border-radius: 21px; }
-:global([data-fit="short"]) > .row .item { height: 42px; gap: 6px; font-size: 13px; line-height: 18px; }
-:global([data-fit="short"]) > .row .face { width: 28px; height: 28px; font-size: 11px; }
-:global([data-fit="short"]) > .row .thumb { width: 40px; height: 28px; }
+:global([data-fit="short"]) .row { height: 42px; margin-top: 8px; border-radius: 21px; }
+:global([data-fit="short"]) .row .item { height: 42px; gap: 6px; font-size: 13px; line-height: 18px; }
+:global([data-fit="short"]) .row .face { width: 28px; height: 28px; font-size: 11px; }
+:global([data-fit="short"]) .row .thumb { width: 40px; height: 28px; }
 
 /* Reduced motion: nothing slides or blinks; the strip scrolls by hand instead, with the repeated copy gone. */
 @media (prefers-reduced-motion: reduce) {
