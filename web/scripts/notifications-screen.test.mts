@@ -359,3 +359,27 @@ test("an Anonymous tip notifies the organizer as Anonymous, while the same sende
   assert.match(named, /@alice tipped you 5 XLM/);
   assert.match(named, /@alice received your 5 XLM tip/);
 });
+
+test("the Home bell lights for an identity result this device has not seen, and asks for it once in a while", async () => {
+  const at = Date.now() - 60_000, dataset: Record<string, string> = {}, saved = new Map<string, string>();
+  const document = { documentElement: { dataset } };
+  const window = { localStorage: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) } };
+  let asked = 0, leave: unknown;
+  const { default: Bell } = appRequire({ globals: { document, window }, stubs: {
+    react: { useEffect: (run: () => unknown) => { leave = run(); } },
+    "next/navigation": { usePathname: () => "/app" },
+    "@/app/inbox-actions": { readInboxLatest: async () => { asked++; return { ownerId, at }; } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ownerId } } } }) } }) },
+    "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { run(); return () => {}; } },
+  } })<{ default: () => unknown }>("@/components/InboxBell");
+  const visit = async () => { Bell(); await new Promise(resolve => setImmediate(resolve)); (leave as () => void)(); };
+  await visit();
+  assert.equal(dataset.inboxNew, "");
+  // Notifications was opened: the dot goes, and Home does not ask again right after.
+  inbox.markInboxSeen(ownerId, at, Date.now(), window.localStorage);
+  await visit();
+  assert.equal(dataset.inboxNew, undefined);
+  assert.equal(asked, 1);
+});

@@ -141,6 +141,34 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(2);
 });
 
+// 25 Dec 2026: a donor short of money went to Add money and came back to a named gift, without the extra tip.
+test("USDC cause: Add money names what is missing, and Back brings the amount, the tip and Donate anonymously as they were", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "15000000");
+  await mockActions(page, { ...answers, organizerTipsAvailable: true });
+  await page.goto("/donate/v3-90001");
+  const amount = page.getByTestId("cause-v2-donation-amount"), hidden = page.getByRole("checkbox", { name: "Donate anonymously" }), pill = page.getByTestId("cause-v2-tip-pill");
+  await expect(hidden).toBeEnabled();
+  await amount.fill("5");
+  await hidden.check();
+  // A reload keeps it too, as it keeps the amount.
+  await expect(page).toHaveURL(/anon=1/);
+  await page.reload();
+  await expect(hidden).toBeChecked();
+  await expect(amount).toHaveValue("5");
+  await pill.click();
+  const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
+  await sheet.getByRole("button", { name: "$1", exact: true }).click();
+  await sheet.getByRole("button", { name: /^Add/ }).last().click();
+  await expect(pill).toHaveText("Extra tip $1");
+  await page.getByRole("button", { name: "Add money", exact: true }).first().click();
+  // $5 and the $1 tip, with $1.50 there.
+  await expect(page).toHaveURL(/\/topup\?.*need=4\.50/);
+  await page.goBack();
+  await expect(amount).toHaveValue("5");
+  await expect(hidden).toBeChecked();
+  await expect(pill).toHaveText("Extra tip $1");
+});
+
 // #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story. Salapi's says where each half of the 2% goes.
 test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");

@@ -2,6 +2,7 @@
 
 import { causeV1ReadDraft, causeV1ReadLatestDraft, causeV1SaveDraft, causeV1Session,
   causeV2ReadDraft, causeV2ReadLatestDraft, causeV2SaveDraft } from "./cause-v1-actions";
+import { OWN_KEY_ONLY } from "@/lib/passkey-wallet";
 import { currentUserId } from "@/lib/server/userWallet";
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { readCauseCreateDrafts } from "@/lib/server/causeV1Drafts";
@@ -53,7 +54,7 @@ export async function causeCreateOpen(versionValue: unknown, contractIdValue: un
   const sameOwner = early && session.ownerId === ownerId;
   // Null (Horizon could not say) lets the organizer go on: the launch asks again before it signs anything.
   const ownKey = causeDeploymentByContract(contractId)?.wasm === 5 ? onlyOwnKey(session.walletAddress) : null;
-  const refused = { session: { ok: false as const, error: "This wallet signs with a passkey or another key, so it can't run a cause yet." } };
+  const refused = { session: { ok: false as const, error: OWN_KEY_ONLY } };
   if (draftId) {
     const requested = sameOwner ? await early as OneDraft : await readOne(session.ownerId);
     const sent = requested.ok && (requested.status === "submitted" || requested.status === "published");

@@ -105,7 +105,7 @@ test("a Cause v2 donation is a full Donation receipt with the contract's exact f
   let info: Record<string, unknown> | undefined;
   render(base({ context: { type: "campaign-donation", contractId: contract, referenceId: "4", title: "Clean water", causeVersion: 2, organizerFeeBps: 500 } }), { info: props => { info = props; } });
   assert.equal(info?.open, null);
-  assert.equal(info?.tip, false, "a gift's story, not a tip's");
+  assert.equal(info?.tip, undefined, "a gift's story, not a tip's");
   assert.equal(info?.inStages, undefined, "a receipt does not know the cause's payout route");
 });
 

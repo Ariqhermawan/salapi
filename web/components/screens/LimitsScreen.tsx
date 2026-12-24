@@ -94,7 +94,7 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
           <Card p={18}>
             <p style={{ margin: 0, fontSize: 12.5, color: T.slate }}>{c.yourLevel}</p>
             <h2 style={{ margin: "4px 0 10px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{c.level0}</h2>
-            <Row title={c.organizerFee} trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{c.feeNone}</span>} style={{ padding: "12px 0", minHeight: 0 }} />
+            <Row title={c.organizerFee} trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{c.feeUpTo5}</span>} style={{ padding: "12px 0", minHeight: 0 }} />
             <Row title={c.identityCheck} trailing={statusChip} divider={false} style={{ padding: "12px 0 0", minHeight: 0 }} />
             {view.kind === "unavailable" ? (
               <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>

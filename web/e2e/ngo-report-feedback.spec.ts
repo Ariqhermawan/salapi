@@ -115,3 +115,15 @@ test("Send feedback drops an about that is not an NGO address", async ({ page, b
   expect(message).not.toContain("About:");
   expect(message).not.toContain("not an address");
 });
+
+test("Send feedback takes the keyboard when it opens, and keeps it", async ({ page, baseURL }) => {
+  test.skip(!local(baseURL), "The flow harness runs only on a local dev or CI server");
+  await answerActions(page);
+  await page.goto("/you/feedback");
+  const sheet = page.getByRole("dialog", { name: "Send feedback" });
+  await expect.poll(() => sheet.evaluate(node => node.contains(document.activeElement))).toBe(true);
+  for (let tab = 0; tab < 8; tab++) {
+    await page.keyboard.press("Tab");
+    expect(await sheet.evaluate(node => node.contains(document.activeElement)), `Tab ${tab + 1}`).toBe(true);
+  }
+});

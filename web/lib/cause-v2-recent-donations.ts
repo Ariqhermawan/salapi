@@ -11,8 +11,9 @@ import { publicAccountPhotoPath } from "./public-account-photo.ts";
  *   the username registry still gives the donating wallet that @username (owner decision, 2 Dec 2026);
  * - no wallet address, owner id or transaction hash leaves the server: a donation's `id` is its place in its cause's
  *   list ("1", "2"), and its time is the confirmed time in Unix seconds, never later than the ledger clock. Only the web
- *   popup, which asks for more rows of one cause, gets each row under its transaction hash, public beside the same row in
- *   that cause's Activity: its donor's comment is found by it (lib/cause-donor-comments.ts);
+ *   popup, which asks for more rows of one cause, gets each row under its transaction hash, an Anonymous donor's too: its
+ *   donor's comment is found by it (lib/cause-donor-comments.ts). The cause page's own data already holds that hash, but
+ *   Activity shows it only for a donor shown by @username (CauseActivityFeed.tsx), and the popup shows it for nobody;
  * - at most two donations per cause, at most eight causes, in the order the caller gave (Home's order);
  * - a donor shown by @username also carries their public profile photo, addressed by @username (never by wallet);
  *   an Anonymous donor never gets a photo (lib/public-account-photo.ts).

@@ -238,7 +238,7 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
  *  a close button beside the title. Without them the sheet is drawn as before.
  *  Its button lies where the one that opened it was: a tap too soon does nothing (usePressGuard), also after another `step`
  *  (or title).
- *  `returnTo` takes the focus after it closed when the button that opened it can't. */
+ *  `returnTo` takes the focus after it closed when it is there (what went wrong), else the button that opened it does. */
 export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step, returnTo }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string; returnTo?: RefObject<HTMLElement | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
@@ -268,9 +268,9 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
     return () => {
       window.removeEventListener("resize", align);
       if (node.open) node.close();
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- what stands there when the sheet closes, not when it opened
-      if (document.activeElement === document.body) returnTo?.current?.focus();
+      const said = returnTo?.current;
+      if (said) said.focus(); else if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [mounted, returnTo]);
   if (!mounted) return null;
