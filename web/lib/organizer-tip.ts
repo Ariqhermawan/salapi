@@ -29,8 +29,8 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d
 
 /**
  * What a USDC tip through the tip router (contracts/tip-router) moves, as the contract computes it: Cause v2's
- * `rounded_fee` (amount × 100 bps, plus 5,000, over 10,000) once for the Disaster Vault and once for Salapi, the rest
- * to the organizer. In the tip's own seven-decimal units; the three always sum to the amount.
+ * `rounded_fee` (amount × 100 bps, plus 5,000, over 10,000) once for each fee receiver, the rest to the organizer. Both
+ * are Salapi's own wallets since 25 Dec 2026; before, `vault` was the Disaster Vault. In the tip's own seven-decimal units; the three always sum to the amount.
  */
 export function tipRouterSplit(amountUnits: bigint): { organizer: bigint; vault: bigint; salapi: bigint } {
   const fee = (amountUnits * 100n + 5_000n) / 10_000n;
@@ -54,8 +54,6 @@ function organizerUnitsOf(value: unknown, amountUnits: string): string | null | 
 
 /** Rows per page of the public history. */
 export const ORGANIZER_TIPS_PAGE_SIZE = 20;
-/** The totals add at most this many rows; more is said as a partial total, never guessed. */
-export const ORGANIZER_TIPS_TOTAL_ROWS = 5000;
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -100,7 +98,7 @@ export type OrganizerTipRow = {
   asset: TipAsset;
   /** What the tipper gave. */
   amountUnits: string;
-  /** What reached the organizer when the tip router took 1% for the Disaster Vault and 1% for Salapi; null for a tip
+  /** What reached the organizer when the tip router took its 2% fee; null for a tip
    *  sent whole, and for one given with a donation. */
   organizerUnits: string | null;
   confirmedAt: string;
@@ -157,7 +155,8 @@ export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>)
   };
 }
 
-/** Sum the stored amounts per asset. Unreadable rows are skipped; `partial` says the cap was reached. */
+/** Sum the stored amounts per asset. Unreadable rows are skipped; `partial` says these are not every row (the profile's
+ *  page reads them all). */
 export function organizerTipTotals(rows: readonly unknown[], partial = false): OrganizerTipTotals {
   let xlm = 0n, usdc = 0n, count = 0;
   for (const row of rows) {

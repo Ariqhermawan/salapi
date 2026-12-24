@@ -95,7 +95,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
   // Each rule is said only beside a tip it is true for, and stays true after the photos: the list can't tell when they were posted.
   const given = c("A tip that names a cause came with a donation: @{handle} gets 98% once photos of what the money bought are posted, and 2% goes to Salapi.", { handle });
   const rules = !page || page === "hidden" ? [] : [
-    ...(page.tips.some(tip => !tip.cause) ? [c("A tip sent straight to @{handle} goes to their own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })] : []),
+    ...(page.tips.some(tip => !tip.cause) ? [c("A tip sent straight to @{handle} goes to their own wallet, not to a cause: 98% to them and 2% to Salapi. Every tip is on Stellar Testnet.", { handle })] : []),
     ...(page.tips.some(tip => tip.cause) ? [given] : []),
   ];
   if (hidden) return null;
@@ -155,7 +155,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         <div><dt>{c("From")}</dt><dd>{detail.tipper ? `@${detail.tipper.username}` : c("Anonymous")}</dd></div>
         <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
         {detail.cause && <div><dt>{c("Cause")}</dt><dd><Link href={`/cause/${detail.cause.routeId}`}>{causeTitle(detail.cause)}</Link></dd></div>}
-        {/* A tip-router tip: the 98% that reached the organizer (1% Disaster Vault, 1% Salapi). Older tips went whole. */}
+        {/* A tip-router tip: the 98% that reached the organizer (2% is Salapi's fee). Older tips went whole. */}
         {detail.organizerUnits && <div><dt>{c("Organizer received")}</dt><dd>{tipAmountText({ asset: detail.asset, amountUnits: detail.organizerUnits })}</dd></div>}
         <div><dt>{c("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
         <div><dt>{c("Status")}</dt><dd>{c("Confirmed")}</dd></div>

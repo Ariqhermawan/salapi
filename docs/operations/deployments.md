@@ -11,7 +11,8 @@ Stellar Testnet, and the app pins them in `CONTRACTS` (`web/lib/server/stellar.t
 | Cause v3 · USDC | [`CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) | Causes made from 20 Dec 2026 until Cause v5 opened |
 | Cause v2 · USDC | [`CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH`](https://stellar.expert/explorer/testnet/contract/CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH) | Earlier USDC causes |
 | Disaster Vault v4 · USDC | [`CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`](https://stellar.expert/explorer/testnet/contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75) | The shared disaster pool |
-| Tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | USDC tips |
+| Tip router | [`CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2`](https://stellar.expert/explorer/testnet/contract/CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2) | USDC tips since 25 Dec 2026 |
+| First tip router | [`CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) | Archive: USDC tips from 13 to 25 Dec 2026 |
 | Username registry | [`CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) | `@username` to wallet |
 | Cause v2 · XLM | [`CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z`](https://stellar.expert/explorer/testnet/contract/CABBME6VEIDBDUKDBRFIUMN7F2SP53LUR5MC5YALRVZVAMZTCEH2RD6Z) | Archive: old causes, refunds and payouts |
 
@@ -330,11 +331,34 @@ Testnet XLM on 24 Dec 2026 (1,038.3734492 on 21 Dec, during Testnet's rent spike
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
 | Practice exchange | `GAO7E5NTUCHTMALNXSYW4JKAGYBFYQO5DYWZ4VKJYIODJ4WM6A5HCCIE`, a Testnet account that stands in for an exchange, not a real one. It holds a Circle USDC trustline and asks for a memo (`config.memo_required` = `1`, SEP-29). For `CAUSE_V5_PRACTICE_EXCHANGE`; Salapi's code never needs its key. Read on 22 Dec 2026: the app's address check accepts it with a memo and answers `memo_required` without one |
 
-## Tip router — Testnet deployment on 13 Dec 2026 (pinned)
+## Tip router: Testnet deployment on 25 Dec 2026 (pinned)
 
-**Status: deployed on Stellar Testnet on 13 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`
-(`web/lib/server/stellar.ts`) and the `tipRouter` of the `usdc-v4` vault entry (`web/lib/server/vaultDeployments.ts`).
-Owner decision (13 Dec 2026): every USDC tip on an organizer profile pays 1% to the USDC Disaster Vault and 1% to
+**Status: deployed on Stellar Testnet on 25 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`
+(`web/lib/server/stellar.ts`). Owner decision (Ariq, 25 Dec 2026): the whole 2% of a tip goes to Salapi. The contract is the
+same as the first router's; only its two fee receivers differ, 1% to each of Salapi's two fee wallets. No admin, setter or
+upgrade. The first router below stays readable: it is still the `tipRouter` of the `usdc-v4` vault entry.
+
+| Item | Value |
+|---|---|
+| Contract | `CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2` |
+| WASM hash | `e22f349f8f5da8f81b48400f94668580b489eb58d53ba63a1d8d67d6af3b606b` (already on Testnet, nothing uploaded) |
+| Deploy transaction | [`31cd9014…2639`](https://stellar.expert/explorer/testnet/tx/31cd90146b55c57f45f93538dc04c42bff60f74a64730c88fa3271f980772639) |
+| Constructor arguments | `token` = `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` (USDC SAC), `vault` = `GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA` (Salapi's second fee wallet), `salapi` = `GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F` (Salapi's main fee wallet, made on 25 Dec 2026, Stellar CLI alias `salapi-fee-main-20261225`) |
+| Deployer | `GAOV4WOBVTVIEIP4QBRUFZMGVKKJHSK2BL4Y4WP6MDHAS52CUPIYAC5B`, the same as the first router's (no authority) |
+| Read-back | `version()` = 1, `config()` = `[USDC SAC, GBPAVUXD…K5FA, GAGOVWZZ…NV3F]`: PASS |
+| Script | `scripts/deploy-tip-router-testnet.sh` (dry run unless `--execute`) |
+
+The main fee wallet replaces `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`, a person's own app wallet, for tips and
+for the withdrawal fee. Cause v2 to v5 still pay their half to that former wallet: their constructor arguments are permanent.
+An instance made an hour earlier with the former wallet, `CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4`, was never
+used by the app.
+
+## First tip router: Testnet deployment on 13 Dec 2026 (replaced on 25 Dec 2026)
+
+**Status: deployed on Stellar Testnet on 13 Dec 2026, replaced on 25 Dec 2026**, and kept in code as
+`CONTRACTS.tipRouterUsdcV1` (`web/lib/server/stellar.ts`) for the tips it carried, and as the `tipRouter` of the `usdc-v4`
+vault entry (`web/lib/server/vaultDeployments.ts`).
+Owner decision (13 Dec 2026): every USDC tip on an organizer profile paid 1% to the USDC Disaster Vault and 1% to
 Salapi's fee wallet, the rest to the organizer, in the tipper's one transaction (`tip(from, to, amount)`, three USDC SAC
 transfers, then the event `("tipped", from, to)` with `(organizer, vault_fee, salapi_fee)`). The fee is Cause v2's
 `rounded_fee`: `(amount × 100 + 5,000) / 10,000` units, once for each receiver. An XLM tip (USDC rollout off) still goes

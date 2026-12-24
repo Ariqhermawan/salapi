@@ -5,7 +5,7 @@
  */
 import { causeV5CatalogCause, fetchCauseV5 } from "./cause-v5-card.ts";
 import type { CauseV5PublicView } from "./cause-v5-view.ts";
-import { homePageCauses, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "./home-campaigns.ts";
+import { homePageCauses, HOME_TICKER_PER_CAUSE, parseHomeRecentDonations, type HomeCause, type HomePublicDonation } from "./home-campaigns.ts";
 import type { QuickStoryRead } from "./web-quick-story.ts";
 
 /** The popup's cause, its gifts and its story are asked one after another as it opens: one read answers them all. */
@@ -34,13 +34,13 @@ export async function readWebCauseV5(routeId: string, at = ""): Promise<HomeCaus
   try { return row ? homePageCauses([row], causeV5Now(view), "v5")[0] ?? null : null; } catch { return null; }
 }
 
-/** Its newest gifts, under the same rules as every other cause's. Throws when they could not be read. */
-export async function readWebCauseV5Gifts(routeId: string, at = ""): Promise<HomePublicDonation[]> {
+/** Its newest gifts (`rows`), under the same rules as every other cause's. Throws when they could not be read. */
+export async function readWebCauseV5Gifts(routeId: string, at = "", rows = HOME_TICKER_PER_CAUSE): Promise<HomePublicDonation[]> {
   const view = await readWebCauseV5View(routeId, at);
   if (!view?.gifts) throw new Error("Recent donations unavailable");
   const recentDonors = view.gifts.map(gift => ({ id: gift.hash, amountStroops: gift.amountUnits, createdAt: String(Math.floor(gift.at / 1000)),
     display: gift.donor ? { kind: "public_handle", handle: gift.donor.replace(/^@/, ""), photoUrl: gift.donorPhotoUrl } : { kind: "anonymous" } }));
-  return parseHomeRecentDonations({ ok: true, page: { now: causeV5Now(view), causes: [{ id: routeId.slice(3), recentDonors }] } }, [routeId], "v5").get(routeId) ?? [];
+  return parseHomeRecentDonations({ ok: true, page: { now: causeV5Now(view), causes: [{ id: routeId.slice(3), recentDonors }] } }, [routeId], "v5", rows).get(routeId) ?? [];
 }
 
 /** Its story as its page shows it, or null when the page could not be read. */

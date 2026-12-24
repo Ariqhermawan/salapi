@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { causeCopy } from "../lib/i18n/cause-v42";
+import { feeStoryCopy } from "../lib/i18n/fee-stories";
 import { organizerTipCopy } from "../lib/i18n/organizer-tip";
 import type { Locale } from "../lib/i18n/config";
 import { readyBar, tapThrough } from "./helpers";
@@ -130,14 +131,14 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await expect(review).toBeVisible();
   await expect(page.locator(".sl-tabbar")).toHaveCount(0);
   // Donate's Review split (owner check, 13 Dec 2026): From your Salapi balance; To the organizer, with their photo, who
-  // gets an XLM tip whole; no disaster relief row and a free platform fee; the XLM sent in the line under them.
+  // gets an XLM tip whole; a free platform fee with no i; the XLM sent in the line under them.
   await expect(review.locator("[data-account-avatar]")).toHaveCount(1);
   await expect(review).toContainText("Salapi balance");
   await expect(review.locator('[data-tip-row="organizer"]')).toContainText(`@${handle}`);
   await expect(review.locator('[data-tip-row="organizer"]')).toContainText("100%");
   await expect(review.locator(`img[src*="/api/public/account-photo/${organizer}"]`)).toHaveCount(1);
-  await expect(review.locator('[data-tip-row="vault"]')).toHaveCount(0);
   await expect(review.locator('[data-tip-row="platform"]')).toContainText("Free");
+  await expect(review.locator('[data-tip-row="platform"] button')).toHaveCount(0);
   await expect(review).toContainText("You send 20.0000000 XLM on Stellar Testnet.");
   expect(await extraScroll(page)).toBe(0);
   expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
@@ -221,27 +222,28 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
 }
 
 for (const locale of ["en", "id"] as const) {
-  test(`a USDC tip shows the tip router's split in ${locale}: 98% to the organizer, 1% to disaster relief and 1% to Salapi`, async ({ page }, testInfo) => {
+  test(`a USDC tip shows the tip router's split in ${locale}: 98% to the organizer and one Salapi fee of 2%`, async ({ page }, testInfo) => {
     // Owner decision, 13 Dec 2026: a USDC tip goes through the tip router (CONTRACTS.tipRouterUsdc).
     const { main, calls, c } = await openTip(page, { usdc: true, locale });
-    await expect(main).toContainText(c("98% goes to @{handle}’s own wallet, 1% to disaster relief and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle }));
+    await expect(main).toContainText(c("98% goes to @{handle}’s own wallet and 2% to Salapi. It is a thank-you to the organizer, not a donation to a cause.", { handle }));
     await main.locator("#tip-amount").fill("5");
     await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
     const review = page.getByTestId("tip-review");
     await expect(review).toBeVisible();
     expect(calls.prepare.at(-1)).toEqual([handle, { asset: "USDC", usd: "5.00" }, organizer, true]);
-    for (const [row, amount, share] of [["organizer", "$4.90", "98%"], ["vault", "$0.05", "1%"], ["platform", "$0.05", "1%"]]) {
+    for (const [row, amount, share] of [["organizer", "$4.90", "98%"], ["platform", "$0.10", "2%"]]) {
       await expect(review.locator(`[data-tip-row="${row}"]`)).toContainText(amount);
       await expect(review.locator(`[data-tip-row="${row}"]`)).toContainText(share);
     }
     await expect(review).toContainText(causeCopy(locale)("You send {usdc} USDC on Stellar Testnet.", { usdc: "5.00" }));
-    // The disaster relief i opens Donate's sheet about it, with this tip's part and no cause escrow line.
-    await review.locator('[data-tip-row="vault"] button').click();
-    const sheet = page.getByRole("dialog", { name: c("Disaster relief") });
-    await expect(sheet).toContainText(c("From this tip"));
-    await expect(sheet).toContainText("$0.05");
-    await expect(sheet).not.toContainText(causeCopy(locale)("It stays in this cause's escrow, and can be refunded, until a payout stage is released."));
-    await sheet.getByRole("button", { name: causeCopy(locale)("Got it"), exact: true }).click();
+    await expect(review.locator("[data-tip-row]")).toHaveCount(2);
+    // Its i tells what the 2% pays for: all of it is Salapi's (Ariq, 25 Dec 2026), and nothing about a donation.
+    const f = feeStoryCopy(locale);
+    await review.locator('[data-tip-row="platform"] button').click();
+    const sheet = page.getByRole("dialog", { name: f("Why a platform fee?") });
+    await expect(sheet).toContainText(f("It pays the developers and the team who build Salapi, so they can look after their own families too, and keeps the servers running so every cause stays online."));
+    await expect(sheet).not.toContainText(f("Nothing hidden"));
+    await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
     // One page on an iPhone 15, a 375 x 812 phone and Android Chrome's 360 x 640 (owner rule: one-page screens never scroll).
     for (const size of [{ width: 393, height: 852 }, { width: 375, height: 812 }, { width: 360, height: 640 }]) {
@@ -256,8 +258,8 @@ for (const locale of ["en", "id"] as const) {
     const thanks = main.getByTestId("tip-thanks");
     await expect(thanks).toContainText(c("Organizer · 98%"));
     await expect(thanks).toContainText(c("Gets {amount}", { amount: "$4.90" }));
-    await expect(thanks).toContainText(c("Disaster relief"));
-    await expect(thanks).toContainText(c("Gets 1% of this tip"));
+    await expect(thanks).toContainText(c("Gets 2% of this tip"));
+    if (locale === "en") await expect(page.getByText(/disaster/i)).toHaveCount(0);
     await expect(thanks).not.toContainText(c("Organizer · 100%"));
     // The green check keeps playing (owner request, 13 Dec 2026): its draw, rings and burst repeat without end.
     expect(await thanks.locator("[aria-hidden=true]").first().evaluate(badge => badge.getAnimations({ subtree: true })
@@ -290,15 +292,15 @@ for (const locale of ["tl", "vi"] as const) {
   });
 }
 
-test("one tap too many on the disaster relief sheet over Confirm tip sends nothing", async ({ page }) => {
+test("one tap too many on the platform fee's story over Confirm tip sends nothing", async ({ page }) => {
   const { calls, main, c } = await openTip(page, { usdc: true });
   await main.locator("#tip-amount").fill("5");
   await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
   const confirm = readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true });
   await expect(confirm).toBeEnabled();
-  await page.getByTestId("tip-review").locator('[data-tip-row="vault"] button').click();
-  const sheet = page.getByRole("dialog", { name: c("Disaster relief") });
-  await expect(sheet).toBeVisible();
+  await page.getByTestId("tip-review").locator('[data-tip-row="platform"] button').click();
+  const sheet = page.getByRole("dialog", { name: "Why a platform fee?" });
+  await sheet.getByRole("button", { name: "Slide 2", exact: true }).click();
   await tapThrough(sheet.getByRole("button", { name: "Got it", exact: true }), c("Confirm tip"));
   await expect(confirm).toBeEnabled();
   expect(calls.confirm).toEqual([]);

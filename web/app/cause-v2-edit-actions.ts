@@ -12,6 +12,7 @@
 
 import { createHash } from "node:crypto";
 import { StrKey } from "@stellar/stellar-sdk";
+import { preparedMaxTime } from "@/lib/transaction-receipt";
 import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_METHODS, causeV2EditSnapshot, causeV2GoalCents, checkCauseV2EditAllowed,
   type CauseV2EditMethod } from "@/lib/cause-v2-edit";
@@ -436,7 +437,7 @@ export async function causeV2CheckEdit(transactionHashValue: unknown) {
     const contractIds = pinnedCauseV2ContractIds();
     if (!contractIds.length) throw new Error("Cause v2 is not configured.");
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
-      .select("contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
+      .select("contract_id,campaign_id,action,status,transaction_hash,transaction_xdr,payload,receipt")
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", contractIds)
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
@@ -453,7 +454,7 @@ export async function causeV2CheckEdit(transactionHashValue: unknown) {
       if (coverPath) await discardCauseV1CoverEditAsset(wallet.ownerId, data.campaign_id, coverPath, contractId);
       return { ok: false as const, failed: true as const, hash: stored, error: "The cause edit transaction failed. Review the details and try again." };
     }
-    const status = await submittedTransactionStatus(stored);
+    const status = await submittedTransactionStatus(stored, preparedMaxTime(String(data.transaction_xdr)));
     if (!status.ok) {
       await setEditOperation(wallet.ownerId, wallet.address, contractId, stored, status.pending ? "pending" : "failed");
       if (status.pending) return { ok: false as const, pending: true as const, hash: stored, link: txLink(stored),

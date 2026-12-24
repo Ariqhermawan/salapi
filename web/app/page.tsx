@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import { shortOverWhole } from "@/lib/cause-v2-catalog";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -208,17 +209,18 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       // No cause is open for donations: ask the Causes catalog whether any cause is listed at all, so Home says
       // "none open right now" rather than "no causes yet" while causes wait for proof or payout.
       const listed: HomeListedCauses = result.causes.length > 0 || openHomeCauses(result).length > 0 ? true
-        : await readHomeListedCauses(request.signal).catch(() => null);
+        : result.partial ? null : await readHomeListedCauses(request.signal).catch(() => null);
       if (!request.signal.aborted) {
-        const next = { status: "ready" as const, ...result, listed };
         // The same answer keeps the drawn catalog (and the strip read for it); a changed one replaces both.
         const drawn = lastPublic.catalog;
+        const next = { status: "ready" as const, ...result, listed,
+          ...(result.partial && drawn?.status === "ready" && !drawn.partial ? { partial: undefined, causes: shortOverWhole(drawn.causes, result.causes, cause => cause.id) } : {}) };
         // A warm copy can be older than the causes the page or this device drew: the newer figures stay.
         if (drawn?.status === "ready" && BigInt(next.now) < BigInt(drawn.now)) return result.now;
         const same = drawn?.status === "ready" && JSON.stringify(drawn) === JSON.stringify(next);
         if (!same) lastPublic.catalog = next;
         setCatalog(current => same && current === drawn ? current : next);
-        keepPublicCopy("catalog", next);
+        if (!result.partial) keepPublicCopy("catalog", next);
         keepLiveMark(dollarsOnlyNow.current);
         return result.now;
       }

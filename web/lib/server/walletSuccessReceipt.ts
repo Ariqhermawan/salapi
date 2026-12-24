@@ -1,6 +1,6 @@
 import "server-only";
 import { currentWalletActivity } from "./walletActivity";
-import { USDC_WITHDRAWAL_FEE_WALLET } from "../usdc";
+import { isWithdrawalFee } from "../usdc";
 import { parseWalletActivityDetailId, type WalletActivityIdentity, type WalletActivityItem } from "../wallet-activity";
 
 export type WalletSuccessKind = "send" | "withdraw" | "topup";
@@ -18,7 +18,7 @@ function fits(kind: WalletSuccessKind, item: WalletActivityItem) {
   if (kind === "topup") return item.direction === "received";
   if (item.direction !== "sent") return false;
   // A USDC withdrawal also pays Salapi's fee wallet; the receipt is the payment to the person's destination.
-  return kind === "send" ? item.context === undefined : item.counterparty !== USDC_WITHDRAWAL_FEE_WALLET;
+  return kind === "send" ? item.context === undefined : !isWithdrawalFee(item.counterparty, item.amountStroops);
 }
 
 /** A bare transaction hash names its movements through public Horizon, as Activity ids: each classic payment, and each

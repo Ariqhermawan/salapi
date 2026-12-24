@@ -30,10 +30,10 @@ function tickerCampaignV5(raw: unknown): CauseV2TickerCampaign & { config: { tok
  * open on Stellar here, the same way the Home catalog checks them, so a request cannot read the donations of an
  * unlisted, paused or closed cause. Never throws. `deployment` is the namespace's deployment (Cause v2 for the
  * cause-campaign-v2 route, Cause v5 for its own, whose gifts are in the same table); each campaign must carry that
- * deployment's token.
+ * deployment's token. `perCause`: more rows than the strip's two, for one cause's popup.
  */
 export async function publicCauseV2TickerPage(ids: readonly string[],
-  deployment: CauseDeployment | null = causeDeployment("v2")): Promise<CauseV2TickerResult> {
+  deployment: CauseDeployment | null = causeDeployment("v2"), perCause?: number): Promise<CauseV2TickerResult> {
   const unavailable = { ok: false as const, error: "Recent donations are unavailable." };
   if (isLocalPreview || !supabaseAdminConfigured()) return unavailable;
   try {
@@ -73,7 +73,7 @@ export async function publicCauseV2TickerPage(ids: readonly string[],
       },
       usernameOf: wallet => readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(wallet)]),
       photos: candidates => readPublicAccountPhotoVersions(candidates),
-    }, deployment?.key);
+    }, deployment?.key, perCause);
     return { ok: true, page };
   } catch {
     return unavailable;

@@ -12,7 +12,16 @@ export type CauseV2CatalogResult = {
     nextOffset: string | null;
     causes: CauseV2CatalogCause[];
   };
+  /** A cause on this page could not be read on Stellar, so the list is short: never kept, cached or added up. */
+  partial?: true;
 } | { ok: false; error: string };
+
+/** A whole list whose new read came back short (`partial`): every cause that was read is new, the one it misses stays as
+ *  drawn. So a donor's gift shows while another cause cannot be read. */
+export function shortOverWhole<T>(drawn: readonly T[], short: readonly T[], keyOf: (row: T) => string): T[] {
+  const read = new Map(short.map(row => [keyOf(row), row]));
+  return drawn.map(row => read.get(keyOf(row)) ?? row);
+}
 
 /**
  * [C8] What every public catalog page (`/api/public/cause-campaign-v1|v2|v3/catalog`) says about its namespace, from the

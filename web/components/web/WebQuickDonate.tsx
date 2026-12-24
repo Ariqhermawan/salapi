@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine } from "@remixicon/react";
+import { RiArrowLeftSLine, RiBookOpenLine, RiCloseLine, RiExpandDiagonalLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
 import AccountAvatar from "@/components/AccountAvatar";
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
@@ -24,7 +24,7 @@ import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import type { AmountCarried } from "@/lib/ui/useLocalAmount";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
-import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickRecent } from "./WebQuickStory";
+import { QuickOrganizer, QuickRecent, QuickStoryArticle, useQuickGifts, type QuickJump } from "./WebQuickStory";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
@@ -89,7 +89,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const photos = usePublicAccountPhotos([wallet]);
   const ratings = usePublicOrganizerRatings([wallet], wallet);
   // Read once, for the photos and for the story, so the story opens with its gifts in place.
-  const recent = useQuickRecent(cause.id, giftAt);
+  const { recent, comments } = useQuickGifts(cause.id, giftAt);
   const rating = wallet ? ratings.get(wallet) : undefined;
   const progress = homeCauseProgress(cause);
   // The cause's photos play as a story (owner, 16 Dec 2026: the popup showed bars but nothing moved and no swipe; 15:10
@@ -102,12 +102,16 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const article = useRef<HTMLElement>(null);
   const readButton = useRef<HTMLButtonElement>(null);
   const toggled = useRef(false);
-  const turn = (next: "photos" | "story") => { toggled.current = true; setMode(next); };
-  // The story opens at its top with focus on it; back on the photos, focus returns to Read full story.
+  const [jump, setJump] = useState<QuickJump>(null);
+  const turn = (next: "photos" | "story", at: QuickJump = null) => { toggled.current = true; setJump(at); setMode(next); };
+  // The story opens at its top with focus on it, or at the comments asked for (QuickStoryArticle `jump`, which has run by
+  // now unless the story is still read); back on the photos, focus returns to Read full story.
   useEffect(() => {
-    if (mode === "story") { if (article.current) { article.current.scrollTop = 0; article.current.focus({ preventScroll: true }); } }
-    else if (toggled.current) readButton.current?.focus();
+    const node = article.current;
+    if (mode === "photos") { if (toggled.current) readButton.current?.focus({ preventScroll: true }); }
+    else if (node && !node.contains(document.activeElement)) { node.scrollTop = 0; node.focus({ preventScroll: true }); }
   }, [mode]);
+  const onComments = (gift?: string) => turn("story", { gift });
   const onStoryKey = (event: KeyboardEvent<HTMLElement>) => {
     if (slides.length < 2 || event.target !== event.currentTarget) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); story.step(event.key === "ArrowLeft" ? -1 : 1); }
@@ -182,11 +186,14 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     shut();
     router.push(`/signin?next=${encodeURIComponent(causeV2DonatePath(cause.id, "amount", amount))}`);
   };
-  // A page link in the popup (Full page, View profile) closes the popup first, then opens the page (owner, 16 Dec 2026:
-  // the popup stayed on top for a moment while the cause page loaded; 17 Dec: it stayed over the organizer's profile).
+  // A page link in the popup (its title, Full page, See all comments, View profile) closes the popup first, then opens
+  // the page (owner, 16 Dec 2026: the popup stayed on top for a moment while the cause page
+  // loaded; 17 Dec: it stayed over the organizer's profile). While a gift is on its way they open nothing, like X and Esc:
+  // the page would take the donation frame with it. A new tab always opens.
   const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || locked()) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (locked()) return;
     leaving.current = true;
     shut();
     router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));
@@ -237,24 +244,30 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
         <div className={styles.quickCopy} inert={reading}>
           {/* Over the photo, not above the frame (owner's QA, 17 Dec 2026, 00:30 WIB): in the right column it left the frame
               457 px at 1707 × 932, under Amount's chips and Pay from. Shown on every step, so the photo side never jumps. */}
-          <QuickRecent causeId={cause.id} feed={recent} />
-          <h2>{cause.title}</h2>
+          <QuickRecent causeId={cause.id} feed={recent} fit onComments={onComments} />
+          <h2><Link href={homeCauseHref(cause.id)} onClick={openPage} data-testid="web-quick-title">{cause.title}</Link></h2>
           {cause.organizer?.place ? <p>{cause.organizer.place}</p> : null}
           <span className={styles.quickFund}><span className={styles.bar} aria-hidden="true"><i style={{ width: `${Math.min(100, progress)}%` }} /></span>
             <b>{webCopy(locale, "{n}% of goal", { n: progress })}</b></span>
-          <button ref={readButton} type="button" className={styles.ghost} onClick={() => turn("story")} data-testid="web-quick-read-story">
-            <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
+          <span className={styles.quickActions}>
+            <button ref={readButton} type="button" className={styles.ghost} onClick={() => turn("story")} data-testid="web-quick-read-story">
+              <RiBookOpenLine size={18} aria-hidden="true" />{webCopy(locale, "Read full story")}</button>
+            <Link href={homeCauseHref(cause.id)} className={styles.quickFull} onClick={openPage} data-testid="web-quick-full-page">
+              <RiExpandDiagonalLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Full page")}</Link>
+          </span>
         </div>
         <article ref={article} className={styles.quickStory} inert={!reading} tabIndex={-1} aria-label={webCopy(locale, "Read full story")}
           data-testid="web-quick-story">
-          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} />} ready={!!recent} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating} /> : null}
+          <QuickStoryArticle cause={cause} recent={<QuickRecent causeId={cause.id} feed={recent} onComments={onComments} />} ready={!!recent}
+            comments={comments} onOpenPage={openPage} jump={jump} organizer={name ? <QuickOrganizer name={name} photoUrl={wallet ? photos.get(wallet) ?? null : null} rating={rating} /> : null}
             shot={<div className={`${styles.storyShot} ${reading ? story.frameClass : ""}`} {...(reading ? story.frame : null)}
               tabIndex={reading && slides.length > 1 ? 0 : undefined} onKeyDown={reading ? onStoryKey : undefined}
               aria-label={slides.length > 1 ? t("Photo {n} of {total}", { n: story.at + 1, total: slides.length }) : undefined}>
               {reading ? <WebStoryPhotos story={story} photos={slides} sizes="560px" minWidth={640} /> : null}
               <button type="button" className={styles.storyBack} onClick={() => turn("photos")}>
                 <RiArrowLeftSLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Photos")}</button>
-              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={openPage}>{webCausesCopy(locale, "Full page")}</Link>
+              <Link href={homeCauseHref(cause.id)} className={styles.storyFull} onClick={openPage}>
+                <RiExpandDiagonalLine size={18} aria-hidden="true" />{webCausesCopy(locale, "Full page")}</Link>
             </div>} />
         </article>
       </section>

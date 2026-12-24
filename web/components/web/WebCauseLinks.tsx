@@ -16,7 +16,10 @@ let openCauses: Promise<HomeCause[]> | null = null;
 /** The open causes, read once per page load and again after a failed read (ponytail: no refresh; a cause that closed
  *  since then still opens Quick donate, whose own flow then says it no longer takes gifts). */
 function readOpenCauses(): Promise<HomeCause[]> {
-  openCauses ??= readPublicHomeCauses(new AbortController().signal).then(openHomeCauses).catch(() => { openCauses = null; return []; });
+  openCauses ??= readPublicHomeCauses(new AbortController().signal).then(catalog => {
+    if (catalog.partial) openCauses = null; // A short list is not kept.
+    return openHomeCauses(catalog);
+  }).catch(() => { openCauses = null; return []; });
   return openCauses;
 }
 

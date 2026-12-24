@@ -97,7 +97,7 @@ export async function scanDisasterV4Activity(provider: Provider, { vaultId, caus
   vaultId: string; causeV2Id: string; sacId: string;
   /** K14: the split-claims cause contract (route prefix v4) that pays this vault too; its fees link to `/cause/v4-<id>`. */
   causeV4Id?: string;
-  /** The tip router that pays this vault 1% of every tip (CONTRACTS.tipRouterUsdc, the USDC vault only). */
+  /** The tip router that paid this vault 1% of every tip (CONTRACTS.tipRouterUsdcV1, the USDC vault only). */
   tipRouterId?: string;
 }): Promise<DisasterV4Activity> {
   const health = await provider.getHealth();

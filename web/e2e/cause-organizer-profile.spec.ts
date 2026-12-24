@@ -166,7 +166,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(rows.nth(1)).not.toContainText("Books for Barangay Malaya");
   await expect(rows.nth(2)).toContainText("Books for Barangay Malaya");
   await expect(tips).toContainText(given);
-  await expect(tips).toContainText("1% to disaster relief");
+  await expect(tips).toContainText("98% to them and 2% to Salapi.");
   await rows.nth(2).getByRole("button", { name: "Details" }).click();
   await expect(tipSheet).toContainText(given);
   await expect(tipSheet).not.toContainText("Organizer received");
@@ -180,7 +180,7 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await tips.getByRole("button", { name: "Refresh activity" }).click();
   await expect(rows).toHaveCount(1);
   await expect(tips).toContainText(given);
-  await expect(tips).not.toContainText("disaster relief");
+  await expect(tips).not.toContainText("98% to them");
 
   // Activity · Organizer: what the organizer did, a green check only where Stellar confirms it.
   await panels.getByRole("button", { name: "Organizer", exact: true }).click();

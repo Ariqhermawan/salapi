@@ -46,7 +46,6 @@ import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_M
 import { trackOnce } from "@/lib/analytics";
 import { textBytes } from "@/lib/text-bytes";
 import PrototypeFeeStory, { organizerFeeStory, organizerStoryStart } from "./PrototypeFeeStory";
-import DonorFeeInfo from "@/components/cause/DonorFeeInfo";
 import CauseCreateLiveScreen from "./CauseCreateLiveScreen";
 import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
@@ -74,8 +73,7 @@ const STAGES_MAX = 6;
 const STAGE_TITLE_MAX = 40;
 const MEDIA_MIN = 3;
 const MEDIA_MAX = 7;
-const VAULT_BPS = 100;
-const SALAPI_BPS = 100;
+const SALAPI_BPS = 200;
 const ORGANIZER_FEE_MAX_BPS = 500;
 /** Who the cause is for: one of three, saved in English and shown in the reader's language (owner decision 9 Dec 2026:
  *  a picker in place of source's free text). Each sets the Name field's hint (source `NAME_HINT`). */
@@ -109,19 +107,18 @@ function parseCents(text: string): number | null {
   const [whole, fraction = ""] = text.split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
-/** Source `splitDonation` (store.ts): each fee rounded to the nearest cent, the cause gets the rest. `v5`: both parts of 1%
- *  are Salapi's on a Cause v5, so they are one fee, rounded once. */
-function splitDonation(cents: number, organizerFeeBps: number, v5 = false) {
+/** Source `splitDonation` (store.ts): each fee rounded to the nearest cent, the cause gets the rest. Salapi's fee is one of 2%,
+ *  rounded once, on every kind of cause (Ariq, 24 and 25 Dec 2026). */
+function splitDonation(cents: number, organizerFeeBps: number) {
   const share = (bps: number) => Math.round(cents * bps / 10_000);
-  const vault = v5 ? 0 : share(VAULT_BPS);
-  const salapi = share(v5 ? VAULT_BPS + SALAPI_BPS : SALAPI_BPS);
+  const salapi = share(SALAPI_BPS);
   const organizerFee = share(Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS));
-  return { donation: cents, vault, salapi, organizerFee, campaignReceives: cents - vault - salapi - organizerFee };
+  return { donation: cents, salapi, organizerFee, campaignReceives: cents - salapi - organizerFee };
 }
 /** Cause v2 goals are net: funding closes once what the cause keeps reaches the goal. So "if the goal is
  *  reached" starts from the smallest donated total whose split leaves the goal, in whole cents. */
 function splitForNetGoal(goalCents: number, organizerFeeBps: number) {
-  const keepBps = 10_000 - VAULT_BPS - SALAPI_BPS - Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS);
+  const keepBps = 10_000 - SALAPI_BPS - Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS);
   let gross = Math.ceil(goalCents * 10_000 / keepBps);
   while (splitDonation(gross, organizerFeeBps).campaignReceives < goalCents) gross += 1;
   while (gross > goalCents && splitDonation(gross - 1, organizerFeeBps).campaignReceives >= goalCents) gross -= 1;
@@ -545,12 +542,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const [mainPhotoUrl, setMainPhotoUrl] = useState<string | null>(restored?.mainPhotoUrl ?? null);
   const [done, setDone] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
-  // The fee header's i and each fee row's i (owner, 13 Dec 2026: as on Donate's review): the organizer story at that
-  // row's slide, or Donate's Disaster Vault sheet.
-  const [feeInfo, setFeeInfo] = useState<keyof typeof organizerStoryStart | "vault" | null>(null);
-  const feeStory = feeInfo === "vault" ? null : feeInfo;
-  const feeRowInfo = (key: "organizer" | "vault" | "platform" | "cause", label: string) => <button className={styles.feeInfo} type="button"
-    aria-label={label} aria-haspopup="dialog" onClick={() => setFeeInfo(key)}><RiInformationFill size={16} aria-hidden="true" /></button>;
+  // The fee header's i and each fee row's i (owner, 13 Dec 2026: as on Donate's review): the organizer story at that row's slide.
+  const [feeStory, setFeeStory] = useState<keyof typeof organizerStoryStart | null>(null);
+  const feeRowInfo = (key: "organizer" | "platform" | "cause", label: string) => <button className={styles.feeInfo} type="button"
+    aria-label={label} aria-haspopup="dialog" onClick={() => setFeeStory(key)}><RiInformationFill size={16} aria-hidden="true" /></button>;
   const [persistError, setPersistError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -732,7 +727,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   useEffect(() => {
     if (!feeStory) return;
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setFeeInfo(null); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setFeeStory(null); };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [feeStory]);
@@ -1102,7 +1097,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   const feeBps = Math.round(fee * 100);
-  const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps, v5) : null;
+  const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
   const feeLabel = `${fee.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const finishLocalPreview = async () => {
     if (saving) return;
@@ -1412,7 +1407,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         <FieldHint>{daysUntilEnd === null ? " " : c(daysUntilEnd === 1 ? "{days} day from today." : "{days} days from today.", { days: daysUntilEnd })}</FieldHint>
         <div className={styles.feeHeader}>
           <label htmlFor="cause-fee">{c("Organizer fee")}</label>
-          <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeInfo("story")}><RiInformationFill size={16} aria-hidden="true" /></button>
+          <button className={styles.feeInfo} type="button" aria-label={c("What is the organizer fee?")} aria-haspopup="dialog" onClick={() => setFeeStory("story")}><RiInformationFill size={16} aria-hidden="true" /></button>
           <output htmlFor="cause-fee" className={styles.feeValue}>{feeLabel}</output>
         </div>
         <input id="cause-fee" className={styles.range} type="range" min="0" max="5" step="0.5" value={fee} aria-valuetext={feeLabel} style={{ "--fill": `${fee * 20}%` } as CSSProperties} onChange={event => setFee(Number(event.target.value))} />
@@ -1422,9 +1417,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           {projection ? <dl>
             <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}<span className={styles.feeSlot} aria-hidden="true" /></dd></div>
             <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}{feeRowInfo("organizer", c("What is the organizer fee?"))}</dd></div>
-            {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. A Cause v5 has the one fee. */}
-            {!v5 && <div><dt>{c("Disaster relief · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the disaster relief share?"))}</dd></div>}
-            <div><dt>{v5 ? c("Salapi · 2%") : c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
+            {/* Salapi's one fee, as on Donate, each row with Donate's i. */}
+            <div><dt>{c("Salapi · 2%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
         </div>
@@ -1488,8 +1482,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       category={categoryLabel(category)} categoryArt={<CategoryArt name={category} size={24} />} photos={previewPhotos}
       goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")} wallet={wallet}
       place={location.trim()} />}
-    <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
-      vaultLabel={c("If the goal is reached")} vaultLink={false} />
     {portalHost && (reviewOpen || feeStory) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">
@@ -1504,10 +1496,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         {!pendingPublish && <button type="button" onClick={() => live ? void closeLaunchReview() : setReviewOpen(false)}>{c("Go back")}</button>}
       </section>
     </div>}
-    {feeStory && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeInfo(null); }}>
+    {feeStory && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget) setFeeStory(null); }}>
       <section className={`${styles.sheet} ${styles.storySheet}`} role="dialog" aria-modal="true" aria-label={c("Organizer fee")}>
         <div className={styles.handle} />
-        <PrototypeFeeStory slides={organizerFeeStory(c, v5)} start={organizerStoryStart[feeStory]} ariaLabel={c("Organizer fee")} onDone={() => setFeeInfo(null)} />
+        <PrototypeFeeStory slides={organizerFeeStory(c, v5)} start={organizerStoryStart[feeStory]} ariaLabel={c("Organizer fee")} onDone={() => setFeeStory(null)} />
       </section>
     </div>}
     </>, portalHost)}

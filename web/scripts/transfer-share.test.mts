@@ -88,15 +88,15 @@ function lines(texts: string[], lead: number, tail = 2) {
 }
 
 // A stand-in for the browser canvas that records what is written and drawn.
-type Drawn = { texts: string[]; images: string[]; paths: string[]; size: [number, number] };
+type Drawn = { texts: string[]; images: string[]; paths: string[]; size: [number, number]; /** The last image's width and height. */ box: number[] };
 function browser(options: { photo?: "ok" | "blocked" } = {}) {
-  const drawn: Drawn = { texts: [], images: [], paths: [], size: [0, 0] };
+  const drawn: Drawn = { texts: [], images: [], paths: [], size: [0, 0], box: [] };
   const context = {
     font: "16px sans-serif", fillStyle: "", textAlign: "left", textBaseline: "top", globalAlpha: 1,
     shadowColor: "", shadowBlur: 0, shadowOffsetY: 0,
     measureText(text: string) { const size = Number(/(\d+)px/.exec(this.font)?.[1] ?? 16); return { width: text.length * size * 0.55 }; },
     fillText(text: string) { drawn.texts.push(text); },
-    drawImage(image: { src: string }) { drawn.images.push(image.src); },
+    drawImage(image: { src: string }, ...at: number[]) { drawn.images.push(image.src); drawn.box = at.slice(-2); },
     createLinearGradient: () => ({ addColorStop() {} }),
     scale() {}, save() {}, restore() {}, beginPath() {}, roundRect() {}, arc() {}, clip() {}, fillRect() {}, rect() {}, translate() {},
     fill(path?: { d: string }) { if (path) drawn.paths.push(path.d); },
@@ -172,25 +172,26 @@ const gift = {
   cover: "https://photos.example/cover.png", title: "Clean water", amount: "$1", amountLine: "gave $1", destinationLine: "to Clean water",
   donor: { name: "@rina_p", photoUrl: "https://photos.example/me.png" },
   organizer: { label: "Organized by", name: "@maria_s", photoUrl: "https://photos.example/host.png" },
-  vault: { label: "Disaster Vault", line: "Gets 1% of this gift", art: "/prototype-ui/disaster-vault-funded-288.webp" },
+  fee: "Gets 2% of this gift",
 };
 
-test("the gift poster is 9:16 with the cause photo, the donor's and the organizer's photos, the amount, the cause and the vault's 1%", async () => {
+test("the gift poster is 9:16 with the cause photo, the donor's and the organizer's photos, the amount, the cause and Salapi's one fee of 2%", async () => {
   const { drawGiftPoster } = await import("../lib/cause-gift-poster.ts");
   const drawn = browser({ photo: "ok" });
   assert.ok(await drawGiftPoster(gift));
   assert.deepEqual(drawn.size, [1080, 1920]);
-  assert.deepEqual(drawn.texts, ["Salapi", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "@maria_s", "Disaster Vault", "Gets 1% of", "this gift"]);
+  assert.deepEqual(drawn.texts, ["Salapi", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "@maria_s", "Salapi", "Gets 2% of", "this gift"]);
   assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", gift.cover, gift.donor.photoUrl, gift.organizer.photoUrl,
-    gift.vault.art], "the vault's piggy bank sits beside its line, as on the Thank you card");
+    "/salapi-mark-prototype.svg"], "Salapi's mark sits beside its fee, as on the Thank you card");
+  assert.equal(drawn.box[0], drawn.box[1], "and keeps its square shape");
 });
 
 test("a gift poster photo that cannot be read falls back to the initial; a donor without a username draws no name and no photo", async () => {
   const { drawGiftPoster } = await import("../lib/cause-gift-poster.ts");
   let drawn = browser({ photo: "blocked" });
   assert.ok(await drawGiftPoster(gift));
-  assert.deepEqual(drawn.texts, ["Salapi", "R", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "M", "@maria_s", "Disaster Vault", "Gets 1% of", "this gift"]);
-  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", gift.vault.art]);
+  assert.deepEqual(drawn.texts, ["Salapi", "R", "@rina_p", "gave", "$1", "to Clean water", "Organized by", "M", "@maria_s", "Salapi", "Gets 2% of", "this gift"]);
+  assert.deepEqual(drawn.images, ["/illustrations/home-card-pattern.png", "/salapi-mark-prototype.svg", "/salapi-mark-prototype.svg"]);
   drawn = browser({ photo: "ok" });
   await drawGiftPoster({ ...gift, donor: null, amountLine: "I gave $1" });
   assert.deepEqual(drawn.texts.slice(0, 4), ["Salapi", "I gave", "$1", "to Clean water"]);

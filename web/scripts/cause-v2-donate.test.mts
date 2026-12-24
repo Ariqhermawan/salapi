@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
 import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent,
-  causeV2Reach, causeV2StatusWord, causeDaysLeft, preparedDonationMatches } from "../lib/cause-v2-view.ts";
+  causeV2Reach, causeV2StatusWord, causeDaysLeft, oneSalapiFee, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
 import { CAUSE_V42_COPY, causeCopy } from "../lib/i18n/cause-v42.ts";
 import { donateTipDraft } from "../lib/send-asset.ts";
@@ -94,6 +94,26 @@ test("Review splits the typed USD amount by the exact on-chain fee shares and th
   assert.equal(odd.vault + odd.salapi + odd.organizerFee + odd.campaignReceives, 333);
   assert.deepEqual(causeDonationCents(0, { gross: "1", vault: "0", salapi: "0", organizer: "0" }),
     { youPay: 0, vault: 0, salapi: 0, organizerFee: 0, campaignReceives: 0 });
+});
+
+// Ariq, 25 Dec 2026: Salapi's fee is 2%, one row. The older contracts take it as two parts of 1%; the parts are added in units.
+test("Salapi's one fee adds the contract's two parts before it is rounded to a cent, never two rounded cents", () => {
+  const shown = (cents: number, bps = 0) => causeDonationCents(cents, oneSalapiFee(causeDonateScreenSplit(cents, bps))!);
+  // $1.49: 1.49 cents twice is 2.98, so 3 cents; each part alone rounds to 1. $1.50: 1.5 twice is 3; each alone rounds to 2.
+  for (const [cents, apart] of [[149, 2], [150, 4]] as const) {
+    const parts = causeDonationCents(cents, causeDonateScreenSplit(cents, 0)!);
+    assert.equal(parts.vault + parts.salapi, apart, `${cents}: what two rounded rows added up to`);
+    assert.deepEqual(shown(cents), { youPay: cents, vault: 0, salapi: 3, organizerFee: 0, campaignReceives: cents - 3 });
+  }
+  for (let cents = 100; cents <= 2_000; cents += 1) for (const bps of [0, 250, 500]) {
+    const split = causeDonateScreenSplit(cents, bps)!, one = oneSalapiFee(split)!, row = causeDonationCents(cents, one);
+    assert.equal(BigInt(one.salapi), BigInt(split.vault) + BigInt(split.salapi), "the units are the contract's own");
+    assert.deepEqual([one.gross, one.organizer], [split.gross, split.organizer]);
+    assert.equal(row.salapi, Math.round(Number(one.salapi) / 100_000));
+    assert.equal(row.salapi + row.organizerFee + row.campaignReceives, cents);
+    assert.equal(causeDonationShares(one, "en").salapi, "2%");
+  }
+  assert.equal(oneSalapiFee(null), null);
 });
 
 test("each part's share comes from the exact chain split, shows a decimal only when needed and adds up to 100%", () => {

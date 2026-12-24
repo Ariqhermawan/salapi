@@ -28,7 +28,7 @@ only). Testnet settings read the same day: `maxEntryTTL` 3,110,400 ledgers (abou
 
 | Contract | Role now | Instance | Code | Holds | Keeper |
 |---|---|---|---|---|---|
-| Tip router `CCU6V6…M5CZW` | live (Tip) | 173.6 d | 173.6 d (`e22f349f`) | nothing | watched |
+| First tip router `CCU6V6…M5CZW` | live (Tip) until 25 Dec 2026, now replaced by `CDOLKW…D2UOF2` (same code), which the keeper watches | 173.6 d | 173.6 d (`e22f349f`) | nothing | no longer watched |
 | Username registry `CDDINU…WM4G3` | live (Send by @, sign-up) | 173.6 d | 173.6 d (`c1a40a40`) | names | watched |
 | Cause v2 · USDC `CAJB74…TLBH` | live (Causes) | 106.2 d | 106.2 d (`5ac646be`, shared with Cause v2 · XLM) | 2,479.31 USDC | watched + campaigns |
 | Disaster Vault · USDC `CCYTNW…LIU75` | live (Vault, Tip 1%) | 106.2 d | 106.2 d (`001feb5e`, shared with Vault · XLM) | 837.55 USDC | watched + spends, proposals |

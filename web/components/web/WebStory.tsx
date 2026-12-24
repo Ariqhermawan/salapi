@@ -109,10 +109,11 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
     return () => { node.removeEventListener("wheel", onWheel); window.clearTimeout(rest); };
   }, [node, movable]);
 
-  const press = useRef<{ x: number; y: number; at: number } | null>(null);
+  const press = useRef<{ x: number; y: number; at: number; still: boolean } | null>(null);
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || (event.target as Element).closest("a, button")) return;
-    press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    // A tap on a box over the photo (Recent donations) turns nothing; a swipe from it still does.
+    press.current = { x: event.clientX, y: event.clientY, at: event.timeStamp, still: !!(event.target as Element).closest("[data-story-still]") };
     // A release outside the frame still ends the press (and the hold).
     event.currentTarget.setPointerCapture(event.pointerId);
     setHeld(true);
@@ -124,7 +125,7 @@ export function useWebStory(count: number, { active = true, onEdge, entry = null
     if (!from) return;
     const dx = event.clientX - from.x;
     if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(event.clientY - from.y)) return step(dx < 0 ? 1 : -1);
-    if (event.timeStamp - from.at > HOLD_MS) return;
+    if (from.still || event.timeStamp - from.at > HOLD_MS) return;
     const box = event.currentTarget.getBoundingClientRect();
     step(event.clientX - box.left < box.width / 3 ? -1 : 1);
   };

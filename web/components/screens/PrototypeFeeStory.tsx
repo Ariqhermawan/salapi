@@ -10,25 +10,25 @@ export type FeeStorySlide = { title: string; body: string; art: string };
 const art = (name: string) => `/prototype-fee-story/story-${name}.png`;
 
 /** The fee, told to the person who opens a cause: source `ORGANIZER_STORY` (lib/feeStories.ts), Ariq's
- *  board "pov organizer", word for word. Cause v2 runs these terms: 0–5% organizer share, Salapi 1%,
- *  disaster relief 1%, released after three donors rate the proof. */
+ *  board "pov organizer", word for word. Causes v2 to v4 run these terms: 0–5% organizer share and
+ *  Salapi's 2%, half of it for its disaster aid fund (Ariq, 25 Dec 2026), released after three donors rate the proof. */
 const ORGANIZER_SLIDES = [
   { art: "work", title: "Helping is real work", body: "Shopping, packing, riding, delivering, posting proof. Running a cause takes your time, your energy and your money." },
-  { art: "split", title: "Where every donation goes", body: "At least 93% goes to the people you help. Up to 5% is your share, 1% keeps Salapi going and 1% goes to disaster relief." },
+  { art: "split-v5", title: "Where every donation goes", body: "At least 93% goes to the people you help. Up to 5% is your share, and Salapi's fee is 2%." },
   { art: "share", title: "Your share covers your work", body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and you receive it after your proof is confirmed." },
   { art: "gift", title: "Or make it 0%", body: "If your costs are covered, or you'd like to give your time as a gift, set it to 0%. Both choices are welcome." },
-  { art: "salapi", title: "1% keeps Salapi going", body: "It pays for the servers that keep your cause online and the salaries of the Salapi team, so they can look after their own families too." },
-  { art: "vault", title: "1% for disaster relief", body: "Every donation adds 1% to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
+  { art: "salapi", title: "Half of the 2% keeps Salapi going", body: "It pays for the servers that keep your cause online and the salaries of the Salapi team, so they can look after their own families too." },
+  { art: "vault", title: "The other half is for disaster aid", body: "On this kind of cause, half of Salapi's 2% goes to a shared emergency fund. When a disaster strikes, 20% of the fund goes to two NGOs working on that disaster." },
   { art: "helpers", title: "One helper inspires the next", body: "When helping pays fairly, more people can make it their work, and more families get help." },
 ] as const;
 /** Where each i in Create's fee preview opens the organizer story: the fee header at the start, each row at its own slide. */
 export const organizerStoryStart = { story: 0, cause: 1, organizer: 2, platform: 4 } as const;
 const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
 
-/** Cause v5's own terms: one Salapi fee of 2% and no share for disaster relief (Ariq, 24 Dec 2026), and the organizer's fee
+/** Cause v5's own terms: all of the 2% is Salapi's and no half is for disaster aid (Ariq, 24 Dec 2026), and the organizer's fee
  *  opens with proof photos, not with a donor rating. The slide left out comes after every start above. */
-const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { art?: string; title?: CauseOrganizerPhrase; body?: CauseOrganizerPhrase }>> = {
-  split: { art: "split-v5", body: "At least 93% goes to the people you help. Up to 5% is your share, and 2% keeps Salapi going." },
+const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { title?: CauseOrganizerPhrase; body?: CauseOrganizerPhrase }>> = {
+  "split-v5": { body: "At least 93% goes to the people you help. Up to 5% is your share, and 2% keeps Salapi going." },
   share: { body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and it opens after you add photos of what the money bought." },
   salapi: { title: "2% keeps Salapi going" },
 };
@@ -36,8 +36,8 @@ const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { art?:
 /** The organizer story in the reader's language. */
 export function organizerFeeStory(c: CauseOrganizerCopy, v5 = false): FeeStorySlide[] {
   return ORGANIZER_SLIDES.filter(slide => !v5 || slide.art !== "vault").map(slide => {
-    const { title, body, ...drawing } = { ...slide, ...(v5 ? V5_WORDS[slide.art] : null) };
-    return { title: c(title), art: art(drawing.art), body: c(body) };
+    const { title, body } = { ...slide, ...(v5 ? V5_WORDS[slide.art] : null) };
+    return { title: c(title), art: art(slide.art), body: c(body) };
   });
 }
 

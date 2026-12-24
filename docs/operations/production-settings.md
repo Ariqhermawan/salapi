@@ -57,3 +57,17 @@ Pantau di `admin.salapi.app/?section=ramp`: order yang terbuka lebih dari 30 men
 ## Sponsor fee jaringan
 
 Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR_MODE=on` dengan batas fee `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS`, sejak 22 Desember 2026 malam `1000000000` (100 XLM per transaksi, karena sewa data Testnet melonjak; sebelumnya 10 lalu 2,5 XLM). Akun sponsor `GB7IAQ…RJDU` membayar fee transaksi pengguna yang disiapkan dan dikonfirmasi (fee-bump) selama di bawah batas fee, 50 transaksi, dan 200 XLM per wallet per 24 jam (dua batas per wallet itu berlaku bersamaan). Pendaftaran baru berhenti saat akun sponsor tinggal 1.000 XLM. Di atas batas itu transaksi ditolak tanpa terkirim dan tidak pernah dibebankan ke XLM pengguna. Langkah trustline di layar referral belum disponsori. Sponsor juga membayar reserve akun wallet baru dan trustline dari Enable USDC manual, jadi wallet baru yang dibuat saat sign-in mulai dengan 0 XLM. Reserve wallet baru sudah terbukti di Production pada 8 Desember 2026: sign-up @sopranos mulai dengan 0 XLM, lalu pendaftaran username dan Send-nya dibayar sponsor. Donasi v3 dari wallet 0 XLM juga sudah terbukti pada 9 Desember 2026 (1 USDC dari @sopranos, fee dibayar sponsor). Enable USDC manual dari wallet 0 XLM belum diverifikasi. Trustline dari grant 100 USDC tetap disponsori treasury, dan akun yang belum ada saat grant berjalan dibuat oleh sponsor seperti saat sign-in, bukan Friendbot. Rincian, bukti, dan pertanyaan yang masih terbuka ada di [docs/usdc-migration/FEE-SPONSORSHIP.md](../usdc-migration/FEE-SPONSORSHIP.md). Mengubah atau mematikannya adalah keputusan Ariq, dikoordinasikan dengan Farrel yang meminta fitur ini. Wallet 0 XLM sudah ada sejak 8 Desember 2026, jadi mematikannya membuat wallet itu tidak bisa membayar fee.
+
+## Wallet fee Salapi
+
+Bagian "Wallet fee" di `admin.salapi.app/?section=fee-wallets` menampilkan fee yang terkumpul dan bisa memindahkan USDC Testnet dari wallet fee Salapi. Fee jaringannya dibayar sponsor fee di atas; saat sponsor mati, tidak ada yang dikirim dan XLM wallet itu tidak dipakai.
+
+| Setelan | Wallet | Arti |
+|---|---|---|
+| `SALAPI_FEE_WALLET_SECRET` | `USDC_WITHDRAWAL_FEE_WALLET` di `web/lib/usdc.ts` (utama) | Kunci wallet itu. Kosong atau kunci alamat lain: wallet hanya bisa dilihat. |
+| `SALAPI_FEE_WALLET_SECOND_SECRET` | `SALAPI_SECOND_FEE_WALLET` di `web/lib/usdc.ts` (kedua) | Sama, untuk wallet kedua. |
+
+- Isi hanya di environment Production, tidak pernah di Preview (ditolak di sana). Panel menyebut nama setelan yang kurang, tidak pernah isinya. Per 25 Desember 2026 keduanya belum dicek di Vercel.
+- Wallet lama (`SALAPI_FORMER_FEE_WALLET`) milik anggota tim, jadi hanya bisa dilihat dan tidak punya setelan kunci.
+- Tabel `fee_wallet_moves` (migrasi `20261225100000_fee_wallet_moves.sql`) harus ada dulu. Tanpa tabel itu saldo dan fee tetap tampil, tetapi tidak ada yang bisa dipindahkan.
+- Pemindahan yang tetap "Belum jelas" diperiksa lagi dari hash yang sama setiap kali panel dibuka. Cara menutupnya dengan tangan ada di komentar migrasi itu.

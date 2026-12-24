@@ -19,11 +19,7 @@ const modules = screenModules(["components/cause-v5/DonateScreen", "components/c
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
   "components/UsernameOnboarding": "{ __esModule: true, default: () => null }",
   "components/cause/CauseDonorComments": "{ CauseDonorCommentButton: () => null }",
-  // Salapi's mark is a plain square here, so what the screen makes of it can be measured.
-  "lib/cause-gift-poster": `{ POSTER_MARK: '/salapi-mark-prototype.svg', loadPosterImage: async () => {
-    const mark = document.createElement('canvas'); mark.width = mark.height = 28;
-    const pen = mark.getContext('2d'); pen.fillStyle = '#0000ff'; pen.fillRect(0, 0, 28, 28); return mark; },
-    drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }`,
+  "lib/cause-gift-poster": "{ drawGiftPoster: async input => { window.poster = JSON.stringify(input); return null; } }",
   "lib/ui/private-read": "{ keepActivityAfterWrite: async () => {} }",
   "lib/ui/useOwnAccountPhoto": "{ useOwnAccountPhoto: () => null }",
   "lib/ui/usePublicCauseOrganizer": "{ usePublicCauseOrganizer: () => null }",
@@ -85,14 +81,6 @@ for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refu
   await expect.poll(() => page.evaluate(() => (window as unknown as { poster?: string }).poster ?? "")).toContain(causeV5GiveCopy(locale)("Gets 2% at withdrawal"));
   const poster = await page.evaluate(() => (window as unknown as { poster: string }).poster);
   expect(poster).not.toMatch(/Vault|disaster/);
-  // Without a picture the poster draws the Vault's shield there. The poster stretches it to 3:2, so it is 3:2 already.
-  expect(await page.evaluate(async src => {
-    const image = new Image(); image.src = src; await image.decode();
-    const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
-    const pen = canvas.getContext("2d")!; pen.drawImage(image, 0, 0);
-    const row = pen.getImageData(0, image.height / 2, image.width, 1).data, inked = [...Array(image.width).keys()].filter(x => row[x * 4 + 3] > 0);
-    return { ratio: image.width / image.height, square: inked.length === image.height, centred: inked[0] === image.width - 1 - inked[inked.length - 1] };
-  }, (JSON.parse(poster) as { vault: { art: string } }).vault.art)).toEqual({ ratio: 1.5, square: true, centred: true });
 
   await open(page, locale, "/cause/v5-1", "Refund");
   const refund = causeV5RefundCopy(locale), card = page.getByTestId("cause-v5-refund");
@@ -213,7 +201,7 @@ for (const locale of LOCALES) test(`the stories behind the fee rows tell of the 
     await row.locator("button.info").click();
     const story = page.getByRole("dialog");
     stories.push(...await story.locator("strong, p").allInnerTexts());
-    // The older drawing of the split has a coin on its way to the disaster fund's safe.
+    // The first drawing of the split has a coin on its way to the disaster fund's safe.
     await expect(story.locator("img[src$='story-split.png'], img[src*=vault]")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(story).toHaveCount(0);
@@ -223,7 +211,7 @@ for (const locale of LOCALES) test(`the stories behind the fee rows tell of the 
   expect(stories.join("\n").match(/(?<!\d)2\s?%/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
 });
 
-// Both parts of a v5 tip's 2% go to Salapi's own two wallets, so its sheet names no disaster relief (every other cause's does).
+// Both parts of a v5 tip's 2% go to Salapi's own two wallets, so its sheet names no disaster aid (every other cause's i does).
 const TIP_TOLD = { en: "98% goes to the organizer, 2% to Salapi.", tl: "98% sa organizer, 2% sa Salapi.", id: "98% untuk penggalang dana, 2% untuk Salapi.", vi: "98% cho người tổ chức, 2% cho Salapi." };
 const OLD_TIP = /\b1\s?%|vault|disaster|sakuna|bencana|thiên tai/i;
 
@@ -243,7 +231,7 @@ const popup = screenModules(["components/web/WebQuickDonate"], {
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
-  "components/web/WebQuickStory": "{ QuickOrganizer: () => null, QuickRecent: () => null, QuickStoryArticle: () => null, useQuickRecent: () => null }",
+  "components/web/WebQuickStory": "{ QuickOrganizer: () => null, QuickRecent: () => null, QuickStoryArticle: () => null, useQuickGifts: () => ({ recent: null }) }",
   "components/web/GuestDonate": "{ __esModule: true, default: () => null }",
   "components/useGoogleDirect": "{ useGoogleDirect: () => ({ start: () => false }) }",
   "lib/ui/useLiveGiftAt": "{ useLiveGiftAt: () => '' }",

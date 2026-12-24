@@ -109,7 +109,7 @@ test("the migration is additive, service-role only, and the opt-in is written on
   assert.match(migration, /references public\.cause_campaign_v2_operations \(contract_id, transaction_hash\) on delete cascade/);
 
   const action = source("../app/cause-v2-actions.ts");
-  assert.match(action, /export async function causeV2ConfirmDonation\(intentId: string, showUsernameValue: unknown = false\) \{\n\s+try \{\n\s+const showUsername = showUsernameValue === true;/);
+  assert.match(action, /export async function causeV2ConfirmDonation\(intentId: string, showUsernameValue: unknown = false\) \{\n\s+let sent = "";\n\s+try \{\n\s+const showUsername = showUsernameValue === true;/);
   // Recorded after the operation row exists and before the transfer, for the intent's own owner.
   const save = action.indexOf("action: \"donate\", transactionHash: hash");
   const record = action.indexOf("await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });");
