@@ -172,21 +172,26 @@ async function seenSequence(address: string, sequence: bigint): Promise<boolean>
   return false;
 }
 
+/** Refuses what the exchange can't take now. Unless the claim `justLanded`, the money has been in Personal for a while, so
+ *  whether it is still there is read too: a payment it cannot cover would only fail. */
+export async function requireIncomeReady(row: CauseV5IncomeRow, causeWallet: string, justLanded = false): Promise<void> {
+  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, causeWallet], row.amount ?? 0n);
+  if (refusal) throw new CauseV5Refusal(refusal);
+  if (justLanded) return;
+  const account = await readTestnetAccount(row.walletAddress);
+  if (!account || row.amount === null || BigInt(testnetUsdcBalance(account).balanceUnits) < row.amount) throw new CauseV5Refusal("not_in_personal");
+}
+
 /**
  * Pays the exchange once from a `held` row: exactly the amount the claim paid, to the address and memo the organizer
  * approved, signed by their own Personal wallet. Returns the row as it stands afterwards. `claimSequence`: the claim landed
- * a moment ago under that number. Without it the money has been in Personal for a while, so whether it is still there is
- * read first: a payment it cannot cover would only fail.
+ * a moment ago under that number.
  */
 export async function sendIncome(row: CauseV5IncomeRow, causeWallet: string, claimSequence?: bigint): Promise<CauseV5IncomeRow> {
   const memo = parseExchangeMemo(row.memo);
   if (row.status !== "held" || row.amount === null || memo.type === "invalid") return row;
-  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, causeWallet], row.amount);
-  if (refusal) throw new CauseV5Refusal(refusal);
-  if (claimSequence === undefined) {
-    const account = await readTestnetAccount(row.walletAddress);
-    if (!account || BigInt(testnetUsdcBalance(account).balanceUnits) < row.amount) throw new CauseV5Refusal("not_in_personal");
-  } else if (!await seenSequence(row.walletAddress, claimSequence)) return row;
+  await requireIncomeReady(row, causeWallet, claimSequence !== undefined);
+  if (claimSequence !== undefined && !await seenSequence(row.walletAddress, claimSequence)) return row;
   const signer = await getAuthenticatedSigner(row.ownerId);
   if (signer.publicKey !== row.walletAddress) throw new CauseV5Refusal("not_owner");
   const payment = { source: row.walletAddress, destination: row.destination, amountStroops: row.amount, memo };

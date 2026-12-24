@@ -31,13 +31,77 @@ test("Send again asks first: the organizer may already have sent that money from
   await expect(review.getByText("If you already sent it to Binance yourself, this sends it a second time.")).toBeVisible();
   await review.getByRole("button", { name: "Close" }).click();
   await expect(review).toBeHidden();
-  expect(await asked(page)).toEqual([]);
+  expect(await asked(page), "opening it only asks for the review").toEqual(["prepareIncomeAgain"]);
 
   await card.getByRole("button", { name: "Send again" }).click();
   await review.getByRole("button", { name: /^Send \$[\d.]+ to Binance$/ }).click();
   await expect(card.getByText(/^Sent to Binance · /)).toBeVisible();
   await expect(review).toBeHidden();
-  expect(await asked(page)).toEqual(["sendIncomeAgain"]);
+  expect(await asked(page)).toEqual(["prepareIncomeAgain", "prepareIncomeAgain", "confirmIncomeAgain"]);
+});
+
+// Both cards of money that waits: a withdrawal in the cause's own wallet, and the fee and tips in Personal.
+for (const { state, region, title, prepare, confirm, sent } of [
+  { state: "not-sent", region: "Your donations", title: "Check before you send", prepare: "prepareSendAgain", confirm: "confirmSendAgain", sent: "Do you see" },
+  { state: "income-not-sent", region: "Fee and tips", title: "Send fee and tips to Binance", prepare: "prepareIncomeAgain", confirm: "confirmIncomeAgain", sent: "Sent to Binance" },
+]) {
+  test(`Send again shows the server's review, and nothing of the page's own: ${state}`, async ({ page }) => {
+    // The page was read a while ago; the review says what is saved now.
+    await open(page, state, `const ask = actions.${prepare};
+      actions.${prepare} = async id => ({ ...await ask(id), intentId: 'review-1', amountUnits: '123456789', memo: '4242', address: 'G' + 'B'.repeat(51) + 'WXYZ' });
+      const pay = actions.${confirm}; actions.${confirm} = id => { asked.push(id); return pay(${state === "not-sent" ? "view.withdrawals[0].id" : "id"}); };`);
+    const review = page.getByRole("dialog", { name: title });
+    await page.getByRole("button", { name: "Send again" }).click();
+    for (const figure of ["$12.34", "4242", /WXYZ$/]) await expect(review.getByText(figure).last()).toBeVisible();
+    await expect(review.getByText(/^It can't be reversed\. You can send this until \d/)).toBeVisible();
+    await review.getByRole("button", { name: "Send $12.34 to Binance" }).click();
+    await expect(review).toBeHidden();
+    await expect(page.getByText(sent).first()).toBeVisible();
+    expect(await asked(page)).toEqual([prepare, "review-1", confirm]);
+  });
+
+  test(`a review of Send again left open for two minutes says so, and only a new one can be sent: ${state}`, async ({ page }) => {
+    await page.clock.install();
+    await open(page, state);
+    const review = page.getByRole("dialog", { name: title }), send = review.getByRole("button", { name: /^Send \$/ });
+    await page.getByRole("button", { name: "Send again" }).click();
+    await page.clock.runFor(1_000);
+    await expect(send).toBeVisible();
+    await page.clock.runFor(120_000);
+    await expect(review.getByRole("alert")).toHaveText("This took too long, so nothing was sent. Check it and try again.");
+    await expect(send).toHaveCount(0);
+    await review.getByRole("button", { name: "Try again" }).click();
+    await page.clock.runFor(1_000);
+    await expect(review.getByRole("alert")).toHaveCount(0);
+    await send.click();
+    await page.clock.runFor(1_000);
+    await expect(page.getByText(sent).first()).toBeVisible();
+    expect((await asked(page)).filter(name => name !== "reconcile")).toEqual([prepare, prepare, confirm]);
+  });
+
+  test(`a review the server refuses is not sent again by itself: ${state}`, async ({ page }) => {
+    await open(page, state, `actions.${confirm} = async () => { asked.push('${confirm}'); return { ok: false, code: 'expired', view }; };`);
+    const review = page.getByRole("dialog", { name: title });
+    await page.getByRole("button", { name: "Send again" }).click();
+    await review.getByRole("button", { name: /^Send \$/ }).click();
+    await expect(review.getByRole("alert")).toHaveText("This took too long, so nothing was sent. Check it and try again.");
+    await expect(review.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(await asked(page)).toEqual([prepare, confirm]);
+  });
+}
+
+test("the card says why the payment after the claim was refused", async ({ page }) => {
+  await open(page, "income-refused");
+  const card = page.getByRole("region", { name: "Fee and tips" });
+  await expect(card.getByText("The network fee is too high right now. Nothing was sent. Try again later.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Send again" })).toBeVisible();
+});
+
+test("the card says it when a claim's amount can't be read any more, and nothing will be sent on", async ({ page }) => {
+  await open(page, "income-unknown-amount");
+  const card = page.getByRole("region", { name: "Fee and tips" });
+  await expect(card.getByText("we couldn't read the exact amount, so Salapi won't send them on to Binance.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Send again" })).toHaveCount(0);
 });
 
 for (const [reason, says] of [["address_not_confirmed", "You withdraw to a different address now"], ["passkey_wallet", "Your wallet uses a passkey now"],

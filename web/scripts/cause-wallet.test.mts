@@ -114,7 +114,7 @@ test("only causeWallet.ts, account deletion's row count and the migration name t
   // The signers answer only whether Stellar confirmed the payment, and take the id of a saved row: no amount or address.
   assert.deepEqual([...code.matchAll(/^export async function \w+[\s\S]*?\): Promise<([^>]+)>/gm)].map(match => match[1]),
     ["{ publicKey: string }", "{ publicKey: string }", "void", "boolean", "boolean"]);
-  assert.match(code, /sendCauseForward\(\{ withdrawalId, ownerId \}: \{ withdrawalId: string; ownerId: string \}\)/);
+  assert.match(code, /sendCauseForward\(\{ withdrawalId, ownerId, reviewed \}: \{ withdrawalId: string; ownerId: string; reviewed: string \}\)/);
   assert.match(code, /sendCauseReturn\(\{ returnId \}: \{ returnId: string \}\)/);
   assert.equal(code.match(/\.sign\(/g)?.length, 1);
   assert.equal(code.match(/submitSignedPayment\(/g)?.length, 1);

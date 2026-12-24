@@ -204,7 +204,7 @@ test("each donor whose money was in the stopped withdrawal takes back their part
 test("nothing of a stopped cause goes to the exchange any more, before or after donors take theirs", async () => {
   const w = await stopped(), id = String(w.rows().at(-1)!.id), sent = w.chain.forwards.length, actions = () => as(w, ORGANIZER.publicKey()).actions;
   const refused = async () => {
-    assert.equal(await code(actions().causeV5SendAgain(id)), "frozen");
+    assert.equal(await code(actions().causeV5PrepareSendAgain(id)), "frozen");
     assert.equal(await code(actions().causeV5PrepareAddress({ withdrawalId: id, ...EXCHANGE, memo: "9" })), "frozen");
     await actions().causeV5Reconcile(ID);
     assert.deepEqual([w.chain.forwards.length, w.chain.exchangePayments.length], [sent, 1]);

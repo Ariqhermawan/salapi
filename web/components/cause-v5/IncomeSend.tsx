@@ -5,19 +5,20 @@
 // the page says so. Every amount and address is the server's.
 import Link from "next/link";
 import { RiCheckLine, RiErrorWarningLine, RiTimeLine } from "@remixicon/react";
-import { ListRow, Rows, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { problemText, readBack, type ScreenProblem } from "@/lib/cause-v5-form";
-import type { CauseV5IncomeSend, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult } from "@/lib/cause-v5-view";
+import type { CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcList as money } from "@/lib/usdc-money";
-import { cx, ends, ExchangeMark, receiptHref, useCauseV5 } from "./parts";
+import { cx, ends, receiptHref, useCauseV5 } from "./parts";
+import SendAgain, { ReviewRows, type Act } from "./SendAgain";
 import styles from "./CauseV5.module.css";
 
-export type IncomeTask = "income" | "again" | "keep";
+export type IncomeTask = "income" | "review" | "again" | "keep";
 type Props = {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions;
   /** What the page is doing now, and `act`, which does it and shows what came of it. */
-  busy: string | null; act: (kind: IncomeTask, work: () => Promise<CauseV5ViewResult>) => Promise<boolean>;
+  busy: string | null; act: Act<IncomeTask>;
   /** The review of this payment: nothing is sent before it. */
   problem: ScreenProblem | null; open: boolean; setOpen: (open: boolean) => void;
 };
@@ -26,16 +27,8 @@ type Props = {
 const told = (result: CauseV5ViewResult): CauseV5ViewResult =>
   !result.ok && result.code === "checking" && result.view?.income.last?.state === "checking" ? { ok: true, view: result.view } : result;
 
-/** Where the money goes and how much, the same in both reviews. */
-function ReviewRows({ to, amount, ex }: { to: Pick<CauseV5IncomeSend, "exchange" | "practice" | "address" | "memo">; amount: string; ex: string }) {
-  const { t } = useCauseV5();
-  return <Rows label={t("Check before you send")}>
-    <ListRow label={t("To")} value={<span className={styles.toRow}><ExchangeMark exchange={to.exchange} practice={to.practice} size={24} />{to.practice ? t("Practice exchange") : to.exchange === "binance" ? "Binance" : t("Another exchange")}</span>} />
-    <div className={kit.row}><span className={styles.rowLabel}>{t("Address")}</span><b className={styles.code}><span className="sr-only">{to.address}</span><span aria-hidden>{ends(to.address)}</span></b></div>
-    <div className={kit.row}><span className={styles.rowLabel}>{t("Memo")}</span><b className={styles.code}>{to.memo || t("No memo")}</b></div>
-    <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{amount}</b></div>
-  </Rows>;
-}
+/** The money waits in Personal and may still go on from here. */
+export const incomeWaits = ({ income: { last } }: CauseV5OrganizerView): boolean => last?.state === "not_sent" && last.again.allowed;
 
 /** Where the fee and tips sent to the exchange stand. What waits in Personal may be spent or sent from there meanwhile, and
  *  nobody can tell one dollar from another: so the card says only what Salapi did, and "Send again" is reviewed first. */
@@ -48,12 +41,8 @@ export function IncomeStatus({ view, actions, busy, act, problem, open, setOpen 
       : reason === "address_not_confirmed" ? t("You withdraw to a different address now, so Salapi won't send this to the old one.")
         : reason === "passkey_wallet" ? t("Your wallet uses a passkey now, so Salapi can't send this for you.")
           : reason === "withdrawal_in_flight" ? t("You can send this to {ex} once your last withdrawal has arrived.", { ex }) : null;
-
-  async function again(id: string) {
-    const done = await act("again", async () => told(await actions.sendIncomeAgain(id)
-      .catch(() => readBack(actions, view.routeId, now => now.income.recordsAvailable && now.income.last?.state !== "not_sent"))));
-    if (done) setOpen(false);
-  }
+  // What stopped it just now, when nothing above still does: it may be gone on the next try.
+  const refused = !why && last?.refused ? problemText(t, last.refused, ex) : null;
 
   return <>
     {BigInt(sentUnits) > 0n ? <p className={styles.good}><RiCheckLine size={16} aria-hidden />{t("Sent to {ex} · {amount}", { ex, amount: money(sentUnits) })}
@@ -65,18 +54,14 @@ export function IncomeStatus({ view, actions, busy, act, problem, open, setOpen 
       <div className={styles.standingHead}><RiErrorWarningLine size={20} aria-hidden /><b>{t("Not sent to {ex} yet", { ex })}</b></div>
       <p>{t("{amount} went to your Personal wallet. Salapi has not sent it on to {ex}.", { amount, ex })} {t("If you already sent it yourself, choose Keep it in Personal.")}</p>
       <p>{t("Address")} {ends(last.address)} · {last.memo ? t("memo {memo}", { memo: last.memo }) : t("no memo")}</p>
-      {why ? <p>{why}</p> : <WalletButton disabled={busy !== null} onClick={() => setOpen(true)}>{t("Send again")}</WalletButton>}
-      <WalletSheet open={open} title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income-again" closeLabel={t("Close")} closeDisabled={busy === "again"} onClose={() => setOpen(false)}
-        footer={<WalletButton busy={busy === "again"} disabled={why !== null} onClick={() => void again(last.id)}>{busy === "again" ? t("Sending…") : t("Send {amount} to {ex}", { amount, ex })}</WalletButton>}>
-        <div className={styles.sheet}>
-          <ReviewRows to={last} amount={amount} ex={ex} />
-          <p className={kit.paraSm}>{t("Salapi sends this from your Personal wallet. If you already sent it to {ex} yourself, this sends it a second time.", { ex })}</p>
-          <p className={styles.small}>{t("It can't be reversed.")}</p>
-          {why || problem ? <p className={cx(styles.small, styles.warn)} role="alert">{why ?? problemText(t, problem!, ex)}</p> : null}
-        </div>
-      </WalletSheet>
+      {refused ? <p role="status">{refused}</p> : null}
+      {why ? <p>{why}</p> : <SendAgain title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income-again" busy={busy} task="again" act={act} waits={incomeWaits}
+        note={t("Salapi sends this from your Personal wallet. If you already sent it to {ex} yourself, this sends it a second time.", { ex })}
+        prepare={() => actions.prepareIncomeAgain(last.id)} problem={problem} open={open} setOpen={setOpen}
+        confirm={intentId => actions.confirmIncomeAgain(intentId).catch(() => readBack(actions, view.routeId, now => now.income.recordsAvailable && !incomeWaits(now)))} />}
       <WalletButton kind="secondary" busy={busy === "keep"} disabled={busy !== null} onClick={() => void act("keep", () => actions.keepIncome(last.id))}>{t("Keep it in Personal")}</WalletButton>
-    </div> : last?.state === "failed" ? <p className={cx(styles.small, styles.warn)} role="status">{t("That didn't go through. Your fee and tips are still here.")}</p> : null}
+    </div> : last?.state === "failed" ? <p className={cx(styles.small, styles.warn)} role="status">{t("That didn't go through. Your fee and tips are still here.")}</p>
+      : last?.state === "unknown_amount" ? <p className={cx(styles.small, styles.warn)} role="status">{t("Your fee and tips went to your Personal wallet, but we couldn't read the exact amount, so Salapi won't send them on to {ex}. You can withdraw them from Home.", { ex })}</p> : null}
   </>;
 }
 

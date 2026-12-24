@@ -2,7 +2,7 @@ import "server-only";
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { parseExchangeMemo } from "@/lib/cause-v5-money";
-import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { CauseV5Refusal, forwardMark, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { type CauseForwardPayment, parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
@@ -161,15 +161,16 @@ async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "s
 
 /**
  * Sends the exchange payment of a withdrawal whose money is in its cause wallet (`held`), once. The amount, address and
- * memo come from the saved row, and the payment's hashes are saved before it is submitted: a request that loses that
- * save sends nothing. The address is read again first: it may have started to ask for a memo, or lost its USDC line,
- * since the review. So is the cause, last of all: Salapi may have stopped it while the payment was signed. True when
- * Stellar confirmed the payment. Any other outcome is unknown here, a refusal at sending included: the caller settles the
- * row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held` again.
+ * memo come from the saved row, which has to stand as it was `reviewed` (forwardMark), and the payment's hashes are saved
+ * before it is submitted: a request that loses that save sends nothing. The address is read again first: it may have
+ * started to ask for a memo, or lost its USDC line, since the review. So is the cause, last of all: Salapi may have stopped
+ * it while the payment was signed. True when Stellar confirmed the payment. Any other outcome is unknown here, a refusal at
+ * sending included: the caller settles the row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held`
+ * again.
  */
-export async function sendCauseForward({ withdrawalId, ownerId }: { withdrawalId: string; ownerId: string }): Promise<boolean> {
+export async function sendCauseForward({ withdrawalId, ownerId, reviewed }: { withdrawalId: string; ownerId: string; reviewed: string }): Promise<boolean> {
   const row = await readWithdrawal(withdrawalId, ownerId);
-  if (row?.status !== "held") return false;
+  if (row?.status !== "held" || forwardMark(row) !== reviewed) return false;
   const wallet = await walletOf(row);
   const memo = parseExchangeMemo(row.memo);
   if (memo.type === "invalid") throw new Error(UNAVAILABLE);

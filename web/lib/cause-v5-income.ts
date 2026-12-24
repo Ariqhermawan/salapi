@@ -90,11 +90,15 @@ export function incomeAgainBlock(campaign: Pick<CauseV5Campaign, "id" | "frozenA
 
 const capability = (reason: CauseV5BlockReason | null): CauseV5Capability => reason === null ? { allowed: true } : { allowed: false, reason };
 
-/** What the organizer sees of the newest send. One left in Personal is over: the card's own total tells it. So is one that
- *  never landed, once the same money moved another way. */
+const SHOWN: Record<CauseV5IncomeStatus, CauseV5IncomeSend["state"]> =
+  { claiming: "checking", sending: "checking", held: "not_sent", sent: "sent", not_claimed: "failed", kept: "unknown_amount" };
+
+/** What the organizer sees of the newest send. One they left in Personal is over: the card's own total tells it. So is one
+ *  that never landed, once the same money moved another way. One that stayed there because nobody can read what the claim
+ *  paid is told: they approved a payment that will not come. */
 function sendView(row: CauseV5IncomeRow | undefined, campaign: CauseV5Campaign, input: IncomeInput): CauseV5IncomeSend | null {
-  if (!row || row.status === "kept" || row.status === "not_claimed" && campaign.incomeClaimed !== row.claimedBefore) return null;
-  return { id: row.id, again: capability(incomeAgainBlock(campaign, input, row)), state: row.status === "sent" ? "sent" : row.status === "held" ? "not_sent" : row.status === "not_claimed" ? "failed" : "checking",
+  if (!row || row.status === "kept" && row.amount !== null || row.status === "not_claimed" && campaign.incomeClaimed !== row.claimedBefore) return null;
+  return { id: row.id, again: capability(incomeAgainBlock(campaign, input, row)), state: SHOWN[row.status],
     amountUnits: row.amount?.toString() ?? null, at: row.at, exchange: row.exchange, practice: row.practice, address: row.destination, memo: row.memo,
     hash: row.status === "sent" ? row.forwardHash : null };
 }

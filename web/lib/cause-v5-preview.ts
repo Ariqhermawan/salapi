@@ -8,7 +8,7 @@ import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
 import type { CauseV5Capability, CauseV5HomeRow, CauseV5IncomeSend, CauseV5Network, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 
 export const PREVIEW_STATES = ["f0", "empty", "small", "lost", "checking", "not-sent", "not-sent-more", "failed", "sent", "f1", "f2", "moved", "again", "last", "all-out", "report", "reviewing", "reviewing-held", "frozen", "frozen-held", "closed", "no-records", "no-fee",
-  "income-unconfirmed", "income-reviewing", "income-checking", "income-not-sent", "income-old-address", "income-stopped", "income-failed", "income-sent", "income-unread"] as const;
+  "income-unconfirmed", "income-reviewing", "income-checking", "income-not-sent", "income-old-address", "income-stopped", "income-failed", "income-sent", "income-unread", "income-refused", "income-unknown-amount"] as const;
 export type PreviewState = (typeof PREVIEW_STATES)[number];
 
 /** Valid Stellar addresses nobody holds a key for: the format check needs a real checksum. */
@@ -44,7 +44,7 @@ function prove(books: Books, at: number) { books.claimable += books.held; books.
 /** The open fee and tips claimed on their way to the exchange, as far as `state` says. */
 function sendIncome(books: Books, state: CauseV5IncomeSend["state"], at: number) {
   const amount = books.claimable;
-  books.income = { id: "i1", state, again: { allowed: true }, amountUnits: state === "failed" ? null : String(amount), at, exchange: "binance", practice: books.network === "testnet",
+  books.income = { id: "i1", state, again: { allowed: true }, amountUnits: state === "failed" || state === "unknown_amount" ? null : String(amount), at, exchange: "binance", practice: books.network === "testnet",
     address: PREVIEW_ADDRESS, memo: PREVIEW_MEMO, hash: state === "sent" ? HASH : null };
   if (state === "failed") return;
   books.moved += amount; books.claimable = 0n;
@@ -64,8 +64,9 @@ function booksFor(state: PreviewState, network: CauseV5Network): Books {
   }
   if (["f2", "moved", "again"].includes(state) || state.startsWith("income-")) prove(books, STARTED + 48 * hour);
   if (["moved", "again"].includes(state)) { books.moved = books.claimable; books.claimable = 0n; }
-  const on = ({ "income-checking": "checking", "income-not-sent": "not_sent", "income-old-address": "not_sent", "income-stopped": "not_sent", "income-failed": "failed", "income-sent": "sent", "income-unread": "sent" } as const)[state as "income-sent"];
+  const on = ({ "income-checking": "checking", "income-not-sent": "not_sent", "income-old-address": "not_sent", "income-stopped": "not_sent", "income-failed": "failed", "income-sent": "sent", "income-unread": "sent", "income-refused": "not_sent", "income-unknown-amount": "unknown_amount" } as const)[state as "income-sent"];
   if (on) sendIncome(books, on, STARTED + 49 * hour);
+  if (state === "income-refused" && books.income) books.income = { ...books.income, refused: "network_fee" };
   if (state === "again") withdraw(books, grossForArrival(usd(30), books.feeBps), "Poles and cables", "arrived", STARTED + 72 * hour);
   if (state === "last") withdraw(books, grossForArrival(usd(37), books.feeBps), "Poles and cables", "arrived", STARTED + 72 * hour);
   if (state === "all-out") withdraw(books, donated - first - second, "Poles and cables", "arrived", STARTED + 72 * hour);
@@ -154,6 +155,8 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
   let intent: { gross: bigint; note: string; first: boolean; address: string; memo: string; exchange: CauseV5Withdrawal["exchange"] } | null = null;
   const later = <T,>(value: () => T) => new Promise<T>(resolve => setTimeout(() => resolve(value()), 500));
   const answer = (change: () => void) => later((): CauseV5ViewResult => { change(); return { ok: true, view: viewOf(books) }; });
+  const again = (id: string, amountUnits: string, { exchange, practice, address, memo }: Pick<CauseV5IncomeSend, "exchange" | "practice" | "address" | "memo">) =>
+    later(() => ({ ok: true as const, intentId: id, expiresAt: Date.now() + 120_000, amountUnits, exchange, practice, address, memo }));
   const set = (id: string, next: CauseV5Withdrawal["state"]) => { books.withdrawals = books.withdrawals.map(row => row.id === id ? { ...row, state: next, hash: next === "sent" || next === "arrived" ? HASH : row.hash } : row); };
   return {
     checkDestination: ({ address }) => later(() => address === PREVIEW_ADDRESS ? { ok: true as const } : { ok: false as const, code: network === "testnet" ? "no_account" as const : "no_trustline" as const }),
@@ -173,7 +176,8 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
       setTimeout(land, 12_000); // The answer is lost at once, and the payment lands only after a few reads.
       return Promise.reject(new Error("lost"));
     },
-    sendAgain: id => answer(() => set(id, books.verified ? "arrived" : "sent")),
+    prepareSendAgain: id => { const row = books.withdrawals.find(one => one.id === id)!; return again(id, row.arriveUnits, row); },
+    confirmSendAgain: id => answer(() => set(id, books.verified ? "arrived" : "sent")),
     prepareAddress: input => later(() => {
       const row = books.withdrawals.find(({ id }) => id === input.withdrawalId)!, parts = withdrawSplit(BigInt(row.grossUnits), books.feeBps);
       intent = { gross: BigInt(row.grossUnits), note: row.note, first: true, address: input.address, memo: input.memo, exchange: input.exchange };
@@ -205,7 +209,8 @@ export function previewActions(state: PreviewState, network: CauseV5Network): Ca
     prepareIncomeSend: () => later(() => ({ ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, amountUnits: String(books.claimable),
       exchange: books.withdrawals[0].exchange, address: books.withdrawals[0].address, memo: books.withdrawals[0].memo })),
     confirmIncomeSend: () => answer(() => sendIncome(books, "sent", Date.now())),
-    sendIncomeAgain: () => answer(() => { if (books.income) { books.sentOn += BigInt(books.income.amountUnits ?? "0"); books.income = { ...books.income, state: "sent", hash: HASH }; } }),
+    prepareIncomeAgain: id => again(id, books.income?.amountUnits ?? "0", books.income!),
+    confirmIncomeAgain: () => answer(() => { if (books.income) { books.sentOn += BigInt(books.income.amountUnits ?? "0"); books.income = { ...books.income, state: "sent", hash: HASH }; } }),
     keepIncome: () => answer(() => { books.income = null; }),
   };
 }
