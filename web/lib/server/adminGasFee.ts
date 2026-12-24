@@ -33,7 +33,7 @@ export async function horizon(pathOrUrl: string): Promise<unknown> {
 }
 
 /** The sponsor's address: the derived key while it can be used, else NETWORK_FEE_SPONSOR_PUBLIC when that is valid. */
-function sponsorConfig() {
+export function sponsorConfig() {
   const live = networkFeeSponsor();
   // Read the key and cap even with the mode off, so the panel still shows the account after a rollback.
   const probe = live.state === "on" ? live : networkFeeSponsor({ ...process.env, NETWORK_FEE_SPONSOR_MODE: "on" });
