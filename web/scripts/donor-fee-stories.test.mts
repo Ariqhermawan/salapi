@@ -45,9 +45,9 @@ test("every story phrase is in Tagalog, Indonesian and Vietnamese, and the facts
 
 // Ariq, 25 Dec 2026: "the disaster vault is still there, it should be gone, because Salapi's fee is 2%". The older causes'
 // contracts and the first tip router send half of the 2% to the disaster aid fund, so only the platform story names it.
-test("no donor or tipper screen says \"Disaster relief\": one Salapi fee of 2%, whose story says where each half goes", () => {
-  // Left on purpose: the closed v1 and D4 screens, and the organizer's Manage, which another change owns.
-  const left = ["CampaignScreen.tsx", "CauseV1DonationScreen.tsx", "CauseV2ManageScreen.tsx"];
+test("no donor, tipper or organizer screen says \"Disaster relief\": one Salapi fee of 2%, whose story says where each half goes", () => {
+  // Left on purpose: the closed v1 and D4 screens.
+  const left = ["CampaignScreen.tsx", "CauseV1DonationScreen.tsx"];
   const root = new URL("../components/", import.meta.url);
   const said = (readdirSync(root, { recursive: true }) as string[]).filter(path => path.endsWith(".tsx"))
     // A text between tags, or the phrase of a dictionary call. The category "Disaster relief" is an entry of a list, never one of these.
