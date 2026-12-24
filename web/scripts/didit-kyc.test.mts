@@ -143,10 +143,10 @@ function clientOver(answer: (call: string, body: Record<string, unknown>, header
 }
 
 test("the client counts a person's own sessions only, and sends the idempotency key as a header", async () => {
-  const row = (session_id: string, vendor_data: string, created_at: string) => ({ session_id, vendor_data, created_at });
+  const row = (session_id: string, vendor_data: string, created_at: string) => ({ session_id, vendor_data, created_at, status: "In Progress", session_kind: "business" });
   const { calls, client } = clientOver((call, _body, headers) => call.startsWith("GET") ? [200, { results: [row("a", "v1", "2026-12-24T09:00:00Z"),
     row("b", "v1", "2026-12-24T07:59:59Z"), row("c", "v10", "2026-12-24T09:00:00Z")] }] : [201, { session_id: headers["idempotency-key"], url: "u" }]);
-  assert.deepEqual((await client.listSessions("v1", new Date("2026-12-24T08:00:00Z"))).map(item => item.sessionId), ["a"]);
+  assert.deepEqual(plain(await client.listSessions("v1", new Date("2026-12-24T08:00:00Z"))), [{ sessionId: "a", url: "", status: "In Progress", kind: "company" }]);
   assert.equal(calls[0], "GET /v3/sessions/?session_kind=all&vendor_data=v1&limit=50&date_from=2026-12-24");
   assert.equal((await client.createSession({ kind: "individual", vendorData: "v1", idempotencyKey: "key-1" }) as { sessionId: string }).sessionId, "key-1");
 });
@@ -229,16 +229,27 @@ function memoryRepository() {
   return repository;
 }
 
-/** Didit as a script: `decisions` is what it says about each session now. */
+/** Didit as a script: `decisions` is what it says about each session now. As Didit does, an idempotency key answers the same
+ *  request with its first session and any other with 409, and it lists a company's sessions without their link. */
 function fakeClient(decisions: Record<string, string>, url = "https://verify.didit.me/session/x") {
+  const keys = new Map<unknown, { body: string; index: number }>(), kinds: unknown[] = [];
+  const session = (index: number) => {
+    const sessionId = [session1, session2][index] ?? `cccccccc-bbbb-4ccc-8ddd-${String(index).padStart(12, "0")}`;
+    return { sessionId, url, status: decisions[sessionId] ?? "Not Started" };
+  };
   const client = {
     created: [] as Record<string, unknown>[], asked: 0, opened: 0, callback: undefined as string | undefined,
     async createSession(input: Record<string, unknown>) {
       client.created.push(input);
-      return { sessionId: [session1, session2][client.opened++] ?? `cccccccc-bbbb-4ccc-8ddd-${String(client.opened).padStart(12, "0")}`, url, status: "Not Started" };
+      const { idempotencyKey, ...rest } = input, body = JSON.stringify(rest), first = keys.get(idempotencyKey);
+      if (first && first.body !== body) throw new didit.DiditError(409);
+      const index = first?.index ?? client.opened++;
+      kinds[index] = input.kind;
+      if (idempotencyKey) keys.set(idempotencyKey, { body, index });
+      return session(index);
     },
-    async readDecision(id: string) { client.asked += 1; return { status: decisions[id], callback: client.callback }; },
-    async listSessions(): Promise<{ sessionId: string }[]> { return Array.from({ length: client.opened }, (_, index) => ({ sessionId: String(index) })); },
+    async readDecision(id: string) { client.asked += 1; return { status: decisions[id], callback: client.callback, session_url: url }; },
+    async listSessions() { return Array.from({ length: client.opened }, (_, index) => ({ ...session(index), ...(kinds[index] === "company" ? { url: "" } : {}), kind: kinds[index] })).reverse(); },
     async erase(): Promise<void> {},
   };
   return client;
@@ -376,21 +387,62 @@ test("two tabs starting at once end on one check: same request, same key, and th
   assert.equal(client.created[0].idempotencyKey, client.created[1].idempotencyKey);
   assert.match(String(client.created[0].idempotencyKey), /^[a-f0-9]{64}$/);
 
-  // Asked in another language, or while the first is still running, Didit answers 409: the saved check, else try again.
+  // Asked in another language, Didit answers 409: the second tap goes on with the session the first one opened.
   const h = await check();
-  h.decisions[session1] = "Expired"; h.decisions[session2] = "Not Started";
-  const open = h.client.createSession;
-  let first: unknown = null;
-  h.client.createSession = async input => {
-    if (first === input.idempotencyKey) throw new didit.DiditError(409);
-    first = input.idempotencyKey;
-    return open(input);
-  };
+  h.decisions[session1] = "Expired";
   const both = await Promise.all(["en", "vi"].map(language => kyc.createDiditKycSession(company, { ...h.deps, language })));
   assert.equal(h.client.opened, 2, "one new session, not two");
-  assert.ok(both.some(answer => answer.sessionId === session2));
-  assert.ok(both.every(answer => answer.sessionId === session2 || answer.code === "unavailable"), JSON.stringify(both));
-  assert.equal((await kyc.createDiditKycSession(company, { ...h.deps, language: "vi" })).sessionId, session2);
+  assert.deepEqual(both.map(answer => answer.sessionId), [session2, session2]);
+});
+
+test("a check Didit opened but Salapi could not save is what the next tap gets, from any screen and in any language", async () => {
+  for (const key of [individual, company]) for (const listDown of [false, true]) {
+    const repository = memoryRepository(), decisions: Record<string, string> = {}, client = fakeClient(decisions), noted: string[] = [];
+    const { write } = repository, list = client.listSessions, load = loadKyc(undefined, noted);
+    const start = (language: string, screen: string) => load.createDiditKycSession(key, { env, repository, client, language, callback: `https://salapi.app/you/kyc-tier?returnTo=${screen}` });
+    const lose = () => { repository.write = async (next, was) => {
+      if (next.sessionId !== was?.sessionId) throw new Error("Didit status could not be saved");
+      return write(next, was);
+    }; };
+    lose();
+    assert.equal((await start("en", "a")).code, "unavailable");
+    assert.equal(repository.rows.size, 0);
+    repository.write = write;
+    // Also when the first look at Didit's list fails, and its 409 is what says that a session is there.
+    if (listDown) client.listSessions = async () => { client.listSessions = list; throw new didit.DiditError(503); };
+    const taps = await Promise.all([start("id", "b"), start("vi", "c")]);
+    assert.deepEqual(taps.map(tap => tap.sessionId), [session1, session1]);
+    assert.equal(client.opened, 1, "one session, however it was asked for");
+    assert.equal(repository.rows.get(vendorOf(key))?.sessionId, session1);
+
+    // Asked again just as the lost one was, three times over, or while its link can't be read: still that one session.
+    const again = memoryRepository(), same = fakeClient({}), keep = again.write, read = same.readDecision;
+    const tap = () => load.createDiditKycSession(key, { env, repository: again, client: same });
+    again.write = async () => { throw new Error("Didit status could not be saved"); };
+    for (let lost = 0; lost < 3; lost++) assert.equal((await tap()).code, "unavailable");
+    again.write = keep;
+    if (key === company) {
+      same.readDecision = async () => { throw new didit.DiditError(503); };
+      assert.equal((await tap()).code, "unavailable");
+      same.readDecision = read;
+    }
+    assert.equal((await tap()).sessionId, session1);
+    assert.equal(same.opened, 1);
+
+    // Nor is a check of someone in the company taken for the company's own.
+    const other = memoryRepository(), people = fakeClient({}), listed = people.listSessions;
+    people.listSessions = async () => [...await listed(), { sessionId: session2, url: "https://verify.didit.me/session/y", status: "Not Started", kind: key === company ? "individual" : "company" }];
+    assert.equal((await load.createDiditKycSession(key, { env, repository: other, client: people })).sessionId, session1);
+
+    // One that ended before it was saved is not handed back, even to a tap that asks exactly as the lost one did.
+    decisions[session1] = "Declined";
+    lose();
+    assert.equal((await start("en", "a")).code, "unavailable");
+    decisions[session2] = "Expired";
+    repository.write = write;
+    assert.match(String((await start("en", "a")).sessionId), /^cccccccc-/);
+    assert.equal(client.opened, 3);
+  }
 });
 
 test("a late event on the ended check, just as the new one is saved, neither loses the new one nor a pass", async () => {

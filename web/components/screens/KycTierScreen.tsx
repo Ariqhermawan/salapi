@@ -8,7 +8,9 @@ import { useT } from "@/components/I18nProvider";
 import { Ico } from "@/components/ui/kit";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { causeV1DraftReturnPath } from "@/lib/cause-v1-route";
-import { KYC_LIVE as LIVE, readIdentityCheck, type IdentityApplicant, type IdentityStatus } from "@/lib/cause-v2-manage";
+import {
+  CAUSE_KYC_APPLICANT_TYPES, KYC_LIVE as LIVE, furthestIdentityCheck, readIdentityCheck, type IdentityApplicant, type IdentityStatus,
+} from "@/lib/cause-v2-manage";
 import { DELETE_ACCOUNT_EMAIL as SUPPORT_EMAIL } from "@/lib/i18n/account-delete";
 import { accountCopy, accountText, type AccountCopyKey } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
@@ -100,10 +102,13 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
   // Opened from Limits, a cause's payout or its claim, the check ends back there (source Verify63, comment 63).
   const flowReturn = draftReturn ? null : kycFlowReturnPath(searchParams.get("returnTo"));
   const returnTo = draftReturn ?? flowReturn;
-  // Back from Didit's own page (a redirect): resume at the hand-off and wait for the result.
-  const returned = searchParams.get("didit") === "return";
+  const asked = CAUSE_KYC_APPLICANT_TYPES.find(type => type === searchParams.get("applicantType"));
   const doodleRef = useRef<HTMLSpanElement>(null);
-  const [kind, setKind] = useState<IdentityApplicant>(searchParams.get("applicantType") === "company" ? "company" : "individual");
+  const [kind, setKind] = useState<IdentityApplicant>(asked ?? "individual");
+  // The kind the URL or a tap chose. Opened without one (Limits, Create, Manage), the first answer chooses it.
+  const chosenKind = useRef<IdentityApplicant | null>(asked ?? null);
+  // Back from Didit's own page (a redirect): resume at the hand-off and wait for the result of that check.
+  const returned = searchParams.get("didit") === "return" && kind === asked;
   const [acknowledged, setAcknowledged] = useState<CheckId[]>([]);
   const [chosen, setChosen] = useState<"prepare" | "handoff" | null>(null);
   // Kept with its kind, so an answer that lands after the other kind was picked is never drawn as that one's.
@@ -132,15 +137,25 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
 
   const read = useCallback(async (saved = false, signal?: AbortSignal) => {
     // No session on this device: the guest state, without a status call that can only answer 401.
-    const check = await hasSession() ? await readIdentityCheck(kind, { saved, signal }) : { status: "guest" as const };
+    const signedIn = await hasSession();
+    const wanted = chosenKind.current;
+    const check = furthestIdentityCheck(await Promise.all((wanted ? [wanted] : CAUSE_KYC_APPLICANT_TYPES).map(async type =>
+      ({ kind: type, canContinue: false, ...(signedIn ? await readIdentityCheck(type, { saved, signal }) : { status: "guest" as const }) }))));
     const answer = check.status;
-    if (signal?.aborted) return null;
+    // A kind tapped while this was on its way is never overruled by it.
+    if (signal?.aborted || chosenKind.current !== wanted) return null;
     // Just back from Didit, an older "not started" or "try again" on record is not this check's result.
     if (saved && returned && (answer === "not_started" || answer === "retry" || answer === "rejected")) return answer;
     if (answer === "guest") setFailure("auth");
     // An answer already on the screen stays when a later read fails; the saved one failing leaves it to the live one.
     else if (answer === "unavailable") { if (!saved) setFailure("unavailable"); }
-    else { setFailure(null); setAnswered({ kind, status: answer, canContinue: "canContinue" in check && check.canContinue }); }
+    else {
+      setFailure(null);
+      setAnswered({ kind: check.kind, status: answer, canContinue: check.canContinue });
+      chosenKind.current = check.kind;
+      // The organization's check is the furthest along: it shows now, and the reads start over for it.
+      if (check.kind !== kind) { setKind(check.kind); return null; }
+    }
     if (!saved) setReads((count) => count + 1);
     return answer;
   }, [kind, returned]);
@@ -267,6 +282,7 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
   };
   const done = () => exitFlow(FLOW_EXITS.verify(returnTo ?? "/you"), { refresh: true });
   const selectKind = (next: IdentityApplicant) => {
+    chosenKind.current = next;
     if (next === kind) return;
     setKind(next);
     setAcknowledged([]);
@@ -382,6 +398,8 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
       {outcome === "retry" ? <button type="button" className={styles.primary} disabled={starting} onClick={() => void startVerification()}>{starting ? c.kycConnecting : c.kycTryAgain}</button> : null}
       {outcome === "pending" && canContinue ? <button type="button" className={styles.secondary} disabled={starting} onClick={() => void startVerification()}>{starting ? c.kycConnecting : c.kycOpenAgain}</button> : null}
       {outcome === "rejected" ? <a className={styles.secondary} href={`mailto:${SUPPORT_EMAIL}`}>{c.kycWrite}</a> : null}
+      {/* Who did not pass, or still waits, can have the other kind checked instead: their organization, or themselves. */}
+      {outcome && outcome !== "approved" ? <button type="button" className={styles.secondary} disabled={starting} onClick={() => selectKind(kind === "individual" ? "company" : "individual")}>{kind === "individual" ? c.verifyOrganization : c.verifyPerson}</button> : null}
       {otherDevice ? <button type="button" className={styles.secondary} onClick={signIn}>{c.kycSignIn}</button> : null}
       {outcome ? <button type="button" className={outcome === "approved" ? styles.primary : styles.secondary} onClick={done}>{doneLabel}</button> : null}
     </section> : null}

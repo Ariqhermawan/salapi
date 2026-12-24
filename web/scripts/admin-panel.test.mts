@@ -1772,8 +1772,7 @@ test("verifications: names what Didit still needs without its value, counts refu
   const good = (await identityPanel({ tables: { didit_kyc_sessions: rows } }).open("/?section=verifications")).page;
   assert.match(good, /Didit terhubung \(mode live\)\. Hasil terakhir masuk 24 Des 2026, 10\.04 WIB\./);
   const without = async (name: string, value?: string) => {
-    const { [name]: _, ...env } = LIVE_DIDIT as Record<string, string>;
-    return (await identityPanel({ env: value ? { ...env, [name]: value } : env }).open("/?section=verifications")).page;
+    return (await identityPanel({ env: { ...LIVE_DIDIT, [name]: value } }).open("/?section=verifications")).page;
   };
   for (const name of ["DIDIT_LIVE_API_KEY", "DIDIT_LIVE_KYC_WORKFLOW_ID", "DIDIT_LIVE_KYB_WORKFLOW_ID"])
     assert.match(await without(name), new RegExp(`Didit belum terhubung[^:]*:? *[^<]*<code>${name}</code>\\.</p>`), name);

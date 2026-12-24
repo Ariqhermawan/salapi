@@ -7,7 +7,7 @@ import type { AccountName, VerificationsData } from "@/lib/admin-verifications-v
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { diditEnvironment, readDiditWebhookSecret } from "@/lib/server/didit";
-import { diditKycReady } from "@/lib/server/diditKyc";
+import { START_CHECK, diditKycReady } from "@/lib/server/diditKyc";
 import { passkeyWalletAllowed } from "@/lib/server/passkeyWallet";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -104,7 +104,7 @@ export function missingDiditSettings(env: Record<string, string | undefined> = p
 /** Checks Didit did not open, from the app's own error log (lib/server/actionErrors.ts names the action that failed). */
 async function refusedChecks(now: number): Promise<number> {
   const { count, error } = await createSupabaseAdmin().from("app_error_logs").select("id", { count: "exact", head: true })
-    .like("message", "[server] startIdentityCheck:%").gte("created_at", new Date(now - REFUSED_DAYS * DAY_MS).toISOString()).abortSignal(timeout());
+    .like("message", `[server] ${START_CHECK}:%`).gte("created_at", new Date(now - REFUSED_DAYS * DAY_MS).toISOString()).abortSignal(timeout());
   if (error || typeof count !== "number") throw new Error("Error log unreadable.");
   return count;
 }

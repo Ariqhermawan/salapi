@@ -90,6 +90,13 @@ export function causeKycFromStatuses(statuses: readonly unknown[]): CauseKyc | n
   return STATUS_TO_KYC[best];
 }
 
+/** The check that is furthest along, by the same ranking, so Verify identity opens on the one Limits, Create and Manage show.
+ *  Of two alike the one already begun, else the first. One without an answer wins: nothing is known to be further. */
+export function furthestIdentityCheck<T extends { status: IdentityStatus | "guest" | "unavailable"; canContinue?: boolean }>(checks: readonly T[]): T {
+  const rank = ({ status, canContinue }: T) => status === "guest" || status === "unavailable" ? Infinity : KYC_RANK[status] + (canContinue ? 0.5 : 0);
+  return checks.reduce((top, check) => rank(check) > rank(top) ? check : top);
+}
+
 /** One applicant type's check. `saved` answers from Salapi's own record at once; without it the server asks Didit first.
  *  `canContinue`: begun and not finished, so the same link goes on with it. */
 export async function readIdentityCheck(type: IdentityApplicant, { fetcher = fetch, signal, saved = false }:

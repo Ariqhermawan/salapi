@@ -36,7 +36,7 @@ export function causeNoticeRow(notice: CauseNotice, locale: string): { title: st
   if (notice.kind === "identity") {
     const [title, subtitle] = IDENTITY_NEWS[notice.result];
     return { title: inboxCopy(locale, title), subtitle: inboxCopy(locale, subtitle), kind: "identity",
-      href: notice.result === "approved" ? "/create" : `/you/kyc-tier${notice.type === "company" ? "?applicantType=company" : ""}` };
+      href: notice.result === "approved" ? "/create" : `/you/kyc-tier?applicantType=${notice.type}` };
   }
   const routeId = causeRouteId(notice.deployment, notice.campaignId);
   const title = seedCauseTitle({ routeId }, notice.title, locale);

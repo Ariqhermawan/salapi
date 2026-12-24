@@ -5,7 +5,7 @@ import { causeFeeClaimStatus, causeHeldFeeStroops, parseCauseFeeClaims, parseCau
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
-  causeKycFromStatuses, readCauseKyc, readIdentityCheck, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
+  causeKycFromStatuses, furthestIdentityCheck, readCauseKyc, readIdentityCheck, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
   causeKycSoon, causeKycSoonNote, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
 import { causeV2ProofDue, causeV2RefundsOpenedAt } from "../lib/cause-v2-view.ts";
@@ -358,6 +358,13 @@ test("the organizer identity check reads both applicant types and stays sandbox-
   assert.equal(causeKycFromStatuses(["retry", "approved"]), "approved");
   assert.equal(causeKycFromStatuses(["approved", "bogus"]), null);
   assert.equal(causeKycFromStatuses([]), null);
+  // Verify identity opens on the check these screens show: the furthest one, else the one begun, else the person's own.
+  const starts = (person: Parameters<typeof furthestIdentityCheck>[0][number], company: typeof person) => furthestIdentityCheck([person, company]) === company ? "company" : "individual";
+  for (const status of ["rejected", "retry", "pending", "approved"] as const) assert.equal(starts({ status: "not_started" }, { status }), "company", status);
+  assert.equal(starts({ status: "approved" }, { status: "pending", canContinue: true }), "individual");
+  assert.equal(starts({ status: "pending" }, { status: "pending" }), "individual");
+  assert.equal(starts({ status: "not_started" }, { status: "not_started", canContinue: true }), "company");
+  assert.equal(furthestIdentityCheck([{ status: "approved" }, { status: "unavailable" }]).status, "unavailable", "nothing is known to be further");
   assert.equal(CAUSE_KYC_LABEL.approved, "Sandbox check passed");
   assert.deepEqual([CAUSE_KYC_ACTION.none, CAUSE_KYC_ACTION.pending, CAUSE_KYC_ACTION.retry, CAUSE_KYC_ACTION.rejected],
     ["Verify", "View", "Try again", "View"]);

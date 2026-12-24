@@ -3,6 +3,7 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 // The identity check (Didit) in the browser, with Salapi's two routes and Didit's own page mocked: no key, no real check.
 type Status = "not_started" | "pending" | "approved" | "retry" | "rejected";
 type Fixture = { status: Status; saved?: Status; canContinue?: boolean; statusCode?: number; holdLive?: boolean; refuse?: string;
+  /** The organization's own check; without it both kinds answer the same. */ company?: Pick<Fixture, "status" | "saved" | "canContinue">; until?: Promise<void>;
   sessions: Record<string, unknown>[]; saves: number; reads: number };
 const fixtureOf = (over: Partial<Fixture> = {}): Fixture => ({ status: "not_started", sessions: [], saves: 0, reads: 0, ...over });
 
@@ -19,7 +20,10 @@ async function installApi(page: Page, fixture: Fixture) {
     if (saved) fixture.saves++; else fixture.reads++;
     if (!saved && fixture.holdLive) return; // Didit is slow: its answer never comes in this test
     if (fixture.statusCode) return route.fulfill({ status: fixture.statusCode, json: { ok: false, error: "fixture" } });
-    await route.fulfill({ json: { ok: true, status: saved ? fixture.saved ?? fixture.status : fixture.status, ...(fixture.canContinue ? { canContinue: true } : {}) } });
+    const organization = query.get("applicantType") === "company";
+    if (!saved && !organization) await fixture.until;
+    const own = organization ? fixture.company ?? fixture : fixture;
+    await route.fulfill({ json: { ok: true, status: saved ? own.saved ?? own.status : own.status, ...(own.canContinue ? { canContinue: true } : {}) } });
   });
   await page.route("**/api/verification/didit/session", async (route: Route) => {
     fixture.sessions.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -147,6 +151,85 @@ test("each result says what to do next", async ({ page }) => {
   await page.goto(`/you/kyc-tier?returnTo=${encodeURIComponent("/you/tiers")}`, { waitUntil: "domcontentloaded" });
   await main.getByRole("button", { name: "Back to Limits" }).click();
   await expect(page).toHaveURL(/\/you\/tiers$/);
+});
+
+test("opened without a kind, it starts on the check Limits shows, without waiting for Didit", async ({ page }) => {
+  const fixture = fixtureOf({ holdLive: true });
+  await installApi(page, fixture);
+  const main = page.locator("#app-content");
+  for (const [status, words] of [["pending", "Under review"], ["rejected", "Not approved"], ["approved", "Identity check passed"]] as const) {
+    fixture.company = { status };
+    await page.goto(kyc, { waitUntil: "domcontentloaded" });
+    await expect(main.getByRole("heading", { name: words, exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: "Verify as an organization" }), "this is the organization's own check").toHaveCount(0);
+  }
+  // The furthest of the two, whichever it is; and trying again opens the organization's check, not a second one of the person's.
+  Object.assign(fixture, { status: "pending", company: { status: "rejected" } });
+  await page.goto(kyc, { waitUntil: "domcontentloaded" });
+  await expect(main.getByRole("heading", { name: "Under review", exact: true })).toBeVisible();
+  Object.assign(fixture, { status: "rejected", company: { status: "retry" } });
+  await page.goto(kyc, { waitUntil: "domcontentloaded" });
+  await main.getByRole("button", { name: "Try again", exact: true }).click();
+  await expect(page).toHaveURL(DIDIT_URL);
+  expect(fixture.sessions.map(session => session.applicantType)).toEqual(["company"]);
+  // A link that names a check opens that one.
+  await page.goto("/you/kyc-tier?applicantType=individual", { waitUntil: "domcontentloaded" });
+  await expect(main.getByRole("heading", { name: "Not approved", exact: true })).toBeVisible();
+});
+
+test("a person who did not pass, or still waits, can verify their organization, and a late answer does not take them back", async ({ page }) => {
+  const fixture = fixtureOf({ company: { status: "not_started" } });
+  await installApi(page, fixture);
+  await page.clock.install();
+  const main = page.locator("#app-content"), organization = main.getByRole("button", { name: "Verify as an organization" });
+  const onOrganization = async () => {
+    await expect(main.getByText("Step 1 / 3", { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: /^NGO/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByRole("checkbox", { name: /Organization document/ })).toBeVisible();
+  };
+  // From the result Didit just brought back, too: the organization's check was not the one that returned.
+  for (const [status, path] of [["rejected", returned], ["retry", kyc]] as const) {
+    fixture.status = status;
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    await organization.click();
+    await onOrganization();
+  }
+  fixture.status = "approved";
+  await page.goto(kyc, { waitUntil: "domcontentloaded" });
+  await expect(main.getByRole("heading", { name: "Identity check passed" })).toBeVisible();
+  await expect(organization).toHaveCount(0);
+
+  // And the other way round: an organization's result, which is what opens without a kind, leads to the person's own check.
+  const person = main.getByRole("button", { name: "Verify as a person" });
+  fixture.status = "not_started";
+  for (const [status, heading] of [["rejected", "Not approved"], ["retry", "One more try"], ["pending", "Under review"]] as const) {
+    fixture.company = { status };
+    await page.goto(kyc, { waitUntil: "domcontentloaded" });
+    await expect(main.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+    await person.click();
+    await expect(main.getByText("Step 1 / 3", { exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: /^Individual/ })).toHaveAttribute("aria-pressed", "true");
+  }
+
+  fixture.company = { status: "not_started" };
+  fixture.status = "pending";
+  const before = fixture.reads;
+  await page.goto(kyc, { waitUntil: "domcontentloaded" });
+  await expect(main.getByRole("heading", { name: "Under review", exact: true })).toBeVisible();
+  await expect.poll(() => fixture.reads).toBe(before + 1);
+  // The next read of the person's check is under way when they tap, and is answered only after.
+  let answer!: () => void;
+  fixture.until = new Promise(resolve => { answer = resolve; });
+  const late = page.waitForResponse(response => /applicantType=individual$/.test(response.url()));
+  await page.clock.runFor(3_000);
+  await expect.poll(() => fixture.reads).toBe(before + 2);
+  await organization.click();
+  await onOrganization();
+  fixture.status = "approved";
+  answer();
+  await (await late).finished();
+  await page.clock.runFor(1_000);
+  await onOrganization();
 });
 
 test("a refused start says why in Salapi's own words and stays here", async ({ page }) => {

@@ -323,7 +323,7 @@ test("the result of an identity check is told in the person's language and opens
   assert.deepEqual(inbox.causeNoticeRow(notice("approved"), "en"),
     { title: "Identity check passed", subtitle: "You can start a cause now", href: "/create", kind: "identity" });
   assert.equal(inbox.causeNoticeRow(notice("approved"), "id").title, "Pemeriksaan identitas lolos");
-  assert.equal(inbox.causeNoticeRow(notice("retry"), "en").href, "/you/kyc-tier");
+  assert.equal(inbox.causeNoticeRow(notice("retry"), "en").href, "/you/kyc-tier?applicantType=individual", "the check this news is about, not the one furthest along");
   assert.equal(inbox.causeNoticeRow(notice("rejected", "company"), "en").href, "/you/kyc-tier?applicantType=company");
   for (const locale of ["tl", "id", "vi"]) for (const result of ["approved", "retry", "rejected"] as const) {
     const row = inbox.causeNoticeRow(notice(result), locale), en = inbox.causeNoticeRow(notice(result), "en");

@@ -8,7 +8,7 @@ import { NO_TABLE } from "@/lib/server/accountDeletion";
 import { noteActionFailure } from "@/lib/server/actionErrors";
 import {
   createDiditClient, diditCheckOver, diditCheckResumable, DiditError, mapDiditStatus, readDiditConfig, readDiditWebhookSecret, verifyDiditWebhook,
-  type DiditConfig, type DiditEnvironment, type DiditKind, type DiditMappedStatus,
+  type DiditConfig, type DiditEnvironment, type DiditKind, type DiditMappedStatus, type DiditSession,
 } from "@/lib/server/didit";
 import { alertTeam } from "@/lib/server/telegram";
 
@@ -225,6 +225,8 @@ const REFUSED: Record<DiditStartCode, string> = {
   unavailable: "Didit is unavailable right now.",
 };
 const refuse = (code: DiditStartCode) => ({ ok: false as const, error: REFUSED[code], code });
+/** What a check that could not start is called in the app's error log. The admin panel counts these (lib/server/adminIdentity.ts). */
+export const START_CHECK = "startIdentityCheck";
 
 /**
  * The link to a person's check. The one that is open is handed back, however often it is asked for; only a check that is
@@ -261,17 +263,35 @@ export async function createDiditKycSession(key: DiditKycKey, input: Dependencie
       if (other && other.sessionId !== stored.sessionId) return other; // started in another tab meanwhile
     }
     const day = new Date(now().getTime() - 24 * 3_600_000);
-    // A list Didit cannot give stops nobody: it is a cost guard, and the team sees that it did not run.
-    const started = await client.listSessions(vendorData, day).catch(error => { noteActionFailure("countIdentityChecks", error); return []; });
-    if (started.length >= DAILY_SESSIONS) return refuse("too_many");
-    // One key for whatever follows this check, in any language: taps, tabs and retries together open one session at most, so
-    // they cannot outrun the day's limit. Didit answers 409 to the ones that ask differently, or while the first is running.
     const previous = current?.sessionId ?? null;
     const replaceable = (row: DiditKycRow | null) => (row?.sessionId ?? null) === previous && !(row?.environment === config.environment && row.status === "approved");
-    const idempotencyKey = createHash("sha256").update(`${vendorData}\0${previous}`).digest("hex");
-    const session = await client.createSession({ ...open, idempotencyKey })
-      .catch(error => { if (error instanceof DiditError && error.status === 409) return null; throw error; });
-    if (session && !SESSION_URL.test(session.url)) throw new Error("Didit returned an unexpected session link");
+    // Of this type only: a company's check can hold checks of its people, which are not it.
+    const list = async () => (await client.listSessions(vendorData, day)).filter(item => item.kind === applicantType);
+    // Open at Didit but not on record here, as when saving it failed: the check to go on with, since another would be paid for too.
+    // Without its link nothing starts: the tap fails and the next one asks again.
+    const unsaved = async (sessions: DiditSession[]): Promise<DiditSession | undefined> => {
+      const found = sessions.find(item => item.sessionId !== previous && !diditCheckOver(item.status));
+      if (!found) return undefined;
+      const url = found.url || String((await client.readDecision(found.sessionId)).session_url);
+      if (!SESSION_URL.test(url)) throw new Error("Didit has an open check without a usable link");
+      return { ...found, url };
+    };
+    // A list Didit cannot give stops nobody: it is a cost guard, and the team sees that it did not run.
+    const started = await list().catch(error => { noteActionFailure("countIdentityChecks", error); return []; });
+    let session = await unsaved(started);
+    if (!session) {
+      if (started.length >= DAILY_SESSIONS) return refuse("too_many");
+      // One key for whatever follows the last check Didit has, in any language: taps, tabs and retries together open one session
+      // at most, so they cannot outrun the day's limit.
+      const idempotencyKey = createHash("sha256").update([vendorData, previous, started[0]?.sessionId ?? previous].join("\0")).digest("hex");
+      // Didit answers 409 to a tap that asks differently (another language or way back), or while the first is running: what
+      // that first one opened is this tap's check too.
+      session = await client.createSession({ ...open, idempotencyKey }).catch(async error => {
+        if (!(error instanceof DiditError && error.status === 409)) throw error;
+        return unsaved(await list().catch(() => []));
+      });
+      if (session && !SESSION_URL.test(session.url)) throw new Error("Didit returned an unexpected session link");
+    }
     // Written again when only the ended check moved meanwhile (a late event), never over a pass or another new check.
     for (let attempt = 0; session && attempt < 3 && replaceable(current); attempt++) {
       const saved = await repository.write({
@@ -287,7 +307,7 @@ export async function createDiditKycSession(key: DiditKycKey, input: Dependencie
     const other = usable(await repository.read(key));
     return other && other.sessionId !== previous ? other : refuse("unavailable");
   } catch (error) {
-    noteActionFailure("startIdentityCheck", error);
+    noteActionFailure(START_CHECK, error);
     if (!(error instanceof DiditError && error.noCredit)) return refuse("unavailable");
     if (Date.now() - creditAlertAt > CREDIT_ALERT_EVERY_MS) {
       creditAlertAt = Date.now();

@@ -150,13 +150,14 @@ export function createDiditClient(config: DiditConfig, dependencies: { fetch?: t
     if (!response.ok) throw new DiditError(response.status, text);
     return (text ? JSON.parse(text) : {}) as Record<string, unknown>;
   }
-  /** The sessions Didit opened for this `vendor_data`, also those Salapi has since replaced. */
-  async function listSessions(vendorData: string, since?: Date): Promise<{ sessionId: string; createdAt: string }[]> {
+  /** The sessions Didit opened for this `vendor_data`, newest first, also those Salapi has since replaced or never saved.
+   *  `url` is empty for a company: Didit lists those without their link, and only the decision has it. */
+  async function listSessions(vendorData: string, since?: Date): Promise<(DiditSession & { kind: DiditKind })[]> {
     const query = new URLSearchParams({ session_kind: "all", vendor_data: vendorData, limit: "50", ...(since ? { date_from: since.toISOString().slice(0, 10) } : {}) });
     const { results } = await call(`/v3/sessions/?${query}`, { timeoutMs: 8_000 });
     if (!Array.isArray(results)) throw new Error("Didit session list is unreadable");
     return results.filter(row => row?.vendor_data === vendorData && (!since || Date.parse(row.created_at) >= since.getTime()))
-      .map(row => ({ sessionId: String(row.session_id), createdAt: String(row.created_at) }));
+      .map(row => ({ sessionId: String(row.session_id), url: String(row.session_url ?? ""), status: String(row.status), kind: row.session_kind === "business" ? "company" : "individual" }));
   }
   return {
     /** `idempotencyKey`: the same one with the same body answers with the first session for 24 hours, so a second tap or a
