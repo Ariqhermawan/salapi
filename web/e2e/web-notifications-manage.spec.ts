@@ -58,11 +58,11 @@ test("Your causes fits a phone in every language: whole titles, both balances, a
   await page.setViewportSize({ width: 360, height: 740 });
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    for (const [causes, shown] of [["many", 4], ["money", 3], ["old", 3]] as const) {
+    for (const [causes, shown] of [["many", 4], ["money", 3], ["old", 3], ["xlm", 1]] as const) {
       await page.goto(`/qa-your-causes?causes=${causes}`);
       const cards = page.getByTestId("you-tabs").locator("[data-cause]");
       await expect(cards).toHaveCount(shown, { timeout: 30_000 });
-      if (causes !== "old") await expect(cards.first()).toHaveAttribute("data-cause", "v5-3");
+      if (causes === "many" || causes === "money") await expect(cards.first()).toHaveAttribute("data-cause", "v5-3");
       expect(await cutIn(page), `${locale} ${causes}`).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${locale} ${causes}`).toBe(0);
     }
@@ -74,11 +74,11 @@ test("Your causes fits every computer width in every language, with nothing over
   await webOn(page, baseURL!);
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    for (const causes of ["one", "act", "money", "many"]) {
+    for (const causes of ["one", "act", "money", "many", "old", "xlm"]) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`/qa-your-causes?causes=${causes}`);
       const rows = page.getByTestId("you-tabs").locator("[data-cause]");
-      await expect(rows).toHaveCount({ one: 1, act: 3, money: 3, many: 5 }[causes]!, { timeout: 30_000 });
+      await expect(rows).toHaveCount({ one: 1, act: 3, money: 3, many: 5, old: 3, xlm: 1 }[causes]!, { timeout: 30_000 });
       for (const width of [1024, 1180, 1280, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const where = `${locale} ${causes} ${width}`;
@@ -118,7 +118,7 @@ async function answerHistory(page: Page, rows: (routeId: string) => unknown[] | 
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
   await page.route("**/*", async route => {
     if (names.get(route.request().headers()["next-action"] ?? "") !== "readOwnedCauseHistory") return route.fallback();
-    const items = await rows(/v5-\d+/.exec(route.request().postData() ?? "")?.[0] ?? "");
+    const items = await rows(/v\d-\d+/.exec(route.request().postData() ?? "")?.[0] ?? "");
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(items)}\n` });
   });
 }
@@ -142,6 +142,43 @@ test("Money and history does not move its buttons when the history arrives", asy
     await expect(sheet.getByTestId("cause-history").getByRole("listitem")).toHaveCount(4);
     expect((await withdraw.boundingBox())!.y, web ? "computer" : "phone").toBe(before);
     await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+});
+
+test("an earlier cause has the same History button, with what it raised, its own fee, and its own money", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const hash = "a".repeat(64), at = Date.UTC(2026, 11, 20, 8);
+  await answerHistory(page, routeId => routeId === "v4-1" ? [{ id: "fee:0", kind: "moved", fee: true, at, units: "25100000", hash }, { id: "out:0", kind: "out", at, units: "477100000", hash }]
+    : routeId === "v2-61" ? [{ id: "out:0", kind: "out", at, units: "4541500000", hash, stage: 1 }] : []);
+  for (const web of [false, true]) {
+    if (web) await webOn(page, baseURL!);
+    await page.setViewportSize(web ? { width: 1440, height: 900 } : { width: 390, height: 844 });
+    const sheet = page.getByRole("dialog", { name: "Money and history" }), rows = sheet.getByTestId("cause-history").getByRole("listitem");
+    await page.goto("/qa-your-causes?causes=old");
+    const cards = page.getByTestId("you-tabs").locator("[data-cause]");
+    await expect(cards).toHaveCount(3, { timeout: 30_000 });
+    await expect(cards.getByRole("button", { name: /^History of / })).toHaveCount(3);
+    await expect(cards.getByTestId("cause-balances")).toHaveCount(0);
+    // The next step keeps its own place above the card, so the footer is the history and the page.
+    await expect(page.locator('[data-cause="v4-3"]')).toContainText("Share your cause");
+    await page.locator('[data-cause="v4-1"]').getByRole("button", { name: /^History of / }).click();
+    await expect(sheet).toContainText("This cause's donations");
+    await expect(sheet).toContainText("$50.22");
+    await expect(rows.first()).toContainText("$2.51 fee paid to you");
+    await expect(rows.nth(1)).toContainText("$47.71 withdrawn");
+    await expect(sheet).not.toContainText(/To withdraw|Fee and tips|exchange/);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
+    await page.locator('[data-cause="v4-3"]').getByRole("button", { name: /^History of / }).click();
+    await expect(sheet).toContainText("No withdrawals yet.");
+
+    // Causes that held Testnet XLM say XLM, in the sheet too, and one cause alone has the button beside its step.
+    await page.goto("/qa-your-causes?causes=xlm");
+    await expect(cards).toHaveCount(1, { timeout: 30_000 });
+    await cards.getByRole("button", { name: /^History of / }).click();
+    await expect(sheet).toContainText("936.40 XLM");
+    await expect(rows.filter({ hasText: "withdrawn" })).toContainText("454.15 XLM withdrawn");
+    await expect(sheet).not.toContainText("$");
   }
 });
 

@@ -40,6 +40,9 @@ export type OwnedCause = {
   /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more). Null
    *  for the earlier kinds, which pay out in stages. */
   money: CauseV5HomeMoney & { feePercent: number; photosOver: boolean } | null;
+  /** Whether money left it or photos were added, so that its history holds something. Null for a Cause v1: its own page
+   *  tells its history. */
+  past: boolean | null;
   /** Whether the organizer's public profile lists it. People with its link open it either way. */
   onProfile: boolean;
   step: OwnedCauseStep;
@@ -98,6 +101,7 @@ function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campai
   return { routeId, title: campaign.title, category: campaign.category, photoUrl: seedCauseCover({ routeId }, campaign.title, photos?.[routeId] ?? null), createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
     raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
+    past: key === "v1" ? null : (campaign as CauseV2Campaign).stages.some(stage => stage.released || stage.proofHash !== null),
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.
     onProfile: !campaign.unlisted && !(campaign.state === "Closed" && campaign.total === "0"), step };
 }
@@ -106,7 +110,7 @@ function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
   const status = causeV5Status(row);
   return { routeId: row.routeId, title: row.title, category: row.category, photoUrl: row.photoUrl, createdAt: row.createdAt, donorCount: row.donorCount,
     status, tone: TONE[status], asset: "USDC", raisedUnits: row.donatedUnits, goalUnits: row.goalUnits,
-    money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row) }, onProfile: row.onProfile, step: causeV5Step(row, first) };
+    money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row) }, past: row.withdrawnUnits !== "0", onProfile: row.onProfile, step: causeV5Step(row, first) };
 }
 
 /** What waits for the organizer first, then what goes on, then what is over; each as the list has it (newest first). */

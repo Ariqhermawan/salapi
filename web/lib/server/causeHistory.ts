@@ -10,6 +10,7 @@ import { causeDeployment } from "@/lib/server/causeDeployments";
 import { causeV5Events } from "@/lib/server/causeV5News";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { readOrganizerCause } from "@/lib/server/causeV5Views";
+import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
@@ -34,14 +35,21 @@ export async function readPublicCauseHistory(routeId: string): Promise<CauseHist
     if (!read) throw new Error(UNREAD);
     return publicCauseHistory(causeV5History(await causeV5Events(read)));
   }
+  const history = await stageHistory(routeId);
+  return history && publicCauseHistory(history);
+}
+
+/** Everything a Cause v2 to v4 paid out and proved, the organizer's fee included; null when that contract is not served
+ *  here. `owner`: only if it is this wallet's cause. */
+async function stageHistory(routeId: unknown, owner?: string): Promise<CauseHistoryItem[] | null> {
   const route = causeV2RouteId(routeId), deployment = route && causeDeployment(route.key);
   if (!route || !deployment) return null;
   const read = await publicCauseV2Detail(route.id, { allowUnlisted: true, deployment });
-  if (!read.ok) throw new Error(UNREAD);
+  if (!read.ok || owner !== undefined && read.campaign.config.creator !== owner) throw new Error(UNREAD);
   const { contractId, campaign } = read;
   const [operations, proofs] = await Promise.all([
     saved("cause_campaign_v2_operations", "contract_id,campaign_id,wallet_address,action,status,transaction_hash,receipt,confirmed_at", contractId, campaign.id)
-      .in("action", ["submit_proof", "release"]).order("confirmed_at", { ascending: false }).limit(50).abortSignal(AbortSignal.timeout(4_000)),
+      .in("action", ["submit_proof", "release", "claim_fee"]).order("confirmed_at", { ascending: false }).limit(50).abortSignal(AbortSignal.timeout(4_000)),
     saved("cause_campaign_v2_proofs", "proof_hash,metadata_json", contractId, campaign.id)
       .in("proof_hash", campaign.stages.flatMap(stage => stage.proofHash ? [stage.proofHash] : [])).abortSignal(AbortSignal.timeout(4_000)),
   ]);
@@ -54,8 +62,13 @@ export async function readPublicCauseHistory(routeId: string): Promise<CauseHist
   return causeStageHistory({ key: route.key, contractId, campaign, operations: rowsOf(operations), notes });
 }
 
-/** A Cause v5's history for its own organizer: also the money on its way, and where the fee and tips went. */
+/** A cause's history for its own organizer: also where their fee went, and for a Cause v5 their tips and the money on its way. */
 export async function readOwnCauseHistory(routeId: unknown): Promise<CauseHistoryItem[]> {
+  if (causeV2RouteId(routeId)) {
+    const history = await stageHistory(routeId, (await getConfirmationWallet()).address);
+    if (!history) throw new Error(UNREAD);
+    return history;
+  }
   const { contractId, campaign, income } = await readOrganizerCause(routeId);
   // Unread, some of what was claimed may be at the exchange: none of it is called moved to Personal.
   if (income === null && campaign.incomeClaimed > 0n) throw new Error(UNREAD);

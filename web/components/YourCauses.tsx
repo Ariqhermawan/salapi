@@ -47,11 +47,11 @@ function stepWords({ cause, locale, c }: Pick<Card, "cause" | "locale" | "c">) {
   return (phrase: YouPhrase) => c(phrase, vars);
 }
 
-function StepButton({ look, icon, ...card }: Card & { look: "need" | "tint" | "line" | "text"; icon?: boolean }) {
+function StepButton({ look, icon, ...card }: Card & { look: "need" | "tint" | "line"; icon?: boolean }) {
   const { cause, locale, c, toast } = card, { action } = cause.step;
   if (!action) return null;
   const Icon = ACTION_ICON[action.kind], label = stepWords(card)(action.label), title = titleOf(cause, locale);
-  const own = { className: look === "text" ? styles.link : styles.button, "data-look": look, "aria-label": `${label}: ${title}`, children: <>{icon ? <Icon size={18} aria-hidden="true" /> : null}{label}</> };
+  const own = { className: styles.button, "data-look": look, "aria-label": `${label}: ${title}`, children: <>{icon ? <Icon size={18} aria-hidden="true" /> : null}{label}</> };
   return action.href ? <Link href={action.href} prefetch={false} {...own} /> : <button type="button" {...own} onClick={async () => {
     const shared = await shareCauseText(`${title} · ${window.location.origin}/cause/${cause.routeId}`);
     if (shared !== "shared") toast(c(shared === "copied" ? "Link copied" : "Could not share. Try again."));
@@ -113,18 +113,17 @@ const Manage = ({ cause, locale, c }: Pick<Card, "cause" | "locale" | "c">) => <
   aria-label={c("Manage {title}", { title: titleOf(cause, locale) })}>{c("Manage")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>;
 
 function PhoneCard(card: Card) {
-  const { cause, locale, c } = card, { step, money } = cause, say = stepWords(card);
-  // What waits for the organizer, and any step of a Cause v5, sits above the card with its sentence.
-  const strip = step.action !== null && (step.need || money !== null);
+  const { cause, locale, c } = card, { step, money } = cause, say = stepWords(card), past = cause.past !== null;
   const Wait = step.done ? RiCheckboxCircleFill : RiTimeLine;
   return <article className={styles.card} data-cause={cause.routeId} tabIndex={-1}>
-    {strip ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
+    {/* The step, or what the cause waits for, sits above the card with its sentence. A Cause v1 has none: it only says so below. */}
+    {past && !step.done ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
     <div className={styles.inner}>
       <div className={styles.head}><Photo cause={cause} sizes="92px" width={256} /><div><Standing cause={cause} locale={locale} c={c} /><h3>{titleOf(cause, locale)}</h3></div></div>
       <Bar cause={cause} c={c} /><Figures cause={cause} c={c} />
       {money ? <Balances {...card} money={money} /> : null}
       <footer>
-        {money ? <History {...card} /> : strip ? <span /> : step.action ? <StepButton {...card} look="text" icon />
+        {past ? <History {...card} />
           : <span className={styles.wait} data-done={step.done || undefined}><Wait size={18} aria-hidden="true" />{say(step.short)}</span>}
         <Manage cause={cause} locale={locale} c={c} />
       </footer>
@@ -133,16 +132,16 @@ function PhoneCard(card: Card) {
 }
 
 function ComputerRow({ solo, ...card }: Card & { solo: boolean }) {
-  const { cause, locale, c } = card, { step, money } = cause;
+  const { cause, locale, c } = card, { step, money } = cause, past = cause.past !== null;
   const does = <div className={styles.do}>
     {money && !solo ? <Balances {...card} money={money} /> : null}
     <p>{stepWords(card)(step.why)}</p>
-    <div><StepButton {...card} look={step.need ? "need" : solo || money ? "tint" : "line"} icon />{solo && money ? <History {...card} /> : null}<Manage cause={cause} locale={locale} c={c} /></div>
+    <div><StepButton {...card} look={step.need ? "need" : solo || money ? "tint" : "line"} icon />{solo && past ? <History {...card} /> : null}<Manage cause={cause} locale={locale} c={c} /></div>
   </div>;
   return <article className={styles.row} data-cause={cause.routeId} tabIndex={-1} data-need={step.need || undefined} data-solo={solo || undefined} data-two={money ? "" : undefined}>
     <Photo cause={cause} sizes={solo ? "440px" : "200px"} width={solo ? 1080 : 640} />
     <div className={styles.info}>
-      <Standing cause={cause} locale={locale} c={c}>{money && !solo ? <History {...card} /> : null}</Standing>
+      <Standing cause={cause} locale={locale} c={c}>{past && !solo ? <History {...card} /> : null}</Standing>
       <h3>{titleOf(cause, locale)}</h3>
       {solo ? <p className={styles.big}>{moneyOf(cause)(cause.raisedUnits)}</p> : null}
       <Bar cause={cause} c={c} /><Figures cause={cause} c={c} solo={solo} />
@@ -153,9 +152,8 @@ function ComputerRow({ solo, ...card }: Card & { solo: boolean }) {
   </article>;
 }
 
-/** What each balance is, how to use it, and what already left the cause. */
-function MoneySheet({ cause, money, locale, c, history, onRetry, onClose }: { cause: OwnedCause; money: NonNullable<OwnedCause["money"]>; locale: Locale; c: Copy;
-  history: ComponentProps<typeof CauseHistory>["items"]; onRetry: () => void; onClose: () => void }) {
+/** What each balance of a Cause v5 is, and how to use it. */
+function Pots({ cause, money, locale, c }: Pick<Card, "cause" | "locale" | "c"> & { money: NonNullable<OwnedCause["money"]> }) {
   const { step, status } = cause, fee = income(money), withdraw = `${manageOf(cause)}/withdraw`;
   const units = formatUsdcList, some = money.toWithdrawUnits !== "0", out = money.reachedUnits !== "0";
   const tips = (BigInt(money.lockedUnits) - BigInt(money.lockedFeeUnits)).toString();
@@ -167,9 +165,7 @@ function MoneySheet({ cause, money, locale, c, history, onRetry, onClose }: { ca
     : status === "Refunds open" ? c("Refunds are open. Donors can take back what is left.") : status === "Stopped" ? c("Salapi stopped this cause and is checking it.")
       : out ? c("Everything is withdrawn. {amount} left this cause.", { amount: units(money.reachedUnits) }) : c("When someone donates, the money waits here until you withdraw it.");
   const go = (label: YouPhrase, href: string, look: "need" | "tint") => <div className={styles.go}><Link href={href} prefetch={false} className={styles.button} data-look={look}>{c(label)}</Link></div>;
-  return <div className={styles.sheet} data-tall={out || waits !== null || undefined} data-testid="cause-money">
-    <button type="button" className={styles.close} aria-label={c("Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
-    <p className={styles.of}><Photo cause={cause} sizes="44px" width={256} />{titleOf(cause, locale)}</p>
+  return <>
     <section className={styles.pot} data-next={waits !== null || step.action?.kind === "withdraw" || undefined}>
       <h3>{c("This cause's donations")}</h3><strong>{units(money.toWithdrawUnits)}</strong><p>{donations}</p>
       {waits ? go("Check it", manageOf(cause), "need") : some ? go("Withdraw to your exchange", withdraw, step.action?.kind === "withdraw" ? "need" : "tint") : null}
@@ -187,9 +183,22 @@ function MoneySheet({ cause, money, locale, c, history, onRetry, onClose }: { ca
         {step.action?.kind === "photos" ? go("Add photos", manageOf(cause), "need") : null}
       </>}
     </section>
+  </>;
+}
+
+/** What the cause's money is, and what already left it. An earlier cause has no balances: its sheet says what it raised. */
+function MoneySheet({ cause, locale, c, history, onRetry, onClose }: Pick<Card, "cause" | "locale" | "c"> & { history: ComponentProps<typeof CauseHistory>["items"]; onRetry: () => void; onClose: () => void }) {
+  const { money } = cause, units = moneyOf(cause);
+  // As tall as it gets from the start when a history is on its way, so nothing in it moves.
+  return <div className={styles.sheet} data-tall={cause.past || undefined} data-testid="cause-money">
+    <button type="button" className={styles.close} aria-label={c("Close")} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
+    <p className={styles.of}><Photo cause={cause} sizes="44px" width={256} />{titleOf(cause, locale)}</p>
+    {money ? <Pots cause={cause} money={money} locale={locale} c={c} /> : <section className={styles.pot}>
+      <h3>{c("This cause's donations")}</h3><strong>{units(cause.raisedUnits)}</strong><p>{c("raised of {goal}", { goal: units(cause.goalUnits) })}</p>
+    </section>}
     <h3 className={styles.past}>{c("History")}</h3>
-    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} />
-    {cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
+    <CauseHistory items={history} none={c("No withdrawals yet.")} onRetry={onRetry} amount={item => units(item.units ?? "0")} />
+    {money && cause.onProfile ? <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{c("On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.")}</p> : null}
   </div>;
 }
 
@@ -250,7 +259,7 @@ export function YourCauses({ owned, rows, half, count, launched, head, none, onO
     <p className={styles.note}><RiEyeLine size={16} aria-hidden="true" />{listed === total ? c("Your causes are public. Next steps show only to you.")
       : `${c("{count} of {total} on profile", { count: listed, total })}. ${c("Next steps show only to you.")}`}</p>
     <BottomSheet open={sheet !== null} onClose={() => setSheet(null)} title={c("Money and history")} closeLabel={c("Close")}>
-      {shownIn?.money ? <MoneySheet cause={shownIn} money={shownIn.money} locale={locale} c={c} history={history[shownIn.routeId]} onRetry={() => read(shownIn.routeId)} onClose={() => setSheet(null)} /> : null}
+      {shownIn ? <MoneySheet cause={shownIn} locale={locale} c={c} history={history[shownIn.routeId]} onRetry={() => read(shownIn.routeId)} onClose={() => setSheet(null)} /> : null}
     </BottomSheet>
   </>;
 }

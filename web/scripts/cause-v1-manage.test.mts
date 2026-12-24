@@ -167,6 +167,15 @@ test("Your causes lists every Cause v5 beside the earlier ones, newest first, ea
   assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "50000000", null, "XLM", "Live"]);
 });
 
+test("every cause but a Cause v1 has a history, and the list says which hold something yet", () => {
+  const { addOwnedCauses } = ownedList(), one = (key: string, stages: unknown[]) => addOwnedCauses(null, reads({ [key]: { ...NONE, causes: [earlier(3, { stages })] } })).causes[0].past;
+  const waits = { released: false, proofHash: null, organizerFee: "0" };
+  for (const key of ["v2", "v3", "v4"]) assert.deepEqual([one(key, [waits]), one(key, [waits, { ...waits, proofHash: "ab" }]), one(key, [{ ...waits, released: true }])], [false, true, true], key);
+  assert.equal(one("v1", [{ ...waits, released: true }]), null, "its own page tells it");
+  const v5 = (withdrawnUnits: string) => addOwnedCauses(null, reads({ v5: { ok: true, rows: [v5Row(7, { withdrawnUnits })] } })).causes[0].past;
+  assert.deepEqual([v5("0"), v5("150000000")], [false, true]);
+});
+
 test("an illustrated disaster shows the cover that goes with its title, any other cause its own (24 Dec 2026)", () => {
   const { addOwnedCauses } = ownedList(), own = "https://store.example/own.jpg";
   const covers = (title?: string) => addOwnedCauses(null, reads({ photos: { "v3-5": own, "v3-6": own, "v4-2": own, "v4-7": own },

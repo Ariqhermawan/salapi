@@ -10,6 +10,7 @@ export const CAUSE_HISTORY_COPY = {
   "Salapi stopped it before it reached the organizer": ["Itinigil ito ng Salapi bago umabot sa organizer", "Dihentikan Salapi sebelum sampai ke penggalang dana", "Salapi đã dừng lại trước khi đến tay người tổ chức"],
   "Has not arrived yet": ["Hindi pa dumarating", "Belum sampai", "Chưa đến nơi"],
   "{amount} moved to Personal": ["{amount} nailipat sa Personal", "{amount} dipindahkan ke Personal", "Đã chuyển {amount} sang Personal"],
+  "{amount} fee paid to you": ["{amount} na fee, bayad na sa iyo", "Fee {amount} dibayarkan ke kamu", "Đã trả phí {amount} cho bạn"],
   "{amount} sent to your exchange": ["{amount} naipadala sa exchange mo", "{amount} dikirim ke exchange kamu", "Đã gửi {amount} đến sàn của bạn"],
   "Stage {n}": ["Stage {n}", "Tahap {n}", "Giai đoạn {n}"],
   "Receipt": ["Receipt", "Bukti transaksi", "Biên lai"],
