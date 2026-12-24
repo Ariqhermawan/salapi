@@ -4,7 +4,8 @@ import { StrKey } from "@stellar/stellar-sdk";
 // as bigint. Every fee rounds DOWN (`amount * bps / 10_000`, unlike Cause v1, which rounds to the nearest stroop);
 // the cause wallet keeps the remainder.
 
-/** 1% each to the Disaster Vault and Salapi (contract `FEE_BPS`). */
+/** Salapi's 2%, paid as 1% each to the contract's `vault` and `salapi` addresses, both Salapi wallets (contract `FEE_BPS`).
+ *  Each part rounds down on its own, so a figure shown is `vault + salapi`, never `fee(amount, 200)`. */
 export const FEE_BPS = 100;
 export const MAX_ORGANIZER_FEE_BPS = 500;
 /** $15.00: the least a withdrawal delivers to the cause wallet (the exchange), and the fixed first test amount. */
@@ -27,14 +28,14 @@ function organizerBps(bps: number) {
   return bps;
 }
 
-/** A tip: 1% Vault and 1% Salapi paid at once, the rest held as the organizer's income (contract `donate`). */
+/** A tip: Salapi's two parts of 1% paid at once, the rest held as the organizer's income (contract `donate`). */
 export function tipSplit(tip: bigint) {
   const vault = fee(tip, FEE_BPS);
   const salapi = fee(tip, FEE_BPS);
   return { vault, salapi, organizer: tip - vault - salapi };
 }
 
-/** One take-out: 1% Vault, 1% Salapi, the organizer fee held as income, the rest to the cause wallet (contract `withdraw`). */
+/** One take-out: Salapi's two parts of 1%, the organizer fee held as income, the rest to the cause wallet (contract `withdraw`). */
 export function withdrawSplit(gross: bigint, organizerFeeBps: number) {
   const vault = fee(gross, FEE_BPS);
   const salapi = fee(gross, FEE_BPS);
@@ -68,7 +69,7 @@ export function pool(campaign: { donated: bigint; withdrawn: bigint; refunded: b
  * checks against the pool. They are not the arrival, because the arrival is not monotonic in gross and cannot
  * round-trip. The screen turns a typed arrival A into grossForArrival(A) and allows it when min <= gross <= max;
  * "withdraw all" is gross = pool. `arrive` is the real arrival of `gross`.
- * A take-out that leaves under 100 stroops (contract `DUST`) forfeits that dust to the Vault, by the contract's design.
+ * A take-out that leaves under 100 stroops (contract `DUST`) forfeits that dust to Salapi, by the contract's design.
  */
 export type WithdrawRule =
   | { kind: "none" }

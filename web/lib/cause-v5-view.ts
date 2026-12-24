@@ -1,5 +1,6 @@
 import type { CauseBudgetLine } from "./cause-budget.ts";
 import type { CausePartner } from "./cause-partner.ts";
+import type { CauseV5SettingChange } from "./cause-v5-settings.ts";
 import type { CauseBeneficiaryProof } from "./cause-v2-view.ts";
 import type { UsdcBalanceRefusedResult, UsdcTrustlineRefusedResult } from "./spend-check.ts";
 import type { UsdcBalanceUnavailableResult, UsdcShortfallResult } from "./usdc-spend-check.ts";
@@ -13,18 +14,18 @@ export type CauseV5Network = "testnet" | "mainnet";
 export type CauseV5Exchange = "binance" | "other";
 
 /** Why an action is off. `under_review`: the team is reviewing a report, so no money goes out. `open_report`: any report
- *  is open, which holds the photos for at most 23 days. */
+ *  is open, which holds the photos for at most 23 days. `ended`: donations are over, so they cannot be paused or ended. */
 export type CauseV5BlockReason =
   | "not_owner" | "nothing_to_withdraw" | "withdrawal_in_flight" | "arrival_not_confirmed" | "withdrawals_closed"
   | "under_review" | "frozen" | "passkey_wallet" | "nothing_withdrawn" | "nothing_new_to_prove" | "open_report"
-  | "proof_needed" | "nothing_to_claim" | "unavailable";
+  | "proof_needed" | "nothing_to_claim" | "address_not_confirmed" | "ended" | "unavailable";
 export type CauseV5Capability = { allowed: true } | { allowed: false; reason: CauseV5BlockReason };
 
 /** One withdrawal as Stellar recorded it, for donors. The exchange, its address and its memo are never in here. */
 export type CauseV5PublicWithdrawal = {
   index: number;
   grossUnits: string;
-  /** What the organizer gets: gross less 1% Vault, 1% Salapi and the organizer fee held. */
+  /** What the organizer gets: gross less Salapi's 2% (`vaultUnits` + `salapiUnits`) and the organizer fee held. */
   arriveUnits: string;
   /** Whether that has reached their exchange. Until then it is in the cause's own wallet: never say it was paid out. */
   forwarded: boolean;
@@ -156,6 +157,43 @@ export type CauseV5Share = {
   claimedUnits: string;
 };
 
+/**
+ * The fee and tips sent on to the exchange: the contract pays the Personal wallet, then that wallet pays the exchange.
+ * - `checking`: an outcome is not known yet. No button: it is reconciled, never sent again.
+ * - `not_sent`: the claim landed, and Salapi's payment to the exchange provably did not. The money went to the Personal
+ *   wallet; the organizer may have used or sent it from there since, which nobody can tell apart.
+ * - `sent`: both landed on Stellar.
+ * - `failed`: the claim provably did not land, so nothing left the cause.
+ */
+export type CauseV5IncomeSend = {
+  id: string;
+  state: "checking" | "not_sent" | "sent" | "failed";
+  /** Whether a `not_sent` one may still go on to this address now. */
+  again: CauseV5Capability;
+  /** What the contract said the claim paid. Null until it is known to have landed. */
+  amountUnits: string | null;
+  at: number;
+  exchange: CauseV5Exchange;
+  practice: boolean;
+  address: string;
+  memo: string;
+  /** The payment to the exchange, for "See receipt". Null until it is known to have landed. */
+  hash: string | null;
+};
+export type CauseV5Income = {
+  can: CauseV5Capability;
+  /** The exchange this cause's last withdrawal went to, once the organizer saw money arrive there. */
+  destination: Omit<CauseV5Destination, "verified"> | null;
+  /** False when the saved sends could not be read: `last`, `sentUnits` and `movedUnits` then say nothing. */
+  recordsAvailable: boolean;
+  /** The newest send, or null when there is none or its money was left in the Personal wallet. */
+  last: CauseV5IncomeSend | null;
+  /** What was claimed, in two parts: what reached the exchange this way, and what stays in the Personal wallet. A send that
+   *  is still open is in neither: `last` tells it. */
+  sentUnits: string;
+  movedUnits: string;
+};
+
 /** Step 2 opens again after every new withdrawal; step 3 is `done` only after the money moved. */
 export type CauseV5StepState = "locked" | "open" | "done";
 
@@ -176,6 +214,8 @@ export type CauseV5OrganizerView = {
   steps: { withdraw: CauseV5StepState; proof: CauseV5StepState; share: CauseV5StepState };
   /** `send`: whether money already in the cause wallet (a `not_sent` withdrawal) may go on to the exchange. */
   can: { withdraw: CauseV5Capability; send: CauseV5Capability; proof: CauseV5Capability; claim: CauseV5Capability };
+  /** `donations`: pause, resume and end. `listing`: hide and show. */
+  settings: { unlisted: boolean; donations: CauseV5Capability; listing: CauseV5Capability };
   /** For `destination`. A changed address or memo is always `kind: "first"` again; prepareWithdraw answers the figures. */
   rule: CauseV5WithdrawRule;
   /** The rule for a new address, for the sheet behind "Change". */
@@ -186,6 +226,7 @@ export type CauseV5OrganizerView = {
   /** Newest first. */
   withdrawals: CauseV5Withdrawal[];
   share: CauseV5Share;
+  income: CauseV5Income;
   proofCount: number;
   lastProofAt: number | null;
   /** False when the saved withdrawals could not be read: the contract's figures still show, every button is off. */
@@ -195,8 +236,8 @@ export type CauseV5OrganizerView = {
 /** What the donor typed, in dollars: `"25"`, `"12.50"`. An empty or zero `tipUsd` is no tip. */
 export type CauseV5GiftInput = { routeId: string; amountUsd: string; tipUsd: string };
 
-/** One gift and its tip, in one payment. Nothing is taken from the gift now: the 1% Vault, 1% Salapi and organizer fee
- *  come off when the organizer withdraws. The tip pays its 1% and 1% at once and the rest waits for a proof. */
+/** One gift and its tip, in one payment. Nothing is taken from the gift now: Salapi's 2% and the organizer fee come off
+ *  when the organizer withdraws. The tip pays its 2% (`tipVaultUnits` + `tipSalapiUnits`) at once and the rest waits for a proof. */
 export type CauseV5GiftFigures = {
   routeId: string; title: string;
   amountUnits: string; tipUnits: string; tipVaultUnits: string; tipSalapiUnits: string; tipOrganizerUnits: string;
@@ -236,7 +277,7 @@ export type CauseV5RefundFigures = {
   routeId: string; title: string;
   /** Their part of what was never withdrawn. "0" for a donor who already took it before Salapi stopped the cause. */
   shareUnits: string;
-  /** 1% each off `shareUnits`, or "0" for a cause Salapi stopped. */
+  /** Salapi's 2%, in the contract's two parts of 1% off `shareUnits`: shown added up. "0" for a cause Salapi stopped. */
   vaultUnits: string; salapiUnits: string;
   /** A stopped cause only: their own tips and the organizer fee on their money that no proof had unlocked yet. */
   incomeUnits: string;
@@ -256,7 +297,7 @@ export type CauseV5RefundCode =
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
 export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
 /** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
- *  `closesAt` what nobody took goes to the Disaster Vault. */
+ *  `closesAt` what nobody took goes to Salapi. */
 export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number };
 
 /** The refund card's `actions`. */
@@ -303,7 +344,7 @@ export type CauseV5AddressCode =
 
 export type CauseV5ActionCode =
   | CauseV5AddressCode | CauseV5BlockReason
-  | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent"
+  | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
   | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
 export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
@@ -317,6 +358,8 @@ export type CauseV5WithdrawReview = {
   ok: true; intentId: string; expiresAt: number; first: boolean; note: string;
   grossUnits: string; arriveUnits: string; vaultUnits: string; salapiUnits: string; organizerUnits: string;
 };
+
+export type CauseV5IncomeReview = { ok: true; intentId: string; expiresAt: number; amountUnits: string } & Pick<CauseV5Destination, "exchange" | "address" | "memo">;
 
 /** The `actions` prop. Every write answers with the latest view, so the screen always shows what the server read. */
 export type CauseV5OrganizerActions = {
@@ -338,4 +381,17 @@ export type CauseV5OrganizerActions = {
   confirmProof(intentId: string): Promise<CauseV5ViewResult>;
   prepareShare(routeId: string): Promise<{ ok: true; intentId: string; expiresAt: number; amountUnits: string } | CauseV5Failure>;
   confirmShare(intentId: string): Promise<CauseV5ViewResult>;
+  /** Reviews one change of the settings. Nothing changes yet. */
+  prepareSetting(routeId: string, change: CauseV5SettingChange): Promise<{ ok: true; intentId: string; expiresAt: number } | CauseV5Failure>;
+  confirmSetting(intentId: string): Promise<CauseV5ViewResult>;
+  /** What became of a setting nobody saw land: `checking` while that is still unknown. Never sends. */
+  checkSetting(routeId: string): Promise<CauseV5ViewResult>;
+  /** Reviews sending the open fee and tips to the exchange of the last withdrawal. Nothing moves yet. */
+  prepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure>;
+  /** Claims them into the Personal wallet, then sends exactly what the claim paid on to the reviewed address. */
+  confirmIncomeSend(intentId: string): Promise<CauseV5ViewResult>;
+  /** Repeats only the payment to the exchange of a `not_sent` one, from the Personal wallet as it is now: reviewed first. */
+  sendIncomeAgain(sendId: string): Promise<CauseV5ViewResult>;
+  /** Leaves the money of a `not_sent` one in the Personal wallet, for good. */
+  keepIncome(sendId: string): Promise<CauseV5ViewResult>;
 };

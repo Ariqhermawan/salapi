@@ -186,7 +186,7 @@ export const YOU_COPY = {
   "What was still locked goes back to donors.": ["Babalik sa mga donor ang naka-lock pa.", "Yang masih terkunci kembali ke donatur.", "Phần còn khóa sẽ trả lại người ủng hộ."],
   "Another {amount} opens after your next photos.": ["May {amount} pang magbubukas pagkatapos ng susunod mong photos.", "{amount} lagi terbuka setelah foto berikutnya.", "Thêm {amount} mở sau lần thêm ảnh tiếp theo."],
   "Move to Personal": ["Ilipat sa Personal", "Pindahkan ke Personal", "Chuyển sang Personal"],
-  "Moved to your Personal wallet.": ["Nailipat na sa Personal wallet mo.", "Sudah dipindahkan ke wallet Personal.", "Đã chuyển sang ví Personal của bạn."],
+  "Already moved out of this cause.": ["Nailabas na sa cause na ito.", "Sudah dipindahkan dari galang dana ini.", "Đã chuyển khỏi mục này."],
   "{amount} withdrawn": ["{amount} na-withdraw", "{amount} ditarik", "Đã rút {amount}"],
   "Photos added": ["Na-add na ang photos", "Foto ditambahkan", "Đã thêm ảnh"],
   "Receipt": ["Receipt", "Bukti transaksi", "Biên lai"],

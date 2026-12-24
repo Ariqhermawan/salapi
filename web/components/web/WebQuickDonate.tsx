@@ -28,7 +28,7 @@ import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "./WebStory";
 import WebFrameSkeleton from "./WebFrameSkeleton";
 import GuestDonate from "./GuestDonate";
 import { useGoogleDirect, type GoogleAtSignIn } from "@/components/useGoogleDirect";
-import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT } from "@/components/cause/DonateTipSheet";
+import DonateTipBody, { DONATE_TIP_OPEN, DONATE_TIP_RESULT, NO_TIP_AMOUNT, type TipWords } from "@/components/cause/DonateTipSheet";
 import tipStyles from "@/components/cause/DonateTipSheet.module.css";
 import { causeCopy, type CauseCopy } from "@/lib/i18n/cause-v42";
 import { useClosesOnPageChange, useFrameReady } from "./useFrameReady";
@@ -130,16 +130,18 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (node && !node.open) node.showModal();
   }, []);
 
-  // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home.
-  const shut = () => dialog.current?.close();
-  // X, Esc and a click outside: closed unless a gift is on its way.
-  const shutIfIdle = () => { if (!locked()) shut(); };
   const onClosed = () => {
     // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
     if (gave.current) { refreshMoneyReads(); router.refresh(); }
     closeRef.current();
   };
+  // Every close goes through the dialog's own close (focus returns to the cause that opened it), then up to Home at once.
+  // Not left to the dialog's `close` event: React hears no event while a page transition starts, so on a slow computer
+  // View profile left the closed popup mounted, and its cause opened no popup again (23 Dec 2026).
+  const shut = () => { dialog.current?.close(); onClosed(); };
+  // X, Esc and a click outside: closed unless a gift is on its way.
+  const shutIfIdle = () => { if (!locked()) shut(); };
 
   // Where the donation frame is (same origin). Back on Amount and Done go to the cause page: the popup closes on Home.
   // Any other page the flow opens (Sign in for a guest, Add money, Enable USDC) opens in the window itself, Sign in
@@ -198,10 +200,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (guest) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; whereItGoes?: unknown } | null;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null } | null;
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
+      const { split, whereItGoes } = data.words ?? {};
       setTipAsk({ handle: data.handle, initial: data.initial, typed: typeof data.typed === "string" ? data.typed : "", photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null,
-        ...(typeof data.whereItGoes === "string" ? { whereItGoes: data.whereItGoes } : {}) });
+        ...(typeof split === "string" && typeof whereItGoes === "string" ? { words: { split, whereItGoes } } : {}) });
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -291,7 +294,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   </>;
 }
 
-type TipAsk = { handle: string; initial: string; typed: string; photoUrl: string | null; /** A Cause v5's own words, sent by its frame. */ whereItGoes?: string };
+type TipAsk = { handle: string; initial: string; typed: string; photoUrl: string | null; /** Sent by a Cause v5's frame. */ words?: TipWords };
 
 /** The tip's dialog over the Donate popup (opened later, so it sits above it in the top layer). Esc, X or a click
  *  outside keeps the tip as it was; "No tip" clears it. */
@@ -305,7 +308,7 @@ function TipDialog({ ask, t, onAnswer }: { ask: TipAsk; t: CauseCopy; onAnswer: 
   }, []);
   return <dialog ref={node} className={tipStyles.dialog} aria-label={t("Tip @{name}", { name: ask.handle })} data-testid="web-quick-tip"
     onClose={() => onAnswer(null)} onClick={event => { if (event.target === node.current) node.current?.close(); }}>
-    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial} typed={ask.typed} whereItGoes={ask.whereItGoes}
+    <DonateTipBody t={t} handle={ask.handle} photoUrl={ask.photoUrl} initial={ask.initial} typed={ask.typed} words={ask.words}
       onAdd={onAnswer} onNoTip={() => onAnswer(NO_TIP_AMOUNT)} onClose={() => node.current?.close()} />
   </dialog>;
 }

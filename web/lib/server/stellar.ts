@@ -62,11 +62,11 @@ export const CONTRACTS = {
   causeCampaignV4Usdc: "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
   /**
    * Cause v5 · USDC (withdraw anytime, held organizer income, admin freeze; WASM 5a7a3e64…bc3, version() 5). Deployed
-   * 23 Dec 2026 in tx ebfa1382…a40a with the same token, vault and salapi as causeCampaignV4Usdc, an attestor key of its
-   * own (GDUBGYHO…JLJO, CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET) and admin GDAFWO…RLCI; read back PASS
-   * (docs/operations/deployments.md).
+   * 24 Dec 2026 in tx 667f24b9…24ac with the same token and salapi as causeCampaignV4Usdc, a second Salapi wallet where
+   * those name the Disaster Vault (a 2% Salapi fee), an attestor key of its own (GDUBGYHO…JLJO,
+   * CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET) and admin GDAFWO…RLCI; read back PASS (docs/operations/deployments.md).
    */
-  causeCampaignV5Usdc: "CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2",
+  causeCampaignV5Usdc: "CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL",
   /**
    * Disaster Vault v4 · USDC (WASM 001feb5e…8f74). Deployed 4 Dec 2026 in tx 56ee5ac8…4883 with the three CB76 guardians,
    * token = the USDC SAC, cap_bps 2000, timelock_ledgers 20; starts paused (docs/operations/deployments.md).

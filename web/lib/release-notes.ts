@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 227,
+    date: "2026-12-24",
+    items: {
+      en: ["On a computer, a cause always opens its Donate popup again after you visit the organizer's profile."],
+      tl: ["Sa computer, laging nabubuksan ulit ang Donate popup pagkatapos mong tingnan ang profile ng organizer."],
+      id: ["Di komputer, popup Donasi selalu bisa dibuka lagi setelah kamu melihat profil penggalang dana."],
+      vi: ["Trên máy tính, cửa sổ Quyên góp luôn mở lại được sau khi bạn xem trang của người tổ chức."],
+    },
+  },
+  {
     id: 226,
     date: "2026-12-24",
     items: {

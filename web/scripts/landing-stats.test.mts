@@ -85,8 +85,10 @@ test("once the phase is `default` the landing's raised figure is USDC, never XLM
   assert.match(server, /const usdc = usdcListedPublicly\(\);/);
   assert.match(server, /if \(usdc\)\n\s+return \{ organizers: summary\.organizers, causes: summary\.causes, raisedStroops: null, raisedUsdcUnits: summary\.raisedUsdcUnits \?\? "0", sentUsdcUnits: sent, vaultUsdcUnits: vault, donors, signups \};/);
   assert.doesNotMatch(server, /usdcForUser/);
-  // The USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did.
-  assert.match(server, /filter\(deployment => deployment\.wasm === 2 && causeDeploymentListed\(deployment\)\)/);
+  // A USDC catalog joins only when listed (phase), so `off` and `preview` count exactly what they did. Cause v5's own switch is
+  // run in scripts/cause-v5-lists.test.mts.
+  assert.match(server, /filter\(deployment => deployment\.wasm !== 1 && counted\(deployment\)\)/);
+  assert.match(server, /const counted = [^\n]*=> deployment\.key === "v5" \? causeV5Phase\(\) === "default" : causeDeploymentListed\(deployment\);/);
   assert.match(server, /\.\.\.\(deployment\.asset === "USDC" \? \{ asset: "USDC" as const \} : \{\}\)/);
   // The landing prefers the USDC figure and writes it as dollars; the XLM figure remains for `off`.
   const usdFigure = new Function(`const root = { lang: "en" }; ${js.match(/function numberLocale\(\) \{[^\n]+\}/)![0]}
@@ -252,7 +254,7 @@ test("a confirmed write counts the figures again after the response and hands th
   // The amount goes first, only into a figure the full count counts too, and never stops the full count.
   assert.match(server, /if \(add\) await addToVolume\(add\)\.catch\(\(\) => \{\}\);\n  if \(sendHash\) await horizonHas\(sendHash\);/);
   assert.match(server, /return vault\?\.asset === "USDC" && vault\.contractId === add\.contractId \? "vaultUsdcUnits" : null;/);
-  assert.match(server, /return deployment\?\.asset === "USDC" && causeDeploymentListed\(deployment\) && !add\.unlisted \? "raisedUsdcUnits" : null;/);
+  assert.match(server, /return deployment\?\.asset === "USDC" && counted\(deployment\) && !add\.unlisted \? "raisedUsdcUnits" : null;/);
   assert.match(server, /if \(!usdcListedPublicly\(\)\) return null;/);
   assert.match(server, /if \(add\.to === add\.from\) return;\n    const recipient = await admin\.from\("wallets"\)\.select\("public_key"\)\.eq\("public_key", add\.to\)\.limit\(1\)\.abortSignal\(AbortSignal\.timeout\(3_000\)\);\n    if \(recipient\.error \|\| !recipient\.data\?\.length\) return;/);
   assert.match(server, /if \(add\.kind === "gift" && \(await readPublishedCausesByCampaign\(add\.contractId, \[add\.campaignId\]\)\)\.length !== 1\) return;/);

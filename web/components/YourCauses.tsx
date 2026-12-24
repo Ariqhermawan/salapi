@@ -180,7 +180,7 @@ function MoneySheet({ cause, money, locale, c, history, onClose }: { cause: Owne
       {fee.state === "Open now" ? <>
         <p>{c("Donors can see the photos. Your fee and tips are open.")}{money.lockedUnits === "0" ? null : ` ${c("Another {amount} opens after your next photos.", { amount: units(money.lockedUnits) })}`}</p>
         {go("Move to Personal", manageOf(cause), "need")}
-      </> : fee.state === "Moved" ? <p className={styles.lock}><RiCheckboxCircleFill size={16} aria-hidden="true" data-state="Moved" />{c("Moved to your Personal wallet.")}</p>
+      </> : fee.state === "Moved" ? <p className={styles.lock}><RiCheckboxCircleFill size={16} aria-hidden="true" data-state="Moved" />{c("Already moved out of this cause.")}</p>
         : fee.state !== "Locked" ? <p className={styles.lock}><RiForbidLine size={16} aria-hidden="true" />{c(status === "Stopped" ? "What was still locked goes back to donors." : fee.state)}</p> : <>
         <p>{money.lockedFeeUnits !== "0" ? c("Your fee {fee} + tips from donors {tips}", { fee: units(money.lockedFeeUnits), tips: units(tips) })
           : money.feePercent ? c("Tips from donors. Your {percent}% fee is added each time you withdraw.", { percent: money.feePercent }) : c("Tips from donors collect here.")}</p>
