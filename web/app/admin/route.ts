@@ -5,6 +5,7 @@
 import { readAdminAccess } from "@/lib/server/adminAccess";
 import { loadAccountRows, loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { readSnapshotState } from "@/lib/server/adminSnapshot";
+import { loadDirectoryIdentity, loadVerifications } from "@/lib/server/adminIdentity";
 import { loadAdminUserDetail } from "@/lib/server/adminUserDetail";
 import { renderAdminUserDetail, renderAdminUserMissing } from "@/lib/admin-detail-view";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
@@ -25,6 +26,8 @@ import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/li
 import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
 import { loadUserDevices } from "@/lib/server/userDevices";
 import { devicesByUser } from "@/lib/admin-devices";
+import { markIdentity } from "@/lib/admin-identity";
+import { renderVerificationsPanel, verificationsFilter } from "@/lib/admin-verifications-view";
 import { adminReceiptsFilter, renderReceiptDetail, renderReceiptsPanel } from "@/lib/admin-receipts-view";
 import { getReceiptForAdmin, listReceiptsForAdmin } from "@/lib/server/adminReceipts";
 
@@ -47,8 +50,17 @@ export async function GET(request: Request): Promise<Response> {
   if (access.status !== "admin")
     return new Response(renderAdminDocument("Salapi Admin", renderAdminGate(access, APP_URL)), { status: GATE_STATUS[access.status], headers: HEADERS });
   const params = new URL(request.url).searchParams;
-  const query = parseAdminQuery(params);
+  const asked = parseAdminQuery(params);
+  // Admins are always team; SALAPI_TEAM_USER_IDS adds other internal accounts.
+  const teamIds = () => new Set([...access.adminIds, ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]);
   try {
+    if (params.get("section") === "verifications") {
+      // Identity checks (Didit) from Salapi's own rows, read-only (lib/server/adminIdentity.ts).
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const data = await loadVerifications(teamIds());
+      return new Response(renderAdminDocument("Verifikasi · Salapi Admin", renderVerificationsPanel(viewer, data, verificationsFilter(params))),
+        { status: data.checks ? 200 : 503, headers: HEADERS });
+    }
     if (params.get("section") === "gas-fee") {
       // The network-fee sponsor's balance and what it paid for, read-only (lib/server/adminGasFee.ts).
       const offsetText = params.get("offset");
@@ -151,14 +163,17 @@ export async function GET(request: Request): Promise<Response> {
     }
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
     // Devices likewise: null (no table yet, or a failed read) only says the device report is unavailable.
-    const [directory, snapshot, deviceRows] = await Promise.all([
+    // The account page reads that account's own identity data instead (lib/server/adminUserDetail.ts).
+    const [directory, snapshot, deviceRows, identity] = await Promise.all([
       loadAdminDirectory(),
       readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; }),
       loadUserDevices().catch(() => null),
+      params.has("user") ? undefined : loadDirectoryIdentity(),
     ]);
     const devices = deviceRows ? devicesByUser(deviceRows) : null;
-    // Admins are always team; SALAPI_TEAM_USER_IDS adds other internal accounts.
-    const users = markTeam(directory.users, new Set([...access.adminIds, ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]));
+    const users = markIdentity(markTeam(directory.users, teamIds()), identity ?? null);
+    // Unread checks can't be filtered on: the page says so instead of showing an empty list.
+    const query = identity?.checks ? asked : { ...asked, check: undefined };
     const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
     if (params.has("user")) {
       const [id] = parseAdminIds(params.get("user") ?? "");
@@ -181,7 +196,7 @@ export async function GET(request: Request): Promise<Response> {
       const now = new Date();
       const period = { month: query.month, from: query.from, to: query.to };
       const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }));
-      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices)), { headers: {
+      return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices, identity)), { headers: {
         ...HEADERS,
         "Content-Type": XLSX_TYPE,
         "Content-Disposition": `attachment; filename="${xlsxFilename(now, period)}"`,
@@ -193,7 +208,7 @@ export async function GET(request: Request): Promise<Response> {
     const body = renderAdminPanel({
       users, walletCount: directory.walletCount, rows, query, page, pages,
       matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
-      devices,
+      devices, identity,
     });
     // The proxy's per-request CSP nonce lets the panel's one filter script run.
     return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });

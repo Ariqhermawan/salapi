@@ -123,6 +123,8 @@ export type DigestStats = {
   /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
   openFeedback: number | null;
   reports: { received: number; open: number; held: HeldPayout[] | null } | null;
+  /** Identity checks: passed and sent back in the window, and under review for more than 24 hours now. Counts only. */
+  verifications: { approved: number; retry: number; waiting: number } | null;
 };
 
 const NA = "belum tersedia";
@@ -175,6 +177,14 @@ function heldPayouts(held: HeldPayout[] | null): string {
     sorted.length > shown.length ? `, dan ${num(sorted.length - shown.length)} lagi` : ""}`;
 }
 
+/** One line, and none on a day without news: identity checks are rare. */
+function identityChecks(checks: DigestStats["verifications"]): string | null {
+  if (!checks) return `   Verifikasi identitas, semua akun: ${NA}`;
+  const parts = [checks.approved && `${num(checks.approved)} baru lolos`, checks.retry && `${num(checks.retry)} perlu diulang`,
+    checks.waiting && `${num(checks.waiting)} menunggu lebih dari 24 jam`].filter(Boolean);
+  return parts.length ? `   Verifikasi identitas, semua akun: ${parts.join(" · ")}` : null;
+}
+
 /** Browser-supplied text: one line in code style, so Telegram never turns part of it into a link. */
 const logged = (text: string, count: number) => `<code>${escapeTelegram(clip(text.replace(/\s+/g, " "), 160))}</code> ×${num(count)}`;
 
@@ -195,6 +205,7 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     s ? `   Pendaftar baru: ${num(s.real)} asli · ${num(s.team)} tim` : `   Pendaftar: ${NA}`,
     s ? `   Total akun asli: ${num(s.totalReal)}` : null,
     s ? `   Login 48 jam: ${num(s.signedIn48h)} akun asli` : null,
+    identityChecks(stats.verifications),
     "   Asli: di luar tim, simulasi, load test, dan akun QA.",
     "",
     "<b>💸 VOLUME (donasi, Send, Disaster Vault)</b>",

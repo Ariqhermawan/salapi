@@ -2,6 +2,8 @@
 import { html, type SafeHtml } from "./admin-html.ts";
 import { SEGMENT_LABEL, accountSegment, providerLabel, type AdminAccountRow, type Lookup } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
+import { STAGE_LABEL, type AccountIdentity } from "./admin-identity.ts";
+import { checkTable } from "./admin-verifications-view.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, type UserDevice } from "./admin-devices.ts";
 import { formatStroops } from "./format-stroops.ts";
 import type { WalletActivityItem } from "./wallet-activity.ts";
@@ -19,6 +21,8 @@ export interface AdminUserDetail {
   campaigns: Lookup<{ campaignId: string; title: string; createdAt: string; archived: boolean }[]>;
   arisanRooms: Lookup<string[]>;
   history: Lookup<{ day: string; txSent: number }[]>;
+  /** Absent = not shown. */
+  identity?: AccountIdentity;
 }
 export interface AdminDetailPage extends AdminViewer {
   detail: AdminUserDetail;
@@ -60,7 +64,7 @@ export function renderAdminUserMissing(viewer: AdminViewer): SafeHtml {
 }
 
 export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
-  const { row, balances, activity, donations, campaigns, arisanRooms, history } = page.detail;
+  const { row, balances, activity, donations, campaigns, arisanRooms, history, identity } = page.detail;
   const { user } = row;
   const segment = accountSegment(user);
   const address = row.wallet.status === "ok" ? row.wallet.value : null;
@@ -83,10 +87,15 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
       ${fact("Donasi", show(donations, total => number(total.count), "Belum ada"), donations.status === "ok" ? `${formatStroops(donations.value.totalStroops)} XLM total` : "")}
     </section>
     <section class="panel" aria-labelledby="wallet-title">
-      <div class="panel-title"><div><span class="eyebrow">WALLET CUSTODIAL</span><h2 id="wallet-title">Alamat wallet</h2></div>
+      <div class="panel-title"><div><span class="eyebrow">${identity?.passkey ? "WALLET PASSKEY" : identity?.passkey === null ? "WALLET" : "WALLET CUSTODIAL"}</span><h2 id="wallet-title">Alamat wallet</h2></div>
         ${address ? html`<a class="button ghost small" href="https://stellar.expert/explorer/testnet/account/${address}" target="_blank" rel="noopener noreferrer">Stellar Expert ↗</a>` : ""}</div>
-      ${show(row.wallet, wallet => html`<code class="id">${wallet}</code>`, "Belum dibuat")}
+      ${show(row.wallet, wallet => html`<code class="id">${wallet}</code>${identity ? html`<p class="note"><b>Jenis wallet:</b> ${identity.passkey === null ? failed : identity.passkey ? "Passkey, kuncinya dipegang pemilik akun" : "Salapi, kuncinya disimpan Salapi"}</p>` : ""}`, "Belum dibuat")}
+      ${identity?.setup === undefined ? identity ? html`<p class="note"><b>Pindah ke passkey:</b> ${failed}</p>` : "" : identity.setup ? html`<p class="note"><b>Pindah ke passkey:</b> ${STAGE_LABEL[identity.setup.stage]} · mulai ${date(identity.setup.startedAt, STAMP)} WIB · terakhir berubah ${date(identity.setup.changedAt, STAMP)} WIB</p>` : ""}
     </section>
+    ${identity ? html`<section class="panel" aria-labelledby="identity-title">
+      <div class="panel-title"><div><span class="eyebrow">IDENTITAS</span><h2 id="identity-title">Cek identitas</h2></div><a class="button ghost small" href="/?section=verifications">Semua verifikasi</a></div>
+      ${!identity.checks ? failed : identity.checks.length ? checkTable(identity.checks) : html`<p class="empty">Akun ini belum pernah memulai cek identitas.</p>`}
+    </section>` : ""}
     ${page.devices === undefined ? "" : renderDevices(page.devices)}
     <section class="panel" aria-labelledby="activity-title">
       <div class="panel-title"><div><span class="eyebrow">ON-CHAIN</span><h2 id="activity-title">Aktivitas terbaru</h2></div><span class="tag">Maks. 15 terakhir</span></div>
