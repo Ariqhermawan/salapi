@@ -120,7 +120,7 @@ export function renderVerificationsPanel(viewer: AdminViewer, data: Verification
     html`<a href="${verificationsUrl({ ...filter, status, offset: undefined })}"${filter.status === status ? html` aria-current="page"` : ""}>${label} <span>${number(count)}</span></a>`;
   const modeTab = (value: CheckMode, count: number) =>
     html`<a href="${verificationsUrl({ ...filter, mode: value === data.mode ? undefined : value, offset: undefined })}"${mode === value ? html` aria-current="page"` : ""}>${MODE_LABEL[value]} <span>${number(count)}</span></a>`;
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "verifications", html`
     <header class="head"><div><span class="eyebrow">DIDIT</span><h1>Verifikasi</h1>
       <p>Cek identitas penggalang, dari catatan Salapi · hanya baca</p></div>
       <a class="button" href="${verificationsUrl({ ...filter, offset })}">↻ Perbarui data</a></header>

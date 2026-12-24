@@ -41,7 +41,7 @@ export function renderCauseCommentsQueue(viewer: AdminViewer, input: {
     : input.notice === "unavailable" ? html`<p class="notice warn" role="status">The comment could not be updated. Reload and try again.</p>` : html``;
   const stateTab = (state: AdminCauseCommentFilter["state"], label: string) =>
     html`<a href="${adminCauseCommentsUrl({ cause: filter.cause, state })}"${filter.state === state ? html` aria-current="page"` : ""}>${label}</a>`;
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "cause-comments", html`
     <header class="head"><div><span class="eyebrow">MODERATION</span><h1>Cause comments</h1><p>Comments donors wrote on causes they gave to · newest first</p></div>
       <a class="button ghost" href="${adminCauseCommentsUrl(filter)}">Refresh</a></header>
     ${notice}

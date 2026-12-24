@@ -100,6 +100,15 @@ export async function loadAdminUserDetail(user: AdminAuthUser): Promise<AdminUse
   };
 }
 
+/** The titles of the published causes by `contractId:campaignId`, for the money pages. The older causes are not in it: they
+ *  never paid Salapi a fee, and one that is missing reads "Cause #N".
+ *  ponytail: the metadata is read whole for its title, 0.3 MB for 84 causes on 25 Dec 2026. Store the title past about 1,000. */
+export async function loadCauseTitles(): Promise<Map<string, string>> {
+  const rows = await everyRow((from, to) => createSupabaseAdmin().from("cause_campaign_v2_drafts").select("contract_id, campaign_id, metadata_json")
+    .eq("status", "published").order("draft_id").range(from, to).abortSignal(AbortSignal.timeout(4_000))) as Record<string, unknown>[];
+  return new Map(rows.flatMap(row => { const title = publishedTitle(row.metadata_json); return title ? [[`${row.contract_id}:${row.campaign_id}`, title] as const] : []; }));
+}
+
 /** The title in the metadata a cause committed; null when it cannot be read. */
 function publishedTitle(metadata: unknown): string | null {
   try { const { title } = JSON.parse(String(metadata)) as { title?: unknown }; return typeof title === "string" && title ? title : null; }

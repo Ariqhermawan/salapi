@@ -2,14 +2,15 @@
 // shell, like Catatu's admin.html), served at "/" of the admin.* host through
 // the proxy rewrite in proxy.ts. Every request re-checks the host and the admin
 // gate on the server; nothing here is cached or prerendered.
-import { readAdminAccess } from "@/lib/server/adminAccess";
+import { readAdminAccess, type AdminAccess } from "@/lib/server/adminAccess";
+import { parseAccountMark, readAccounts, setAccountMark, teamIds } from "@/lib/server/accountSegments";
 import { loadAccountRows, loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { readSnapshotState } from "@/lib/server/adminSnapshot";
 import { loadDirectoryIdentity, loadVerifications } from "@/lib/server/adminIdentity";
-import { loadAdminUserDetail } from "@/lib/server/adminUserDetail";
+import { loadAdminUserDetail, loadCauseTitles } from "@/lib/server/adminUserDetail";
 import { renderAdminUserDetail, renderAdminUserMissing } from "@/lib/admin-detail-view";
 import { hostHeaderName, isAdminHost } from "@/lib/admin-host";
-import { ADMIN_PAGE_SIZE, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
+import { ADMIN_PAGE_SIZE, asksForUsers, filterUsers, markTeam, parseAdminIds, parseAdminQuery } from "@/lib/admin-users";
 import { renderAdminDocument, renderAdminGate, renderAdminPanel } from "@/lib/admin-view";
 import { renderCauseReportsInbox, type AdminCauseReport } from "@/lib/admin-cause-reports-view";
 import { adminCauseReviewsUrl, renderCauseReviewsQueue, type AdminCauseReviewFilter } from "@/lib/admin-cause-reviews-view";
@@ -20,9 +21,10 @@ import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
 import { getCauseReportForModerators, listCauseReportsForModerators, reportedCauseV5, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
-import { renderGasFeePanel } from "@/lib/admin-gas-fee";
-import { loadGasFeeData } from "@/lib/server/adminGasFee";
-import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, renderFeeWalletsPanel, type FeeMoveProblem } from "@/lib/admin-fee-wallets";
+import { renderMoneyPage, type MoneyData } from "@/lib/admin-money-view";
+import { FeeLedgerMissing, loadFeeLedger } from "@/lib/server/feeLedger";
+import { loadSponsorLimits } from "@/lib/server/adminGasFee";
+import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem } from "@/lib/admin-fee-wallets";
 import { loadFeeWallets } from "@/lib/server/adminFeeWallets";
 import { confirmFeeWalletMove, prepareFeeWalletMove, readFeeWalletMove } from "@/lib/server/feeWalletMoves";
 import { renderRampPanel } from "@/lib/admin-ramp";
@@ -47,6 +49,32 @@ const HEADERS = {
 };
 const GATE_STATUS = { signin: 401, denied: 403, unavailable: 503 } as const;
 
+/** What one part of a page needs. When it cannot be read the part says so itself, and the reason is logged. */
+const orNull = <T,>(what: string, read: Promise<T>): Promise<T | null> => read.catch(error => {
+  console.error(`[admin] ${what} read failed`, error instanceof Error ? error.message : "unknown error");
+  return null;
+});
+
+/** The daily snapshot: null when there is none yet, undefined when it could not be read. */
+const readSnapshot = () => readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; });
+
+/** Ringkasan, Fee masuk or Gas fee (lib/admin-money-view.ts): the stored ledger, who is behind each wallet, and what that one
+ *  page adds, all read side by side. `asked`: a Prepare that was refused, shown with what was typed. */
+async function moneyPage(access: Extract<AdminAccess, { status: "admin" }>, params: URLSearchParams, asked?: MoneyData["asked"]): Promise<Response> {
+  const section = params.get("section"), now = new Date();
+  let noTable = false;
+  const stored = orNull("fee ledger", loadFeeLedger().catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
+  const [ledger, accounts, causes, snapshot, moves, limits] = await Promise.all([
+    stored, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
+    section === "fee-wallets" || section === "gas-fee" ? undefined : readSnapshot(),
+    section === "fee-wallets" ? loadFeeWallets(now) : undefined,
+    section === "gas-fee" ? orNull("sponsor", loadSponsorLimits(stored, now)) : undefined,
+  ]);
+  const page = renderMoneyPage({ viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL },
+    { ledger, accounts, noTable, causes: causes ?? new Map(), now, snapshot, moves, limits, asked }, params);
+  return new Response(renderAdminDocument(page.title, page.body), { status: asked?.form ? 422 : page.status, headers: HEADERS });
+}
+
 export async function GET(request: Request): Promise<Response> {
   // Defense in depth: the proxy already 404s /admin off the admin host.
   if (!isAdminHost(hostHeaderName(request.headers.get("host"))))
@@ -56,8 +84,6 @@ export async function GET(request: Request): Promise<Response> {
     return new Response(renderAdminDocument("Salapi Admin", renderAdminGate(access, APP_URL)), { status: GATE_STATUS[access.status], headers: HEADERS });
   const params = new URL(request.url).searchParams;
   const asked = parseAdminQuery(params);
-  // Admins are always team; SALAPI_TEAM_USER_IDS adds other internal accounts.
-  const teamIds = () => new Set([...access.adminIds, ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]);
   try {
     if (params.get("section") === "verifications") {
       // Identity checks (Didit) from Salapi's own rows, read-only (lib/server/adminIdentity.ts).
@@ -66,22 +92,16 @@ export async function GET(request: Request): Promise<Response> {
       return new Response(renderAdminDocument("Verifikasi · Salapi Admin", renderVerificationsPanel(viewer, data, verificationsFilter(params))),
         { status: data.checks ? 200 : 503, headers: HEADERS });
     }
-    if (params.get("section") === "gas-fee") {
-      // The network-fee sponsor's balance and what it paid for, read-only (lib/server/adminGasFee.ts).
-      const offsetText = params.get("offset");
-      const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
-      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
-      return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
-    }
+    if (params.get("section") === "gas-fee") return await moneyPage(access, params);
     if (params.get("section") === "fee-wallets") {
-      // Salapi's fee wallets: what they collected and hold (lib/server/adminFeeWallets.ts), and one move with ?move=<id>.
+      // What the fee wallets took in and hold, and one move out of them with ?move=<id> (lib/server/feeWalletMoves.ts).
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       const asked = params.get("notice"), problem = isFeeMoveProblem(asked) ? asked : undefined, moveId = params.get("move");
       if (moveId !== null) {
         const move = await readFeeWalletMove(moveId);
         return new Response(renderAdminDocument("Pemindahan · Salapi Admin", renderFeeMove(viewer, move, new Date(), problem)), { status: move ? 200 : 404, headers: HEADERS });
       }
-      return new Response(renderAdminDocument("Wallet fee · Salapi Admin", renderFeeWalletsPanel(viewer, await loadFeeWallets(), { problem })), { headers: HEADERS });
+      return await moneyPage(access, params, { problem });
     }
     if (params.get("section") === "ramp") {
       // Orders of Add money and Withdraw in a local currency, read-only (lib/server/adminRamp.ts).
@@ -182,12 +202,14 @@ export async function GET(request: Request): Promise<Response> {
         status: result.ok ? 200 : 503, headers: HEADERS,
       });
     }
+    // Without a section: Pengguna for the addresses it had before it got one, else Ringkasan.
+    if (!params.has("user") && !asksForUsers(params)) return await moneyPage(access, params);
     // A failed snapshot read only hides the on-chain funnel; the panel still loads.
     // Devices likewise: null (no table yet, or a failed read) only says the device report is unavailable.
     // The account page reads that account's own identity data instead (lib/server/adminUserDetail.ts).
     const [directory, snapshot, deviceRows, identity] = await Promise.all([
       loadAdminDirectory(),
-      readSnapshotState().catch(error => { console.error("[admin] snapshot read failed", error instanceof Error ? error.message : "unknown error"); return undefined; }),
+      readSnapshot(),
       loadUserDevices().catch(() => null),
       params.has("user") ? undefined : loadDirectoryIdentity(),
     ]);
@@ -202,21 +224,20 @@ export async function GET(request: Request): Promise<Response> {
       if (!target) return new Response(renderAdminDocument("Salapi Admin", renderAdminUserMissing(viewer)), { status: 404, headers: HEADERS });
       const handles = new Map<string, string>();
       for (const row of snapshot?.latest.values() ?? []) if (row.wallet && row.username) handles.set(row.wallet, row.username);
-      const detail = await loadAdminUserDetail(target);
+      const detail = await loadAdminUserDetail(target), notice = params.get("notice");
       return new Response(renderAdminDocument(`${target.email ?? target.id} · Salapi Admin`, renderAdminUserDetail({
         ...viewer, detail, isAdmin: access.adminIds.has(target.id.toLowerCase()), handles,
         devices: devices ? devices.get(target.id.toLowerCase()) ?? [] : null,
+        notice: notice === "updated" || notice === "unavailable" ? notice : undefined,
       })), { headers: HEADERS });
     }
     const txById = snapshot ? new Map([...snapshot.latest].map(([id, row]) => [id, row.txSent])) : undefined;
     const matches = filterUsers(users, query, txById);
     if (params.get("format") === "xlsx") {
       // Real accounts within the month/date filters in view (search and segment don't apply).
-      // ponytail: two on-chain reads per row (6 at a time) fit maxDuration for
-      // hundreds of accounts; past that, store usernames and tx counts instead.
       const now = new Date();
       const period = { month: query.month, from: query.from, to: query.to };
-      const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }));
+      const rows = await loadAccountRows(filterUsers(users, { segment: "real", q: "", page: 1, sort: "daftar", ...period }), snapshot);
       return new Response(new Uint8Array(adminUsersXlsx(rows, access.adminIds, now, period, devices, identity)), { headers: {
         ...HEADERS,
         "Content-Type": XLSX_TYPE,
@@ -225,14 +246,14 @@ export async function GET(request: Request): Promise<Response> {
     }
     const pages = Math.max(1, Math.ceil(matches.length / ADMIN_PAGE_SIZE));
     const page = Math.min(query.page, pages);
-    const rows = await loadAccountRows(matches.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE));
+    const rows = await loadAccountRows(matches.slice((page - 1) * ADMIN_PAGE_SIZE, page * ADMIN_PAGE_SIZE), snapshot);
     const body = renderAdminPanel({
-      users, walletCount: directory.walletCount, rows, query, page, pages,
+      users, rows, query, page, pages,
       matches: matches.length, adminIds: access.adminIds, viewerId: access.userId, viewerEmail: access.email, snapshot, now: new Date(), appUrl: APP_URL,
       devices, identity,
     });
     // The proxy's per-request CSP nonce lets the panel's one filter script run.
-    return new Response(renderAdminDocument("Ringkasan · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });
+    return new Response(renderAdminDocument("Pengguna · Salapi Admin", body, request.headers.get("x-nonce")), { headers: HEADERS });
   } catch (error) {
     console.error("[admin] directory load failed", error instanceof Error ? error.message : "unknown error");
     return new Response(renderAdminDocument("Salapi Admin", renderAdminGate({ status: "unavailable" }, APP_URL)), { status: 503, headers: HEADERS });
@@ -259,7 +280,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments" && section !== "fee-wallets")
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments" && section !== "fee-wallets" && section !== "users")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -282,9 +303,14 @@ export async function POST(request: Request): Promise<Response> {
     const prepared = await prepareFeeWalletMove(access.userId, form);
     if (prepared.ok) return go(prepared.id);
     // Shown at once instead of after a redirect, so nothing typed is lost.
-    const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
-    return new Response(renderAdminDocument("Wallet fee · Salapi Admin", renderFeeWalletsPanel(viewer, await loadFeeWallets(), { problem: prepared.problem, form })),
-      { status: 422, headers: HEADERS });
+    return await moneyPage(access, requestUrl.searchParams, { problem: prepared.problem, form });
+  }
+  if (section === "users") {
+    // An account counted as team or test, or as a real person again (lib/server/accountSegments.ts).
+    const mark = parseAccountMark(fields);
+    if (!mark) return new Response("Bad Request", { status: 400, headers: HEADERS });
+    const { ok } = await setAccountMark({ ...mark, actorId: access.userId });
+    return new Response(null, { status: 303, headers: { ...HEADERS, Location: new URL(`/?user=${mark.userId}&notice=${ok ? "updated" : "unavailable"}`, requestUrl).href } });
   }
   if (section === "feedback") {
     const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,

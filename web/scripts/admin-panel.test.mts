@@ -18,7 +18,7 @@ import { inflateRawSync } from "node:zlib";
 import { devicesByUser, normalizeUserAgent, parseUserAgent, summarizeDevices, type UserDevice } from "../lib/admin-devices.ts";
 import { adminReceiptsFilter, adminReceiptsUrl, parseReceiptSearch, renderReceiptDetail, renderReceiptsPanel, sevenDecimals, type AdminReceiptRow } from "../lib/admin-receipts-view.ts";
 import { renderRampPanel, type AdminRampRow } from "../lib/admin-ramp.ts";
-import { GAS_FEE_WINDOW_DAYS, adminGasFeeUrl, gasFeeWindowStart, gasXlm, renderGasFeePanel, runwayDays, summarizeGasFees, type GasFeeData, type GasFeeTx } from "../lib/admin-gas-fee.ts";
+import { gasFeeWindowStart, runwayDays } from "../lib/admin-gas-fee.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
 const otherId = "00000000-0000-4000-8000-0000000000bb";
@@ -100,7 +100,7 @@ test("the admin document is script-free and escapes hostile account data", () =>
     { user: user({ id: "00000000-0000-4000-8000-0000000000cc" }), wallet: { status: "error" }, username: { status: "error" }, sentTx: { status: "error" } },
   ];
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users: [hostile, user(), user({ app_metadata: { synthetic: true } })], walletCount: 2, rows,
+    users: [hostile, user(), user({ app_metadata: { synthetic: true } })], rows,
     query: { segment: "all", q: `"><script>`, page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 3,
     adminIds: new Set([adminId]), viewerId: adminId, viewerEmail: "<i>owner</i>@example.com", now: new Date("2026-11-19T14:30:00Z"), appUrl: "https://salapi.app",
   }));
@@ -134,7 +134,7 @@ test("overview numbers and months link to the matching directory filter", () => 
     user({ created_at: "2026-10-03T03:00:00Z", email: "qa@salapi.test" }),
   ];
   const render = (month: string) => renderAdminDocument("Admin", renderAdminPanel({
-    users, walletCount: 3, rows: [], query: { segment: "real", q: "", page: 1, month, sort: "daftar" }, page: 1, pages: 1, matches: 0,
+    users, rows: [], query: { segment: "real", q: "", page: 1, month, sort: "daftar" }, page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: "owner@example.com", now: new Date("2026-11-19T14:30:00Z"), appUrl: "https://salapi.app",
   }));
   const page = render("");
@@ -423,7 +423,7 @@ test("rows from what is stored: an account newer than the snapshot is not counte
 
 test("the panel offers the real-accounts Excel export", () => {
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users: [user()], walletCount: 1, rows: [], query: { segment: "qa", q: "", page: 1, month: "2026-10", sort: "daftar" }, page: 1, pages: 1, matches: 0,
+    users: [user()], rows: [], query: { segment: "qa", q: "", page: 1, month: "2026-10", sort: "daftar" }, page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date(), appUrl: "https://salapi.app",
   }));
   assert.match(page, /<a class="button ghost small" href="\/\?section=users&amp;format=xlsx&amp;month=2026-10" download>⬇ Export akun asli \(Excel, sesuai filter\)<\/a>/);
@@ -467,7 +467,7 @@ test("daily signups cover the last 30 WIB days, zero-filled", () => {
 test("the panel shows the team segment, sort links, the 30-day strip and card labels", () => {
   const users = markTeam([user({ id: adminId, created_at: "2026-11-19T03:00:00Z" }), user({ created_at: "2026-11-18T03:00:00Z" })], new Set([adminId]));
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users, walletCount: 2, rows: [{ user: users[0], wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
+    users, rows: [{ user: users[0], wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
     query: { segment: "all", q: "", page: 1, month: "", sort: "masuk" }, page: 1, pages: 1, matches: 2,
     adminIds: new Set([adminId]), viewerId: adminId, viewerEmail: null, now: new Date("2026-11-20T05:00:00Z"), appUrl: "https://salapi.app",
   }));
@@ -514,7 +514,7 @@ test("the directory can sort by snapshot tx, accounts without a snapshot row las
 test("the activation panel reports snapshot state honestly, and tx sort needs a snapshot", () => {
   const users = [user({ id: "a" }), user({ id: "b" })];
   const render = (snapshot: Parameters<typeof renderAdminPanel>[0]["snapshot"]) => renderAdminDocument("Admin", renderAdminPanel({
-    users, walletCount: 2, rows: [], query: { segment: "real", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 2,
+    users, rows: [], query: { segment: "real", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 2,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, snapshot, now: new Date("2026-11-20T05:00:00Z"), appUrl: "https://salapi.app",
   }));
   const none = render(null);
@@ -691,7 +691,7 @@ test("the detail page shows each part, says when a part failed, and escapes acco
 
 test("directory emails open the detail page; unknown ids get a not-found page", () => {
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users: [user()], walletCount: 1, rows: [{ user: user(), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
+    users: [user()], rows: [{ user: user(), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
     query: { segment: "real", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 1,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date(), appUrl: "https://salapi.app",
   }));
@@ -810,7 +810,7 @@ test("a snapshot within an hour of the last one does no reads or writes", async 
 
 test("the page layout class never collides with the Admin pill (the pill once grew to full screen height)", () => {
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users: [user({ id: adminId })], walletCount: 1, rows: [{ user: user({ id: adminId }), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
+    users: [user({ id: adminId })], rows: [{ user: user({ id: adminId }), wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }],
     query: { segment: "all", q: "", page: 1, month: "", sort: "daftar" }, page: 1, pages: 1, matches: 1,
     adminIds: new Set([adminId]), viewerId: adminId, viewerEmail: null, now: new Date(), appUrl: "https://salapi.app",
   }));
@@ -842,7 +842,7 @@ test("date range filter: real WIB days, inclusive, swapped when reversed, junk i
 test("the filter bar keeps segment and sort, offers every signup month, and shows removable chips", () => {
   const users = [user({ created_at: "2026-09-10T03:00:00Z" }), user({ created_at: "2026-11-05T03:00:00Z" })];
   const page = renderAdminDocument("Admin", renderAdminPanel({
-    users, walletCount: 2, rows: [], query: { segment: "all", q: "budi", page: 1, month: "", sort: "masuk", from: "2026-11-01", to: "2026-11-15" }, page: 1, pages: 1, matches: 0,
+    users, rows: [], query: { segment: "all", q: "budi", page: 1, month: "", sort: "masuk", from: "2026-11-01", to: "2026-11-15" }, page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-11-20T05:00:00Z"), appUrl: "https://salapi.app",
   }));
   assert.match(page, /<form class="filters" method="get" action="\/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">\s*<input type="hidden" name="section" value="users"><input type="hidden" name="segment" value="all"><input type="hidden" name="sort" value="masuk">/);
@@ -877,7 +877,7 @@ test("period filters left in the URL never hide newer signups or leave an unexpl
     const query = parseAdminQuery(new URLSearchParams(search));
     const matches = filterUsers(users, query);
     return renderAdminDocument("Admin", renderAdminPanel({
-      users, walletCount: users.length, query, page: 1, pages: 1, matches: matches.length,
+      users, query, page: 1, pages: 1, matches: matches.length,
       rows: matches.map(match => ({ user: match, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } })),
       adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-02T16:00:00Z"), appUrl: "https://salapi.app",
     }));
@@ -917,7 +917,7 @@ test("period filters left in the URL never hide newer signups or leave an unexpl
 
 test("only a valid CSP nonce adds the filter script, and nothing user-controlled reaches it", () => {
   const body = renderAdminPanel({
-    users: [user({ email: `"><script>alert(1)</script>@gmail.com` })], walletCount: 1, rows: [], query: parseAdminQuery(new URLSearchParams("q=%3C%2Fscript%3E")), page: 1, pages: 1, matches: 0,
+    users: [user({ email: `"><script>alert(1)</script>@gmail.com` })], rows: [], query: parseAdminQuery(new URLSearchParams("q=%3C%2Fscript%3E")), page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-02T16:00:00Z"), appUrl: "https://salapi.app",
   });
   const page = renderAdminDocument("Admin", body, "YWJjZGVm==");
@@ -1000,7 +1000,7 @@ test("the Daftar header sorts by signup date, newest first, and toggles to oldes
   assert.deepEqual(order("daftar"), ["12", "11", "13"]);
   assert.deepEqual(order("lama"), ["11", "12", "13"]); // an undated account stays last either way
   const head = (search: string, snapshot?: SnapshotState) => renderAdminPanel({
-    users: [older, newer], walletCount: 2, query: parseAdminQuery(new URLSearchParams(search)), page: 1, pages: 1, matches: 2,
+    users: [older, newer], query: parseAdminQuery(new URLSearchParams(search)), page: 1, pages: 1, matches: 2,
     rows: [older, newer].map(match => ({ user: match, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } })),
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-03T05:00:00Z"), appUrl: "https://salapi.app", snapshot,
   }).value.match(/<table class="users">[^]*?<\/thead>/)?.[0] ?? "";
@@ -1017,147 +1017,46 @@ test("the Daftar header sorts by signup date, newest first, and toggles to oldes
   assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?section=users&amp;sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
 });
 
-// --- Gas fee section (lib/admin-gas-fee.ts) ---------------------------------------------------------------------
+// --- The gas sponsor (lib/admin-gas-fee.ts, lib/server/adminGasFee.ts); its page is in admin-money-view.test.mts --------
 
 const gasViewer = { viewerId: adminId, viewerEmail: "admin@salapi.app", appUrl: "https://salapi.app" };
 const SPONSOR = "GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU";
-const gasTx = (over: Partial<GasFeeTx> = {}): GasFeeTx => ({ hash: "a".repeat(64), at: "2026-12-08T10:54:39Z", ok: true, feeStroops: 7_401n, wallet: address, kind: "fee_bump", ...over });
-const gasData = (over: Partial<GasFeeData> = {}): GasFeeData => ({
-  mode: "on", sponsor: SPONSOR, capStroops: 25_000_000n, dailyLimit: 50, floorStroops: 1_000_000_000n, signupFloorStroops: 10_000_000_000n,
-  account: { nativeStroops: 99_999_899_266n, availableStroops: 99_989_899_266n, sponsoring: 0, baseReserveStroops: 5_000_000n },
-  history: { txs: [gasTx()], truncated: false }, handles: new Map([[address, { userId: otherId, username: "ariqhermawan" }]]),
-  recordedRead: true, unlanded: 0, now: new Date("2026-12-08T11:00:00Z"), offset: 0, ...over,
-});
 
-test("gas fee totals use WIB days, the 24 h and 7 day windows, and rank wallets by fee", () => {
-  const now = new Date("2026-12-08T11:00:00Z"); // 18:00 WIB
-  const other = "GADGNTUI2GJ4UX2F77FQEYCU4JYBUM4P25RNVDY3WMBFLFH45UIAIB4K";
-  const summary = summarizeGasFees([
-    gasTx({ at: "2026-12-08T10:56:44Z", feeStroops: 93_333n }),
-    gasTx({ at: "2026-12-07T17:00:00Z", feeStroops: 100n, wallet: other }), // 00:00 WIB on 8 Dec: today
-    gasTx({ at: "2026-12-07T16:59:59Z", feeStroops: 200n, wallet: other }), // 23:59 WIB on 7 Dec
-    gasTx({ at: "2026-12-01T00:00:00Z", feeStroops: 300n, wallet: null, kind: "other" }),
-    gasTx({ at: "2026-11-08T16:59:59Z", feeStroops: 999n }), // before the 30-day window
-    gasTx({ at: "not a date", feeStroops: 999n }),
-  ], now);
-  assert.equal(summary.days.length, GAS_FEE_WINDOW_DAYS);
-  assert.equal(summary.days.at(-1)?.day, "2026-12-08");
-  assert.deepEqual(summary.days.at(-1), { day: "2026-12-08", feeStroops: 93_433n, count: 2 });
-  assert.deepEqual(summary.days.at(-2), { day: "2026-12-07", feeStroops: 200n, count: 1 });
-  assert.deepEqual(summary.total, { feeStroops: 93_933n, count: 4, wallets: 2 });
-  assert.deepEqual(summary.last24h, { feeStroops: 93_633n, count: 3 });
-  assert.deepEqual(summary.last7d, { feeStroops: 93_633n, count: 3, reserves: 0 });
-  // The window the loader reads opens at 00:00 WIB 29 days back, the first bucket's start.
-  assert.equal(new Date(gasFeeWindowStart(now)).toISOString(), "2026-11-08T17:00:00.000Z");
-  assert.equal(summary.days[0].day, "2026-11-09");
-  // Reserves the sponsor took on: a new wallet 2, a trustline 1, nothing for a failed one or one older than 7 days.
-  const reserves = summarizeGasFees([
-    gasTx({ kind: "account" }), gasTx({ kind: "trustline" }), gasTx({ kind: "account", ok: false }),
-    gasTx({ kind: "account", at: "2026-11-30T00:00:00Z" }),
-  ], now);
-  assert.equal(reserves.last7d.reserves, 3);
-  assert.deepEqual(summary.top.map(row => [row.wallet, row.feeStroops, row.count]), [[address, 93_333n, 1], [other, 300n, 2]]);
-});
-
-test("gas fee runway counts the reserves new wallets lock, and hides when the history is partial", () => {
-  // One new wallet in 7 days: 100 stroops of fee plus 2 x 0.5 XLM of reserve, against 7.00007 XLM of headroom = 49 days.
-  const account = { nativeStroops: 1_080_000_700n, availableStroops: 1_070_000_700n, sponsoring: 2, baseReserveStroops: 5_000_000n };
-  const txs = [gasTx({ kind: "account", feeStroops: 100n, wallet: address })];
-  assert.match(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: false } })).value, /cukup ±49 hari dengan rata-rata 7 hari terakhir \(fee dan reserve\)/);
-  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData({ account, history: { txs, truncated: true } })).value, /· cukup/);
-  // Unread records: the reserves are unknown, so no runway either.
-  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData({ account, recordedRead: false, history: { txs, truncated: false } })).value, /· cukup/);
-});
-
-test("gas fee warns before signups are refused, and names a missing sponsor or unread records", () => {
-  // 0.3 XLM above the floor, and 900 XLM: fees still pass, but a new wallet is already refused.
-  assert.match(renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 9_010_000_000n, availableStroops: 9_000_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value,
-    /Saldo sponsor menipis: pendaftaran baru berhenti saat sisanya 1\.000 XLM/);
-  assert.doesNotMatch(renderGasFeePanel(gasViewer, gasData()).value, /Saldo sponsor menipis/);
-  const tight = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 1_003_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n } })).value;
-  assert.match(tight, /Saldo sponsor menipis: .*tiap wallet baru mengunci 1 XLM.*tetap dibayari sampai batas aman 100 XLM/);
-  assert.match(tight, /class="stat warn"/);
-  assert.doesNotMatch(tight, /sudah di batas aman/);
-
-  const missing = renderGasFeePanel(gasViewer, gasData({ account: "missing", history: { txs: [], truncated: false } })).value;
-  assert.match(missing, /Akun sponsor tidak ada di Testnet \(belum didanai/);
-  // With the sponsor off nothing is refused: a neutral refill note, never a refusal.
-  for (const account of ["missing" as const, { nativeStroops: 1_010_000_000n, availableStroops: 999_000_000n, sponsoring: 0, baseReserveStroops: 5_000_000n }]) {
-    const off = renderGasFeePanel(gasViewer, gasData({ mode: "off", account })).value;
-    assert.match(off, /isi ulang dulu sebelum sponsor fee dinyalakan lagi/);
-    assert.doesNotMatch(off, /ditolak/);
-  }
-  assert.match(missing, /<strong>0 XLM<\/strong>/);
-  assert.doesNotMatch(missing, /Gagal dimuat|Saldo sponsor menipis|sudah di batas aman/);
-
-  const unrecorded = renderGasFeePanel(gasViewer, gasData({ recordedRead: false, history: { txs: [gasTx({ wallet: null, kind: "other" })], truncated: false } })).value;
-  assert.match(unrecorded, /Catatan Salapi \(tabel network_fee_sponsorships\) gagal dimuat/);
-  assert.match(unrecorded, /Tidak diketahui/);
-  assert.doesNotMatch(unrecorded, /Akun sponsor<\/span>/);
-  assert.match(renderGasFeePanel(gasViewer, gasData({ history: { txs: [gasTx({ wallet: null, kind: "other" })], truncated: false } })).value, /Akun sponsor<\/span>/);
-
-  const blind = renderGasFeePanel(gasViewer, gasData({ mode: "unavailable", sponsor: null, capStroops: null, account: null, history: null, unlanded: null })).value;
-  assert.match(blind, /Alamat sponsor belum diatur/);
-  assert.match(blind, /Sponsor tidak tersedia · 50 transaksi per wallet/);
-  assert.doesNotMatch(blind, /maks|0 transaksi · 0 wallet/);
-});
-
-test("gas fee runway divides the headroom by the last 7 days' daily average", () => {
+test("gas fee runway divides the headroom by the last 7 days' daily average, and the window opens at 00:00 WIB", () => {
   assert.equal(runwayDays(70_000_000n, 7_000_000n), 70n);
   assert.equal(runwayDays(-5n, 7_000_000n), 0n);
   assert.equal(runwayDays(70_000_000n, 0n), null);
+  assert.equal(new Date(gasFeeWindowStart(new Date("2026-12-08T11:00:00Z"))).toISOString(), "2026-11-08T17:00:00.000Z");
 });
 
-test("gas fee XLM keeps every stroop of one fee and rounds summaries", () => {
-  assert.equal(gasXlm(7_401n), "0,0007401");
-  assert.equal(gasXlm(100_000_000n), "10");
-  assert.equal(gasXlm(0n), "0");
-  assert.equal(gasXlm(25_000_000n, 2), "2,50");
-  assert.equal(gasXlm(99_999_899_266n, 2), "9.999,99");
-  assert.equal(gasXlm(1_000_000_000n, 0), "100");
-});
-
-test("the gas fee section links users, escapes data and names what it could not read", () => {
-  const page = renderGasFeePanel(gasViewer, gasData()).value;
-  assert.match(page, /<h1>Gas fee<\/h1>/);
-  assert.match(page, /href="\/\?user=00000000-0000-4000-8000-0000000000bb"><strong>@ariqhermawan<\/strong>/);
-  assert.match(page, /0,0007401 XLM/);
-  assert.match(page, /9\.999,99 XLM/);
-  assert.match(page, /maks 2,50 XLM per transaksi · 50 transaksi per wallet per 24 jam/);
-  assert.match(page, /https:\/\/stellar\.expert\/explorer\/testnet\/tx\/a{64}/);
-  assert.match(page, /href="\/\?section=gas-fee">Gas fee<\/a>/);
-  assert.doesNotMatch(page, /notice warn/);
-  assert.match(page, /cukup lebih dari setahun dengan rata-rata 7 hari terakhir/);
-  const short = gasData({ account: { nativeStroops: 1_010_074_010n, availableStroops: 1_000_074_010n, sponsoring: 0, baseReserveStroops: 5_000_000n } });
-  assert.match(renderGasFeePanel(gasViewer, short).value, /cukup ±70 hari dengan rata-rata 7 hari terakhir/);
-
-  const hostile = renderGasFeePanel(gasViewer, gasData({ handles: new Map([[address, { userId: otherId, username: "<img src=x onerror=alert(1)>" }]]) })).value;
-  assert.doesNotMatch(hostile, /<img src=x/);
-  assert.match(hostile, /@&lt;img src=x onerror=alert\(1\)&gt;/);
-
-  const blind = renderGasFeePanel(gasViewer, gasData({ account: null, history: null, unlanded: null })).value;
-  assert.match(blind, /Gagal dimuat/);
-  assert.match(blind, /Riwayat transaksi sponsor tidak bisa dibaca dari Horizon/);
-
-  assert.match(renderGasFeePanel(gasViewer, gasData({ mode: "off" })).value, /Sponsor fee sedang mati/);
-  assert.match(renderGasFeePanel(gasViewer, gasData({ mode: "unavailable" })).value, /tidak bisa dipakai/);
-  const low = renderGasFeePanel(gasViewer, gasData({ account: { nativeStroops: 1_010_000_000n, availableStroops: 999_000_000n, sponsoring: 3, baseReserveStroops: 5_000_000n } })).value;
-  assert.match(low, /Saldo sponsor sudah di batas aman/);
-  assert.match(low, /1,50 XLM<\/strong>/); // 3 sponsored entries x 0.5 XLM locked
-  assert.match(renderGasFeePanel(gasViewer, gasData({ unlanded: 2 })).value, /<b>2<\/b> transaksi tercatat di Salapi/);
-  assert.match(renderGasFeePanel(gasViewer, gasData({ history: { txs: [gasTx()], truncated: true } })).value, /Hanya 1 transaksi terbaru yang dibaca/);
-});
-
-test("gas fee history pages by 50 and a stale offset shows the last page", () => {
-  const txs = Array.from({ length: 120 }, (_, i) => gasTx({ hash: i.toString(16).padStart(64, "0"), at: new Date(Date.parse("2026-12-08T10:00:00Z") - i * 60_000).toISOString() }));
-  const first = renderGasFeePanel(gasViewer, gasData({ history: { txs, truncated: false } })).value;
-  assert.match(first, /1–50 dari 120/);
-  assert.match(first, /href="\/\?section=gas-fee&amp;offset=50">Lebih lama/);
-  assert.doesNotMatch(first, /Lebih baru/);
-  const stale = renderGasFeePanel(gasViewer, gasData({ history: { txs, truncated: false }, offset: 9_000 })).value;
-  assert.match(stale, /101–120 dari 120/);
-  assert.match(stale, /href="\/\?section=gas-fee&amp;offset=50">← Lebih baru/);
-  assert.equal(adminGasFeeUrl(), "/?section=gas-fee");
+test("the sponsor's limits: the balance from Stellar, and the recorded transactions that never landed, by hash", async () => {
+  const now = new Date("2026-12-08T11:00:00Z"), hash = (n: number) => String(n).repeat(64);
+  const recorded = (n: number, minutes: number) => ({ outer_hash: hash(n), created_at: new Date(now.getTime() - minutes * 60_000).toISOString() });
+  // 1 landed, 2 never did and was read twice while pages moved, 3 may still be on its way.
+  const saved = [recorded(1, 60), recorded(2, 60), recorded(2, 60), recorded(3, 1)];
+  const load = (o: { rows?: unknown[] | null; sponsor?: string } = {}) => {
+    const query: unknown = new Proxy({}, { get: (_, name) => name === "then" ? (done: (value: unknown) => unknown) => done(o.rows === null ? { data: null, error: {} } : { data: o.rows ?? saved, error: null }) : () => query });
+    const paid = { hash: hash(1), created_at: "2026-12-08T10:00:00Z", fee_account: SPONSOR, fee_charged: "7401" };
+    return appRequire({ globals: { process: { env: { NETWORK_FEE_SPONSOR_PUBLIC: o.sponsor ?? SPONSOR } }, async fetch(url: string) {
+      return Response.json(/ledgers/.test(url) ? { _embedded: { records: [{ sequence: 9, base_reserve_in_stroops: 5_000_000, protocol_version: 23 }] } }
+        : /transactions/.test(url) ? { _embedded: { records: [paid, { ...paid, hash: hash(9), fee_account: "GSOMEONE" }] } } : {});
+    } }, stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) },
+      "@/lib/server/stellar": { HORIZON: "https://horizon.test", networkFeeSponsor: () => ({ state: "off" }) }, "@/lib/server/networkFeeSponsor": { NEW_ACCOUNT_MIN_XLM: 1_000n, sponsorPolicy: () => ({ dailyLimit: 200, minXlmStroops: 1_000_000_000n }) } },
+    })<typeof import("../lib/server/adminGasFee.ts")>("@/lib/server/adminGasFee");
+  };
+  const ledger = (over = {}) => Promise.resolve({ rows: [{ hash: hash(1) }], accounts: [], caughtUp: true, readAt: now.toISOString(), ...over } as never);
+  const { account, ...rest } = await load().loadSponsorLimits(ledger(), now);
+  assert.equal(account, null, "an answer that is not an account is never a balance");
+  assert.deepEqual(plain(Object.entries(rest).map(([name, value]) => [name, String(value)])),
+    [["mode", "off"], ["capStroops", "null"], ["dailyLimit", "200"], ["floorStroops", "1000000000"], ["signupFloorStroops", "10000000000"], ["unlanded", "1"]]);
+  // Unknown, never 0, when either side was not read whole.
+  assert.equal((await load().loadSponsorLimits(ledger({ caughtUp: false }), now)).unlanded, null);
+  assert.equal((await load().loadSponsorLimits(Promise.resolve(null), now)).unlanded, null);
+  assert.equal((await load({ rows: null }).loadSponsorLimits(ledger(), now)).unlanded, null);
+  assert.equal((await load({ sponsor: "not an address" }).loadSponsorLimits(ledger(), now)).unlanded, null);
+  // The daily digest reads the same from Horizon itself, and only what the sponsor paid for.
+  const digest = await load().loadGasFeeData(now);
+  assert.deepEqual([digest.unlanded, digest.history?.map(tx => [tx.at, tx.feeStroops])], [1, [["2026-12-08T10:00:00Z", 7_401n]]]);
 });
 
 // ---------------------------------------------------------------- devices (board farreledwin/salapi#20)
@@ -1258,7 +1157,7 @@ test("the device summary counts each account once by its first device, plus dist
 const devicePanel = (devices: ReadonlyMap<string, readonly UserDevice[]> | null | undefined, query: Partial<AdminQuery> = {}, people?: AdminAuthUser[]) => {
   const users = people ?? [user({ id: adminId, email: "first@gmail.com", created_at: "2026-12-02T03:00:00Z" }), user({ email: "second@gmail.com", created_at: "2026-12-03T03:00:00Z" })];
   return renderAdminDocument("Admin", renderAdminPanel({
-    users, walletCount: 2, rows: users.map(u => ({ user: u, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }) as AdminAccountRow),
+    users, rows: users.map(u => ({ user: u, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }) as AdminAccountRow),
     query: { segment: "real", q: "", page: 1, month: "2026-12", sort: "daftar", ...query }, page: 1, pages: 1, matches: 2,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date("2026-12-17T05:00:00Z"), appUrl: "https://salapi.app", devices,
   }));
@@ -1770,7 +1669,7 @@ function identityPanel(o: { tables?: Record<string, Record<string, unknown>[] | 
     };
     return query;
   };
-  const load = appRequire({ globals: { process: { env: o.env ?? LIVE_DIDIT }, fetch: async () => ({ status: 404, ok: false }) }, stubs: {
+  const load = appRequire({ globals: { process: { env: { SALAPI_ADMIN_USER_IDS: adminId, ...o.env ?? LIVE_DIDIT } }, fetch: async () => ({ status: 404, ok: false }) }, stubs: {
     "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: adminId, email: null, adminIds: new Set([adminId]) }) },
     "@/lib/server/adminDirectory": {
       async loadAdminDirectory() { if (users === "down") throw new Error("RAW DATABASE ERROR"); return { users, walletCount: 5 }; },
@@ -1896,7 +1795,7 @@ test("verifications wiring: only an admin opens it, in the menu, and nothing is 
     assert.doesNotMatch((await open("/?section=verifications")).page, /b12cd3|Terverifikasi|Hasil cek/, access);
     assert.deepEqual(read, [], `${access}: nothing is read`);
   }
-  assert.match((await identityPanel().open("/?section=verifications")).page, /<a href="\/\?section=users">Pengguna<\/a><a href="\/\?section=verifications">Verifikasi<\/a>/);
+  assert.match((await identityPanel().open("/?section=verifications")).page, /<a href="\/\?section=users">Pengguna<\/a><a aria-current="page" href="\/\?section=verifications">Verifikasi<\/a>/);
   const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8");
   assert.doesNotMatch(route.slice(route.indexOf("export async function POST")), /verification|identity/i);
   assert.doesNotMatch(readFileSync(new URL("../lib/server/adminIdentity.ts", import.meta.url), "utf8"), /\.(insert|update|upsert|delete|rpc)\(|fetch\(/, "read only, and Didit is never asked");
@@ -1912,7 +1811,7 @@ test("the directory marks each account's best check and a passkey wallet, filter
     passkey_wallet_setups: [{ stage: "started" }, { stage: "done" }, { stage: "done" }],
   };
   const { open, GET } = identityPanel({ users, tables, env: { ...LIVE_DIDIT, NONCUSTODIAL_WALLET_MODE: "allowlist", NONCUSTODIAL_WALLET_OWNERS: none } });
-  const { page } = await open("/");
+  const { page } = await open("/?section=users");
   assert.equal(page.match(/class="pill ok">Terverifikasi/g)?.length, 1, "the furthest check, and only the mode in use");
   assert.equal(page.match(/<span class="pill admin">Passkey<\/span>/g)?.length, 1);
   assert.match(page, /<b>1<\/b> Salapi<\/span><span><b>1<\/b> passkey/, "real people's wallets only");
@@ -1920,7 +1819,7 @@ test("the directory marks each account's best check and a passkey wallet, filter
   const wallets = page.slice(page.indexOf('id="wallets"'), page.indexOf("</details>", page.indexOf('id="wallets"')));
   assert.match(wallets, /<strong>Aktif<\/strong>/);
   assert.ok(!wallets.includes(none), "who is on the list is never shown");
-  assert.match((await identityPanel({ users, tables }).open("/")).page, /<strong>Mati<\/strong>/);
+  assert.match((await identityPanel({ users, tables }).open("/?section=users")).page, /<strong>Mati<\/strong>/);
 
   const passed = (await open("/?check=approved")).page;
   assert.match(passed, /person@gmail\.com/); assert.doesNotMatch(passed, /none@gmail\.com/);
@@ -2042,5 +1941,5 @@ test("ramp loader and wiring: reads only, every page, usernames by account, behi
   const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8"), post = route.indexOf("export async function POST");
   assert.ok(route.indexOf('if (access.status !== "admin")') < route.indexOf('params.get("section") === "ramp"') && route.indexOf('params.get("section") === "ramp"') < post);
   assert.doesNotMatch(route.slice(post), /ramp/i, "orders cannot be changed from the panel");
-  assert.ok(renderRampPanel(rampViewer, { rows: [] }, RAMP_NOW).value.includes('<a href="/?section=ramp">Isi saldo &amp; Tarik dana</a>'));
+  assert.ok(renderRampPanel(rampViewer, { rows: [] }, RAMP_NOW).value.includes('<a aria-current="page" href="/?section=ramp">Isi saldo &amp; Tarik dana</a>'));
 });

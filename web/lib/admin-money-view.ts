@@ -2,18 +2,18 @@
 // Pure: the stored ledger, the accounts and the query in, HTML out, script-free like the rest of the panel. The ledger is read
 // in lib/server/feeLedger.ts, who is behind a wallet in lib/server/accountSegments.ts. Every amount is a BigInt of base units.
 import { renderFeeMoves, FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, type FeeWalletsData } from "./admin-fee-wallets.ts";
-import { runwayDays, type GasFeeData } from "./admin-gas-fee.ts";
+import { runwayDays, type SponsorLimits } from "./admin-gas-fee.ts";
 import { html, SafeHtml } from "./admin-html.ts";
 import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
 import { accountSegment, activationFunnel, onlyReal as realOf, wibDay, type AdminAuthUser, type Real, type SnapshotState } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 
-/** The gas sponsor's setting and account. What loadGasFeeData() returns fits as it is. */
-export type SponsorLimits = Pick<GasFeeData, "mode" | "capStroops" | "dailyLimit" | "floorStroops" | "signupFloorStroops" | "account" | "unlanded">;
 export type MoneyData = {
   /** null, either of them: it could not be read, so no figure is shown and the answer is a 503. */
   ledger: FeeLedger | null;
   accounts: Accounts | null;
+  /** The ledger is null because its table is not in this database yet: a step to take, not a failure to wait out. */
+  noTable?: boolean;
   /** Cause titles by `contractId:campaignId`. One that is missing reads "Cause #N". */
   causes: ReadonlyMap<string, string>;
   now: Date;
@@ -546,11 +546,11 @@ const stamp = (name: string, read: string, link: string) => html`<p class="stamp
 const unfinished = (D: Desk, flow: FlowKey, q: Query) => D.partial[flow] && html`<p class="notice" role="status"><b><span aria-hidden="true">!</span> Belum lengkap.</b> ${
   D.seen[flow] ? `Catatan tersimpan baru sampai ${short(D.seen[flow])}. Hari sesudahnya belum terbaca dari Stellar` : `Catatan ${FLOWS[flow].name.toLowerCase()} belum selesai dicocokkan dengan Stellar`}, jadi angka di halaman ini adalah batas bawah. <a href="${href(q, { page: q.page })}">Baca lagi</a></p>`;
 /** No figure at all: a broken pipe, not a zero. */
-function broken(q: Query, now: Date): SafeHtml {
+function broken(q: Query, { now, noTable }: MoneyData): SafeHtml {
   const name = q.key ? FLOWS[q.key].name : "Ringkasan";
-  return html`<header class="top"><div class="say">${stamp(name, `Dicoba ${moment(now.toISOString()).slice(0, -4)}`, href(q, { page: q.page }))}<h1>${name} belum bisa dibaca.</h1></div></header>
+  return html`<header class="top"><div class="say">${stamp(name, `Dicoba ${moment(now.toISOString()).slice(0, -4)}`, href(q, { page: q.page }))}<h1>${name} belum ${noTable ? "disiapkan" : "bisa dibaca"}.</h1></div></header>
     <section class="desk broken" role="alert"><svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 34C250 34 260 46 400 46L386 62 402 78C260 78 250 86 0 86Z"/><path d="M1000 34C750 34 740 46 600 46L612 62 596 78C740 78 750 86 1000 86Z"/></svg>
-      <p><b>Alirannya putus di sini, bukan nol.</b> Catatan Salapi sedang tidak bisa dibaca, jadi tidak ada angka yang ditampilkan. Uang di wallet tidak terpengaruh.</p><p><a class="button" href="${href(q, { page: q.page })}">Coba lagi</a>${q.key !== "gas" && html` <a href="${EXPLORER}/account/${FEE_WALLETS[0].address}" target="_blank" rel="noopener noreferrer">Lihat walletnya di Stellar ↗</a>`}</p></section>`;
+      <p><b>Alirannya putus di sini, bukan nol.</b> ${noTable ? html`Tabel fee_ledger belum ada di database ini, jadi belum ada angka yang bisa ditampilkan. Jalankan migrasi <code>20261225110000_fee_ledger.sql</code>, lalu halaman ini mengisi catatannya sendiri dari Stellar. Halaman lain di menu tetap bisa dibuka.` : "Catatan Salapi sedang tidak bisa dibaca, jadi tidak ada angka yang ditampilkan."} Uang di wallet tidak terpengaruh.</p><p><a class="button" href="${href(q, { page: q.page })}">Coba lagi</a>${q.key !== "gas" && html` <a href="${EXPLORER}/account/${FEE_WALLETS[0].address}" target="_blank" rel="noopener noreferrer">Lihat walletnya di Stellar ↗</a>`}${!q.key && html` <a href="/?section=users" id="users">Buka daftar pengguna →</a>`}</p></section>`;
 }
 /** What needs a top-up or a setting now. Refusals happen only while the sponsor is on: with it off, users pay their own fee. */
 function sponsorAlert({ mode, account, floorStroops, signupFloorStroops, capStroops }: SponsorLimits): string {
@@ -627,7 +627,7 @@ function overview(D: Desk, q: Query): SafeHtml {
       ${flow(D, "gas", gas, base, { budget: 132, top: 5, fold: ["donate", "claim_username", "vault_gift"] })}${rest("gas")}
     </section>
     <section aria-labelledby="ov-new"><h2 id="ov-new">Transaksi terakhir</h2>${latest.length ? html`<ul class="recent">${latest.map(({ line, key }) => html`<li><i class="k-${FLOWS[key].kinds[line.kind].hue}"></i><span>${personLink(line, base, key)} <span class="did">${did(line)}</span><small>${short(line.day)}, ${CLOCK.format(line.at)} WIB · ${proof(line.hash)}</small></span><span class="n">${key === "fees" ? "+" : "−"}${money(line.u, FLOWS[key].unit)}</span></li>`)}</ul>` : html`<p class="none">Belum ada transaksi dari orang asli.</p>`}</section>
-    <section class="desk" aria-labelledby="ov-ppl"><div class="bar"><h2 id="ov-ppl">Orang asli di Salapi</h2><a class="more" href="/?section=users">Buka daftar pengguna →</a></div>
+    <section class="desk" id="users" aria-labelledby="ov-ppl"><div class="bar"><h2 id="ov-ppl">Orang asli di Salapi</h2><a class="more" href="/?section=users">Buka daftar pengguna →</a></div>
       <div class="chan"><svg viewBox="0 0 ${steps.length * 100} 100" preserveAspectRatio="none" aria-hidden="true"><path class="k-tip" d="M0 ${edge(0)}${upper}V${100 - edge(steps.length)}${lower}Z"/></svg><ol style="--steps:${steps.length}">${steps.map(([label, n]) => html`<li><b>${int(n)}</b><span>${label}</span></li>`)}</ol></div>
       <p class="quiet">${snapshot ? `Username dan transaksi dari catatan harian ${moment(snapshot.capturedAt)}.` : "Catatan harian belum terbaca, jadi jumlah yang punya username dan yang bertransaksi tidak ditampilkan."}</p>
       <div class="bar strip-bar"><h2>Pendaftar baru, 31 hari terakhir</h2></div>
@@ -642,7 +642,7 @@ export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: UR
   // Nothing stored and nothing readable now is not "never happened".
   const readable = D && (["fees", "gas"] as const).every(flow => D.rows[flow].length || !D.partial[flow] || q.key && q.key !== flow);
   // What stopped a move is still said, whatever else could not be read.
-  const main = !D || !readable ? html`${broken(q, data.now)}${q.key === "fees" && data.moves && data.asked?.problem && renderFeeMoves(data.moves, () => null, data.asked)}` : q.key ? moneyPage(D, q.key, q) : overview(D, q);
+  const main = !D || !readable ? html`${broken(q, data)}${q.key === "fees" && data.moves && data.asked?.problem && renderFeeMoves(data.moves, () => null, data.asked)}` : q.key ? moneyPage(D, q.key, q) : overview(D, q);
   return { title: `${q.key ? FLOWS[q.key].name : "Ringkasan"} · Salapi Admin`, status: D && readable ? 200 : 503, body: renderShell(viewer, q.key ? FLOWS[q.key].section : "", html`<style>${new SafeHtml(STYLES)}</style>${main}`) };
 }
 

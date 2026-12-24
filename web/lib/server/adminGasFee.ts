@@ -4,23 +4,22 @@ import { availableBalanceFromHorizon } from "@/lib/available-balance";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { HORIZON, networkFeeSponsor } from "@/lib/server/stellar";
 import { NEW_ACCOUNT_MIN_XLM, sponsorPolicy } from "@/lib/server/networkFeeSponsor";
-import { gasFeeWindowStart, type GasFeeAccount, type GasFeeData, type GasFeeHandle, type GasFeeKind, type GasFeeTx } from "@/lib/admin-gas-fee";
+import { gasFeeWindowStart, type GasFeeAccount, type GasFeeData, type SponsorLimits } from "@/lib/admin-gas-fee";
+import type { FeeLedger } from "@/lib/admin-money";
 
-// Loads the admin "Gas fee" section (lib/admin-gas-fee.ts): the fee-sponsor's balance from Horizon, every transaction
-// whose fee it paid in the last 30 days from Horizon (fee_charged is what the ledger really took), and the app's own
-// record of each envelope (network_fee_sponsorships) for its kind and wallet. Read-only: nothing is signed or written.
+// The network-fee sponsor's setting and balance, and how many envelopes the app recorded (network_fee_sponsorships) that
+// never reached Stellar: for the admin's Gas fee page beside the stored ledger, and for the daily digest, which reads what
+// the sponsor paid from Horizon itself. Read-only: nothing is signed or written.
 
 const TIMEOUT_MS = 5_000;
 const PAGE = 200;
-// ponytail: at most 5 Horizon pages (1,000 sponsor transactions) a view, flagged as partial past that. Store a daily
-// rollup (cron) once the sponsor pays for more than that in 30 days.
+// ponytail: at most 5 Horizon pages (1,000 sponsor transactions) a digest, which reads a day of them. Read the fee ledger
+// there too once a day has more.
 const MAX_PAGES = 5;
 // PostgREST returns at most 1,000 rows a request; the app's records are read in pages of that, up to the same 5.
 const RECORD_PAGE = 1_000;
 // A recorded envelope younger than this may still be on its way to the ledger.
 const LANDING_GRACE_MS = 5 * 60_000;
-const HASH = /^[a-f0-9]{64}$/;
-const KINDS = new Set<GasFeeKind>(["fee_bump", "account", "trustline"]);
 
 /** null: Horizon answered 404 (the account does not exist). Any other failure throws. */
 export async function horizon(pathOrUrl: string): Promise<unknown> {
@@ -59,7 +58,7 @@ async function readAccount(sponsor: string): Promise<GasFeeAccount | "missing" |
   } catch { return null; }
 }
 
-type HorizonTx = { hash?: unknown; created_at?: unknown; successful?: unknown; fee_account?: unknown; fee_charged?: unknown; source_account?: unknown; inner_transaction?: unknown };
+type HorizonTx = { hash?: unknown; created_at?: unknown; fee_account?: unknown; fee_charged?: unknown };
 
 /** Every transaction the sponsor took part in since `since`, newest first; null when Horizon cannot be read. */
 async function readTransactions(sponsor: string, since: number): Promise<{ records: HorizonTx[]; truncated: boolean } | null> {
@@ -84,7 +83,7 @@ async function readTransactions(sponsor: string, since: number): Promise<{ recor
   } catch { return null; }
 }
 
-type Recorded = { outer_hash: string; wallet_address: string; kind: string; created_at: string };
+type Recorded = { outer_hash: string; created_at: string };
 
 /** The app's record of every envelope since `since`, newest first; null when it cannot be read. */
 async function readRecorded(since: number): Promise<{ rows: Recorded[]; truncated: boolean } | null> {
@@ -92,7 +91,7 @@ async function readRecorded(since: number): Promise<{ rows: Recorded[]; truncate
   const rows: Recorded[] = [];
   try {
     for (let page = 0; page < MAX_PAGES; page++) {
-      const { data, error } = await admin.from("network_fee_sponsorships").select("outer_hash, wallet_address, kind, created_at")
+      const { data, error } = await admin.from("network_fee_sponsorships").select("outer_hash, created_at")
         .gte("created_at", new Date(since).toISOString()).order("created_at", { ascending: false }).order("outer_hash")
         .range(page * RECORD_PAGE, (page + 1) * RECORD_PAGE - 1).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
       if (error || !data) return null;
@@ -103,55 +102,37 @@ async function readRecorded(since: number): Promise<{ rows: Recorded[]; truncate
   } catch { return null; }
 }
 
-export async function loadGasFeeData(offset: number, now = new Date()): Promise<GasFeeData> {
-  const { mode, sponsor, capStroops } = sponsorConfig();
-  const policy = sponsorPolicy();
-  const base = { mode, sponsor, capStroops, dailyLimit: policy.dailyLimit, floorStroops: policy.minXlmStroops,
-    signupFloorStroops: NEW_ACCOUNT_MIN_XLM * 10_000_000n, now, offset };
-  // No address: nothing was read, so nothing is claimed (not even "0 fees paid").
-  if (!sponsor) return { ...base, account: null, history: null, handles: new Map(), recordedRead: true, unlanded: null };
+/** Envelopes recorded before submission that never reached the ledger. Null unless both were read whole. By hash, because
+ *  offset paging can read a row twice while new envelopes are being recorded. */
+function neverLanded(recorded: { rows: Recorded[]; truncated: boolean } | null, landed: ReadonlySet<unknown> | null, now: Date): number | null {
+  return recorded && !recorded.truncated && landed ? new Set(recorded.rows.filter(row => !landed.has(row.outer_hash)
+    && now.getTime() - Date.parse(row.created_at) > LANDING_GRACE_MS).map(row => row.outer_hash)).size : null;
+}
 
-  // The same window the summary buckets cover, so the history and the 30-day totals count the same transactions.
+function sponsorSetting() {
+  const { mode, sponsor, capStroops } = sponsorConfig(), policy = sponsorPolicy();
+  return { sponsor, setting: { mode, capStroops, dailyLimit: policy.dailyLimit, floorStroops: policy.minXlmStroops, signupFloorStroops: NEW_ACCOUNT_MIN_XLM * 10_000_000n } };
+}
+
+/** The Gas fee page's: `ledger` is the one the page is reading at the same moment, and says which envelopes landed. */
+export async function loadSponsorLimits(ledger: Promise<FeeLedger | null>, now = new Date()): Promise<SponsorLimits> {
+  const { sponsor, setting } = sponsorSetting();
+  // No address: nothing was read, so nothing is claimed.
+  if (!sponsor) return { ...setting, account: null, unlanded: null };
+  const [account, recorded, stored] = await Promise.all([readAccount(sponsor), readRecorded(gasFeeWindowStart(now)), ledger]);
+  return { ...setting, account, unlanded: neverLanded(recorded, stored?.caughtUp ? new Set(stored.rows.map(row => row.hash)) : null, now) };
+}
+
+export async function loadGasFeeData(now = new Date()): Promise<GasFeeData> {
+  const { sponsor, setting } = sponsorSetting();
+  if (!sponsor) return { ...setting, account: null, history: null, unlanded: null };
   const since = gasFeeWindowStart(now);
   const [account, read, recorded] = await Promise.all([readAccount(sponsor), readTransactions(sponsor, since), readRecorded(since)]);
-
-  const byHash = new Map((recorded?.rows ?? []).map(row => [row.outer_hash, row]));
-  const txs: GasFeeTx[] = [];
-  for (const record of read?.records ?? []) {
+  const history = read && read.records.flatMap(record =>
     // Only what the sponsor paid for: a Friendbot top-up or an incoming payment has another fee account.
-    if (record.fee_account !== sponsor || typeof record.hash !== "string" || !HASH.test(record.hash)
-      || typeof record.fee_charged !== "string" || !/^\d{1,12}$/.test(record.fee_charged)) continue;
-    const row = byHash.get(record.hash);
-    const source = typeof record.source_account === "string" && record.source_account !== sponsor ? record.source_account : null;
-    txs.push({
-      hash: record.hash,
-      at: record.created_at as string,
-      ok: record.successful === true,
-      feeStroops: BigInt(record.fee_charged),
-      wallet: row?.wallet_address ?? source,
-      kind: row && KINDS.has(row.kind as GasFeeKind) ? row.kind as GasFeeKind : record.inner_transaction ? "fee_bump" : "other",
-    });
-  }
-
-  // Envelopes recorded before submission that never reached the ledger. Only knowable when the whole window was read.
-  const onLedger = new Set((read?.records ?? []).map(record => record.hash));
-  // A missing account (Testnet reset, or never funded) has no history to compare against. byHash de-duplicates a row
-  // that offset paging read twice while new envelopes were being recorded.
-  const unlanded = recorded && !recorded.truncated && read && !read.truncated && account !== "missing"
-    ? [...byHash.values()].filter(row => !onLedger.has(row.outer_hash) && now.getTime() - Date.parse(row.created_at) > LANDING_GRACE_MS).length
-    : null;
-
-  const handles = new Map<string, GasFeeHandle>();
-  const wallets = [...new Set(txs.map(tx => tx.wallet).filter((wallet): wallet is string => Boolean(wallet)))];
-  const admin = createSupabaseAdmin();
-  // At most 1,000 transactions are read, so at most 10 lookups of 100: they run together, within one 5 s timeout.
-  const lookups = await Promise.all(Array.from({ length: Math.ceil(wallets.length / 100) }, (_, i) =>
-    // Public keys and usernames only: secret_cipher never leaves the database here.
-    admin.from("wallets").select("user_id, public_key, username").in("public_key", wallets.slice(i * 100, i * 100 + 100))
-      .abortSignal(AbortSignal.timeout(TIMEOUT_MS)).then(({ data, error }) => (error ? [] : data ?? []), () => [])));
-  for (const row of lookups.flat()) handles.set(row.public_key as string, {
-    userId: row.user_id as string, username: typeof row.username === "string" && row.username ? row.username : null,
-  });
-
-  return { ...base, account, history: read ? { txs, truncated: read.truncated } : null, handles, recordedRead: recorded !== null, unlanded };
+    record.fee_account === sponsor && typeof record.fee_charged === "string" && /^\d{1,12}$/.test(record.fee_charged)
+      ? [{ at: record.created_at as string, feeStroops: BigInt(record.fee_charged) }] : []);
+  // A missing account (Testnet reset, or never funded) has no history to compare against.
+  const landed = read && !read.truncated && account !== "missing" ? new Set(read.records.map(record => record.hash)) : null;
+  return { ...setting, account, history, unlanded: neverLanded(recorded, landed, now) };
 }

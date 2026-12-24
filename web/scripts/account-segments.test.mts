@@ -9,6 +9,7 @@ import { renderAccountMark } from "../lib/admin-detail-view.ts";
 import { renderAdminPanel, renderShell } from "../lib/admin-view.ts";
 import { html } from "../lib/admin-html.ts";
 import { countSignups } from "../lib/landing-stats.ts";
+import { row, ledger, gas, wallet as named } from "./admin-money-fixture.ts";
 import { appRequire } from "./app-require.ts";
 
 const { SALAPI_SECOND_FEE_WALLET, USDC_WITHDRAWAL_FEE_WALLET } = appRequire()<typeof import("../lib/usdc.ts")>("@/lib/usdc");
@@ -68,9 +69,9 @@ test("real only: every headline and chart of Pengguna counts the real account, a
 
 type Row = Record<string, unknown>;
 /** The real loaders over tables in memory. `reads` counts what left the server: database, Auth list and the internet. */
-function server(o: { users?: AdminAuthUser[]; tables?: Record<string, Row[] | "down">; env?: Record<string, string>; authDown?: boolean; access?: string } = {}) {
+function server(o: { users?: AdminAuthUser[]; tables?: Record<string, Row[] | "down" | "missing">; env?: Record<string, string>; authDown?: boolean; access?: string; stubs?: Record<string, unknown> } = {}) {
   const users = o.users ?? everyKind(), reads = { database: [] as string[], auth: 0, chain: [] as string[] }, saved: [string, unknown][] = [], after: (() => unknown)[] = [];
-  const tables: Record<string, Row[] | "down"> = {
+  const tables: Record<string, Row[] | "down" | "missing"> = {
     wallets: users.flatMap(user => user.wallet ? [{ user_id: user.id, public_key: user.wallet.address, username: user.wallet.username, custody: "server" }] : []),
     admin_account_snapshots: users.map(user => ({ day: "2026-12-25", captured_at: "2026-12-24T18:03:00Z", user_id: user.id, wallet: user.wallet?.address, username: user.wallet?.username, tx_sent: 9 })), ...o.tables };
   const from = (table: string) => {
@@ -79,8 +80,8 @@ function server(o: { users?: AdminAuthUser[]; tables?: Record<string, Row[] | "d
     const query: Row = new Proxy({}, { get: (_, name: string) => name === "then"
       ? (resolve: (value: unknown) => unknown) => {
         reads.database.push(`${table}: ${columns}`);
-        const source = tables[table] ?? [], rows = source === "down" ? [] : source.filter(row => keep.every(passes => passes(row)));
-        return resolve(source === "down" ? { data: null, count: null, error: { message: "down" } } : { data: one ? rows[0] ?? null : rows.slice(range[0], range[1] + 1), count: rows.length, error: null });
+        const source = tables[table] ?? [], rows = typeof source === "string" ? [] : source.filter(row => keep.every(passes => passes(row)));
+        return resolve(typeof source === "string" ? { data: null, count: null, error: { code: source === "missing" ? "PGRST205" : "57014", message: "RAW DATABASE ERROR" } } : { data: one ? rows[0] ?? null : rows.slice(range[0], range[1] + 1), count: rows.length, error: null });
       }
       : (...args: unknown[]) => {
         if (name === "select") columns = String(args[0]);
@@ -107,8 +108,8 @@ function server(o: { users?: AdminAuthUser[]; tables?: Record<string, Row[] | "d
       "next/server": { after: (task: () => unknown) => after.push(task) }, "@/lib/local-preview": { isLocalPreview: false },
       "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
       "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, auth: { admin }, async rpc(name: string) { reads.database.push(`rpc ${name}`); return { data: 0, error: null }; } }) },
-      "@/lib/server/stellar": { async readContract(_contract: string, method: string) { reads.chain.push(method); return "user_1"; } },
-      "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: ADMIN, email: null, adminIds: new Set([ADMIN]) }) },
+      "@/lib/server/stellar": { HORIZON: "https://horizon.test", networkFeeSponsor: () => ({ state: "off" }), async readContract(_contract: string, method: string) { reads.chain.push(method); return "user_1"; } },
+      "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: ADMIN, email: null, adminIds: new Set([ADMIN]) }) }, ...o.stubs,
     },
   });
   return { ...load<typeof import("../lib/server/accountSegments.ts")>("@/lib/server/accountSegments"), load, reads, saved, after };
@@ -184,19 +185,15 @@ test("the server's team list is read in one place", () => {
   const files = ["app", "lib"].flatMap(folder => readdirSync(new URL(`../${folder}`, import.meta.url), { recursive: true, encoding: "utf8" })
     .filter(name => /\.tsx?$/.test(name)).map(name => `${folder}/${name.replaceAll("\\", "/")}`));
   const text = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  const readers = files.filter(file => /process\.env\.SALAPI_TEAM_USER_IDS/.test(text(file)));
-  // The admin route keeps its own copy only until it uses this module (its lane does that); from then on it may not.
-  const old = "app/admin/route.ts", expected = ["lib/server/accountSegments.ts"];
-  assert.deepEqual(readers, /accountSegments"/.test(text(old)) ? expected : [old, ...expected]);
+  assert.deepEqual(files.filter(file => /process\.env\.SALAPI_TEAM_USER_IDS/.test(text(file))), ["lib/server/accountSegments.ts"]);
 });
 
 test("the menu marks the page's own entry, keeps every section, and old links still name Pengguna", () => {
   const shell = (current: Parameters<typeof renderShell>[1]) => renderShell({ viewerId: ADMIN, viewerEmail: null, appUrl: "https://salapi.app" }, current, html`x`).value;
-  const links = [...shell("/").slice(0, shell("/").indexOf("<details")).matchAll(/<a href="(\/[^"]*)">([^<]+)</g)].map(found => [found[1], found[2]]);
+  const links = [...shell("").slice(0, shell("").indexOf("<details")).matchAll(/<a (?:aria-current="page" )?href="(\/[^"]*)">([^<]+)</g)].map(found => [found[1], found[2]]);
   assert.deepEqual(links, [["/", "Ringkasan"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"], ["/?section=users", "Pengguna"], ["/?section=verifications", "Verifikasi"],
     ["/?section=ramp", "Isi saldo &amp; Tarik dana"], ["/?section=receipts&amp;state=attention", "Receipts"], ["/?section=cause-reports", "Cause reports"], ["/?section=cause-reviews", "Cause reviews"],
     ["/?section=cause-comments", "Cause comments"], ["/?section=feedback&amp;state=open", "Feedback"]]);
-  assert.doesNotMatch(shell("/"), /aria-current/);
   for (const [current, label] of [["", "Ringkasan"], ["fee-wallets", "Fee masuk"], ["gas-fee", "Gas fee"]] as const)
     assert.deepEqual([...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]), [label]);
   // The rest of the menu is on the page twice: in the sidebar, and folded on a phone.
@@ -228,4 +225,94 @@ test("opening Pengguna or its Excel asks the chain nothing, and one account asks
   const one = await open(`/?user=${id(10)}`);
   assert.deepEqual(one.reads.chain.sort(), ["/accounts/G", "/accounts/G/payments"]);
   assert.match(one.page.toString(), /Dihitung sebagai <b>Orang asli<\/b>/);
+});
+
+// ---------- the money pages and the mark, through the route ----------
+
+const HOST = "admin.salapi.app";
+const title = (page: string) => /<title>([^<]+)</.exec(page)![1].replace(" · Salapi Admin", "");
+/** What the pages' figures look like: a digit in the main column, outside the time it was read and the names of a missing table. */
+const figures = (page: string) => page.slice(page.indexOf("</style>", page.indexOf("<main"))).replace(/<(svg|style)[^]*?<\/\1>/g, "").replace(/<[^>]+>|Dicoba [^<]+?WIB|\d+_fee_ledger\.sql/g, " ").match(/\d+/g);
+function open(o: Parameters<typeof server>[0] = {}) {
+  const api = server(o), { GET, POST } = api.load<typeof import("../app/admin/route.ts")>("@/app/admin/route");
+  const get = async (path: string) => { const response = await GET(new Request(`https://${HOST}${path}`, { headers: { host: HOST } })); return { status: response.status, page: await response.text() }; };
+  const post = async (body: string, over: { origin?: string | null; host?: string; type?: string; section?: string } = {}) => {
+    const host = over.host ?? HOST, origin = over.origin === undefined ? `https://${HOST}` : over.origin;
+    const response = await POST(new Request(`https://${host}/?section=${over.section ?? "users"}`, { method: "POST", body, headers: { host, "content-type": over.type ?? "application/x-www-form-urlencoded", ...(origin ? { origin } : {}) } }));
+    return { status: response.status, to: response.headers.get("location") };
+  };
+  return { ...api, get, post };
+}
+/** One real person's tip and network fee, and more of both from a teammate. */
+const rows = [row({ units: 200_000n, payerWallet: wallet(8), toWallet: wallet(2) }), row({ units: 70_000_000n, payerWallet: wallet(2), toWallet: wallet(8) }),
+  gas(wallet(8), 1_234_567n), gas(wallet(2), 90_000_000n), row({ account: named("sponsor"), kind: "other", units: 100_000_000_000n, at: "2026-12-10T05:00:00Z" })];
+const stored = (loadFeeLedger: () => Promise<unknown> = async () => ledger(rows)) => ({ "@/lib/server/feeLedger": { FeeLedgerMissing: class extends Error {}, loadFeeLedger } });
+
+test("the route: each address opens its page, old links still open Pengguna, and only real people are in the headlines", async () => {
+  const { get } = open({ stubs: stored() });
+  for (const [path, name] of [["/", "Ringkasan"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"], ["/?section=gas-fee&offset=50", "Gas fee"], ["/?section=fee-wallets&notice=busy", "Fee masuk"],
+    ["/?section=users", "Pengguna"], ["/?q=user", "Pengguna"], ["/?segment=team", "Pengguna"], ["/?month=2026-12", "Pengguna"], ["/?page=2", "Pengguna"], ["/?sort=tx", "Pengguna"]]) {
+    const { status, page } = await get(path);
+    assert.deepEqual([status, title(page)], [200, name], path);
+  }
+  const { page } = await get("/");
+  assert.ok(figures(page)!.length > 20, "what the broken pages are checked against");
+  assert.match(page, /menerima fee [^]*?0,02[^]*? dari 1 orang/); assert.match(page, /membayar gas fee [^]*?0,12[^]*? untuk 1 orang/);
+  assert.match(page, /id="users"[^]*?<a class="more" href="\/\?section=users">/, "the old address /#users lands beside the way to the list");
+  // A refused move is said on Fee masuk, whose menu entry is marked.
+  assert.match((await get("/?section=fee-wallets&notice=busy")).page, /role="alert">/);
+  assert.match((await get("/?section=gas-fee")).page, /<a aria-current="page" href="\/\?section=gas-fee">/);
+});
+
+test("the ledger and the accounts are read side by side, never one after the other", { timeout: 20_000 }, async () => {
+  // Each waits for the other to have started: read in turn, this never ends.
+  let ledgerStarted = () => {}, accountsStarted = () => {};
+  const first = new Promise<void>(done => { ledgerStarted = done; }), second = new Promise<void>(done => { accountsStarted = done; });
+  const person = (address: string) => ({ wallet: address, userId: null, username: null, segment: "unknown" });
+  const { get } = open({ stubs: { ...stored(async () => { ledgerStarted(); await second; return ledger(rows); }),
+    "@/lib/server/accountSegments": { teamIds: () => new Set(), async readAccounts() { accountsStarted(); await first; return { users: everyKind(), person }; } } } });
+  const answer = await Promise.race([get("/?section=gas-fee"), new Promise<null>(done => { setTimeout(done, 5_000, null).unref?.(); })]);
+  assert.equal(answer?.status, 200);
+});
+
+test("without the ledger no money page shows a figure, a missing table is named, and every other page opens", async () => {
+  const money = ["/", "/?section=fee-wallets", "/?section=gas-fee"];
+  for (const fee_ledger of ["missing", "down"] as const) {
+    const { get, reads } = open({ tables: { fee_ledger } });
+    for (const path of money) {
+      const { status, page } = await get(path);
+      assert.equal(status, 503, path); assert.equal(figures(page), null, `${fee_ledger} ${path}`); assert.match(page, /bukan nol/);
+      assert.equal(/Tabel fee_ledger belum ada di database ini[^]*20261225110000_fee_ledger\.sql/.test(page), fee_ledger === "missing", path);
+      assert.doesNotMatch(page, /RAW DATABASE/);
+    }
+    assert.match((await get("/")).page, /href="\/\?section=users" id="users"/);
+    assert.ok(!reads.chain.length, "Stellar is not asked for what could not be stored");
+    for (const path of ["/?section=users", "/?q=user", "/?format=xlsx", `/?user=${id(8)}`, "/?section=verifications", "/?section=receipts", "/?section=ramp", "/?section=feedback", "/?section=cause-reports", "/?section=cause-reviews", "/?section=cause-comments"])
+      assert.equal((await get(path)).status, 200, `${fee_ledger} ${path}`);
+  }
+  // Nobody can say who is real: no figure either, though the ledger was read.
+  const blind = open({ stubs: stored(), tables: { wallets: "down" } });
+  for (const path of money) { const { status, page } = await blind.get(path); assert.deepEqual([status, figures(page)], [503, null], path); assert.doesNotMatch(page, /fee_ledger/); }
+  assert.equal((await blind.get("/?section=users")).status, 200);
+});
+
+test("the mark's POST: only an admin, from the panel's own page, with the form's two fields; then the account says what happened", async () => {
+  const body = `userId=${id(8)}&as=team`;
+  for (const [access, code] of [["signin", 401], ["denied", 403], ["unavailable", 503]] as const) {
+    const w = open({ access }); assert.equal((await w.post(body)).status, code, access); assert.deepEqual(w.saved, [], access);
+  }
+  const w = open(), written = () => w.saved.map(([who]) => who);
+  for (const origin of [null, "https://salapi.app", "https://evil.example", `http://${HOST}`]) assert.equal((await w.post(body, { origin })).status, 400, String(origin));
+  assert.equal((await w.post(body, { host: "salapi.app", origin: "https://salapi.app" })).status, 404);
+  assert.equal((await w.post(body, { type: "text/plain" })).status, 400);
+  assert.equal((await w.post(`${body}&pad=${"x".repeat(5_000)}`)).status, 400);
+  for (const bad of ["", `userId=${id(8)}`, `${body}&as=real`, `${body}&userId=${id(6)}`, `${body}&extra=1`, `userId=${id(8)}&as=owner`, "userId=nobody&as=team"]) assert.deepEqual(await w.post(bad), { status: 400, to: null }, bad);
+  assert.deepEqual(written(), [], "nothing so far was written");
+  // Decided by the server's list or the account's own data, or nobody's id.
+  for (const n of [1, 2, 3, 4, 5, 77]) assert.deepEqual(await w.post(`userId=${id(n)}&as=real`), { status: 303, to: `https://${HOST}/?user=${id(n)}&notice=unavailable` });
+  assert.deepEqual(written(), []);
+  assert.deepEqual(await w.post(body), { status: 303, to: `https://${HOST}/?user=${id(8)}&notice=updated` });
+  assert.deepEqual(written(), [id(8)]);
+  const notice = async (name: string) => /<p class="notice[^>]*>([^<]*)</.exec((await w.get(`/?user=${id(8)}&notice=${name}`)).page.split("<h1")[1])?.[1];
+  assert.match(String(await notice("updated")), /Tersimpan/); assert.match(String(await notice("unavailable")), /Tidak ada yang diubah/); assert.doesNotMatch(String(await notice("%3Cb%3E")), /Tersimpan|Tidak ada yang diubah/);
 });

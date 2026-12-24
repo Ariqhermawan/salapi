@@ -49,7 +49,7 @@ function amount(row: AdminRampRow): string {
 export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: Date, wanted = 0): SafeHtml {
   const head = (action: SafeHtml | string) => html`<header class="head"><div><span class="eyebrow">${RAMP_PARTNER_NAME.toUpperCase()}</span><h1>Isi saldo &amp; Tarik dana</h1>
       <p>Pesanan dengan mata uang lokal di Testnet: USDC benar-benar berpindah, sisi bank hanya simulasi · hanya baca</p></div>${action}</header>`;
-  if (data.error) return renderShell(viewer, "/", html`${head("")}
+  if (data.error) return renderShell(viewer, "ramp", html`${head("")}
     <section class="panel"><p class="empty" role="status">${data.error === "missing" ? "Tabel pesanan belum ada di database ini. Tidak ada yang diubah." : "Pesanan tidak bisa dibaca. Muat ulang dan coba lagi."}</p></section>`);
 
   const stuck = data.rows.filter(row => rampStuck(row, now)), rows = [...stuck, ...data.rows.filter(row => !rampStuck(row, now))];
@@ -63,7 +63,7 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
   };
   // An offset past the end (a stale link) shows the last page, never an empty list.
   const offset = rows.length ? Math.min(wanted, Math.floor((rows.length - 1) / PAGE) * PAGE) : 0, page = rows.slice(offset, offset + PAGE);
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "ramp", html`
     ${head(html`<a class="button" href="${adminRampUrl(offset)}">↻ Perbarui data</a>`)}
     ${stuck.length ? html`<p class="notice warn" role="status">${number(stuck.length)} pesanan masih terbuka lebih dari 30 menit. Cek status mitra dan cron transaction-receipts.</p>` : ""}
     ${lost ? html`<p class="notice warn" role="status">${number(lost)} penarikan gagal sesudah USDC-nya sampai di mitra. Cocokkan nomor pesanan mitra dan transaksi Stellar sebelum menghubungi pengguna.</p>` : ""}

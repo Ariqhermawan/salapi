@@ -7,8 +7,6 @@ import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGME
 
 export interface AdminPanelData {
   users: readonly AdminAuthUser[];
-  /** Not read any more: each account carries its own wallet, so the page counts those of real people. */
-  walletCount?: number | null;
   rows: readonly AdminAccountRow[];
   query: AdminQuery;
   page: number;
@@ -147,13 +145,12 @@ export function leftOutLine(segments: readonly (AdminSegment | null)[], what: st
 
 export interface AdminViewer { viewerId: string; viewerEmail: string | null; appUrl: string }
 
-/** A menu entry by its `section` ("" = Ringkasan), or "/" for a page that names none. */
-export type AdminMenu = "/" | "" | "fee-wallets" | "gas-fee" | "users" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
+/** A menu entry by its `section` ("" = Ringkasan). */
+export type AdminMenu = "" | "fee-wallets" | "gas-fee" | "users" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
 const MONEY_MENU = html`<a href="/">Ringkasan</a><a href="/?section=fee-wallets">Fee masuk</a><a href="/?section=gas-fee">Gas fee</a>`;
 const MORE_MENU = html`<a href="/?section=users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
 /** The menu with this page's own entry marked. */
-const markMenu = (menu: SafeHtml, current: AdminMenu) => current === "/" ? menu
-  : new SafeHtml(menu.value.replace(new RegExp(`<a (?=href="/${current ? `\\?section=${current}["&]` : `"`})`), `<a aria-current="page" `));
+const markMenu = (menu: SafeHtml, current: AdminMenu) => new SafeHtml(menu.value.replace(new RegExp(`<a (?=href="/${current ? `\\?section=${current}["&]` : `"`})`), `<a aria-current="page" `));
 
 /** Sidebar + main column of every page. `current` is the page's own menu entry. */
 export function renderShell(viewer: AdminViewer, current: AdminMenu, main: SafeHtml): SafeHtml {

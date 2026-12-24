@@ -97,11 +97,11 @@ async function grantsPaid({ since, until }: Window): Promise<number> {
 }
 
 async function gas(window: Window): Promise<DigestStats["gas"]> {
-  const data = await loadGasFeeData(0);
+  const data = await loadGasFeeData();
   if (data.mode === "off") return "off";
   if (data.account === "missing") return "missing";
   if (!data.account || !data.history) return null;
-  const paid = data.history.txs.filter(tx => within(window, tx.at));
+  const paid = data.history.filter(tx => within(window, tx.at));
   return {
     availableStroops: data.account.availableStroops.toString(),
     paidStroops: paid.reduce((sum, tx) => sum + tx.feeStroops, 0n).toString(),

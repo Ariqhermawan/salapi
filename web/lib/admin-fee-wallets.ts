@@ -181,11 +181,6 @@ export function renderFeeMoves(data: FeeWalletsData, held: (address: string) => 
   </section>`;
 }
 
-/** ponytail: the block alone, until the route draws Fee masuk with renderMoneyPage (lib/admin-money-view.ts). Delete it then. */
-export function renderFeeWalletsPanel(viewer: AdminViewer, data: FeeWalletsData, asked: { problem?: FeeMoveProblem; form?: FeeMoveForm } = {}): SafeHtml {
-  return renderShell(viewer, "/", html`<header class="head"><div><h1>Fee masuk</h1></div></header>${renderFeeMoves(data, () => null, asked)}`);
-}
-
 /** One move: its review with Konfirmasi, or what became of it. */
 export function renderFeeMove(viewer: AdminViewer, move: FeeMove | null, now: Date, problem?: FeeMoveProblem): SafeHtml {
   const page = (title: string, body: SafeHtml) => renderShell(viewer, "fee-wallets", html`

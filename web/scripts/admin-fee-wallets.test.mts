@@ -27,7 +27,7 @@ type Line = { units: bigint; authorized?: boolean; limit?: string };
 type Holder = { usdc: Line | null; memoRequired?: boolean; sequence: bigint };
 type Outcome = "ok" | "answer-lost" | "lost" | "failed";
 
-function world(setup: { env?: Record<string, string | undefined>; access?: string; missing?: boolean; policy?: { ok: boolean; reason?: string } } = {}) {
+function world(setup: { env?: Record<string, string | undefined>; access?: string; missing?: boolean; policy?: { ok: boolean; reason?: string }; ledgerDown?: boolean } = {}) {
   const env: Record<string, string | undefined> = { SALAPI_FEE_WALLET_SECRET: MAIN.secret(), SALAPI_FEE_WALLET_SECOND_SECRET: SECOND.secret(), VERCEL_ENV: "production",
     NETWORK_FEE_SPONSOR_MODE: "on", NETWORK_FEE_SPONSOR_SECRET: SPONSOR.secret(), TELEGRAM_BOT_TOKEN: `12345:${"t".repeat(35)}`, TELEGRAM_CHAT_ID: "42", STELLAR_RPC_URL: "https://isolated.invalid", ...setup.env };
   const clock = { ahead: 0 };
@@ -139,6 +139,13 @@ function world(setup: { env?: Record<string, string | undefined>; access?: strin
     "@/lib/server/networkFeeSponsor": { authorizeSponsoredEnvelope: async () => setup.policy ?? { ok: true }, feeBumpHashForInner: async () => null, warmSponsorBalance() {}, warmBaseReserve() {} },
     "@/lib/server/walletUsername": { resolveUsernameWallet: async (name: string) => { await registry.before(); const address = names.get(name); if (!address) throw new Error("Error(Contract, #3)"); return address; } },
     "next/server": { after: () => { throw new Error("outside a request"); } },
+    // What the wallets hold comes with the ledger (lib/server/feeLedger.ts, scripts/fee-ledger.test.mts).
+    "@/lib/server/feeLedger": { FeeLedgerMissing: class extends Error {}, async loadFeeLedger() {
+      if (setup.ledgerDown) throw new Error("the ledger cannot be read");
+      return { rows: [], accounts: [MAIN, SECOND, FORMER].map(pair => ({ address: pair.publicKey(), held: chain.accounts.get(pair.publicKey())!.usdc!.units, gap: 0n })), caughtUp: true, readAt: new FakeDate().toISOString() };
+    } },
+    "@/lib/server/accountSegments": { teamIds: () => new Set(), readAccounts: async () => ({ users: [], person: (wallet: string) => ({ wallet, userId: null, username: null, segment: "unknown" }) }) },
+    "@/lib/server/adminUserDetail": { loadCauseTitles: async () => new Map() },
   } });
   const route = load<typeof import("../app/admin/route.ts")>("@/app/admin/route");
   const get = async (path = "/?section=fee-wallets") => {
@@ -180,6 +187,15 @@ test("access: only an admin on the admin host, from its own page, with exactly t
   assert.equal((await w.post(asked, { type: "text/plain" })).status, 400);
   for (const body of [`step=confirm&move=${move}&move=${move}`, `step=confirm&move=${move}&amount=9`, `step=send&move=${move}`, `move=${move}`, "step=prepare&step=confirm"]) assert.equal((await w.post({}, { body })).status, 400, body);
   assert.equal(w.chain.sent.length, 0); assert.equal(w.rows[0].status, "review");
+});
+
+test("while the ledger cannot be read, Fee masuk shows no figure, and a move already reviewed still goes on", async () => {
+  const w = world({ ledgerDown: true }), { status, page } = await w.get();
+  assert.equal(status, 503); assert.match(page, /bukan nol/); assert.doesNotMatch(page, /aria-label="Wallet fee utama"|USDC<\/small>/);
+  const refused = await w.prepare({ amount: "9999" });
+  assert.equal(refused.status, 422); assert.match(alertOf(refused.page), /tidak cukup/); assert.ok(refused.page.includes('value="9999"'), "what was typed stays");
+  const move = await w.review(); assert.equal((await w.get(`/?section=fee-wallets&move=${move}`)).status, 200);
+  assert.equal((await w.confirm(move)).notice, null); assert.deepEqual([w.chain.sent.length, w.held(TO)], [1, 25_000_000n]);
 });
 
 test("a wallet moves only with its own key: missing, another key, Preview and the former wallet are view only", async () => {
