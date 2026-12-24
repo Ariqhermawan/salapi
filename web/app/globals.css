@@ -770,7 +770,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
   /* A link that points at nothing (page, cause, Manage, organizer, NGO, receipt) is one card in the middle of the window,
      the phone's screen inside it: Back and the title, the drawing, one line and the way on. */
   html[data-view="web"] :has(> [data-web-missing]) { display:grid; min-height:100dvh; place-items:center; }
-  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { min-height:calc(100dvh - 32px); }
+  /* Under the menu, whose foot is 78 px down: the same room as a receipt's card (it slid under the menu on a window 657 px tall). */
+  html[data-view="web"] .sl-main:has(~ .sl-tabbar) :has(> [data-web-missing]) { box-sizing:border-box; min-height:calc(100dvh - 32px); padding-top:92px; }
   html[data-view="web"] [data-web-missing] { box-sizing:border-box; width:min(560px, 100% - 64px); min-height:0; padding:24px 32px 48px; border-radius:24px; background:var(--sl-surface); box-shadow:var(--sl-card-shadow); }
   html[data-view="web"] [data-web-missing] > header { position:static; background:none; backdrop-filter:none; }
   html[data-view="web"] [data-web-missing] > section { min-height:0; padding:24px 4px 0; border:0; background:none; box-shadow:none; text-align:center; }

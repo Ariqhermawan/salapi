@@ -9,6 +9,7 @@ import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
+import { replaceAppView } from "@/lib/ui/app-navigation";
 import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, parseWalletActivityDetailId, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
@@ -372,6 +373,9 @@ export default function ActivityScreen() {
   // Not among the rows (an older payment, no list at all), or not on a computer: its own page shows it.
   const askedElsewhere = askedItem !== null && webOpen === askedItem && webReceiptId === null && tab === "personal" && (!web || !loading);
   useEffect(() => { if (askedElsewhere) router.replace(`/activity/${askedId}`); }, [askedElsewhere, askedId, router]);
+  // Closed, or another row or filter picked: the address lets go of it, so a reload does not open it again.
+  const askedLeft = askedItem !== null && webOpen !== askedItem;
+  useEffect(() => { if (askedLeft) replaceAppView("/activity"); }, [askedLeft]);
   useEffect(() => {
     if (askedItem && webReceiptId === askedItem) document.querySelector(`[data-activity-receipt-trigger="${askedItem}"]`)?.scrollIntoView({ block: "nearest" });
   }, [askedItem, webReceiptId]);

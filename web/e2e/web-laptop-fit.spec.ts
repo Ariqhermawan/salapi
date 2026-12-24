@@ -80,7 +80,7 @@ test("Tab never stops on a control under the menu", async ({ page, baseURL }) =>
 
 test("a link to nothing is one card in the middle of a computer's window, and the phone keeps its page", async ({ page, baseURL }) => {
   await web(page, baseURL!, "vi");
-  for (const path of ["/no-such-page", "/cause/v3-999999", "/organizer/no_such_organizer"]) {
+  for (const path of ["/no-such-page", "/cause/v3-999999", "/organizer/no_such_organizer", "/activity/not-a-receipt"]) {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(path);
     const card = page.locator("[data-web-missing]");
@@ -92,6 +92,12 @@ test("a link to nothing is one card in the middle of a computer's window, and th
     expect(box.y, path).toBeGreaterThanOrEqual(78);
     expect(box.y + box.height, path).toBeLessThanOrEqual(720 - 24);
     expect(await page.locator(".sl-main").evaluate(main => main.scrollHeight - main.clientHeight), `${path} does not scroll`).toBe(0);
+    // On a short window too (25 Dec 2026: at 1366 x 657 the card's Back and title slid under the menu). A cause's page has no menu.
+    for (const height of path.startsWith("/cause/") ? [] : [657, 593]) {
+      await page.setViewportSize({ width: 1366, height });
+      const menu = (await page.locator("nav.sl-tabbar").boundingBox())!;
+      expect((await card.boundingBox())!.y, `${path} at ${height}`).toBeGreaterThanOrEqual(menu.y + menu.height);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     expect((await card.boundingBox())!.width, path).toBe(390);
   }

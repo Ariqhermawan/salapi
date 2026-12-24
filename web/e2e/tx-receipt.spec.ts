@@ -31,9 +31,10 @@ test.describe("the web version on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
 
   test("the receipt is a card in the middle under the web menu, not a phone in an empty window", async ({ page, baseURL }) => {
-    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+    // In Tagalog, the longest words. The payment has every row there is: its exact amount and a memo too.
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }, { name: "salapi_locale", value: "tl", url: baseURL! }]);
     await page.route("https://horizon-testnet.stellar.org/**", route => route.fulfill({ json: { _embedded: { records: [payment] } } }));
-    for (const viewport of [{ width: 1280, height: 800 }, { width: 1536, height: 709 }]) {
+    for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 1536, height: 709 }]) {
       await page.setViewportSize(viewport);
       await page.goto(`/tx/${hash}`);
       await expect(page.getByText("$31.50", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -42,6 +43,7 @@ test.describe("the web version on a computer", () => {
       expect(card.y).toBeGreaterThanOrEqual(menu.y + menu.height);
       expect(card.y + card.height, "it ends inside the window").toBeLessThanOrEqual(viewport.height);
       expect(Math.abs(card.x + card.width / 2 - viewport.width / 2), "in the middle").toBeLessThan(12);
+      expect(await page.locator("[data-web-receipt]").evaluate(node => [node.scrollHeight - node.clientHeight, node.scrollWidth - node.clientWidth]), `nothing cut at ${viewport.width} × ${viewport.height}`).toEqual([0, 0]);
     }
   });
 });
