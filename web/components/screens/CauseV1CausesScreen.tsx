@@ -361,7 +361,8 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   source: CatalogRow["source"], rating: { figure: string | null; count: number } | null, avatar?: string, dollarsOnly = false,
   locale = "en"): PrototypeCause {
   // A seeded example cause reads in the viewer's language (title, summary, place); any other cause as written.
-  const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location, coverSrc: cause.coverSrc }, locale);
+  const text = localizeSeedCause({ routeId: source === "v1" ? "" : causeRouteId(source, cause.id) }, { title: cause.title, summary: cause.summary, location: cause.location, coverSrc: cause.coverSrc,
+    morePhotos: causeMorePhotos(cause.coverSrc, cause.media) }, locale);
   // A v3 cause is USDC on its own row; an earlier XLM cause reads in dollars once the phase is `default` ([C8], phase only).
   const amounts = causeCardAmounts(isUsdcCauseRouteKey(source) ? { ...cause, asset: "USDC" } : cause, prices, dollarsOnly);
   // The bar and % come from on-chain units (net raised ÷ goal), capped at 100; the USDC figures stay estimates.
@@ -377,7 +378,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
     category: cause.category,
     image: text.coverSrc,
     // The cover, then the cause's other still photos, for a card that fits more than one (Opsi 3 Kolase).
-    photos: text.coverSrc ? [text.coverSrc, ...causeMorePhotos(cause.coverSrc, cause.media)] : [],
+    photos: text.coverSrc ? [text.coverSrc, ...text.morePhotos] : [],
     organizer: cause.creatorUsername ? `@${cause.creatorUsername}` : shortWallet(cause.creatorWallet),
     // The organizer's public profile photo once it is read (initials until then, or for none).
     avatar,

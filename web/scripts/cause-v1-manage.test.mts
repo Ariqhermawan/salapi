@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { appRequire } from "./app-require.ts";
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
@@ -199,6 +200,26 @@ test("Your causes lists every Cause v5 beside the earlier ones, newest first, ea
   // What donors gave a v5 cause is whole: its fees come off when it is withdrawn. The earlier kinds show what is left after theirs.
   assert.deepEqual([v5.asset, v5.raisedUnits, v5.goalUnits, v5.donorCount, v5.category, v5.money?.feePercent], ["USDC", "50000000", "1000000000", 3, "Education", 3]);
   assert.deepEqual([v4.asset, v4.raisedUnits, v4.money, xlm.asset, xlm.status], ["USDC", "50000000", null, "XLM", "Live"]);
+});
+
+test("every cause but a Cause v1 has a history, and the list says which hold something yet", () => {
+  const { addOwnedCauses } = ownedList(), one = (key: string, stages: unknown[]) => addOwnedCauses(null, reads({ [key]: { ...NONE, causes: [earlier(3, { stages })] } })).causes[0].past;
+  const waits = { released: false, proofHash: null, organizerFee: "0" };
+  for (const key of ["v2", "v3", "v4"]) assert.deepEqual([one(key, [waits]), one(key, [waits, { ...waits, proofHash: "ab" }]), one(key, [{ ...waits, released: true }])], [false, true, true], key);
+  assert.equal(one("v1", [{ ...waits, released: true }]), null, "its own page tells it");
+  const v5 = (withdrawnUnits: string) => addOwnedCauses(null, reads({ v5: { ok: true, rows: [v5Row(7, { withdrawnUnits })] } })).causes[0].past;
+  assert.deepEqual([v5("0"), v5("150000000")], [false, true]);
+});
+
+test("an illustrated disaster shows the cover that goes with its title, any other cause its own (24 Dec 2026)", () => {
+  const { addOwnedCauses } = ownedList(), own = "https://store.example/own.jpg";
+  const covers = (title?: string) => addOwnedCauses(null, reads({ photos: { "v3-5": own, "v3-6": own, "v4-2": own, "v4-7": own },
+    ...Object.fromEntries(["v3", "v4"].map(key => [key, { ...NONE, causes: DISASTER_SHOWCASES.filter(item => item.routeId.startsWith(key))
+      .map(item => earlier(Number(item.routeId.slice(3)), { title: title ?? item.chainTitle })).concat(key === "v4" ? [earlier(7)] : []) }])) }))
+    .causes.map(cause => [cause.routeId, cause.photoUrl]).sort();
+  const cover = (routeId: string) => DISASTER_SHOWCASES.find(item => item.routeId === routeId)!.photos[0].src;
+  assert.deepEqual(covers(), [["v3-5", cover("v3-5")], ["v3-6", cover("v3-6")], ["v4-2", cover("v4-2")], ["v4-3", cover("v4-3")], ["v4-7", own]]);
+  assert.deepEqual(covers("Another title"), [["v3-5", own], ["v3-6", own], ["v4-2", own], ["v4-3", null], ["v4-7", own]], "the id alone is not enough");
 });
 
 test("a history that could not be read is said, never drawn as no causes, and it is asked again", async () => {

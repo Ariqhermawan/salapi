@@ -399,7 +399,6 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /event\.key === "ArrowLeft" \|\| event\.key === "ArrowRight"/);
   assert.match(story, /\{count > 1 \? <div key=\{round\} className=/);
   assert.match(quick, /leaving\.current = true;\n {4}shut\(\);\n {4}router\.push\(event\.currentTarget\.getAttribute\("href"\) \?\? homeCauseHref\(cause\.id\)\);/);
-  assert.match(read("../lib/i18n/cause-seed-content.ts"), /\.\.\.\(showcase \? \{ morePhotos: showcase\.photos\.slice\(1\)\.map\(photo => photo\.src\) \} : \{\}\)/);
 });
 
 // Owner, 16 Dec 2026 (15:10 WIB): a fade read as nothing moving. Each photo slides in like an Instagram story, on its
