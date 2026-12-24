@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 237,
+    date: "2026-12-25",
+    items: {
+      en: ["If you run a cause, \"Withdrawn\" on Home now shows what reached you after fees, and the tip total stays complete for organizers with more than 1,000 tips.", "On a cause with many gifts, the list says it shows the latest 50 donations, and the comment you left on an older gift can still be opened.", "\"This month\" on public profiles now follows Jakarta time, and totals no longer drop when one cause cannot be read for a moment."],
+      tl: ["Kung ikaw ang nagpapatakbo ng fundraiser, ang \"Na-withdraw na\" sa Home ay ang halagang nakarating sa iyo pagkatapos ng fees, at buo pa rin ang kabuuan ng tip kahit lampas 1,000 ang tip.", "Sa fundraiser na maraming donation, nakasulat na ang pinakabagong 50 lang ang nasa listahan, at mabubuksan mo pa rin ang comment mo sa mas lumang donation.", "Ang \"Ngayong buwan\" sa public profile ay sumusunod na sa oras ng Jakarta, at hindi na bumababa ang mga kabuuan kapag may isang fundraiser na sandaling hindi mabasa."],
+      id: ["Kalau kamu mengelola galang dana, \"Sudah ditarik\" di Beranda kini menunjukkan uang yang sampai ke kamu setelah biaya, dan total tip tetap lengkap walau tipnya lebih dari 1.000.", "Di galang dana dengan banyak donasi, daftarnya kini menyebut bahwa yang tampil 50 donasi terbaru, dan komentarmu di donasi yang lebih lama tetap bisa dibuka.", "\"Bulan ini\" di profil publik kini mengikuti waktu Jakarta, dan total tidak lagi turun saat satu galang dana sedang tidak bisa dibaca."],
+      vi: ["Nếu bạn quản lý một mục đích, \"Đã rút\" ở Trang chủ nay là số tiền đến tay bạn sau phí, và tổng tip vẫn đầy đủ khi có hơn 1.000 lượt tip.", "Ở mục đích có nhiều khoản quyên góp, danh sách ghi rõ đang hiện 50 khoản mới nhất, và bạn vẫn mở được bình luận ở khoản cũ hơn của mình.", "\"Tháng này\" trên hồ sơ công khai nay theo giờ Jakarta, và các tổng số không còn giảm khi có một mục đích tạm thời không đọc được."],
+    },
+  },
+  {
     id: 236,
     date: "2026-12-25",
     items: {
