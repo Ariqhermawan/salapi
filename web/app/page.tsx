@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { homeWalletOverview } from "@/app/home-read-actions";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import { shortOverWhole } from "@/lib/cause-v2-catalog";
 import { catalogStale, noteLiveGift, readPastWarmCopies } from "@/lib/catalog-fresh";
 import { keepLiveMark, keepPublicCopy, readPublicCopy } from "@/lib/home-public-copy";
 import { formatUsdcList } from "@/lib/usdc-money";
@@ -210,16 +211,16 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
       const listed: HomeListedCauses = result.causes.length > 0 || openHomeCauses(result).length > 0 ? true
         : result.partial ? null : await readHomeListedCauses(request.signal).catch(() => null);
       if (!request.signal.aborted) {
-        const next = { status: "ready" as const, ...result, listed };
         // The same answer keeps the drawn catalog (and the strip read for it); a changed one replaces both.
         const drawn = lastPublic.catalog;
-        // A warm copy can be older than the causes the page or this device drew: the newer figures stay. So does a whole
-        // list when this read came back short.
-        if (drawn?.status === "ready" && (BigInt(next.now) < BigInt(drawn.now) || next.partial && !drawn.partial)) return result.now;
+        const next = { status: "ready" as const, ...result, listed,
+          ...(result.partial && drawn?.status === "ready" && !drawn.partial ? { partial: undefined, causes: shortOverWhole(drawn.causes, result.causes, cause => cause.id) } : {}) };
+        // A warm copy can be older than the causes the page or this device drew: the newer figures stay.
+        if (drawn?.status === "ready" && BigInt(next.now) < BigInt(drawn.now)) return result.now;
         const same = drawn?.status === "ready" && JSON.stringify(drawn) === JSON.stringify(next);
         if (!same) lastPublic.catalog = next;
         setCatalog(current => same && current === drawn ? current : next);
-        if (!next.partial) keepPublicCopy("catalog", next);
+        if (!result.partial) keepPublicCopy("catalog", next);
         keepLiveMark(dollarsOnlyNow.current);
         return result.now;
       }

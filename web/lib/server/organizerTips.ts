@@ -144,7 +144,7 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
       query.order("confirmed_at", { ascending: false }).order("id", { ascending: false })
         .limit(ORGANIZER_TIPS_PAGE_SIZE + 1).abortSignal(timeout()),
       import("@/lib/server/causeV5Withdrawals").then(({ everyRow }) => everyRow((from, to) => admin.from(TABLE).select("asset, amount_units")
-        .eq("organizer_wallet", walletValue).order("id").range(from, to).abortSignal(timeout()))),
+        .eq("organizer_wallet", walletValue).order("confirmed_at").order("id").range(from, to).abortSignal(timeout()))),
       admin.from(INTENTS).select("id", { head: true, count: "exact" }).eq("id", "00000000-0000-4000-8000-000000000000").abortSignal(timeout()),
       // Loaded here, as `everyRow` is: this file is part of every Activity read, which has no use for the profile's causes.
       import("@/lib/server/causeV5Tips").then(({ readCauseV5Tips }) => readCauseV5Tips(walletValue)),

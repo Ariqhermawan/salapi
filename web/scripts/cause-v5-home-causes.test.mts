@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { appRequire } from "./app-require.ts";
+import { shortOverWhole } from "../lib/cause-v2-catalog.ts";
 import { causeV5CatalogCause } from "../lib/cause-v5-card.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { causesClosestFirst, causeTakesGifts, donatePicks, webCauseHighlights } from "../lib/donate-catalog.ts";
@@ -67,6 +69,9 @@ test("a list that misses a cause says so on Home and Causes, and an empty one is
   const one = catalogs(() => short([row("7", 10)])), whole = catalogs(() => answer(true, [row("7", 10)])), read = (from: typeof one) => withFetch(from, () => readPublicHomeCauses(signal()));
   const screen = async (from: typeof one) => (await causesScreen(from).screen.readCausesCatalog(signal(), { archive: false }) as { partial?: true }).partial;
   assert.deepEqual([(await read(one)).partial, (await read(whole)).partial, await screen(one), await screen(whole)], [true, undefined, true, undefined]);
+  // Over the whole list already drawn: a gift to a cause that was read shows, and the cause that was missed stays.
+  assert.deepEqual(shortOverWhole([row("8", 5), row("7", 10)], [row("7", 10, { total: "200" })], cause => cause.id).map(cause => [cause.id, cause.total]), [["8", "100"], ["7", "200"]]);
+  for (const file of ["../app/page.tsx", "../components/screens/CauseV1CausesScreen.tsx"]) assert.match(readFileSync(new URL(file, import.meta.url), "utf8"), /shortOverWhole\((drawn|current)\.causes, (result|next)\.causes, /);
   const none = (v5: Response) => (url: string) => url.includes("/cause-campaign-v5/") ? v5 : answer(true);
   assert.equal(await withFetch(none(answer(true)), () => readHomeListedCauses(signal())), false);
   await assert.rejects(withFetch(none(short([])), () => readHomeListedCauses(signal())));

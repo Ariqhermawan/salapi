@@ -66,7 +66,8 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // the next kind leads and is left out of the chapters.
   const [lead, ...kindChapters] = slots;
   const markOf = (cause: PrototypeCause): CauseMark | undefined => trending.has(cause.id) ? "trending" : almost.has(cause.id) ? "almost" : undefined;
-  const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
+  // A short list gives no count, as it gives no total.
+  const count = (n: number) => partial ? null : webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
 
   // The rail's knob slides to the view picked (Galeri v2.6), measured from the button it sits under.
   const railRef = useRef<HTMLDivElement>(null);
@@ -168,13 +169,13 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     const open = list.map(({ cause }) => cause).filter(causeTakesGifts);
     // Spotlight: still taking gifts, Trending first, then closest to its goal.
     const spot = causesClosestFirst(open).sort((a, b) => Number(trending.has(b.id)) - Number(trending.has(a.id)));
-    const raised = partial ? null : raisedSum(list.map(({ cause }) => cause));
+    const raised = raisedSum(list.map(({ cause }) => cause));
     const KindIcon = kind ? HIGHLIGHT_ICON[kind.kind] : null;
     const art = mine ? <RiHeart3Line aria-hidden="true" /> : KindIcon ? <KindIcon aria-hidden="true" /> : <CategoryArt name={name} />;
     return <>
       <section className={styles.catHero} style={{ "--tone": copy?.tone ?? FOR_YOU_TONE } as CSSProperties} aria-labelledby="web-causes-cat">
         <div className={styles.catKicker}>
-          <span className={styles.catArt}>{art}</span><b>{label}</b><span>· {count(list.length)}</span>
+          <span className={styles.catArt}>{art}</span><b>{label}</b>{!partial && <span>· {count(list.length)}</span>}
           {!mine && <Link href="/create" className={`${styles.btn} ${styles.btnSoft}`} prefetch={false}><RiAddLine size={16} aria-hidden="true" />{causesCopy(locale, "Start a cause")}</Link>}
         </div>
         <div className={styles.catTop}>
@@ -184,17 +185,17 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
               <span key={index} style={{ "--word": index } as CSSProperties}>{word}</span>])}</h2>
             {copy ? <p>{webCausesCopy(locale, copy.line)}</p> : null}
           </div>
-          <dl className={styles.catStats}>
+          {!partial && <dl className={styles.catStats}>
             {raised ? <div><dt>{webCausesCopy(locale, "Raised so far")}</dt><dd><MoneyFlow value={raised} /></dd></div> : null}
             <div><dt>{webCausesCopy(locale, "Funding now")}</dt><dd>{open.length.toLocaleString("en-US")}</dd></div>
-          </dl>
+          </dl>}
         </div>
         {spot.length > 0 && <WebHighlight key={name} kind="spot" causes={spot} big markOf={markOf}
           head={<><span className={styles.spot}><span className={styles.catArt}>{art}</span>{webCausesCopy(locale, "Spotlight")}</span>
             <span className={styles.sub}>{spot.length > 1 ? webCausesCopy(locale, "Trending first, then closest to goal")
               : webCausesCopy(locale, "The one {name} cause still taking gifts", { name: label })}</span></>} />}
       </section>
-      <h2 className={styles.browse}>{mine ? webCausesCopy(locale, "Your picks") : kind ? `${label} · ${count(list.length)}`
+      <h2 className={styles.browse}>{mine ? webCausesCopy(locale, "Your picks") : kind ? [label, count(list.length)].filter(Boolean).join(" · ")
         : webCausesCopy(locale, "Browse {name} causes", { name: label })}</h2>
       {listed.length ? grid(listed, mine || kind ? null : name) : <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>}
     </>;
@@ -280,7 +281,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
           <span className={styles.knob} style={knob} aria-hidden="true" />
           <ol>{railItems.map((item, index) => <li key={item.key} data-gap={(index === firstKind || index === firstCategory) && index > 0 || undefined}>
             <button type="button" aria-current={view === item.key ? "true" : undefined} onClick={() => choose(item.key)}>
-              <span className={styles.railArt}>{item.art}</span><span>{item.label}</span><b>{item.n}</b>
+              <span className={styles.railArt}>{item.art}</span><span>{item.label}</span>{!partial && <b>{item.n}</b>}
             </button>
           </li>)}</ol>
         </div>

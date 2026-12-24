@@ -8,7 +8,7 @@ import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-price
 import { causeMorePhotos } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
-import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
+import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing, shortOverWhole } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, causeV5RouteId, isUsdcCauseRouteKey, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeV5CatalogCause, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
@@ -500,10 +500,9 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
 
   const refresh = useCallback(async (signal: AbortSignal) => {
     let usdcMain: boolean | null = null;
-    // A warm copy can be older than the list the page came with: the newer figures stay. So does a whole list when this
-    // read came back short.
-    const newer = (next: Catalog) => (current: Catalog | null) => !initialSavedOnly && current
-      && (BigInt(next.now) < BigInt(current.now) || next.partial && !current.partial) ? current : next;
+    // A warm copy can be older than the list the page came with: the newer figures stay.
+    const newer = (next: Catalog) => (current: Catalog | null) => initialSavedOnly || !current ? next : BigInt(next.now) < BigInt(current.now) ? current
+      : next.partial && !current.partial ? { causes: shortOverWhole(current.causes, next.causes, row => `${row.source}-${row.cause.id}`), now: next.now } : next;
     const result = await readCausesCatalog(signal, {
       archive: initialSavedOnly,
       usdcPhase: dollarsOnly,

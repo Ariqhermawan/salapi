@@ -45,7 +45,7 @@ async function requestPhase() {
 }
 
 /** One snapshot per namespace, contract, offset and scope; only verified (ok), whole pages are kept. */
-const catalogSnapshots = new Map<string, (offset: number, browse: boolean) => Promise<Awaited<ReturnType<typeof publicCauseV2Catalog>>>>();
+const catalogSnapshots = new Map<string, ReturnType<typeof publicCatalogSnapshot<[offset: number, browse: boolean], CauseV2CatalogResult>>>();
 function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployment>>) {
   const name = `${deployment.key}:${deployment.contractId}`;
   let read = catalogSnapshots.get(name);
@@ -154,7 +154,7 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
   if (fresh !== null) {
-    const result = await publicCauseV2Catalog(offset, scope === "browse", deployment!);
+    const result = await catalogSnapshot(deployment!).fresh(offset, scope === "browse");
     return Response.json(result.ok ? { ...result, ...listing } : result, { status: result.ok ? 200 : 503, headers: noStore });
   }
   const result = await catalogSnapshot(deployment!)(offset, scope === "browse");

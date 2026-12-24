@@ -122,8 +122,9 @@ test("public reads let Vercel's edge keep only verified answers, and browsers al
 
 test("a public catalog snapshot keeps only verified answers, per key and arguments, and answers a failure as before", async () => {
   const kept = new Map<string, unknown>();
+  let now = 1_800_000_000_000;
   const { publicCatalogSnapshot, CATALOG_EDGE_CACHE, CATALOG_SNAPSHOT_SECONDS } =
-    appRequire({ stubs: { "next/cache": nextCache(kept) } })<typeof import("../lib/server/publicCatalogSnapshot.ts")>("@/lib/server/publicCatalogSnapshot");
+    appRequire({ globals: { Date: { now: () => now } }, stubs: { "next/cache": nextCache(kept) } })<typeof import("../lib/server/publicCatalogSnapshot.ts")>("@/lib/server/publicCatalogSnapshot");
   assert.equal(CATALOG_EDGE_CACHE, "max-age=60, stale-while-revalidate=86400");
   assert.equal(CATALOG_SNAPSHOT_SECONDS, 60);
   let answer: { ok: boolean; error?: string; partial?: true } = { ok: false, error: "down" };
@@ -137,12 +138,17 @@ test("a public catalog snapshot keeps only verified answers, per key and argumen
   answer = { ok: true, partial: true };
   assert.deepEqual(await read(0, true), { ok: true, partial: true, page: 1 });
   assert.equal(kept.size, 0, "nor is a page that misses a cause");
+  // While a cause stays unreadable, a minute of visits is a read each 15 s, not one or two reads of every cause a visit.
+  const before = reads;
+  for (let visit = 0; visit < 100; visit++, now += 600) for (const ask of [read, read.fresh]) assert.equal((await ask(0, true)).partial, true);
+  assert.equal(reads - before, 3);
+  now += 15_000;
   answer = { ok: true };
   assert.deepEqual(await read(0, true), { ok: true, page: 1 });
   answer = { ok: false, error: "down" };
   assert.deepEqual(await read(0, true), { ok: true, page: 1 }, "the kept page answers while the reads fail");
   assert.deepEqual(await read(20, true), { ok: false, error: "down", page: 21 }, "each offset is its own snapshot");
-  assert.equal(reads, 4);
+  assert.equal(reads, 7);
   // The module reads no request input: no cookie, header or session can shape a kept page.
   assert.doesNotMatch(source("../lib/server/publicCatalogSnapshot.ts"), /cookies\(|headers\(|getUser|createClient/);
 });

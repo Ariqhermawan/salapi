@@ -194,7 +194,7 @@ test("a tip through the router counts what reached the organizer, as it is added
 /** The landing's own count over the real v3 catalog, and a database that answers at most 1,000 rows a read, as Production's does. */
 function counting({ rows = {}, payments = {}, unreadable = "" }: { rows?: Record<string, Record<string, unknown>[]>; payments?: Record<string, unknown[]>; unreadable?: string }) {
   const registry = loadRegistry({ v2: null, pin: { v3: IDS.v3, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } });
-  const chain = { unreadable, reads: 0 }, kept = new Map<string, unknown>(), organizer = Keypair.random().publicKey();
+  const chain = { unreadable, reads: 0, later: 0 }, kept = new Map<string, unknown>(), organizer = Keypair.random().publicKey();
   const from = (table: string) => {
     let found = rows[table] ?? [], ordered = false;
     const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query,
@@ -209,7 +209,7 @@ function counting({ rows = {}, payments = {}, unreadable = "" }: { rows?: Record
   const published = ["1", "2"].map(id => ({ campaignId: id, contractId: IDS.v3, draftId: `draft-${id}`, metadataHash: "hash", media, metadataJson: JSON.stringify({ version: 1, draftId: `draft-${id}`,
     contractId: IDS.v3, metadataUri: uri(id), title: `Cause ${id}`, category: "Education", summary: "Books.", organizer: { wallet: organizer }, beneficiary: { wallet: organizer, location: "Manila" },
     goal: { asset: "USDC", units: "1000000000", usdCents: 10_000 }, fundingDeadline: config.fundingDeadline, recurring: false, organizerFeeBps: 500, media }) }));
-  const load = appRequire({ globals: { Uint8Array, process: { env: registry.env }, fetch: async (url: URL) =>
+  const load = appRequire({ globals: { Uint8Array, Date: class extends Date { static now() { return super.now() + chain.later; } }, process: { env: registry.env }, fetch: async (url: URL) =>
     new Response(JSON.stringify({ _embedded: { records: payments[/\/accounts\/(G\w+)\/payments/.exec(String(url))![1]] ?? [] } })) }, stubs: {
     "next/server": { after() {} }, "@/lib/local-preview": { isLocalPreview: false },
     // Next's data cache: it keeps what the read returned, and nothing when it threw.
@@ -247,7 +247,7 @@ test("a cause that cannot be read makes no lower total, and the short list is ke
   const { causes, raisedUsdcUnits } = await short.count();
   assert.deepEqual([causes, raisedUsdcUnits ?? null, short.chain.reads], [null, null, 3], "asked once more, then no figure: the last good one stays");
   assert.deepEqual([await short.list(), short.kept.size], [{ edge: null, partial: true, ids: ["1"] }, 0]);
-  short.chain.unreadable = "";
+  short.chain.unreadable = ""; short.chain.later = 15_000;
   const next = { edge: "max-age=60, stale-while-revalidate=86400", partial: undefined, ids: ["1", "2"] };
   assert.deepEqual(await short.list(), next, "the next visitor gets every cause");
   short.chain.unreadable = "2";
