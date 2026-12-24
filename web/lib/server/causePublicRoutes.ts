@@ -44,8 +44,8 @@ async function requestPhase() {
   return { harness, phase: harness ?? usdcRolloutPhase() };
 }
 
-/** One snapshot per namespace, contract, offset and scope; only verified (ok) pages are kept. */
-const catalogSnapshots = new Map<string, (offset: number, browse: boolean) => Promise<Awaited<ReturnType<typeof publicCauseV2Catalog>>>>();
+/** One snapshot per namespace, contract, offset and scope; only verified (ok), whole pages are kept. */
+const catalogSnapshots = new Map<string, ReturnType<typeof publicCatalogSnapshot<[offset: number, browse: boolean], CauseV2CatalogResult>>>();
 function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployment>>) {
   const name = `${deployment.key}:${deployment.contractId}`;
   let read = catalogSnapshots.get(name);
@@ -68,7 +68,7 @@ async function wholeList(source: UsdcCatalogSet["source"], listing: CauseCatalog
   const causes = new Map<string, CauseV2CatalogCause>();
   for (let offset = 0; ;) {
     const result = await page(offset, true);
-    if (!result.ok) throw new Error("Not a whole list.");
+    if (!result.ok || result.partial) throw new Error("Not a whole list.");
     for (const cause of result.page.causes) if (!causes.has(cause.id)) causes.set(cause.id, cause);
     if (result.page.nextOffset === null) return { source, listing, causes: [...causes.values()], now: result.page.now };
     const next = Number(result.page.nextOffset);
@@ -154,11 +154,11 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
   if (fresh !== null) {
-    const result = await publicCauseV2Catalog(offset, scope === "browse", deployment!);
+    const result = await catalogSnapshot(deployment!).fresh(offset, scope === "browse");
     return Response.json(result.ok ? { ...result, ...listing } : result, { status: result.ok ? 200 : 503, headers: noStore });
   }
   const result = await catalogSnapshot(deployment!)(offset, scope === "browse");
-  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: catalogEdge(noStore) })
+  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: result.partial ? noStore : catalogEdge(noStore) })
     : Response.json(result, { status: 503, headers: noStore });
 }
 
@@ -219,7 +219,7 @@ export async function causeFeaturedDisasterGET(request: Request, key: CauseV2Rou
     return Response.json({ ok: true, featured: null }, { status: 200, headers: harness ? noSniff : edge(noSniff) });
   // The same warm layers as the catalog: a shared snapshot of the verified feed and the edge's long stale window.
   const result = harness ? await publicCauseV2FeaturedDisaster(deployment) : await featuredSnapshot(deployment)();
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? catalogEdge(noSniff) : noSniff });
+  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok && !result.partial ? catalogEdge(noSniff) : noSniff });
 }
 
 /** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order). */

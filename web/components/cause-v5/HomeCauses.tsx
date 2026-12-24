@@ -40,7 +40,8 @@ export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | n
           <span className={styles.money}>
             {onHold(row) ? <span>{t("{amount} is on hold", { amount: toWithdraw(row) })}</span>
               : <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{toWithdraw(row)}</strong></span>}
-            <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.withdrawnUnits) > 0n ? undefined : ""}>{formatUsdcList(row.withdrawnUnits)}</strong></span>
+            {/* What reached the cause after the fees, as Your causes shows it. */}
+            <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.money.reachedUnits) > 0n ? undefined : ""}>{formatUsdcList(row.money.reachedUnits)}</strong></span>
           </span>
         </span>
       </Link></li>)}

@@ -130,7 +130,7 @@ function publicRoutes(registry: Registry, harnessModule: Record<string, unknown>
     }),
     "@/lib/server/causeV2Ticker": { publicCauseV2TickerPage: reader("ticker", { ok: true, page: { now: "1", causes: [] } }) },
     "@/lib/server/causeDeployments": registry.causes, "@/lib/server/e2eHarness": harnessModule, "@/lib/server/usdcRollout": registry.rollout,
-    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: unknown) => read },
+    "@/lib/server/publicCatalogSnapshot": { publicCatalogSnapshot: (_key: string[], read: () => unknown) => Object.assign(read, { fresh: read }) },
   }, registry.env);
   return { api, reads };
 }
@@ -251,7 +251,7 @@ test("a tab that just donated reads the catalog past both warm copies; a malform
   assert.equal(reads.length, 2, "a refused cursor reads nothing");
   // The fresh read skips the shared snapshot too, not only the edge's copy.
   assert.match(source("../lib/server/causePublicRoutes.ts"),
-    /if \(fresh !== null\) \{\s*const result = await publicCauseV2Catalog\(offset, scope === "browse", deployment!\);/);
+    /if \(fresh !== null\) \{\s*const result = await catalogSnapshot\(deployment!\)\.fresh\(offset, scope === "browse"\);/);
 });
 
 test("the mark: the first 8 hex of the confirmed gift's hash, for 15 minutes in this tab; Causes and Home add it (owner decision 4)", () => {

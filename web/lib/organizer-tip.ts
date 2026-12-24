@@ -54,8 +54,6 @@ function organizerUnitsOf(value: unknown, amountUnits: string): string | null | 
 
 /** Rows per page of the public history. */
 export const ORGANIZER_TIPS_PAGE_SIZE = 20;
-/** The totals add at most this many rows; more is said as a partial total, never guessed. */
-export const ORGANIZER_TIPS_TOTAL_ROWS = 5000;
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -157,7 +155,8 @@ export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>)
   };
 }
 
-/** Sum the stored amounts per asset. Unreadable rows are skipped; `partial` says the cap was reached. */
+/** Sum the stored amounts per asset. Unreadable rows are skipped; `partial` says these are not every row (the profile's
+ *  page reads them all). */
 export function organizerTipTotals(rows: readonly unknown[], partial = false): OrganizerTipTotals {
   let xlm = 0n, usdc = 0n, count = 0;
   for (const row of rows) {

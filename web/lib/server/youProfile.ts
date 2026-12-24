@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { wibMonth } from "@/lib/admin-users";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -84,8 +85,9 @@ export async function readYouProfile(): Promise<YouProfile | null> {
 export async function readPublicGiving(admin: SupabaseClient, user: User, now = new Date()): Promise<GivingSummary | null> {
   if (user.app_metadata?.salapi_show_giving !== true) return null;
   const { gifts, tips } = await ownerGiving(admin, user.id);
-  // ponytail: "This month" is the server's (UTC) month here; the owner's own You uses their phone's month.
-  return gifts && tips ? givingSummary(gifts, tips, now) : null;
+  // ponytail: "This month" is the WIB month here, whoever looks (one edge copy serves everyone); the owner's own You uses
+  // their phone's month. Save the owner's time zone with the switch if owners outside UTC+7 and +8 need theirs.
+  return gifts && tips ? givingSummary(gifts, tips, now, wibMonth) : null;
 }
 
 /** Turn the public giving totals on or off for the signed-in account (Auth app_metadata, which only the server writes). */

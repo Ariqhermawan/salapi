@@ -9,7 +9,7 @@ import { publicAccountPhotoUrl } from "@/lib/public-account-photo";
 import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { formatCauseDate } from "@/lib/cause-date";
-import { causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
+import { CAUSE_V2_ACTIVITY_DONATIONS, causeV2ActivityDays, type CauseV2Activity, type CauseV2ActivityDonation } from "@/lib/cause-v2-activity";
 import { takeCauseV2Donation, withJustDonated } from "@/lib/cause-v2-just-donated";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
 import { CauseSheet, useClientReady } from "./CauseParts";
@@ -76,6 +76,11 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
     return () => { active = false; window.cancelAnimationFrame(frame); };
   }, [causeId, router]);
   const { donations, updates } = withJustDonated(activity, justDonated);
+  // The viewer's own gifts past the newest 50: their comments (to remove), and the newest one that can still take one.
+  const listed = new Set(donations.map(row => row.transactionHash)), { own, free } = comments.standing;
+  const older = donations.length < CAUSE_V2_ACTIVITY_DONATIONS ? [] : [
+    ...[...comments.byHash.values()].filter(comment => own.includes(comment.id) && !listed.has(comment.transactionHash)).map(comment => comment.transactionHash),
+    ...free.filter(hash => !listed.has(hash)).slice(0, 1)];
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
     { hour: "2-digit", minute: "2-digit" });
   // The amount a donation row and its Details sheet lead with; null keeps the XLM display (an XLM viewer, an XLM cause).
@@ -90,7 +95,9 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
           <h3 className={styles.labelLg}>{t("Donor activity")}</h3>
           <p className={`${styles.paraSm} ${styles.sub}`}>{t("Confirmed app donations · Testnet")}</p>
           <p className={`${styles.paraXs} ${styles.sub} ${styles.tabular}`} style={{ marginTop: 8 }}>
-            {donations.length === 1 ? t("1 record shown") : t("{n} records shown", { n: donations.length })}</p>
+            {/* The read stops at the newest 50, so a full list never reads as every donation. */}
+            {donations.length >= CAUSE_V2_ACTIVITY_DONATIONS ? t("Latest {n} donations", { n: donations.length })
+              : donations.length === 1 ? t("1 record shown") : t("{n} records shown", { n: donations.length })}</p>
         </div>
         <button type="button" className={styles.caRefresh} data-busy={refreshing || undefined} aria-label={t("Refresh activity")}
           disabled={refreshing} onClick={onRefresh}><RiRefreshLine size={20} aria-hidden="true" /></button>
@@ -132,6 +139,12 @@ export default function CauseActivityFeed({ causeId, routeId, donorCount, activi
           </article>)}
         </div>
       </section>)}
+      {source === "User" && routeId && older.length > 0 && <section data-testid="cause-activity-older-comment">
+        <h4 className={styles.caDay}>{t("Your comment")}</h4>
+        {/* Whether those gifts were anonymous is not read here, so no `anonymous`: the sheet says the general rule. */}
+        {older.map(hash => <CauseRowComment key={hash} routeId={routeId} transactionHash={hash} comment={comments.byHash.get(hash)} mine
+          free={free.includes(hash)} who={{ handle: "you" }} onChange={() => void comments.reload()} />)}
+      </section>}
 
       {source === "Organizer" && <header className={styles.caHead}><h3 className={styles.labelLg}>{t("Updates from the organizer")}</h3></header>}
       {source === "Organizer" && updates.length === 0 && <p className={`${styles.paraSm} ${styles.sub}`}>

@@ -361,6 +361,7 @@ export const CAUSE_V42_COPY = {
   "Confirmed app donations · Testnet": ["Confirmed na donations sa app · Testnet", "Donasi via aplikasi yang terkonfirmasi · Testnet", "Quyên góp qua ứng dụng đã xác nhận · Testnet"],
   "1 record shown": ["1 record ang nakikita", "1 catatan ditampilkan", "Hiển thị 1 bản ghi"],
   "{n} records shown": ["{n} record ang nakikita", "{n} catatan ditampilkan", "Hiển thị {n} bản ghi"],
+  "Latest {n} donations": ["Pinakabagong {n} donations", "{n} donasi terbaru", "{n} khoản quyên góp mới nhất"],
   "Refresh activity": ["I-refresh ang activity", "Muat ulang aktivitas", "Làm mới hoạt động"],
   "Activity is up to date": ["Updated na ang activity", "Aktivitas sudah terbaru", "Hoạt động đã mới nhất"],
   "Donated": ["Nag-donate", "Berdonasi", "Đã quyên góp"],
