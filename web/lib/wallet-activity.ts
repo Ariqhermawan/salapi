@@ -116,6 +116,9 @@ export type WalletActivityItem = {
   /** Add money through the payment partner (lib/ramp.ts), set by the server only when this received USDC movement's
    *  transaction and sender are those of this owner's finished order for this wallet. It reads as a top up. */
   topup?: true;
+  /** Withdraw through that partner, set the same way for the sent payment: it went to the partner, not to a wallet of the
+   *  user's choice. */
+  cashout?: true;
 };
 
 /** The dollars of an XLM movement at its transaction time, from the server (lib/server/marketPriceHistory.ts). */

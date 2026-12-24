@@ -181,26 +181,5 @@ export function createDiditClient(config: DiditConfig, dependencies: { fetch?: t
       return call(`/v3/session/${sessionId}/decision/`, { timeoutMs });
     },
     listSessions,
-    /**
-     * Erases what Didit holds under this `vendor_data`: every session, photo and face template. A key without rights over
-     * people and companies erases the sessions one by one instead. Throws unless Didit confirmed; asking again is safe.
-     */
-    async erase(input: { kind: DiditKind; vendorData: string; sessionId: string | null }): Promise<void> {
-      if (!input.vendorData) throw new Error("Nothing named to erase");
-      try {
-        const done = await call(input.kind === "company" ? "/v3/businesses/delete/" : "/v3/users/delete/",
-          { method: "POST", body: JSON.stringify({ vendor_data_list: [input.vendorData] }) });
-        if (Number(done.deleted) > 0) return;
-      } catch (error) {
-        if (!(error instanceof DiditError) || error.status !== 403) throw error;
-      }
-      const sessions = new Set((await listSessions(input.vendorData)).map(session => session.sessionId));
-      if (input.sessionId) sessions.add(input.sessionId);
-      for (const id of sessions) {
-        if (!UUID.test(id)) throw new Error("Invalid Didit session id");
-        try { await call(`/v3/session/${id}/delete/`, { method: "DELETE", body: JSON.stringify({ deletion_instruction: "privacy_erasure" }) }); }
-        catch (error) { if (!(error instanceof DiditError) || error.status !== 404) throw error; } // 404: already gone
-      }
-    },
   };
 }

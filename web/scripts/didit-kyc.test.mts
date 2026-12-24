@@ -3,11 +3,9 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { appRequire } from "./app-require.ts";
 import { LOCALES } from "../lib/i18n/config.ts";
-import { identityEraseAlert } from "../lib/ops-messages.ts";
 
 type Client = { createSession(input: unknown): Promise<unknown>; readDecision(id: string): Promise<unknown>;
-  listSessions(vendorData: string, since?: Date): Promise<{ sessionId: string }[]>;
-  erase(input: { kind: string; vendorData: string; sessionId: string | null }): Promise<void> };
+  listSessions(vendorData: string, since?: Date): Promise<{ sessionId: string }[]> };
 type Didit = {
   DiditError: new (status: number, body?: string) => Error & { noCredit: boolean };
   readDiditConfig(env: Record<string, string | undefined>): unknown;
@@ -151,21 +149,6 @@ test("the client counts a person's own sessions only, and sends the idempotency 
   assert.equal((await client.createSession({ kind: "individual", vendorData: "v1", idempotencyKey: "key-1" }) as { sessionId: string }).sessionId, "key-1");
 });
 
-test("erasing covers a person and a company, falls back to their sessions, and is never taken for done when Didit refuses", async () => {
-  const id = (last: string) => `aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeee${last}`;
-  const whole = clientOver((_call, body) => [200, { deleted: (body.vendor_data_list as string[]).length }]);
-  await whole.client.erase({ kind: "individual", vendorData: "v1", sessionId: id("1") });
-  await whole.client.erase({ kind: "company", vendorData: "v2", sessionId: null });
-  assert.deepEqual(whole.calls, ["POST /v3/users/delete/", "POST /v3/businesses/delete/"]);
-  // A key that may not delete people: each session, the replaced ones too. One already gone counts as gone.
-  const scoped = clientOver((call, body) => call.startsWith("POST") ? [403, {}] : call.startsWith("GET") ? [200, { results: [{ session_id: id("1"), vendor_data: "v1" },
-    { session_id: id("2"), vendor_data: "v1" }] }] : body.deletion_instruction === "privacy_erasure" ? [call.includes(id("2")) ? 404 : 200, {}] : [400, {}]);
-  await scoped.client.erase({ kind: "individual", vendorData: "v1", sessionId: id("3") });
-  assert.deepEqual(scoped.calls.slice(2), ["1", "2", "3"].map(last => `DELETE /v3/session/${id(last)}/delete/`));
-  for (const status of [409, 500, 503]) await assert.rejects(clientOver(() => [status, {}]).client.erase({ kind: "individual", vendorData: "v1", sessionId: id("1") }), String(status));
-  await assert.rejects(whole.client.erase({ kind: "individual", vendorData: "", sessionId: null }), /Nothing named/);
-});
-
 // ---- diditKyc.ts: storage, starting a check, and what Didit says about it, in any order ----
 
 type Row = { ownerId: string; walletAddress: string; applicantType: "individual" | "company"; vendorData: string; sessionId: string | null;
@@ -179,7 +162,6 @@ type Kyc = {
   diditCallbackUrl(origin: string, returnPath: unknown, applicantType: string): string | null;
   readDiditKycStatus(key: unknown, deps: unknown): Promise<Record<string, unknown>>;
   readIdentityNotices(wallet: { ownerId: string; address: string }, deps: unknown): Promise<unknown[]>;
-  eraseDiditRecords(rows: Row[], deps: unknown): Promise<Row[]>;
   readApprovedDiditPassForWallet(wallet: string, deps: unknown): Promise<unknown>;
   processDiditKycWebhook(raw: Uint8Array, headers: Headers, deps: unknown): Promise<string>;
 };
@@ -250,7 +232,6 @@ function fakeClient(decisions: Record<string, string>, url = "https://verify.did
     },
     async readDecision(id: string) { client.asked += 1; return { status: decisions[id], callback: client.callback, session_url: url }; },
     async listSessions() { return Array.from({ length: client.opened }, (_, index) => ({ ...session(index), ...(kinds[index] === "company" ? { url: "" } : {}), kind: kinds[index] })).reverse(); },
-    async erase(): Promise<void> {},
   };
   return client;
 }
@@ -731,24 +712,6 @@ test("Notifications get a result of this wallet's check, dated when it came, and
     assert.deepEqual(plain(await kyc.readIdentityNotices({ ownerId: owner, address: "GOTHER" }, h.deps)), []);
     assert.deepEqual(plain(await kyc.readIdentityNotices({ ownerId: owner, address: wallet }, { ...h.deps, env: {} })), []);
   }
-});
-
-test("an account's checks are erased at Didit with up to three tries, and what is left is named by Didit's ids alone", async () => {
-  const person = (await check(individual)).row(), firm = (await check()).row();
-  const erase = (client: unknown, waits: number[] = [], given: unknown = env) => kyc.eraseDiditRecords([person, firm], { env: given, client, wait: async (ms: number) => { waits.push(ms); } });
-  const asked: unknown[] = [];
-  assert.deepEqual(plain(await erase({ erase: async (input: unknown) => { asked.push(plain(input)); } })), []);
-  assert.deepEqual(asked, [{ kind: "individual", vendorData: person.vendorData, sessionId: session1 }, { kind: "company", vendorData: firm.vendorData, sessionId: session1 }]);
-  let tries = 0;
-  const waits: number[] = [];
-  assert.deepEqual(plain(await erase({ erase: async () => { tries += 1; if (tries < 3) throw new didit.DiditError(503); } }, waits)), []);
-  assert.deepEqual([tries, waits], [4, [2000, 4000]]);
-  const left = await erase({ erase: async () => { throw new didit.DiditError(503); } });
-  assert.equal(left.length, 2);
-  assert.equal((await erase(undefined, [], {})).length, 2, "no key for that environment: never taken for done");
-  const message = identityEraseAlert(left, new Date(now * 1000));
-  assert.ok(message.includes(session1));
-  assert.ok(!message.includes(owner) && !message.includes(wallet));
 });
 
 test("Didit returns to Verify identity on this origin only, and the callback reaches Didit", async () => {
