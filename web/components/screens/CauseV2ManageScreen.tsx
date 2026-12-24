@@ -13,6 +13,7 @@ import { RiArrowRightSLine, RiEdit2Line, RiHandHeartLine, RiImageAddLine, RiImag
 import { causeApiNamespace, causeStorageId, causeV2LinkId, causeV2RouteId } from "@/lib/cause-deployment";
 import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
+import { Guarded } from "@/components/wallet/WalletKit";
 import { useT } from "@/components/I18nProvider";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -35,7 +36,7 @@ import { causeOrganizerCopy, causeOrganizerText, type CauseOrganizerCopy } from 
 import { CAUSE_KYC_ACTION, CAUSE_KYC_LABEL, CAUSE_KYC_NOTE, CAUSE_KYC_TONE, CAUSE_V2_RATINGS_NEEDED, causeKycSoon, causeKycSoonNote,
   causeV2Claimable, causeV2ClaimMissing, causeV2EscrowEmpty, causeV2FeeStage, causeV2Proof, causeV2ProofOpen, causeV2StageViews, causeV2Turn,
   readCauseKyc, type CauseKycView } from "@/lib/cause-v2-manage";
-import { causeV2CheckManageAction, causeV2CheckOperation, causeV2ConfirmManageAction, causeV2ConfirmProof,
+import { causeV2CheckManageAction, causeV2CheckOperation, causeV2CheckReview, causeV2ConfirmManageAction, causeV2ConfirmProof,
   causeV2ConfirmClaimFee, causeV2ConfirmRefund, causeV2ConfirmRelease, causeV2PrepareClaimFee, causeV2PendingManageAction, causeV2PrepareManageAction,
   causeV2PrepareProof, causeV2PrepareRefund, causeV2PrepareRelease, causeV2ReadPendingOperation, causeV2ReadPayout } from "@/app/cause-v2-actions";
 import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow, causeDateTag, causeDay, useCauseToast } from "./CauseOrganizerParts";
@@ -55,7 +56,11 @@ type RefundReview = Extract<Awaited<ReturnType<typeof causeV2PrepareRefund>>, { 
 type FeeReview = Extract<Awaited<ReturnType<typeof causeV2PrepareClaimFee>>, { ok: true }>;
 type Review = { kind: "proof"; value: ProofReview } | { kind: "release"; value: ReleaseReview } | { kind: "refund"; value: RefundReview }
   | { kind: "fee"; value: FeeReview };
+/** The saved operation each review becomes. */
+const REVIEW_ACTION = { proof: "submit_proof", release: "release", fee: "claim_fee", refund: "refund" } as const;
 type Receipt = { hash: string; link: string; pending?: boolean; message: string };
+/** True for every review: it is used once, and asked again it answers with what it did (takeReview, app/cause-v2-actions.ts). */
+const LOST_ANSWER = "The answer didn't arrive. Try again, it won't be sent twice.";
 type Proof = { stageIndex: number; note: string; imageUrl: string; transactionHash: string; proofHash: string };
 
 /** A confirmation that survives the move back to Payout (the source's toast after `back()`). */
@@ -335,36 +340,40 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     setError(null);
   }
 
+  /** The answer of a step that sends nothing. One that never comes frees the buttons again and says so. */
+  async function answerOf<T>(step: () => Promise<T>): Promise<T | null> {
+    setLoading(true); setError(null); setReceipt(null);
+    try { return await step(); }
+    catch { setError(c("Check your connection and try again.")); return null; }
+    finally { setLoading(false); }
+  }
+
   async function prepareProof() {
     if (!file) { setError(c("Add a receipt photo first.")); return; }
-    setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareProof(routeId, note, file);
-    setLoading(false);
+    const result = await answerOf(() => causeV2PrepareProof(routeId, note, file));
+    if (!result) return;
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "proof", value: result });
   }
 
   async function prepareRelease() {
-    setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareRelease(routeId, testnetWaiverOptIn);
-    setLoading(false);
+    const result = await answerOf(() => causeV2PrepareRelease(routeId, testnetWaiverOptIn));
+    if (!result) return;
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "release", value: result });
   }
 
   async function prepareFee() {
-    setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareClaimFee(routeId, feeStage);
-    setLoading(false);
+    const result = await answerOf(() => causeV2PrepareClaimFee(routeId, feeStage));
+    if (!result) return;
     if (!result.ok) { setError(result.error); return; }
     setReview({ kind: "fee", value: result });
   }
 
   async function prepareRefund() {
-    setLoading(true); setError(null); setReceipt(null);
-    const result = await causeV2PrepareRefund(routeId);
-    setLoading(false);
-    if (!result.ok) { setError(causeUsdcLineText(locale, result.error)); return; }
+    const result = await answerOf(() => causeV2PrepareRefund(routeId));
+    if (!result) return;
+    if (!result.ok) { setError(say(result.error)); return; }
     setReview({ kind: "refund", value: result });
   }
 
@@ -383,7 +392,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
         await refreshView(); router.refresh(); return;
       }
       if ("hash" in submitted && submitted.hash) {
-        setPendingHash(submitted.hash); setPendingLink(submitted.link); setPendingError(submitted.error); return;
+        setPendingHash(submitted.hash); setPendingLink(submitted.link ?? ""); setPendingError(submitted.error); return;
       }
       setError(submitted.error);
     } catch {
@@ -418,14 +427,24 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     if (!review) return;
     // A donor's passkey wallet approves its refund first, in a window opened by this tap (lib/passkey-approval.ts).
     const approval = review.kind === "refund" ? startPasskeyApproval(review.value.intentId) : null;
+    const { kind, value: { intentId } } = review;
     setLoading(true); setError(null);
-    const outcome = approval ? await approval.wait() : "signed";
-    if (outcome !== "signed") { setLoading(false); setError(passkeyApprovalMessage(outcome)); return; }
-    const result = await (review.kind === "proof" ? causeV2ConfirmProof(review.value.intentId)
-      : review.kind === "release" ? causeV2ConfirmRelease(review.value.intentId)
-        : review.kind === "fee" ? causeV2ConfirmClaimFee(review.value.intentId)
-          : causeV2ConfirmRefund(review.value.intentId)).finally(invalidateMoneyReads);
-    setLoading(false);
+    try {
+      const outcome = approval ? await approval.wait() : "signed";
+      if (outcome !== "signed") { setError(passkeyApprovalMessage(outcome)); return; }
+      const result = await (kind === "proof" ? causeV2ConfirmProof(intentId) : kind === "release" ? causeV2ConfirmRelease(intentId)
+        : kind === "fee" ? causeV2ConfirmClaimFee(intentId) : causeV2ConfirmRefund(intentId)).catch(async () => {
+        // The answer was lost on the way: what this review did is read back, and nothing is sent again.
+        const read = await causeV2CheckReview(intentId, REVIEW_ACTION[kind]);
+        return read.ok ? read.operation : null;
+      }).finally(invalidateMoneyReads);
+      if (!result || (!result.ok && "pending" in result && result.pending && !result.hash)) { setError(c(LOST_ANSWER)); return; }
+      settle(kind, result);
+    } catch { setError(c(LOST_ANSWER)); }
+    finally { setLoading(false); }
+  }
+
+  function settle(kind: Review["kind"], result: { ok: true } | { ok: false; error: string }) {
     if (!result.ok) {
       const hash = "hash" in result && typeof result.hash === "string" ? result.hash : "";
       const link = "link" in result && typeof result.link === "string" ? result.link
@@ -436,22 +455,25 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
         : say(result.error) });
       return;
     }
-    if (review.kind === "release") setTestnetWaiverOptIn(false);
-    finished(review.kind);
+    if (kind === "release") setTestnetWaiverOptIn(false);
+    finished(kind);
   }
 
   async function checkReceipt() {
     if (!receipt?.hash) return;
     setLoading(true); setError(null);
-    const result = await causeV2CheckOperation(receipt.hash);
-    setLoading(false);
-    if (!result.ok) {
-      setReceipt({ ...receipt, pending: "pending" in result && result.pending === true, message: say(result.error) });
-      return;
-    }
-    setReceipt({ hash: result.hash, link: result.link, message: c("Confirmed on Stellar.") });
-    if (review) finished(review.kind);
-    else { await refreshView(); router.refresh(); }
+    try {
+      const result = await causeV2CheckOperation(receipt.hash);
+      if (!result.ok) {
+        // An answer without the transaction's hash says nothing about it: it is still to be checked.
+        setReceipt({ ...receipt, pending: "pending" in result ? result.pending === true : !("hash" in result), message: say(result.error) });
+        return;
+      }
+      setReceipt({ hash: result.hash, link: result.link, message: c("Confirmed on Stellar.") });
+      if (review) finished(review.kind);
+      else { await refreshView(); router.refresh(); }
+    } catch { setReceipt({ ...receipt, message: c("Check your connection and try again.") }); }
+    finally { setLoading(false); }
   }
 
   const goalPercent = causeV1ProgressPercent(campaign.netTotal, campaign.goal);
@@ -748,7 +770,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       <p className={styles.sheetLine}>{c("Donors can no longer give, and the cause can't be reopened. The page and its receipts stay public.")}
         {BigInt(campaign.escrow) > 0n ? ` ${c("{amount} in escrow still follows the payout steps.", { amount: inEscrow.primary })}` : ""}</p>
       <div className={styles.sheetStack}>
-        <button type="button" className={styles.dangerButton} disabled={!!busyAction} onClick={() => void perform("end", null)}>{busyAction === "end" ? c("Ending…") : c("End cause")}</button>
+        {/* It can lie where the button that asks was: a second tap ends nothing. */}
+        <Guarded><button type="button" className={styles.dangerButton} disabled={!!busyAction} onClick={() => void perform("end", null)}>{busyAction === "end" ? c("Ending…") : c("End cause")}</button></Guarded>
         <button type="button" className={styles.secondaryButton} disabled={!!busyAction} onClick={() => setConfirmEnd(false)}>{c("Keep it live")}</button>
       </div>
     </CauseSheet>
@@ -767,7 +790,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       {error && <p className={styles.error} role="alert">{error}</p>}
       {receipt && <p className={styles.notice}>{receipt.message}</p>}
       <div className={styles.sheetStack}>
-        {!receipt?.pending && !receipt?.hash && <Btn onClick={confirm} loading={loading}>{c("Confirm Testnet transaction")}</Btn>}
+        {/* It lies where Claim was on some phones: only a press after this review was shown approves it. */}
+        {!receipt?.pending && !receipt?.hash && <Guarded step={review?.value.intentId}><Btn onClick={confirm} loading={loading}>{c("Confirm Testnet transaction")}</Btn></Guarded>}
         {receipt?.pending && <Btn onClick={checkReceipt} loading={loading}>{c("Check transaction status")}</Btn>}
         <button type="button" className={styles.secondaryButton} onClick={() => { setReview(null); setReceipt(null); }} disabled={loading}>{c("Cancel")}</button>
       </div>

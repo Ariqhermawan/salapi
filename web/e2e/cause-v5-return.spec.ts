@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund";
 import { causeV5ReturnsCopy } from "../lib/i18n/cause-v5-returns";
+import { readyBar } from "./helpers";
 import { screenModules } from "./screen-modules";
 
 // A donor of a cause Salapi stopped: what the contract still held and their part of the withdrawal that never left the cause's
@@ -33,9 +34,19 @@ const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked:
 const card = (page: Page) => page.getByTestId("cause-v5-refund");
 async function confirm(page: Page) {
   await card(page).getByRole("button").click();
-  await page.getByRole("dialog").getByRole("button").last().click();
+  await readyBar(page).getByRole("button").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
+
+test("Take back counts only once its review could be read", async ({ page }) => {
+  await open(page, "en", "frozen-back");
+  await card(page).getByRole("button").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take back $20.13" }).click();
+  expect(await asked(page)).toEqual(["prepareRefund"]);
+  await readyBar(page).getByRole("button").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await asked(page)).toContain("confirmRefund");
+});
 
 for (const locale of LOCALES) test(`one amount, one review and one button take both payments back (${locale})`, async ({ page }) => {
   const r = causeV5RefundCopy(locale), b = causeV5ReturnsCopy(locale);
@@ -48,7 +59,7 @@ for (const locale of LOCALES) test(`one amount, one review and one button take b
   const review = page.getByRole("dialog");
   for (const figure of ["$12.3456789", "$1.96", "$5.8333334", "$20.1390123"]) await expect(review.getByText(figure, { exact: true })).toHaveCount(1);
   await expect(review).toContainText(b("It arrives in your Salapi wallet in USDC, in two payments."));
-  await review.getByRole("button", { name: r("Take back {amount}", { amount: "$20.13" }) }).click();
+  await readyBar(page).getByRole("button", { name: r("Take back {amount}", { amount: "$20.13" }) }).click();
   await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$14.3056789" }));
   await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$5.8333334" }));
   await expect(card(page).getByRole("link", { name: r("See receipt") })).toHaveCount(2);
@@ -70,7 +81,7 @@ test("without anything left in the contract, their part of the stopped withdrawa
   await expect(card(page)).not.toContainText("Take it by");
   await card(page).getByRole("button").click();
   await expect(page.getByRole("dialog")).toContainText("in one payment");
-  await page.getByRole("dialog").getByRole("button").last().click();
+  await readyBar(page).getByRole("button").click();
   await expect(card(page)).toContainText("$5.8333334 is back in your wallet");
   expect((await asked(page)).slice(0, 2)).toEqual(["takeReturn", "refundStatus"]);
 });
@@ -120,7 +131,7 @@ for (const locale of LOCALES) test(`when Salapi can't make the contract's paymen
   await expect(review.getByRole("status")).toHaveText(causeV5ReturnsCopy(locale)("Only this part can be sent right now. The rest stays here for you."));
   await expect(review).not.toContainText("$12.3456789");
   await expect(review).toContainText(r("It arrives in your Salapi wallet in USDC, in one payment."));
-  await review.getByRole("button", { name: r("Take back {amount}", { amount: "$5.83" }) }).click();
+  await readyBar(page).getByRole("button", { name: r("Take back {amount}", { amount: "$5.83" }) }).click();
   await still();
   expect(await asked(page)).not.toContain("confirmRefund");
   await page.unrouteAll();
@@ -144,7 +155,7 @@ test("a contract that refuses for good, or figures that can't be read again, ope
 
 for (const locale of LOCALES) test(`while one of the two payments is confirming, the other one can be taken (${locale})`, async ({ page }) => {
   const r = causeV5RefundCopy(locale), wait = causeV5ReturnsCopy(locale)("Another payment to you here is still confirming. It can take a minute, and it is never paid twice.");
-  const take = (amount: string) => page.getByRole("dialog").getByRole("button", { name: r("Take back {amount}", { amount }) });
+  const take = (amount: string) => readyBar(page).getByRole("button", { name: r("Take back {amount}", { amount }) });
   // The contract's refund is on its way: their part of the stopped withdrawal is offered alone.
   await open(page, locale, "frozen-backrefund");
   await expect(card(page).getByRole("status")).toHaveText(wait);

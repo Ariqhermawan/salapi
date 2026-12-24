@@ -1,6 +1,6 @@
 "use server";
 
-import { StrKey } from "@stellar/stellar-sdk";
+import { Networks, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
 import { isPasskeyRefusal, PASSKEY_SIGNATURE_NEEDED, PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
@@ -17,6 +17,7 @@ import {
   consumeConfirmationIntent,
   createConfirmationIntent,
   getConfirmationWallet,
+  readConsumedConfirmationIntent,
   TOO_MANY_REVIEWS,
 } from "@/lib/server/confirmationIntent";
 
@@ -277,11 +278,32 @@ export async function prepareWalletUsdcWithdrawal(input: {
   }
 }
 
+const STILL_UNKNOWN = "The transaction status is still unknown. Do not send it again; check the Testnet transaction.";
+
+/**
+ * A Confirm that arrives again for a review already used: its first answer was lost and the request came again, or another
+ * tab confirmed it. It is answered with that one payment, still to be checked, as Send does (earlierSendSubmission in
+ * app/actions.ts), never with an error that offers a second withdrawal. Null when this review was never used.
+ */
+async function earlierWithdrawal(intentId: string) {
+  try {
+    const intent = await readConsumedConfirmationIntent(intentId, "wallet_usdc_withdrawal");
+    if (!intent) return null;
+    // The reviewed transaction's own hash. When Salapi paid the fee, Horizon and Stellar Expert find the payment by it too.
+    const hash = Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex");
+    return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: STILL_UNKNOWN };
+  } catch {
+    return { ok: false as const, pending: true as const, hash: null, link: null, error: STILL_UNKNOWN };
+  }
+}
+
 /** Consume a one-use reviewed intent and submit only its exact USDC payment. */
 export async function confirmWalletUsdcWithdrawal(intentId: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit Testnet withdrawals." };
   try {
-    const intent = await consumeConfirmationIntent(intentId, "wallet_usdc_withdrawal");
+    let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
+    try { intent = await consumeConfirmationIntent(intentId, "wallet_usdc_withdrawal"); }
+    catch (error) { const earlier = await earlierWithdrawal(intentId); if (earlier) return earlier; throw error; }
     const payload = parseUsdcWithdrawalPayload(intent.payload);
     if (!payload || payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved withdrawal details are invalid. Review it again." };
@@ -300,8 +322,7 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
         amountUsdc: usdcUnitsToAmount(payload.amountUnits), feeUsdc: usdcUnitsToAmount(payload.feeUnits),
         feeDestination: payload.feeDestination,
         receiveUsdc: usdcUnitsToAmount(BigInt(payload.amountUnits) - BigInt(payload.feeUnits)), activityLabelSaved };
-      return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), activityLabelSaved,
-        error: "The transaction status is still unknown. Do not send it again; check the Testnet transaction." };
+      return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), activityLabelSaved, error: STILL_UNKNOWN };
     }
     return { ok: false as const, ...(result.hash ? { hash: result.hash, link: txLink(result.hash) } : {}),
       error: "The Testnet network did not confirm this withdrawal. Check its status before trying again." };

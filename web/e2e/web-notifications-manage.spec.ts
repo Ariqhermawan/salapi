@@ -1,5 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
+import { readyBar } from "./helpers";
+import { screenModules } from "./screen-modules";
 
 // Owner, 20 Dec 2026 ("kalau yg tampilan dekstop ya harus di adjust juga jangan seperti tampilan hp"): on a computer with
 // the web version on, Notifications and Saved causes draw their own web layout (title row, wide content) instead of the
@@ -227,4 +230,103 @@ test("Saved causes on a computer shows Donate's cards, and a bookmark takes one 
   await expect(web.locator("~ *").first()).toBeHidden();
   await web.getByRole("button", { name: /^Remove .+ from saved causes$/ }).first().click();
   await expect(web.locator("article")).toHaveCount(2);
+});
+
+// ── Claim and refund of an earlier cause (v2 to v4): the real screen alone, its server actions answered here ─────────
+
+const manageModules = screenModules(["components/screens/CauseV2ManageScreen"], {
+  "app/cause-v2-actions": "window.actions",
+  "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
+  "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: null }) }",
+  "components/XlmDisplayProvider": "{ useXlmDollarsOnly: () => false }",
+  "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
+  "components/screens/CauseV2EditScreen": "{ CauseV2EditTabs: () => null, causeV2EditStatus: () => '', useCauseV2EditLeft: () => ({ left: null }) }",
+  "lib/passkey-approval": "{ usePasskeyCustody(){}, startPasskeyApproval: () => null, passkeyApprovalMessage: () => '' }",
+  "lib/ui/private-cache": "{ invalidateMoneyReads(){} }",
+  "lib/ui/useGoBack": "{ useGoBack: () => () => {} }",
+  "lib/ui/useExitFlow": "{ useExitFlow: () => () => {} }",
+  "next/navigation": "{ useRouter: () => router, usePathname: () => location.pathname }",
+  "@stellar/stellar-sdk": "{ StrKey: {} }",
+});
+type Section = "payout" | "refund" | "settings";
+/** `answers`: what each server action does, as page code; every call is kept in `window.asked`. */
+async function openManage(page: Page, section: Section, answers: string, locale = "en") {
+  page.on("pageerror", error => { throw error; });
+  await page.route("http://manage.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  await page.goto(`http://manage.test/manage/v4-1/${section}`);
+  const wallet = "G".padEnd(56, "A"), released = section === "payout", hash = "ab12cd34".repeat(8);
+  const campaign = { id: "1", title: "Clean water for Leyte", category: "Community", summary: "Clean water after the storm.",
+    config: { creator: wallet, beneficiary: wallet, token: "", organizerFeeBps: 400, fundingDeadline: "4102444800", recurring: false }, metadataUri: "", metadataHash: "0".repeat(64), photoCount: 0, createdAt: "1796079291",
+    state: { payout: "Released", refund: "Refundable", settings: "Funding" }[section], total: "1000000000", netTotal: "940000000", donorCount: 4, goal: "1000000000", escrow: "1000000000",
+    stages: [{ amount: "1000000000", dueDate: "0", title: "One-time goal", funded: "940000000", grossFunded: "1000000000", vaultFee: "10000000", salapiFee: "10000000", organizerFee: "40000000", proofHash: "0".repeat(63) + "1",
+      proofUri: "", reviewDeadline: "1797000000", ratingsCount: 3, ratingsSum: 15, approved: released, released, approvedAt: released ? "1797000000" : null }],
+    currentStage: 0, fundingClosedAt: null, lastReleaseAt: null, paused: false, unlisted: false, refundStarted: false, feeClaims: [null] };
+  await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)}; window.asked = []; const router = { push(){}, replace(){}, refresh(){}, prefetch(){} };
+    const review = { ok: true, intentId: "33333333-3333-4333-8333-333333333333", campaignId: "1", stageIndex: 0, stageTitle: "One-time goal", amountStroops: "40000000", feeStroops: "100000" }, campaign = ${JSON.stringify(campaign)};
+    const hash = "${hash}", link = "https://stellar.expert/explorer/testnet/tx/" + hash, lost = async () => { throw new TypeError("Failed to fetch"); };
+    const base = { causeV2ReadPayout: async () => ({ ok: true, owner: ${section !== "refund"}, campaign, kycApproved: true, testnetKycWaivedAt: null, testnetKycWaiverEnabled: false, claimHold: null, feeHold: null, now: "1798000000" }),
+      causeV2ReadPendingOperation: async () => ({ ok: true, pending: null }), causeV2PendingManageAction: async () => ({ ok: true, pending: null, link: "" }),
+      causeV2PrepareRefund: async () => review, causeV2PrepareClaimFee: async () => review, causeV2PrepareManageAction: async () => review, ${answers} };
+    window.actions = new Proxy({}, { get: (_, name) => async (...args) => { window.asked.push(name); if (!base[name]) throw Error("Not answered: " + name); return base[name](...args); } });
+    ${manageModules}
+    require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/screens/CauseV2ManageScreen').default,
+      { routeId: 'v4-1', campaign, section: '${section}', asset: 'USDC' }));` });
+}
+const askedFor = (page: Page, name: string) => page.evaluate(wanted => (window as unknown as { asked: string[] }).asked.filter(each => each === wanted).length, name);
+const CONFIRM = "Confirm Testnet transaction";
+
+for (const [section, first, sheetButton, write] of [["payout", /^Claim \$/, CONFIRM, "causeV2ConfirmClaimFee"], ["refund", "Review refund", CONFIRM, "causeV2ConfirmRefund"],
+  ["settings", "End this cause", "End cause", "causeV2ConfirmManageAction"]] as const) test(`a tap that lands as the review opens approves nothing (${section})`, async ({ page }) => {
+  await openManage(page, section, `${write}: async () => ({ ok: true, hash, link }),`);
+  await page.getByRole("button", { name: first }).click();
+  const approve = page.getByRole("dialog").getByRole("button", { name: sheetButton });
+  // The rest of a hurried row of taps, on the button that came under the finger.
+  await approve.click(); await approve.click();
+  expect(await askedFor(page, write)).toBe(0);
+  await readyBar(page).getByRole("button", { name: sheetButton }).click();
+  await expect.poll(() => askedFor(page, write)).toBe(1);
+});
+
+for (const locale of ["en", "tl", "id", "vi"] as const) test(`a refund whose answer never comes says so and can be tried again or left (${locale})`, async ({ page }) => {
+  const c = causeOrganizerCopy(locale), sheet = page.getByRole("dialog");
+  // Nothing can be read back either: the connection is gone.
+  await openManage(page, "refund", "causeV2ConfirmRefund: lost, causeV2CheckReview: lost,", locale);
+  await page.getByRole("button", { name: c("Review refund") }).click();
+  await readyBar(page).getByRole("button", { name: c(CONFIRM) }).click();
+  await expect(sheet.getByRole("alert")).toHaveText(c("The answer didn't arrive. Try again, it won't be sent twice."));
+  await expect(sheet.getByRole("button", { name: c(CONFIRM) })).toBeEnabled();
+  await sheet.getByRole("button", { name: c("Cancel") }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test("a lost answer is read back from what the review did: confirmed, still confirming, or not sent", async ({ page }) => {
+  const sheet = page.getByRole("dialog"), approve = async () => { await page.getByRole("button", { name: "Review refund" }).click(); await readyBar(page).getByRole("button", { name: CONFIRM }).click(); };
+  await openManage(page, "refund", "causeV2ConfirmRefund: lost, causeV2CheckReview: async (id, action) => ({ ok: id === review.intentId && action === 'refund', operation: { ok: true, hash, link } }),");
+  await approve();
+  await expect(sheet).toHaveCount(0);
+  // What Payout says once it opens, where a confirmed refund goes.
+  expect(await page.evaluate(() => Object.values(sessionStorage))).toEqual(["Refund confirmed"]);
+
+  await openManage(page, "refund", "causeV2ConfirmRefund: lost, causeV2CheckReview: async () => ({ ok: true, operation: { ok: false, pending: true, hash, link, error: 'x' } }), causeV2CheckOperation: lost,");
+  await approve();
+  const check = sheet.getByRole("button", { name: "Check transaction status" });
+  await expect(check).toBeEnabled();
+  await expect(sheet.getByRole("button", { name: CONFIRM })).toHaveCount(0);
+  // The check's own answer is lost too: the transaction is still there to check.
+  await check.click();
+  await expect(sheet).toContainText("Check your connection and try again.");
+  await expect(check).toBeEnabled();
+  expect(await askedFor(page, "causeV2ConfirmRefund")).toBe(1);
+
+  await openManage(page, "refund", "causeV2ConfirmRefund: lost, causeV2CheckReview: async () => ({ ok: true, operation: null }),");
+  await approve();
+  await expect(sheet.getByRole("alert")).toHaveText("The answer didn't arrive. Try again, it won't be sent twice.");
+  await expect(sheet.getByRole("button", { name: CONFIRM })).toBeEnabled();
+});
+
+test("Review whose answer is lost frees its button and says so", async ({ page }) => {
+  await openManage(page, "refund", "causeV2PrepareRefund: lost,");
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Check your connection and try again.");
+  await expect(page.getByRole("button", { name: "Review refund" })).toBeEnabled();
 });
