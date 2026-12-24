@@ -552,7 +552,7 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
     assert.ok(css.includes(`\n.webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-light.webp"); }\n`), `${art} light`);
     assert.ok(css.includes(`\n:global([data-theme="dark"]) .webRow[data-art="${art}"] .webArt { background-image: url("/activity-art/${art}-dark.webp"); }\n`), `${art} dark`);
   }
-  assert.match(css, /\.webRow \{ --web-art-right: 132px; position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px;/);
+  assert.match(css, /\.webRow \{ --web-art-right: 132px; --web-photo: min\(100px, 38%\); position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px;/);
   assert.match(css, /\.webArt \{ top: 5px; height: calc\(100% - 10px\); background-repeat: no-repeat; background-position: right center; background-size: contain; \}/);
   const narrow = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1199px) and (pointer: fine)"));
   assert.match(narrow.slice(0, narrow.indexOf("\n}\n")), /:is\(\.webArt, \.webArtPhoto\) \{ display: none; \}/);
@@ -560,7 +560,7 @@ test("web Activity rows: doodles and covers before the amount, rounded rows, day
   assert.match(css, /\{ --act-rail: 300px; --act-side: 320px; --act-gap: 24px; \}/);
   assert.match(css, /\{ --act-rail: 248px; --act-side: 300px; --act-gap: 16px; \}/);
   const mid = css.slice(css.indexOf("@media (min-width: 1024px) and (max-width: 1499px) and (pointer: fine)"));
-  assert.match(mid.slice(0, mid.indexOf("\n}\n")), /\.webRow:is\(\[data-art\], \[data-cover\]\) \.webWho \{ padding-right: 56px; \}/);
+  assert.match(mid.slice(0, mid.indexOf("\n}\n")), /\.webRow\[data-art\] \.webWho \{ padding-right: 56px; \}/);
 });
 
 // Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it once the rows came (CLS

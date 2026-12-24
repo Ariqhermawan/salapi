@@ -554,7 +554,7 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal { margin-left: auto; overflow: hidden; color: var(--sl-sub); font-size: 13px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b { color: var(--sl-ink); font-size: 14px; font-weight: 600; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webDayTotal b[data-in] { color: var(--sl-success-ink); }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 132px; position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px; background: none; color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 132px; --web-photo: min(100px, 38%); position: relative; isolation: isolate; overflow: hidden; width: 100%; min-height: 60px; margin: 2px 0; border: 0; border-radius: 16px; background: none; color: var(--sl-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover { background: var(--sl-surface-alt); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:active { transform: scale(.995); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art="tip"] { background: color-mix(in srgb, #f6b51e 12%, transparent); }
@@ -563,10 +563,12 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:focus-visible { outline: 2px solid var(--sl-focus); outline-offset: -2px; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] :is(.webArt, .webArtPhoto) { position: absolute; z-index: -1; top: 0; right: var(--web-art-right); width: 112px; height: 100%; pointer-events: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 55%); mask-image: linear-gradient(90deg, transparent, #000 55%); transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { top: 5px; height: calc(100% - 10px); background-repeat: no-repeat; background-position: right center; background-size: contain; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 124px; object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { grid-column: 3 / 4; right: 0; width: var(--web-photo); object-fit: cover; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 60%, #000 84%, transparent); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:hover :is(.webArt, .webArtPhoto) { transform: translateX(-4px) scale(1.05); }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 84px; }
-  /* A cause's title takes up to two lines beside its cover, as on the phone card. */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art] .webWho { padding-right: 84px; }
+  /* A cause's title takes up to two lines beside its cover, as on the phone card, and ends where the cover starts: both are
+     measured in the "To or from" column, so they share it at any width (e2e/web-activity-title-fit.spec.ts). */
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-cover] .webWho { padding-right: var(--web-photo); }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-cover] .webWho > span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 19px; white-space: normal; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow time { color: var(--sl-sub); font-size: 15px; font-variant-numeric: tabular-nums; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { display: inline-flex; align-items: center; gap: 6px; justify-self: start; max-width: 100%; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 14px; font-weight: 500; white-space: nowrap; }
@@ -601,11 +603,10 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow { --web-art-right: 124px; }
 }
 /* History stays narrow (owner, 17 Dec 2026: the table's "To or from" must show the whole @username, at least 16
-   characters): under 1500 px the doodles and covers shrink before a name is cut. */
+   characters): under 1500 px the doodles shrink before a name is cut. */
 @media (min-width: 1024px) and (max-width: 1499px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArt { width: 92px; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webArtPhoto { width: 100px; }
-  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 56px; }
+  :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow[data-art] .webWho { padding-right: 56px; }
 }
 /* Under 1200 px the table keeps the names: the kind shows as its icon only, the rows drop their doodles, and the rail
    and History narrow. */
@@ -619,7 +620,4 @@
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webRow:is([data-art], [data-cover]) .webWho { padding-right: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind { justify-self: center; justify-content: center; width: 28px; padding: 0; }
   :global(html[data-view="web"]) .screen[data-web-activity="table"] .webKind > span { display: none; }
-}
-@media (min-width: 1800px) and (pointer: fine) {
-  :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-activity="table"]) { --act-rail: 320px; --act-side: 460px; }
 }
