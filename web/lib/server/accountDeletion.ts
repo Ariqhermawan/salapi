@@ -4,6 +4,7 @@
 // the real Supabase and Stellar calls in.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { DiditKycRow } from "@/lib/server/diditKyc";
 
 export type AccountDeletionCode = "signed_out" | "organizer" | "sweep_failed" | "passkey" | "unavailable";
 export type AccountDeletionResult = { ok: true } | { ok: false; code: AccountDeletionCode };
@@ -21,6 +22,10 @@ export type AccountDeletionDeps = {
   grantInFlight(userId: string): Promise<boolean>;
   /** True while money of a cause Salapi stopped is being paid back to this wallet: it would land after the key is gone. */
   returnInFlight(publicKey: string): Promise<boolean>;
+  /** What Didit holds about this account's identity checks. Throws when unreadable: their ids go with the account. */
+  identityChecks(userId: string): Promise<DiditKycRow[]>;
+  /** Asks Didit to erase them, once the account is gone. Never fails the deletion: what is left goes to the team. */
+  eraseIdentityChecks(checks: DiditKycRow[]): void;
   /** Best effort: files kept under the account's own storage folder. */
   removeFiles(userId: string): Promise<void>;
   /** Deletes the Auth user; every row keyed to it cascades, including the encrypted wallet key. */
@@ -53,6 +58,8 @@ export async function launchedCauseCount(admin: SupabaseClient, userId: string):
 
 export async function deleteAccount(userId: string, deps: AccountDeletionDeps): Promise<AccountDeletionResult> {
   if (await deps.launchedCauseCount(userId) > 0) return { ok: false, code: "organizer" };
+  // Read first: a failure here stops before any money moves, and afterwards nobody could name them to Didit.
+  const checks = await deps.identityChecks(userId);
   const wallet = await deps.wallet(userId);
   if (wallet === "invalid") return { ok: false, code: "unavailable" };
   if (wallet === "passkey") return { ok: false, code: "passkey" };
@@ -75,5 +82,7 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   // Removing files takes a while, so the wallet is read once more right before its key goes. Not "sweep_failed", which
   // tells the user nothing was deleted.
   if (await unsettled()) return { ok: false, code: "unavailable" };
-  return await deps.deleteUser(userId) ? { ok: true } : { ok: false, code: "unavailable" };
+  if (!await deps.deleteUser(userId)) return { ok: false, code: "unavailable" };
+  if (checks.length) deps.eraseIdentityChecks(checks);
+  return { ok: true };
 }

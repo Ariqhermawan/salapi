@@ -156,7 +156,7 @@ test("the vault feed is a public GET: one vault key, the edge keeps only a good 
 
 type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string, unknown>; contribution?: unknown;
   v5?: () => Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }>; wallet?: () => Promise<{ ownerId: string; address: string }>;
-  /** Where this account's new causes go, and what Cause v5 has to say to it. */ current?: { key: string; wasm: number; asset: string }; news?: Partial<Record<"own" | "given", unknown>> };
+  /** Where this account's new causes go, and what Cause v5 has to say to it. */ current?: { key: string; wasm: number; asset: string }; news?: Partial<Record<"own" | "given", unknown>>; identity?: () => Promise<unknown[]> };
 function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
@@ -166,6 +166,7 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
     "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
     "@/lib/server/causeV5Gifts": { givenCauses: async () => ({ causes: [], complete: true }) },
     "@/lib/server/causeV5News": { ownCauseNotices: async () => options.news?.own ?? { notices: [], complete: true }, givenCauseNotices: async () => options.news?.given ?? { notices: [], complete: true } },
+    "@/lib/server/diditKyc": { readIdentityNotices: options.identity ?? (async () => []) },
     "@/lib/server/causeCampaignV2": {
       async verifiedCauseDeployment(deployment: { key: string }) { started.push(`deployment:${deployment.key}`); return `C-${deployment.key}`; },
       async readCauseV2Campaign(deployment: { key: string }, id: string) { started.push(`campaign:${id}`);
@@ -214,7 +215,7 @@ test("the inbox tells an organizer when proof is due and a donor when their gift
       stages: [{ proofHash: "a", dueDate: "0" }, { proofHash: null, dueDate: String(closed + 9 * DAY), reviewDeadline: "0", approvedAt: null }] }), "v2-5": cause("5", { state: "Refundable" }) },
     contribution: { refunded: false, gross_stages: [4_000_000n, 6_000_000n] } });
   const result = await h.mod.readInboxCauseNotices(["v3-7", "v2-5"]);
-  const notices = JSON.parse(JSON.stringify(result.notices)) as CauseNotice[];
+  const notices = JSON.parse(JSON.stringify(result.notices)) as Exclude<CauseNotice, { kind: "identity" }>[];
   assert.deepEqual(notices.map(({ kind, deployment, campaignId }) => `${kind} ${deployment}-${campaignId}`), ["proof v3-6", "live v4-1", "refund v3-7", "refund v2-5"]);
   const [proof, , refund, xlm] = notices;
   assert.equal(proof.kind === "proof" && proof.due, String(closed + 7 * DAY)); assert.equal(Date.parse(proof.at) / 1000, closed);
@@ -227,6 +228,17 @@ test("the inbox tells an organizer when proof is due and a donor when their gift
   // A gift already taken back, or fully paid out, yields nothing.
   const none = inbox({ donated: { "v3-7": cause("7", { state: "Refundable" }) }, contribution: { refunded: true, gross_stages: [1n] } });
   assert.deepEqual([...(await none.mod.readInboxCauseNotices(["v3-7"])).notices!], []);
+});
+
+test("the result of an identity check is a notice of its own, and one that could not be read is never no result", async () => {
+  const at = "2026-12-24T10:00:00.000Z", result = { kind: "identity", result: "approved", type: "individual", at } as const;
+  const told = await inbox({ identity: async () => [result] }).mod.readInboxCauseNotices();
+  assert.deepEqual([JSON.parse(JSON.stringify(told.notices)), told.complete], [[result], true]);
+  // A second check of the other type, or another result of the same one, is another entry.
+  const ids = [result, { ...result, type: "company" as const }, { ...result, result: "retry" as const }, { ...result, at: "2026-12-25T10:00:00.000Z" }].map(causeNoticeEntryId);
+  assert.equal(new Set(ids).size, 4);
+  const unread = await inbox({ identity: async () => { throw new Error("database down"); } }).mod.readInboxCauseNotices();
+  assert.deepEqual([unread.ok, unread.complete, unread.notices?.length], [true, false, 0]);
 });
 
 test("a Cause v5 refund that is open is a notice, and one that could not be read is never no refund", async () => {

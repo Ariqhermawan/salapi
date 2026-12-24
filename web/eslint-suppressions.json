@@ -276,7 +276,7 @@
       "count": 4
     },
     "salapi/untranslated-text": {
-      "count": 63
+      "count": 62
     }
   },
   "components/screens/CauseV1ManageScreen.tsx": {
@@ -450,9 +450,6 @@
     }
   },
   "components/screens/SignInScreen.tsx": {
-    "salapi/raw-error-text": {
-      "count": 1
-    },
     "salapi/untranslated-text": {
       "count": 1
     }

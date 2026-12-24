@@ -138,7 +138,7 @@ const confirms: Array<{ path: string; name: string; args?: unknown[]; payload: (
     payload: contractId => ({ kind: "cause_v2_refund", contractId, campaignId: "5", donor: wallet, amountStroops: "10", stageIndex: 0 }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmRelease", invalid: /The saved claim review is invalid\./,
     payload: contractId => ({ kind: "cause_v2_release", contractId, creator: wallet, campaignId: "5", stageIndex: 0,
-      amountStroops: "10", kycMode: "sumsub", testnetWaiverOptIn: false }) },
+      amountStroops: "10", kycMode: "identity", testnetWaiverOptIn: false }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmClaimFee", invalid: /The saved fee claim review is invalid\./, splitOnly: true,
     payload: contractId => ({ kind: "cause_v2_claim_fee", contractId, creator: wallet, campaignId: "5", stageIndex: 0, amountStroops: "10" }) },
   { path: "../app/cause-v2-actions.ts", name: "causeV2ConfirmProof", invalid: /The saved proof review is invalid\./,

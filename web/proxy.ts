@@ -72,9 +72,8 @@ function analyticsSources(directive: "script" | "connect" | "img"): string {
   return sources.length ? " " + sources.join(" ") : "";
 }
 
-function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = false): string {
+function buildCsp(nonce: string, googleSignIn = false, webView = false): string {
   const isDev = process.env.NODE_ENV === "development";
-  const isKycRoute = pathname === "/you/kyc-tier";
   const gis = (source: string) => googleSignIn ? ` https://accounts.google.com/gsi/${source}` : "";
   // Permit only the configured storage origin, not every Supabase tenant.
   // URL parsing keeps credentials/paths/query text out of the CSP source list.
@@ -96,7 +95,7 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = 
     "frame-ancestors 'self'",
     // The web version (cookie salapi_view=web, lib/web-view.ts) shows the app's own donation flow in a same-origin frame
     // (Quick donate); everyone else keeps today's policy.
-    `frame-src ${[webView && "'self'", isKycRoute ? `https://api.sumsub.com${gis("")}` : googleSignIn && "https://accounts.google.com/gsi/"].filter(Boolean).join(" ") || "'none'"}`,
+    `frame-src ${[webView && "'self'", googleSignIn && "https://accounts.google.com/gsi/"].filter(Boolean).join(" ") || "'none'"}`,
     "form-action 'self'",
     // 'strict-dynamic' lets the nonce'd Next bootstrap load the app bundles;
     // 'self' is the fallback for browsers without strict-dynamic. 'unsafe-eval'
@@ -108,7 +107,7 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = 
     // Cause and proof videos play from Supabase Storage, and Create previews a chosen video from a blob: URL.
     `media-src 'self' blob:${storageOrigin ? " " + storageOrigin : ""}`,
     "font-src 'self' https://fonts.gstatic.com",
-    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${isKycRoute ? " https://api.sumsub.com" : ""}${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.stellar.org https://stellar.expert${gis("")}${localApiOrigin ? " " + localApiOrigin : ""}${analyticsSources("connect")}`,
     "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join("; ");
@@ -223,7 +222,7 @@ export async function proxy(request: NextRequest) {
   const nonce = wantsCsp
     ? Buffer.from(crypto.randomUUID()).toString("base64")
     : "";
-  const csp = wantsCsp ? buildCsp(nonce, request.nextUrl.pathname, googleSignIn, request.cookies?.get("salapi_view")?.value === "web") : "";
+  const csp = wantsCsp ? buildCsp(nonce, googleSignIn, request.cookies?.get("salapi_view")?.value === "web") : "";
 
   // Headers forwarded to the renderer. Carry the nonce + CSP so Next can stamp
   // the nonce onto its <script> tags during SSR.
@@ -237,11 +236,10 @@ export async function proxy(request: NextRequest) {
     if (phoneLocale) res.cookies.set(LOCALE_COOKIE, phoneLocale, { path: "/", maxAge: 31536000, sameSite: "lax" });
     if (wantsCsp) {
       res.headers.set("Content-Security-Policy", csp);
-      res.headers.set("Permissions-Policy", request.nextUrl.pathname === "/you/kyc-tier"
-        ? 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()'
-        // A Cause v5 organizer may scan their exchange's QR here, and only here (components/cause-v5/WithdrawSheet.tsx).
-        : /^\/manage\/v5-\d+\/withdraw$/.test(request.nextUrl.pathname) ? "camera=(self), microphone=(), geolocation=()"
-          : "camera=(), microphone=(), geolocation=()");
+      // A Cause v5 organizer may scan their exchange's QR here, and only here (components/cause-v5/WithdrawSheet.tsx). The
+      // identity check opens no camera on Salapi: Didit runs it on its own page (lib/server/diditKyc.ts).
+      res.headers.set("Permissions-Policy", /^\/manage\/v5-\d+\/withdraw$/.test(request.nextUrl.pathname)
+        ? "camera=(self), microphone=(), geolocation=()" : "camera=(), microphone=(), geolocation=()");
     }
     // The GIS popup (browsers without FedCM) must be able to reach this page; never "same-origin" here. The callback
     // of Salapi's own Google popup keeps it too: it holds a reusable ID token for a moment, so it must not share a

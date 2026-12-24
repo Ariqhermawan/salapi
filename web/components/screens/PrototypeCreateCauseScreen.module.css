@@ -354,7 +354,7 @@
 .kycDone { flex:none; color:#1fc16b; }
 /* The check's note while it is read keeps two lines, as Verify's ("none") and Try again's notes need on a phone, so the
    Name field below stays put when the answer comes in. ponytail: an approved check (icon, no button) still shrinks
-   the row; drawing that state on the first paint needs the server to read Sumsub. */
+   the row; drawing that state on the first paint needs the server to read the check. */
 .kyc[data-kyc="loading"] small { min-height:40px; }
 @media (hover:hover) and (pointer:fine) { .kyc button:hover:not(:disabled) { background:var(--sl-surface-alt); } }
 

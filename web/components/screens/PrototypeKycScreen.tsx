@@ -51,7 +51,7 @@ export default function PrototypeKycScreen({ state }: { state?: string }) {
   </main>;
 
   if (selectedOutcome) return <main className={styles.screen}>
-    <header className={styles.header}><button type="button" aria-label="Back" onClick={back}>{Ico.back({ size: 19, c: T.ink })}</button><div><h1>Verify your identity</h1><p>Sumsub · not connected</p></div><span /></header>
+    <header className={styles.header}><button type="button" aria-label="Back" onClick={back}>{Ico.back({ size: 19, c: T.ink })}</button><div><h1>Verify your identity</h1><p>Didit · not connected</p></div><span /></header>
     <div className={styles.progressHead}><span>Step 3 / 3</span><span>Result</span></div><div className={styles.progress}><i /><i /><i /></div>
     <section className={styles.outcome} data-tone={selectedOutcome.tone}>
       <span className={styles.outcomeIcon}>{Ico[selectedOutcome.icon]({ size: 22, c: "currentColor" })}</span>
@@ -67,7 +67,7 @@ export default function PrototypeKycScreen({ state }: { state?: string }) {
   </main>;
 
   return <main className={styles.screen}>
-    <header className={styles.header}><button type="button" aria-label="Back" onClick={back}>{Ico.back({ size: 19, c: T.ink })}</button><div><h1>Verify your identity</h1><p>Sumsub · not connected</p></div><span /></header>
+    <header className={styles.header}><button type="button" aria-label="Back" onClick={back}>{Ico.back({ size: 19, c: T.ink })}</button><div><h1>Verify your identity</h1><p>Didit · not connected</p></div><span /></header>
     <div className={styles.progressHead}><span>Step {step} / 3</span><span>{["Prepare", "Review", "Result"][step - 1]}</span></div>
     <div className={styles.progress}>{[1, 2, 3].map((n) => <i key={n} data-active={n <= step || undefined} />)}</div>
     {step === 1 ? <>
@@ -87,7 +87,7 @@ export default function PrototypeKycScreen({ state }: { state?: string }) {
       </section>
       <div className={styles.buttonArea}><Btn onClick={() => setPhotoTaken(true)}>{photoTaken ? "Retake sample" : "Take sample photo"}</Btn><Btn kind="secondary" onClick={() => photoTaken ? setStep(3) : setNotice("Take the sample photo to continue.")}>{photoTaken ? "Continue" : "Continue"}</Btn>{notice ? <p role="status">{notice}</p> : null}</div>
     </> : <>
-      <section className={styles.checkCard}><h2>Sumsub handoff</h2><span className={styles.notConnected}>Not connected</span><p>Live verification needs a server-issued session. This sample flow sends no documents or request to Sumsub.</p></section>
+      <section className={styles.checkCard}><h2>Didit handoff</h2><span className={styles.notConnected}>Not connected</span><p>Live verification needs a server-issued session. This sample flow sends no documents or request to Didit.</p></section>
       <div className={styles.buttonArea}><Btn onClick={() => router.push("/you/verify/preview/pending")}>Submit for review</Btn><Btn kind="secondary" onClick={() => setStep(2)}>Back</Btn></div>
     </>}
   </main>;

@@ -1,11 +1,16 @@
 "use server";
 
+import { after } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { ACCOUNT_AVATAR_BUCKET } from "@/lib/account-photo";
 import { STELLAR_TESTNET_USDC } from "@/lib/usdc";
+import { identityEraseAlert } from "@/lib/ops-messages";
+import { noteActionFailure } from "@/lib/server/actionErrors";
+import { eraseDiditRecords, readDiditRecords, type DiditKycRow } from "@/lib/server/diditKyc";
+import { alertTeam } from "@/lib/server/telegram";
 import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
@@ -67,6 +72,19 @@ async function removeDraftFiles(admin: Admin, userId: string): Promise<void> {
   }
 }
 
+/** After the answer: the account is gone either way, and Didit can take a while. What Didit did not confirm is named to the
+ *  team by Didit's own ids, never by the person, so it can be erased in Didit's console. */
+function eraseIdentityChecks(checks: DiditKycRow[]): void {
+  const erase = async () => {
+    const left = await eraseDiditRecords(checks);
+    if (!left.length) return;
+    console.error("[account deletion] Didit did not confirm erasing", left.map(check => check.sessionId ?? check.vendorData).join(", "));
+    noteActionFailure("eraseIdentityChecks", "Didit did not confirm the erasure");
+    alertTeam(async () => identityEraseAlert(left, new Date()));
+  };
+  try { after(erase); } catch { void erase(); }
+}
+
 /** Deletes the signed-in account. The session decides whose: there is no id to pass in. */
 export async function deleteMyAccount(): Promise<AccountDeletionResult> {
   if (isLocalPreview || !supabaseAdminConfigured()) return { ok: false, code: "unavailable" };
@@ -86,6 +104,8 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       usdcUnits,
       grantInFlight: id => grantInFlight(admin, id),
       returnInFlight: returnUnderWay,
+      identityChecks: readDiditRecords,
+      eraseIdentityChecks,
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
         await removeDraftFiles(admin, id).catch(() => undefined);

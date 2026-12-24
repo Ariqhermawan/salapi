@@ -144,7 +144,7 @@ Testnet passphrase). `NEXT_PUBLIC_LOCAL_PREVIEW` must not be `1`. The contract i
 - Exactly one `public.wallets` row has that `public_key`; its `user_id` is a non-anonymous `auth.users`
   account; `secret_cipher` decrypts with `WALLET_ENC_KEY` to that same key (checked before any write).
 - The wallet exists on Testnet with enough XLM (execute refuses below 2 x the estimated fees + 2 XLM; it never uses Friendbot).
-- KYC is not needed to create. It applies at payout (Sumsub pass or the Testnet waiver).
+- KYC is not needed to create. It applies at payout (identity check pass or the Testnet waiver).
 
 Execute reads `wallets` (by `public_key`, then `user_id`), `auth.users` (by id) and the organizer's
 `cause_campaign_v2_drafts` rows. It writes what `/create` writes: `cause_campaign_v2_drafts` rows and

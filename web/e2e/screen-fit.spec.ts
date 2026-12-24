@@ -1,4 +1,5 @@
 import { test, expect, type FrameLocator, type Page } from "@playwright/test";
+import { LOCALE_COOKIE, LOCALES } from "../lib/i18n/config";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 
 // The app scrolls in one place, #app-content. Scrolling it to the end must never reveal empty room past the screen's
@@ -113,6 +114,28 @@ for (const size of sizes) {
   });
 }
 
+// The results of Verify identity with the most buttons, in every language: the screen scrolls in a box of its own.
+test("every result of the identity check fits the phone", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let answer = {};
+  await page.route("**/api/verification/didit/status**", route => route.fulfill({ json: { ok: true, ...answer } }));
+  for (const locale of LOCALES) {
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    for (const [type, status, canContinue] of [["individual", "pending", true], ["individual", "retry", false], ["individual", "rejected", false],
+      ["individual", "approved", false], ["company", "pending", true], ["company", "retry", false], ["company", "rejected", false]] as const) {
+      answer = { status, canContinue };
+      await page.goto(`/you/kyc-tier?applicantType=${type}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+      await expect(page.locator(`[data-kyc-screen] [data-status="${status}"]`)).toBeVisible({ timeout: 20_000 });
+      for (const size of sizes) {
+        await page.setViewportSize(size);
+        await expect.poll(() => page.locator("[data-kyc-screen]").evaluate(screen => screen.scrollHeight - screen.clientHeight),
+          { message: `${locale} ${type} ${status} at ${size.width}x${size.height}` }).toBeLessThanOrEqual(0);
+      }
+    }
+  }
+});
+
 // The owner's recording (10 Dec 2026, Android Chrome): "Connecting your Salapi wallet…" sat between the step bar and the
 // card, and the card jumped up by its height once the wallet was ready. The status now rides on the Continue bar, so
 // the form stands still from the connecting frame to the ready one.
@@ -164,7 +187,7 @@ for (const step of [2, 3, 4, 5]) {
         username: "e2e_organizer" }, requested };
       await route.fulfill({ response, body: (await response.text()).replace(/^1:\{"session":.*$/m, `1:${JSON.stringify(result)}`) });
     });
-    await page.route("**/api/verification/sumsub/status**", async route => {
+    await page.route("**/api/verification/didit/status**", async route => {
       await hold;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, status: "approved" }) });
     });

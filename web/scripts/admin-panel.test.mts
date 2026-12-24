@@ -1659,3 +1659,225 @@ test("the page of a Cause v5 report says whether the cause is stopped, and write
   const doc = readFileSync(new URL("../../docs/operations/cause-v5-money-rules.md", import.meta.url), "utf8");
   for (const command of [`C=${pinned}`, ...commands.map(line => line.replace(pinned, "$C").replace(/7$/, "<N>"))]) assert.ok(doc.includes(`\n${command}\n`), command);
 });
+
+// ---- Identity checks (Didit) and wallet types: the real admin route over saved rows (lib/server/adminIdentity.ts).
+const LIVE_DIDIT = {
+  NEXT_PUBLIC_DIDIT_ENVIRONMENT: "live", DIDIT_LIVE_API_KEY: "VALUE-ONE", DIDIT_LIVE_WEBHOOK_SECRET: "VALUE-TWO",
+  DIDIT_LIVE_KYC_WORKFLOW_ID: "11111111-2222-4333-8444-555555555555", DIDIT_LIVE_KYB_WORKFLOW_ID: "11111111-2222-4333-8444-555555555556",
+};
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const checkRow = (over: Record<string, unknown> = {}) => ({
+  owner_id: otherId, wallet_address: address, applicant_type: "individual", vendor_data: "VENDOR-SECRET", session_id: "7c1a4f00-0000-4000-8000-00000ab12cd3",
+  session_url: "https://verify.didit.me/session/LINK-SECRET", status: "approved", didit_status: "Approved", environment: "live",
+  approved_at: hoursAgo(2), last_event_at: hoursAgo(2), last_event_id: "EVENT-SECRET", created_at: hoursAgo(5), updated_at: hoursAgo(1), ...over,
+});
+function identityPanel(o: { tables?: Record<string, Record<string, unknown>[] | "down">; users?: AdminAuthUser[]; env?: Record<string, string>; access?: string } = {}) {
+  const tables: Record<string, Record<string, unknown>[] | "down"> = {
+    didit_kyc_sessions: [], passkey_wallet_setups: [], app_error_logs: [], cause_campaign_v1_drafts: [], cause_campaign_v2_drafts: [],
+    wallets: [{ user_id: otherId, public_key: address, username: "sari", custody: "server" }], ...o.tables,
+  };
+  const users = o.users ?? [user()], read: string[] = [];
+  const from = (table: string) => {
+    const rows = tables[table] ?? [], keep: ((row: Record<string, unknown>) => boolean)[] = [];
+    let first = 0, last = 999, head = false; // PostgREST never returns more than 1,000 rows at once
+    const query: Record<string, unknown> = {
+      select(columns: string, options?: { head?: boolean }) { read.push(`${table}: ${columns}`); head = !!options?.head; return query; },
+      eq(column: string, value: unknown) { keep.push(row => row[column] === value); return query; },
+      in(column: string, values: unknown[]) { assert.ok(values.length <= 100, "a list of ids stays short enough for a URL"); keep.push(row => values.includes(row[column])); return query; },
+      or(filter: string) {
+        const parts = filter.split(",").map(part => part.split("."));
+        keep.push(row => parts.some(([column, op, value]) => op === "is" ? row[column] === null : row[column] === value)); return query;
+      },
+      like(column: string, pattern: string) { assert.ok(pattern.endsWith("%")); keep.push(row => String(row[column]).startsWith(pattern.slice(0, -1))); return query; },
+      gte(column: string, value: string) { keep.push(row => String(row[column]) >= value); return query; },
+      range(a: number, b: number) { first = a; last = Math.min(b, a + 999); return query; },
+      order: () => query, abortSignal: () => query, limit: () => query, async maybeSingle() { return { data: null, error: null }; },
+      then(resolve: (value: unknown) => unknown) {
+        if (rows === "down") return resolve({ data: null, count: null, error: { message: "RAW DATABASE ERROR" } });
+        const found = rows.filter(row => keep.every(passes => passes(row)));
+        return resolve({ data: head ? null : found.slice(first, last + 1), count: found.length, error: null });
+      },
+    };
+    return query;
+  };
+  const load = appRequire({ globals: { process: { env: o.env ?? LIVE_DIDIT }, fetch: async () => ({ status: 404, ok: false }) }, stubs: {
+    "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: adminId, email: null, adminIds: new Set([adminId]) }) },
+    "@/lib/server/adminDirectory": {
+      async loadAdminDirectory() { return { users, walletCount: 5 }; },
+      async loadAccountRows(list: AdminAuthUser[]) { return list.map(item => ({ user: item, wallet: { status: "ok", value: address }, username: { status: "none" }, sentTx: { status: "ok", value: 1 } })); },
+    },
+    "@/lib/server/adminSnapshot": { readSnapshotState: async () => undefined }, "@/lib/server/userDevices": { loadUserDevices: async () => [] },
+    "@/lib/server/walletActivity": { readWalletActivityPage: async () => ({ ok: true, items: [] }) },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
+  } });
+  const { GET } = load<typeof import("../app/admin/route.ts")>("@/app/admin/route");
+  const open = async (path: string) => {
+    const response = await GET(new Request(`https://admin.salapi.app${path}`, { headers: { host: "admin.salapi.app" } }));
+    const page = await response.text();
+    assert.doesNotMatch(page, /(LINK|VENDOR|EVENT)-SECRET|RAW DATABASE|VALUE-(ONE|TWO)|verify\.didit\.me/, `${path}: no session link, settings value or raw error`);
+    return { status: response.status, page };
+  };
+  return { open, GET, read };
+}
+const listed = (page: string) => (page.match(/data-label="Status"/g) ?? []).length;
+const total = (page: string, card: string, label: string) => new RegExp(`${card} · [\\d.]+</span>[\\s\\S]*?${label}</span>.*?<b>([\\d.]+)</b>`).exec(page)?.[1];
+
+test("verifications: every check past 1,000 rows is counted, newest first, 50 a page, and never with its link", async () => {
+  const many = Array.from({ length: 1_203 }, (_, i) => checkRow({ owner_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, last_event_at: hoursAgo(i + 1) }));
+  const { open, read } = identityPanel({ tables: { didit_kyc_sessions: [...many.toReversed(), checkRow({ applicant_type: "company", status: "retry", didit_status: "Resubmitted", last_event_at: hoursAgo(0.5) })] } });
+  const { status, page } = await open("/?section=verifications");
+  assert.equal(status, 200);
+  assert.equal(total(page, "Orang", "Terverifikasi"), "1.203");
+  assert.equal(total(page, "Perusahaan", "Perlu diulang"), "1");
+  assert.equal(listed(page), 50);
+  assert.match(page, /data-label="Status">[\s\S]*?Perlu diulang/, "the newest change stands first");
+  assert.match(page, /Menampilkan 1 sampai 50 dari 1\.204/);
+  assert.match(page, /<code class="session">…b12cd3<\/code>/);
+  assert.equal(listed((await open("/?section=verifications&offset=99999")).page), 4, "an offset past the end shows the last page");
+  const columns = read.filter(line => line.startsWith("didit_kyc_sessions")).join();
+  assert.doesNotMatch(columns, /session_url|vendor_data|last_event_id|\*/, "the link that opens a check is never read");
+});
+
+test("verifications: one status, one mode, a search, and what waits too long", async () => {
+  const waiting = "00000000-0000-4000-8000-0000000000c1", company = "00000000-0000-4000-8000-0000000000c2";
+  const { open } = identityPanel({
+    users: [user({ email: `"><script>alert(1)</script>@x.io` }), user({ id: waiting, email: "wait@gmail.com" }), user({ id: company, email: "firm@gmail.com" })],
+    tables: { didit_kyc_sessions: [
+      checkRow(), checkRow({ owner_id: waiting, status: "pending", didit_status: "In Review", approved_at: null, last_event_at: hoursAgo(25), updated_at: hoursAgo(1) }),
+      // Its own people still have to finish: nobody at Salapi can decide it. A status Salapi does not know is never a pass.
+      checkRow({ owner_id: company, applicant_type: "company", status: "pending", didit_status: "Awaiting User", last_event_at: hoursAgo(90) }),
+      checkRow({ owner_id: company, status: "new_state", didit_status: "Something <new>", last_event_at: hoursAgo(1) }),
+      checkRow({ environment: null, status: "rejected", didit_status: "Declined" }),
+    ] },
+  });
+  const all = (await open("/?section=verifications")).page;
+  assert.doesNotMatch(all, /<script>alert|<new>/);
+  assert.equal(listed(all), 4, "the other mode is not mixed in");
+  assert.match(all, /1 cek menunggu lebih dari 24 jam/);
+  assert.equal(all.match(/>Menunggu lebih dari 24 jam</g)?.length, 1);
+  assert.equal(total(all, "Orang", "Terverifikasi"), "1");
+  assert.equal(total(all, "Orang", "Sedang diperiksa"), "2");
+  const sandbox = (await open("/?section=verifications&mode=sandbox")).page;
+  assert.equal(listed(sandbox), 1, "a row from before the mode was saved is a Sandbox one");
+  assert.match(sandbox, /class="pill fail">Ditolak/);
+  assert.equal(listed((await open("/?section=verifications&status=pending")).page), 3);
+  assert.equal(listed((await open("/?section=verifications&status=nope&mode=nope")).page), 4, "an unknown filter is dropped");
+  for (const [q, count] of [["%40SARI", 1], ["wait%40gmail", 1], [waiting, 1], ["b12cd3", 4], ["nobody", 0]] as const) assert.equal(listed((await open(`/?section=verifications&q=${q}`)).page), count, q);
+  assert.match((await open("/?section=verifications&q=nobody")).page, /Tidak ada cek yang cocok/);
+  assert.match((await open("/?section=verifications&q=%22%3E%3Cimg%3E")).page, /value="&quot;&gt;&lt;img&gt;"/);
+});
+
+test("verifications: names what Didit still needs without its value, counts refused checks, and says what was not read", async () => {
+  const rows = [checkRow({ last_event_at: "2026-12-24T03:04:00Z" })];
+  const good = (await identityPanel({ tables: { didit_kyc_sessions: rows } }).open("/?section=verifications")).page;
+  assert.match(good, /Didit terhubung \(mode live\)\. Hasil terakhir masuk 24 Des 2026, 10\.04 WIB\./);
+  const without = async (name: string, value?: string) => {
+    return (await identityPanel({ env: { ...LIVE_DIDIT, [name]: value } }).open("/?section=verifications")).page;
+  };
+  for (const name of ["DIDIT_LIVE_API_KEY", "DIDIT_LIVE_KYC_WORKFLOW_ID", "DIDIT_LIVE_KYB_WORKFLOW_ID"])
+    assert.match(await without(name), new RegExp(`Didit belum terhubung[^:]*:? *[^<]*<code>${name}</code>\\.</p>`), name);
+  assert.match(await without("DIDIT_LIVE_API_KEY", "sk_test_VALUE-ONE"), /<code>DIDIT_LIVE_API_KEY<\/code>/, "a key of the other mode does not count");
+  assert.match(await without("DIDIT_LIVE_WEBHOOK_SECRET"), /Didit terhubung \(mode live\), tapi webhook-nya belum aktif[^<]*<code>DIDIT_LIVE_WEBHOOK_SECRET<\/code>/);
+
+  const log = (message: string, hours: number) => ({ message, created_at: hoursAgo(hours) });
+  const refused = (await identityPanel({ tables: { app_error_logs: [
+    log("[server] startIdentityCheck: Didit answered 403", 3), log("[server] startIdentityCheck: fetch failed", 100),
+    log("[server] startIdentityCheck: Didit answered 402", 200), log("[server] sendPayment: fetch failed", 3), log("startIdentityCheck in a browser", 3),
+  ] } }).open("/?section=verifications")).page;
+  assert.match(refused, /2 cek gagal dibuka di Didit dalam 7 hari terakhir/);
+  assert.match(refused, /Belum ada cek di mode ini/);
+
+  const down = await identityPanel({ tables: { didit_kyc_sessions: "down", app_error_logs: "down" } }).open("/?section=verifications");
+  assert.equal(down.status, 503);
+  assert.match(down.page, /Data verifikasi gagal dimuat/);
+  assert.match(down.page, /Log error aplikasi gagal dimuat/);
+  assert.doesNotMatch(down.page, /Belum ada cek|0 cek/);
+});
+
+test("verifications: organizers are real accounts with a published cause, each counted once", async () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000000d${n}`;
+  const users = [user({ id: adminId }), user({ id: id(1) }), user({ id: id(2) }), user({ id: id(3) }), user({ id: id(4), email: "a@load.invalid" })];
+  const cause = (owner_id: string, status = "published") => ({ owner_id, status });
+  const tables = {
+    didit_kyc_sessions: [checkRow({ owner_id: id(1) }), checkRow({ owner_id: id(2), environment: "sandbox" }), checkRow({ owner_id: adminId })],
+    cause_campaign_v1_drafts: [cause(id(1))], cause_campaign_v2_drafts: [cause(id(1)), cause(id(2)), cause(id(3), "draft"), cause(id(4)), cause(adminId)],
+  };
+  const { page } = await identityPanel({ users, tables }).open("/?section=verifications");
+  assert.match(page, /Penggalang asli · 2<\/span>/);
+  assert.equal(total(page, "Penggalang asli", "Terverifikasi"), "1", "a Sandbox pass does not count in live mode");
+  assert.match((await identityPanel({ users, tables: { ...tables, cause_campaign_v1_drafts: "down" } }).open("/?section=verifications")).page, /Penggalang asli<\/span><p class="warn">Gagal dimuat/);
+});
+
+test("verifications wiring: only an admin opens it, in the Pantau menu, and nothing is changed from the panel", async () => {
+  for (const access of ["signed_out", "forbidden", "unavailable"]) {
+    const { open, read } = identityPanel({ access, tables: { didit_kyc_sessions: [checkRow()] } });
+    assert.doesNotMatch((await open("/?section=verifications")).page, /b12cd3|Terverifikasi|Hasil cek/, access);
+    assert.deepEqual(read, [], `${access}: nothing is read`);
+  }
+  assert.match((await identityPanel().open("/?section=verifications")).page, /<a href="\/#users">Pengguna<\/a><a href="\/\?section=verifications">Verifikasi<\/a>/);
+  const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(route.slice(route.indexOf("export async function POST")), /verification|identity/i);
+  assert.doesNotMatch(readFileSync(new URL("../lib/server/adminIdentity.ts", import.meta.url), "utf8"), /\.(insert|update|upsert|delete|rpc)\(|fetch\(/, "read only, and Didit is never asked");
+});
+
+test("the directory marks each account's best check and a passkey wallet, filters on the check, and exports both", async () => {
+  const none = "00000000-0000-4000-8000-0000000000e1";
+  const users = [user(), user({ id: none, email: "none@gmail.com" })];
+  const tables = {
+    didit_kyc_sessions: [checkRow({ status: "retry" }), checkRow({ applicant_type: "company" }), checkRow({ owner_id: none, environment: "sandbox" })],
+    wallets: [{ user_id: none, public_key: address, custody: "turnkey" }, { user_id: otherId, public_key: address, custody: "server" }],
+    passkey_wallet_setups: [{ stage: "started" }, { stage: "done" }, { stage: "done" }],
+  };
+  const { open, GET } = identityPanel({ users, tables, env: { ...LIVE_DIDIT, NONCUSTODIAL_WALLET_MODE: "allowlist", NONCUSTODIAL_WALLET_OWNERS: none } });
+  const { page } = await open("/");
+  assert.equal(page.match(/class="pill ok">Terverifikasi/g)?.length, 1, "the furthest check, and only the mode in use");
+  assert.equal(page.match(/<span class="pill admin">Passkey<\/span>/g)?.length, 1);
+  assert.match(page, /<b>4<\/b> Salapi<\/span><span><b>1<\/b> passkey/);
+  assert.match(page, /Dimulai <b>1<\/b> · Terhubung <b>0<\/b> · Kunci ditambahkan <b>0<\/b> · Selesai <b>2<\/b>/);
+  const wallets = page.slice(page.indexOf('id="wallets"'), page.indexOf("</details>", page.indexOf('id="wallets"')));
+  assert.match(wallets, /<strong>Aktif<\/strong>/);
+  assert.ok(!wallets.includes(none), "who is on the list is never shown");
+  assert.match((await identityPanel({ users, tables }).open("/")).page, /<strong>Mati<\/strong>/);
+
+  const passed = (await open("/?check=approved")).page;
+  assert.match(passed, /person@gmail\.com/); assert.doesNotMatch(passed, /none@gmail\.com/);
+  assert.match(passed, /<option value="approved" selected>Terverifikasi<\/option>/);
+  assert.match(passed, /aria-label="Hapus filter verifikasi">Verifikasi: Terverifikasi/);
+  assert.match(passed, /href="\/\?check=approved&amp;sort=masuk#users"/, "sorting keeps the filter");
+  const never = (await open("/?check=none")).page;
+  assert.match(never, /none@gmail\.com/); assert.doesNotMatch(never, /person@gmail\.com/);
+  assert.match((await open("/?check=rejected")).page, /Tidak ada akun asli dengan status verifikasi "Ditolak"/);
+  // Checks that could not be read cannot be filtered on: the filter is left out and the page says why.
+  const down = (await identityPanel({ users, tables: { ...tables, didit_kyc_sessions: "down", wallets: "down" } }).open("/?check=approved")).page;
+  assert.match(down, /Data verifikasi gagal dimuat/); assert.match(down, /person@gmail\.com/);
+  assert.doesNotMatch(down, /name="check"|class="pill admin">Passkey/); assert.match(down, /<span class="warn">Gagal dimuat<\/span>/);
+
+  const sheets = async (get: typeof GET) => unzip(Buffer.from(await (await get(new Request("https://admin.salapi.app/?format=xlsx", { headers: { host: "admin.salapi.app" } }))).arrayBuffer()));
+  const sheet = (await sheets(GET)).get("xl/worksheets/sheet1.xml")!;
+  assert.match(sheet, /<c r="O1"[^>]*><is><t[^>]*>Verifikasi<\/t><\/is><\/c><c r="P1"[^>]*><is><t[^>]*>Jenis wallet<\/t>/);
+  assert.match(sheet, /<c r="O\d" t="inlineStr"><is><t[^>]*>Terverifikasi<\/t><\/is><\/c><c r="P\d" t="inlineStr"><is><t[^>]*>Salapi</);
+  assert.match(sheet, /<c r="O\d" t="inlineStr"><is><t[^>]*>Belum mulai<\/t><\/is><\/c><c r="P\d" t="inlineStr"><is><t[^>]*>Passkey</);
+  const lost = (await sheets(identityPanel({ users, tables: { ...tables, didit_kyc_sessions: "down" } }).GET)).get("xl/worksheets/sheet1.xml")!;
+  assert.doesNotMatch(lost, /Belum mulai/, "an unread check is not a check that never started");
+});
+
+test("an account's page shows its checks, its wallet type and how far the move to a passkey got", async () => {
+  const tables = {
+    didit_kyc_sessions: [checkRow({ environment: "sandbox", status: "rejected", didit_status: "Declined", last_event_at: hoursAgo(50) }),
+      checkRow({ applicant_type: "company", status: "pending", didit_status: "In Review", last_event_at: hoursAgo(30) })],
+    wallets: [{ user_id: otherId, public_key: address, custody: "turnkey" }],
+    passkey_wallet_setups: [{ owner_id: otherId, stage: "signer_added", created_at: "2026-12-20T02:00:00Z", updated_at: "2026-12-21T02:00:00Z" }],
+  };
+  const { page } = await identityPanel({ tables }).open(`/?user=${otherId}`);
+  const card = page.slice(page.indexOf('id="identity-title"'), page.indexOf("</section>", page.indexOf('id="identity-title"')));
+  assert.match(card, /Perusahaan[\s\S]*Sedang diperiksa[\s\S]*Menunggu lebih dari 24 jam[\s\S]*Live[\s\S]*…b12cd3[\s\S]*Orang[\s\S]*Ditolak[\s\S]*Sandbox/);
+  assert.match(page, /WALLET PASSKEY/);
+  assert.match(page, /Kunci ditambahkan · mulai 20 Des, 09\.00 WIB · terakhir berubah 21 Des, 09\.00 WIB/);
+  const plainAccount = (await identityPanel().open(`/?user=${otherId}`)).page;
+  assert.match(plainAccount, /WALLET CUSTODIAL/); assert.match(plainAccount, /Akun ini belum pernah memulai cek identitas/); assert.doesNotMatch(plainAccount, /Pindah ke passkey/);
+  const down = (await identityPanel({ tables: { didit_kyc_sessions: "down" } }).open(`/?user=${otherId}`)).page;
+  assert.doesNotMatch(down, /belum pernah memulai cek/); assert.match(down, /person@gmail\.com[\s\S]*WALLET CUSTODIAL/, "one part that can't be read hides only itself");
+  const noSetup = (await identityPanel({ tables: { ...tables, passkey_wallet_setups: "down" } }).open(`/?user=${otherId}`)).page;
+  assert.match(noSetup, /WALLET PASSKEY[\s\S]*Pindah ke passkey:<\/b> <span[^>]*>Gagal dimuat[\s\S]*Sedang diperiksa/);
+  assert.doesNotMatch((await identityPanel({ tables: { wallets: "down" } }).open(`/?user=${otherId}`)).page, /WALLET CUSTODIAL/, "an unread wallet type is not a guess");
+});

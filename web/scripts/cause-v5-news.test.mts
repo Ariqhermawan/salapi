@@ -79,7 +79,7 @@ test("money that left the cause and is not with the organizer yet is said to be 
 
 test("the organizer hears that each cause is live, and to post photos only while a withdrawal has none", async () => {
   const w = launchedHere(world());
-  const mine = async () => { const { notices, complete } = await readers(w).own(); assert.equal(complete, true); return notices.map(notice => [notice.kind, notice.campaignId, notice.at]); };
+  const mine = async () => { const { notices, complete } = await readers(w).own(); assert.equal(complete, true); return notices.map(notice => [notice.kind, "campaignId" in notice && notice.campaignId, notice.at]); };
   const live = ["live", "7", iso(1_797_900_000n)];
   assert.deepEqual(await mine(), [live]);
   w.chain.now += 100n; await withdraw(w);

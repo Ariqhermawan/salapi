@@ -2,6 +2,7 @@ import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { HORIZON } from "@/lib/server/stellar";
 import { loadAccountRows } from "@/lib/server/adminDirectory";
+import { loadAccountIdentity } from "@/lib/server/adminIdentity";
 import { readWalletActivityPage } from "@/lib/server/walletActivity";
 import { USDC_TESTNET_ISSUER } from "@/lib/wallet-activity";
 import type { AdminAuthUser, Lookup } from "@/lib/admin-users";
@@ -27,7 +28,7 @@ export async function loadAdminUserDetail(user: AdminAuthUser): Promise<AdminUse
   const address = row.wallet.status === "ok" && /^G[A-Z2-7]{55}$/.test(row.wallet.value) ? row.wallet.value : null;
   if (!/^[0-9a-f-]{36}$/i.test(user.id)) throw new Error("Invalid user id.");
   const db = createSupabaseAdmin();
-  const [balances, activity, donations, campaigns, arisanRooms, history] = await Promise.all([
+  const [balances, activity, donations, campaigns, arisanRooms, history, identity] = await Promise.all([
     address ? settle(() => readBalances(address)) : Promise.resolve(NONE),
     address ? settle(async () => {
       const page = await readWalletActivityPage(address);
@@ -70,8 +71,9 @@ export async function loadAdminUserDetail(user: AdminAuthUser): Promise<AdminUse
       if (error) throw new Error("Snapshot history unavailable.");
       return (data ?? []).map(item => ({ day: String(item.day), txSent: Number(item.tx_sent) || 0 })).reverse();
     }),
+    loadAccountIdentity(user.id),
   ]);
-  return { row, balances, activity, donations, campaigns, arisanRooms, history };
+  return { row, balances, activity, donations, campaigns, arisanRooms, history, identity };
 }
 
 /** XLM and Testnet USDC balances from Horizon; an account Testnet doesn't know has none. */

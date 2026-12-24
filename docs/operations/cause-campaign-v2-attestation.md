@@ -19,8 +19,8 @@ separately addressable; its contract, balances, and refund path are unchanged.
 `release(id, attestation, signature)` remains available for a KYC pass signed
 by the immutable attestor key. This path requires
 `CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET`, which must match the contract's pinned
-public key. Sumsub is currently skipped; do not configure a real KYC claim
-path with a Sandbox credential.
+public key. Didit runs the identity check (see [production-settings.md](production-settings.md));
+do not configure a real KYC claim path with a Sandbox credential.
 
 For this Testnet release, an organizer can explicitly select the Testnet-only
 waiver in the claim review. `release_testnet(id)` accepts only Stellar Testnet,
@@ -52,7 +52,7 @@ path, not hosted Supabase session behavior or a real-world payout partner.
 The contract retains the v1 campaign accounting model: staged allocations,
 fixed fee destinations, donor proof review, and gross refunds for unreleased
 stages. Three distinct donor ratings unlock an approved payout stage. The
-30-day KYC window remains the limit for refunds: if there is no on-time Sumsub
+30-day KYC window remains the limit for refunds: if there is no on-time KYC
 pass or Testnet waiver, unreleased gross allocations become refundable. A
 released stage remains final. Existing v1 escrow is not migrated or moved.
 

@@ -2,7 +2,8 @@
 // data in, document out. Links are relative to that host's "/"; appUrl is the main app.
 import { html, SafeHtml } from "./admin-html.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
-import { ADMIN_PAGE_SIZE, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type DailySignups, type SnapshotState } from "./admin-users.ts";
+import { CHECK_LABEL, CHECK_PILL, CHECK_TONE, SETUP_STAGES, STAGE_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
+import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, withCheck, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData {
   users: readonly AdminAuthUser[];
@@ -21,6 +22,8 @@ export interface AdminPanelData {
   appUrl: string;
   /** Recorded devices by lowercase user id; null = the device table could not be read; absent = no device report. */
   devices?: ReadonlyMap<string, readonly UserDevice[]> | null;
+  /** Identity checks and wallet custody (the users carry their own marks, see markIdentity); absent = not shown. */
+  identity?: DirectoryIdentity;
 }
 export type AdminGate = { status: "signin" } | { status: "denied"; userId: string; email: string | null } | { status: "unavailable" };
 
@@ -32,6 +35,7 @@ const LONG = fmt({ weekday: "long", day: "numeric", month: "long", year: "numeri
 const MONTH = new Intl.DateTimeFormat("id-ID", { month: "short", year: "numeric", timeZone: "UTC" });
 const DAY_SHORT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "UTC" });
 const SORT_LABEL: Record<AdminSort, string> = { daftar: "Daftar terbaru", masuk: "Terakhir masuk", tx: "Tx terbanyak", lama: "Daftar terlama" };
+const CHECK_FILTER_LABEL: Record<CheckFilter, string> = { ...CHECK_LABEL, none: "Belum pernah mulai" };
 const number = (value: number) => value.toLocaleString("id-ID");
 const valid = (iso: string | null | undefined): iso is string => typeof iso === "string" && Number.isFinite(Date.parse(iso));
 
@@ -47,7 +51,7 @@ const valid = (iso: string | null | undefined): iso is string => typeof iso === 
 export const ADMIN_FILTER_SCRIPT = `(() => {
   const form = document.querySelector("form.filters");
   if (!form) return;
-  const { month, from, to, q } = form.elements;
+  const { month, from, to, q, check } = form.elements;
   let timer;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => form.requestSubmit(), 800); };
   form.addEventListener("submit", () => clearTimeout(timer));
@@ -60,6 +64,7 @@ export const ADMIN_FILTER_SCRIPT = `(() => {
       return later();
     }
     if (field === q) form.requestSubmit();
+    else if (field === check) later();
   });
   q.addEventListener("search", () => { if (!q.value) form.requestSubmit(); });
   // Back/forward can restore edited controls the list does not reflect.
@@ -129,6 +134,7 @@ export function renderAdminPanel(data: AdminPanelData): SafeHtml {
     </section>
     ${renderMonths(months, days)}
     ${renderActivation(data)}
+    ${data.identity ? renderWallets(data.walletCount, data.identity) : ""}
     ${renderUsers(data)}
     <footer class="foot">Salapi Admin · Waktu dalam WIB · Data akun dari Supabase, username dan transaksi dari Stellar Testnet</footer>`);
 }
@@ -140,7 +146,7 @@ export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml)
   return html`<div class="shell">
   <aside class="side">
     <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a><a href="/?section=gas-fee">Gas fee</a><a href="/?section=receipts&amp;state=attention">Receipts</a></nav>
+    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a><a href="/?section=gas-fee">Gas fee</a><a href="/?section=receipts&amp;state=attention">Receipts</a></nav>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
   <main>${main}</main>
@@ -250,6 +256,27 @@ function renderActivation(data: AdminPanelData): SafeHtml {
   </details>`;
 }
 
+/** Who holds the key of each wallet, and how far each move to a passkey got. Folded by default, like the activation steps. */
+function renderWallets(total: number | null, { passkeys, setups, allowlist }: DirectoryIdentity): SafeHtml {
+  const failed = html`<span class="warn">Gagal dimuat</span>`;
+  const passkey = passkeys ? number(passkeys.size) : failed, salapi = passkeys && total !== null ? number(total - passkeys.size) : failed;
+  return html`<details class="panel fold" id="wallets">
+    <summary>
+      <div><span class="eyebrow">WALLET · SEMUA AKUN</span><h2>Siapa yang memegang kunci</h2></div>
+      <div class="fold-kpis"><span><b>${salapi}</b> Salapi</span><span><b>${passkey}</b> passkey</span></div>
+      <span class="chev" aria-hidden="true"></span>
+    </summary>
+    <div class="fold-body">
+      <div class="active-grid">
+        <div><strong>${salapi}</strong><span>Kunci dipegang Salapi</span></div>
+        <div><strong>${passkey}</strong><span>Kunci dipegang pemiliknya lewat passkey</span></div>
+        <div><strong>${allowlist ? "Aktif" : "Mati"}</strong><span>${allowlist ? "Daftar izin passkey: hanya akun di daftar yang bisa pindah" : "Daftar izin passkey: belum ada akun yang bisa pindah"}</span></div>
+      </div>
+      <p class="note"><b>Tahap pindah ke passkey</b> ${setups ? SETUP_STAGES.map((stage, i) => html`${i ? " · " : ""}${STAGE_LABEL[stage]} <b>${number(setups[stage])}</b>`) : failed}</p>
+    </div>
+  </details>`;
+}
+
 /** The last 30 WIB days: real and test bars side by side, a dot for quiet days, the busiest day called out. */
 function renderDaily(days: readonly DailySignups[]): SafeHtml {
   if (!days.length) return html``;
@@ -268,8 +295,8 @@ function renderDaily(days: readonly DailySignups[]): SafeHtml {
 
 function renderUsers(data: AdminPanelData): SafeHtml {
   const { query, page, pages, matches } = data;
-  // Tab counts follow the period filters, so each tab says what clicking it shows.
-  const scoped = inPeriod(data.users, query);
+  // Tab counts follow the period and identity check filters, so each tab says what clicking it shows.
+  const scoped = withCheck(inPeriod(data.users, query), query.check);
   const months = monthlySignups(data.users, data.now).map(month => month.month).reverse();
   const today = wibDay(data.now.toISOString());
   const filtered = Boolean(query.month || query.from || query.to);
@@ -280,7 +307,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   segments.set("all", scoped.length);
   // One-click "this month" list for the active segment, next to the segment tabs.
   const thisMonth = wibMonth(data.now.toISOString());
-  const thisMonthCount = inMonth(data.users, thisMonth).filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
+  const thisMonthCount = withCheck(inMonth(data.users, thisMonth), query.check).filter(user => query.segment === "all" || accountSegment(user) === query.segment).length;
   const onThisMonth = query.month === thisMonth && !query.from && !query.to;
   const anyPeriod = !query.month && !query.from && !query.to;
   // Period filters ride along in the URL (tabs, bookmarks, "Perbarui data"), so they must
@@ -295,7 +322,8 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const periodEnd = [query.to, query.month && `${query.month}-31`].filter((day): day is string => Boolean(day)).sort()[0];
   const after = periodEnd && overlaps ? allTimeMatches.filter(user => wibDay(user.created_at) > periodEnd) : [];
   const allTime = adminHref(allTimeQuery, 1);
-  const reset = adminHref({ ...allTimeQuery, q: "" }, 1);
+  const anyFilter = filtered || Boolean(query.q || query.check);
+  const reset = adminHref({ ...allTimeQuery, q: "", check: undefined }, 1);
   const elsewhere = query.q && query.segment !== "all" ? filterUsers(data.users, { ...allTimeQuery, segment: "all" }).length : 0;
   const signedAt = (user: AdminAuthUser) => `${DAY.format(new Date(user.created_at))} ${TIME.format(new Date(user.created_at))} WIB`;
   const empty = !overlaps ? html`Bulan ${monthLabel(query.month)} dan tanggal daftar ${range} tidak beririsan, jadi tidak ada akun yang bisa tampil. <a href="${reset}">Hapus semua filter</a>`
@@ -303,6 +331,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
     : query.q ? html`Tidak ada akun${segmentName} yang cocok dengan pencarian "${query.q}"${filtered ? " di periode ini" : ""}.${elsewhere
       ? html` ${number(elsewhere)} akun cocok di segmen lain. <a href="${adminHref({ ...allTimeQuery, segment: "all" }, 1)}">Cari di semua segmen</a>`
       : html` <a href="${reset}">Hapus semua filter</a>`}`
+    : query.check ? html`Tidak ada akun${segmentName} dengan status verifikasi "${CHECK_FILTER_LABEL[query.check]}"${filtered ? " di periode ini" : ""}. <a href="${reset}">Hapus semua filter</a>`
     // With the after-period notice above, the empty list needs no second pointer.
     : filtered ? html`Belum ada akun${segmentName} yang daftar di periode ini.${after.length || !allTimeMatches[0] ? "" : html` Pendaftar${segmentName} terakhir ${signedAt(allTimeMatches[0])}. <a href="${allTime}">Tampilkan semua waktu</a>`}`
     : html`Tidak ada akun yang cocok.`;
@@ -314,23 +343,26 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       <nav class="tabs" aria-label="Segmen akun">${SEGMENT_FILTERS.map(segment => html`<a href="${adminHref({ ...query, segment }, 1)}"${segment === query.segment ? html` aria-current="page"` : ""}>${SEGMENT_LABEL[segment]} <span>${number(segments.get(segment) ?? 0)}</span></a>`)}</nav>
       <nav class="tabs" aria-label="Periode daftar"><a href="${adminHref({ ...query, month: "", from: "", to: "" }, 1)}"${anyPeriod ? html` aria-current="page"` : ""}>Semua waktu</a><a href="${adminHref({ ...query, month: thisMonth, from: "", to: "" }, 1)}"${onThisMonth ? html` aria-current="page"` : ""}>Bulan ini · ${monthLabel(thisMonth)} <span>${number(thisMonthCount)}</span></a></nav>
     </div>
-    <form class="filters" method="get" action="/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">
+    <form class="filters${data.identity?.checks ? " wide" : ""}" method="get" action="/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">
       <input type="hidden" name="segment" value="${query.segment}">${query.sort !== "daftar" ? html`<input type="hidden" name="sort" value="${query.sort}">` : ""}
       <label class="field grow"><span>Cari</span><input type="search" name="q" value="${query.q}" maxlength="100" placeholder="Email atau User ID" autocomplete="off"></label>
       <label class="field"><span>Bulan daftar</span><select name="month"><option value="">Semua bulan</option>${months.map(month => html`<option value="${month}"${month === query.month ? html` selected` : ""}>${monthLabel(month)}${month === months[0] ? " · bulan ini" : ""}</option>`)}</select></label>
       <label class="field"><span>Dari tanggal</span><input type="date" name="from" value="${query.from ?? ""}" max="${today}"></label>
       <label class="field"><span>Sampai tanggal</span><input type="date" name="to" value="${query.to ?? ""}" max="${today}"></label>
-      <div class="filter-actions"><button class="button" type="submit">Terapkan</button>${filtered || query.q ? html`<a class="clear" href="${adminHref({ ...query, q: "", month: "", from: "", to: "" }, 1)}">Reset</a>` : ""}</div>
+      ${data.identity?.checks ? html`<label class="field"><span>Verifikasi</span><select name="check"><option value="">Semua</option>${CHECK_FILTERS.map(status => html`<option value="${status}"${status === query.check ? html` selected` : ""}>${CHECK_FILTER_LABEL[status]}</option>`)}</select></label>` : ""}
+      <div class="filter-actions"><button class="button" type="submit">Terapkan</button>${anyFilter ? html`<a class="clear" href="${adminHref({ ...query, q: "", month: "", from: "", to: "", check: undefined }, 1)}">Reset</a>` : ""}</div>
     </form>
-    ${filtered || query.q ? html`<div class="active-filters" aria-label="Filter aktif">
+    ${data.identity && !data.identity.checks ? html`<p class="notice warn users-notice" role="status">Data verifikasi gagal dimuat, jadi label dan filter Verifikasi tidak ditampilkan.</p>` : ""}
+    ${anyFilter ? html`<div class="active-filters" aria-label="Filter aktif">
       ${query.month ? html`<a class="chip" href="${adminHref({ ...query, month: "" }, 1)}" aria-label="Hapus filter bulan ${monthLabel(query.month)}">Bulan ${monthLabel(query.month)} <span aria-hidden="true">✕</span></a>` : ""}
       ${range ? html`<a class="chip" href="${adminHref({ ...query, from: "", to: "" }, 1)}" aria-label="Hapus filter tanggal">Daftar ${range} <span aria-hidden="true">✕</span></a>` : ""}
       ${query.q ? html`<a class="chip" href="${adminHref({ ...query, q: "" }, 1)}" aria-label="Hapus pencarian">Cari "${query.q}" <span aria-hidden="true">✕</span></a>` : ""}
+      ${query.check ? html`<a class="chip" href="${adminHref({ ...query, check: undefined }, 1)}" aria-label="Hapus filter verifikasi">Verifikasi: ${CHECK_FILTER_LABEL[query.check]} <span aria-hidden="true">✕</span></a>` : ""}
     </div>` : ""}
     ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
     ${data.devices === undefined ? "" : renderDeviceReport(data.devices, filterUsers(data.users, { ...query, sort: "daftar" }), [
       query.segment === "all" ? "Semua akun" : `Akun ${query.segment === "qa" ? "QA" : SEGMENT_LABEL[query.segment].toLowerCase()}`,
-      query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.q ? `cari "${query.q}"` : "",
+      query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.check ? `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}` : "", query.q ? `cari "${query.q}"` : "",
     ].filter(Boolean).join(" · "))}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
@@ -393,10 +425,10 @@ function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds
     <td data-label="Daftar">${valid(user.created_at) ? html`<span class="strong">${DAY.format(new Date(user.created_at))}</span><small>${TIME.format(new Date(user.created_at))} WIB</small>` : "Tidak diketahui"}
       <small>${valid(user.last_sign_in_at) ? html`Masuk terakhir ${DAY.format(new Date(user.last_sign_in_at))}` : "Belum pernah masuk"}</small></td>
     <td data-label="Akun"><a class="strong email" href="/?user=${user.id}">${user.email || "Tanpa email"}</a>
-      <small><span class="pill ${segment}">${SEGMENT_LABEL[segment]}</span>${adminIds.has(user.id.toLowerCase()) ? html`<span class="pill admin">Admin</span>` : ""}${provider} · <code title="${user.id}">${user.id.slice(0, 8)}</code></small></td>
+      <small><span class="pill ${segment}">${SEGMENT_LABEL[segment]}</span>${adminIds.has(user.id.toLowerCase()) ? html`<span class="pill admin">Admin</span>` : ""}${user.check ? html`<span class="pill ${CHECK_TONE[user.check]}">${CHECK_PILL[user.check]}</span>` : ""}${provider} · <code title="${user.id}">${user.id.slice(0, 8)}</code></small></td>
     ${devices === undefined ? "" : renderDeviceCell(devices?.get(user.id.toLowerCase()), devices)}
     <td data-label="Username">${username.status === "ok" ? html`<span class="handle">@${username.value}</span>` : username.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
-    <td data-label="Wallet">${wallet.status === "ok" ? html`<a class="addr" href="https://stellar.expert/explorer/testnet/account/${wallet.value}" target="_blank" rel="noopener noreferrer">${wallet.value}</a>` : wallet.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
+    <td data-label="Wallet">${wallet.status === "ok" ? html`<a class="addr" href="https://stellar.expert/explorer/testnet/account/${wallet.value}" target="_blank" rel="noopener noreferrer">${wallet.value}</a>${user.passkey ? html`<small><span class="pill admin">Passkey</span></small>` : ""}` : wallet.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
     <td class="num" data-label="Tx terkirim">${sentTx.status === "ok" ? html`<span class="count">${number(sentTx.value)}</span>` : sentTx.status === "none" ? html`<span class="muted">Belum aktif</span>` : failed}</td>
   </tr>`;
 }
@@ -418,6 +450,7 @@ export function adminHref(query: AdminQuery, page: number): string {
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
   if (query.q) params.set("q", query.q);
+  if (query.check) params.set("check", query.check);
   if (query.sort !== "daftar") params.set("sort", query.sort);
   if (page > 1) params.set("page", String(page));
   const search = params.toString();
@@ -483,6 +516,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .field{display:grid;gap:6px;min-width:0}.field span{font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
 .field input,.field select{width:100%;min-width:0;background:var(--panel);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 12px;font:inherit;color-scheme:dark}.field input::placeholder{color:var(--ink3)}.field input:focus,.field select:focus{outline:2px solid var(--blue);outline-offset:1px}
 .filter-actions{display:flex;align-items:center;gap:10px}.active-filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+@media (min-width:1001px){.filters.wide{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (min-width:1180px){.filters.wide{grid-template-columns:minmax(160px,1.3fr) repeat(4,minmax(120px,1fr)) auto}}
 @media (max-width:1000px){.filters{grid-template-columns:1fr 1fr}.field.grow{grid-column:1/-1}}@media (max-width:520px){.filters{grid-template-columns:1fr}}
 .sorts{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:-4px 0 12px;font-size:12px}.sorts .muted{margin-right:6px}.sorts a{padding:4px 9px;border-radius:999px;color:var(--ink2);text-decoration:none}.sorts a:hover{color:var(--ink)}.sorts a[aria-current]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .pager{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--ink3)}.pager span:last-child{display:flex;gap:14px;align-items:center}.pager b{color:var(--ink2);font-weight:500}.pager a{text-decoration:none}
@@ -491,8 +525,8 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .foot{font-size:12px;color:var(--ink3);text-align:center}
 .notice{margin:0;padding:12px 14px;border:1px solid rgba(52,211,153,.25);border-radius:12px;background:rgba(52,211,153,.08);color:var(--green)}
 .notice.warn{border-color:rgba(245,180,84,.3);background:rgba(245,180,84,.08);color:var(--amber)}
-.users-notice{margin:0 0 12px}.users-notice a{color:inherit;font-weight:600}.empty a{font-weight:600}
-.report-tabs{margin-bottom:16px}.report-table{min-width:760px}.report-status{white-space:nowrap}
+.users-notice{margin:0 0 12px}.notice a{color:inherit;font-weight:600}.empty a{font-weight:600}
+.report-tabs{margin-bottom:16px}.report-table{min-width:760px}.report-status,.session{white-space:nowrap}
 .report-status.received{color:var(--blue);background:rgba(37,99,235,.15)}.report-status.under_review{color:var(--amber);background:rgba(245,180,84,.12)}
 .report-status.resolved,.report-status.no_action{color:var(--green);background:rgba(52,211,153,.12)}
 .report-detail h3{margin:20px 0 8px;font-size:14px}.report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0;padding:16px;border-radius:12px;background:var(--bg)}

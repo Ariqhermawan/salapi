@@ -127,7 +127,7 @@ jobs:
       - name: Bound QA campaigns, confirmed donors and email-update guards
         run: npm run test:campaign-qa
 
-      - name: Payment provider and Sumsub backend tests
+      - name: Payment provider and identity check (Didit) backend tests
         run: npm run test:providers
 
       - name: Revamp parity, four-language UI, storage failures and submission guards
@@ -249,7 +249,10 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install chromium webkit
 
+      # The identity check as Production draws it (Didit live). No Didit key here, so it reads as not connected.
       - name: Build production bundle
+        env:
+          NEXT_PUBLIC_DIDIT_ENVIRONMENT: live
         run: npm run build
 
       - name: Start local production server
