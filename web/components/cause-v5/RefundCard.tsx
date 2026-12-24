@@ -171,7 +171,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
       <p className={styles.figure}><b>{formatUsdcList((BigInt(offer?.payoutUnits ?? 0) + returning).toString())}</b></p>
       <p className={styles.small}>{!offer ? b("Your part of a withdrawal Salapi stopped before it reached the organizer.")
         : returning > 0n ? b("Your part of the money that never reached the organizer.")
-        : offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. No fee is taken, because Salapi stopped this cause.")
+        : offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. Nothing is taken off now, but the 2% Salapi took from a tip when you gave it does not come back.")
         : stopped ? r("Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.")
           : r("Your part of what was never withdrawn, after 2% to Salapi.")}</p>
       {offer && <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>}

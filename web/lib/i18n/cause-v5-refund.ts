@@ -23,10 +23,10 @@ export const CAUSE_V5_REFUND_COPY = {
     "Parte mo sa hindi na-withdraw. Walang bawas na fee dahil itinigil ng Salapi ang fundraiser na ito.",
     "Bagianmu dari dana yang belum ditarik. Tidak ada potongan biaya karena Salapi menghentikan galang dana ini.",
     "Phần của bạn trong số tiền chưa được rút. Không trừ phí vì Salapi đã dừng mục đích này."],
-  "Your tips and the organizer's fee that were still held. No fee is taken, because Salapi stopped this cause.": [
-    "Ang tips mo at ang fee ng organizer na naka-hold pa. Walang bawas na fee dahil itinigil ng Salapi ang fundraiser na ito.",
-    "Tipmu dan biaya penggalang dana yang masih ditahan. Tidak ada potongan biaya karena Salapi menghentikan galang dana ini.",
-    "Tip của bạn và phí người tổ chức vẫn đang được giữ. Không trừ phí vì Salapi đã dừng mục đích này."],
+  "Your tips and the organizer's fee that were still held. Nothing is taken off now, but the 2% Salapi took from a tip when you gave it does not come back.": [
+    "Ang tips mo at ang fee ng organizer na naka-hold pa. Walang bawas ngayon, pero hindi na maibabalik ang 2% na kinuha ng Salapi sa tip noong ibinigay mo ito.",
+    "Tipmu dan biaya penggalang dana yang masih ditahan. Sekarang tidak ada potongan, tapi potongan 2% untuk Salapi saat kamu memberi tip tidak kembali.",
+    "Tip của bạn và phí người tổ chức vẫn đang được giữ. Lần này không trừ gì, nhưng khoản 2% Salapi đã thu khi bạn gửi tip thì không được hoàn lại."],
   "Take it by {date}. After that, it goes to Salapi.": [
     "Kunin ito hanggang {date}. Pagkatapos niyon, mapupunta ito sa Salapi.",
     "Ambil sebelum {date}. Setelah itu, dananya masuk ke Salapi.",
