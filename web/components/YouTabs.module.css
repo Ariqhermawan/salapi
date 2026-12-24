@@ -1,5 +1,5 @@
 /* You's Your causes, News, Supported and Saved tabs (canvas A of 24 Dec 2026; boards Y1v3, Y2). */
-.tabs { margin-top: 16px; color: var(--sl-ink); }
+.tabs { margin-top: 16px; scroll-margin-top: 12px; color: var(--sl-ink); }
 .tabList { display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)); gap: 8px; }
 /* First and counting, Your causes takes the width its label and its badge need. */
 .tabList[data-leads] { grid-template-columns: repeat(4, auto); }
@@ -78,7 +78,7 @@ span.brief { display: block; width: 62%; height: 20px; border-radius: 8px; }
 
 
 @media (hover: hover) {
-  .banner:hover, .row:hover { background: color-mix(in srgb, var(--sl-fill) 60%, transparent); }
+  .banner:hover, a.row:hover { background: color-mix(in srgb, var(--sl-fill) 60%, transparent); }
   .tab:not([aria-selected="true"]):hover { background: var(--sl-fill); }
 }
 @media (prefers-reduced-motion: reduce) {

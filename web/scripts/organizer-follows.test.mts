@@ -1,5 +1,6 @@
 // Organizer follows (20261204170000_organizer_follows.sql): a signed-in, non-anonymous account follows an organizer's
-// wallet; only the count is public. The server module runs over stand-ins for the database and the session.
+// wallet; only the count is public, and names go only to the account whose own list it is (owner, 24 Dec 2026). The
+// server module runs over stand-ins for the database and the session.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -113,6 +114,110 @@ test("anyone reads the count; only the signed-in viewer learns their own follow,
   for (const broken of [server({ count: null }), server({ ownError: true }), server({ preview: true }), server({ configured: false })])
     assert.equal((await broken.readOrganizerFollowState(organizer) as { code?: string }).code, "unavailable");
   assert.equal((await server().readOrganizerFollowState("not-a-wallet") as { code?: string }).code, "invalid");
+});
+
+// ── The two lists on the account's own Profile (owner, 24 Dec 2026) ──────────────────────────────────────────────────
+
+type Follow = { follower_id: string; organizer_wallet: string; created_at: string };
+const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+/** The nth account: its user id and its wallet. */
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const wallet = (n: number) => `G${"C".repeat(53)}${letters[Math.floor(n / 32)]}${letters[n % 32]}`;
+/** A database that really filters, orders, counts and cuts, so a missing filter hands out somebody else's rows. */
+function people(options: { account?: Account; follows?: Follow[]; short?: boolean; broken?: string[]; handles?: Map<string, string> | "down"; photos?: "down" } = {}) {
+  const asked = { photoBatches: [] as number[], handles: [] as string[][], tables: [] as string[], bounded: 0 };
+  const accounts = Array.from({ length: 90 }, (_, n) => ({ user_id: id(n), public_key: wallet(n) })).filter(row => row.user_id !== id(7));
+  const admin = { from(table: string) {
+    asked.tables.push(table);
+    let rows: Record<string, string>[] = table === "wallets" ? accounts : table === "organizer_follows" ? options.follows ?? [] : assert.fail(table), limit = Infinity;
+    const query = {
+      select: () => query,
+      eq(column: string, value: string) { rows = rows.filter(row => row[column] === value); return query; },
+      in(column: string, values: string[]) { rows = rows.filter(row => values.includes(row[column])); return query; },
+      order(column: string, { ascending }: { ascending: boolean }) { rows = [...rows].sort((a, b) => a[column].localeCompare(b[column]) * (ascending ? 1 : -1)); return query; },
+      limit(value: number) { limit = value; return query; },
+      abortSignal(signal: unknown) { assert.ok(signal instanceof AbortSignal); asked.bounded++; return query; },
+      then: (done: (value: unknown) => unknown) => Promise.resolve(options.broken?.includes(table) ? { data: null, count: null, error: { code: "x" } }
+        : { data: rows.slice(0, options.short ? 1 : limit), count: rows.length, error: null }).then(done),
+    };
+    return query;
+  } };
+  const api = appRequire({ globals: { AbortSignal }, stubs: {
+    "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (value: string) => /^G[A-Z2-7]{55}$/.test(value) } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => options.account ?? { ok: true, ownerId: owner, address: mine } },
+    "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) {
+      asked.handles.push(wallets);
+      if (options.handles === "down") throw new Error("registry down");
+      return options.handles ?? new Map(wallets.map(value => [value, `user_${value.slice(-2).toLowerCase()}`]));
+    } },
+    "@/lib/server/publicAccountPhoto": { async readPublicAccountPhotosByHandle(byHandle: Map<string, string>) {
+      asked.photoBatches.push(byHandle.size);
+      if (options.photos === "down") throw new Error("photos down");
+      return new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/@${handle}?v=1`]));
+    } },
+  } })<typeof import("../lib/server/organizerFollows.ts")>("@/lib/server/organizerFollows");
+  return { read: async (kind: unknown, zone?: string) => plain(await api.readOwnFollowList(kind, zone)), asked };
+}
+const followsMe = (n: number, created_at: string, organizer_wallet = mine): Follow => ({ follower_id: id(n), organizer_wallet, created_at });
+
+test("an account reads the names in its own two lists, newest first, whatever the date of the follow", async () => {
+  const rows = [followsMe(2, "2026-12-05T10:00:00Z"), followsMe(3, "2026-12-24T05:00:00Z"), followsMe(4, "2026-12-23T10:00:00Z"), followsMe(5, "2026-12-24T05:00:00Z", organizer),
+    { follower_id: owner, organizer_wallet: wallet(9), created_at: "2026-12-06T10:00:00Z" }, { follower_id: id(4), organizer_wallet: wallet(8), created_at: "2026-12-06T10:00:00Z" }];
+  const h = people({ follows: rows });
+  const named = (n: number, day: string) => { const username = `user_${wallet(n).slice(-2).toLowerCase()}`; return { username, photoUrl: `/api/public/account-photo/@${username}?v=1`, day }; };
+  // Owner, 24 Dec 2026, "Tampilkan semua": no cut-off date, so a follow from before that day is named like any other.
+  assert.deepEqual(await h.read("followers"), { ok: true, total: 3, people: [named(3, "2026-12-24"), named(4, "2026-12-23"), named(2, "2026-12-05")] });
+  assert.deepEqual(await h.read("following"), { ok: true, total: 1, people: [named(9, "2026-12-06")] });
+  assert.equal(h.asked.bounded, h.asked.tables.length, "every read has a timeout");
+  // The follow's day is the viewer's own: 18:30 UTC is already the next day in Jakarta.
+  const late = people({ follows: [followsMe(2, "2026-12-23T18:30:00Z")] });
+  assert.deepEqual([await late.read("followers", "Asia/Jakarta"), await late.read("followers")].map(answer => answer.ok && answer.people[0].day), ["2026-12-24", "2026-12-23"]);
+});
+
+test("nobody else gets a name: a guest and an unknown session get nothing, and an answer holds no wallet, id or email", async () => {
+  const follows = [followsMe(2, "2026-12-05T10:00:00Z")];
+  for (const code of ["guest", "unavailable"]) {
+    const h = people({ account: { ok: false, code }, follows });
+    for (const kind of ["followers", "following"]) assert.deepEqual(await h.read(kind), { ok: false });
+    assert.deepEqual(h.asked.tables, [], "no row is read for them");
+  }
+  // Only the kind can be asked for; an account or a wallet in its place is refused before any read.
+  const h = people({ follows });
+  for (const kind of [mine, id(2), "", null, undefined, { kind: "followers" }, ["followers"]]) assert.deepEqual(await h.read(kind), { ok: false });
+  assert.deepEqual(h.asked.tables, []);
+  const answer = await people({ follows, handles: new Map() }).read("followers");
+  assert.deepEqual(answer, { ok: true, total: 1, people: [{ username: null, photoUrl: null, day: "2026-12-05" }] }, "no username: neither a photo (its address would name the wallet) nor anything else");
+  for (const text of [JSON.stringify(answer), JSON.stringify(await h.read("followers"))]) assert.doesNotMatch(text, /G[A-Z2-7]{55}|00000000-0000|@[^"/]*\./);
+  const action = read("../app/organizer-follow-actions.ts");
+  assert.match(action, /export async function readOwnFollows\(kind: unknown\) \{\s*return readOwnFollowList\(kind, viewerTimeZone\(/, "the action takes no account");
+});
+
+test("a read that failed says so: never an empty list, a missing row or a name taken away", async () => {
+  const follows = [followsMe(2, "2026-12-05T10:00:00Z"), followsMe(3, "2026-12-06T10:00:00Z")];
+  for (const [why, over] of Object.entries({ follows: { broken: ["organizer_follows"] }, wallets: { broken: ["wallets"] }, registry: { handles: "down" as const }, "a short page": { short: true } }))
+    assert.deepEqual(await people({ follows, ...over }).read("followers"), { ok: false }, why);
+  // A photo is only a photo: every row stays, with initials.
+  const bare = await people({ follows, photos: "down" }).read("followers");
+  assert.deepEqual(bare.ok && bare.people.map(person => [person.username !== null, person.photoUrl]), [[true, null], [true, null]]);
+  // A follower whose wallet row is gone is still one row (7 has none).
+  const gone = await people({ follows: [followsMe(7, "2026-12-07T10:00:00Z"), ...follows] }).read("followers");
+  assert.deepEqual(gone.ok && [gone.total, gone.people.map(person => person.username === null)], [3, [true, false, false]]);
+  // Really nobody, and an account nobody can follow yet: empty, not failed.
+  assert.deepEqual(await people().read("followers"), { ok: true, total: 0, people: [] });
+  assert.deepEqual(await people({ account: { ok: false, code: "no_wallet", ownerId: owner } }).read("followers"), { ok: true, total: 0, people: [] });
+});
+
+test("a long list is its newest 50, with the whole total and every photo", async () => {
+  const h = people({ follows: Array.from({ length: 80 }, (_, n) => followsMe(n + 8, new Date(Date.UTC(2026, 10, 1) + n * 3_600_000).toISOString())) });
+  const answer = await h.read("followers");
+  assert.ok(answer.ok);
+  assert.deepEqual([answer.total, answer.people.length, answer.people[0].username, answer.people.at(-1)?.username],
+    [80, follows.FOLLOW_LIST_ROWS, `user_${wallet(87).slice(-2).toLowerCase()}`, `user_${wallet(38).slice(-2).toLowerCase()}`]);
+  assert.deepEqual([h.asked.handles.length, h.asked.photoBatches], [1, [24, 24, 2]], "one registry batch; photos within the photo read's own cap, which would drop the rest");
+  assert.ok(answer.people.every(person => person.photoUrl));
 });
 
 test("follow and unfollow run the rate-limited database function for the signed-in account only", async () => {

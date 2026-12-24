@@ -464,8 +464,20 @@ test("the organizer profile lists each rating with its rater, and keeps the on-c
 
 test("Privacy says exactly what follows and review comments make public, in every language", () => {
   const legal = read("../lib/i18n/legal.ts");
-  for (const text of ["Only the number of followers is public", "Bilang lang ng followers ang public", "Hanya jumlah pengikut yang tampil publik",
-    "Chỉ có số lượng người theo dõi được hiển thị công khai",
+  const { legalPage } = appRequire()<typeof import("../lib/i18n/legal.ts")>("@/lib/i18n/legal");
+  // Owner, 24 Dec 2026: an organizer sees who follows them, everyone who already did included; nobody else does.
+  for (const [locale, ...texts] of [
+    ["en", "The organizer you follow can see you in their own list of followers: your @username, your photo and the date", "This includes everyone who already followed them before 24 December 2026", "Nobody else can see who follows whom: a public profile shows only how many"],
+    ["tl", "Makikita ka ng organizer na fina-follow mo sa sarili niyang listahan ng followers: ang @username mo, ang photo mo at ang petsa", "Kasama rito ang lahat ng naka-follow na sa kanila bago ang Disyembre 24, 2026", "Walang ibang makakakita kung sino ang nagfo-follow kanino"],
+    ["id", "Penggalang yang kamu ikuti bisa melihatmu di daftar pengikutnya sendiri: @username-mu, fotomu, dan tanggalnya", "Ini termasuk semua orang yang sudah mengikuti mereka sebelum 24 Desember 2026", "Orang lain tidak bisa melihat siapa mengikuti siapa"],
+    ["vi", "Người tổ chức mà bạn theo dõi có thể thấy bạn trong danh sách người theo dõi của riêng họ: @username, ảnh của bạn và ngày theo dõi", "Điều này bao gồm cả những người đã theo dõi họ từ trước ngày 24 tháng 12 năm 2026", "Không ai khác thấy được ai theo dõi ai"],
+  ]) {
+    // Both forms of the page: before and after Cause v5 opened to everyone.
+    for (const v5 of [false, true]) for (const text of texts)
+      assert.ok(JSON.stringify(legalPage(locale as "en", "privacy", v5)).includes(text), `${locale}: ${text}`);
+  }
+  assert.doesNotMatch(legal, /who follows whom is never shown|hindi kailanman ipinapakita kung sino|siapa mengikuti siapa tidak pernah|ai theo dõi ai không bao giờ/, "the old promise is gone");
+  for (const text of [
     "your rating is public on the organizer's profile: your stars, the cause and the date",
     "unless you gave to that cause anonymously (or have no username), in which case they show as Anonymous, with no name or photo",
     "public ang rating mo sa profile ng organizer", "penilaianmu tampil publik di profil penggalang",

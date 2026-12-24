@@ -13,10 +13,17 @@
 
 .counts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border: 1px solid color-mix(in srgb, #fff 24%, transparent); border-radius: 16px;
   background: color-mix(in srgb, #fff 10%, transparent); }
-.counts > div { display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-end; min-width: 0; padding: 7px 4px; text-align: center; }
-.counts > div + div { border-left: 1px solid color-mix(in srgb, #fff 24%, transparent); }
-.counts dd { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.counts dt { color: color-mix(in srgb, #fff 85%, transparent); font-size: 12px; line-height: 16px; }
+.counts > :is(div, button) { display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-end; min-width: 0; padding: 7px 4px; text-align: center; }
+.counts > button { border: 0; background: none; color: inherit; font: inherit; transition: background-color 150ms ease-out; }
+.counts > :first-child { border-radius: 15px 0 0 15px; }
+.counts > :last-child { border-radius: 0 15px 15px 0; }
+.counts > :is(div, button) + :is(div, button) { border-left: 1px solid color-mix(in srgb, #fff 24%, transparent); }
+.counts > button:disabled { cursor: default; }
+.counts > button:active:not(:disabled) { background: color-mix(in srgb, #fff 18%, transparent); }
+.counts > button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+@media (hover: hover) { .counts > button:hover:not(:disabled, :active) { background: color-mix(in srgb, #fff 10%, transparent); } }
+.counts :is(dd, strong) { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.counts :is(dt, small) { color: color-mix(in srgb, #fff 85%, transparent); font-size: 12px; line-height: 16px; }
 
 .actions { display: flex; gap: 8px; }
 .actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px;
@@ -83,8 +90,15 @@
 .consent strong { color: var(--sl-ink); font-size: 16px; font-weight: 500; line-height: 24px; }
 .consent :global(.sl-btn) { min-height: 52px !important; border-radius: 999px !important; font-weight: 500 !important; }
 
+/* The Followers and Following sheets (FollowListSheet.tsx). Room for three rows even with none, so the empty and failed
+   states take the place of the loading one; a loading row is a drawn row's own size. */
+.people { min-height: 226px; outline: none; }
+.people strong { overflow-wrap: anywhere; }
+.people strong:global(.sl-skel) { width: 128px; max-width: 100%; height: 14px; margin: 3px 0; border-radius: 6px; }
+.people small:global(.sl-skel) { width: 92px; height: 10px; margin: 3px 0; border-radius: 6px; }
+
 @media (prefers-reduced-motion: reduce) {
-  .switch, .switch::after, .socials a, .actions button { transition: none; }
+  .switch, .switch::after, .socials a, .actions button, .counts > button { transition: none; }
 }
 
 /* The blue card on You, compact (owner request 14 Dec 2026): the photo beside the name, wallet · Joined and socials,
@@ -102,7 +116,11 @@
 .meta > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .joined.joined::before { content: "·"; margin-right: 6px; }
 /* In a web layout's left column (WebColumn, board C) each of the three counts keeps its label on one line. */
-@media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) :global([data-web-column]) .counts dt { white-space: nowrap; } }
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) :global([data-web-column]) .counts :is(dt, small) { white-space: nowrap; }
+  /* Three equal cells, unless a label needs more: "Galang dana didukung" ran over its divider and the card's edge. */
+  :global(html[data-view="web"]) :global([data-web-column]) .counts { grid-template-columns: repeat(3, minmax(max-content, 1fr)); }
+}
 
 /* A guest's You (22 Dec 2026): a phone's free room under the blue card. The drawing takes only the height left and goes
    first on a short phone (data-one-page, app/globals.css), so the page never scrolls for it. */

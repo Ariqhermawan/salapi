@@ -1,6 +1,7 @@
 /**
  * Following an organizer (table `organizer_follows`, 20261204170000): a signed-in account follows an organizer's
- * public wallet; the profile shows only the total. Pure and network free, so the client and the server share it.
+ * public wallet; the public profile shows only the total, and each account its own two lists on its Profile (owner,
+ * 24 Dec 2026). Pure and network free, so the client and the server share it.
  *
  * Before follows belonged to the account, the profile kept a per-device flag in localStorage
  * (`salapi.organizer.follow.<handle>` = "1"). That flag is never turned into a follow by itself: a signed-in visitor
@@ -27,6 +28,15 @@ export const ORGANIZER_FOLLOW_ERRORS: Record<OrganizerFollowCode, string> = {
   limit: `You can follow up to ${MAX_FOLLOWED_ORGANIZERS} organizers.`,
   unavailable: "Following is unavailable right now. Nothing was changed.",
 };
+
+/** An account's own two lists, opened from the counts on its Profile (lib/server/organizerFollows.ts readOwnFollowList). */
+export type FollowListKind = "followers" | "following";
+/** The newest accounts one list names. */
+export const FOLLOW_LIST_ROWS = 50;
+/** One account in a list and all of it that is sent: `username` null when it has none (then no photo either), `day` the
+ *  calendar day of the follow for the viewer ("2026-12-24"). Never a wallet, a user id or an email. */
+export type FollowPerson = { username: string | null; photoUrl: string | null; day: string };
+export type FollowListRead = { ok: true; total: number; people: FollowPerson[] } | { ok: false };
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const count = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;

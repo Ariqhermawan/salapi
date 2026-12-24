@@ -1,0 +1,194 @@
+import { existsSync, readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+// Owner, 24 Dec 2026: on the account's own Profile, Followers and Following open the names behind them and Causes supported
+// opens the Supported tab. The card and the sheet are the real ones (app/qa-your-causes `?card=`); the server's answer is
+// set here, since no account is signed in (scripts/organizer-follows.test.mts tests the read itself).
+
+/** The web layout needs a computer: a mouse, and no touch screen. */
+const computer = { isMobile: false, hasTouch: false };
+
+test.beforeEach(({ baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The fixture page runs only on development and CI servers");
+});
+
+type Person = { username: string | null; photoUrl: string | null; day: string };
+type Answer = { ok: true; total: number; people: Person[] } | { ok: false };
+const person = (username: string | null, day = "2026-12-04"): Person => ({ username, photoUrl: null, day });
+const list = (people: Person[], total = people.length): Answer => ({ ok: true, total, people });
+
+/** Answers readOwnFollows; `asked` holds the lists the page asked for. */
+async function answerFollows(page: Page, answer: (kind: string, times: number) => Answer | Promise<Answer>) {
+  const asked: string[] = [];
+  await page.route("**/*", async route => {
+    const id = route.request().headers()["next-action"];
+    if (!id) return route.fallback();
+    const manifest = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(existsSync)!;
+    const names = JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>;
+    if (names[id]?.exportedName !== "readOwnFollows") return route.fallback();
+    const kind = /followers|following/.exec(route.request().postData() ?? "")?.[0] ?? "";
+    asked.push(kind);
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(await answer(kind, asked.length))}\n` });
+  });
+  return asked;
+}
+
+const webOn = (page: Page, baseURL: string) => page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL }]);
+const counts = (page: Page) => page.getByTestId("you-counts").getByRole("button");
+async function open(page: Page, card: string, causes = "many") {
+  await page.goto(`/qa-your-causes?causes=${causes}&card=${card}`);
+  await expect(counts(page)).toHaveCount(3, { timeout: 30_000 });
+}
+
+test("Followers opens the names, newest first; only a row with a username opens a profile", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const asked = await answerFollows(page, () => list([person("rina_p", "2026-12-24"), person(null, "2026-12-10"), person("a_very_long_username_of_32_chars", "2026-12-04")]));
+  await open(page, "3,0");
+  // A real button of at least 44 px, named with its number, that never changes the card.
+  for (const button of await counts(page).all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const card = await page.getByTestId("you-counts").boundingBox();
+  await page.getByRole("button", { name: "Followers, 3" }).click();
+  const sheet = page.getByRole("dialog", { name: "Followers" }), rows = sheet.getByRole("listitem");
+  await expect(rows).toHaveText([/@rina_p.*Followed 24 Dec 2026/, /Salapi user.*Followed 10 Dec 2026/, /@a_very_long_username_of_32_chars.*Followed 4 Dec 2026/]);
+  await expect(sheet.getByRole("link")).toHaveCount(2);
+  await expect(rows.first().getByRole("link")).toHaveAttribute("href", "/organizer/rina_p");
+  expect(await rows.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth).length)).toBe(0);
+  expect(asked[0]).toBe("followers");
+  expect(await page.getByTestId("you-counts").boundingBox()).toEqual(card);
+  // Closing hands the focus back to the number.
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Followers, 3" })).toBeFocused();
+});
+
+test("the list keeps its height from the first moment to the names, and says when there are more", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  let answer = () => {};
+  const waits = new Promise<void>(resolve => { answer = resolve; });
+  await answerFollows(page, async kind => { await waits; return kind === "followers" ? list([person("rina_p"), person("budi_h"), person(null)]) : list(Array.from({ length: 50 }, (_, index) => person(`organizer_${index}`)), 1_204); });
+  await open(page, "3,1204");
+  await page.getByRole("button", { name: "Followers, 3" }).click();
+  const box = page.getByTestId("follow-list");
+  await expect(box.getByRole("status", { name: "Loading…" })).toBeVisible();
+  const before = (await box.boundingBox())!.height;
+  answer();
+  await expect(box.getByRole("listitem")).toHaveCount(3);
+  expect((await box.boundingBox())!.height).toBe(before);
+  await expect(box).not.toContainText("Showing the newest");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Following, 1,204" }).click();
+  await expect(page.getByRole("dialog", { name: "Following" }).getByRole("listitem")).toHaveCount(50);
+  await expect(box).toContainText("Following since 4 Dec 2026");
+  await expect(box).toContainText("Showing the newest 50 of 1,204.");
+});
+
+test("a list that could not be read says so and tries again; an empty one says there is nobody", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let down = true;
+  await answerFollows(page, kind => kind === "following" ? list([]) : down ? { ok: false } : list([person("rina_p")]));
+  await open(page, "1,0");
+  await page.getByRole("button", { name: "Followers, 1" }).click();
+  const sheet = page.getByRole("dialog", { name: "Followers" });
+  await expect(sheet.getByRole("alert")).toContainText("This list couldn't be loaded right now.");
+  await expect(sheet).not.toContainText("No followers yet");
+  down = false;
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  await expect(sheet.getByRole("listitem")).toHaveCount(1);
+  // The button is gone, and the keyboard is still inside the sheet.
+  expect(await sheet.evaluate(node => node.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("button", { name: "Following, 0" }).click();
+  const none = page.getByRole("dialog", { name: "Following" });
+  await expect(none).toContainText("You don't follow anyone yet");
+  await expect(none.getByRole("link", { name: "See causes" })).toHaveAttribute("href", "/causes");
+});
+
+test("a number that is not read yet cannot be opened", async ({ page }) => {
+  const asked = await answerFollows(page, () => list([]));
+  await open(page, "-,-");
+  await expect(page.getByRole("button", { name: "Followers", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Following", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Causes supported, 3" })).toBeEnabled();
+  expect(asked).toEqual([]);
+});
+
+/** Causes supported is pressed: its tab is picked, focused, whole on screen and under none of the page's own bars. */
+async function openSupported(page: Page) {
+  await page.getByRole("button", { name: "Causes supported, 3" }).click();
+  const tab = page.locator("#you-tab-supported");
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#you-panel-supported li")).toHaveCount(3);
+  await expect.poll(() => tab.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return [2, box.height / 2, box.height - 2].every(y => node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + y)));
+  })).toBe(true);
+}
+
+test("Causes supported opens the Supported tab, in view and focused, on a phone", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 480 });
+  // From an empty News, so the page only becomes tall enough to scroll once the causes are drawn.
+  await open(page, "3,0", "none");
+  await openSupported(page);
+  await expect(page.locator("#you-panel-supported li").last()).toBeInViewport({ ratio: 1 });
+});
+
+async function fitsEveryLanguage(page: Page, baseURL: string) {
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await answerFollows(page, kind => kind === "followers" ? list([person("rina_p"), person(null)], 2) : list([]));
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL }]);
+    await open(page, "2,0");
+    const cut = () => page.evaluate(() => [...document.querySelectorAll("[data-testid=you-counts] button, [data-testid=follow-list] :is(li, h2, p, a, strong, small)")]
+      .filter(item => item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline").map(item => item.textContent));
+    expect(await cut(), locale).toEqual([]);
+    for (const at of [0, 1]) {
+      await counts(page).nth(at).click();
+      const box = page.getByTestId("follow-list");
+      await expect(at ? box.getByRole("link") : box.getByRole("listitem").first()).toBeVisible();
+      expect(await cut(), `${locale} ${at}`).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(box).toHaveCount(0);
+    }
+  }
+}
+
+test("the counts and both lists fit a small phone in every language", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await fitsEveryLanguage(page, baseURL!);
+});
+
+test.describe("on a computer", () => {
+  test.use(computer);
+
+  test("the counts and both lists fit the narrowest web layout in every language", async ({ page, baseURL }) => {
+    await webOn(page, baseURL!);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await fitsEveryLanguage(page, baseURL!);
+    await expect(page.locator("[data-web-column]")).toHaveCount(2);
+  });
+
+  test("Causes supported brings its tab back under the menu from anywhere on the page", async ({ page, baseURL }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await webOn(page, baseURL!);
+    await page.setViewportSize({ width: 1440, height: 300 });
+    await open(page, "3,0");
+    const tab = page.locator("#you-tab-supported");
+    // From far down the account's own causes, then from the middle of the Supported list itself, which runs past both
+    // edges of this window: bringing the list into view would move nothing.
+    for (const [from, y] of [["your causes", 900], ["supported", 130]] as const) {
+      // A page that has just loaded starts at its top, so the scroll is repeated until it holds.
+      await expect(async () => {
+        await page.locator("#app-content").evaluate((node, top) => node.scrollTo(0, top), y);
+        await expect(tab, from).not.toBeInViewport({ ratio: 1, timeout: 500 });
+      }).toPass();
+      await openSupported(page);
+    }
+  });
+});
