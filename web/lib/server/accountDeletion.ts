@@ -1,10 +1,10 @@
 // Self-serve account deletion (Google Play's account-deletion rule; owner decisions 12 Dec 2026: the wallet's Testnet
-// USDC goes back to the treasury first, organizers are deleted by request at hallo@salapi.app). Type imports only, so the
-// order of the steps is tested on its own (scripts/account-deletion.test.mts); app/account-delete-actions.ts wires
-// the real Supabase and Stellar calls in.
+// USDC goes back to the treasury first, organizers are deleted by request at hallo@salapi.app; and 25 Dec 2026: the
+// identity check stays at Didit, so a person who comes back can be recognised). Type imports only, so the order of the
+// steps is tested on its own (scripts/account-deletion.test.mts); app/account-delete-actions.ts wires the real Supabase
+// and Stellar calls in.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DiditKycRow } from "@/lib/server/diditKyc";
 
 export type AccountDeletionCode = "signed_out" | "organizer" | "sweep_failed" | "passkey" | "unavailable";
 export type AccountDeletionResult = { ok: true } | { ok: false; code: AccountDeletionCode };
@@ -22,10 +22,6 @@ export type AccountDeletionDeps = {
   grantInFlight(userId: string): Promise<boolean>;
   /** True while money of a cause Salapi stopped is being paid back to this wallet: it would land after the key is gone. */
   returnInFlight(publicKey: string): Promise<boolean>;
-  /** What Didit holds about this account's identity checks. Throws when unreadable: their ids go with the account. */
-  identityChecks(userId: string): Promise<DiditKycRow[]>;
-  /** Asks Didit to erase them, once the account is gone. Never fails the deletion: what is left goes to the team. */
-  eraseIdentityChecks(checks: DiditKycRow[]): void;
   /** True while an Add money or Withdraw order is on its way in or out: its USDC, or its return, needs the key. */
   orderInFlight(userId: string): Promise<boolean>;
   /** Best effort: files kept under the account's own storage folder. */
@@ -60,8 +56,6 @@ export async function launchedCauseCount(admin: SupabaseClient, userId: string):
 
 export async function deleteAccount(userId: string, deps: AccountDeletionDeps): Promise<AccountDeletionResult> {
   if (await deps.launchedCauseCount(userId) > 0) return { ok: false, code: "organizer" };
-  // Read first: a failure here stops before any money moves, and afterwards nobody could name them to Didit.
-  const checks = await deps.identityChecks(userId);
   const wallet = await deps.wallet(userId);
   if (wallet === "invalid") return { ok: false, code: "unavailable" };
   if (wallet === "passkey") return { ok: false, code: "passkey" };
@@ -88,6 +82,5 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   // tells the user nothing was deleted.
   if (await unsettled()) return { ok: false, code: "unavailable" };
   if (!await deps.deleteUser(userId)) return { ok: false, code: "unavailable" };
-  if (checks.length) deps.eraseIdentityChecks(checks);
   return { ok: true };
 }

@@ -66,11 +66,11 @@ export function anonymousTip(receipt: Pick<WalletActivityItem, "direction" | "ti
 
 /** The cause, vault, room or pool a movement is about, or null for a plain transfer, top up or
  *  withdrawal, whose other side is a wallet. A verified Circles link uses its translated title.
- *  Salapi's USDC sign-up grant is about Salapi, never the treasury's wallet; money added through the payment partner is
- *  about that partner, never its wallet. */
+ *  Salapi's USDC sign-up grant is about Salapi, never the treasury's wallet; money added or withdrawn through the payment
+ *  partner is about that partner, never its wallet. */
 export function purposeName(receipt: WalletActivityItem, locale: Locale): string | null {
   if (receipt.grant && !receipt.context) return SALAPI_GRANT_SENDER;
-  if (receipt.topup && !receipt.context) return RAMP_PARTNER_NAME;
+  if (receipt.cashout || (receipt.topup && !receipt.context)) return RAMP_PARTNER_NAME;
   const context = receipt.context;
   if (!context || context.type === "wallet-withdrawal") return null;
   const h = activityCopy(locale);

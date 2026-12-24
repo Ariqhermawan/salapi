@@ -21,6 +21,13 @@ Sejak 24 Desember 2026 sekitar 14:49 WIB, pemeriksaan identitas di Production me
 - `DIDIT_LIVE_API_KEY` (rahasia), `DIDIT_LIVE_KYC_WORKFLOW_ID` (perorangan), dan `DIDIT_LIVE_KYB_WORKFLOW_ID` (organisasi) wajib ada ketiganya. Kalau salah satu kosong, app menganggap KYC belum terpasang: layarnya menampilkan "not connected" dan cause bisa diluncurkan lagi tanpa KYC selama waiver Testnet aktif.
 - `DIDIT_LIVE_WEBHOOK_SECRET` (rahasia) memeriksa tanda tangan `https://salapi.app/api/webhooks/didit`. Kalau kosong, webhook menjawab 503, tetapi status tetap terbaca saat pengguna membuka layarnya.
 
+Menghapus akun tidak menghapus pemeriksaannya di Didit (keputusan Ariq, 25 Desember 2026): yang hilang hanya catatan Salapi (hasil dan tautan). Tanpa itu, orang yang ditolak bisa menghapus akun lalu datang lagi tanpa dikenali. Dua setelan di konsol Didit menentukan gunanya, dan keduanya milik Ariq:
+
+- **Masa simpan** (Application settings, Data and privacy, [Data retention](https://docs.didit.me/console/data-retention)). Bawaannya mengikuti paket. Halaman Privasi menyebut data disimpan selama masa ini, jadi pilih angka yang bisa dijelaskan, bukan tanpa batas.
+- **Tindakan untuk orang yang sudah pernah diperiksa** ("Duplicated User" dan wajah ganda di workflow). Bawaan "Duplicated User" di Didit hanya memberi catatan dan [tetap meloloskan](https://docs.didit.me/core-technology/id-verification/warnings-id-verification.md). Pilih Review supaya tim memeriksanya dulu.
+
+Mencari pemeriksaan sebuah akun yang sudah dihapus: `vendor_data` di Didit adalah hash dari user id, alamat wallet, dan jenis pemeriksaan (`canonicalDiditVendorData` di `web/lib/server/diditKyc.ts`), dan `usdc_grants` masih menyimpan user id serta alamat wallet itu. Kalau ada yang meminta datanya dihapus lewat email, keputusannya milik Ariq dan dikerjakan di konsol Didit.
+
 Mengganti API key di Didit mematikan key lama, jadi pasang key baru di Vercel dan redeploy pada saat yang sama. Selama keduanya tidak cocok, KYC baru tidak bisa dimulai. Setiap pemeriksaan memakai saldo Didit (sekitar $0,33 untuk perorangan, mulai sekitar $2,40 untuk organisasi), dan Didit menolak sesi baru saat saldonya kurang. Cara cek cepat: `POST` kosong ke webhook harus menjawab 401, bukan 503.
 
 Terbukti pada 24 Desember 2026: event tes bertanda tangan dari Didit dijawab 200, sesi baru berhasil dibuat, dan status akun yang sudah lolos terbaca. Belum dites di Production: satu KYC baru dari awal sampai lolos, dan penolakan peluncuran untuk akun yang belum KYC.
@@ -41,7 +48,7 @@ USDC sudah aktif di Production sejak 7 Desember 2026: `SALAPI_USDC_ROLLOUT=defau
 
 - `off` adalah default, juga untuk nilai lain: kedua layar seperti sebelumnya dan tidak ada order baru.
 - `preview` membukanya hanya untuk user id di `SALAPI_USDC_ROLLOUT_OWNERS`.
-- `default` membukanya untuk semua pengguna yang masuk. Wallet passkey belum bisa memakainya.
+- `default` membukanya untuk semua pengguna yang masuk. Nilai di Production sejak 25 Desember 2026, sesudah satu isi saldo dan satu tarik dana diuji dalam mode `preview`. Wallet passkey belum bisa memakainya.
 
 Terapkan migrasi `20261224140000_ramp_orders` sebelum menyalakannya. Tanpa tabel itu app menganggap fiturnya `off`. Untuk mundur, ganti nilainya menjadi `off` lalu redeploy build terbaru: cron `/api/cron/transaction-receipts` (tiap 10 menit) tetap menyelesaikan order yang sudah terbuka dan tidak pernah mengirim uang. Tabelnya jangan dihapus selama masih ada order terbuka. Batasnya ada di kode: 1 sampai 10 USDC per order, lalu 5 isi saldo dan 20 tarik dana (setiap kali rincian tarik dana dibuka dihitung satu) per orang dalam 24 jam. Akun tidak bisa dihapus selama ordernya masih berjalan.
 

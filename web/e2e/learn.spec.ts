@@ -115,7 +115,8 @@ test("unknown Learn topics return 404, and Terms state today's cause rules with 
   await expect(main.getByText(/Salapi runs on the Stellar Testnet\. This policy describes the current Testnet app/)).toBeVisible();
   await expect(main.getByText(/You can delete your account in Profile, under Delete account, or at salapi\.app\/delete-account, unless you have launched a cause/)).toBeVisible();
   await expect(main.getByText(/email hallo@salapi\.app from the address you sign in with/)).toBeVisible();
-  await expect(main.getByText(/^Last updated 24 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/^Last updated 25 December 2026$/)).toBeVisible();
+  await expect(main.getByText(/What you gave Didit for a check, and its result, stay at Didit/)).toBeVisible();
   // Donor comments (17 Dec 2026): public with how the donor gave, never edited, kept after removal until the account goes.
   await expect(main.getByText(/you can post one comment for each confirmed donation of at least 1 USDC, right after giving or later on that cause's page/)).toBeVisible();
   // For you on Causes (14 Dec 2026): worked out on the device from the account's own gifts and follows, nothing kept.
