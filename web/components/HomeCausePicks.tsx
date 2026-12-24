@@ -34,6 +34,7 @@ import CauseSwipeCard, { causeSwipeCardClass, CauseSwipeSkeleton } from "@/compo
 import SwipeStrip from "@/components/ui/SwipeStrip";
 import CauseCollage from "@/components/ui/CauseCollage";
 import MediaImg from "@/components/ui/MediaImg";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
@@ -69,6 +70,7 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
   const copy = (phrase: string) => homeCopy(locale, phrase);
   const pathname = usePathname();
   const router = useRouter();
+  const covered = useWelcome().open;
   const search = useSearchParams();
   const categories = homePickCategories(causes);
   const requested = search.get("cat");
@@ -158,9 +160,11 @@ export default function HomeCausePicks({ causes, listed = null, now, loading, un
           <CauseSwipeCard title={cause.title} percent={homeCauseProgress(cause)}
             // Catalog covers are validated public media on the configured origin. The first card is usually Home's largest
             // paint: fetch its cover first. A portrait or square cover is joined by the cause's next photos side by side
-            // (Opsi 3 Kolase, owner 16 Dec 2026).
+            // (Opsi 3 Kolase, owner 16 Dec 2026). Under the guest welcome no cover is seen, so none is asked for before its
+            // own buttons answer: Continue as guest draws Home again, with the covers.
             photo={cause.coverSrc ? <CauseCollage photos={[cause.coverSrc, ...cause.morePhotos ?? []]} draw={(src, sizes) =>
-              <MediaImg className={styles.cover} src={src} alt="" fetchPriority={index === 0 && !sizes ? "high" : undefined}
+              <MediaImg className={styles.cover} src={src} alt="" loading={covered ? "lazy" : undefined}
+                fetchPriority={index === 0 && !sizes && !covered ? "high" : undefined}
                 sizes={sizes ?? "292px"} minWidth={256} />} />
               : <span className={styles.noPhoto} aria-hidden="true"><CategoryArt name={cause.category} full /></span>}
             organizer={organizer ? organizer.handle ? `@${organizer.handle}` : `${organizer.wallet.slice(0, 6)}…${organizer.wallet.slice(-4)}` : null}
