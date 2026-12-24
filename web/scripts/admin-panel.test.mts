@@ -1920,7 +1920,7 @@ test("ramp loader and wiring: reads only, every page, usernames by account, behi
     const from = (table: string) => {
       let range: [number, number] = [0, 999];
       const query = new Proxy({} as Record<string, unknown>, { get: (_, name: string) => name === "then"
-        ? (resolve: (value: unknown) => unknown) => resolve(table === "cause_wallets" ? { data: [], error: null } : Array.isArray(orders) ? { data: orders.slice(range[0], range[1] + 1), error: null } : { data: null, error: orders })
+        ? (resolve: (value: unknown) => unknown) => resolve(table !== "ramp_orders" ? { data: [], error: null } : Array.isArray(orders) ? { data: orders.slice(range[0], range[1] + 1), error: null } : { data: null, error: orders })
         : (...args: unknown[]) => { used.push(name); if (name === "range") range = args as [number, number]; return query; } });
       return query;
     };
