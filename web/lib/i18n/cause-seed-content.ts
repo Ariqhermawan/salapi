@@ -485,8 +485,9 @@ export type SeedCauseText = Readonly<{
   title: string; summary: string; story: string; location: string;
   /** A recurring cause's stage title in this language, or the given title when it is not one of the seeded stages. */
   stage: (title: string) => string;
-  /** An illustrated disaster's cover photo (lib/disaster-showcase.ts), drawn over the cause's own; absent otherwise. */
-  cover?: string;
+  /** An illustrated disaster's cover photo and its other photos (lib/disaster-showcase.ts), drawn over the cause's own;
+   *  absent otherwise. */
+  cover?: string; morePhotos?: string[];
 }>;
 
 function seedSlug(ref: SeedCauseRef, englishTitle: string): SeedCauseSlug | null {
@@ -511,7 +512,8 @@ export function seedCauseText(ref: SeedCauseRef, englishTitle: string, locale: L
   const showcase = disasterShowcase(ref, englishTitle);
   if (showcase) {
     const { title, summary, story, location } = showcase.text[showcaseLocale(locale)];
-    return { title, summary, story, location, stage: stage => stage, cover: showcase.photos[0].src };
+    return { title, summary, story, location, stage: stage => stage, cover: showcase.photos[0].src,
+      morePhotos: showcase.photos.slice(1).map(photo => photo.src) };
   }
   if (locale !== "tl" && locale !== "id" && locale !== "vi") return null;
   const slug = seedSlug(ref, englishTitle);
@@ -532,8 +534,14 @@ export function seedCauseTitle(ref: SeedCauseRef, title: string, locale: Locale 
   return seedCauseText(ref, title, locale)?.title ?? title;
 }
 
+/** The cover that goes with `seedCauseTitle`, the same in every language: an illustrated disaster's own, else `coverSrc`.
+ *  For where a row is made with its title still as the cause has it. */
+export function seedCauseCover(ref: SeedCauseRef, title: string, coverSrc: string | null): string | null {
+  return seedCauseText(ref, title, "en")?.cover ?? coverSrc;
+}
+
 /** A cause row (catalog card, Home pick) with its title, summary and place in `locale`; the same row when not seeded. */
-export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; coverSrc?: string | null }>(
+export function localizeSeedCause<T extends { title: string; summary?: string; location?: string; place?: string; coverSrc?: string | null; morePhotos?: string[] }>(
   ref: SeedCauseRef, row: T, locale: Locale | string | undefined): T {
   const text = seedCauseText(ref, row.title, locale);
   if (!text) return row;
@@ -543,6 +551,7 @@ export function localizeSeedCause<T extends { title: string; summary?: string; l
     ...(typeof row.location === "string" ? { location: text.location } : {}),
     ...(typeof row.place === "string" ? { place: text.location } : {}),
     ...(text.cover && "coverSrc" in row ? { coverSrc: text.cover } : {}),
+    ...(text.morePhotos && "morePhotos" in row ? { morePhotos: text.morePhotos } : {}),
   };
 }
 
@@ -556,9 +565,7 @@ export function localizeHomeCause<T extends { id: string; title: string; coverSr
   const text = seedCauseText({ routeId: cause.id }, cause.title, locale);
   if (!text) return cause;
   // An illustrated disaster shows its own photos after the cover too, never the chain cause's (Quick donate's story).
-  const showcase = disasterShowcase({ routeId: cause.id }, cause.title);
-  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover } : {}),
-    ...(showcase ? { morePhotos: showcase.photos.slice(1).map(photo => photo.src) } : {}),
+  return { ...cause, title: text.title, ...(text.cover ? { coverSrc: text.cover, morePhotos: text.morePhotos } : {}),
     ...(cause.organizer ? { organizer: { ...cause.organizer, place: text.location } } : {}) };
 }
 

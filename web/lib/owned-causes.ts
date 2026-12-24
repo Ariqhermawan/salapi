@@ -4,6 +4,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { causeRouteId, isUsdcCauseRouteKey, type CauseRouteKey } from "@/lib/cause-deployment";
 import type { CauseV5HomeMoney, CauseV5HomeRow, CauseV5OwnedResult, CauseV5State } from "@/lib/cause-v5-view";
 import type { CauseStatusPhrase } from "@/lib/i18n/cause-status";
+import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
 import { ledgerMs } from "@/lib/ledger-time";
 import { causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "@/lib/owned-cause-step";
 
@@ -94,7 +95,7 @@ function earlierCause(key: EarlierKey, campaign: CauseV1Campaign | CauseV2Campai
   const step = earlierCauseStep(key, campaign, BigInt(Math.floor(nowMs / 1000)), reported ? reported.includes(routeId) : null);
   // The contract still says "Awaiting proof", then "Refundable", of a cause nobody gave to or that is emptied: it is over.
   const status = step.done && campaign.state !== "Released" ? "Ended" : earlierCauseStatus(campaign);
-  return { routeId, title: campaign.title, category: campaign.category, photoUrl: photos?.[routeId] ?? null, createdAt: ledgerMs(BigInt(campaign.createdAt)),
+  return { routeId, title: campaign.title, category: campaign.category, photoUrl: seedCauseCover({ routeId }, campaign.title, photos?.[routeId] ?? null), createdAt: ledgerMs(BigInt(campaign.createdAt)),
     donorCount: campaign.donorCount, status, tone: TONE[status], asset: isUsdcCauseRouteKey(key) ? "USDC" : "XLM",
     raisedUnits: campaign.netTotal, goalUnits: campaign.goal, money: null,
     // As the profile leaves them out (lib/server/causeOrganizer.ts): hidden, or closed before anyone gave.

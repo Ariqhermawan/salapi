@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
+import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY, youCopy } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
@@ -256,12 +257,12 @@ test("You's reads wait on Stellar once, not three times one after another (17 De
 });
 
 type YouCausesExports = { readYouCauses(supported: string[], saved: string[]): Promise<{ ok: boolean; news?: unknown;
-  causes?: Array<{ route: string; organizer: { wallet: string; handle: string | null } }> }> };
+  causes?: Array<{ route: string; coverSrc: string | null; organizer: { wallet: string; handle: string | null } }> }> };
 
 /** lib/server/youCauses.ts with Stellar, Supabase and the shared snapshot replaced. `campaign` answers per cause id;
  *  `username` per wallet (a throw is the registry not answering); `releases`: confirmed payout rows News finds. */
 function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = () => "GORG", username = async () => "organizer",
-  releases = [], phase = "off", v5News = async () => [] }: { creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
+  title = id => `Cause ${id}`, cover = null, releases = [], phase = "off", v5News = async () => [] }: { title?: (id: string) => string; cover?: string | null; creator?: (id: string) => string; username?: (wallet: string) => Promise<unknown>; releases?: Array<Record<string, unknown>>;
   phase?: string; v5News?: (read: { campaign: { id: bigint } }) => Promise<unknown[]> } = {}) {
   const calls: string[] = [];
   const snapshots: Array<{ key: string[]; args: unknown[]; answer: unknown }> = [];
@@ -272,8 +273,8 @@ function youCausesWith(campaign: (id: string) => Promise<unknown>, { creator = (
     "@/lib/organizer-activity": { organizerActivityItems: (input: unknown) => { feeds.push(input); return []; } },
     "@/lib/server/causeCampaignV2": {
       checkedCauseV2Campaign: (id: bigint) => { calls.push(`campaign ${id}`); return campaign(String(id)); },
-      projectCauseV2CatalogCause: (_campaign: unknown, row: { campaignId: string }) => ({ id: row.campaignId, title: `Cause ${row.campaignId}`,
-        coverSrc: null, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) },
+      projectCauseV2CatalogCause: (_campaign: unknown, row: { campaignId: string }) => ({ id: row.campaignId, title: title(row.campaignId),
+        coverSrc: cover, creatorWallet: creator(row.campaignId), state: "Funding", createdAt: "2026-12-01T00:00:00.000Z" }) },
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => ({ key, contractId: `C${key.toUpperCase()}`, asset: key === "v3" ? "USDC" : "XLM" }) },
     "@/lib/server/causeV5Rollout": { causeV5Phase: () => phase },
     "@/lib/server/causeCampaignV5": { readCauseV5: async (id: bigint) => { calls.push(`v5 ${id}`); return await campaign(`v5-${id}`)
@@ -337,6 +338,14 @@ test("a cause card names an organizer only when the on-chain record confirms the
   const shown = await down.exports.readYouCauses(["v3-7"], []);
   assert.deepEqual(shown.causes?.map(cause => cause.organizer), [{ wallet: "GORG", handle: null }]);
   assert.equal((down.snapshots[0].answer as { ok: boolean }).ok, false);
+});
+
+test("News, Supported and Saved show an illustrated disaster with the cover that goes with its title", async () => {
+  const [haze, tsunami] = ["v3-6", "v3-5"].map(id => DISASTER_SHOWCASES.find(item => item.routeId === id)!);
+  const { exports } = youCausesWith(async () => ({ ok: true, contractId: "CV3", campaign: { stages: [] } }),
+    { title: id => id === "5" ? tsunami.chainTitle : id === "6" ? haze.chainTitle : `Cause ${id}`, cover: "https://store.example/own.jpg" });
+  assert.deepEqual((await exports.readYouCauses(["v3-5", "v3-6", "v3-7"], [])).causes?.map(cause => [cause.route, cause.coverSrc]),
+    [["v3-5", tsunami.photos[0].src], ["v3-6", haze.photos[0].src], ["v3-7", "https://store.example/own.jpg"]]);
 });
 
 test("a cause that could not be read is left out; when none could, the tab says so instead of an empty list", async () => {
