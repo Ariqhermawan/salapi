@@ -50,6 +50,8 @@
 .ogDonate:active { transform: scale(.98); }
 .ogFlag { display: grid; width: 52px; height: 48px; flex: none; place-items: center; border: 0; border-radius: 999px; background: #eef1ff; color: var(--sl-primary); cursor: pointer; transition: transform 150ms ease-out; }
 .ogFlag:active { transform: scale(.96); }
+/* With no Donate beside it, Report is the row and says its name. */
+.ogFlag:only-child { display: flex; flex: 1; align-items: center; justify-content: center; gap: 8px; font: 500 16px/24px var(--font-geist-sans), system-ui, sans-serif; }
 .ogNote { margin: 8px 0 0; color: var(--sl-sub); font-size: 12px; line-height: 16px; }
 .ogFigs { display: grid; grid-template-columns: repeat(2, 1fr); margin: 16px -16px 0; border-top: 1px solid var(--sl-line); }
 .ogFigs > div { display: grid; min-width: 0; gap: 4px; padding: 14px 16px; }
@@ -80,4 +82,4 @@
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */
 :global([data-theme="dark"]) .previewNgoAvatar { background-color: var(--sl-surface-alt); color: var(--sl-sub); }
 :global([data-theme="dark"]) .unverified { color: var(--sl-sub); }
-:global([data-theme="dark"]) .ogFace { background-color: var(--sl-tint); }
+:global([data-theme="dark"]) :is(.ogFace, .ogFlag) { background-color: var(--sl-tint); }

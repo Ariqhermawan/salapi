@@ -523,6 +523,18 @@ test("web menu: one place at the top of every page, and no screen moves it", () 
   assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 12px; \}/);
 });
 
+// The shell names the room a title has beside the menu, since only the shell knows the menu's width; a cause's own name can be
+// any length, so its page takes that room less what stands before the name, and shows all of it (24 Dec 2026: the menu covered
+// the end of the name on /manage/v5-…). e2e/web-top-menu.spec.ts holds the real menu to --web-menu.
+test("web menu: a cause's name of any length keeps to the room the shell leaves beside the menu, and is never cut", () => {
+  const shell = read("../app/globals.css"), page = read("../components/cause-v5/CauseV5.module.css");
+  assert.match(shell, /html\[data-view="web"\] \{ --web-menu:\d+px; --web-title:calc\(50% - var\(--web-menu\) \/ 2 - 12px\); \}/);
+  for (const window of ["1499px", "1365px", "1239px"]) assert.match(shell, new RegExp(`@media \\(max-width:${window}\\) \\{ html\\[data-view="web"\\][^\\n]*--web-menu:`), window);
+  const [inline, hanging] = [...page.matchAll(/:global\(html\[data-view="web"\]\) \.top h1 \{ max-width: calc\(var\(--web-title\) - (\d+)px\);([^}]*)\}/g)];
+  assert.deepEqual([inline?.[1], hanging?.[1]], ["116", "60"], "Back and the photo stand before the name, then the photo alone");
+  assert.match(inline[2], /-webkit-line-clamp: none;/);
+});
+
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
 // month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
 // Owner, 16 Dec 2026 ("terlalu kaku"): the table's rows are soft and rounded with room between them, each with the phone
@@ -576,14 +588,15 @@ test("web Activity: a session cookie draws the table's frame while the first row
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
 test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[34\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[345\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
   // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
   assert.match(history, /<Suspense fallback=\{wait\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} wait=\{wait\} \/><\/Suspense>/);
   assert.match(history, /const wait = <div className=\{styles\.causeCard\} aria-hidden="true"><div className=\{`\$\{styles\.causeCardWait\} sl-skel`\} \/><\/div>;/);
   const panel = read("../components/web/WebActivityCause.tsx");
-  assert.match(panel, /if \(catalog === null\) return wait;\n  return <>/);
+  // A Cause v5's card is its own read, so that one is waited for too.
+  assert.match(panel, /if \(catalog === null \|\| \(key === "v5" && feed === null\)\) return wait;\n  return <>/);
   // A failed read shows the History's head, as for an unlisted cause, never the waiting card for good.
   assert.match(panel, /\(\) => \{ if \(active\) setCatalog\(current => current \|\| false\); \}/);
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);

@@ -16,7 +16,7 @@ import { adminReviewCause, listCauseV2ReviewsForModerators, setCauseV2ReviewHidd
 import { adminCauseCommentsUrl, renderCauseCommentsQueue } from "@/lib/admin-cause-comments-view";
 import { listCauseDonorCommentsForModerators, setCauseDonorCommentHidden } from "@/lib/server/causeDonorComments";
 import { isCauseReportStatus, isReportUuid } from "@/lib/cause-reports";
-import { getCauseReportForModerators, listCauseReportsForModerators, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
+import { getCauseReportForModerators, listCauseReportsForModerators, reportedCauseV5LaunchedAt, signedCauseReportEvidence, transitionCauseReport } from "@/lib/server/causeReports";
 import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderGasFeePanel } from "@/lib/admin-gas-fee";
@@ -133,10 +133,11 @@ export async function GET(request: Request): Promise<Response> {
         if (!result.ok) return new Response(renderAdminDocument("Cause reports · Salapi Admin", renderCauseReportsInbox(viewer, {
           error: result.code === "not_found" ? "not_found" : "unavailable", status, offset,
         })), { status: result.code === "not_found" ? 404 : 503, headers: HEADERS });
-        const evidence = await signedCauseReportEvidence(reportId);
+        const report = result.report as AdminCauseReport;
+        const [evidence, causeLaunchedAt] = await Promise.all([signedCauseReportEvidence(reportId), reportedCauseV5LaunchedAt(report.causeId)]);
         const files = evidence.ok ? evidence.files.map(file => file.url) : [];
         return new Response(renderAdminDocument("Review report · Salapi Admin", renderCauseReportsInbox(viewer, {
-          report: result.report as AdminCauseReport, files, status, offset, notice: params.get("notice") ?? undefined,
+          report, causeLaunchedAt, files, status, offset, notice: params.get("notice") ?? undefined,
         })), { headers: HEADERS });
       }
 
