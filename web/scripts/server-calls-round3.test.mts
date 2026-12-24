@@ -267,10 +267,11 @@ test("once new causes are Cause v5, the earlier ones still say they are live, be
 test("Cause v5's notices in every language: what left the cause and why, the photos, and the organizer's turn, never where to", () => {
   const about = { deployment: "v5", campaignId: "7", title: "Books", at: "2026-12-20T00:00:00.000Z" } as const;
   const out = { kind: "withdrawal", ...about, index: 1, amountUnits: "150000000", note: "Books, first batch", underway: false } as const;
-  const notices = [out, { ...out, underway: true }, { kind: "proved", ...about, index: 0 }, { kind: "proof", ...about, stage: 1, due: null }] satisfies CauseNotice[];
+  const notices = [out, { ...out, underway: true }, { ...out, returned: true }, { kind: "proved", ...about, index: 0 }, { kind: "proof", ...about, stage: 1, due: null }] satisfies CauseNotice[];
   assert.deepEqual(notices.map(notice => causeNoticeRow(notice, "en")), [
     { title: "$15.00 withdrawn from Books", subtitle: "Books, first batch", href: "/cause/v5-7?tab=proof", kind: "live" },
     { title: "$15.00 on its way to the organizer of Books", subtitle: "Books, first batch", href: "/cause/v5-7?tab=proof", kind: "live" },
+    { title: "$15.00 goes back to the donors of Books", subtitle: "Salapi stopped it before it reached the organizer", href: "/cause/v5-7", kind: "refund" },
     { title: "New photos of what Books bought", subtitle: "You gave to this cause", href: "/cause/v5-7?tab=proof", kind: "proof" },
     { title: "Post photos of what the money bought", subtitle: "Books", href: "/manage/v5-7", kind: "proof" },
   ]);

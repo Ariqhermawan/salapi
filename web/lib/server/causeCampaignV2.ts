@@ -464,6 +464,12 @@ function withFeeClaims(campaign: CauseV2Campaign, claims: unknown): CauseV2Campa
   return claims === null ? campaign : { ...campaign, feeClaims: parseCauseFeeClaims(claims, campaign.stages.length) };
 }
 
+/** The same, for a campaign read from a list: only one that released an organizer fee costs a read. */
+export async function withReleasedFeeClaims(deployment: CauseDeployment, campaign: CauseV2Campaign): Promise<CauseV2Campaign> {
+  return campaign.stages.some(stage => stage.released && BigInt(stage.organizerFee) > 0n)
+    ? withFeeClaims(campaign, await readFeeClaims(deployment, BigInt(campaign.id))) : campaign;
+}
+
 /** The server-only seed that signs this deployment's attestations, or undefined when it is not configured. */
 function attestorSecret(deployment: CauseDeployment) {
   return deployment.attestorEnv ? process.env[deployment.attestorEnv] : undefined;

@@ -9,6 +9,7 @@ import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { useCauseV5 } from "./parts";
+import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./HomeCauses.module.css";
 
 /** Three rows fit a short phone above the tab bar; the rest is one tap away on Your causes. */
@@ -23,7 +24,7 @@ export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | n
   return <section className={styles.causes} aria-labelledby="home-your-causes" aria-busy={rows === null || undefined} data-testid="home-your-causes">
     <div className={styles.heading}>
       <h2 id="home-your-causes">{t("Money for your causes")}</h2>
-      {shown && total > shown.length ? <Link prefetch={false} href="/manage">{t("See all")}</Link>
+      {shown && total > shown.length ? <Link prefetch={false} href={YOUR_CAUSES_PATH}>{t("See all")}</Link>
         : shown ? <span>{total === 1 ? t("1 cause") : t("{count} causes", { count: String(total) })}</span> : null}
     </div>
     {shown ? <ul>

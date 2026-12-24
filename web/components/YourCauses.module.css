@@ -1,0 +1,137 @@
+/* Your causes on You (canvas "Your causes di Profile", option A, 24 Dec 2026). The phone draws cards and the computer
+   rows: YourCauses picks one. */
+.list { display: grid; gap: 12px; }
+.list h3, .list p, .empty h3, .empty p, .problem p, .sheet h3, .sheet p { margin: 0; }
+.card, .row, .empty { overflow: hidden; border: 1px solid var(--sl-line); border-radius: 20px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-ink); }
+.photo { flex: none; object-fit: cover; background: var(--sl-fill); }
+.photo[data-none] { display: grid; place-items: center; overflow: hidden; background: var(--sl-surface-alt); color: var(--sl-primary); }
+.photo[data-none] img { width: min(64%, 88px); height: auto; }
+
+/* What waits for the organizer, above its card. */
+.strip { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px; border-bottom: 1px solid var(--sl-line); font-size: 14px; font-weight: 500; line-height: 18px; }
+.strip[data-need] { border-bottom: 0; background: var(--sl-primary-10); }
+.strip p { flex: 1; min-width: 0; text-wrap: pretty; }
+.strip .button { max-width: 50%; min-height: 38px; }
+.inner { padding: 14px 14px 0; }
+.head { display: flex; gap: 12px; }
+.head .photo { width: 92px; height: 92px; border-radius: 14px; }
+.head > div { flex: 1; min-width: 0; }
+.head h3 { margin-top: 6px; font-size: 15px; font-weight: 600; line-height: 20px; letter-spacing: -.008em; overflow-wrap: anywhere; text-wrap: pretty; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.meta > span { white-space: nowrap; }
+.chip { display: inline-block; flex: none; max-width: 100%; height: 22px; padding: 0 9px; overflow: hidden; border-radius: 999px; background: var(--sl-fill); color: var(--sl-sub); font-size: 12px; font-weight: 600; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.chip[data-tone="live"] { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.chip[data-tone="proof"] { background: var(--sl-tint); color: var(--sl-info-ink); }
+.chip[data-tone="refund"] { background: var(--sl-warning-tint); color: var(--sl-warning); }
+.bar { display: block; height: 8px; margin-top: 12px; overflow: hidden; border-radius: 999px; background: var(--sl-fill); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
+.figures { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; margin-top: 4px; color: var(--sl-sub); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.figures b { color: var(--sl-ink); font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+
+/* A Cause v5's two balances; the row opens what they are. */
+.balances { display: grid; grid-template-columns: 1fr 1fr 18px; align-items: center; width: 100%; margin-top: 10px; padding: 8px 8px 8px 0; border: 0; border-radius: 14px; background: var(--sl-surface-alt); color: var(--sl-ink); font: inherit; text-align: left; font-variant-numeric: tabular-nums; cursor: pointer; }
+.balances > span { min-width: 0; padding: 0 6px 0 12px; }
+.balances > span + span { border-left: 1px solid var(--sl-line); }
+:global([data-theme="dark"]) .balances > span + span { border-color: var(--sl-fill); }
+.balances small { display: block; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.balances b { display: flex; align-items: center; gap: 5px; font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -.015em; white-space: nowrap; }
+.balances svg, .lock svg { flex: none; color: var(--sl-sub); }
+.balances svg:is([data-state="Open now"], [data-state="Moved"]), .lock svg[data-state="Moved"], .wait[data-done] svg { color: var(--sl-success); }
+
+.card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; margin-top: 8px; border-top: 1px solid var(--sl-line); }
+.wait { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--sl-sub); font-size: 14px; line-height: 18px; }
+.wait svg { flex: none; }
+.link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--sl-primary-ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 20px; text-align: left; text-decoration: none; cursor: pointer; }
+.link svg { flex: none; }
+.link[data-look="quiet"] { color: var(--sl-sub); font-weight: 500; white-space: nowrap; }
+.link[data-manage] { margin-left: auto; gap: 2px; }
+.button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 4px 16px; border: 1px solid var(--sl-line); border-radius: 999px; background: var(--sl-surface); color: var(--sl-ink); font: inherit; font-size: 15px; font-weight: 600; line-height: 18px; letter-spacing: -.011em; text-align: center; text-decoration: none; cursor: pointer; transition: scale 150ms ease-out; }
+.button svg { flex: none; }
+.button:active:not(:disabled) { scale: .97; }
+.button:disabled { opacity: .6; cursor: default; }
+.button[data-look="need"] { border-color: transparent; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)) border-box; color: #fff; box-shadow: 0 6px 14px -4px #2547d080; }
+.button[data-look="tint"] { border-color: transparent; background: var(--sl-tint); color: var(--sl-info-ink); }
+:is(.button, .link, .balances, .close, .card, .row):focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
+
+/* A computer: photo, figures, then the balances and the step beside them. */
+.row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 292px; min-height: 166px; }
+.row > .photo { width: 100%; height: 0; min-height: 100%; }
+.row > .photo[data-none] { height: auto; }
+.row .info { min-width: 0; padding: 16px 22px; }
+.row .meta { font-size: 14px; }
+.row .meta .link { min-height: 40px; margin: -9px 0 -9px auto; font-size: 14px; }
+.row h3 { margin-top: 8px; font-size: 19px; font-weight: 600; line-height: 25px; letter-spacing: -.012em; overflow-wrap: anywhere; text-wrap: pretty; }
+.row .figures { margin-top: 6px; font-size: 14px; }
+.row .figures b { font-size: 17px; }
+.do { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; margin: 16px 0; padding: 0 18px; border-left: 1px solid var(--sl-line); }
+.row:not([data-two]) .do { justify-content: center; gap: 12px; }
+.do .balances { margin: 0; }
+.do p { color: var(--sl-sub); font-size: 14px; line-height: 19px; text-wrap: pretty; }
+.do > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.do .button { white-space: nowrap; }
+.list[data-web] { gap: 14px; }
+.row[data-need] { box-shadow: 0 0 0 1.5px var(--sl-primary), var(--sl-card-shadow); }
+.list[data-dense] .row { grid-template-columns: 150px minmax(0, 1fr) 292px; min-height: 134px; }
+.list[data-dense] .info { padding: 12px 18px; }
+.list[data-dense] .do { margin: 12px 0; }
+.list[data-dense] h3 { margin-top: 6px; font-size: 17px; line-height: 22px; }
+.list[data-dense] .bar { margin-top: 9px; }
+/* One cause fills the column. */
+.row[data-solo] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 412px; border-radius: 24px; }
+.row[data-solo] .info { display: flex; flex-direction: column; padding: 28px; }
+.row[data-solo] h3 { font-size: 26px; line-height: 32px; }
+.row .big { margin-top: auto; padding-top: 14px; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.row[data-solo] .do { justify-content: start; gap: 12px; margin: 20px 0 0; padding: 18px 0 0; border: 0; border-top: 1px solid var(--sl-line); }
+.row[data-solo] .do > div { justify-content: start; gap: 4px 16px; }
+.row[data-solo] .do .link { margin-left: 0; }
+
+/* A narrower window: the balances and the step go under the figures, so nothing in them breaks or is cut. */
+@media (max-width: 1279px) {
+  .row:not([data-solo]), .list[data-dense] .row { grid-template-columns: 140px minmax(0, 1fr); }
+  .row:not([data-solo]) > .photo { grid-row: 1 / span 2; }
+  .row:not([data-solo]) .do { grid-column: 2; margin: 0 18px; padding: 12px 0 14px; border-top: 1px solid var(--sl-line); border-left: 0; }
+  .row[data-solo] { grid-template-columns: 200px minmax(0, 1fr); }
+}
+
+.more { display: flex; justify-content: center; margin-top: 14px; }
+.note { display: flex; align-items: flex-start; gap: 6px; margin: 14px 4px 0; color: var(--sl-sub); font-size: 13px; line-height: 18px; }
+.note svg { flex: none; margin-top: 1px; }
+.problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.skeleton { display: block; height: 300px; border-radius: 20px; }
+.skeleton[data-web] { height: 166px; }
+.skeleton[data-solo] { height: 412px; border-radius: 24px; }
+
+/* No causes yet. */
+.empty { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 0 14px; padding: 14px; }
+.empty img { width: 96px; height: 96px; object-fit: contain; opacity: .32; }
+.empty h3 { font-size: 18px; font-weight: 600; line-height: 24px; }
+.empty p { margin: 2px 0 10px; color: var(--sl-sub); font-size: 15px; line-height: 20px; }
+.empty[data-web] { grid-template-columns: 1fr; justify-items: center; padding: 20px 24px 28px; text-align: center; }
+.empty[data-web] img { width: 132px; height: 132px; }
+.empty[data-web] h3 { margin-top: 4px; }
+.empty[data-web] p { margin-bottom: 14px; font-size: 16px; line-height: 24px; }
+
+/* Money and history, in the app's own sheet (components/screens/AccountKit.tsx). */
+.close { position: absolute; top: 24px; right: 16px; display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--sl-surface-alt); color: var(--sl-sub); cursor: pointer; }
+.sheet .of { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 15px; font-weight: 500; line-height: 20px; overflow-wrap: anywhere; }
+.of .photo { width: 44px; height: 44px; border-radius: 12px; }
+.pot { padding: 14px 16px; border: 1px solid var(--sl-line); border-radius: 20px; }
+.pot + .pot { margin-top: 10px; }
+.pot[data-next] { border-color: color-mix(in srgb, var(--sl-primary) 45%, var(--sl-line)); }
+.pot h3 { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; font-weight: 500; line-height: 24px; }
+.pot strong { display: block; font-size: 30px; font-weight: 500; line-height: 38px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pot p { color: var(--sl-sub); font-size: 14px; line-height: 20px; text-wrap: pretty; }
+.pot p.lock { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; }
+.lock svg { margin-top: 2px; }
+.go { display: flex; margin-top: 12px; }
+.go .button { flex: 1; min-height: 44px; }
+.sheet .past { margin-top: 16px; font-size: 16px; font-weight: 500; line-height: 24px; }
+.sheet .note { margin: 10px 0 0; }
+
+/* The card has no handle above its title. */
+@media (min-width: 1024px) and (pointer: fine) { :global(html[data-view="web"]) .close { top: 4px; } }
+@media (hover: hover) {
+  .button[data-look="line"]:hover:not(:disabled) { background: var(--sl-fill); }
+  .link[data-look="quiet"]:hover { color: var(--sl-ink); }
+}
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }

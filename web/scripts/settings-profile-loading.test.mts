@@ -60,7 +60,7 @@ function loadScreen({
   settingsHandle = forbidden, walletState = forbidden, getUser = forbidden, routerPush = forbidden, accountPhoto, cookie, serverNoSession,
   webLayout = false,
   // The computer version's cookie; a narrow window has it without the layout.
-  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN,
+  webCookie = webLayout, referralHidden = REFERRAL_HIDDEN, stubs = {},
 }: {
   locale?: Locale;
   preview?: boolean;
@@ -79,6 +79,8 @@ function loadScreen({
   webLayout?: boolean;
   webCookie?: boolean;
   referralHidden?: boolean;
+  /** Stand-ins of one test, in place of the ones below. */
+  stubs?: Record<string, unknown>;
 } = {}) {
   const box = (props: Record<string, unknown>) => React.createElement("div", null,
     props.children as React.ReactNode);
@@ -138,6 +140,7 @@ function loadScreen({
     } },
     "@/lib/ui/private-cache": instantTapStub("@/lib/ui/private-cache"),
     "@/lib/ui/private-read": instantTapStub("@/lib/ui/private-read"),
+    ...stubs,
   } });
   const { default: Screen } = load<{ default: React.ComponentType }>("@/components/screens/SettingsScreen");
   if (serverNoSession === undefined) return Screen;
@@ -786,7 +789,7 @@ test("no settings screen offers Invite friends while referral is hidden", () => 
 
 // Owner pick B (20 Dec 2026, board B1): on a computer the web drawer is short, and everything else is one tap away on the
 // Settings page's rail. The phone panel and the /settings page keep every row.
-test("the web drawer on a computer keeps only the card, All settings, Salapi app, causes, Currency and Help & legal", () => {
+test("the web drawer on a computer keeps only the card, All settings, Salapi app, Saved causes, Currency and Help & legal", () => {
   const c = accountCopy("en");
   const p = accountParityCopy("en");
   type Props = { inPanel?: boolean };
@@ -796,15 +799,35 @@ test("the web drawer on a computer keeps only the card, All settings, Salapi app
 
   const slim = render(true, { inPanel: true });
   assert.ok(slim.includes(`>${c.allSettings}<`), "the drawer offers All settings");
-  for (const kept of [c.salapiApp, c.fundraising, c.yourCauses, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.contactSupport, DELETE_ACCOUNT_EMAIL, c.privacy, c.terms]) {
+  for (const kept of [c.salapiApp, p.account, "Saved causes", p.currency, c.helpLegal, c.helpCenter, c.contactSupport, DELETE_ACCOUNT_EMAIL, c.privacy, c.terms]) {
     assert.ok(slim.includes(kept.replaceAll("&", "&amp;")), `the web drawer keeps ${kept}`);
   }
-  assert.ok(!slim.includes('id="account-title"'), "Username, Account details and Invite friends live on the Settings page");
+  assert.ok(!slim.includes(`>${c.accountDetails}<`), "Username, Account details and Invite friends live on the Settings page");
   for (const gone of hidden) assert.ok(!slim.includes(`>${gone}<`), `${gone} lives on the Settings page and in the header`);
 
   for (const [name, html] of [["phone panel", render(false, { inPanel: true })], ["web /settings page", render(true, {})]] as const) {
     assert.ok(!html.includes(`>${c.allSettings}<`), `the ${name} has no All settings button`);
-    assert.ok(html.includes('id="account-title"'), `the ${name} keeps the Account group`);
+    assert.ok(html.includes(`>${c.accountDetails}<`) && html.includes("Saved causes"), `the ${name} keeps the Account group`);
+    // Your causes are on the profile, their one place (owner, 24 Dec 2026).
+    assert.ok(!html.includes("Your causes") && !html.includes("Fundraising"), name);
     for (const row of hidden) assert.ok(html.includes(`>${row}<`), `the ${name} keeps ${row}`);
   }
+});
+
+// Owner pick A, 24 Dec 2026: the tab opens on what this account last saw, and never on another account's.
+test("Your causes opens on the list this account last saw, and one kept for another account is never drawn", () => {
+  const list = { causes: [], next: {}, problem: false }, handed: unknown[] = [];
+  const drawn = (owner: string) => {
+    const cache = instantTapStub("@/lib/ui/private-cache") as object;
+    const entries: Record<string, unknown> = { "a|you-overview": { ownerId: "a", handle: "ariq", address: "G", email: "a@example.test", counts: { ownerId: "a", causes: 2, saved: 0 } }, "a|your-causes": list,
+      "b|you-overview": { ownerId: "b", handle: "steve", address: "G", email: "b@example.test", counts: { ownerId: "b", causes: 1, saved: 0 } } };
+    const Screen = loadScreen({ stubs: {
+      "@/lib/ui/private-cache": { ...cache, knownOwner: () => owner, readCached: (kept: string, key: string) => entries[`${kept}|${key}`] ? { value: entries[`${kept}|${key}`] } : null },
+      "@/components/YouTabs": { YouTabs: ({ owned }: { owned: unknown }) => { handed.push(owned); return null; } },
+    } }) as React.ComponentType<{ view: string }>;
+    renderToStaticMarkup(React.createElement(Screen, { view: "profile" }));
+  };
+  drawn("a"); drawn("b");
+  assert.deepEqual(handed, [list, null]);
+  assert.match(source, /if \(value && !value\.problem && ownerId && ownerId === await privateCacheOwner\(\)[^]*?writeCached\(ownerId, PRIVATE_KEYS\.yourCauses, value, \{ since \}\);/);
 });

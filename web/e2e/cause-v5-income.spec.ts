@@ -52,6 +52,15 @@ for (const [reason, says] of [["address_not_confirmed", "You withdraw to a diffe
     expect(await asked(page)).toEqual(["keepIncome"]);
   });
 
+for (const [reason, says] of [["frozen", "Salapi stopped this cause, so this can only move to your Personal wallet."],
+  ["under_review", "Salapi is checking this cause. For now this can only move to your Personal wallet."]] as const)
+  test(`fee and tips that can only move to Personal say why: ${reason}`, async ({ page }) => {
+    await open(page, "income-reviewing", `view.income.can = { allowed: false, reason: '${reason}' };`);
+    const card = page.getByRole("region", { name: "Fee and tips" });
+    await expect(card.getByText(says)).toBeVisible();
+    await expect(card.getByRole("button", { name: /^Send to / })).toHaveCount(0);
+  });
+
 test("sends that can't be read are not called moved to Personal, and the page keeps asking", async ({ page }) => {
   await open(page, "income-unread");
   const card = page.getByRole("region", { name: "Fee and tips" });

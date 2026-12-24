@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 228,
+    date: "2026-12-24",
+    items: {
+      en: ["All your causes in one place: Profile now opens on Your causes, with the money raised and the next step for each one.", "See where each cause's money went. Open an organizer's profile, tap Trust, and pick a cause to see every withdrawal and photo. Your own causes have the same history.", "On a computer, a cause's full name now shows on its manage page, beside the menu."],
+      tl: ["Nasa iisang lugar na ang lahat ng cause mo: sa Profile, makikita mo agad ang nalikom at ang susunod na hakbang ng bawat isa.", "Tingnan kung saan napunta ang pera ng bawat fundraiser. Buksan ang profile ng organizer, i-tap ang Tiwala, at pumili ng fundraiser para makita ang bawat withdrawal at photos. May ganito ring kasaysayan ang sarili mong fundraisers.", "Sa computer, buo nang makikita ang pangalan ng fundraiser sa manage page nito, sa tabi ng menu."],
+      id: ["Semua galang danamu di satu tempat: Profil kini menampilkan dana terkumpul dan langkah berikutnya untuk tiap galang dana.", "Lihat ke mana uang tiap galang dana dipakai. Buka profil penggalang dana, ketuk Kepercayaan, lalu pilih galang dana untuk melihat setiap penarikan dan fotonya. Galang danamu sendiri punya riwayat yang sama.", "Di komputer, nama lengkap galang dana kini terlihat di halaman kelolanya, di samping menu."],
+      vi: ["Mọi mục của bạn ở một nơi: Hồ sơ nay hiển thị số tiền đã góp và bước tiếp theo của từng mục.", "Xem tiền của từng mục đích đã đi đâu. Mở hồ sơ người tổ chức, chạm Độ tin cậy và chọn một mục đích để xem từng lần rút tiền và ảnh. Các mục đích của bạn cũng có lịch sử như vậy.", "Trên máy tính, tên đầy đủ của mục đích gây quỹ nay hiện trên trang quản lý, bên cạnh menu."],
+    },
+  },
+  {
     id: 227,
     date: "2026-12-24",
     items: {

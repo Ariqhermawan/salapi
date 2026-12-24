@@ -26,6 +26,7 @@ import { getNavigationViewStateSnapshot, writeNavigationViewState } from "@/lib/
 import { vaultCampaignMedia } from "@/lib/vault-campaign-media";
 import CauseCategoryDoodle from "@/components/ui/CauseCategoryDoodle";
 import PrototypeCausesScreen from "@/components/screens/PrototypeCausesScreen";
+import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./CampaignCausesScreen.module.css";
 
 type State = Awaited<ReturnType<typeof campaignState>>;
@@ -437,7 +438,7 @@ function LiveCampaignCausesScreen({ initialSavedOnly = false, donationsClosed }:
     {state?.ok && !loading && <>
       {mineOnly && !state.viewer ? <div className={styles.empty} role="status">
         <h2>{copy("Your causes")}</h2><p>{copy("Sign in to manage your causes.")}</p>
-        <Link href={`/signin?next=${encodeURIComponent("/manage")}`} className={styles.browse}>{copy("Create a cause")}</Link>
+        <Link href={`/signin?next=${encodeURIComponent(YOUR_CAUSES_PATH)}`} className={styles.browse}>{copy("Create a cause")}</Link>
       </div> : null}
       {featured && cardCampaign(featured)}
       {rest.length > 0 && <>

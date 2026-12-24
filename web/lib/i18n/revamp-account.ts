@@ -101,8 +101,6 @@ const rows = {
   sharedDemoWallet: ["Shared demo wallet · Stellar Testnet", "Shared demo wallet · Stellar Testnet", "Wallet demo bersama · Stellar Testnet", "Ví demo dùng chung · Stellar Testnet"],
   managedWallet: ["Managed Stellar Testnet wallet", "Managed na Stellar Testnet wallet", "Wallet Stellar Testnet yang dikelola Salapi", "Ví Stellar Testnet được quản lý"],
   accountDetails: ["Account details", "Account details", "Detail akun", "Thông tin tài khoản"],
-  fundraising: ["Fundraising", "Fundraising", "Penggalangan dana", "Gây quỹ"],
-  yourCauses: ["Your causes", "Mga fundraiser mo", "Galang dana kamu", "Mục đích gây quỹ của bạn"],
   noneYet: ["None yet", "Wala pa", "Belum ada", "Chưa có"],
   darkMode: ["Dark mode", "Dark mode", "Mode gelap", "Chế độ tối"],
   on: ["On", "Naka-on", "Aktif", "Đang bật"],

@@ -299,6 +299,29 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   }
   w.chain.state = "Open";
 
+  // The newest withdrawal of each cause, while its money has not settled at the exchange.
+  const saved = (id: string, index: number, change: Row) => w.tables.cause_v5_withdrawals.push({ id: `00000000-0000-4000-8000-00000000000${index}`, owner_id: OWNER, wallet_address: w.viewer.address,
+    contract_id: draft(w).contract_id, campaign_id: id, withdrawal_index: index, gross_units: "157900000", arrive_units: "150000000", vault_units: "0", salapi_units: "3158000", organizer_units: "4742000",
+    note: "First small withdrawal to check the address", first_to_address: true, practice: false, exchange: "other", destination: key(91).publicKey(), memo: "1", status: "forwarded", withdraw_hash: "a".repeat(64),
+    withdraw_max_time: "1", withdrawn_at: "2027-01-15T08:00:00.000Z", forward_attempts: 1, forward_hash: "b".repeat(64), forward_sequence: "1", forward_max_time: "1", seen_at: null,
+    created_at: `2027-01-1${index}T08:00:00.000Z`, ...change });
+  const unsettled = async () => { const read = await w.actions.causeV5OwnedCauses(); assert.ok(read.ok); return read.rows.map(row => row.unsettled); };
+  assert.deepEqual(await unsettled(), [null, null]);
+  saved("7", 1, {});
+  assert.deepEqual(await unsettled(), [null, { state: "sent", units: "150000000" }], "sent, and the organizer has not said that it arrived");
+  w.tables.cause_v5_withdrawals[0].seen_at = "2027-01-16T08:00:00.000Z";
+  saved("7", 2, { status: "held", arrive_units: "80000000", forward_hash: null });
+  assert.deepEqual(await unsettled(), [null, { state: "not_sent", units: "80000000" }], "the newest one speaks for the cause");
+  w.tables.cause_v5_withdrawals[1].status = "forwarding";
+  assert.equal((await unsettled())[1]?.state, "checking");
+  w.tables.cause_v5_withdrawals[1].status = "returning";
+  assert.deepEqual(await unsettled(), [null, null], "it goes back to donors, so the organizer has nothing left to do");
+  Object.assign(w.tables.cause_v5_withdrawals[1], { status: "forwarded", first_to_address: false });
+  assert.deepEqual(await unsettled(), [null, null], "arrived");
+  w.chain.broken.add("cause_v5_withdrawals:read");
+  assert.deepEqual((await unsettled()).map(row => row?.state), ["unread", "unread"], "the causes are still listed, and nothing says that the money arrived");
+  w.chain.broken.clear();
+
   // More causes than one page of the contract, from other people: still both of this organizer's, each once.
   const [own] = w.chain.launched;
   for (let id = 9n; id <= 53n; id++) w.chain.launched.push({ ...own, id, config: { ...own.config as Row, creator: key(90).publicKey() } });

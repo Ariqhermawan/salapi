@@ -57,7 +57,7 @@ export default function OrganizerActivityFeed({ handle, items, onRetry }: { hand
         // A seeded example cause reads in the viewer's language; any other cause as written.
         const causeTitle = item.cause.version === "v1" ? item.cause.title : seedCauseTitle({ routeId: route }, item.cause.title, locale);
         const title = item.kind === "update" ? item.title : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
-          : item.kind === "release" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: amount(item) }) : c("Started a cause");
+          : item.kind === "release" ? c(item.returned ? "{amount} goes back to donors" : item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: amount(item) }) : c("Started a cause");
         const confirmed = item.kind === "proof" || item.kind === "release";
         return <article key={item.id} className={styles.caItem} data-activity-kind={item.kind}>
           <span className={`${styles.caFace} ${styles.caOrg}`} aria-hidden="true"><Icon size={18} /></span>

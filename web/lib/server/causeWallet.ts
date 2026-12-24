@@ -2,12 +2,14 @@ import "server-only";
 
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { parseExchangeMemo } from "@/lib/cause-v5-money";
-import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
+import { CauseV5Refusal, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
-import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
+import { type CauseForwardPayment, parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
+import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { destinationRefusal } from "@/lib/server/causeV5Destination";
-import { readWithdrawal, saveForward } from "@/lib/server/causeV5Withdrawals";
+import { nextNumber, readPart, savePartPayment } from "@/lib/server/causeV5Returns";
+import { readReturning, readWithdrawal, saveForward } from "@/lib/server/causeV5Withdrawals";
 import { setupUsdcTrustlineAs, signedPaymentHash, submitSignedPayment } from "@/lib/server/stellar";
 import { ensureWalletAccount } from "@/lib/server/userWallet";
 import { decryptSecret, encryptSecret } from "@/lib/server/walletCrypto";
@@ -22,8 +24,8 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
  * The key is custodial and may briefly hold donation money, so this is the ONLY module that decrypts a cause wallet
  * secret, nothing it exports returns or logs that secret, and no error message carries key material.
  */
-// sendCauseForward is the only signer: it takes a withdrawal's id, never an amount or an address, and signs only the one
-// payment that saved row describes (parsedCauseForwardPayment).
+// Only signAndSend signs, for sendCauseForward and sendCauseReturn: each takes the id of a saved row, never an amount or an
+// address, and signs only the one payment that row describes (parsedCauseForwardPayment).
 
 const TABLE = "cause_wallets";
 const DRAFTS = "cause_campaign_v2_drafts";
@@ -132,31 +134,62 @@ export async function ensureCauseWalletReadyFor(
   await ensureCauseWalletReady({ draftId: data.draft_id, contractId, campaignId });
 }
 
-/** How long one exchange payment stays valid. After it, an envelope nobody has seen provably never lands. */
+/** How long one payment stays valid. After it, an envelope nobody has seen provably never lands. */
 const FORWARD_SECONDS = 120;
+
+type ReadyWallet = { public_key: string; secret_cipher: string };
+
+/** The wallet that holds a withdrawal's money. */
+async function walletOf(row: Pick<CauseV5WithdrawalRow, "ownerId" | "contractId" | "campaignId">): Promise<ReadyWallet> {
+  const { data: wallet, error } = await db().from(TABLE).select("public_key, secret_cipher").eq("owner_id", row.ownerId)
+    .eq("contract_id", row.contractId).eq("campaign_id", row.campaignId.toString()).eq("state", "ready").maybeSingle();
+  if (error || !wallet) throw new Error(UNAVAILABLE);
+  return wallet as ReadyWallet;
+}
+
+/** Signs one payment out of a cause wallet and submits it, only if `save` records its hashes first and answers that it may go.
+ *  True when Stellar confirmed it. */
+async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "source">, expectedSequence: bigint | null,
+  save: (payment: { hash: string; innerHash: string; sequence: string; maxTime: string }) => Promise<boolean>): Promise<boolean> {
+  const payment = { source: wallet.public_key, ...to };
+  const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence });
+  const transaction = parsedCauseForwardPayment(prepared.xdr, { ...payment, hash: prepared.hash });
+  transaction.sign(Keypair.fromSecret(secretOf(wallet)));
+  const saved = await save({ hash: signedPaymentHash(transaction), innerHash: prepared.hash, sequence: prepared.sequence, maxTime: prepared.maxTime });
+  return saved ? (await submitSignedPayment(transaction)).ok : false;
+}
 
 /**
  * Sends the exchange payment of a withdrawal whose money is in its cause wallet (`held`), once. The amount, address and
  * memo come from the saved row, and the payment's hashes are saved before it is submitted: a request that loses that
  * save sends nothing. The address is read again first: it may have started to ask for a memo, or lost its USDC line,
- * since the review. True when Stellar confirmed the payment. Any other outcome is unknown here, a refusal at sending
- * included: the caller settles the row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held` again.
+ * since the review. So is the cause, last of all: Salapi may have stopped it while the payment was signed. True when
+ * Stellar confirmed the payment. Any other outcome is unknown here, a refusal at sending included: the caller settles the
+ * row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held` again.
  */
 export async function sendCauseForward({ withdrawalId, ownerId }: { withdrawalId: string; ownerId: string }): Promise<boolean> {
   const row = await readWithdrawal(withdrawalId, ownerId);
   if (row?.status !== "held") return false;
-  const { data: wallet, error } = await db().from(TABLE).select("public_key, secret_cipher").eq("owner_id", ownerId)
-    .eq("contract_id", row.contractId).eq("campaign_id", row.campaignId.toString()).eq("state", "ready").maybeSingle();
-  if (error || !wallet) throw new Error(UNAVAILABLE);
+  const wallet = await walletOf(row);
   const memo = parseExchangeMemo(row.memo);
   if (memo.type === "invalid") throw new Error(UNAVAILABLE);
   const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, wallet.public_key], row.arrive);
   if (refusal) throw new CauseV5Refusal(refusal);
-  const payment = { source: wallet.public_key as string, destination: row.destination, amountStroops: row.arrive, memo };
-  const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence: row.forwardSequence });
-  const transaction = parsedCauseForwardPayment(prepared.xdr, { ...payment, hash: prepared.hash });
-  transaction.sign(Keypair.fromSecret(secretOf(wallet as { public_key: string; secret_cipher: string })));
-  const saved = await saveForward(row, { hash: signedPaymentHash(transaction), innerHash: prepared.hash,
-    sequence: prepared.sequence, maxTime: prepared.maxTime });
-  return saved ? (await submitSignedPayment(transaction)).ok : false;
+  return signAndSend(wallet, { destination: row.destination, amountStroops: row.arrive, memo }, row.forwardSequence, async payment =>
+    // Saved and not sent, it expires within minutes, and then the money is known to be in the cause wallet still.
+    await saveForward(row, payment) !== null && await readCauseV5(row.campaignId).then(cause => cause?.campaign.frozenAt === null, () => false));
+}
+
+/**
+ * Pays one donor their part of a withdrawal Salapi stopped, once, from the cause wallet that holds it. Who is paid and how
+ * much come from the saved row, and only for a withdrawal that goes back to its donors (`returning`), which can never go to
+ * an exchange again. The caller asked whether that wallet can take USDC. The answer means what sendCauseForward's does:
+ * settlePart (lib/server/causeV5Returns.ts) records what became of it.
+ */
+export async function sendCauseReturn({ returnId }: { returnId: string }): Promise<boolean> {
+  const part = await readPart(returnId);
+  const withdrawal = part?.status === "waiting" ? await readReturning(part.withdrawalId) : null;
+  if (!part?.wallet || !withdrawal) return false;
+  return signAndSend(await walletOf(withdrawal), { destination: part.wallet, amountStroops: part.units, memo: { type: "none" } }, await nextNumber(withdrawal),
+    async payment => await savePartPayment(part, payment) !== null);
 }

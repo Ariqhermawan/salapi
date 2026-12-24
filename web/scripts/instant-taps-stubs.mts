@@ -4,7 +4,7 @@
 // modules.
 const PRIVATE_KEYS = {
   homeWallet: "home-wallet", homeHandle: "home-handle", activity: "/api/account/activity", spending: "/api/account/spending",
-  receive: "/api/account/receive", you: "you-overview", photo: "account-photo", causeNotices: "inbox-cause-notices",
+  receive: "/api/account/receive", you: "you-overview", yourCauses: "your-causes", photo: "account-photo", causeNotices: "inbox-cause-notices",
 };
 const privateCache = {
   PRIVATE_KEYS, vaultPoolKey: (vaultKey: string) => `vault-pool:${vaultKey}`, PRIVATE_CACHE_INVALIDATED: "salapi:private-read-invalidated", FRESH_READ_HEADER: "x-salapi-fresh",

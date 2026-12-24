@@ -54,7 +54,7 @@ test("no page draws anything under the menu, and its title stands level with it,
   const wider = new Set<string>();
   for (const locale of ["en", "tl", "id", "vi"]) {
     await cookies(page, baseURL!, locale);
-    for (const path of ["/app", "/causes", "/activity", "/you", "/learn", "/vault", "/notifications", "/saved", "/manage", "/you/account"]) {
+    for (const path of ["/app", "/causes", "/activity", "/you", "/learn", "/vault", "/notifications", "/saved", "/you/account"]) {
       await page.goto(path);
       await expect(page.locator("#app-content :is(h1, [data-testid=home-wordmark])").first(), path).toBeVisible({ timeout: 30_000 });
       for (const [width, height] of [1024, 1240, 1366, 1500, 1707].flatMap(width => [[width, 768], [width, 960]])) {

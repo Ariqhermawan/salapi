@@ -79,7 +79,7 @@ export function sendBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, r
 
 /** A payment already went, or is on its way, to this address (with its memo), and the organizer has not said they saw it. */
 function waitsToBeSeen(rows: CauseV5WithdrawalRow[], key: string | null): boolean {
-  return rows.some(row => row.status !== "not_withdrawn" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
+  return rows.some(row => row.status !== "not_withdrawn" && row.status !== "returning" && row.first && !row.seen && destinationKey(row.destination, row.memo) === key)
     && !verifiedDestinations(rows).has(key ?? "");
 }
 
@@ -89,7 +89,7 @@ function waitsToBeSeen(rows: CauseV5WithdrawalRow[], key: string | null): boolea
  */
 export function addressBlock(campaign: Pick<CauseV5Campaign, "frozenAt">, { rows, reports }: Pick<CauseV5OrganizerInput, "rows" | "reports">,
   row: CauseV5WithdrawalRow, destination: { address: string; memo: string }): CauseV5BlockReason | null {
-  if (row.status !== "held") return "withdrawal_in_flight";
+  if (row.status !== "held") return row.status === "returning" ? "frozen" : "withdrawal_in_flight";
   return sendBlock(campaign, { rows, reports })
     ?? (waitsToBeSeen(rows!.filter(other => other.id !== row.id), destinationKey(destination.address, destination.memo)) ? "arrival_not_confirmed" : null);
 }

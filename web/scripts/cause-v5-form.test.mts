@@ -10,6 +10,7 @@ import { GIVE_NOW, giveView, refundStatus } from "../lib/cause-v5-give-preview.t
 import { CAUSE_V5_COPY, causeV5Copy, exchangeName } from "../lib/i18n/cause-v5.ts";
 import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
 import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy } from "../lib/i18n/cause-v5-refund.ts";
+import { CAUSE_V5_RETURNS_COPY } from "../lib/i18n/cause-v5-returns.ts";
 import { causeV5Rules } from "../lib/i18n/cause-v5-rules.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
@@ -166,7 +167,7 @@ test("the page points at one next step, and never at one a stopped cause has clo
 
 test("every sentence is there in four languages, with the same figures and no dash or test wording", () => {
   const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
-  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY), ...Object.entries(CAUSE_V5_REFUND_COPY)]) {
+  for (const [english, words] of [...Object.entries(CAUSE_V5_COPY), ...Object.entries(CAUSE_V5_GIVE_COPY), ...Object.entries(CAUSE_V5_REFUND_COPY), ...Object.entries(CAUSE_V5_RETURNS_COPY)]) {
     assert.equal(words.length, 3, english);
     for (const text of [english, ...words]) {
       assert.ok(text.trim(), english);
@@ -180,7 +181,8 @@ test("Donate never promises a refund: those words are only on a cause whose refu
   const read = (name: string) => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
   const donating = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen"].map(read).join("\n"), page = ["cause-v5/DonorScreen", "cause-v5/MoneyWent", "cause-v5/RefundCard"].map(read).join("\n");
   const screens = donating + page;
-  assert.ok(!donating.includes("cause-v5-refund"));
+  assert.doesNotMatch(donating, /cause-v5-(?:refund|returns)/);
+  for (const english of Object.keys(CAUSE_V5_RETURNS_COPY)) assert.ok((page + read("cause-v5/ManageScreen")).includes(JSON.stringify(english)), `unused: ${english}`);
   for (const english of Object.keys(CAUSE_V5_REFUND_COPY)) assert.ok(page.includes(JSON.stringify(english)), `unused: ${english}`);
   for (const english of Object.keys(CAUSE_V5_GIVE_COPY)) {
     assert.doesNotMatch(english, /refund|money back/i);
