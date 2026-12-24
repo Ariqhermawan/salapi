@@ -3,7 +3,7 @@
 import {
   RiArrowDownLine, RiArrowLeftSLine, RiArrowRightSLine, RiBearSmileLine, RiBrushLine, RiCheckLine, RiDropLine,
   RiExternalLinkLine, RiFileCopyLine, RiFloodLine, RiGraduationCapLine, RiGroupLine, RiHandHeartLine, RiHeartPulseLine,
-  RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiPercentLine, RiQuestionLine, RiRestaurantLine, RiShareLine, RiUser3Line, RiWalletLine,
+  RiHome4Line, RiInformationFill, RiLeafLine, RiParentLine, RiQuestionLine, RiRestaurantLine, RiShareLine, RiUser3Line, RiWalletLine,
 } from "@remixicon/react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -196,10 +196,12 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   const gift = kind === "donation";
   // A USDC viewer's XLM gift with no dollars from its time shows no split: its parts would only be XLM.
   const split = atTime && !atTime.usd ? null : causeDonationSplit(receipt);
+  // Salapi's one fee of 2% (Ariq, 25 Dec 2026): the contract's two parts of 1%, added in units before any rounding.
+  const giftFee = split ? split.vault + split.platform : 0n;
   // The tipper's tip through the tip router (lib/server/organizerTips.ts folds its three transfers into this one row).
   const tipParts = !gift && !incoming && receipt.tip?.vaultUnits && receipt.tip.salapiUnits ? {
     organizer: BigInt(receipt.amountStroops) - BigInt(receipt.tip.vaultUnits) - BigInt(receipt.tip.salapiUnits),
-    vault: BigInt(receipt.tip.vaultUnits), salapi: BigInt(receipt.tip.salapiUnits) } : null;
+    salapi: BigInt(receipt.tip.vaultUnits) + BigInt(receipt.tip.salapiUnits) } : null;
   // The poster keeps the legacy Circles cover only (a same-origin file it can draw on a canvas).
   const cover = gift && context?.type === "campaign-donation" ? vaultCircleCover(context.circleId) : null;
   // The cause's verified cover (source ReceiptView + ActivityCard), the icon of the gift's "To" row.
@@ -252,15 +254,21 @@ export default function TransferActivityDetail({ receipt, address, identities, u
   }
 
   // Owner decisions (9 Dec 2026): a gift's receipt reads like donate Review, on Review's own cards: From, then To (the
-  // cause, which opens it) with an arrow between them, the organizer, Disaster Vault and platform shares, then the
+  // cause, which opens it) with an arrow between them, the organizer's and Salapi's shares, then the
   // highlighted "Cause receives", each with its share of the gift under it (causeDonationShares, as Review) and the same
   // info button as Review. Amounts stay exact. The receipt carries no organizer identity, so the organizer is a person
   // mark. The top amount is the gift, so there is no Total row.
-  const shares = split ? causeDonationShares({ gross: split.gross, vault: split.vault, salapi: split.platform, organizer: split.organizer }, locale) : null;
+  const shares = split ? causeDonationShares({ gross: split.gross, vault: 0n, salapi: giftFee, organizer: split.organizer }, locale) : null;
   const row = `${review.row} ${styles.line}`;
   const c = causeCopy(locale);
   const infoButton = (key: DonorFeeInfoKey, label: string) => <span className={review.slot}>
     <button type="button" className={review.info} aria-label={label} aria-haspopup="dialog" onClick={() => setInfo(key)}><RiInformationFill size={18} aria-hidden /></button></span>;
+  const feeRow = (units: bigint, share: string | undefined) => <div className={row} data-receipt-split="platform"><span className={`${review.rowIcon} ${review.platformIcon}`} aria-hidden>
+    {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark, as on Review */}
+    <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
+    <span className={review.rowMain}><strong>Salapi</strong><small>{t("platformFee")}</small></span>
+    <strong className={review.value}>{splitAmount(units)}<small>{share}</small></strong>
+    {infoButton("platform", c("What is the platform fee?"))}</div>;
   const causeBody = <>
     {cardCover ? <MediaImg className={styles.causeCover} src={cardCover} alt="" aria-hidden="true" width={40} height={40} decoding="async" sizes="40px" maxWidth={256} />
       : <span className={review.rowIcon} aria-hidden><CategoryMark category={context?.category} /></span>}
@@ -298,16 +306,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
           <span className={review.rowMain}><strong>{t("organizerFee")}</strong></span>
           <strong className={review.value}>{splitAmount(split.organizer)}<small>{shares?.organizer}</small></strong>
           {infoButton("organizer", c("What is the organizer fee?"))}</div>
-        <div className={row} data-receipt-split="vault"><span className={`${review.rowIcon} ${review.vaultIcon}`} aria-hidden>
-          {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Review */}
-          <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-          <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
-          <strong className={review.value}>{splitAmount(split.vault)}<small>{shares?.vault}</small></strong>
-          {infoButton("vault", c("What is the disaster relief share?"))}</div>
-        <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
-          <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
-          <strong className={review.value}>{splitAmount(split.platform)}<small>{shares?.salapi}</small></strong>
-          {infoButton("platform", c("What is the platform fee?"))}</div>
+        {feeRow(giftFee, shares?.salapi)}
       </section>
       <section className={`${review.breakdown} ${review.causeReceives}`}><div className={row} data-receipt-split="cause">
         <span className={`${review.rowIcon} ${review.receiveIcon}`} aria-hidden><RiHandHeartLine size={22} /></span>
@@ -364,15 +363,8 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       {tipParts ? <section className={review.breakdown}>
         <div className={row} data-receipt-split="organizer"><span className={review.person} aria-hidden><RiUser3Line size={20} /></span>
           <span className={review.rowMain}><strong>{t("organizerGets")}</strong></span>
-          <strong className={review.value}>{splitAmount(tipParts.organizer)}<small>98%</small></strong></div>
-        <div className={row} data-receipt-split="vault"><span className={`${review.rowIcon} ${review.vaultIcon}`} aria-hidden>
-          {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Review */}
-          <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-          <span className={review.rowMain}><strong>{t("disasterVault")}</strong></span>
-          <strong className={review.value}>{splitAmount(tipParts.vault)}<small>1%</small></strong></div>
-        <div className={row} data-receipt-split="platform"><span className={review.rowIcon} aria-hidden><RiPercentLine size={20} /></span>
-          <span className={review.rowMain}><strong>{t("platformFee")}</strong></span>
-          <strong className={review.value}>{splitAmount(tipParts.salapi)}<small>1%</small></strong></div>
+          <strong className={review.value}>{splitAmount(tipParts.organizer)}<small>98%</small></strong><span className={review.slot} /></div>
+        {feeRow(tipParts.salapi, "2%")}
       </section> : null}
       {ids}
       {hiddenTipper ? <p className={styles.note} data-anonymous-tip-note="">{t("anonymousTipNote")}</p> : null}
@@ -386,9 +378,9 @@ export default function TransferActivityDetail({ receipt, address, identities, u
       poster={() => drawDonationGiftPoster(cover, {
         amountLine: t("giftAmount", { amount: posterAmount(receipt.amountStroops) }),
         destination: t("giftTo", { title: peer }),
-        details: split ? [t("giftVault", { amount: posterAmount(split.vault) })] : [],
+        details: split ? [t("giftFee", { amount: posterAmount(giftFee) })] : [],
       }, "story")} /> : null}
-    {gift && split ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={splitAmount(split.vault)} /> : null}
+    {gift && split || tipParts ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} tip={!!tipParts} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
       amount={transferShareAmount(receipt, marketAmount, noValue)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
       at={receipt.createdAt} tip={!incoming && Boolean(receipt.tip)} /> : null}
