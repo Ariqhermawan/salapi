@@ -19,6 +19,10 @@
 -- anon and authenticated get nothing. Apply before the code that uses it: without the table the panel says the history could
 -- not be read.
 --
+-- kind and action are what the app's rules said when the row was copied. After a change to those rules (PAYERS in
+-- web/lib/server/adminFeeWallets.ts says which) the owner empties the table, and the next cron fills it again from Horizon:
+--   truncate public.fee_ledger;
+--
 -- Rollback (down). Everything in it can be read from Horizon again:
 --   drop table if exists public.fee_ledger;
 

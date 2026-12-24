@@ -9,8 +9,15 @@ import { STELLAR_TESTNET_USDC, usdcToUnitsExact } from "@/lib/usdc";
 // moved, and the rule that says which transfer is a Salapi fee. No key is read from the wallets table anywhere in this
 // feature: a fee wallet moves only with a key of its own in the server's settings (lib/server/feeWalletMoves.ts).
 
-/** The contracts that pay Salapi's fees. A new Cause contract or tip router in CONTRACTS counts by its name; the two retired
- *  Cause v5 deployments (docs/operations/deployments.md) are in no constant any more. */
+/**
+ * The contracts that pay Salapi's fees. A new Cause contract or tip router in CONTRACTS counts by its name; the two retired
+ * Cause v5 deployments (docs/operations/deployments.md) are in no constant any more.
+ *
+ * The ledger keeps what these rules said on the day a move was copied. A fee that came in before its contract was known here is
+ * stored as "other", and the hourly cron answers 503 for it once the contract is known. The repair is the owner's, in the
+ * database: `truncate public.fee_ledger;`. The next cron copies every move from Stellar again, by the rules as they are now.
+ * The same after a change to feeArrival below, or to the names in ACT (lib/server/feeLedger.ts), which no check finds.
+ */
 const PAYERS: ReadonlyMap<string, "cause" | "tip"> = new Map([
   ...Object.entries(CONTRACTS).filter(([name]) => /^(?:causeCampaign|tipRouter)/.test(name)).map(([name, id]): [string, "cause" | "tip"] => [id, name.startsWith("tip") ? "tip" : "cause"]),
   ["CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK", "cause"], ["CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2", "cause"],

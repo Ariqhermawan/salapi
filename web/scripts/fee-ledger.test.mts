@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Account, Address, Asset, Keypair, nativeToScVal, Networks, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Asset, Claimant, Keypair, nativeToScVal, Networks, Operation, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import type { FeeLedger } from "../lib/admin-money.ts";
 import { appRequire } from "./app-require.ts";
 
@@ -46,7 +46,8 @@ function fromFixture([hash, paging, at, charged, source, bump, fn, ...args]: Spo
 }
 /** Friendbot made the sponsor's account with 10,000 XLM: the only transaction in its list that somebody else paid for. */
 const TOP_UP: Json = { hash: "cb16bbca610b3225911a5888108c3b8f1bf589d0c4dc0c42824c827474709552", paging_token: "26370416297656320", created_at: "2026-12-08T09:40:54Z", successful: true,
-  source_account: OTHER, fee_account: OTHER, fee_charged: "100", envelope_xdr: "not needed" };
+  source_account: OTHER, fee_account: OTHER, fee_charged: "100",
+  envelope_xdr: sponsoredTx({ hash: "", paging: "", at: "", charged: "", source: OTHER, bump: null, operations: [Operation.createAccount({ destination: SPONSOR, startingBalance: "10000" })] }).envelope_xdr };
 const TOP_UP_EFFECTS = [{ account: SPONSOR, type: "account_created", starting_balance: "10000.0000000" }, { account: OTHER, type: "account_debited", asset_type: "native", amount: "10000.0000000" }, { account: SPONSOR, type: "signer_created" }];
 const HISTORY = [TOP_UP, ...FIX.sponsored.map(fromFixture)];
 const LAST = BigInt(String(HISTORY.at(-1)!.paging_token));
@@ -61,8 +62,9 @@ const NUMBERS = ["event_id", "units", "amount_units", "tip_units", "campaign_id"
 const sql = read("../supabase/migrations/20261225110000_fee_ledger.sql");
 const KINDS = [.../kind in \(([^)]+)\)/.exec(sql)![1].matchAll(/'(\w+)'/g)].map(([, kind]) => kind);
 type World = ReturnType<typeof world>;
-function world(setup: { env?: Record<string, string>; missing?: boolean } = {}) {
-  const rows: Json[] = [], saved: Record<string, Json[]> = {}, errors: string[] = [], asked: string[] = [];
+/** `rows`: what an earlier build left in the table. `contracts`: the contracts this build knows. */
+function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: Json[]; contracts?: Record<string, string> } = {}) {
+  const rows: Json[] = setup.rows ?? [], saved: Record<string, Json[]> = {}, errors: string[] = [], asked: string[] = [];
   const db = { missing: setup.missing ?? false, inserts: 0, failInsert: (() => false) as () => boolean, unreadable: "" };
   const clock = { ahead: 0, perRead: 0 };
   class FakeDate extends Date {
@@ -116,7 +118,10 @@ function world(setup: { env?: Record<string, string>; missing?: boolean } = {}) 
     if (status) return json({}, status);
     if (list) clock.ahead += clock.perRead;
     if (kind === "operations") return chain.operations.has(id) ? json(chain.operations.get(id)) : json({}, 404);
-    if (kind === "transactions") return json({ _embedded: { records: chain.effects.get(id) ?? [] } });
+    if (kind === "transactions") {
+      const effects = (chain.effects.get(id) ?? []).map((effect, n): Json => ({ ...effect, paging_token: `${n + 1}` })), after = Number(url.searchParams.get("cursor") ?? 0);
+      return json({ _embedded: { records: effects.slice(after, after + Math.min(200, Number(url.searchParams.get("limit") ?? 10))) } });
+    }
     assert.equal(kind, "accounts");
     if (!list) {
       chain.onBalance(id);
@@ -131,7 +136,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean } = {}) 
   }
 
   const load = appRequire({ globals: { fetch, Date: FakeDate, console: { ...console, error: (...parts: unknown[]) => errors.push(parts.join(" ")) }, process: { ...process, env: { NETWORK_FEE_SPONSOR_PUBLIC: SPONSOR, CRON_SECRET: "s".repeat(40), ...setup.env } } },
-    stubs: { "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } });
+    stubs: { ...(setup.contracts && { "@/lib/server/stellar": { CONTRACTS: setup.contracts } }), "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } });
   const loadFeeLedger = (options?: { cron?: boolean }) => load<{ loadFeeLedger(options?: { cron?: boolean }): Promise<FeeLedger> }>("@/lib/server/feeLedger").loadFeeLedger(options);
   const cron = (auth = `Bearer ${"s".repeat(40)}`, query = "") => load<{ GET(request: Request): Promise<Response> }>("@/app/api/cron/fee-ledger/route").GET(new Request(`https://salapi.app/api/cron/fee-ledger${query}`, { headers: { authorization: auth } }));
   /** The next transaction of the sponsor's list, and its fee out of the balance. */
@@ -215,6 +220,19 @@ test("a second run adds nothing, starts exactly at the newest stored row, and re
   assert.deepEqual(cursors(w, MAIN), ["0"], "a wallet with no USDC move yet is read from its first");
 });
 
+test("a fee copied before its contract was known here: the balance still adds up, so the cron says it, until the owner empties the table", async () => {
+  const older = Object.fromEntries(Object.entries(appRequire()<{ CONTRACTS: Record<string, string> }>("@/lib/server/stellar").CONTRACTS).filter(([, id]) => id !== V5));
+  const fees = (rows: readonly { kind: string; units: bigint }[]) => sum(rows.filter(row => row.kind !== "network_fee" && row.kind !== "other"));
+  const before = world({ contracts: older }), wrong = await before.loadFeeLedger();
+  assert.deepEqual(gaps(wrong), PROVEN); assert.equal(fees(wrong.rows), 11_099_999n, "the six halves of three withdrawals are missing, and no gap tells");
+  const after = world({ rows: before.rows }), answer = await after.cron();
+  assert.equal(answer.status, 503); assert.equal((await answer.json()).caughtUp, false);
+  assert.match(after.errors.join("\n"), /GBPAVU\w+ has 3 stored rows that are something else by today's rules/);
+  assert.equal(fees((await after.loadFeeLedger()).rows), 11_099_999n, "a stored row is never changed by the app");
+  after.rows.length = 0;
+  assert.equal((await after.cron()).status, 200); assert.equal(fees((await after.loadFeeLedger()).rows), 21_099_997n);
+});
+
 test("a missing row shows as a gap of exactly its amount, and the cron finds it again", async () => {
   const w = world(); await w.loadFeeLedger();
   const lost = w.rows.findIndex(row => row.account === FORMER && row.kind === "tip"), [row] = w.rows.splice(lost, 1), count = w.rows.length;
@@ -286,8 +304,9 @@ test("a slow Horizon: a page view stores what it read and stops in time; the cro
 
 test("a table that is missing or cannot be read is an error, never an empty ledger; the cron says 503", async () => {
   const w = world({ missing: true });
-  await assert.rejects(w.loadFeeLedger()); assert.deepEqual(w.asked, [], "Horizon is not asked for rows that cannot be kept");
+  await assert.rejects(w.loadFeeLedger(), /table does not exist yet/); assert.deepEqual(w.asked, [], "Horizon is not asked for rows that cannot be kept");
   const response = await w.cron(); assert.equal(response.status, 503); assert.equal((await response.json()).ok, false);
+  const broken = world(); broken.db.unreadable = "fee_ledger"; await assert.rejects(broken.loadFeeLedger(), /unavailable/, "another failure is not called a missing table");
 });
 
 test("a record of the app that cannot be read stops the run instead of writing a guess", async () => {
@@ -315,8 +334,19 @@ test("a withdrawal pays 0.25 USDC in its second operation: the fee, who paid it 
   w.chain.operations.set(String(id), pay(0n, OTHER, "12.5000000")); w.chain.lists.get(MAIN)!.push(pay(1n, MAIN, "0.2500000")); w.chain.usdc.set(MAIN, 2_500_000n);
   const hash = w.sponsor(9, DONOR, [Operation.payment({ destination: OTHER, amount: "12.5", asset: USDC }), Operation.payment({ destination: MAIN, amount: "0.25", asset: USDC })]);
   const ledger = await w.loadFeeLedger();
-  assert.deepEqual(at(ledger, hash).map(row => [row.kind, row.action, row.units, row.amountUnits, row.payerWallet, row.toWallet]).sort(), [["network_fee", "withdraw", -300n, 125_000_000n, DONOR, OTHER], ["withdrawal_fee", null, 2_500_000n, 125_000_000n, DONOR, OTHER]]);
+  assert.deepEqual(at(ledger, hash).map(row => [row.kind, row.action, row.units, row.amountUnits, row.payerWallet, row.toWallet]).sort(), [["network_fee", "withdraw", -300n, 127_500_000n, DONOR, OTHER], ["withdrawal_fee", null, 2_500_000n, 127_500_000n, DONOR, OTHER]], "what they withdrew: the 12.5 that arrived and the fee");
   assert.deepEqual(gaps(ledger), PROVEN);
+});
+
+test("0.25 USDC from somebody as the second operation of any other transaction is their own money, not a fee", async () => {
+  const id = 28_000_000_000_000_001n, base = { transaction_successful: true, created_at: "2026-12-26T01:00:00Z", transaction_hash: hashOf(9) };
+  for (const first of [{ type: "manage_data", source_account: OTHER }, { ...move(DONOR, OTHER, 50_000_000n), type: "payment" }, { ...move(OTHER, DONOR, 50_000_000n), type: "payment", asset_code: "EURC" }]) {
+    const w = world(); w.chain.operations.set(String(id), { ...first, id: String(id) });
+    w.chain.lists.get(FORMER)!.push({ ...move(OTHER, FORMER, 2_500_000n), ...base, type: "payment", source_account: OTHER, id: String(id + 1n), paging_token: String(id + 1n) }); w.chain.usdc.set(FORMER, 1_156_099_998n + 2_500_000n);
+    const ledger = await w.loadFeeLedger();
+    assert.deepEqual(at(ledger, hashOf(9)).map(row => [row.kind, row.units, row.payerWallet]), [["other", 2_500_000n, OTHER]]); assert.deepEqual(gaps(ledger), PROVEN);
+    assert.equal((await w.loadFeeLedger({ cron: true })).caughtUp, true, "and the cron agrees with itself");
+  }
 });
 
 test("one operation with two transfers to the same wallet is two rows, and only the fee among them is a fee", async () => {
@@ -375,6 +405,36 @@ test("the sponsor's own XLM: a top-up and money taken out are rows beside the fe
   assert.deepEqual(brief(panel), [[0, "network_fee", "send", -300n, 1_000_000n, SECOND]], "money moved from the panel is Salapi's own, not a person's");
   assert.deepEqual(brief(back), [[0, "network_fee", "refund", -300n, 30_000_000n, ORGANIZER]]);
   assert.deepEqual(gaps(ledger), PROVEN);
+});
+
+test("XLM sent to the sponsor through the token contract, in a transaction it paid for itself, is a row too", async () => {
+  const w = world(), sent = w.sponsor(1, DONOR, [call(XLM_SAC, "transfer", addr(DONOR), addr(SPONSOR), i128("50000000"))]);
+  w.chain.effects.set(sent, [{ account: DONOR, type: "account_debited", asset_type: "native", amount: "5.0000000" }, { account: SPONSOR, type: "account_credited", asset_type: "native", amount: "5.0000000" }]); w.chain.xlm += 50_000_000n;
+  const between = w.sponsor(2, DONOR, [call(XLM_SAC, "transfer", addr(DONOR), addr(OTHER), i128("50000000"))]);
+  const ledger = await w.loadFeeLedger();
+  assert.deepEqual(at(ledger, sent).map(row => [row.leg, row.kind, row.units]), [[0, "network_fee", -300n], [1, "other", 50_000_000n]]); assert.deepEqual(gaps(ledger), PROVEN);
+  assert.ok(!w.asked.some(path => path.startsWith(`transactions/${between}/`)), "a transfer between two people costs no other read");
+});
+
+test("strangers who only name the sponsor in their own transactions cost nothing and hold nobody up", async () => {
+  const w = world(); await w.loadFeeLedger(); w.asked.length = 0;
+  for (let n = 1; n <= 250; n++) w.sponsor(n, OTHER, [Operation.createClaimableBalance({ asset: Asset.native(), amount: "0.0000001", claimants: [new Claimant(SPONSOR)] }) as unknown as Op], { fee_account: OTHER });
+  const real = w.sponsor(251, DONOR, [call(USDC_SAC, "transfer", addr(DONOR), addr(OTHER), i128("5"))]);
+  w.clock.perRead = 200;
+  const ledger = await w.loadFeeLedger();
+  assert.equal(ledger.caughtUp, true); assert.equal(at(ledger, real).length, 1); assert.deepEqual(gaps(ledger), PROVEN);
+  assert.equal(w.asked.filter(path => path.startsWith("transactions/")).length, 0);
+  // An envelope that cannot be read, or a contract of their own, could have moved the sponsor's XLM: those are looked up.
+  const odd = [w.sponsor(252, OTHER, [Operation.bumpSequence({ bumpTo: "9" }) as unknown as Op], { fee_account: OTHER, envelope_xdr: "of a later protocol" }), w.sponsor(253, OTHER, [call(V2, "anything")], { fee_account: OTHER })];
+  assert.equal((await w.loadFeeLedger()).caughtUp, true);
+  assert.deepEqual(w.asked.filter(path => path.startsWith("transactions/")).map(path => path.split("/")[1]).sort(), odd.sort());
+});
+
+test("a transaction with more than 200 effects is added up to its last one", async () => {
+  const w = world(), many = w.sponsor(1, OTHER, [Operation.payment({ destination: SPONSOR, amount: "0.0000001", asset: Asset.native() })], { fee_account: OTHER });
+  w.chain.effects.set(many, Array.from({ length: 200 }, () => [{ account: OTHER, type: "account_debited", asset_type: "native", amount: "0.0000001" }, { account: SPONSOR, type: "account_credited", asset_type: "native", amount: "0.0000001" }]).flat()); w.chain.xlm += 200n;
+  const ledger = await w.loadFeeLedger();
+  assert.deepEqual(at(ledger, many).map(row => row.units), [200n]); assert.deepEqual(gaps(ledger), PROVEN);
 });
 
 // ── The cron and the table ──
