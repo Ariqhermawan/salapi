@@ -67,7 +67,7 @@ export function data(rows: readonly FeeRow[] = seven(), over: Partial<MoneyData>
   };
   const latest = new Map(users.map(item => [item.id, { wallet: null, username: "x", txSent: item.id === id(1) ? 9 : 1 }]));
   return { ledger: ledger(rows), accounts: { users, person }, causes: new Map([["CCAUSE:7", "Buku untuk <b>desa</b>"]]), now: NOW, limits: LIMITS, moves: MOVES,
-    snapshot: { day: "2026-12-25", capturedAt: "2026-12-24T17:20:00Z", latest, weekAgoDay: null, weekAgo: null }, ...over };
+    snapshot: { day: "2026-12-25", capturedAt: "2026-12-24T17:20:00Z", latest, weekAgoDay: null, weekAgoAt: null, weekAgo: null }, ...over };
 }
 /** More real people, `real(3)` is @orang3. */
 export const real = (n: number) => ({ name: `orang${n}`, wallet: wallet(`orang${"abcdefghij"[n]}`), user: user(10 + n) });

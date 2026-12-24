@@ -188,7 +188,7 @@ export function renderFeeWalletsPanel(viewer: AdminViewer, data: FeeWalletsData,
 
 /** One move: its review with Konfirmasi, or what became of it. */
 export function renderFeeMove(viewer: AdminViewer, move: FeeMove | null, now: Date, problem?: FeeMoveProblem): SafeHtml {
-  const page = (title: string, body: SafeHtml) => renderShell(viewer, "/", html`
+  const page = (title: string, body: SafeHtml) => renderShell(viewer, "fee-wallets", html`
     <header class="head"><div><a class="back" href="${adminFeeWalletsUrl()}#pindah">← Fee masuk</a><h1>${title}</h1></div></header>
     ${problem ? notice(PROBLEM[problem]) : ""}${body}`);
   if (!move) return page("Pemindahan", problem ? html`` : notice(PROBLEM.gone));

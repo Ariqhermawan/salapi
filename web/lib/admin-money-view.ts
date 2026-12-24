@@ -5,7 +5,7 @@ import { renderFeeMoves, FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, typ
 import { runwayDays, type GasFeeData } from "./admin-gas-fee.ts";
 import { html, SafeHtml } from "./admin-html.ts";
 import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
-import { accountSegment, activationFunnel, wibDay, type AdminAuthUser, type SnapshotState } from "./admin-users.ts";
+import { accountSegment, activationFunnel, onlyReal as realOf, wibDay, type AdminAuthUser, type Real, type SnapshotState } from "./admin-users.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 
 /** The gas sponsor's setting and account. What loadGasFeeData() returns fits as it is. */
@@ -27,12 +27,8 @@ export type MoneyData = {
 };
 
 // ---------- real accounts only ----------
-declare const REAL: unique symbol;
-/** Every headline, flow, chart and list of people takes this type, and only onlyReal() makes it. */
-export type Real<T> = T & { readonly [REAL]: true };
-export function onlyReal<T extends { segment: Segment }>(rows: readonly T[]): Real<T>[] {
-  return rows.filter((row): row is Real<T> => row.segment === "real");
-}
+/** Every headline, flow, chart and list of people takes Real rows, and only onlyReal() makes them. */
+export const onlyReal = <T extends { segment: Segment }>(rows: readonly T[]): Real<T>[] => realOf(rows, row => row.segment);
 
 // ---------- words ----------
 type FlowKey = "fees" | "gas";
@@ -613,7 +609,7 @@ function overview(D: Desk, q: Query): SafeHtml {
   const ends = [...Object.entries(FEE_ENDS), ["sponsor", D.ends.gas.sponsor] as const], partial = D.partial.fees || D.partial.gas;
   const rest = (key: FlowKey) => { const out = D.rows[key].filter(isOut); return html`<p class="quiet">Hanya orang asli yang digambar.${out.length > 0 && ` Tidak ikut: ${outWords(out)}, ${text(sum(out))} ${FLOWS[key].unit}.`}</p>`; };
   const accounts = D.accounts.users.map(user => ({ segment: accountSegment(user), user, day: wibDay(user.created_at), u: 1n })), real = onlyReal(accounts), left = [...new Set(accounts.filter(item => item.segment !== "real").map(item => SEGMENT[item.segment]))];
-  const { snapshot } = D.data, funnel = activationFunnel(real.map(item => item.user), snapshot ?? null, D.now), persons = (n: bigint) => int(n);
+  const { snapshot } = D.data, funnel = activationFunnel(realOf(D.accounts.users, accountSegment), snapshot ?? null, D.now), persons = (n: bigint) => int(n);
   const steps: [string, number][] = [["terdaftar", funnel.registered], ...(snapshot ? [["punya username", funnel.username], ["pernah bertransaksi", funnel.transacted], ["bertransaksi 3 kali lebih", funnel.regular]] as [string, number][] : [])];
   const edge = (i: number) => px(50 - steps[Math.min(i, steps.length - 1)][1] / Math.max(1, steps[0][1]) * 44);
   const upper = steps.map((_, i) => `H${i * 100 + 62}C${i * 100 + 88} ${edge(i)} ${i * 100 + 74} ${edge(i + 1)} ${i * 100 + 100} ${edge(i + 1)}`).join("");
@@ -647,7 +643,7 @@ export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: UR
   const readable = D && (["fees", "gas"] as const).every(flow => D.rows[flow].length || !D.partial[flow] || q.key && q.key !== flow);
   // What stopped a move is still said, whatever else could not be read.
   const main = !D || !readable ? html`${broken(q, data.now)}${q.key === "fees" && data.moves && data.asked?.problem && renderFeeMoves(data.moves, () => null, data.asked)}` : q.key ? moneyPage(D, q.key, q) : overview(D, q);
-  return { title: `${q.key ? FLOWS[q.key].name : "Ringkasan"} · Salapi Admin`, status: D && readable ? 200 : 503, body: renderShell(viewer, "/", html`<style>${new SafeHtml(STYLES)}</style>${main}`) };
+  return { title: `${q.key ? FLOWS[q.key].name : "Ringkasan"} · Salapi Admin`, status: D && readable ? 200 : 503, body: renderShell(viewer, q.key ? FLOWS[q.key].section : "", html`<style>${new SafeHtml(STYLES)}</style>${main}`) };
 }
 
 // ---------- look ----------
