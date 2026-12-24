@@ -127,16 +127,17 @@ function signatureOf(row: { user_signature?: unknown; user_signer?: unknown }) {
 
 export type PendingPasskeyReview = {
   id: string; action: ConfirmationIntentAction; walletAddress: string; transactionXdr: string; expiresAt: string;
-  signer: string; signed: boolean;
+  /** The key that must sign, and the Turnkey organization that holds it. */
+  signer: string; subOrgId: string; signed: boolean;
 };
 
-/** The signed-in owner's passkey wallet (custody 'turnkey') and its signing key, or null for any other wallet. */
-async function passkeyWalletSigner(ownerId: string, address: string): Promise<string | null> {
+/** The signing key of the signed-in owner's passkey wallet (custody 'turnkey'), or null for any other wallet. */
+async function passkeyWalletSigner(ownerId: string, address: string): Promise<{ signer: string; subOrgId: string } | null> {
   const { data, error } = await createSupabaseAdmin().from("wallets")
-    .select("public_key, custody, signer_public_key").eq("user_id", ownerId).maybeSingle();
+    .select("public_key, custody, signer_public_key, turnkey_sub_org_id").eq("user_id", ownerId).maybeSingle();
   if (error) throw new Error("The confirmation service is unavailable. Nothing was signed.");
   return data?.custody === "turnkey" && data.public_key === address && typeof data.signer_public_key === "string"
-    ? data.signer_public_key : null;
+    ? { signer: data.signer_public_key, subOrgId: String(data.turnkey_sub_org_id ?? "") } : null;
 }
 
 /** An open review of the signed-in passkey wallet, as wallet.salapi.app shows it before the passkey: the transaction
@@ -144,8 +145,8 @@ async function passkeyWalletSigner(ownerId: string, address: string): Promise<st
 export async function readPendingPasskeyReview(id: unknown): Promise<PendingPasskeyReview | null> {
   if (!validConfirmationIntentId(id)) return null;
   const wallet = await confirmationWallet();
-  const signer = await passkeyWalletSigner(wallet.ownerId, wallet.address);
-  if (!signer) return null;
+  const key = await passkeyWalletSigner(wallet.ownerId, wallet.address);
+  if (!key) return null;
   const now = new Date().toISOString();
   const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
     .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, user_signature, user_signer")
@@ -158,7 +159,7 @@ export async function readPendingPasskeyReview(id: unknown): Promise<PendingPass
     feeStroops: data.fee_stroops as string, expiresAt: canonicalExpiry(data.expires_at) };
   if (typeof intent.transactionXdr !== "string" || confirmationIntentDigest(intent) !== data.intent_hash) return null;
   return { id: data.id as string, action: intent.action, walletAddress: intent.walletAddress, transactionXdr: intent.transactionXdr,
-    expiresAt: intent.expiresAt, signer, signed: typeof data.user_signature === "string" };
+    expiresAt: intent.expiresAt, ...key, signed: typeof data.user_signature === "string" };
 }
 
 /** Saves the passkey's signature on the open review it was made for. Only for the signed-in owner's passkey wallet,

@@ -3,6 +3,9 @@
 // serves its two pages (set up, approve) and their files; everything else there is 404, and those pages are 404 on
 // every other host. Its pages talk to salapi.app's /api/passkey-wallet/* with the salapi.app session (same site).
 
+import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, localeFromAcceptLanguage } from "./i18n/config.ts";
+import { THEME_KEY } from "./ui/theme.ts";
+
 export type PasskeyWalletHostRoute = "setup" | "sign" | "pass" | "not-found";
 
 /** The two origins. Production defaults; a local or E2E run sets both (for example http://wallet.localhost:3000). */
@@ -28,8 +31,8 @@ export function isPasskeyWalletHost(hostname: string, walletOrigin = passkeyWall
   try { return host === new URL(walletOrigin).hostname; } catch { return false; }
 }
 
-// What the wallet host serves besides its pages: Vercel's own scripts and the icons its pages use. Exact names only.
-const WALLET_HOST_ALLOWED = /^\/(?:_vercel\/[^?#]+|landing\/assets\/[a-z0-9-]+\.woff2|icon-(?:192|512)\.png|icon\.svg|favicon\.ico|apple-icon\.png)$/;
+// What the wallet host serves besides its pages: Vercel's own scripts and the pictures its pages use. Exact names only.
+const WALLET_HOST_ALLOWED = /^\/(?:_vercel\/[^?#]+|landing\/assets\/[a-z0-9-]+\.woff2|illustrations\/page-pattern-(?:light|dark)\.webp|salapi-mark-prototype\.svg|icon-(?:192|512)\.png|icon\.svg|favicon\.ico|apple-icon\.png)$/;
 
 export function passkeyWalletHostRoute(hostname: string, pathname: string, walletOrigin?: string): PasskeyWalletHostRoute {
   if (pathname === "/passkey-wallet" || pathname.startsWith("/passkey-wallet/")) return "not-found";
@@ -37,6 +40,19 @@ export function passkeyWalletHostRoute(hostname: string, pathname: string, walle
   if (pathname === "/") return "setup";
   if (pathname === "/sign") return "sign";
   return WALLET_HOST_ALLOWED.test(pathname) ? "pass" : "not-found";
+}
+
+/** The wallet origin has none of salapi.app's cookies, so a link to it names the language and look of the screen it is on:
+ *  "/sign?lang=id&theme=dark". */
+export function passkeyWalletUrl(path: "/" | "/sign", look: { lang?: string; theme?: string }): string {
+  return `${passkeyWalletOrigins().wallet}${path}?${new URLSearchParams({ lang: look.lang ?? "", theme: look.theme ?? "" })}`;
+}
+
+/** The cookies the wallet origin's pages are drawn from: what the link named, else the browser's language and Light. */
+export function passkeyWalletLook(query: URLSearchParams, acceptLanguage: string | null): string {
+  const lang = query.get("lang");
+  const locale = isLocale(lang) ? lang : localeFromAcceptLanguage(acceptLanguage) ?? DEFAULT_LOCALE;
+  return `${LOCALE_COOKIE}=${locale}; ${THEME_KEY}=${query.get("theme") === "dark" ? "dark" : "light"}`;
 }
 
 /** The message a new passkey key signs to prove it belongs to this Salapi account and wallet (DESIGN.md §4). Its prefix

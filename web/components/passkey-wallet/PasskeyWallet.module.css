@@ -1,0 +1,64 @@
+/* wallet.salapi.app's two pages (components/passkey-wallet), on the app's tokens in Light and Dark. Buttons, rows and the
+   check come from components/wallet/WalletKit.module.css. */
+.page { position: relative; isolation: isolate; min-height: 100svh; background: var(--sl-canvas); color: var(--sl-ink); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em; }
+/* The app's wave mesh, as .sl-app-frame::before draws it. */
+.page::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: url("/illustrations/page-pattern-light.webp") 50% 0 / 440px 640px repeat;
+  -webkit-mask: linear-gradient(180deg, #000 64px, rgb(0 0 0 / 0.35) 320px); mask: linear-gradient(180deg, #000 64px, rgb(0 0 0 / 0.35) 320px);
+}
+:global([data-theme="dark"]) .page::before { background-image: url("/illustrations/page-pattern-dark.webp"); }
+.column { display: flex; flex-direction: column; width: 100%; max-width: 440px; min-height: 100svh; margin: 0 auto; padding: env(safe-area-inset-top, 0px) 16px 0; }
+.top { display: flex; align-items: center; gap: 12px; min-height: 64px; }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.title { margin: 8px 4px 12px; font: 500 24px/32px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-wrap: balance; }
+.body { display: flex; flex: 1; flex-direction: column; gap: 16px; padding-bottom: 16px; }
+.body p { margin: 0; }
+.lead { padding: 0 4px; color: var(--sl-sub); }
+.note { padding: 0 4px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.waiting { display: flex; flex: 1; align-items: center; justify-content: center; gap: 10px; color: var(--sl-sub); }
+
+/* What stays, what changes, what to look after. */
+.facts { display: grid; margin: 0; }
+.fact { display: grid; grid-template-columns: 24px 1fr; gap: 2px 12px; padding: 12px 0; }
+.fact + .fact { border-top: 1px solid var(--sl-line); }
+.fact svg { grid-row: span 2; margin-top: 2px; color: var(--sl-primary-ink); }
+.fact[data-tone="warning"] svg { color: var(--sl-warning-base); }
+.fact dt { font-weight: 500; }
+.fact dd { margin: 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+
+/* The three steps. */
+.steps { display: grid; margin: 0; list-style: none; }
+.step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; padding: 14px 0; }
+.step + .step { border-top: 1px solid var(--sl-line); }
+.number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--sl-faded-tint); color: var(--sl-sub); font: 500 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
+.step[data-state="now"] .number { background: var(--sl-primary); color: #fff; }
+.step[data-state="done"] .number { background: var(--sl-success-tint); color: var(--sl-success-ink); }
+.stepName { display: block; padding-top: 2px; color: var(--sl-sub); font-weight: 500; }
+.step[data-state="now"] .stepName, .step[data-state="done"] .stepName { color: var(--sl-ink); }
+.stepText { display: block; margin-top: 2px; color: var(--sl-sub); font-size: 14px; line-height: 20px; }
+.understand { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; min-height: 44px; padding: 14px 16px; border: 1px solid var(--sl-warning-base); border-radius: 16px; background: var(--sl-warning-tint); cursor: pointer; }
+.understand input { width: 20px; height: 20px; margin: 2px; accent-color: var(--sl-primary); }
+
+/* What to do now stays in sight: on a phone it sits over the end of the page. */
+.actions { position: sticky; bottom: 0; display: grid; gap: 4px; margin: 0 -16px; padding: 16px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(180deg, transparent, var(--sl-canvas) 16px); }
+.textAction { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--sl-primary-ink); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; cursor: pointer; }
+.textAction:disabled { opacity: 0.45; cursor: not-allowed; }
+.problem { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--sl-warning-tint); color: var(--sl-warning); font-size: 14px; line-height: 20px; }
+.problem svg { flex: none; }
+
+/* Finished, and the approve page's amount. */
+.finished { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 8px; padding: 0 12px 24px; text-align: center; }
+.finished h1 { margin: 0; font: 500 24px/32px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-wrap: balance; }
+.finished p { color: var(--sl-sub); text-wrap: pretty; }
+.amount { margin: 12px 0 8px; padding: 0 8px; font: 500 32px/40px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.02em; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.raw { display: grid; gap: 4px; margin: 12px 0 0; list-style: none; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
+.address { overflow-wrap: anywhere; font-size: 14px; line-height: 20px; }
+
+/* A computer: one card in the middle of the window. */
+@media (min-width: 620px) {
+  .page { display: grid; align-items: center; padding: 24px 0; }
+  .column { max-width: 520px; min-height: 0; padding: 8px 24px 0; border: 1px solid var(--sl-line); border-radius: 24px; background: var(--sl-canvas); box-shadow: var(--sl-card-shadow); }
+  .actions { margin: 0 -24px; padding: 16px 24px 12px; border-radius: 0 0 24px 24px; }
+  .waiting, .finished { min-height: 320px; }
+}

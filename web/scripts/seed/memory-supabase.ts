@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
 type Filter = { kind: "eq" | "in" | "gte"; key: string; value: unknown };
-type Result = { data: unknown; error: { message: string } | null; count?: number };
+type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
   cause_campaign_v2_drafts: () => ({
@@ -25,7 +25,7 @@ export function createMemorySupabase() {
   const table = (name: string) => { if (!tables.has(name)) tables.set(name, []); return tables.get(name)!; };
 
   function query(name: string) {
-    let operation: "select" | "insert" | "update" = "select";
+    let operation: "select" | "insert" | "update" | "delete" = "select";
     let payload: Row = {};
     let columns: string | null = null;
     const filters: Filter[] = [];
@@ -47,6 +47,7 @@ export function createMemorySupabase() {
         return [row];
       }
       let selected = rows.filter(matches);
+      if (operation === "delete") { tables.set(name, rows.filter(row => !selected.includes(row))); if (selected.length) writes.push(`delete ${name}`); }
       if (operation === "update") {
         for (const row of selected) Object.assign(row, structuredClone(payload));
         if (selected.length) writes.push(`update ${name}`);
@@ -70,6 +71,7 @@ export function createMemorySupabase() {
       select(value = "*", options?: { count?: "exact"; head?: boolean }) { columns = value; counting = options?.head === true; return builder; },
       insert(value: Row) { operation = "insert"; payload = value; return builder; },
       update(value: Row) { operation = "update"; payload = value; return builder; },
+      delete() { operation = "delete"; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
       gte(key: string, value: unknown) { filters.push({ kind: "gte", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },

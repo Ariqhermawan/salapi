@@ -1065,6 +1065,26 @@ export async function addPasskeySignerAs(secret: string, signer: string): Promis
   }
 }
 
+/** Undoes step 1 at the owner's request: K's weight goes to 0, which removes it, with the key Salapi holds. The network
+ *  refuses it once step 2 has landed: that key has no weight then. */
+export async function removePasskeySignerAs(secret: string, signer: string): Promise<TxResult> {
+  if (isLocalPreview) return { ok: false, error: "Local preview cannot change Testnet accounts." };
+  try {
+    const keypair = Keypair.fromSecret(secret);
+    if (!StrKey.isValidEd25519PublicKey(signer) || signer === keypair.publicKey()) return { ok: false, error: "The passkey key is invalid." };
+    const srv = server();
+    if (await rpcPassphrase(srv) !== Networks.TESTNET) throw new Error("The configured Stellar RPC is not connected to Testnet.");
+    const transaction = new TransactionBuilder(await testnetSourceAccount(srv, keypair.publicKey()), { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.setOptions({ signer: { ed25519PublicKey: signer, weight: 0 } }))
+      .setTimeout(CONFIRMATION_TTL_SECONDS).build();
+    transaction.sign(keypair);
+    return await submitUserSigned(srv, transaction);
+  } catch (error) {
+    console.error("[passkey-wallet] undo:", error);
+    return { ok: false, error: "The passkey step could not be sent." };
+  }
+}
+
 /** The only master-off shape: one setOptions on the wallet setting masterWeight 0 and nothing else. */
 function masterKeyOffShape(transaction: Transaction, wallet: string): boolean {
   const [set] = transaction.operations;
@@ -1111,17 +1131,21 @@ export async function submitMasterKeyOff(transactionXdr: string, signing: Passke
   }
 }
 
+export type PasskeyCustody = { masterWeight: number; signerWeight: number; maxThreshold: number; otherSigners: number };
+
 /** The account's signers and thresholds from Horizon, to decide a move is complete: master weight 0, K with weight at
- *  least every threshold. Null when the account cannot be read. */
-export async function readPasskeyCustody(wallet: string, signer: string): Promise<{ masterWeight: number; signerWeight: number; maxThreshold: number } | null> {
+ *  least every threshold, and no other key with weight. Null when the account cannot be read. */
+export async function readPasskeyCustody(wallet: string, signer: string): Promise<PasskeyCustody | null> {
   if (!StrKey.isValidEd25519PublicKey(wallet) || !StrKey.isValidEd25519PublicKey(signer)) return null;
   try {
     const response = await fetch(`${HORIZON}/accounts/${wallet}`, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
     if (!response.ok) return null;
     const body = await response.json() as { signers?: Array<{ key?: string; weight?: number }>; thresholds?: Record<string, number> };
-    const weight = (key: string) => body.signers?.find(entry => entry.key === key)?.weight ?? 0;
+    if (!Array.isArray(body.signers) || !body.signers.length) return null;
+    const signers = body.signers, weight = (key: string) => signers.find(entry => entry.key === key)?.weight ?? 0;
     const thresholds = body.thresholds ?? {};
     return { masterWeight: weight(wallet), signerWeight: weight(signer),
+      otherSigners: signers.filter(entry => entry.key !== wallet && entry.key !== signer && entry.weight !== 0).length,
       maxThreshold: Math.max(thresholds.low_threshold ?? 0, thresholds.med_threshold ?? 0, thresholds.high_threshold ?? 0) };
   } catch { return null; }
 }

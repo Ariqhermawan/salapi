@@ -1,37 +1,69 @@
-import { Address, scValToNative, type Transaction, type xdr } from "@stellar/stellar-sdk";
+import { Address, scValToNative, type Transaction, type xdr } from "@stellar/stellar-sdk/base";
+import type { PasskeyCopyKey } from "./i18n/passkey-wallet.ts";
+import { formatStroops } from "./format-stroops.ts";
+import { tipRouterSplit } from "./organizer-tip.ts";
 import { formatUsdcExact } from "./usdc-money.ts";
 
-// What the passkey is about to approve, for wallet.salapi.app/sign (components/passkey-wallet/PasskeyWallet.tsx): read
+// What the passkey is about to approve, for wallet.salapi.app/sign (components/passkey-wallet/ApprovePayment.tsx): read
 // from the transaction itself, never from a label the server sent. Not in lib/passkey-wallet.ts: proxy.ts loads that one.
 
-const read = (arg: xdr.ScVal): unknown => { try { return scValToNative(arg); } catch { return "…"; } };
+/** Salapi's own contracts, pinned by the page that serves this one (app/passkey-wallet/sign/page.tsx). */
+export type PasskeyContracts = { causeV2: string; causeV3: string; causeV4: string; causeV5: string; tipRouter: string; usdc: string; xlm: string };
+export type ReviewWords = { key: PasskeyCopyKey; vars?: Record<string, string | number> };
+/** In words, or `raw`: anything that is not exactly a payment Salapi makes from this wallet. */
+export type ReviewText = { title: ReviewWords; rows: Array<{ label: PasskeyCopyKey; value: string | ReviewWords }> } | { raw: string[] };
 
-/** A Cause v5 gift or refund in words. Anything that is not exactly that call, for this wallet, is null: it is shown raw. */
-function causeV5Call(name: string, args: unknown[], wallet: string): string[] | null {
-  const [cause, donor, amount, tip] = args;
-  if (typeof cause !== "bigint" || donor !== wallet) return null;
-  if (name === "refund" && args.length === 2) return [`Take back your refund from cause ${cause}`, "The cause contract works out the amount and pays it to this wallet"];
-  if (name !== "donate" || args.length !== 4 || typeof amount !== "bigint" || typeof tip !== "bigint" || amount <= 0n || tip < 0n) return null;
-  return [`Donate ${formatUsdcExact(amount)} USDC to cause ${cause}`, tip ? `Tip ${formatUsdcExact(tip)} USDC to its organizer` : "No tip"];
+/** A raw field as text; an object (a signer, an asset without a name) with what is in it. */
+function show(value: unknown): string {
+  const text = String(value);
+  try { return text === "[object Object]" ? JSON.stringify(value) : text; } catch { return text; }
+}
+const read = (arg: xdr.ScVal): unknown => { try { return scValToNative(arg); } catch { return "…"; } };
+const positive = (value: unknown): value is bigint => typeof value === "bigint" && value > 0n;
+/** Long enough at both ends to compare with an address the reader knows. */
+export const shortAddress = (value: string) => value.length > 16 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
+
+function words(contract: string, name: string, args: unknown[], wallet: string, known: PasskeyContracts): ReviewText | null {
+  const usdc = (units: bigint) => `${formatUsdcExact(units)} USDC`, xlm = (units: bigint) => `${formatStroops(units)} XLM`;
+  if (contract === known.usdc || contract === known.xlm || contract === known.tipRouter) {
+    const [from, to, amount] = args, tip = contract === known.tipRouter;
+    if (args.length !== 3 || name !== (tip ? "tip" : "transfer") || from !== wallet || typeof to !== "string" || !positive(amount)) return null;
+    const rows = [{ label: "to" as const, value: shortAddress(to) }];
+    return tip ? { title: { key: "doTip", vars: { amount: usdc(amount) } }, rows: [...rows, { label: "organizerGets", value: usdc(tipRouterSplit(amount).organizer) }] }
+      : { title: { key: "doSend", vars: { amount: contract === known.xlm ? xlm(amount) : usdc(amount) } }, rows };
+  }
+  const v5 = contract === known.causeV5;
+  if (!v5 && contract !== known.causeV2 && contract !== known.causeV3 && contract !== known.causeV4) return null;
+  const [id, donor, value, tip] = args;
+  if (typeof id !== "bigint" || donor !== wallet) return null;
+  const cause = { label: "cause" as const, value: `#${id}` };
+  if (name === "refund" && args.length === 2)
+    return { title: { key: "doRefund" }, rows: [cause, { label: "refundAmount", value: { key: "refundWorked" } }] };
+  if (name === "donate" && positive(value) && args.length === (v5 ? 4 : 3)) {
+    if (!v5) return { title: { key: "doDonate", vars: { amount: contract === known.causeV2 ? xlm(value) : usdc(value) } }, rows: [cause] };
+    if (typeof tip !== "bigint" || tip < 0n) return null;
+    return { title: { key: "doDonate", vars: { amount: usdc(value) } }, rows: [cause, { label: "organizerTip", value: tip ? usdc(tip) : { key: "noTip" } }] };
+  }
+  if (!v5 && name === "rate" && args.length === 4 && typeof value === "number" && value >= 1 && value <= 5 && tip === null)
+    return { title: { key: "doRate", vars: { stars: value } }, rows: [cause] };
+  return null;
 }
 
-export function describeTransaction(transaction: Transaction, causeV5: string): string[] {
-  const lines: string[] = [];
+export function describeTransaction(transaction: Transaction, known: PasskeyContracts): ReviewText {
+  const raw: string[] = [];
   for (const operation of transaction.operations) {
     if (operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract") {
       const call = operation.func.invokeContract;
       const contract = Address.fromScAddress(call.contractAddress).toString(), name = call.functionName.toString();
       const args = call.args.map(read);
-      const known = contract === causeV5 ? causeV5Call(name, args, transaction.source) : null;
-      if (known) { lines.push(...known, `Cause contract ${contract.slice(0, 4)}…${contract.slice(-4)}`); continue; }
-      lines.push(`${name} on ${contract.slice(0, 8)}…`);
-      lines.push(...args.map((value, index) => {
-        // Money is an i128 in every token and Salapi contract; an id or a time is a u64 and keeps its own digits.
-        if (typeof value === "bigint" && call.args[index].type === "scvI128") return `amount ${(Number(value) / 1e7).toLocaleString("en-US", { maximumFractionDigits: 7 })} (7-decimal units)`;
-        const text = String(value);
-        return text.length > 20 ? `${text.slice(0, 6)}…${text.slice(-4)}` : text;
-      }));
-    } else lines.push(operation.type);
+      const text = transaction.operations.length === 1 ? words(contract, name, args, transaction.source, known) : null;
+      if (text) return text;
+      raw.push(`${name} · ${contract}`);
+      // Money is an i128 in every token and Salapi contract; an id or a time is a u64 and keeps its own digits.
+      raw.push(...args.map((value, index) => positive(value) && call.args[index].type === "scvI128"
+        ? `${formatStroops(value)} (i128, 7 decimals)` : show(value)));
+    } else raw.push(operation.type, ...Object.entries(operation).filter(([field, value]) => field !== "type" && value !== undefined)
+      .map(([field, value]) => `${field}: ${show(value)}`));
   }
-  return lines;
+  return { raw };
 }

@@ -18,26 +18,34 @@ import { accountCopy } from "@/lib/i18n/revamp-account";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useHideBalance } from "@/lib/ui/hide-balance";
-import { passkeyWalletOrigins, passkeyWalletsConfigured } from "@/lib/passkey-wallet";
+import { passkeyAppCopy } from "@/lib/i18n/passkey-app";
+import { passkeyPageHref } from "@/lib/passkey-approval";
+import { passkeyWalletsConfigured } from "@/lib/passkey-wallet";
 import { EmptyState, NavRow, ScreenHeader, accountKitStyles as kit } from "./AccountKit";
 import styles from "./SecurityScreen.module.css";
 
 export default function SecurityScreen() {
   const { locale } = useT();
-  const p = accountParityCopy(locale);
+  const p = accountParityCopy(locale), k = passkeyAppCopy(locale);
   const router = useRouter();
   const back = useGoBack("/you");
   const photo = useAccountPhoto();
   // The same choice as the eye on Home's balance card (lib/ui/hide-balance.ts).
   const [hideBalance, setHideBalance] = useHideBalance();
-  // Passkey wallet (allowlist only, lib/server/passkeyWallet.ts): the row shows only for an account allowed to move.
-  const [passkey, setPasskey] = useState<{ allowed: boolean; custody: string } | null>(null);
+  // Passkey wallet (allowlist only, lib/server/passkeyWallet.ts): the row shows only for an account allowed to move, and
+  // only while its page on wallet.salapi.app answers. A move already begun or done says so instead of leaving nowhere.
+  const [passkey, setPasskey] = useState<{ row: "rowMove" | "rowFinish" | "rowDone"; reachable: boolean } | null>(null);
   useEffect(() => {
     if (isLocalPreview || !passkeyWalletsConfigured()) return;
     let live = true;
-    fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
-      .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; allowed?: boolean; custody?: string }> : null)
-      .then(body => { if (live && body?.ok) setPasskey({ allowed: body.allowed === true, custody: body.custody ?? "server" }); })
+    fetch("/api/passkey-wallet?step=status&reach=1", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
+      .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; allowed?: boolean; custody?: string; stage?: string; reachable?: boolean }> : null)
+      .then(body => {
+        if (!live || !body?.ok) return;
+        const row = body.custody === "turnkey" ? "rowDone" : body.stage === "linked" || body.stage === "signer_added" ? "rowFinish" : "rowMove";
+        const reachable = body.reachable === true;
+        if (row !== "rowMove" || (body.allowed && reachable)) setPasskey({ row, reachable });
+      })
       .catch(() => undefined);
     return () => { live = false; };
   }, []);
@@ -53,9 +61,8 @@ export default function SecurityScreen() {
     <NavRow icon={<RiLockPasswordLine size={20} />} title={p.passcode} sub={p.passcodeSub} value={unavailable} />
     <NavRow icon={<RiEyeOffLine size={20} />} title={p.hideBalance} sub={p.hideBalanceSub}
       value={<button type="button" role="switch" aria-checked={hideBalance} aria-label={p.hideBalance} className={styles.switch} onClick={() => setHideBalance(!hideBalance)} />} />
-    {passkey && (passkey.allowed || passkey.custody === "turnkey") ? <NavRow icon={<RiKey2Line size={20} />} title="Passkey wallet (beta)"
-      sub={passkey.custody === "turnkey" ? "Your wallet signs with your passkey" : "Move your wallet to a passkey"}
-      onClick={() => { window.location.href = passkeyWalletOrigins().wallet; }} /> : null}
+    {passkey ? <NavRow icon={<RiKey2Line size={20} />} title={k("rowTitle")} sub={k(passkey.reachable ? passkey.row : "rowAway")}
+      onClick={passkey.reachable ? () => { window.location.href = passkeyPageHref("/"); } : undefined} /> : null}
   </section>;
 
   const phone = <div className={kit.screen}>

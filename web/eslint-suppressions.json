@@ -163,17 +163,6 @@
       "count": 1
     }
   },
-  "components/passkey-wallet/PasskeyWallet.tsx": {
-    "salapi/date-time-zone": {
-      "count": 1
-    },
-    "salapi/raw-error-text": {
-      "count": 2
-    },
-    "salapi/untranslated-text": {
-      "count": 27
-    }
-  },
   "components/screens/ActivityReceiptSheet.tsx": {
     "salapi/date-time-zone": {
       "count": 1
@@ -445,11 +434,6 @@
   "components/screens/SavingsScreen.tsx": {
     "salapi/untranslated-text": {
       "count": 2
-    }
-  },
-  "components/screens/SecurityScreen.tsx": {
-    "salapi/untranslated-text": {
-      "count": 1
     }
   },
   "components/screens/SendScreen.tsx": {

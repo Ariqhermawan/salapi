@@ -37,7 +37,7 @@ import { createServerClient } from "@supabase/ssr";
 import { SUPABASE_URL, SUPABASE_ANON, supabaseConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
 import { adminHostRoute, hostHeaderName, isAdminHost } from "@/lib/admin-host";
-import { passkeyWalletHostRoute, passkeyWalletOrigins } from "@/lib/passkey-wallet";
+import { passkeyWalletHostRoute, passkeyWalletLook, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { googleWebClientId } from "@/lib/auth/google-identity";
 import { isLocale, LOCALE_COOKIE, localeFromAcceptLanguage } from "@/lib/i18n/config";
 import { hasAuthCookie } from "@/lib/supabase/client";
@@ -114,9 +114,10 @@ function buildCsp(nonce: string, pathname = "", googleSignIn = false, webView = 
   ].join("; ");
 }
 
-// wallet.salapi.app's two pages (lib/passkey-wallet.ts): Turnkey's API and Auth Proxy, salapi.app's /api/passkey-wallet,
-// and nothing else. No frame may hold them (a passkey prompt must never sit under someone else's page).
-function buildWalletCsp(nonce: string): string {
+// wallet.salapi.app's two pages (lib/passkey-wallet.ts): Turnkey's API, salapi.app's /api/passkey-wallet and nothing else;
+// only set up, which makes the passkey with Turnkey's kit, also reaches its Auth Proxy. No frame may hold them (a passkey
+// prompt must never sit under someone else's page).
+function buildWalletCsp(nonce: string, setup: boolean): string {
   const isDev = process.env.NODE_ENV === "development";
   const { app } = passkeyWalletOrigins();
   return [
@@ -124,13 +125,13 @@ function buildWalletCsp(nonce: string): string {
     "base-uri 'none'",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    "frame-src https://challenges.cloudflare.com",
+    `frame-src ${setup ? "https://challenges.cloudflare.com" : "'none'"}`,
     "form-action 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    `connect-src 'self' ${app} https://api.turnkey.com https://authproxy.turnkey.com https://challenges.cloudflare.com`,
+    `connect-src 'self' ${app} https://api.turnkey.com${setup ? " https://authproxy.turnkey.com https://challenges.cloudflare.com" : ""}`,
     "worker-src 'self' blob:",
   ].join("; ");
 }
@@ -159,10 +160,12 @@ export async function proxy(request: NextRequest) {
     return new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   if (walletRoute === "setup" || walletRoute === "sign") {
     const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-    const csp = buildWalletCsp(nonce);
+    const csp = buildWalletCsp(nonce, walletRoute === "setup");
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set("x-nonce", nonce);
     requestHeaders.set("Content-Security-Policy", csp);
+    // The only cookies these pages read: the language and the look the opening link asks for (app/layout.tsx).
+    requestHeaders.set("cookie", passkeyWalletLook(request.nextUrl.searchParams, request.headers.get("accept-language")));
     const page = request.nextUrl.clone();
     page.pathname = walletRoute === "sign" ? "/passkey-wallet/sign" : "/passkey-wallet";
     const res = NextResponse.rewrite(page, { request: { headers: requestHeaders } });
