@@ -16,8 +16,8 @@
 --
 -- Additive only: one new table and its index. No existing row is read, changed or removed. Public on-chain facts only: whose
 -- wallet it is gets joined when read. Server code reads and adds with the service role, nobody changes or removes a row, and
--- anon and authenticated get nothing. Apply before the code that uses it: without the table the panel says the history could
--- not be read.
+-- anon and authenticated get nothing. Apply before the code that uses it: without the table the money
+-- pages name this file and show no figure, and every other admin page opens.
 --
 -- kind and action are what the app's rules said when the row was copied. After a change to those rules (PAYERS in
 -- web/lib/server/adminFeeWallets.ts says which) the owner empties the table, and the next cron fills it again from Horizon:
