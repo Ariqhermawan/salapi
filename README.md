@@ -94,7 +94,7 @@ flowchart TD
 
 - **Withdrawals** go to the organizer's exchange address with a public note. On Testnet, a practice account stands in for the exchange. Each one needs a permit signed by Salapi's server, and the first to a new address is fixed at $15, or all that is left if that is less.
 - **The fee and tip** stay in the contract until the organizer posts photos of what the money bought. No donor ratings are needed.
-- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing taken off, and any fee and tips still held go back to donors too.
+- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing taken off. Any fee and tips still held go back to donors too, and so does a withdrawal that had not left for the organizer's exchange.
 
 The fixed 2% is $0.20 of the $10 and $0.02 of the $1 tip. All of it goes to Salapi, and so does what nobody claims
 within the year that refunds are open. With no organizer fee, the cause gets $9.80.
@@ -108,7 +108,7 @@ platforms.
 
 ## Who holds the keys
 
-Salapi is moving to **wallets that users hold themselves**, built with [Turnkey](https://www.turnkey.com).
+Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.turnkey.com).
 
 | | Today, on Testnet | The plan for Mainnet |
 |---|---|---|
@@ -181,7 +181,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Send USDC by `@username`, receive it, withdraw it to another Stellar wallet | Live on Testnet |
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
 | Add money and cash out with GCash, QRIS, bank or card | Not connected yet |
-| [Wallets that users hold themselves](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
+| [Non-custodial wallets](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
 | Mainnet | Planned |
 
 ## Why Stellar
@@ -201,7 +201,7 @@ Salapi existed before this hackathon. This is the main work merged in the submis
 | Payout safety: a 24-hour wait, a hold while a report is open, daily fee limits | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666) |
 | Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
-| [Wallet that users hold themselves](#who-holds-the-keys), with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
+| [Non-custodial wallet](#who-holds-the-keys) with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
 | Contract keep-alive, and checks that stop repeated mistakes and leaked secrets | [#472](https://github.com/Ariqhermawan/salapi/pull/472), [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
@@ -219,7 +219,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
 1. Connect local cash in and out through a licensed partner or a Stellar anchor sandbox.
 2. Get an independent security review of the contracts.
-3. Open [wallets that users hold themselves](#who-holds-the-keys) to everyone.
+3. Open [the non-custodial wallet](#who-holds-the-keys) to everyone.
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
 ## Run it locally

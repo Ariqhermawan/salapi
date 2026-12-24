@@ -41,6 +41,8 @@ costs themselves. Their own pay waits for proof.
 - **If Salapi stops a cause,** refunds open at once, also for one year, with nothing
   taken off. If no proof had opened them yet, donors also get back their part of the
   organizer's fee and 98% of their tips. The other 2% went to Salapi when they gave.
+  A withdrawal that had not left for the organizer's exchange goes back too, to the
+  donors whose money was in it, in proportion to their share at that moment.
 - **What goes to Salapi.** The whole fixed 2%, from each withdrawal, each refund and
   each tip. After the refund year, so does what nobody claimed, and any fee or tip
   that no proof ever opened.
