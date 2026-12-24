@@ -10,6 +10,7 @@ import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { nowSeconds } from "@/lib/server/causeV5Views";
 import { recordCauseV2DonorDisplay } from "@/lib/server/causeV2Activity";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, sc, submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
@@ -129,8 +130,9 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     const amount = BigInt(review.amountUnits), tip = BigInt(review.tipUnits);
     const { publicKey, signing } = await getConfirmSigning(intent);
     prewarmSubmission();
-    const [cause, open] = await Promise.all([readCauseV5(id).catch(error => { causeV5Failure(error); return null; }),
-      earlierGift({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr)]);
+    // A tip pays both Salapi fee wallets in the same call (Prepare's own simulation asked them). When nobody can say, Stellar does.
+    const [cause, open, tipTaken] = await Promise.all([readCauseV5(id).catch(error => { causeV5Failure(error); return null; }),
+      earlierGift({ ownerId: intent.ownerId, address: publicKey }, id, intent.transactionXdr), tip === 0n || causeV5FeeWalletsReady().catch(() => true)]);
     // A gift from another tab is the answer: "try again" would ask for a second one.
     // Read, then save: two confirms in the same instant can both pass. They hold the same sequence number, so one lands.
     // One that cannot be asked about right now may still land, or did.
@@ -141,6 +143,7 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     refuseClosed(campaign, publicKey);
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
+    if (!tipTaken) throw new GiftRefusal("invalid_tip");
     const mark = await donorTotal(contractId, id, publicKey);
     const expected = { source: publicKey, contractId, method: "donate", args: giftArgs(id, publicKey, amount, tip), feeStroops: intent.feeStroops };
     const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
@@ -153,7 +156,12 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       if (showUsername === true)
         await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: id.toString(), transactionHash: hash, showUsername: true });
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
-      if (sent.ok) return { ok: true, gift: await closeGift(gift, "confirmed", Date.now()) };
+      if (sent.ok) {
+        const given = await closeGift(gift, "confirmed", Date.now());
+        // What the cause got, tip apart, as the contract's own total. Only here: one found later is counted whole (settleGift).
+        refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: id.toString(), unlisted: campaign.unlisted, units: amount } });
+        return { ok: true, gift: given };
+      }
       if (!sent.pending) {
         // Refused before it was sent, or failed on Stellar: this one moved nothing, and the balances say why. When it lost
         // its number to the donor's other tab, that gift is the answer: "try again" would ask for a second donation.

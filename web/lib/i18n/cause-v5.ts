@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { CAUSE_V5_INCOME_COPY } from "./cause-v5-income.ts";
 import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for the organizer's side of a Cause v5 (canvas boards X1, F0-F2, U2-U9, Q1-Q8): Home's list, the cause page's
@@ -6,6 +7,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // {ex} is the exchange as `exchangeName` writes it ("Binance", "your exchange", "the practice exchange"), so a sentence
 // may start with it: `causeV5Copy` capitalizes the first letter. No line promises real money while the network is Testnet.
 export const CAUSE_V5_COPY = {
+  ...CAUSE_V5_INCOME_COPY,
   // The exchange's name.
   "your exchange": ["exchange mo", "exchange kamu", "sàn của bạn"],
   "the practice exchange": ["practice exchange", "exchange latihan", "sàn thử nghiệm"],
@@ -30,7 +32,6 @@ export const CAUSE_V5_COPY = {
   "Still to withdraw": ["Hindi pa na-withdraw", "Belum ditarik", "Chưa rút"],
   "Withdraw to your exchange": ["I-withdraw sa exchange mo", "Tarik ke exchange kamu", "Rút về sàn của bạn"],
   "Goes straight to your exchange. It never mixes with your Personal money.": ["Diretso sa exchange mo. Hindi ito nahahalo sa Personal mong pera.", "Langsung ke exchange kamu. Tidak pernah tercampur dengan uang Personal.", "Chuyển thẳng đến sàn của bạn. Không bao giờ lẫn với tiền Personal."],
-  "From {donations} in donations. {fees} is fees and {share} is your {percent}% share, kept for you.": ["Mula sa {donations} na donations. {fees} ang fees at {share} ang {percent}% share mo, itinatabi para sa iyo.", "Dari donasi {donations}. {fees} untuk biaya dan {share} bagianmu {percent}%, disimpan untukmu.", "Từ {donations} tiền quyên góp. {fees} là phí và {share} là phần {percent}% của bạn, được giữ cho bạn."],
   "From {donations} in donations. {fees} is fees.": ["Mula sa {donations} na donations. {fees} ang fees.", "Dari donasi {donations}. {fees} untuk biaya.", "Từ {donations} tiền quyên góp. {fees} là phí."],
   "Withdrawn so far": ["Na-withdraw na", "Sudah ditarik", "Đã rút đến nay"],
   "Reached your exchange": ["Dumating sa exchange mo", "Sampai di exchange kamu", "Đã đến sàn của bạn"],
@@ -53,27 +54,21 @@ export const CAUSE_V5_COPY = {
   "You withdrew {amount} more. Add its photos to open {share}.": ["Nag-withdraw ka pa ng {amount}. I-add ang photos nito para mabuksan ang {share}.", "Kamu menarik {amount} lagi. Tambah fotonya untuk membuka {share}.", "Bạn đã rút thêm {amount}. Thêm ảnh để mở {share}."],
   "Add receipt and photos": ["I-add ang receipt at photos", "Tambah bukti dan foto", "Thêm biên lai và ảnh"],
   "Add photos": ["Mag-add ng photos", "Tambah foto", "Thêm ảnh"],
-  "This opens your {amount} share": ["Bubuksan nito ang {amount} share mo", "Ini membuka bagianmu {amount}", "Bước này mở phần {amount} của bạn"],
   "Receipt and photos added": ["Na-add na ang receipt at photos", "Bukti dan foto sudah ditambah", "Đã thêm biên lai và ảnh"],
   "Photos added": ["Na-add na ang photos", "Foto sudah ditambah", "Đã thêm ảnh"],
   "See": ["Tingnan", "Lihat", "Xem"],
-  "Your share": ["Share mo", "Bagianmu", "Phần của bạn"],
-  "Your share so far": ["Share mo sa ngayon", "Bagianmu sejauh ini", "Phần của bạn đến nay"],
   "Your fee {fee} + tips from donors {tips}": ["Fee mo {fee} + tips ng mga donor {tips}", "Fee kamu {fee} + tip dari donatur {tips}", "Phí của bạn {fee} + tiền tip {tips}"],
   "Tips from donors {tips}": ["Tips ng mga donor {tips}", "Tip dari donatur {tips}", "Tiền tip từ người quyên góp {tips}"],
   "Your {percent}% fee is added each time you withdraw.": ["Nadadagdag ang {percent}% fee mo sa bawat withdraw mo.", "Fee {percent}% kamu bertambah setiap kali kamu menarik.", "Phí {percent}% của bạn được cộng mỗi lần bạn rút."],
   "Tips from donors collect here.": ["Dito naiipon ang tips ng mga donor.", "Tip dari donatur terkumpul di sini.", "Tiền tip từ người quyên góp được gom ở đây."],
   "Move {amount} to Personal": ["Ilipat ang {amount} sa Personal", "Pindahkan {amount} ke Personal", "Chuyển {amount} sang Personal"],
-  "Move your share to Personal": ["Ilipat ang share mo sa Personal", "Pindahkan bagianmu ke Personal", "Chuyển phần của bạn sang Personal"],
   "Open now": ["Bukas na", "Sudah terbuka", "Đã mở"],
   "This is your own money, not the cause's. Withdraw it from Home like your other money.": ["Sarili mong pera ito, hindi sa fundraiser. I-withdraw mo sa Home tulad ng iba mong pera.", "Ini uangmu sendiri, bukan uang galang dana. Tarik dari Home seperti uangmu yang lain.", "Đây là tiền của riêng bạn, không phải của mục đích. Rút từ Trang chủ như tiền khác của bạn."],
   "Another {amount} opens after your next photos.": ["May {amount} pang magbubukas pagkatapos ng susunod mong photos.", "{amount} lagi terbuka setelah foto berikutnya.", "Thêm {amount} mở sau lần thêm ảnh tiếp theo."],
   "Moved to Personal · {amount}": ["Nailipat sa Personal · {amount}", "Sudah pindah ke Personal · {amount}", "Đã chuyển sang Personal · {amount}"],
-  "How your share opens": ["Paano nagbubukas ang share mo", "Cara bagianmu terbuka", "Phần của bạn mở như thế nào"],
   "Your fee and the tips stay locked until donors can see what the money bought.": ["Naka-lock ang fee mo at ang tips hanggang makita ng mga donor kung ano ang nabili ng pera.", "Fee kamu dan tip terkunci sampai donatur bisa melihat uangnya dibelikan apa.", "Phí của bạn và tiền tip được khóa đến khi người quyên góp thấy tiền đã mua gì."],
   "Withdraw what you need now": ["I-withdraw ang kailangan mo ngayon", "Tarik yang kamu butuhkan sekarang", "Rút số bạn cần lúc này"],
   "Add photos of what it bought": ["I-add ang photos ng nabili nito", "Tambah foto barang yang dibeli", "Thêm ảnh những gì đã mua"],
-  "Move your share to your Personal wallet": ["Ilipat ang share mo sa Personal wallet mo", "Pindahkan bagianmu ke wallet Personal", "Chuyển phần của bạn sang ví Personal"],
   "The practice exchange gave you this address and memo, as a real exchange does.": ["Ibinigay sa iyo ng practice exchange ang address at memo na ito, tulad ng totoong exchange.", "Exchange latihan memberimu alamat dan memo ini, seperti exchange sungguhan.", "Sàn thử nghiệm đã cho bạn địa chỉ và memo này, giống như sàn thật."],
   "Use this address and memo": ["Gamitin ang address at memo na ito", "Pakai alamat dan memo ini", "Dùng địa chỉ và memo này"],
   "Got it": ["Sige", "Mengerti", "Đã hiểu"],
@@ -241,8 +236,7 @@ export const CAUSE_V5_COPY = {
   "See breakdown": ["Tingnan ang breakdown", "Lihat rincian", "Xem chi tiết"],
   "Hide breakdown": ["Itago ang breakdown", "Tutup rincian", "Ẩn chi tiết"],
   "Taken from donations": ["Kinuha sa donations", "Diambil dari donasi", "Lấy từ khoản quyên góp"],
-  "1% to the Disaster Vault": ["1% sa Disaster Vault", "1% untuk Disaster Vault", "1% cho Disaster Vault"],
-  "1% to Salapi": ["1% sa Salapi", "1% untuk Salapi", "1% cho Salapi"],
+  "Salapi (2%)": ["Salapi (2%)", "Salapi (2%)", "Salapi (2%)"],
   "Your {percent}% fee, held until you add photos": ["{percent}% fee mo, naka-hold hanggang mag-add ka ng photos", "Fee {percent}% kamu, ditahan sampai kamu menambah foto", "Phí {percent}% của bạn, giữ đến khi bạn thêm ảnh"],
   "Say what you will buy to continue": ["Sabihin kung ano ang bibilhin mo para magpatuloy", "Tulis dulu apa yang akan dibeli", "Ghi rõ bạn sẽ mua gì để tiếp tục"],
   "Enter an amount to continue": ["Maglagay ng halaga para magpatuloy", "Isi nominal untuk lanjut", "Nhập số tiền để tiếp tục"],
@@ -259,8 +253,8 @@ export const CAUSE_V5_COPY = {
   "Must match {ex}": ["Dapat tugma sa {ex}", "Harus sama dengan di {ex}", "Phải khớp với {ex}"],
   "No memo": ["Walang memo", "Tanpa memo", "Không có memo"],
   "You will buy": ["Bibilhin mo", "Akan dibeli", "Bạn sẽ mua"],
-  "Vault {vault}, Salapi {salapi}, your fee {fee} (held)": ["Vault {vault}, Salapi {salapi}, fee mo {fee} (naka-hold)", "Vault {vault}, Salapi {salapi}, fee kamu {fee} (ditahan)", "Vault {vault}, Salapi {salapi}, phí của bạn {fee} (đang giữ)"],
-  "Vault {vault}, Salapi {salapi}": ["Vault {vault}, Salapi {salapi}", "Vault {vault}, Salapi {salapi}", "Vault {vault}, Salapi {salapi}"],
+  "Salapi (2%) {salapi}, your fee {fee} (held)": ["Salapi (2%) {salapi}, fee mo {fee} (naka-hold)", "Salapi (2%) {salapi}, fee kamu {fee} (ditahan)", "Salapi (2%) {salapi}, phí của bạn {fee} (đang giữ)"],
+  "Salapi (2%) {salapi}": ["Salapi (2%) {salapi}", "Salapi (2%) {salapi}", "Salapi (2%) {salapi}"],
   "A withdrawal can't be reversed. Compare the address and memo with {ex}.": ["Hindi na mababawi ang withdrawal. Ikumpara ang address at memo sa {ex}.", "Penarikan tidak bisa dibatalkan. Cocokkan alamat dan memo dengan {ex}.", "Không thể hoàn tác lần rút. Hãy so sánh địa chỉ và memo với {ex}."],
   "The address and memo are visible on Stellar.": ["Makikita sa Stellar ang address at memo.", "Alamat dan memo bisa dilihat di Stellar.", "Địa chỉ và memo hiển thị công khai trên Stellar."],
   "Send {amount} to {ex} first": ["Ipadala muna ang {amount} sa {ex}", "Kirim {amount} dulu ke {ex}", "Gửi {amount} đến {ex} trước"],

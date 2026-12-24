@@ -22,7 +22,7 @@ import { closedArisanRoute } from "@/lib/arisan-availability";
 export default function PrototypeLearnScreen({ faq, causeV5 }: { faq?: "usdc"; causeV5?: boolean } = {}) {
   const back = useGoBack(faq ? "/learn" : "/");
   const { locale } = useT();
-  const copy = faq === "usdc" ? usdcFaqCopy(locale) : learnGuidesCopy(locale, causeV5);
+  const copy = faq === "usdc" ? usdcFaqCopy(locale, causeV5) : learnGuidesCopy(locale, causeV5);
   const webView = useWebView();
   const link = (guide: LearnGuide) => guide.href && guide.link && !closedArisanRoute(guide.href)
     ? <Link className={`${kit.link} ${styles.link}`} href={guide.href}>{guide.link}<RiArrowRightSLine size={18} aria-hidden="true" /></Link> : null;

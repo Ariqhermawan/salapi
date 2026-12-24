@@ -593,10 +593,10 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
     "../components/cause-v5/DonateScreen.tsx": [/actions\.confirmGift\(review\.intentId, as\)\.finally\(invalidateMoneyReads\)/],
     "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(refund\.intentId\)\.finally\(invalidateMoneyReads\)/, /actions\.takeReturn\(routeId\)\.catch\([^\n]*\)\.finally\(invalidateMoneyReads\);/],
-    // Every write on an organizer's Cause v5 page (the next test); and once a payment nobody knew the end of is settled, or
-    // the page is left before it is.
+    // Every write on an organizer's Cause v5 page (the next test); and once a payment nobody knew the end of (a withdrawal, or
+    // fee and tips on their way to the exchange) is settled, or the page is left before it is.
     "../components/cause-v5/ManageScreen.tsx": [/actions: given, withdraw \}/, /const actions = useMemo\(\(\) => droppingMoneyReads\(given, /,
-      /return \(\) => \{ active = false; window\.clearInterval\(timer\); invalidateMoneyReads\(\); \};\n {2}\}, \[checking, view\.routeId\]\);/],
+      /return \(\) => \{ active = false; window\.clearInterval\(timer\); invalidateMoneyReads\(\); \};\n {2}\}, \[reading, view\.routeId\]\);/, /const reading = unanswered \|\| unknownYet\(view\);/],
     // Every write behind the shared submission guard (Arisan, Vault, D4 and Circle donations, campaigns).
     "../lib/ui/useUnresolvedSubmission.ts": [/finally \{\s*inFlight\.current = false;[^}]*invalidateMoneyReads\(\);/],
   };

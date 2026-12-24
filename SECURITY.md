@@ -96,9 +96,10 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 - **Fees go straight to two Salapi G accounts.** Every take-out, tip and
   refund (except from a frozen cause) pays 1% to each. If the USDC trustline
   of either is removed or deauthorized, those transfers trap, so refunds, withdraws and tips fail until the line is back.
-  The app must pre-check both trustlines (and each `G…` recipient's: the cause
-  wallet, the donor) before it prepares a withdraw or refund, as it does for
-  v3 in `web/lib/server/causeUsdcLines.ts`.
+  The app checks both trustlines (`causeV5FeeWalletsReady` in
+  `web/lib/server/causeCampaignV5.ts`), and each `G…` recipient's (the
+  exchange, the donor), before it prepares a withdraw or refund, and again
+  before it sends a withdraw. For a tip it checks both before it sends.
 - **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
   a real receipt from noise; the app decides which proof is posted, and one
   proof unlocks all held income. While a report on the cause is open the app

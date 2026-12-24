@@ -12,6 +12,7 @@ import { Account, Keypair, Networks, type Transaction, TransactionBuilder } from
 import sharp from "sharp";
 import { grossForArrival, MIN_WITHDRAW, tipSplit, withdrawSplit } from "../lib/cause-v5-money.ts";
 import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
+import type { LandingChange } from "../lib/server/landingStats.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { IDS, strict, transpiled } from "./usdc-registry-fixture.mts";
@@ -42,16 +43,21 @@ export type Setup = { phase?: string; donated?: bigint; fresh?: boolean; tableMi
   addressFixed?: boolean;
   /** Before 20261224130000: money of a stopped cause can't go back to anyone yet. */
   returnsMissing?: boolean;
+  /** Before 20261224110000: fee and tips can only move to Personal. */
+  incomeTableMissing?: boolean;
   practice?: boolean; exchange?: { memoRequired?: boolean; trustline?: boolean; missing?: boolean; limit?: string }; attestorSecret?: string;
   /** Unset: no identity check is connected, as on Production today. */
   kyc?: "approved" | "none"; waiver?: boolean; creators?: string };
 
 /** The columns the migrations let service_role change, read from their grants, and the steps their trigger allows. */
-const UPDATABLE = new Set(["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address", "20261224130000_cause_v5_returns"]
+const granted = (table: string, names: string[]) => new Set(names
   .flatMap(name => [...readFileSync(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8").replace(/^--.*$/gm, "")
-    .matchAll(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_withdrawals to service_role;/gm)]).flatMap(grant => grant[1].split(/,\s*/)));
-const RETURNS_UPDATABLE = new Set(/^grant [^;]*?update \(([^)]+)\)\s+on public\.cause_v5_returns to service_role;/m
-  .exec(readFileSync(new URL("../supabase/migrations/20261224130000_cause_v5_returns.sql", import.meta.url), "utf8"))![1].split(/,\s*/));
+    .matchAll(new RegExp(`^grant [^;]*?update \\(([^)]+)\\)\\s+on public\\.${table} to service_role;`, "gm"))]).flatMap(grant => grant[1].split(/,\s*/)));
+const UPDATABLE = granted("cause_v5_withdrawals", ["20261222110000_cause_v5_withdrawals", "20261224100000_cause_v5_change_address", "20261224130000_cause_v5_returns"]);
+const INCOME_UPDATABLE = granted("cause_v5_income_sends", ["20261224110000_cause_v5_income_sends"]);
+const RETURNS_UPDATABLE = granted("cause_v5_returns", ["20261224130000_cause_v5_returns"]);
+const INCOME_STEPS: Record<string, string[]> = { claiming: ["held", "not_claimed", "kept"], held: ["sending", "kept"], sending: ["sent", "held"], sent: [], not_claimed: [], kept: [] };
+const FORWARD = ["forward_attempts", "forward_hash", "forward_inner_hash", "forward_sequence", "forward_max_time"];
 const RETURN_STEPS: Record<string, string[]> = { waiting: ["paying"], paying: ["waiting", "paid"], paid: [] };
 /** What says where a withdrawal goes: the trigger lets it change only while the money waits in the cause wallet. */
 const ADDRESS = ["exchange", "destination", "memo", "practice", "first_to_address"];
@@ -82,6 +88,12 @@ export function world(setup: Setup = {}) {
     income: 0n, claimable: 0n, claimed: 0n, proven: 0n, proofs: [] as Array<{ hash: string; at: bigint }>, incomePayments: [] as bigint[],
     step: "ok" as Outcome, stepSubmits: 0,
     withdraw: "ok" as Outcome, forward: "ok" as Outcome, forwards: [] as Transaction[], withdrawSubmits: 0, rpcDown: false, horizonDown: false,
+    /** The USDC in the organizer's Personal wallet, what becomes of its payments to the exchange, and each one that landed. */
+    personal: 0n, onward: "ok" as Outcome, onwards: [] as Transaction[], sentOn: [] as Array<{ id: string; amount: string; memo: string; to: string }>,
+    /** How many more times a node still answers the Personal wallet's number from before its last payment. */
+    stale: 0,
+    /** Something that happens between the claim and the payment to the exchange. */
+    afterClaim: () => {},
     /** Hashes the RPC does not know, as after its few days of history: every one, or only the exchange payments. */
     forgets: "none" as "none" | "payments" | "all",
     /** The fee sponsor refuses before anything is sent. */
@@ -109,7 +121,7 @@ export function world(setup: Setup = {}) {
     /** Something that happens between the withdrawal and the payment to the exchange. */
     afterWithdraw: () => {},
     /** Something that happens while a payment to the exchange is being built: its row was read, and not saved yet. */
-    beforePayment: () => {},
+    beforePayment: (): unknown => undefined,
     /** Payments sent and not in a ledger yet, and the withdrawal each exchange payment that landed was for. */
     late: [] as Array<{ maxTime: bigint; land: () => void }>, paidFor: [] as string[],
     /** What became of the payments back to donors: the outcome of the next one, and each that landed. */
@@ -130,7 +142,7 @@ export function world(setup: Setup = {}) {
 
   // ── Database ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const tables: Record<string, Row[]> = {
-    cause_v5_withdrawals: [], cause_v5_returns: [], cause_v5_left_gifts: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
+    cause_v5_withdrawals: [], cause_v5_returns: [], cause_v5_left_gifts: [], cause_v5_income_sends: [], wallet_activity_withdrawals: [], cause_campaign_v2_operations: [], cause_campaign_v2_proofs: [], cause_reports: [], cause_v2_donor_display: [],
     cause_wallets: [{ draft_id: DRAFT, owner_id: OWNER, contract_id: IDS.v5, campaign_id: "7", public_key: CAUSE_WALLET.publicKey(), state: "ready",
       secret_cipher: walletCrypto.encryptSecret(CAUSE_WALLET.secret(), `cause-wallet:v5:${CAUSE_WALLET.publicKey()}`) }],
     cause_campaign_v2_drafts: [{ draft_id: DRAFT, owner_id: OWNER, status: "published", contract_id: IDS.v5, campaign_id: "7" }],
@@ -181,6 +193,20 @@ export function world(setup: Setup = {}) {
     }
     return Object.assign(row, next) && null;
   }
+  /** The trigger and the checks of 20261224110000. */
+  function incomeGuard(row: Row, change: Row) {
+    for (const column of Object.keys(change)) assert.ok(INCOME_UPDATABLE.has(column), `${column} is not granted`);
+    const next = { ...row, ...change }, differs = (column: string) => next[column] !== row[column];
+    assert.ok(!differs("status") || INCOME_STEPS[String(row.status)].includes(String(next.status)), `${row.status} cannot become ${next.status}`);
+    assert.ok(!["amount_units", "claimed_at"].some(differs) || row.status === "claiming", "what the claim paid is recorded once");
+    if (row.status === "held" && next.status === "sending") {
+      assert.equal(next.forward_attempts, Number(row.forward_attempts) + 1);
+      assert.notEqual(next.forward_hash, row.forward_hash);
+    } else assert.ok(!FORWARD.some(differs), "a sent payment never changes its hash or number");
+    assert.ok(next.status === "kept" || (next.amount_units === null) === ["claiming", "not_claimed"].includes(String(next.status)), "an amount is known once the claim landed");
+    assert.ok(!["sending", "sent"].includes(String(next.status)) || FORWARD.every(column => next[column] !== null));
+    return next;
+  }
   /** The photo store: path to bytes. */
   const files = new Map<string, Uint8Array>();
   const storage = { from: (bucket: string) => {
@@ -197,7 +223,7 @@ export function world(setup: Setup = {}) {
     calls.push(`db:${name}`);
     const rows = tables[name];
     assert.ok(rows, `unexpected table ${name}`);
-    const missing = setup.tableMissing && name === "cause_v5_withdrawals" || setup.returnsMissing && (name === "cause_v5_returns" || name === "cause_v5_left_gifts");
+    const missing = setup.tableMissing && name === "cause_v5_withdrawals" || setup.returnsMissing && (name === "cause_v5_returns" || name === "cause_v5_left_gifts") || setup.incomeTableMissing && name === "cause_v5_income_sends";
     const filters: Array<(row: Row) => boolean> = [];
     let change: Row | null = null, inserted: Row | null = null, ignoreOn = "", first = 0, limit = Infinity;
     const sorted: { by: string; ascending: boolean }[] = [];
@@ -209,6 +235,14 @@ export function world(setup: Setup = {}) {
       if (chain.broken.has(`${name}:${inserted ? "insert" : change ? "update" : "read"}`)) return { data: null, error: { code: "57014", message: "timeout" } };
       if (change?.status === "returning" && setup.returnsMissing) return refusal("23514", "violates check constraint cause_v5_withdrawals_status_check");
       if (inserted && name === "cause_v5_returns") return saveReturns([inserted].flat());
+      if (inserted && name === "cause_v5_income_sends") {
+        const row: Row = { id: randomUUID(), status: "claiming", claimed_at: null, amount_units: null, forward_attempts: 0, forward_hash: null, forward_inner_hash: null,
+          forward_sequence: null, forward_max_time: null, forwarded_at: null, created_at: new Date(Number(chain.now) * 1000 + rows.length).toISOString(), ...inserted };
+        if (rows.some(other => other.claim_hash === row.claim_hash || other.contract_id === row.contract_id && other.campaign_id === row.campaign_id && INCOME_STEPS[String(other.status)].length))
+          return { data: null, error: { code: "23505", message: "duplicate" } };
+        rows.push(row);
+        return { data: [{ ...row }], error: null };
+      }
       if (inserted && name !== "cause_v5_withdrawals") {
         const incoming: Row = inserted;
         if (ignoreOn && rows.some(other => other[ignoreOn] === incoming[ignoreOn])) return { data: [], error: null };
@@ -234,7 +268,7 @@ export function world(setup: Setup = {}) {
         for (const row of hits) { const refused = moveReturn(row, change); if (refused) return refused; }
         return { data: hits.map(row => ({ ...row })), error: null };
       }
-      if (change) for (const row of hits) Object.assign(row, name === "cause_v5_withdrawals" ? guard(row, change) : change);
+      if (change) for (const row of hits) Object.assign(row, name === "cause_v5_withdrawals" ? guard(row, change) : name === "cause_v5_income_sends" ? incomeGuard(row, change) : change);
       if (sorted.length) hits = hits.toSorted((a, b) => sorted.map(({ by, ascending }) => String(a[by]).localeCompare(String(b[by]), "en", { numeric: true }) * (ascending ? 1 : -1)).find(Boolean) ?? 0);
       return { data: hits.slice(first, first + limit).map(row => ({ ...row })), error: null };
     };
@@ -296,6 +330,23 @@ export function world(setup: Setup = {}) {
       if (landed) { landed({ amount: payment.amount, memo: String(transaction.memo.value ?? ""), to: payment.destination }); return; }
       chain.paidFor.push(withdrawal);
       chain.exchangePayments.push({ amount: payment.amount, memo: String(transaction.memo.value ?? ""), sequence: transaction.sequence, to: payment.destination });
+    });
+  }
+  /** The Personal wallet pays the exchange: its own next number, before it expires, and never more than it holds. */
+  function payOn(transaction: Transaction, outcome: Outcome, id: string): ReturnType<typeof submit> {
+    const hash = hashOf(transaction), sequence = sequenceOf(transaction.source), [payment] = transaction.operations;
+    if (payment.type !== "payment") throw new Error("only a payment leaves the Personal wallet");
+    if (outcome === "late") {
+      chain.late.push({ maxTime: BigInt(transaction.timeBounds!.maxTime), land: () => { payOn(transaction, "landed-unseen", id); } });
+      return submit("lost", hash, () => {});
+    }
+    const lands = outcome === "ok" || outcome === "landed-unseen";
+    if (lands && (BigInt(transaction.sequence) !== sequence + 1n || BigInt(transaction.timeBounds!.maxTime) < wall())) return submit("refused", hash, () => {});
+    if (lands || outcome === "failed") chain.sequences.set(transaction.source, sequence + 1n);
+    const units = BigInt(payment.amount.replace(".", ""));
+    return submit(lands && units > chain.personal ? "failed" : outcome, hash, () => {
+      chain.personal -= units;
+      chain.sentOn.push({ id, amount: payment.amount, memo: String(transaction.memo.value ?? ""), to: payment.destination });
     });
   }
   const { u64, i128, u32, str, bytes, addr } = { u64: (v: bigint | number) => sdk.nativeToScVal(BigInt(v), { type: "u64" }), i128: (v: bigint) => sdk.nativeToScVal(v, { type: "i128" }),
@@ -394,7 +445,12 @@ export function world(setup: Setup = {}) {
     let value: unknown = null;
     const sent = submit(chain.step, hash, () => {
       if (SETTINGS.includes(method)) return applySetting(method, args[1] && sdk.scValToNative(args[1]));
-      if (method === "claim_income") { value = chain.claimable; chain.incomePayments.push(chain.claimable); chain.claimed += chain.claimable; chain.claimable = 0n; return; }
+      if (method === "claim_income") {
+        const paid = chain.claimable;
+        value = paid; chain.incomePayments.push(paid); chain.claimed += paid; chain.personal += paid; chain.claimable = 0n;
+        chain.afterClaim();
+        return i128(paid);
+      }
       if (method === "donate") {
         const [, donor, amount, tip] = args.map(arg => sdk.scValToNative(arg)) as [bigint, string, bigint, bigint];
         const { vault, salapi, organizer } = tipSplit(tip);
@@ -503,19 +559,32 @@ export function world(setup: Setup = {}) {
         return pay(transaction, chain.giveBack, "", payment => { chain.returned.push({ id: String(part.id), ...payment }); });
       }
       chain.forwards.push(transaction);
+      const onward = tables.cause_v5_income_sends.find(row => row.forward_hash === hashOf(transaction));
+      if (onward) {
+        chain.forwards.pop();
+        assert.ok(onward.status === "sending" && onward.forward_inner_hash === hashOf(transaction) && transaction.source === onward.wallet_address, "both hashes are saved before the payment is submitted");
+        if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
+        chain.onwards.push(transaction);
+        return payOn(transaction, chain.onward, String(onward.id));
+      }
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
       assert.ok(saved && saved.status === "forwarding" && saved.forward_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
       return pay(transaction, chain.forward, String(saved.id));
     },
     async readTransactionForReceipt(hash: string) {
       if (chain.rpcDown) return null;
-      const forgotten = chain.forgets === "all" || chain.forgets === "payments" && chain.forwards.some(transaction => hashOf(transaction) === hash);
+      const forgotten = chain.forgets === "all" || chain.forgets === "payments" && [...chain.forwards, ...chain.onwards].some(transaction => hashOf(transaction) === hash);
       // The RPC keeps a week of ledgers, and never gets an older one back.
       const oldest = forgotten ? Number(chain.now) : Math.max(0, Number(chain.now) - 604_800), saved = chain.transactions.get(hash);
       const found = !forgotten && saved && saved.at >= oldest ? saved : undefined;
       return found ? { status: found.status, createdAt: found.at, returnValue: found.value } : { status: "NOT_FOUND", latestLedgerCloseTime: Number(chain.now), oldestLedgerCloseTime: oldest };
     },
-    async readAccountSequence(address: string) { assert.equal(address, CAUSE_WALLET.publicKey()); if (chain.rpcDown) throw new Error("RPC down"); return chain.sequence; },
+    async readAccountSequence(address: string) {
+      if (chain.rpcDown) throw new Error("RPC down");
+      if (address === ORGANIZER.publicKey()) return sequenceOf(address) - (chain.stale-- > 0 ? 1n : 0n);
+      assert.equal(address, CAUSE_WALLET.publicKey());
+      return chain.sequence;
+    },
     setupUsdcTrustlineAs: async () => { throw new Error("the wallet is ready"); },
   });
   /** The SDK's own expiry clock is the real one: this one follows the ledger. */
@@ -527,7 +596,7 @@ export function world(setup: Setup = {}) {
   }
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
-    async getAccount(address: string) { chain.beforePayment(); return new Account(address, (chain.sequence - chain.behind).toString()); }
+    async getAccount(address: string) { await chain.beforePayment(); return new Account(address, ((address === ORGANIZER.publicKey() ? sequenceOf(address) : chain.sequence) - chain.behind).toString()); }
   }
   async function fakeFetch(url: string) {
     calls.push(`fetch:${url.replace(/^https:\/\/[^/]+/, "")}`);
@@ -547,7 +616,7 @@ export function world(setup: Setup = {}) {
       signers: [...chain.otherSigners, { key: address, weight: chain.masterWeight, type: "ed25519_public_key" }], thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
       data: chain.exchange.memoRequired ? { "config.memo_required": "MQ==" } : {},
       balances: [{ asset_type: "native", balance: "5.0000000" }, ...(chain.exchange.trustline && line !== "no_trustline" ? [{ asset_type: "credit_alphanum4", asset_code: "USDC",
-        asset_issuer: USDC_TESTNET_ISSUER, balance: "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: line !== "unauthorized" }] : [])] });
+        asset_issuer: USDC_TESTNET_ISSUER, balance: address === ORGANIZER.publicKey() ? `${chain.personal / USD}.${String(chain.personal % USD).padStart(7, "0")}` : "0.0000000", buying_liabilities: "0.0000000", selling_liabilities: "0.0000000", limit: chain.exchange.limit, is_authorized: line !== "unauthorized" }] : [])] });
   }
 
   // ── Reviews ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -555,7 +624,10 @@ export function world(setup: Setup = {}) {
   const wallet = () => { if (!viewer.signedIn) throw Object.assign(new Error("Sign in"), { code: "guest" }); return { ok: true, ownerId: viewer.ownerId, address: viewer.address }; };
   /** Where a page sends the viewer instead of drawing. */
   class Gone extends Error {}
+  /** What each write told the landing and the live screens: `{ add }`, an amount to show at once, or `{}`, count again. */
+  const landing: LandingChange[] = [];
   const stubs: Record<string, unknown> = {
+    "@/lib/server/landingStats": strict("landingStats", { refreshLandingStatsAfter: (change: LandingChange = {}) => { landing.push(change); } }),
     "next/navigation": { notFound: () => { throw new Gone("not found"); }, redirect: (to: string) => { throw new Gone(to); } },
     "@/components/cause-v5/DonorScreen": { default: "DonorScreen" },
     "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
@@ -572,6 +644,11 @@ export function world(setup: Setup = {}) {
       const signer = SIGNERS.get(viewer.address);
       assert.ok(signer && intent.walletAddress === viewer.address);
       return { publicKey: signer.publicKey(), signing: signer.secret() };
+    }, async getAuthenticatedSigner(expectedOwnerId: string) {
+      const signer = SIGNERS.get(viewer.address);
+      if (!viewer.signedIn || !signer || expectedOwnerId !== viewer.ownerId
+        || tables.wallets.some(row => row.user_id === viewer.ownerId && row.custody === "turnkey")) throw new Error("Signer actions are blocked.");
+      return { publicKey: signer.publicKey(), secret: signer.secret(), demo: false };
     } }),
     "@/lib/server/confirmationIntent": strict("confirmationIntent", {
       TOO_MANY_REVIEWS,
@@ -627,7 +704,7 @@ export function world(setup: Setup = {}) {
       if (name === "server-only") return {};
       if (Object.hasOwn(stubs, name)) return stubs[name];
       if (name.startsWith("@/")) return load(`${name.slice(2)}.ts`);
-      if (name.startsWith("./")) return load(new URL(name, `file:///${path}`).pathname.slice(1).replace(/(?:\.ts)?$/, ".ts"));
+      if (name.startsWith(".")) return load(new URL(name, `file:///${path}`).pathname.slice(1).replace(/(?:\.ts)?$/, ".ts"));
       return nodeRequire(name);
     }, { env }, fakeFetch, { error: (...text: unknown[]) => calls.push(`log:${text.join(" ")}`) }, (done: () => void) => setImmediate(done), FakeDate);
     return exports as T;
@@ -668,7 +745,7 @@ export function world(setup: Setup = {}) {
   /** `/cause/<id>`, and what a shared link of it says. */
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
-  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals };
+  return { load, manage, donorPage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landing, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals, sends: () => tables.cause_v5_income_sends };
 }
 export type World = ReturnType<typeof world>;
 

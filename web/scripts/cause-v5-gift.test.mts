@@ -87,6 +87,41 @@ test("an amount is dollars and whole cents, at least $1, and the wallet must hol
   assert.equal(w.chain.stepSubmits, 0);
 });
 
+test("a gift is told to the landing and the live screens once: its amount when Confirm saw it land, a new count when it was found later", async () => {
+  const w = giver(), told = { add: { kind: "gift", contractId: IDS.v5, campaignId: "7", unlisted: false, units: 25n * USD } };
+  const ready = await review(w);
+  assert.deepEqual(w.landing, [], "a review gave nothing");
+  const { hash } = await receiptOf(w.gifts.causeV5ConfirmGift(ready.intentId, false));
+  assert.deepEqual(w.landing, [told], "what the cause got, without the tip");
+  // Thank you, a reload of it, the same Confirm again, and Donate opened once more.
+  await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5CheckGift(hash); await w.gifts.causeV5ConfirmGift(ready.intentId, false); await w.gifts.causeV5PendingGift("v5-7");
+  assert.deepEqual(w.landing, [told]);
+
+  // The answer was lost. An amount would be added to a count that may hold it by now, so the figures are counted again.
+  w.landing.length = 0; w.chain.step = "landed-unseen"; w.chain.forgets = "all";
+  const found = await giftOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false)) as { hash: string };
+  w.chain.forgets = "none";
+  await w.gifts.causeV5PendingGift("v5-7");
+  assert.deepEqual(w.landing, [], "nothing is told while the donor has not heard");
+  await receiptOf(w.gifts.causeV5CheckGift(found.hash)); await receiptOf(w.gifts.causeV5CheckGift(found.hash));
+  assert.deepEqual(w.landing, [{}]);
+
+  // It landed, and that could not be saved: the count must not run ahead of what the database can confirm.
+  w.landing.length = 0; w.chain.step = "ok";
+  const unsaved = await review(w);
+  w.chain.broken.add("cause_campaign_v2_operations:update");
+  const open = await giftOf(w.gifts.causeV5ConfirmGift(unsaved.intentId, false)) as { hash: string };
+  assert.deepEqual([open.hash.length, w.landing], [64, []]);
+  w.chain.broken.clear();
+  await receiptOf(w.gifts.causeV5CheckGift(open.hash));
+  assert.deepEqual(w.landing, [{}]);
+
+  // One that never gave says nothing.
+  w.landing.length = 0; w.chain.step = "failed"; w.chain.now += 1n;
+  await w.gifts.causeV5ConfirmGift((await review(w)).intentId, false);
+  assert.deepEqual(w.landing, []);
+});
+
 test("a gift nobody saw land is looked up, never sent again, and blocks another until it is known", async () => {
   const w = giver();
   const { intentId } = await review(w);
@@ -148,9 +183,9 @@ test("a tip that a Salapi wallet cannot take is what is refused, at Review and a
   for (const wallet of FEE_WALLETS) for (const line of ["no_account", "no_trustline", "unauthorized"] as const) {
     const w = giver(), before = await review(w);
     w.chain.lines.set(wallet, line);
-    // Stellar refuses the whole payment, with a code the contract also uses for something else.
-    w.chain.step = "failed";
     assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(before.intentId, false)), "invalid_tip", `${wallet} ${line}`);
+    assert.deepEqual([saved(w), w.chain.stepSubmits], [[], 0], "asked before it is saved and sent, so nothing fails on Stellar");
+    // Stellar would refuse the whole payment, with a code the contract also uses for something else.
     w.chain.giftRefusal = "HostError: Error(Contract, #13)"; w.chain.now += 1n;
     assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "invalid_tip", `${wallet} ${line}`);
     assert.equal(await codeOf(w.gifts.causeV5PrepareGift({ ...GIFT, tipUsd: "" })), "unavailable", "without a tip it was something else");
@@ -161,6 +196,11 @@ test("a tip that a Salapi wallet cannot take is what is refused, at Review and a
   const w = giver();
   w.chain.giftRefusal = "HostError: Error(Contract, #13)";
   assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "unavailable", "both wallets are fine, so the tip is not to blame");
+  w.chain.giftRefusal = "";
+  const ready = await review(w);
+  w.chain.horizonDown = true; w.chain.step = "failed";
+  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(ready.intentId, false)), "unavailable");
+  assert.equal(w.chain.stepSubmits, 1, "a fee wallet that cannot be read stops no gift");
 });
 
 test("two tabs that reviewed the same gift in the same second hold one transaction: it is sent once and both show it", async () => {

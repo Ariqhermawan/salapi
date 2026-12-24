@@ -241,7 +241,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>
             {TABS.map(item => <button key={item} type="button" role="tab" aria-selected={tab === item} onClick={() => setTab(item)}>{t(item)}</button>)}</div>
-          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" routeId={routeId}
+          {tab === "Proof" ? <MoneyWent view={view} /> : <CauseActivityFeed only="User" donorCount={view.donorCount} activity={gifts} organizer={organizer} asset="USDC" causeId={routeId} routeId={routeId}
             refreshing={refreshing} onRefresh={() => startRefresh(() => router.refresh())} />}
         </WebColumn>
         {!web && moved && storyBlock}

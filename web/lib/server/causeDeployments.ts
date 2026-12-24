@@ -20,7 +20,7 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  *   and gifts go to it, is the rollout switch's choice below (all off while SALAPI_USDC_ROLLOUT is unset).
  * - `v4`: Cause v3 · USDC CAMC4N… (K14, 20 Dec 2026): the Cause v2 ABI (`wasm` 2) with the organizer fee claimed apart,
  *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
- * - `v5`: Cause v5 · USDC CBQENV… (withdraw anytime, 21 Dec 2026), `wasm` 5: its own ABI, read by
+ * - `v5`: Cause v5 · USDC CD6VO6… (withdraw anytime, 24 Dec 2026), `wasm` 5: its own ABI, read by
  *   lib/server/causeCampaignV5.ts only. Its switch is SALAPI_CAUSE_V5 (lib/server/causeV5Rollout.ts), not the rollout
  *   above: that switch alone sends new causes to it and lists it (lib/server/causeV5Catalog.ts causeV5Listing).
  */
