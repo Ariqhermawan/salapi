@@ -8,7 +8,7 @@ import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-price
 import { causeMorePhotos } from "@/lib/cause-collage";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
-import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing } from "@/lib/cause-v2-catalog";
+import { CAUSE_V2_CATALOG_PAGE_SIZE, catalogBrowseDone, causeCatalogListing, shortOverWhole } from "@/lib/cause-v2-catalog";
 import { causeApiNamespace, causeRouteId, causeV5RouteId, isUsdcCauseRouteKey, type CauseV2RouteKey } from "@/lib/cause-deployment";
 import { causeV5CatalogCause, fetchCauseV5 } from "@/lib/cause-v5-card";
 import { causeBrowseStatus } from "@/lib/donate-catalog";
@@ -36,8 +36,9 @@ const MAX_CAUSES = MAX_CATALOG_PAGES * 20 * 2;
 const CAUSE_STATES = new Set(["Funding", "Scheduled", "AwaitingProof", "InReview", "Approved", "Refundable", "Released", "Closed"]);
 /** One row of one namespace: rows are keyed `${source}-${id}`, never merged into one id space (v2-5 is not v3-5). */
 type CatalogRow = { source: "v1" | CauseV2RouteKey | "v5"; role: CauseCatalogListing["role"]; cause: CauseV2CatalogCause };
-type NamespaceCatalog<T> = { causes: T[]; now: string; listing: CauseCatalogListing };
-type Catalog = { causes: CatalogRow[]; now: string };
+/** `partial`: the server could not read one of the causes on Stellar, so the list is short (lib/cause-v2-catalog.ts). */
+type NamespaceCatalog<T> = { causes: T[]; now: string; listing: CauseCatalogListing; partial?: true };
+type Catalog = { causes: CatalogRow[]; now: string; partial?: true };
 
 /** The browse list as this tab last read it (verified, public). A tab switch back to Donate draws it at once, so its cards
  *  are there as the screen enters and rise in with it, as Home's and Activity's do (owner, 10 Dec 2026); the read behind
@@ -143,6 +144,7 @@ async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey | "v5"): 
   let contractId = "";
   let now = "0";
   let offset = 0;
+  let partial = false;
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < MAX_CATALOG_PAGES; pageNumber++) {
     // After this tab's own donation, past the warm copies (lib/catalog-fresh.ts).
@@ -168,7 +170,8 @@ async function readV2Catalog(signal: AbortSignal, key: CauseV2RouteKey | "v5"): 
       causes.push(cause);
     }
     if (causes.length > MAX_CAUSES) throw new Error("The Causes catalog is larger than the supported page window.");
-    if (page.nextOffset === null || catalogBrowseDone(page, page.nextOffset, listing)) return { causes, now, listing };
+    partial ||= body.partial === true;
+    if (page.nextOffset === null || catalogBrowseDone(page, page.nextOffset, listing)) return { causes, now, listing, ...(partial ? { partial } : {}) };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % CAUSE_V2_CATALOG_PAGE_SIZE !== 0)
       throw new Error("The Cause v2 catalog cursor did not advance.");
@@ -185,12 +188,13 @@ type CatalogSet = NamespaceCatalog<CauseV2CatalogCause> & { source: CatalogRow["
  * exactly as before; in `default` the v3 causes come first. The USDC catalog failing to load only matters once it is the
  * main list (Cause v2 then answers `archive`).
  */
-function catalogFromSets(sets: CatalogSet[]) {
+function catalogFromSets(sets: CatalogSet[]): Catalog {
   const causes: CatalogRow[] = sets.flatMap(set => set.causes.map(cause => ({ source: set.source, role: set.listing.role, cause })));
   const rank = (row: CatalogRow) => row.role === "current" ? 0 : 1;
   causes.sort((a, b) => rank(a) - rank(b) || (BigInt(a.cause.createdAt) > BigInt(b.cause.createdAt) ? -1
     : BigInt(a.cause.createdAt) < BigInt(b.cause.createdAt) ? 1 : 0));
-  return { causes, now: sets.reduce((latest, set) => BigInt(set.now) > BigInt(latest) ? set.now : latest, "0") };
+  return { causes, now: sets.reduce((latest, set) => BigInt(set.now) > BigInt(latest) ? set.now : latest, "0"),
+    ...(sets.some(set => set.partial) ? { partial: true } : {}) };
 }
 
 /** Whether a namespace's page shows the USDC catalog as the main list: v3 listed as `current`, or v2 answering `archive`
@@ -497,8 +501,8 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   const refresh = useCallback(async (signal: AbortSignal) => {
     let usdcMain: boolean | null = null;
     // A warm copy can be older than the list the page came with: the newer figures stay.
-    const newer = (next: Catalog) => (current: Catalog | null) =>
-      !initialSavedOnly && current && BigInt(next.now) < BigInt(current.now) ? current : next;
+    const newer = (next: Catalog) => (current: Catalog | null) => initialSavedOnly || !current ? next : BigInt(next.now) < BigInt(current.now) ? current
+      : next.partial && !current.partial ? { causes: shortOverWhole(current.causes, next.causes, row => `${row.source}-${row.cause.id}`), now: next.now } : next;
     const result = await readCausesCatalog(signal, {
       archive: initialSavedOnly,
       usdcPhase: dollarsOnly,
@@ -513,7 +517,7 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     if (signal.aborted) return;
     setCatalog(newer(result));
     setError(null);
-    if (!initialSavedOnly) keptBrowse = { at: Date.now(), catalog: result, usdcMain };
+    if (!initialSavedOnly && !result.partial) keptBrowse = { at: Date.now(), catalog: result, usdcMain };
     return result.now;
   }, [initialSavedOnly, dollarsOnly, waitSavedIds]);
 
@@ -550,5 +554,5 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
     archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={retry} />;
   // The web version's Causes (components/web/WebCauses) on the main list; Saved and a category keep the phone screen.
   return web && !initialSavedOnly && !categorySlugParam
-    ? <><WebCauses causes={causes} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
+    ? <><WebCauses causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
 }

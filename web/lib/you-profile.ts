@@ -57,15 +57,17 @@ export function storedTip(row: unknown): YouTip | null {
   return { asset: value.asset, units: value.amount_units, at: value.confirmed_at };
 }
 
-/** All-time and this-month totals. "This month" is the calendar month of `now` in the reader's own time zone. */
-export function givingSummary(gifts: readonly YouGift[], tips: readonly YouTip[], now: Date): GivingSummary {
+/** All-time and this-month totals. "This month" is the calendar month of `now` in the reader's own time zone; a caller
+ *  that is not the reader (the server) names the month itself with `monthOf`. */
+export function givingSummary(gifts: readonly YouGift[], tips: readonly YouTip[], now: Date,
+  monthOf: (iso: string) => string = iso => `${new Date(iso).getFullYear()}-${new Date(iso).getMonth()}`): GivingSummary {
+  const thisMonth = monthOf(now.toISOString());
   let usdc = 0n, xlm = 0n, month = 0n, tipped = 0n;
   let since: string | null = null;
   for (const gift of gifts) {
     const units = BigInt(gift.units);
     if (gift.asset === "USDC") usdc += units; else xlm += units;
-    const at = new Date(gift.at);
-    if (gift.asset === "USDC" && at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth()) month += units;
+    if (gift.asset === "USDC" && monthOf(gift.at) === thisMonth) month += units;
     if (since === null || gift.at < since) since = gift.at;
   }
   for (const tip of tips) if (tip.asset === "USDC") tipped += BigInt(tip.units);

@@ -4,11 +4,9 @@ import "server-only";
 // admin asks (the routes check who is asking). Shaping and CSV safety live in lib/receipt-export.ts.
 import { parseAdminIds } from "@/lib/admin-users";
 import { receiptFee, type ReceiptExportRow } from "@/lib/receipt-export";
+import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { SEND_RECEIPTS, SETTLEMENT_RECEIPTS } from "@/lib/server/transactionReceipts";
-
-/** The most rows one report reads per table; a larger history is reported in pages by date. */
-export const RECEIPT_EXPORT_LIMIT = 5000;
 
 export function receiptTeam(): ReadonlySet<string> {
   return new Set([...parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS), ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]);
@@ -38,17 +36,19 @@ function pilotUnits(request: unknown): string {
 
 export async function readReceiptRows(scope: { ownerId: string; wallet: string } | "all"): Promise<ReceiptExportRow[] | null> {
   const db = createSupabaseAdmin();
-  let sends = db.from(SEND_RECEIPTS).select("intent_id, owner_id, wallet_address, asset, method, recipient, amount_units, fee_stroops, transaction_hash, inner_hash, status, receipt, created_at, updated_at")
-    .order("created_at", { ascending: false }).limit(RECEIPT_EXPORT_LIMIT);
-  let pilot = db.from(SETTLEMENT_RECEIPTS).select("intent_id, owner_id, wallet_address, action, request, fee_stroops, transaction_hash, status, receipt, created_at, updated_at")
-    .not("transaction_hash", "is", null).order("created_at", { ascending: false }).limit(RECEIPT_EXPORT_LIMIT);
-  if (scope !== "all") {
-    sends = sends.eq("owner_id", scope.ownerId).eq("wallet_address", scope.wallet);
-    pilot = pilot.eq("owner_id", scope.ownerId).eq("wallet_address", scope.wallet);
-  }
-  const [sent, piloted] = await Promise.all([sends, pilot]);
-  if (sent.error) return null;
-  const rows: ReceiptExportRow[] = (sent.data ?? []).map(row => ({
+  // Oldest first, so a receipt saved while the pages are read lands after them; the report is sorted newest first below.
+  const read = (table: string, columns: string) => everyRow((from, to) => {
+    let query = db.from(table).select(columns);
+    if (table === SETTLEMENT_RECEIPTS) query = query.not("transaction_hash", "is", null);
+    if (scope !== "all") query = query.eq("owner_id", scope.ownerId).eq("wallet_address", scope.wallet);
+    return query.order("created_at").order("intent_id").range(from, to);
+  }).then(rows => rows as Record<string, unknown>[], () => null);
+  const [sent, piloted] = await Promise.all([
+    read(SEND_RECEIPTS, "intent_id, owner_id, wallet_address, asset, method, recipient, amount_units, fee_stroops, transaction_hash, inner_hash, status, receipt, created_at, updated_at"),
+    read(SETTLEMENT_RECEIPTS, "intent_id, owner_id, wallet_address, action, request, fee_stroops, transaction_hash, status, receipt, created_at, updated_at"),
+  ]);
+  if (!sent) return null;
+  const rows: ReceiptExportRow[] = sent.map(row => ({
     source: "send", receiptId: text(row.intent_id), ownerId: text(row.owner_id), status: text(row.status),
     action: row.method === "tip" ? "tip" : "send", asset: text(row.asset), wallet: text(row.wallet_address),
     recipient: text(row.recipient), amountUnits: text(row.amount_units), maxFeeStroops: text(row.fee_stroops),
@@ -57,7 +57,7 @@ export async function readReceiptRows(scope: { ownerId: string; wallet: string }
     createdAt: text(row.created_at), updatedAt: text(row.updated_at),
   }));
   // The pilot table exists only where the settlement preview was set up; elsewhere its read fails and is left out.
-  if (!piloted.error) for (const row of piloted.data ?? []) {
+  for (const row of piloted ?? []) {
     rows.push({
       source: "settlement", receiptId: text(row.intent_id), ownerId: text(row.owner_id), status: text(row.status),
       action: text(row.action), asset: "USDC", wallet: text(row.wallet_address), recipient: "",

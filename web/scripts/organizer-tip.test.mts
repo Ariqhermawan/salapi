@@ -277,7 +277,7 @@ const TIP_VAULT = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
 const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
-type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
+type ServerOptions = { rows?: Row[]; totals?: Row[]; /** A tip recorded once the first page of totals is read. */ arriving?: Row; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
   intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
   sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean;
@@ -296,7 +296,7 @@ function tipServer(options: ServerOptions = {}) {
       const intents = table === "wallet_confirmation_intents";
       const sponsorships = table === "network_fee_sponsorships";
       const filters: unknown[][] = [];
-      let columns = "", before: { at: string; id: string } | null = null;
+      let columns = "", before: { at: string; id: string } | null = null, pageOf = [0, Infinity];
       const answer = () => {
         calls.filters.push(filters);
         const matching = (row: Row) => filters.every(([kind, path, value]) => kind === "neq" ? column(row, path as string) !== value : kind === "eq" ? column(row, path as string) === value
@@ -317,7 +317,13 @@ function tipServer(options: ServerOptions = {}) {
         const selected = columns.split(",").map(name => name.trim());
         const project = (rows: Row[]) => rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => selected.includes(key))));
         if (given) return options.v5?.broken === table ? { data: null, error: { code: "57014" } } : { data: project(given.filter(matching)), error: null };
-        if (columns === "asset, amount_units") return { data: project(options.totals ?? options.rows ?? []), error: null };
+        // At most 1,000 rows a read, as Production answers.
+        if (columns === "asset, amount_units") {
+          const paths = filters.filter(([kind]) => kind === "order").map(([, path]) => String(path));
+          const saved = [...options.totals ?? options.rows ?? [], ...pageOf[0] && options.arriving ? [options.arriving] : []]
+            .sort((a, b) => paths.reduce((order, path) => order || String(a[path]).localeCompare(String(b[path])), 0));
+          return { data: project(saved).slice(pageOf[0], pageOf[1]).slice(0, 1000), error: null };
+        }
         const limit = Number(filters.find(([kind]) => kind === "limit")?.[1] ?? Infinity);
         return { data: project((options.rows ?? []).filter(row => !before || tip.tipOrder({ at: row.confirmed_at, id: row.id }, before) > 0)).slice(0, limit), error: null };
       };
@@ -325,11 +331,11 @@ function tipServer(options: ServerOptions = {}) {
         select(value: string) { columns = value; calls.selects.push(value); return chain; },
         eq(path: string, value: unknown) { filters.push(["eq", path, value]); return chain; },
         neq(path: string, value: unknown) { filters.push(["neq", path, value]); return chain; },
-        range() { return chain; },
+        range(from: number, to: number) { pageOf = [from, to + 1]; return chain; },
         in(path: string, value: unknown) { filters.push(["in", path, value]); return chain; },
         not(path: string) { filters.push(["not", path]); return chain; },
         or(value: string) { calls.or.push(value); const [, at, id] = /^confirmed_at\.lt\."([^"]+)",.*id\.lt\.([0-9a-f-]+)\)$/.exec(value)!; before = { at, id }; return chain; },
-        order() { return chain; },
+        order(path: string) { filters.push(["order", path]); return chain; },
         limit(value: number) { filters.push(["limit", value]); return chain; },
         abortSignal() { return chain; },
         then(resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) { return Promise.resolve(answer()).then(resolve, reject); },
@@ -507,6 +513,17 @@ test("the public history names a tipper only by choice, and an Anonymous tip car
   // The client-side parser refuses an answer that carries a hash for an Anonymous tip.
   assert.equal(tip.parseOrganizerTipsPage({ ...plain(page), tips: [{ ...plain(page.tips[1]), transactionHash: otherHash }] }).ok, false);
   assert.deepEqual(tip.parseOrganizerTipsPage(plain(page)), plain(page));
+});
+
+test("an organizer with more than 1,000 tips has the whole total, each tip once, also as another arrives", async () => {
+  const gave = (n: number, id: string, amount_units = "20000000") => ({ asset: "USDC", amount_units, id, confirmed_at: new Date(1_796_000_000_000 + n * 1000).toISOString() });
+  // Paged by id, the arriving tip (lowest id) would push the $3 one (last on the first page) onto the next, counted twice.
+  const totals = Array.from({ length: 1500 }, (_, n) => gave(n, `tip-${String(1500 - n).padStart(4, "0")}`, n === 1000 ? "30000000" : undefined));
+  for (const arriving of [undefined, gave(1500, "tip-0000")]) {
+    const page = await tipServer({ rows: storedRows, totals, arriving }).api.readOrganizerTipsPage(organizer);
+    assert.ok(page.ok);
+    assert.deepEqual(plain(page.totals), { count: arriving ? 1501 : 1500, xlmStroops: "0", usdcUnits: arriving ? "30030000000" : "30010000000", partial: false });
+  }
 });
 
 test("the history is newest first, paginated by a checked cursor, and hidden (unavailable) until the table exists", async () => {

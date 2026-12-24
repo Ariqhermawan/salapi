@@ -65,7 +65,7 @@ test("Cause v5: a report under review holds the withdrawals, an open one only th
 test("Your causes and Home offer no withdrawal the server refuses while a report is under review", () => {
   const row = (held?: CauseV5HomeRow["held"]): CauseV5HomeRow => ({ routeId: "v5-3", title: "Rain barrels", photoUrl: null, state: "Open", organizerFeeBps: 300, category: "Community", createdAt: 1_800_000_000_000,
     donorCount: 4, unlisted: false, donatedUnits: "2000000000", goalUnits: "5000000000", withdrawableUnits: "1000000000", withdrawnUnits: "1000000000", poolUnits: "1000000000", onProfile: true, unsettled: null, held,
-    money: { ...ZERO, toWithdrawUnits: "950000000", firstUnits: "150000000", reachedUnits: "950000000" } });
+    money: { ...ZERO, toWithdrawUnits: "950000000", firstUnits: "150000000", reachedUnits: "930000000" } });
   const none = { ok: true as const, causes: [], nextBefore: null };
   // Every null state is this cause, so its "Money and history" sheet is open from the start.
   const load = appRequire({ stubs: { react: { useState: (first: unknown) => useState(first === null ? "v5-3" : first) }, "@/lib/local-preview": { isLocalPreview: false }, "@/components/WebView": { useWebLayoutShown: () => false },
@@ -83,6 +83,9 @@ test("Your causes and Home offer no withdrawal the server refuses while a report
   assert.deepEqual([withdraws(reviewed), reviewed.split(SENTENCE).length - 1], [0, 2]);
   assert.ok(reviewed.includes('href="/manage/v5-3"'), "its page is still one tap away");
   assert.match(home(1), /1 cause .*To withdraw \$95\.00/);
+  // $100.00 left the donations and $93.00 reached the organizer: both screens say what reached them.
+  assert.match(home(1), /Withdrawn \$93\.00/); assert.match(list(), /\$93\.00/);
+  for (const html of [home(1), list()]) assert.doesNotMatch(html, /\$100\.00/);
   assert.match(home(1, { withdraw: true, proof: false }), /\$95\.00 is on hold/);
   assert.doesNotMatch(home(1, { withdraw: true, proof: false }), /To withdraw/);
   // Their earlier causes count too; a count nobody could read is "See all" with no number.
