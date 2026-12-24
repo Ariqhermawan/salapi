@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { QUOTE_FRESH_AGE_MS } from "../lib/market-prices";
+import { readyBar } from "./helpers";
 
 // Actual /send rendering, isolated HTTP fixtures. All Server Actions are
 // intercepted, including unexpected writes. Never confirm a real transfer.
@@ -150,7 +151,7 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   await refreshed;
   expect(f.quoteRequests).toEqual([0.13, 0.25]);
   await expect(review).toContainText(/7\.6923077\s*Testnet XLM/);
-  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
 
   expect(f.preparations).toEqual([["imam", "76923077", address]]);
   expect(f.submitted).toEqual([[intentId]]);
@@ -167,12 +168,30 @@ test("a refreshed USD quote keeps reviewed XLM and its receipt exact", async ({ 
   await expect(f.main.locator(`a[href="${explorer}"]`)).toBeVisible();
 });
 
+test("quick taps on Review transfer send nothing, one on the review that was read does", async ({ page }) => {
+  await page.clock.install({ time: new Date() });
+  const f = await fixture(page);
+  await f.main.getByLabel("To", { exact: true }).fill("imam");
+  const next = page.getByRole("button", { name: "Review transfer", exact: true });
+  await expect(next).toBeEnabled();
+  // The time stands still, so a slow computer taps as quickly as a finger.
+  await page.clock.pauseAt(Date.now() + 5_000);
+  await next.click();
+  const send = f.main.getByRole("button", { name: "Send", exact: true });
+  for (let tap = 0; tap < 3; tap++) await send.click();
+  await page.clock.resume();
+  await expect(readyBar(page)).toBeVisible();
+  expect(f.submitted).toEqual([]);
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => f.submitted).toEqual([[intentId]]);
+});
+
 test("an expired reviewed USD quote returns to the amount form before sending", async ({ page }) => {
   const f = await fixture(page);
   await page.clock.install({ time: new Date() });
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await page.getByRole("button", { name: "Review transfer", exact: true }).click();
-  const confirm = f.main.getByRole("button", { name: "Send", exact: true });
+  const confirm = readyBar(page).getByRole("button", { name: "Send", exact: true });
   await expect(confirm).toBeEnabled();
 
   await page.clock.setSystemTime(Date.now() + QUOTE_FRESH_AGE_MS + 1_000);
@@ -513,7 +532,7 @@ test("a Send rejected for its balance at submit returns to the form with the res
   await f.main.getByLabel("Amount · USD", { exact: true }).fill("5");
   await f.main.getByLabel("To", { exact: true }).fill("imam");
   await page.getByRole("button", { name: "Review transfer", exact: true }).click();
-  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
   const line = f.main.locator("[data-shortfall]");
   await expect(line).toHaveAttribute("data-shortfall", "reserve");
   await expect(line).toHaveText("Stellar keeps 1.50 XLM in your wallet as a minimum reserve, so you can use up to $0.06 (≈ 0.49 XLM).");

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 import { moneyLine } from "./money-line";
 
 // DESIGN.md §2 PR-11: username Send moves Circle Testnet USDC for a preview owner, or for everyone once the rollout is
@@ -159,7 +160,7 @@ test("phase `default` (harness cookie): USDC Send needs no quote, sends a tagged
   // [C9] The server converts the canonical dollars itself; the screen sends no quoted figure.
   expect(f.preparations).toEqual([["imam", { asset: "USDC", usd: "12.50" }, address]]);
 
-  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(f.main.getByRole("status")).toContainText("You sent $12.50 to @imam");
   expect(f.confirmations).toEqual([[intentId, "USDC"]]);
   const receipt = f.main.getByRole("article", { name: "Transfer receipt details" });
@@ -259,7 +260,7 @@ test("K10: typed in IDR, Review fixes the USDC at the rate (Rp 200.000 at Rp 16.
   await expect(review).toContainText(/Rp\s200\.000 at 1 USDC ≈ Rp\s16\.000/);
   // [C9] The server gets the locked dollars, never the local text or a rate.
   expect(f.preparations).toEqual([["imam", { asset: "USDC", usd: "12.50" }, address]]);
-  await f.main.getByRole("button", { name: "Send", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(f.main.getByRole("status")).toContainText("You sent $12.50 to @imam");
   expect(f.confirmations).toEqual([[intentId, "USDC"]]);
   expect(f.unexpected).toEqual([]);
@@ -299,7 +300,7 @@ test("a Review read for longer than its 2 minutes is prepared again: Send uses t
   await f.amount.fill("5");
   await f.review.click();
   const review = f.main.getByRole("article", { name: "Transfer review details" });
-  const send = page.getByTestId("transfer-review-actions").getByRole("button", { name: "Send", exact: true });
+  const send = readyBar(page).getByRole("button", { name: "Send", exact: true });
   await expect(review).toBeVisible();
   // Read for 1:50: the same transfer is prepared again, without a word, and Review stays as it was.
   await wait(110);

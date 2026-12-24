@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 
 /** A sheet (WalletSheet) from when a press in it counts: one that was on its way while the sheet opened approves nothing. */
 export const readySheet = (page: Page) => page.locator("dialog[data-ready]");
+/** The same for a bar whose button approves something (usePressGuard). */
+export const readyBar = (page: Page) => page.locator("[data-ready]:not(dialog)");
 
 // Collect any console / page error that looks like a Content-Security-Policy
 // violation. With the app's CSP (script/style 'unsafe-inline'), there should be

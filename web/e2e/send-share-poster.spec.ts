@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
 import { REFERRAL_HIDDEN } from "../lib/referral";
+import { readyBar } from "./helpers";
 
 // Send success → Share opens the transfer poster sheet. Every Server Action is intercepted, so no transfer is
 // submitted, no account is read and no invite code is created; the fixture is not on-chain proof.
@@ -73,7 +74,7 @@ async function sendAndOpenShare(page: Page, inviteCode: string | null) {
   const review = page.getByRole("button", { name: "Review transfer", exact: true });
   await expect(review).toBeEnabled();
   await review.click();
-  await main.getByRole("button", { name: "Send", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
   await expect(main.getByRole("status")).toContainText("You sent $10 to @imam");
   // Share sits in the receipt's pinned bar on the phone layer, outside #app-content.
   await page.getByRole("button", { name: "Share", exact: true }).click();
