@@ -49,7 +49,7 @@ export function renderFeedbackInbox(viewer: AdminViewer, input: {
     : input.notice === "unavailable" ? html`<p class="notice warn" role="status">Feedback tidak bisa diperbarui. Muat ulang dan coba lagi.</p>` : html``;
   const stateTab = (state: AdminFeedbackState | undefined, label: string) =>
     html`<a href="${adminFeedbackUrl({ state })}"${filter.state === state ? html` aria-current="page"` : ""}>${label}</a>`;
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "feedback", html`
     <header class="head"><div><span class="eyebrow">MASUKAN</span><h1>Feedback</h1><p>Bug, saran, rating, dan laporan dari formulir aplikasi · terbaru dulu</p></div>
       <a class="button ghost" href="${adminFeedbackUrl(filter)}">Refresh</a></header>
     ${notice}

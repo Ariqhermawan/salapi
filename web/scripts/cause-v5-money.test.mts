@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
-  MIN_WITHDRAW, classifyExchangeAddress, fee, grossForArrival, parseExchangeMemo, pool, tipSplit, withdrawRule,
+  MAX_ORGANIZER_FEE_BPS, MIN_WITHDRAW, classifyExchangeAddress, fee, grossForArrival, parseExchangeMemo, pool, tipSplit, withdrawRule,
   withdrawSplit,
 } from "../lib/cause-v5-money.ts";
+import { limitsCopy } from "../lib/i18n/limits.ts";
 
 // Fixtures come from contracts/cause-campaign-v5/src/test.rs; each test names the contract test it copies.
 // Amounts are stroops: $1.00 = 10,000,000. The contract tests run at a 5% organizer fee (organizer_fee_bps 500).
@@ -216,4 +218,11 @@ test("parseExchangeMemo: none, u64 id, text of at most 28 bytes, or invalid", ()
   assert.deepEqual(parseExchangeMemo("ệ".repeat(10)), { type: "invalid", reason: "text_too_long" });
   // Full-width digits are not ASCII digits, so they are text.
   assert.deepEqual(parseExchangeMemo("１２３"), { type: "text", value: "１２３" });
+});
+
+test("Limits says the organizer fee Create really allows, at level 0 as at every other", () => {
+  const screen = readFileSync(new URL("../components/screens/LimitsScreen.tsx", import.meta.url), "utf8");
+  const level0 = screen.slice(screen.indexOf("{c.level0}"), screen.indexOf("{c.identityCheck}"));
+  assert.match(level0, /title=\{c\.organizerFee\}[^]*\{c\.feeUpTo5\}/);
+  for (const locale of ["en", "tl", "id", "vi"] as const) assert.match(limitsCopy(locale).feeUpTo5, new RegExp(`\\b${MAX_ORGANIZER_FEE_BPS / 100}%`));
 });

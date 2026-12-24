@@ -11,7 +11,7 @@ const HASH = "7b2e94c1d05f3a68e1c7b94d20f6a853b9e4d17c06a2f58be3d9147a5c0f8e61";
 const OWNER = "5f0c6f0e-3a52-4a0e-9d5b-0a4b8f1d2c3e";
 const LOCALES = ["en", "tl", "id", "vi"] as const;
 const modules = screenModules(["components/cause-v5/DonateScreen", "components/cause-v5/RefundCard", "lib/cause-v5-give-preview"], {
-  "next/navigation": "{ useRouter: () => ({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams(location.search) }",
+  "next/navigation": "{ useRouter: () => ({ replace(path){ window.replaced = path; }, push(path){ window.pushed = path; }, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams(location.search) }",
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
   "components/RouteMotion": "{ replaceInPlace: path => history.replaceState(null, '', path) }",
@@ -50,10 +50,11 @@ async function open(page: Page, locale: string, path: string, screen: "Donate" |
   await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)};
     ${modules}
     const { createElement } = require('react'), sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
-    require('react-dom/client').createRoot(document.getElementById('root')).render(${screen === "Donate"
+    window.show = () => { window.mounted?.unmount(); (window.mounted = require('react-dom/client').createRoot(document.getElementById('root'))).render(${screen === "Donate"
       ? `createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''),
           cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' }, ${props} })`
-      : `createElement(require('@/components/cause-v5/RefundCard').default, { routeId: view.routeId, stopped: false, quiet: false, status: sample.refundStatus('closed'), actions: sample.refundActions('closed'), onToast(){} })`});` });
+      : `createElement(require('@/components/cause-v5/RefundCard').default, { routeId: view.routeId, stopped: false, quiet: false, status: sample.refundStatus('closed'), actions: sample.refundActions('closed'), onToast(){} })`}); };
+    window.show();` });
 }
 const text = (page: Page) => page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[aria-label], [alt]")].map(node => `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("alt") ?? ""}`).join("\n")
   + [...document.images].map(image => image.getAttribute("src")).join("\n"));
@@ -98,6 +99,39 @@ for (const locale of LOCALES) test(`a tip that can't be sent says so, and that t
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
   await readyDonate(page).click();
   await expect(page.locator(".payPanel [role=alert]")).toHaveText(causeV5GiveCopy(locale)("The tip can't be sent right now, and nothing was sent. You can still donate without it."));
+});
+
+// 25 Dec 2026: Add money and Back lost the tip and turned an anonymous gift into a named one.
+test("Add money from a gift over the balance names what is missing, and Back brings the gift as it was", async ({ page }) => {
+  await open(page, "en", "/donate/v5-1", "Donate");
+  const amount = page.getByTestId("cause-v5-donation-amount"), hidden = page.getByRole("checkbox", { name: "Donate anonymously" }), pill = page.getByTestId("cause-v5-tip-pill");
+  await amount.fill("100");
+  // Without the app's styles the figure pushes the rows down as the field loses focus.
+  await amount.blur();
+  await hidden.check();
+  await pill.click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "$1", exact: true }).click();
+  await sheet.getByRole("button", { name: "Add $1 tip" }).click();
+  await expect(pill).toHaveText("Extra tip $1");
+  await page.getByRole("button", { name: "Add money", exact: true }).click();
+  // $100 and the $1 tip, with $97 there.
+  const back = "/donate/v5-1?amount=100&anon=1";
+  expect(await page.evaluate(() => (window as unknown as { pushed: string }).pushed)).toBe(`/topup?need=4.00&next=${encodeURIComponent(back)}`);
+  expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(back);
+  const show = () => page.evaluate(() => (window as unknown as { show(): void }).show());
+  await show();
+  await expect(amount).toHaveValue("100");
+  await expect(hidden).toBeChecked();
+  await expect(pill).toHaveText("Extra tip $1");
+  // Opened once more, as after a reload: the address alone still keeps the gift anonymous.
+  await show();
+  await expect(hidden).toBeChecked();
+});
+
+test("a session that ended before Donate was read signs in and comes back to the same gift, still anonymous", async ({ page }) => {
+  await open(page, "en", "/donate/v5-1?amount=25&anon=1", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), pendingGift: async () => ({ ok: false, code: 'signed_out' }) },");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { replaced?: string }).replaced)).toBe(`/signin?next=${encodeURIComponent("/donate/v5-1?amount=25&anon=1")}`);
 });
 
 test("one tap too many on the tip sheet over Donate sends nothing", async ({ page }) => {
@@ -198,7 +232,7 @@ for (const locale of LOCALES) test(`the tip sheet tells of the same 2% for Salap
 
 // On a computer the same Donate screen runs in the popup's frame, and the page around it draws the tip's dialog.
 const popup = screenModules(["components/web/WebQuickDonate"], {
-  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(){}, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
+  "next/navigation": "{ useRouter: (router => () => router)({ replace(){}, push(path){ window.pushed = path; }, prefetch(){}, refresh(){} }), usePathname: () => location.pathname, useSearchParams: () => new URLSearchParams() }",
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
@@ -213,18 +247,66 @@ const popup = screenModules(["components/web/WebQuickDonate"], {
 
 test.describe("on a computer", () => {
   test.use({ isMobile: false, hasTouch: false, viewport: { width: 1440, height: 900 } });
-  for (const locale of LOCALES) test(`the Donate popup's tip dialog tells of the same 2% for Salapi (${locale})`, async ({ page }) => {
-    const donate = `window.locale = ${JSON.stringify(locale)}; ${modules}
+  /** The popup over /causes, the Donate screen in its frame. A page either opens is an empty one, a moment later as with the
+   *  app's router: what the frame told the page before it left has arrived by then. */
+  async function openPopup(page: Page, locale: string) {
+    const donate = `for (const way of ['pushed', 'replaced']) Object.defineProperty(window, way, { set: path => setTimeout(() => location.assign(path), 50) });
+      window.locale = ${JSON.stringify(locale)}; ${modules}
       const sample = require('@/lib/cause-v5-give-preview'), view = sample.giveView('');
       require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonateScreen').default, { actions: sample.giveActions(''), sample: sample.giveSample(''),
+        initialAmount: new URLSearchParams(location.search).get('amount') ?? '',
         cause: { routeId: view.routeId, title: view.title, photoUrl: view.photoUrl, creator: view.creator, organizer: view.page.organizer, organizerFeeBps: 500, taking: 'open' } }));`;
     await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>"
       + (new URL(route.request().url()).pathname === "/donate/v5-1" ? `<script>${donate.replaceAll("</script", "<\\/script")}</script>` : "") }));
     await page.goto("http://cause-v5.test/causes");
     await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)}; ${popup}
-      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/web/WebQuickDonate').default, { onClose(){},
-        cause: { id: 'v5-1', title: 'School books', category: 'Education', coverSrc: null, createdAt: '0', fundingDeadline: '0', goal: '10000000000', netTotal: '0', recentDonorCount: 0 } }));` });
-    const frame = page.frameLocator("iframe[data-web-popup=donate]");
+      const root = require('react-dom/client').createRoot(document.getElementById('root'));
+      window.show = () => root.render(require('react').createElement(require('@/components/web/WebQuickDonate').default, { onClose(){ root.render(null); },
+        cause: { id: 'v5-1', title: 'School books', category: 'Education', coverSrc: null, createdAt: '0', fundingDeadline: '0', goal: '10000000000', netTotal: '0', recentDonorCount: 0 } }));
+      window.show();` });
+    return page.frameLocator("iframe[data-web-popup=donate]");
+  }
+
+  // 25 Dec 2026: after the browser's Back from Add money the popup opened empty, its anonymous gift a named one again.
+  test("the Donate popup opened again after Add money holds the gift as it was left, once", async ({ page }) => {
+    const frame = await openPopup(page, "en");
+    const amount = frame.getByTestId("cause-v5-donation-amount"), hidden = frame.getByRole("checkbox", { name: "Donate anonymously" }), pill = frame.getByTestId("cause-v5-tip-pill");
+    const pushed = () => page.evaluate(() => (window as unknown as { pushed?: string }).pushed), show = () => page.evaluate(() => (window as unknown as { show(): void }).show());
+    await amount.fill("100");
+    await amount.blur();
+    await hidden.check();
+    await pill.click();
+    const dialog = page.getByTestId("web-quick-tip");
+    await dialog.getByRole("button", { name: "$5", exact: true }).click();
+    await dialog.getByTestId("cause-v2-tip-add").click();
+    await expect(pill).toHaveText("Extra tip $5");
+    await frame.getByRole("button", { name: "Add money", exact: true }).click();
+    await expect.poll(pushed).toBe(`/topup?need=8.00&next=${encodeURIComponent("/donate/v5-1?amount=100&anon=1")}`);
+    await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
+    await show();
+    await expect(amount).toHaveValue("100");
+    await expect(hidden).toBeChecked();
+    await expect(pill).toHaveText("Extra tip $5");
+    // Closed and opened for a new gift, it starts empty.
+    await page.getByTestId("web-quick-donate").getByRole("button", { name: "Close" }).click();
+    await show();
+    await expect(amount).toHaveValue("");
+    await expect(hidden).not.toBeChecked();
+    await expect(pill).not.toHaveText(/\$/);
+  });
+
+  test("a donor signed out in the Donate popup comes back to the same gift, still anonymous", async ({ page }) => {
+    const frame = await openPopup(page, "en");
+    await frame.getByTestId("cause-v5-donation-amount").fill("25");
+    await frame.getByRole("checkbox", { name: "Donate anonymously" }).check();
+    const signIn = `/signin?next=${encodeURIComponent("/donate/v5-1?amount=25&anon=1")}`;
+    // Where Donate goes once the server says so (above).
+    await page.frames().at(-1)!.evaluate(path => location.assign(path), signIn);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { pushed?: string }).pushed)).toBe(signIn);
+  });
+
+  for (const locale of LOCALES) test(`the Donate popup's tip dialog tells of the same 2% for Salapi (${locale})`, async ({ page }) => {
+    const frame = await openPopup(page, locale);
     await frame.locator(".tipLine button").first().click();
     const dialog = page.getByTestId("web-quick-tip");
     await expect(dialog).toContainText(TIP_TOLD[locale]);

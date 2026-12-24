@@ -1,6 +1,7 @@
 "use server";
 
 import { StrKey } from "@stellar/stellar-sdk";
+import { OWN_KEY_ONLY } from "@/lib/passkey-wallet";
 import { causeV2TestnetKycWaiverEnabled } from "@/lib/server/causeCampaignV2";
 import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { requireCauseDeployment } from "@/lib/server/causeDeployments";
@@ -69,7 +70,7 @@ async function settle(row: LaunchRow, running = false): Promise<CauseV5LaunchRes
 async function refuseSharedWallet(address: string): Promise<void> {
   const ownKey = await onlyOwnKey(address);
   if (ownKey === null) throw new Error("The organizer's account could not be read.");
-  if (!ownKey) throw new LaunchRefusal("This wallet signs with a passkey or another key, so it can't run a cause yet.");
+  if (!ownKey) throw new LaunchRefusal(OWN_KEY_ONLY);
 }
 
 /** The organizer's @username must be this wallet's own: it is the name donors see on the cause. */

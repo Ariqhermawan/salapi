@@ -4,24 +4,23 @@ import type { AdminRampData } from "@/lib/admin-ramp";
 import { RAMP_STUCK_MS } from "@/lib/admin-ramp";
 import type { DigestStats } from "@/lib/ops-messages";
 import { RAMP_OPEN_STAGES } from "@/lib/ramp";
+import { accountSegment } from "@/lib/admin-users";
 import { NO_TABLE } from "@/lib/server/accountDeletion";
-import { everyRow } from "@/lib/server/causeV5Withdrawals";
+import { readAccounts } from "@/lib/server/accountSegments";
 import { rampOrderOf, RampTableMissing, readEveryRampOrder } from "@/lib/server/rampOrders";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 // The orders of Add money and Withdraw for the admin panel and the daily digest. Nothing here writes. The admin route checks
 // the admin gate before it calls anything here.
 
-/** Usernames by account. A failed read leaves them out: the panel then shows the wallet. */
-async function usernames(owners: ReadonlySet<string>): Promise<Map<string, string>> {
-  const rows = await everyRow((from, to) => createSupabaseAdmin().from("wallets").select("user_id,username").not("username", "is", null).order("user_id").range(from, to)).catch(() => []);
-  return new Map((rows as { user_id: unknown; username: unknown }[]).map(row => [String(row.user_id), String(row.username)] as const).filter(([owner]) => owners.has(owner)));
-}
-
+/** Without the accounts nobody can tell a real person's order from a test one, so then there is no page either. */
 export async function loadAdminRamp(): Promise<AdminRampData> {
   try {
-    const rows = await readEveryRampOrder(), names = await usernames(new Set(rows.map(row => row.ownerId)));
-    return { rows: rows.map(row => ({ ...rampOrderOf(row), stage: row.status, ownerId: row.ownerId, username: names.get(row.ownerId) ?? null, wallet: row.walletAddress, sentAt: row.sentAt })) };
+    const [rows, { users }] = await Promise.all([readEveryRampOrder(), readAccounts()]), owners = new Map(users.map(user => [user.id, user]));
+    return { rows: rows.map(row => {
+      const owner = owners.get(row.ownerId);
+      return { ...rampOrderOf(row), stage: row.status, ownerId: row.ownerId, username: owner?.wallet?.username ?? null, segment: owner ? accountSegment(owner) : null, wallet: row.walletAddress, sentAt: row.sentAt };
+    }) };
   } catch (error) { return { error: error instanceof RampTableMissing ? "missing" : "unavailable" }; }
 }
 

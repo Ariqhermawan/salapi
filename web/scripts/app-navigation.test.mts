@@ -730,7 +730,7 @@ test("screens end their flows through useExitFlow and sign-in hands over by repl
   assert.match(donate, /data-testid="cause-v2-donation-done" onClick=\{toCause\}/);
   assert.doesNotMatch(donate, /href=\{detailPath\} replace/);
   assert.match(donate, /exitFlow\(FLOW_EXITS\.donateAmount\(id, causeV2DonatePath\(id, "amount"\)\)\)/);
-  assert.match(donate, /const addMoney = useAddMoney\(\);/);
+  assert.match(donate, /const addMoney = useAddMoney\(\(\) => \(\{ \.\.\.field\.carried, anonymous: anonymous \? "1" : "", tip: tipText, tipTyped \}\),/);
   const vault = read("../components/screens/TransparencyScreen.tsx");
   assert.match(vault, /exitFlow\(FLOW_EXITS\.vault\(from \?\? "\/vault\?tab=activity"\), \{ refresh: true \}\)/);
   assert.match(read("../components/screens/VaultContributionReceiptScreen.tsx"), /exitFlow\(FLOW_EXITS\.vault\(/);

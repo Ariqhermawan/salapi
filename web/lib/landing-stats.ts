@@ -65,7 +65,8 @@ export function summarizeLandingCauses(causes: LandingStatsCause[]): Omit<Landin
     ...(causes.some(cause => cause.asset === "USDC") ? { raisedUsdcUnits: usdc.toString() } : {}), causeDonorFloor: floor };
 }
 
-/** Accounts whose admin segment is real or team (`accountSegment`, team marked from the server's ID lists). */
+/** Accounts whose admin segment is real or team (`accountSegment`). A team account counts, whether the server's list or a mark
+ *  in the panel says so; an account marked as a test in the panel does not. */
 export function countSignups(users: readonly AdminAuthUser[], teamIds: ReadonlySet<string>): number {
   return markTeam(users, teamIds).filter(user => ["real", "team"].includes(accountSegment(user))).length;
 }

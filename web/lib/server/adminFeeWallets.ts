@@ -1,23 +1,23 @@
 import "server-only";
 import { scValToNative, xdr } from "@stellar/stellar-sdk";
-import { FEE_WALLETS, type FeeArrival, type FeeWalletFees, type FeeWalletRow, type FeeWalletsData } from "@/lib/admin-fee-wallets";
-import { horizon } from "@/lib/server/adminGasFee";
+import { FEE_WALLETS, type FeeArrival, type FeeWalletsData } from "@/lib/admin-fee-wallets";
 import { feeWalletKeyState, listFeeWalletMoves } from "@/lib/server/feeWalletMoves";
 import { CONTRACTS, networkFeeSponsor } from "@/lib/server/stellar";
-import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact } from "@/lib/usdc";
 
-// Loads the admin "Wallet fee" section (lib/admin-fee-wallets.ts): each fee wallet's USDC balance and every transfer it was
-// part of, read live from Horizon, and which of them were Salapi's fees. No key is read from the wallets table anywhere in
-// this feature: a fee wallet moves only with a key of its own in the server's settings (lib/server/feeWalletMoves.ts).
+// What Fee masuk needs beside the ledger (lib/server/feeLedger.ts): which fee wallets the panel can move USDC from and what it
+// moved, and the rule that says which transfer is a Salapi fee. No key is read from the wallets table anywhere in this
+// feature: a fee wallet moves only with a key of its own in the server's settings (lib/server/feeWalletMoves.ts).
 
-const PAGE = 200;
-// ponytail: at most 10 Horizon pages (2,000 transfers) a wallet and view, flagged as partial past that. Store what was counted
-// (cron) once a wallet has more.
-const MAX_PAGES = 10;
-
-/** The contracts that pay Salapi's fees. A new Cause contract or tip router in CONTRACTS counts by its name; the two retired
- *  Cause v5 deployments (docs/operations/deployments.md) are in no constant any more. */
+/**
+ * The contracts that pay Salapi's fees. A new Cause contract or tip router in CONTRACTS counts by its name; the two retired
+ * Cause v5 deployments (docs/operations/deployments.md) are in no constant any more.
+ *
+ * The ledger keeps what these rules said on the day a move was copied. A fee that came in before its contract was known here is
+ * stored as "other", and the hourly cron answers 503 for it once the contract is known. The repair is the owner's, in the
+ * database: `truncate public.fee_ledger;`. The next cron copies every move from Stellar again, by the rules as they are now.
+ * The same after a change to feeArrival below, or to the names in ACT (lib/server/feeLedger.ts), which no check finds.
+ */
 const PAYERS: ReadonlyMap<string, "cause" | "tip"> = new Map([
   ...Object.entries(CONTRACTS).filter(([name]) => /^(?:causeCampaign|tipRouter)/.test(name)).map(([name, id]): [string, "cause" | "tip"] => [id, name.startsWith("tip") ? "tip" : "cause"]),
   ["CBQENVQPWXVRQNVJMGW7LBJ7FDG2XOZYEYJBEJCU5AAFOEON252TL7OK", "cause"], ["CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2", "cause"],
@@ -61,44 +61,8 @@ export function feeArrival(operation: unknown, wallet: string): FeeArrival | nul
   return units ? arrival(units, source) : null;
 }
 
-/** Every fee this wallet ever received, newest first; null when Horizon cannot be read. */
-async function readFees(wallet: string): Promise<FeeWalletFees | null> {
-  const arrivals: FeeArrival[] = [];
-  let next = `accounts/${wallet}/payments?order=desc&limit=${PAGE}`, read = 0;
-  try {
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const body = await horizon(next);
-      // An account Horizon does not know received nothing.
-      if (body === null && page === 0) return { arrivals, truncated: false, read };
-      const { _embedded: embedded, _links: links } = object(body) ? body : {};
-      const records = object(embedded) ? embedded.records : null;
-      if (!Array.isArray(records)) return null;
-      read += records.length;
-      for (const record of records) { const fee = feeArrival(record, wallet); if (fee) arrivals.push(fee); }
-      if (records.length < PAGE) return { arrivals, truncated: false, read };
-      const href = object(links) && object(links.next) ? links.next.href : null;
-      if (typeof href !== "string") return { arrivals, truncated: true, read };
-      next = href;
-    }
-    return { arrivals, truncated: true, read };
-  } catch { return null; }
-}
-
-async function readBalance(wallet: string): Promise<FeeWalletRow["balance"]> {
-  try {
-    const account = await readTestnetAccount(wallet);
-    if (!account) return null;
-    const line = testnetUsdcBalance(account);
-    return { heldUnits: BigInt(line.heldUnits), spendableUnits: BigInt(line.balanceUnits) };
-  } catch { return null; }
-}
-
+/** Settles a move that is still under way before it lists them. */
 export async function loadFeeWallets(now = new Date()): Promise<FeeWalletsData> {
-  // First: a move still under way is settled before the balances it changes are read.
   const moves = await listFeeWalletMoves();
-  const wallets = await Promise.all(FEE_WALLETS.map(async wallet => {
-    const [balance, fees] = await Promise.all([readBalance(wallet.address), readFees(wallet.address)]);
-    return { wallet, key: feeWalletKeyState(wallet), balance, fees };
-  }));
-  return { wallets, moves, sponsored: networkFeeSponsor().state === "on", now };
+  return { wallets: FEE_WALLETS.map(wallet => ({ wallet, key: feeWalletKeyState(wallet) })), moves, sponsored: networkFeeSponsor().state === "on", now };
 }

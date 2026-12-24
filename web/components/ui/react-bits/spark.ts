@@ -9,6 +9,8 @@ const smoothstep = (a: number, b: number, x: number) => { const t = Math.min(1, 
 export function sparkAt(target: Element | null, { color = "#335cff", count = 8, offset = 14, radius = 16, size = 9, width = 2, duration = 480 } = {}) {
   if (!target || typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
   const rect = target.getBoundingClientRect();
+  // Not drawn at this size (Add money's radios on a short phone): its place would be the screen's top left corner.
+  if (!rect.width) return;
   const reach = offset + radius + size + 4;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const canvas = document.createElement("canvas");

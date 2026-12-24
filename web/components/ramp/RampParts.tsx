@@ -118,20 +118,25 @@ export function RampCurrencies({ kind, value, onChange, onList }: { kind: RampKi
     </section> : undefined} />;
 }
 
-/** The order of this kind that is still going on, asked once when the screen opens, as a small card that leads to it. */
-export function OpenOrder({ kind, next }: { kind: RampKind; next?: string }) {
-  const router = useRouter(), c = rampCopy(useT().locale);
+/** The order of this kind that is still going on, asked when the currencies or an amount open. */
+export function useOpenOrder(kind: RampKind, currency: RampCurrency | null): RampOrder | null {
   const [order, setOrder] = useState<RampOrder | null>(null);
   useEffect(() => {
     const stop = new AbortController();
     // Without an answer there is no card: starting a new order still says when one is open.
     readOpenRampOrder(kind, stop.signal).then(setOrder).catch(() => {});
     return () => stop.abort();
-  }, [kind]);
+  }, [kind, currency]);
+  return order;
+}
+
+/** That order as a small card that leads to it. `refused`: a new one was asked for, and this one has to end first. */
+export function OpenOrder({ order, next, refused, ref }: { order: RampOrder | null; next?: string; refused?: boolean; ref?: RefObject<HTMLDivElement | null> }) {
+  const router = useRouter(), c = rampCopy(useT().locale);
   if (!order) return null;
-  return <section className={css.open} aria-label={c("Order")} data-ramp-open="">
+  return <section ref={refused ? ref : undefined} tabIndex={-1} className={css.open} aria-label={c("Order")} data-ramp-open={refused ? "refused" : ""}>
     <RiTimeLine size={20} aria-hidden />
-    <span><strong>{c(order.stage === "review" ? "Waiting for your approval" : rampView(order).title)}</strong></span>
+    <span><strong>{c(refused ? RAMP_PROBLEM_TEXT.open_order : order.stage === "review" ? "Waiting for your approval" : rampView(order).title)}</strong></span>
     <button type="button" className={css.act} onClick={() => router.replace(rampOrderPath(order, next))}>{c("View status")}</button>
   </section>;
 }
