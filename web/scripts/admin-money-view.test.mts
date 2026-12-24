@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { FeeRow } from "../lib/admin-money.ts";
 import type { MoneyRow } from "../lib/admin-money-view.ts";
-import { CAST, data, FEE_UNITS, FORMER, gas, GAS_UNITS, ledger, LIMITS, MAIN, open, real, row, SECOND, SEGMENTS, seven, SPONSOR, view, wallet } from "./admin-money-fixture.ts";
+import { CAST, data, FEE_UNITS, FORMER, gas, GAS_UNITS, ledger, LIMITS, MAIN, MOVES, open, real, row, SECOND, SEGMENTS, seven, SPONSOR, view, wallet } from "./admin-money-fixture.ts";
 
 const FEES = "section=fee-wallets", GAS = "section=gas-fee";
 const plain = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,)])/g, "$1");
@@ -56,8 +56,13 @@ test("a ledger or accounts that cannot be read are a 503 without one figure, nev
   for (const query of ["", FEES, GAS, `${GAS}&who=wening`]) for (const over of [{ ledger: null }, { accounts: null }, { ledger: ledger([], { caughtUp: false, accounts: [] }) }]) {
     const page = open(query, data(undefined, over));
     assert.equal(page.status, 503, `${query} ${Object.keys(over)}`); assert.match(h1(page), /belum bisa dibaca/); assert.match(page.main, /bukan nol/);
-    assert.doesNotMatch(page.main, /class="amt"|class="flow|class="strip|\d (?:USDC|XLM|orang)|cocok dengan/);
+    const [ledgerPart, moves] = page.main.split('<section class="moves"');
+    assert.doesNotMatch(ledgerPart, /class="amt"|class="flow|class="strip|\d (?:USDC|XLM|orang)|cocok dengan/);
+    // Moving a wallet's contents needs neither: its form and what was moved before stay on Fee masuk, and only there.
+    assert.equal(moves?.match(/<form class="filters"/g)?.length, query === FEES ? 2 : undefined, query);
   }
+  const sent = { id: "1", actorId: CAST.team.user!.id, wallet: MAIN, destination: wallet("tujuan"), destinationName: "tujuan", memo: "", units: 5n, status: "done", failure: null, expiresAt: 0, hash: "a".repeat(64), createdAt: "2026-12-24T05:00:00Z", sentAt: "2026-12-24T05:00:00Z" } as const;
+  assert.match(plain(open(FEES, data(undefined, { ledger: null, noTable: true, moves: { ...MOVES, moves: [sent] } })).main), /belum disiapkan.+@tujuan .+ 0,0000005 USDC Berhasil/);
   // What stopped a move is still said.
   assert.match(open(FEES, data(undefined, { ledger: null, asked: { problem: "unread" } })).main, /role="alert">Catatan pemindahan ini tidak bisa dibaca/);
 });
@@ -72,6 +77,20 @@ test("Horizon down: the stored rows as a lower bound, the days since marked, no 
   }
   assert.match(plain(open(GAS).main), /Cukup untuk sekitar|Cukup untuk lebih dari setahun/);
   assert.doesNotMatch(open(GAS, data(undefined, { limits: null })).main, /Cukup untuk/);
+});
+
+test("a ledger that is not read to the end: no real person found is not read yet, never a zero", () => {
+  const strangers = seven().filter(item => item.payerWallet !== CAST.real.wallet), blind = (rows: FeeRow[]) => data(rows, { ledger: ledger(rows, { caughtUp: false, accounts: ledger(rows).accounts.map(({ address }) => ({ address, held: null, gap: null })) }) });
+  const zero = /[Bb]elum (?:pernah )?(?:menerima|membayar)|[Tt]idak ada (?:fee|gas fee|aliran|transaksi|yang keluar)|Belum ada transaksi|belum ada|belum terisi|semua isinya fee|, 0 di antaranya|data-l="[^"]*"><span class="muted">0</;
+  for (const query of ["", FEES, GAS, `${FEES}&src=tip`, `${FEES}&wallet=main`, `${GAS}&who=wening`, `${GAS}&from=2026-12-01&to=2026-12-02`]) {
+    const page = open(query, blind(strangers)); assert.equal(page.status, 200); assert.match(h1(page), /belum terbaca/, query); assert.doesNotMatch(plain(page.main) + page.main, zero, query);
+    if (query) assert.equal(sums(page)[0], "belum terbaca", query);
+  }
+  assert.equal(h1(open("", blind(strangers))), "Fee dari orang asli belum terbaca, dan gas fee untuk orang asli belum terbaca.");
+  assert.equal(h1(open("", blind(seven().filter(item => item.kind !== "tip" || item.payerWallet !== CAST.real.wallet)))), "Fee dari orang asli belum terbaca, dan Salapi membayar gas fee sedikitnya 0,12 XLM untuk 1 orang.");
+  assert.equal(h1(open(FEES, blind(strangers))), "Fee dari orang asli belum terbaca."); assert.match(plain(open("", blind(strangers)).main), /Fee utama asal isinya belum terbaca/);
+  // Read to the end, the same rows are a zero.
+  assert.match(plain(open("", data(strangers)).main), /Salapi belum menerima fee dari orang asli.+Fee utama baru, belum terisi/); assert.match(h1(open(FEES, data(strangers))), /^Tidak ada fee dari orang asli/);
 });
 
 test("a missing row shows as an amber gap of exactly that amount, and takes the tick away", () => {

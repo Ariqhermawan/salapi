@@ -189,9 +189,10 @@ test("access: only an admin on the admin host, from its own page, with exactly t
   assert.equal(w.chain.sent.length, 0); assert.equal(w.rows[0].status, "review");
 });
 
-test("while the ledger cannot be read, Fee masuk shows no figure, and a move already reviewed still goes on", async () => {
+test("while the ledger cannot be read, Fee masuk shows no figure, and a wallet's contents can still be moved", async () => {
   const w = world({ ledgerDown: true }), { status, page } = await w.get();
-  assert.equal(status, 503); assert.match(page, /bukan nol/); assert.doesNotMatch(page, /aria-label="Wallet fee utama"|USDC<\/small>/);
+  assert.equal(status, 503); assert.match(page, /bukan nol/); assert.doesNotMatch(page, /USDC<\/small>/);
+  assert.match(card(page, "Wallet fee utama"), /<form/); assert.doesNotMatch(card(page, "Wallet fee utama"), /\d USDC/, "what it holds is not known, so it is not said");
   const refused = await w.prepare({ amount: "9999" });
   assert.equal(refused.status, 422); assert.match(alertOf(refused.page), /tidak cukup/); assert.ok(refused.page.includes('value="9999"'), "what was typed stays");
   const move = await w.review(); assert.equal((await w.get(`/?section=fee-wallets&move=${move}`)).status, 200);
