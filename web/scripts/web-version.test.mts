@@ -58,11 +58,13 @@ test("the web version is opt-in: every rule waits for the cookie and a computer,
 
 test("Quick donate sends nothing itself: it frames the app's own donate route and never changes the flow", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /src=\{donatePath\}/);
+  // With what the form held before Add money, when it was opened there and is opened again.
+  assert.match(quick, /src=\{causeV2DonatePath\(cause\.id, "amount", kept && \{ \.\.\.kept, anonymous: kept\.anonymous === "1" \}\)\}/);
   assert.match(quick, /const donatePath = causeV2DonatePath\(cause\.id\);/);
   assert.doesNotMatch(quick, /\bfetch\(|from "@\/lib\/server|from "@\/app\/.*actions/);
-  // A guest signs in on the page itself, then comes back to the same donation.
-  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\)/);
+  // Whoever has to sign in does so on the page itself, at the address the frame went to: it names the donation to come back
+  // to, with its amount and "Donate anonymously".
+  assert.match(quick, /if \(path !== homeCauseHref\(cause\.id\)\) router\.push\(`\$\{path\}\$\{at\?\.search \?\? ""\}`\);/);
   // Esc, the backdrop and Close wait only while a gift is on its way (frameSending, read at the close); Review itself
   // closes (owner, 16 Dec 2026). A close that slips through while it sends opens it again.
   assert.match(quick, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);

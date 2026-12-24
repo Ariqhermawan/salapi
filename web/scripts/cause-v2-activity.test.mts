@@ -132,7 +132,7 @@ test("the migration is additive, service-role only, and the opt-in is written on
 
   const review = source("../components/screens/CauseV2DonationScreen.tsx");
   // "Donate anonymously" (owner decision, 7 Dec 2026): unticked by default, and the name is sent only with a username.
-  assert.match(review, /const \[anonymous, setAnonymous\] = useState\(false\);/);
+  assert.match(review, /const \[anonymous, setAnonymous\] = useState\(kept \? kept\.anonymous === "1" : search\?\.get\("anon"\) === "1"\);/);
   assert.match(review, /const showName = !anonymous && !!handle;/);
   // Read once, at the Donate tap (K2), so the tip that follows the donation shows the donor the same way.
   assert.match(review, /tipShowName\.current = showName;/);

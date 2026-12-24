@@ -25,7 +25,7 @@ import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNI
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
-import { useAddMoney } from "@/lib/ui/come-back";
+import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { amountInput } from "@/lib/ui/amount-input";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { FLOW_EXITS } from "@/lib/flow-exit";
@@ -237,7 +237,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const [webDock, setWebDock] = useState<HTMLDivElement | null>(null);
   // USDC causes are typed in the Currency setting (K10, lib/ui/useLocalAmount): `field.text` is what the field holds, and
   // `amount` the exact dollars it makes. Everything here checks, shows and sends those dollars.
-  const field = useLocalAmount(asset === "USDC", { amount: initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "", typed: initialTyped });
+  // Back from Add money, the form is as it was left: the amount, the tip and "Donate anonymously" (lib/ui/come-back).
+  const [kept] = useState(() => takeKept(pathname ?? ""));
+  const field = useLocalAmount(asset === "USDC", kept ?? { amount: initialAmount && AMOUNT_DRAFT.test(initialAmount) ? initialAmount : "", typed: initialTyped });
   const amount = field.usd;
   // While the amount field has focus every figure answers at once; a quick amount or a tip rolls them (as AmountCard).
   const [typing, setTyping] = useState(false);
@@ -262,7 +264,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // so a donor with a Salapi @username is shown by it (and their profile photo); ticking it makes them Anonymous. Without
   // a username the donor is Anonymous. The server stores a name only for an explicit `true` (cause-v2-actions). The tip
   // follows the same choice. Claiming a username here never ticks or unticks the box.
-  const [anonymous, setAnonymous] = useState(false);
+  const [anonymous, setAnonymous] = useState(kept ? kept.anonymous === "1" : search?.get("anon") === "1");
   const showName = !anonymous && !!handle;
   // How the confirmed gift shows the donor, for Done's comment sheet: null when this page cannot know (a reload).
   const [gaveAnonymously, setGaveAnonymously] = useState<boolean | null>(null);
@@ -278,7 +280,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const [fromConfirm, setFromConfirm] = useState<boolean | null>(step === "success" ? null : false);
   // K1 (Ariq, 19 Dec 2026): the donor's extra tip, typed on the tip sheet ("" for none) and sent after the donation.
   // Its exact dollars, and what was typed when that was a local amount, for Edit.
-  const [{ amount: tipText, typed: tipTyped }, setTipChosen] = useState<AmountCarried>(NO_TIP_AMOUNT);
+  const [{ amount: tipText, typed: tipTyped }, setTipChosen] = useState<AmountCarried>(kept ? { amount: kept.tip, typed: kept.tipTyped } : NO_TIP_AMOUNT);
   const [tipOpen, setTipOpen] = useState(false);
   const [tip, setTip] = useState<TipPart>(NO_TIP);
   const [tipBusy, setTipBusy] = useState(false);
@@ -373,15 +375,17 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const totalCents = (split?.youPay ?? 0) + tipCents;
   const handlePending = step === "amount" && (auth === "checking" || (auth === "signedIn" && !handleChecked));
 
-  // The address keeps the dollars (and what was typed), so Add money and Sign in come back to this amount.
-  const carry = (next: AmountCarried) => window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", next));
+  // The address keeps the dollars, what was typed and "Donate anonymously", so a reload comes back to them.
+  const carry = (next: AmountCarried, hidden = anonymous) =>
+    window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", { ...next, anonymous: hidden }));
   const update = (next: string) => {
     if (busy || !field.accepts(next, text => AMOUNT_DRAFT.test(text))) return;
     carry(field.edit(next));
   };
   const figure = amountInput(field.text, field.local, update);
   const localPresets = field.presets(usdcAvailable);
-  const addMoney = useAddMoney();
+  const addMoney = useAddMoney(() => ({ ...field.carried, anonymous: anonymous ? "1" : "", tip: tipText, tipTyped }),
+    usdcAmount !== null && usdcAvailable !== null ? usdcAmount + tipUnits - usdcAvailable : null);
 
   useEffect(() => {
     let active = true;
@@ -397,7 +401,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   // Donate is gated like the prototype's: a guest gets Sign in first and comes back to this step.
   useEffect(() => {
     if (auth !== "signedOut") return;
-    const next = step === "success" ? causeV2DonatePath(id, "success", { tx }) : causeV2DonatePath(id, "amount", field.carried);
+    const next = step === "success" ? causeV2DonatePath(id, "success", { tx }) : causeV2DonatePath(id, "amount", { ...field.carried, anonymous });
     router.replace(`/signin?next=${encodeURIComponent(next)}`);
     // Only the auth result decides the gate; the amount is read once, when it is known.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -451,6 +455,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       else { const draft = donateTipDraft(data.usd); if (draft) addTip({ amount: draft.usd, typed: typeof data.typed === "string" ? data.typed : "" }); }
     };
     window.addEventListener("message", onMessage);
+    // Opened again after Add money: the popup answers with the tip the form held then.
+    window.parent.postMessage({ type: KEPT_FORM }, window.location.origin);
     return () => window.removeEventListener("message", onMessage);
   }, [addTip, inPopup]);
 
@@ -967,7 +973,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
           {/* Sign-in that cannot be verified leaves nothing to choose (Donate is off): its alert takes this row's place. */}
           {auth !== "unavailable" && <div className={styles.showName} data-testid="cause-v2-show-username">
             <input id="cause-v2-show-username" type="checkbox" checked={anonymous} disabled={!handle || busy || handlePending}
-              aria-describedby="cause-v2-show-username-state" onChange={event => setAnonymous(event.target.checked)} />
+              aria-describedby="cause-v2-show-username-state" onChange={event => { setAnonymous(event.target.checked); carry(field.carried, event.target.checked); }} />
             <span><label htmlFor="cause-v2-show-username"><strong>{t("Donate anonymously")}</strong></label>
               {/* R9: the box says what it does; the web popup keeps it to one small line. Ticked, the cause's activity lists
                   the gift (and the tip) as "Anonymous" with no name or photo. */}
