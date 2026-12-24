@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { appRequire } from "./app-require.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { Locale } from "../lib/i18n/config.ts";
+import { RAMP_COPY, RAMP_PROBLEM_TEXT, rampCopy, rampMethodName, type RampText } from "../lib/i18n/ramp.ts";
+import { localLimit, localMinimum, localTextToUsd } from "../lib/local-amount.ts";
+import { localTextToUsdcCents } from "../lib/usdc-money.ts";
+import type { MarketPriceResult } from "../lib/market-prices.ts";
+import { RAMP_CURRENCIES, RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampStage } from "../lib/ramp.ts";
+import { RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresets, rampView } from "../lib/ramp-view.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Component = { default(props: Record<string, unknown>): Element | null };
@@ -80,4 +86,94 @@ for (const locale of ["en", "tl", "id", "vi"] as const) test(`${locale}: non-pre
   const screen = ui.find(node => node.type === "UsdcWithdrawScreen");
   assert.equal(screen.props.initialCurrency, undefined);
   noWrites(ui);
+});
+
+/* Add money and Withdraw with local money (components/ramp). */
+const NOW = Date.UTC(2026, 11, 24, 12), LOCALES: Locale[] = ["en", "tl", "id", "vi"];
+const usdc = { usd: 1, php: 61, idr: 17_820, vnd: 26_300, eur: 0.86, sgd: 1.29 };
+const rates = (other: Partial<typeof usdc> = {}): MarketPriceResult => {
+  const at = NOW / 1000;
+  return { status: "fresh", source: "CoinGecko", fetchedAt: at, assets: { xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5200 }, updatedAt: at },
+    usdc: { prices: { ...usdc, ...other }, updatedAt: at } } };
+};
+
+test("the most and the least that are shown are never refused when they are typed, at any rate", () => {
+  for (const currency of RAMP_CURRENCIES) {
+    const local = rampLocal(currency), code = currency.toLowerCase() as keyof typeof usdc;
+    if (!local) continue;
+    for (let step = 0; step < 2_000; step++) {
+      const prices = rates({ [code]: Number((usdc[code] * (0.8 + step / 5_000)).toPrecision(8)) }), said = `${currency} step ${step}`;
+      const typed = (shown: string) => {
+        const figure = shown.replace(/[^\d.,]/g, ""), text = ["id", "vi"].includes(local) ? figure.replaceAll(".", "") : figure.replaceAll(",", "");
+        return BigInt(localTextToUsd(text, prices, local, NOW).replace(".", ""));
+      };
+      const most = typed(localLimit(RAMP_MAX_CENTS * 100_000n, prices, local, NOW)!), least = typed(localMinimum(prices, local, NOW)!);
+      assert.ok(most <= RAMP_MAX_CENTS && most >= RAMP_MAX_CENTS - 2n, `${said}: the most makes ${most} cents`);
+      assert.ok(least >= RAMP_MIN_CENTS && least <= RAMP_MIN_CENTS + 2n, `${said}: the least makes ${least} cents`);
+    }
+  }
+});
+
+test("every quick amount is an order of 1 to 10 dollars, and its estimate reads as it was typed", () => {
+  for (const currency of RAMP_CURRENCIES) for (const { text } of RAMP_PRESETS[currency]) {
+    const local = rampLocal(currency), cents = local ? localTextToUsdcCents(text, rates(), local, NOW)! : BigInt(text) * 100n;
+    assert.ok(cents >= RAMP_MIN_CENTS && cents <= RAMP_MAX_CENTS, `${currency} ${text} is ${cents} cents`);
+    const shown = rampFigure(cents * 100_000n, currency, rates(), NOW)!;
+    assert.equal(shown.startsWith("≈ "), local !== null, "only dollars are exact");
+    const digits = shown.replace("≈ ", "").replace(/[.,]00$/, "").replace(/[.,](?=\d{3}$)/, "");
+    assert.equal(digits, text, `${currency} ${text} reads ${shown}`);
+  }
+  assert.deepEqual(["en", "tl", "vi", "id"].map(locale => rampPresets("IDR", locale as Locale)[1].label), ["Rp 50k", "Rp 50k", "Rp 50k", "Rp 50rb"]);
+  assert.equal(rampFigure("28100000", "EUR", { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }), null, "no rate, no estimate");
+});
+
+test("the estimate takes the partner's 10% rounded down to the cent, and adds up to what is paid", () => {
+  assert.deepEqual(rampEstimate(281n), { feeUnits: 2_800_000n, getUnits: 25_300_000n });
+  for (let cents = RAMP_MIN_CENTS; cents <= RAMP_MAX_CENTS; cents++) {
+    const { feeUnits, getUnits } = rampEstimate(cents);
+    assert.equal(feeUnits + getUnits, cents * 100_000n);
+  }
+});
+
+test("a person's own currency comes first, and every method has a name in every language", () => {
+  assert.deepEqual(LOCALES.map(locale => rampCurrencyOrder(locale)[0]), ["USD", "PHP", "IDR", "VND"]);
+  for (const locale of LOCALES) assert.deepEqual([...rampCurrencyOrder(locale)].sort(), [...RAMP_CURRENCIES].sort());
+  for (const kind of ["deposit", "withdraw"] as const) for (const [currency, methods] of Object.entries(RAMP_METHODS[kind]) as [RampCurrency, readonly string[]][])
+    for (const method of methods) for (const locale of LOCALES) assert.notEqual(rampMethodName(locale, kind, method), "Stellar test anchor", `${kind} ${currency} ${method}`);
+});
+
+test("only a finished order says so, and one whose money left never says the balance is unchanged", () => {
+  const stages: Record<"deposit" | "withdraw", RampStage[]> = { deposit: ["started", "processing", "done", "cancelled", "expired", "failed"],
+    withdraw: ["started", "review", "sending", "sent", "done", "cancelled", "expired", "failed"] };
+  for (const kind of ["deposit", "withdraw"] as const) for (const stage of stages[kind]) for (const transactionHash of [null, "a".repeat(64)]) {
+    const view = rampView({ kind, stage, transactionHash }), said = `${kind} ${stage}`;
+    assert.equal(view.look === "done", stage === "done", said);
+    assert.equal(view.at === view.steps.length, stage === "done", `${said}: every step is ticked only at the end`);
+    if (kind === "withdraw" && transactionHash && view.look === "fail") {
+      assert.match(view.line, /left your balance/); assert.equal(view.at, 2);
+    } else if (view.look === "fail") assert.equal(view.line, "Your balance has not changed.", said);
+    // Over is over: no "not yet" about an order that ended.
+    if (view.look === "fail") for (const text of [view.title, view.line, "not finished"] as const) {
+      assert.doesNotMatch(rampCopy("id")(text), /belum/i, said); assert.doesNotMatch(rampCopy("vi")(text), /chưa/i, said);
+    }
+  }
+});
+
+test("the texts are whole in four languages, honest, and every problem says what to do next", () => {
+  for (const [key, row] of Object.entries(RAMP_COPY) as [RampText, readonly string[]][]) for (const text of [key as string, ...row]) {
+    assert.ok(text.trim(), key);
+    assert.doesNotMatch(text, /[–—]|non-custodial|dompet|\bQA\b/i, text);
+    assert.deepEqual((text.match(/\{\w+\}/g) ?? []).sort(), (key.match(/\{\w+\}/g) ?? []).sort(), text);
+  }
+  for (const key of Object.values(RAMP_PROBLEM_TEXT)) for (const locale of LOCALES)
+    assert.ok(rampCopy(locale)(key).split(/[.;,] /).length > 1, `${key} (${locale}) has a next step`);
+});
+
+test("an answer that is not an order is no order, and a slow one is asked about less often", () => {
+  const order = { id: "1", kind: "deposit", stage: "processing", currency: "IDR", method: "qris", payUnits: "28100000", feeUnits: null, getUnits: null,
+    partnerOrderId: null, transactionHash: null, createdAt: "2026-12-24T10:00:00.000Z", completedAt: null, payBy: null };
+  assert.equal(rampOrderFrom(order), order);
+  for (const wrong of [null, "x", { ...order, stage: "paid" }, { ...order, payUnits: "2.81" }, { ...order, currency: "BTC" }, { ...order, transactionHash: "javascript:1" }, { ...order, feeUnits: undefined }])
+    assert.equal(rampOrderFrom(wrong), null);
+  assert.deepEqual([0, 19_999, 20_000].map(rampPollMs), [1_200, 1_200, 4_000]);
 });

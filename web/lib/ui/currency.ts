@@ -5,6 +5,7 @@
 // Existing contract-bound input conversion remains in lib/money.ts.
 
 import type { Locale } from "@/lib/i18n/config";
+import type { ExtraCurrency } from "@/lib/market-prices";
 
 export const PHP_PER_USDC = 58;
 
@@ -22,6 +23,10 @@ export const CURRENCY: Record<Locale, CurrencyMeta> = {
   id: { code: "IDR", symbol: "Rp ", perUsdc: 16000, dp: 0, intl: "id-ID" },
   vi: { code: "VND", symbol: "₫", perUsdc: 25500, dp: 0, intl: "vi-VN" },
 };
+
+/** The code and sign of what an amount is typed in, with the two currencies only Add money and Withdraw offer. */
+export const moneySign = (currency: Locale | ExtraCurrency): { code: string; symbol: string } =>
+  currency === "eur" ? { code: "EUR", symbol: "€" } : currency === "sgd" ? { code: "SGD", symbol: "S$" } : CURRENCY[currency];
 
 export function pesoToUsdc(php: number): number {
   return (php || 0) / PHP_PER_USDC;

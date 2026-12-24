@@ -307,7 +307,7 @@ rule("a price turns one money into another to the nearest unit, exactly as its d
 
 /* An amount typed in pesos, rupiah or dong (Send, Donate, tips, the Vault; Ariq, 22 Dec 2026): the field itself
    (lib/ui/useLocalAmount.ts), at rates around the real ones. */
-const RATES: Record<LocalCurrency, [number, number]> = { tl: [40, 80], id: [10_000, 20_000], vi: [20_000, 30_000] };
+const RATES: Record<Exclude<LocalCurrency, "eur" | "sgd">, [number, number]> = { tl: [40, 80], id: [10_000, 20_000], vi: [20_000, 30_000] };
 const NO_RATE = { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" };
 /** A quote this many seconds old; from two minutes on it is stale. */
 const rated = (rate: number, age = 0) => ({ ...quote(1, rate, Math.floor(Date.now() / 1000) - age), status: age > 120 ? "stale" as const : "fresh" as const });

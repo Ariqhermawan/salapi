@@ -1,6 +1,6 @@
 import "server-only";
 
-import { scValToNative } from "@stellar/stellar-sdk";
+import { Networks, scValToNative, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5PublicWithdrawal } from "@/lib/cause-v5-view";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawOutcome, type CauseV5WithdrawalRow, type CauseV5WithdrawalStatus, type ChainAnswer } from "@/lib/cause-v5-withdrawal";
@@ -174,18 +174,22 @@ export async function chainAnswer(hash: string): Promise<ChainAnswer> {
   const result = await readTransactionForReceipt(hash);
   if (!result) return null;
   if (result.status === "NOT_FOUND") return { status: "NOT_FOUND", ledgerTime: BigInt(result.latestLedgerCloseTime), oldestTime: BigInt(result.oldestLedgerCloseTime) };
-  return result.status === "SUCCESS" ? { status: "SUCCESS", at: result.createdAt * 1000, value: result.returnValue && scValToNative(result.returnValue) } : { status: "FAILED" };
+  if (result.status !== "SUCCESS") return { status: "FAILED" };
+  return { status: "SUCCESS", at: result.createdAt * 1000, value: result.returnValue && scValToNative(result.returnValue),
+    hash: result.feeBump ? Buffer.from(TransactionBuilder.fromXDR(result.envelopeXdr.toXdr("base64"), Networks.TESTNET).hash()).toString("hex") : hash };
 }
 
-/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, and when. Null: unknown. */
-async function landedOnHorizon(hash: string): Promise<{ landed: boolean; at: number } | null> {
+/** Horizon keeps the whole history, the RPC a few days: whether this saved payment succeeded, when, and under which hash.
+ *  Null: unknown. */
+async function landedOnHorizon(hash: string): Promise<{ landed: boolean; at: number; hash: string } | null> {
   try {
     const response = await fetch(`${HORIZON}/transactions/${hash}`, { cache: "no-store", redirect: "error", signal: timeout() });
     if (!response.ok) return null;
     const value = await response.json() as { hash?: unknown; successful?: unknown; created_at?: unknown; fee_bump_transaction?: { hash?: unknown } };
     if (value.hash !== hash && value.fee_bump_transaction?.hash !== hash) return null;
     const at = Date.parse(String(value.created_at));
-    return typeof value.successful === "boolean" && at > 0 ? { landed: value.successful, at } : null;
+    const outer = value.fee_bump_transaction?.hash;
+    return typeof value.successful === "boolean" && at > 0 ? { landed: value.successful, at, hash: typeof outer === "string" ? outer : hash } : null;
   } catch { return null; }
 }
 
@@ -194,10 +198,21 @@ async function landedOnHorizon(hash: string): Promise<{ landed: boolean; at: num
  * that only such a call raises is higher than just before it. The RPC forgets a hash after a few days and the contract never
  * forgets the call, but another call may have raised that figure, so then only Horizon's record of this hash counts.
  * `value` is what the contract returned, while the RPC still knows it.
+ *
+ * With a sponsored fee it has two hashes, the fee-bump's and its own (`innerHash`), and Stellar answers for each. It landed
+ * when either one did, and it did not only when both are gone. `hash` is the one its transaction is kept under.
  */
-export async function callOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>): Promise<{ landed: boolean; at: number; value?: unknown } | null> {
+export async function callOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>, innerHash = hash): Promise<Outcome | null> {
+  const outcome = await hashOutcome(hash, maxTime, raised);
+  if (innerHash === hash || outcome?.landed) return outcome;
+  const inner = await hashOutcome(innerHash, maxTime, raised);
+  return inner?.landed ? inner : outcome && inner;
+}
+
+type Outcome = { landed: true; at: number; hash: string; value?: unknown } | { landed: false; at: number; value?: undefined };
+async function hashOutcome(hash: string, maxTime: bigint, raised: () => Promise<boolean>): Promise<Outcome | null> {
   const answer = await chainAnswer(hash);
-  if (answer?.status === "SUCCESS") return { landed: true, at: answer.at, value: answer.value };
+  if (answer?.status === "SUCCESS") return { landed: true, at: answer.at, hash: answer.hash ?? hash, value: answer.value };
   if (answer?.status === "FAILED" || neverLanded(answer, maxTime)) return { landed: false, at: 0 };
   if (!expiredUnseen(answer, maxTime)) return null;
   // Read after the hash, so the figure is at least as new as that answer.

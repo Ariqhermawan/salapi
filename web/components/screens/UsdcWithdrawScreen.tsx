@@ -4,7 +4,7 @@
 // src/screens/Withdraw52.tsx and the success mode of src/components/ReceiptView.tsx. Bank payouts are not
 // connected, so IDR and PHP show the bank method greyed and collect no bank details. USDC leaves to a Stellar
 // wallet as a real Testnet payment, reviewed through Prepare → Confirm → Reconcile on the server.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiBankCardLine, RiBankLine, RiWalletLine } from "@remixicon/react";
@@ -41,10 +41,12 @@ function dollars(units: bigint | string): string {
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.padEnd(2, "0")}`;
 }
 
-export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
+export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, choice, onBack }: {
   initialCurrency?: Currency;
   /** The page's own server read of `walletUsdcState`, started while it rendered; it stands in for the first read. */
   initialWallet?: Promise<WalletState | null>;
+  /** The currencies of components/ramp in place of these, and Back to them (USDC is one of its choices). */
+  choice?: ReactNode; onBack?: () => void;
 } = {}) {
   const router = useRouter();
   const goBack = useGoBack("/");
@@ -223,7 +225,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
   // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
   return <div className={kit.screen} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
     {...(!receipt && !short ? webMoney : undefined)}>
-    <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : goBack} />
+    <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : receipt ? goBack : onBack ?? goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
       <EmptyState art="missing" title={"pending" in receipt && receipt.pending ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
@@ -243,7 +245,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
       <CurrencyChoice value={null} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />
       <Doodle />
     </div> : <>
-      <CurrencyChoice value={currency} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />
+      {choice ?? <CurrencyChoice value={currency} options={options} onChange={choose} title={w("Choose a currency")} groupLabel={w("Currency")} />}
       {currency !== "USDC" ? <>
         {/* Bank and card payouts are not connected: the method is visible and greyed, and no bank or card details are asked for. */}
         {currency === "Global"

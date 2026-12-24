@@ -7,7 +7,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { isLocalCurrency, localLimit, localMinimum, localTextToUsd, LOCAL_DRAFT, QUICK_LOCAL, readTypedTag, typedTag, TYPED_USD, type LocalCurrency } from "@/lib/local-amount";
 import { validateMarketPrices, type MarketPriceResult } from "@/lib/market-prices";
 import { usdcSendDraft } from "@/lib/send-asset";
-import { CURRENCY } from "@/lib/ui/currency";
+import { moneySign } from "@/lib/ui/currency";
 import { formatUsdcList, formatUsdcLocal, usdcUnitsToLocalText, USDC_UNITS_PER_DOLLAR } from "@/lib/usdc-money";
 
 /** An amount as a link or a kept form carries it: exact dollars, and what was typed when that was a local amount. */
@@ -18,17 +18,18 @@ export type AmountCarried = { amount: string; typed: string };
  * VND) while a CoinGecko rate is known or on its way, else in USD. `text` is what the field holds; `usd` is the exact dollars it makes,
  * and the only thing a screen checks, shows as paid and sends. The first edit fixes the currency the digits mean, so a
  * rate that arrives or leaves later never re-reads them; `flip` changes it on purpose. `enabled` false (an XLM screen, the
- * local preview) or Currency set to USD: `usd` is the typed text and nothing else changes.
+ * local preview) or Currency set to USD: `usd` is the typed text and nothing else changes. `pick`: the currency this screen
+ * is about, in place of the setting (Add money).
  */
-export function useLocalAmount(enabled: boolean, start?: Partial<AmountCarried>) {
+export function useLocalAmount(enabled: boolean, start?: Partial<AmountCarried>, pick?: LocalCurrency) {
   const { currency } = useT();
   const { prices: livePrices, loading, refresh } = useMarketPrices();
   /** The Currency setting an amount can be typed in, or null. */
-  const offered: LocalCurrency | null = enabled && isLocalCurrency(currency) ? currency : null;
+  const offered: LocalCurrency | null = !enabled ? null : pick ?? (isLocalCurrency(currency) ? currency : null);
   // A carried local amount comes back as it was typed only where that currency is still the setting; else its dollars do.
   const [carried] = useState(() => { const typed = readTypedTag(start?.typed); return typed && typed.local === offered ? typed : null; });
   const [text, setText] = useState(carried?.text ?? start?.amount ?? "");
-  const [typeIn, setTypeIn] = useState<Locale | null>(carried?.local ?? (start?.amount || start?.typed === TYPED_USD ? "en" : null));
+  const [typeIn, setTypeIn] = useState<Locale | LocalCurrency | null>(carried?.local ?? (start?.amount || start?.typed === TYPED_USD ? "en" : null));
   // From Donate's tap or the Vault's Review on: these dollars, at this rate, whatever the quote does meanwhile.
   const [held, setHeld] = useState<{ usd: string; prices: MarketPriceResult; at: number } | null>(null);
   // A tap that found no fresh rate: the field says so until one comes.
@@ -56,8 +57,8 @@ export function useLocalAmount(enabled: boolean, start?: Partial<AmountCarried>)
 
   return {
     text, usd, local, offered, rate, loading, refresh,
-    code: CURRENCY[local ?? "en"].code,
-    symbol: CURRENCY[local ?? "en"].symbol.trim(),
+    code: moneySign(local ?? "en").code,
+    symbol: moneySign(local ?? "en").symbol.trim(),
     /** Whether the field lets this text through; `dollars` is the screen's own rule for USD. */
     accepts: (next: string, dollars: (text: string) => boolean) => local ? LOCAL_DRAFT[local].test(next) : dollars(next),
     edit: (next: string) => put(next, local),

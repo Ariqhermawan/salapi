@@ -98,7 +98,7 @@ export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "dire
 /** The notice line a confirmed wallet movement writes (source `state/store.ts`, `record`): what happened, in the
  *  movement's own words. Only verified contract context changes the words; anything else is a plain send or
  *  receipt. `amount` is the exact on-chain amount, already formatted; `handle` is the other side's username. */
-export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context" | "tip" | "grant">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
+export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context" | "tip" | "grant" | "topup">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
   const line = (phrase: InboxPhrase, kind: InboxKind, vars: Record<string, string> = {}) => ({ title: inboxCopy(locale, phrase, { amount, ...vars }), kind });
   const type = item.context?.type;
   // Salapi's USDC sign-up grant names Salapi, never a wallet.
@@ -120,6 +120,7 @@ export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind"
   if (type === "campaign-refund") return line("Your {amount} refund arrived", "payout");
   if (type === "campaign-payout") return line("{amount} released to you", "payout");
   if (type === "disaster-payout") return line("You received {amount} for disaster relief", "vault");
+  if (item.topup) return line("You added {amount}", "topup");
   // A new wallet is funded by the Testnet faucet: the source's "Top up" (the Top up filter reads the same record).
   if (item.kind === "account-created") return line("Top up of {amount} credited", "topup");
   return handle ? line("@{name} sent you {amount}", "received", { name: handle }) : line("You received {amount}", "received");

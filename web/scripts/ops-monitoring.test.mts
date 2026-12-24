@@ -242,6 +242,18 @@ test("the digest never calls money held that the organizer can claim, or that is
     + "v5-6 (fee dan tip tertahan 22 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal)");
 });
 
+test("the digest names orders of Add money and Withdraw only when one is stuck or failed", async () => {
+  const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const order = (status: string, created: number, updated: number, sent_at: string | null = null): Row => ({ status, created_at: minutesAgo(created), updated_at: minutesAgo(updated), sent_at });
+  const line = async (rows?: Row[]) => (await runDigest(rows ? { ramp_orders: rows } : {})).message.split("\n").find(text => text.includes("Tarik dana"));
+  const link = '<a href="https://admin.salapi.app/?section=ramp">Isi saldo &amp; Tarik dana</a>';
+  assert.equal(await line([order("done", 60, 59), order("review", 10, 9), order("cancelled", 90, 80), order("failed", 3000, 2990)]), undefined, "finished, new or told yesterday");
+  assert.equal(await line([order("sent", 45, 44, minutesAgo(44)), order("processing", 5, 4), order("failed", 120, 100)]), `🟠 ${link}: 1 macet lebih dari 30 menit · 1 gagal.`);
+  assert.equal(await line([order("failed", 120, 100, minutesAgo(110)), order("failed", 120, 100)]), `🔴 ${link}: 0 macet lebih dari 30 menit · 2 gagal (1 sesudah USDC keluar).`);
+  assert.equal(await line(), "⚪ Isi saldo &amp; Tarik dana: belum tersedia.", "unread is never silence");
+  assert.doesNotMatch(formatDigest(FULL, AT), /Tarik dana/, "no line while the table does not exist");
+});
+
 test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {
   const { message } = await runDigest({ cause_campaign_v1_operations: [], usdc_grants: [], cause_campaign_v2_operations: [gift(daysAgo(0.5)), gift(daysAgo(2))] });
   assert.match(message, /Donasi 24 jam: 1 donasi · \$5,00 USDC · 1 donatur/);

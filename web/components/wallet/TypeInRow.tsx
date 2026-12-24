@@ -3,7 +3,7 @@
 import { useT } from "@/components/I18nProvider";
 import { Equivalent } from "@/components/wallet/AmountCard";
 import { localAmountText } from "@/lib/i18n/local-amount";
-import { CURRENCY } from "@/lib/ui/currency";
+import { moneySign } from "@/lib/ui/currency";
 import type { LocalAmount } from "@/lib/ui/useLocalAmount";
 import styles from "./TypeInRow.module.css";
 
@@ -27,6 +27,6 @@ export default function TypeInRow({ typed, units, typing, disabled, onFlip }: {
       {!typed.loading ? <button type="button" onClick={() => void typed.refresh(true)}>{localAmountText(locale, "Refresh quote")}</button> : null}
     </span> : equivalent ? <span><Equivalent value={equivalent} typing={typing} /></span> : null}
     {typed.local || typed.rate ? <button type="button" className={styles.chip} disabled={disabled} onClick={onFlip}>
-      {localAmountText(locale, "Type in {currency}", CURRENCY[typed.local ? "en" : typed.offered ?? "en"].code)}</button> : null}
+      {localAmountText(locale, "Type in {currency}", moneySign(typed.local ? "en" : typed.offered ?? "en").code)}</button> : null}
   </span>;
 }

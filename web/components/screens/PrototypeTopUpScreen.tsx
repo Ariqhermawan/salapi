@@ -3,6 +3,7 @@
 // Figma v4.2 · 51a Top up, choose a currency; 51 (IDR), 51e (PHP) and 51f (USDC): src/screens/TopUp51.tsx.
 // Fiat providers are not connected in Salapi, so their rows stay visible and disabled ("Coming soon") until a
 // provider checkout exists. USDC comes from another Stellar wallet (Receive) or Circle's public Testnet faucet.
+import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RiBankCardLine, RiBankLine, RiDropLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
@@ -14,7 +15,8 @@ import { BrandBadge, BrandMarks, CARDS, E_WALLETS, GLOBAL_CARDS, ID_BANKS, PH_BA
 
 type Currency = "IDR" | "PHP" | "USDC" | "Global";
 
-export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initialAmount, localPreview = isLocalPreview, next }: { onFaucet: () => void; initialCurrency?: Currency; initialAmount?: string; localPreview?: boolean; next?: string }) {
+export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initialAmount, localPreview = isLocalPreview, next, choice, onBack }: { onFaucet: () => void; initialCurrency?: Currency; initialAmount?: string; localPreview?: boolean; next?: string;
+  /** The currencies of components/ramp in place of these, and Back to them (USDC is one of its choices). */ choice?: ReactNode; onBack?: () => void }) {
   const router = useRouter();
   const { locale } = useT();
   const w = walletCopy(locale);
@@ -41,12 +43,12 @@ export default function PrototypeTopUpScreen({ onFaucet, initialCurrency, initia
 
   // "Choose a currency" is one page (source TopUp51); a currency's methods below it may scroll.
   return <div className={kit.screen} data-topup-screen="true" data-one-page={currency === null ? "" : undefined} {...webMoney}>
-    <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={leave} />
+    <WalletHeader title={w("Add money")} backLabel={w("Back")} onBack={onBack ?? leave} />
     {currency === null ? <div className={kit.shortBody}>
       <CurrencyChoice value={null} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />
       <Doodle />
     </div> : <>
-      <CurrencyChoice value={currency} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />
+      {choice ?? <CurrencyChoice value={currency} options={options} onChange={chooseCurrency} title={w("Choose a currency")} groupLabel={w("Currency")} />}
       <div className={kit.methods}>
         {currency === "IDR" && <>
           <MethodCard badge={<BrandBadge name="QRIS" />} bare name="QRIS" note={live ? w("Instant · No fee") : disconnected} tag={soon} disabled={!live}

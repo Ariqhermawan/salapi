@@ -8,6 +8,8 @@ const copy = {
   kindSent: ["Sent", "Ipinadala", "Terkirim", "Đã gửi"],
   kindReceived: ["Received", "Natanggap", "Diterima", "Đã nhận"],
   kindTopup: ["Top up", "Nag-top up", "Isi saldo", "Nạp tiền"],
+  // Money added through the payment partner (`topup`): the name of the screen that brings it (owner, 24 Dec 2026).
+  kindAddMoney: ["Add money", "Nag-top up", "Isi saldo", "Nạp tiền"],
   kindWithdraw: ["Withdraw", "Nag-withdraw", "Tarik dana", "Đã rút"],
   kindContributed: ["Contributed", "Nag-ambag", "Kontribusi", "Đã đóng góp"],
   kindDeposit: ["Deposit", "Deposit", "Setoran", "Tiền góp"],
@@ -31,6 +33,7 @@ const copy = {
   titlePayout: ["Payout", "Payout", "Pencairan", "Chi trả"],
   titleTip: ["Tip", "Tip", "Tip", "Tiền tip"],
   titleTopup: ["Top up", "Top up", "Isi saldo", "Nạp tiền"],
+  titleAddMoney: ["Add money", "Top up", "Isi saldo", "Nạp tiền"],
   titleWithdrawal: ["Withdrawal", "Withdrawal", "Tarik dana", "Rút tiền"],
   titleSavingsDeposit: ["Savings deposit", "Deposit sa savings", "Setoran tabungan", "Gửi tiết kiệm"],
   titleSavingsWithdrawal: ["Savings withdrawal", "Withdrawal sa savings", "Tarik tabungan", "Rút tiết kiệm"],

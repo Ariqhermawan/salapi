@@ -4,6 +4,7 @@ import {
   QUOTE_REFRESH_MS, QUOTE_MAX_AGE_MS, validateMarketPrices, formatMarketValue,
   marketCurrency, type MarketPriceResult,
 } from "../lib/market-prices.ts";
+import { formatLocalText, formatUsdcLocal } from "../lib/usdc-money.ts";
 import { appRequire } from "./app-require.ts";
 
 const baseTime = Math.floor(Date.now() / 1000) * 1000;
@@ -137,11 +138,25 @@ test("one fixed-host request sends key only in server header and filters untrust
   const url = new URL(call.url);
   assert.equal(url.pathname, "/api/v3/simple/price");
   assert.equal(url.searchParams.get("ids"), "stellar,usd-coin");
-  assert.equal(url.searchParams.get("vs_currencies"), "usd,php,idr,vnd");
+  assert.equal(url.searchParams.get("vs_currencies"), "usd,php,idr,vnd,eur,sgd");
   assert.equal(url.searchParams.get("include_last_updated_at"), "true");
   assert.equal((call.options.headers as Record<string, string>)["x-cg-demo-api-key"], fakeKey);
   assert.ok(!call.url.includes(fakeKey)); assert.ok(!JSON.stringify(result).includes(fakeKey));
   assert.deepEqual(fixture.deadlines, [4000]); assert.equal(fixture.cleared, 1);
+});
+
+test("euro and Singapore dollar prices are extras: kept when they read as prices, and never missed", async () => {
+  const body = providerBody();
+  Object.assign(body["usd-coin"], { eur: 0.86, sgd: 0 });
+  const result = await service({ responses: [json(body)] }).api.getMarketPrices();
+  assert.equal(result.status, "fresh");
+  assert.deepEqual(JSON.parse(JSON.stringify(result.assets.usdc.prices)), { usd: 0.999, php: 55, idr: 16000, vnd: 26000, eur: 0.86 });
+  // An older kept quote has neither, and the browser reads it as before.
+  assert.equal(validateMarketPrices(quote(), baseTime).status, "fresh");
+  const units = 10_000_000n;
+  assert.equal(formatUsdcLocal(units, result, "eur", baseTime), "≈ €0.86");
+  assert.equal(formatUsdcLocal(units, result, "sgd", baseTime), null);
+  assert.equal(formatLocalText("1234.5", "sgd"), "S$1,234.50");
 });
 
 test("concurrent requests and repeated manual refreshes deduplicate then refresh after60s", async () => {

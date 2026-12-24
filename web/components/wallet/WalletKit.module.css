@@ -82,12 +82,12 @@
   font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.011em;
   transition-property: scale, border-color, background-color; transition-duration: 150ms; transition-timing-function: ease-out;
 }
-.btn:active:not(:disabled) { scale: 0.96; }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:active:not(:disabled, [aria-disabled]) { scale: 0.96; }
+.btn:is(:disabled, [aria-disabled]) { opacity: 0.45; cursor: not-allowed; }
 .btnFull { width: 100%; }
 .btnPrimary { color: #fff; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
 .btnSecondary { color: var(--sl-sub); background: var(--sl-surface); border-color: var(--sl-line); }
-@media (hover: hover) and (pointer: fine) { .btnSecondary:hover:not(:disabled) { background: var(--sl-surface-alt); } }
+@media (hover: hover) and (pointer: fine) { .btnSecondary:hover:not(:disabled, [aria-disabled]) { background: var(--sl-surface-alt); } }
 .busy { width: 16px; height: 16px; border-radius: 999px; border: 2px solid currentColor; border-top-color: transparent; animation: spin 900ms linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 

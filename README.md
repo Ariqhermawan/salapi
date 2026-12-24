@@ -39,7 +39,7 @@ account are enough to start.
 
 Type a name and an amount. No bank details, and no 56-character wallet address to copy. It works the same from any country, and Salapi takes no fee for it.
 
-The USDC arrives in the other person's Salapi wallet. Sending it on to a bank account is not connected yet.
+The USDC arrives in the other person's Salapi wallet. Sending it on to a real bank account is not connected yet.
 
 <br clear="all">
 
@@ -181,7 +181,8 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Older causes: payouts after proof and three donor ratings, refunds when deadlines are missed | Live on Testnet |
 | Send USDC by `@username`, receive it, withdraw it to another Stellar wallet | Live on Testnet |
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
-| Add money and cash out with GCash, QRIS, bank or card | Not connected yet |
+| Add money and withdraw in a local currency through the [Stellar test anchor](https://testanchor.stellar.org) (SEP-24). The USDC moves on Testnet, the bank side is simulated | Built, behind a switch that opens it in steps |
+| Add money and cash out with real GCash, QRIS, bank or card payments | Not connected yet |
 | [Non-custodial wallets](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
 | Mainnet | Planned |
 
@@ -189,7 +190,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 
 - **The rules are public code.** Soroban contracts hold the donations and enforce the split and the refunds.
 - **Usernames work outside Salapi.** Each one is a Stellar federation address, such as [`ariqhermawan*salapi.app`](https://stellar.expert/explorer/testnet/search?term=ariqhermawan*salapi.app).
-- **A route to local cash.** Stellar anchors (SEP-24) are the planned way in and out. None is connected yet.
+- **A route to local cash.** Stellar anchors (SEP-24) are the planned way in and out. Salapi's Add money and Withdraw work with the Stellar test anchor on Testnet. No partner that moves real local money is connected yet.
 
 ## Built during Full Orbit (14 to 29 December 2026)
 
@@ -218,7 +219,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
 ## What comes next
 
-1. Connect local cash in and out through a licensed partner or a Stellar anchor sandbox.
+1. Connect real local cash in and out through a licensed partner, in place of the Stellar test anchor.
 2. Get an independent security review of the contracts.
 3. Open [the non-custodial wallet](#who-holds-the-keys) to everyone.
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.

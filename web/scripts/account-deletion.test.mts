@@ -13,6 +13,7 @@ function deps(overrides: Partial<AccountDeletionDeps> = {}) {
     returnInFlight: async () => false,
     identityChecks: async () => [],
     eraseIdentityChecks: checks => { calls.push(`erase ${checks.map(check => check.sessionId).join(" ")}`); },
+    orderInFlight: async () => false,
     sweepToTreasury: async (_secret, units) => { calls.push(`sweep ${units}`); return true; },
     removeFiles: async () => { calls.push("files"); },
     deleteUser: async () => { calls.push("delete"); return true; },
@@ -64,6 +65,14 @@ test("a sign-up grant still on its way, or one that cannot be read, stops before
 test("a part of a stopped cause still on its way to the wallet, or one that cannot be read, stops it the same way", async () => {
   for (const returnInFlight of [async (wallet: string) => wallet === "GWALLET", async () => { throw new Error("Database down"); }]) {
     const { calls, deps: d } = deps({ usdcUnits: async () => 0n, returnInFlight });
+    assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "sweep_failed" });
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("an open Add money or Withdraw order, or one that cannot be read, stops it before the sweep", async () => {
+  for (const orderInFlight of [async (user: string) => user === "u1", async () => { throw new Error("Database down"); }]) {
+    const { calls, deps: d } = deps({ orderInFlight });
     assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "sweep_failed" });
     assert.deepEqual(calls, []);
   }
@@ -122,6 +131,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     "@/lib/account-photo": { ACCOUNT_AVATAR_BUCKET: "avatars" }, "@/lib/usdc": { STELLAR_TESTNET_USDC: { code: "USDC", issuer: "I" } },
     "@/lib/server/userWallet": { currentUserId: async () => "u1", loadCustodialSigner: async () => ({ ok: false, reason: "no_wallet" }) },
     "@/lib/server/usdcTreasury": { accountData: async () => null, decimalUnits: () => 0n, treasuryConfig: () => null },
+    "@/lib/server/rampOrders": { rampOrderUnderWay: async () => false },
     "@/lib/server/stellar": {}, "@/lib/server/usdcGrants": { rememberGrantIdentity: async (_admin: unknown, id: string) => {
       calls.push(`mark ${id}`); if (!marked) throw new Error("Grant rows unavailable");
     } }, "@/lib/server/accountDeletion": { deleteAccount, launchedCauseCount },

@@ -3,7 +3,7 @@
 // Thin React ports of the v4.2 source pieces the wallet screens share: ScreenHeader, Button, the pinned
 // .cta-bar, Card/Rows/ListRow, FieldHint, SuccessMark, SwapIcon, CopyRow, Chip, MethodCard, EmptyState,
 // Doodle and BottomSheet. Markup and class names follow src/components/*; styles are WalletKit.module.css.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
@@ -54,21 +54,69 @@ type ButtonProps = {
   children: ReactNode; kind?: "primary" | "secondary"; onClick?: () => void; disabled?: boolean;
   busy?: boolean; chevron?: boolean; leading?: ReactNode; full?: boolean; label?: string;
 };
-/** Button (src/components/Button.tsx): 52 px capsule, primary gradient or secondary card. */
+/** Button (src/components/Button.tsx): 52 px capsule, primary gradient or secondary card. Busy, it answers nobody but keeps
+ *  the keyboard's focus (aria-disabled): a disabled one loses it, and a sheet it opened could not give it back. */
 export function WalletButton({ children, kind = "primary", onClick, disabled, busy, chevron, leading, full = true, label }: ButtonProps) {
   return <button type="button" className={cx(styles.btn, kind === "primary" ? styles.btnPrimary : styles.btnSecondary, full && styles.btnFull)}
-    data-kind={kind} aria-label={label} aria-busy={busy || undefined} disabled={disabled || busy} onClick={onClick}>
+    data-kind={kind} aria-label={label} aria-busy={busy || undefined} aria-disabled={busy || undefined} disabled={disabled} onClick={busy ? undefined : onClick}>
     {busy ? <span className={styles.busy} aria-hidden /> : leading}
     <span>{children}</span>
     {chevron && !busy ? <RiArrowRightSLine size={20} aria-hidden /> : null}
   </button>;
 }
 
-/** The pinned action bar, in the tab bar's place. One button fills it; two share it side by side. */
-export function CtaBar({ children, note }: { children: ReactNode; note?: ReactNode }) {
+/** From when a press counts on something that was just shown: time to see that another button is under the finger now. */
+const READY_MS = 700;
+/**
+ * A button that approves often lies where the last one was, so a second or impatient tap would approve what nobody has read.
+ * On the element that holds it, only a press that began READY_MS after this `step` was shown does anything; one too soon
+ * starts that wait again. `close` is a button a finger may use at once: closing approves nothing.
+ * `data-ready` on the element says it (nothing is drawn differently, so nothing renders again), and the time of the press
+ * itself is compared too: a page that hangs hears of an early tap late.
+ */
+export function usePressGuard(node: RefObject<HTMLElement | null>, on: boolean, step: string, close?: RefObject<HTMLElement | null>) {
+  /** Whether the press going on began in time; null between presses. */
+  const press = useRef<boolean | null>(null), timer = useRef(0), since = useRef(0);
+  const wait = (open: boolean) => {
+    window.clearTimeout(timer.current);
+    node.current?.removeAttribute("data-ready");
+    since.current = performance.now();
+    if (open) timer.current = window.setTimeout(() => node.current?.setAttribute("data-ready", ""), READY_MS);
+  };
+  // A timer may run a hair early.
+  const ready = (event: SyntheticEvent) => !!node.current?.hasAttribute("data-ready") && event.timeStamp - since.current > READY_MS - 50;
+  const begin = (event: SyntheticEvent) => { press.current = ready(event); if (!press.current) wait(on); };
+  useLayoutEffect(() => {
+    if (press.current !== null) press.current = false;
+    wait(on);
+    return () => wait(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only what is shown starts the wait
+  }, [on, step]);
+  return {
+    onPointerDownCapture: begin,
+    onPointerCancelCapture: () => { press.current = null; },
+    // A key held down since before this was shown repeats in it.
+    onKeyDownCapture: (event: KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { if (event.repeat) press.current ??= false; else begin(event); } },
+    onClickCapture: (event: MouseEvent) => {
+      // A screen reader clicks without a press.
+      const counts = press.current ?? ready(event);
+      press.current = null;
+      if (counts || event.detail > 0 && close?.current?.contains(event.target as Node)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
+}
+
+/** The pinned action bar, in the tab bar's place. One button fills it; two share it side by side. `approves` names what its
+ *  button approves, for a bar that comes where another button was: it is guarded against a tap too soon (usePressGuard). */
+export function CtaBar({ children, note, approves }: { children: ReactNode; note?: ReactNode; approves?: string }) {
   const layer = usePhoneLayer();
-  if (!layer) return null;
-  return createPortal(<div className={styles.ctaBar} data-wallet-cta="true">{note ? <p role="status">{note}</p> : null}{children}</div>, layer);
+  return layer ? createPortal(<Bar note={note} approves={approves}>{children}</Bar>, layer) : null;
+}
+function Bar({ children, note, approves }: { children: ReactNode; note?: ReactNode; approves?: string }) {
+  const bar = useRef<HTMLDivElement>(null), guard = usePressGuard(bar, approves !== undefined, approves ?? "");
+  return <div ref={bar} className={styles.ctaBar} data-wallet-cta="true" {...approves === undefined ? {} : guard}>{note ? <p role="status">{note}</p> : null}{children}</div>;
 }
 
 export function Card({ children, center, className }: { children: ReactNode; center?: boolean; className?: string }) {
@@ -179,15 +227,20 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
 /** BottomSheet: slides up inside the phone frame; closes on the overlay and on Escape. A modal dialog keeps focus.
  *  Closed, it stays 200 ms while it slides down, showing what it last held (source BottomSheet), then leaves.
  *  `footer` is held at the bottom while the rest scrolls, so a long sheet always shows its button; `closeLabel` adds
- *  a close button beside the title. Without them the sheet is drawn as before. */
-export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string }) {
+ *  a close button beside the title. Without them the sheet is drawn as before.
+ *  Its button lies where the one that opened it was: a tap too soon does nothing (usePressGuard), also after another `step`
+ *  (or title).
+ *  `returnTo` takes the focus after it closed when the button that opened it can't. */
+export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step, returnTo }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string; returnTo?: RefObject<HTMLElement | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
+  const closer = useRef<HTMLButtonElement>(null);
   const mounted = useExitDelay(open);
-  const [shown, setShown] = useState({ title, children, footer });
-  if (open && (shown.title !== title || shown.children !== children || shown.footer !== footer)) setShown({ title, children, footer });
-  const content = open ? { title, children, footer } : shown;
+  const [shown, setShown] = useState({ title, children, footer, step });
+  if (open && (shown.title !== title || shown.children !== children || shown.footer !== footer || shown.step !== step)) setShown({ title, children, footer, step });
+  const content = open ? { title, children, footer, step } : shown, page = content.step ?? content.title;
   const titleId = labelledBy ?? `wallet-sheet-${content.title.replace(/\W+/g, "-").toLowerCase()}`;
+  const guard = usePressGuard(dialog, open, page, closer);
   useEffect(() => {
     const node = dialog.current;
     if (!mounted || !node) return;
@@ -208,10 +261,12 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
       window.removeEventListener("resize", align);
       if (node.open) node.close();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- what stands there when the sheet closes, not when it opened
+      if (document.activeElement === document.body) returnTo?.current?.focus();
     };
-  }, [mounted]);
+  }, [mounted, returnTo]);
   if (!mounted) return null;
-  return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""}
+  return <dialog ref={dialog} className={styles.sheetDialog} aria-labelledby={titleId} data-closing={open ? undefined : ""} {...guard}
     onCancel={event => { event.preventDefault(); if (open && !closeDisabled) onClose(); }}
     onPointerDown={event => { backdrop.current = event.target === event.currentTarget; }}
     onClick={event => {
@@ -222,11 +277,11 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
       <span className={styles.sheetHandle} aria-hidden />
       {closeLabel ? <div className={styles.sheetHead}>
         <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>
-        <button type="button" className={styles.sheetClose} aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}><RiCloseLine size={20} aria-hidden /></button>
+        <button ref={closer} type="button" className={styles.sheetClose} aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}><RiCloseLine size={20} aria-hidden /></button>
       </div> : <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>}
       {content.footer ? <>
         {/* Another step starts at its top. */}
-        <div key={step ?? content.title} className={styles.sheetScroll}>{content.children}</div>
+        <div key={page} className={styles.sheetScroll}>{content.children}</div>
         <div className={styles.sheetFoot}>{content.footer}</div>
       </> : content.children}
     </div>
@@ -252,8 +307,9 @@ export function initials(name: string) {
 /** `icon` overrides /prototype-money/<id>.svg; `extra` (the Global row's card networks) takes the description's line. */
 export type CurrencyOption<T extends string> = { id: T; name: string; description?: string; icon?: string; extra?: ReactNode };
 /** CurrencyChoice: before a choice, three rows that say what each one offers; after it, the same three as a
- *  segmented control over what the choice shows, so the currency can be changed where it is read. */
-export function CurrencyChoice<T extends string>({ value, options, onChange, title, groupLabel }: { value: T | null; options: CurrencyOption<T>[]; onChange: (next: T) => void; title: string; groupLabel: string }) {
+ *  segmented control over what the choice shows, so the currency can be changed where it is read. `phone`: in place of the
+ *  segmented control, for more currencies than it holds; the web version's rows then take the drawing's room. */
+export function CurrencyChoice<T extends string>({ value, options, onChange, title, groupLabel, phone }: { value: T | null; options: CurrencyOption<T>[]; onChange: (next: T) => void; title: string; groupLabel: string; phone?: ReactNode }) {
   const web = useWebView();
   const list = <>
     <h2 className={styles.chooseTitle}>{title}</h2>
@@ -273,10 +329,10 @@ export function CurrencyChoice<T extends string>({ value, options, onChange, tit
   // The web version keeps the rows, with the drawing under them, beside what the choice shows (its segmented control
   // is hidden there, WalletKit.module.css); the phone keeps the segmented control alone.
   return <>
-    {web ? <div className={styles.webChoice} data-web-only="">{list}<Doodle /></div> : null}
-    <div className={`${styles.segmented} ${styles.curSeg}`} role="tablist" aria-label={groupLabel}>
+    {web ? <div className={styles.webChoice} data-web-only="">{list}{phone ? null : <Doodle />}</div> : null}
+    {phone ?? <div className={`${styles.segmented} ${styles.curSeg}`} role="tablist" aria-label={groupLabel}>
       {options.map(option => <button key={option.id} type="button" role="tab" aria-selected={value === option.id} onClick={() => onChange(option.id)}>{option.id}</button>)}
-    </div>
+    </div>}
   </>;
 }
 

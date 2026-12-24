@@ -22,6 +22,8 @@ import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderGasFeePanel } from "@/lib/admin-gas-fee";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
+import { renderRampPanel } from "@/lib/admin-ramp";
+import { loadAdminRamp } from "@/lib/server/adminRamp";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/lib/admin-feedback-view";
 import { listFeedbackForModerators, setFeedbackHandled } from "@/lib/server/adminFeedback";
 import { loadUserDevices } from "@/lib/server/userDevices";
@@ -67,6 +69,12 @@ export async function GET(request: Request): Promise<Response> {
       const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
+    }
+    if (params.get("section") === "ramp") {
+      // Orders of Add money and Withdraw in a local currency, read-only (lib/server/adminRamp.ts).
+      const offset = /^\d{1,6}$/.test(params.get("offset") ?? "") ? Number(params.get("offset")) : 0, data = await loadAdminRamp();
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      return new Response(renderAdminDocument("Isi saldo & Tarik dana · Salapi Admin", renderRampPanel(viewer, data, new Date(), offset)), { status: data.error ? 503 : 200, headers: HEADERS });
     }
     if (params.get("section") === "receipts") {
       // D4 Send receipts and their audit trail, read-only (lib/server/adminReceipts.ts). Nothing here writes.

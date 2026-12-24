@@ -113,6 +113,9 @@ export type WalletActivityItem = {
    *  transaction is this owner's `paid` row in `usdc_grants` for this wallet, sent by that row's treasury. Every surface
    *  then names it "Welcome USDC" from Salapi, never a generic Stellar wallet. */
   grant?: true;
+  /** Add money through the payment partner (lib/ramp.ts), set by the server only when this received USDC movement's
+   *  transaction and sender are those of this owner's finished order for this wallet. It reads as a top up. */
+  topup?: true;
 };
 
 /** The dollars of an XLM movement at its transaction time, from the server (lib/server/marketPriceHistory.ts). */
@@ -136,9 +139,9 @@ export function filterWalletActivity(items: WalletActivityItem[], filter: Wallet
   if (filter === "sent") return items.filter(item => item.direction === "sent"
     && item.context?.type !== "campaign-donation" && item.context?.type !== "disaster-contribution"
     && item.context?.type !== "wallet-withdrawal");
-  if (filter === "topup") return items.filter(item => item.direction === "received" && item.kind === "account-created");
+  if (filter === "topup") return items.filter(item => item.direction === "received" && (item.kind === "account-created" || item.topup));
   if (filter === "withdraw") return items.filter(item => item.direction === "sent" && item.context?.type === "wallet-withdrawal");
-  return items.filter(item => item.direction === "received" && item.kind !== "account-created");
+  return items.filter(item => item.direction === "received" && item.kind !== "account-created" && !item.topup);
 }
 
 export type WalletActivityErrorCode = "unauthenticated" | "unavailable" | "invalid-cursor" | "invalid-wallet" | "local-preview";

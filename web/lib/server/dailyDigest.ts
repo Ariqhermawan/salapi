@@ -12,6 +12,7 @@ import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { countVerifications } from "@/lib/server/adminIdentity";
+import { rampAttention } from "@/lib/server/adminRamp";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
 import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
 import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manage";
@@ -214,11 +215,12 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
   const window: Window = { since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() };
   const windowHours = Math.round((untilMs - sinceMs) / HOUR_MS);
   const directory = accounts();
-  const [users, payments, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart, verifications] = await Promise.all([
+  const [users, payments, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart, verifications, ramp] = await Promise.all([
     // Gifts and grants are read together or not at all: the next digest then counts both again, never one of them twice.
     settle(() => signups(window, directory)), settle(() => Promise.all([donations(window, directory), grantsPaid(window)])),
     settle(() => readLandingStats()), settle(() => gas(window)), settle(() => readUsdcGrantHealth()), settle(() => errors(window)),
     settle(() => feedback(window)), settle(() => countOpenFeedback()), settle(() => reports(window)), settle(() => countVerifications(window)),
+    settle(() => rampAttention(window)),
   ]);
   // The landing's own rule: donations, Sends and vault contributions, each read in full, or no total at all.
   const parts = [landing?.raisedUsdcUnits, landing?.sentUsdcUnits, landing?.vaultUsdcUnits];
@@ -241,6 +243,7 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
     openFeedback,
     reports: reportPart,
     verifications,
+    ramp,
   };
   const message = formatDigest(stats, now);
   const result = await sendTelegram(message);

@@ -117,7 +117,7 @@ export function campaignQuery(search: string): { query: string; only: boolean } 
 const ROUTES: string[][] = [
   ["activity", "r*"], ["tx", "r*"], ["r", "r*"], ["organizer", "r*"], ["manage", "r*"],
   ["arisan", "funding", "r*"], ["arisan", "scheduled", "r*"],
-  ["create", "live", "r*"], ["send", "success", "r*"], ["topup", "success", "r*"], ["withdraw", "success", "r*"],
+  ["create", "live", "r*"], ["send", "success", "r*"], ["topup", "success", "r*"], ["withdraw", "success", "r*"], ["topup", "order", "r*"], ["withdraw", "order", "r*"],
   ["vault", "success", "r*"], ["vaults", "rooms", "r*"], ["vaults", "sample", "r*"], ["you", "verify", "preview", "r*"],
   ["topup", "k", "r*"], ["donate", "k"], ["cause", "k"], ["cause-v1", "k"], ["cause-v2", "k"], ["campaign", "k"],
   ["ngo", "k"], ["circles", "k"], ["causes", "k"], ["learn", "k"],

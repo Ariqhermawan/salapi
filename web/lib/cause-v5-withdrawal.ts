@@ -47,9 +47,10 @@ export type CauseV5WithdrawalRow = {
   at: number;
 };
 
-/** What Stellar said about one saved hash; null when it could not be asked. `value` is what the contract returned.
+/** What Stellar said about one saved hash; null when it could not be asked. `value` is what the contract returned, `hash`
+ *  the one its transaction is kept under: a fee-bump's own, also when it was asked for by the payment inside it.
  *  `ledgerTime` and `oldestTime` are the close times of the newest and the oldest ledger that answer covers. */
-export type ChainAnswer = { status: "SUCCESS"; at: number; value?: unknown } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
+export type ChainAnswer = { status: "SUCCESS"; at: number; hash?: string; value?: unknown } | { status: "FAILED" } | { status: "NOT_FOUND"; ledgerTime: bigint; oldestTime: bigint } | null;
 
 /** Leeway past an envelope's expiry before its absence proves anything. */
 export const EXPIRY_MARGIN_SECONDS = 30n;

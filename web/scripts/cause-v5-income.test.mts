@@ -133,6 +133,24 @@ test("a payment that stops halfway leaves the money in Personal, says so, and Se
   }
 });
 
+test("a sponsored exchange payment counts under either of its two hashes, and is sent again only when both are gone", async () => {
+  for (const lands of [true, false]) {
+    const w = await open();
+    w.chain.onward = "late";
+    await send(w);
+    const row = w.sends()[0], bump = "e".repeat(64);
+    row.forward_hash = bump;
+    if (lands) w.landLate(); else w.chain.late.length = 0;
+    assert.equal((await now(w)).income.last?.state, lands ? "sent" : "checking");
+    w.chain.now += 180n;
+    assert.equal((await now(w)).income.last?.state, lands ? "sent" : "not_sent");
+    w.chain.onward = "ok";
+    assert.equal(await code(again(w)), lands ? "checking" : "ok");
+    assert.deepEqual(landed(w), [PAID]);
+    assert.ok(!w.tables.wallet_activity_withdrawals.some(label => label.transaction_hash === bump), "Activity knows it by the hash it landed under");
+  }
+});
+
 test("a claim nobody saw land is looked up, never repeated, and nothing is sent on without the organizer", async () => {
   for (const outcome of ["landed-unseen", "late", "lost", "failed", "refused"] as const) {
     const w = await open();

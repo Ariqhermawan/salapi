@@ -205,6 +205,8 @@ function setup(options: Options = {}) {
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => { calls.order.push("withdrawals"); await options.withdrawalGate; calls.order.push("withdrawals-done"); return items; } },
     "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
       calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
+    // Its own suite is ramp-orders.test.mts.
+    "./walletActivityTopup": { markRampDeposits: (items: WalletActivityItem[]) => items, readRampDeposits: async () => new Map() },
     "./walletActivityReturn": { markCauseReturns: returnMarking.markCauseReturns, readCauseReturns: async () => options.returns ?? new Map() },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: WalletActivityItem[]) => { calls.tipped.push(items.map(item => item.id));
       return { items: options.fold ? options.fold(items) : items, withheld: new Set<string>() }; } },

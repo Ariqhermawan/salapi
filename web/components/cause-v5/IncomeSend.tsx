@@ -93,7 +93,7 @@ export default function IncomeSend({ view, actions, busy, act, problem, open, se
         : can.reason === "withdrawal_in_flight" && !/^(checking|not_sent)$/.test(view.income.last?.state ?? "") ? <p className={styles.small}>{t("You can send this to {ex} once your last withdrawal has arrived.", { ex })}</p>
         : can.reason === "frozen" ? <p className={styles.small}>{t("Salapi stopped this cause, so this can only move to your Personal wallet.")}</p>
         : can.reason === "under_review" ? <p className={styles.small}>{t("Salapi is checking this cause. For now this can only move to your Personal wallet.")}</p> : null}
-    {to ? <WalletSheet open={open} title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income" closeLabel={t("Close")} closeDisabled={busy === "income"} onClose={() => setOpen(false)}
+    {to ? <WalletSheet open={open} title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income" step={view.share.claimableUnits} closeLabel={t("Close")} closeDisabled={busy === "income"} onClose={() => setOpen(false)}
       footer={<WalletButton busy={busy === "income"} disabled={!can.allowed} onClick={() => void send()}>{busy === "income" ? t("Sending…") : t("Send {amount} to {ex}", { amount, ex })}</WalletButton>}>
       <div className={styles.sheet}>
         <ReviewRows to={{ ...to, practice }} amount={amount} ex={ex} />

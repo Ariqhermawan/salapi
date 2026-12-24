@@ -1,8 +1,10 @@
-import { test, expect } from "@playwright/test";
-import { collectCspViolations } from "./helpers";
+import { existsSync, readFileSync } from "node:fs";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { RampOrder, RampResult } from "@/lib/ramp";
+import { collectCspViolations, readySheet } from "./helpers";
 
-// Read-only checks for the prototype payment choices. Hosted checkout and
-// bank payout are intentionally disconnected on the production app.
+// Add money and Withdraw in both cases of SALAPI_RAMP. Off, as these first tests run: the methods stay visible and disabled.
+// On (the harness cookie `salapi_e2e_ramp=1`): local money through the test partner, with every answer mocked below.
 test("top-up providers remain visible and disabled until checkout is connected", async ({ page }) => {
   const csp = collectCspViolations(page);
   const errors: string[] = [];
@@ -87,4 +89,349 @@ test("bank withdrawal discovery does not collect bank details or claim payout su
 
   expect(errors).toEqual([]);
   expect(csp).toEqual([]);
+});
+
+const id = "11111111-1111-4111-8111-111111111111", hash = "c".repeat(64);
+const order = (kind: RampOrder["kind"], stage: RampOrder["stage"], more: Partial<RampOrder> = {}): RampOrder => ({ id, kind, stage, currency: "IDR",
+  method: kind === "deposit" ? "qris" : "bank", payUnits: "28100000", feeUnits: "2800000", getUnits: "25300000", partnerOrderId: "9f3c21ab-7d04-4aaa-8bbb-0123456789ab",
+  transactionHash: null, createdAt: new Date().toISOString(), completedAt: null, payBy: kind === "withdraw" ? new Date(Date.now() + 25 * 60_000).toISOString() : null, ...more });
+
+const uuid = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+const middle = async (button: Locator) => { const box = (await button.boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] as const; };
+
+/** Local money open to this browser. `server.order` is what the server says now; `answer` answers the Server Actions. */
+async function openRamp(page: Page, baseURL: string, answer: (name: string, input: Record<string, string>) => RampResult | "lost") {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL).hostname), "The flow harness runs only on a local dev or CI server");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([["salapi_e2e_ramp", "1"], ["salapi_e2e_balance", "500000000"], ["salapi_e2e_usdc", "84000000"]].map(([name, value]) => ({ name, value, url: baseURL })));
+  const server = { order: null as RampOrder | null, calls: [] as string[], looks: 0, down: false };
+  await page.route("**/api/market-prices*", route => {
+    const now = Math.floor(Date.now() / 1000);
+    return route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
+      xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5200 }, updatedAt: now },
+      usdc: { prices: { usd: 1, php: 61, idr: 17_820, vnd: 26_300, eur: 0.86, sgd: 1.29 }, updatedAt: now } } } });
+  });
+  const open = () => server.order && !["done", "cancelled", "expired", "failed"].includes(server.order.stage) ? [server.order] : [];
+  await page.route("**/api/ramp/orders", route => route.fulfill({ json: { ok: true, open: open(), recent: [] } }));
+  await page.route("**/api/ramp/orders/*", route => {
+    server.looks++;
+    if (server.down) return route.fulfill({ status: 503, json: { ok: false, code: "unavailable" } });
+    const found = server.order?.id === new URL(route.request().url()).pathname.split("/").pop();
+    return found ? route.fulfill({ json: { ok: true, order: server.order } }) : route.fulfill({ status: 404, json: { ok: false, code: "not_found" } });
+  });
+  const manifest = JSON.parse(readFileSync(process.env.E2E_SERVER_ACTION_MANIFEST
+    ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!, "utf8")) as { node: Record<string, { exportedName: string }> };
+  await page.route("**/*", route => {
+    const request = route.request(), action = request.headers()["next-action"];
+    if (request.method() !== "POST" || !action) return route.fallback();
+    const name = manifest.node[action]?.exportedName ?? "unknown";
+    server.calls.push(name);
+    const result = /Ramp/.test(name) ? answer(name, (JSON.parse(request.postData() ?? "[]") as Record<string, string>[])[0]) : { ok: false, error: "Not in this test" };
+    if (result === "lost") return route.abort();
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
+  });
+  return server;
+}
+
+test("local money on: an amount in rupiah becomes exact cents, and the order carries on by itself until the USDC is in", async ({ page, baseURL }) => {
+  const errors: string[] = [], sent: unknown[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const server = await openRamp(page, baseURL!, (_, input) => {
+    sent.push(input);
+    server.order = order("deposit", "started", { feeUnits: null, getUnits: null, partnerOrderId: null });
+    return { ok: true, order: server.order };
+  });
+  await page.goto("/topup");
+  await expect(page.getByRole("radio")).toHaveCount(7);
+  await page.getByRole("radio", { name: /IDR · Indonesian rupiah/ }).click();
+  await expect(page).toHaveURL(/\/topup\?cur=idr$/);
+  await expect(page.getByLabel("Amount you pay", { exact: true }).last()).toHaveValue("50.000");
+
+  // Out of 1 to 10 dollars: said in rupiah, and there is no way on.
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await page.locator("#ramp-amount").fill("900000");
+  await expect(page.getByRole("alert").filter({ hasText: "The most is" })).toContainText("Rp 178.200");
+  await expect(next).toBeDisabled();
+  await page.getByRole("button", { name: "Rp 50k" }).click();
+  await next.click();
+
+  const sheet = page.getByRole("dialog", { name: "Check it first" });
+  await expect(sheet).toContainText("Stellar test anchor");
+  await expect(sheet).toContainText("Testnet simulation");
+  await expect(sheet).toContainText("$2.81");
+  expect(sent).toEqual([]);
+  await readySheet(page).getByRole("button", { name: "Confirm" }).click();
+  await expect(page).toHaveURL(new RegExp(`/topup/order/${id}$`));
+  expect(sent).toEqual([{ currency: "IDR", method: "qris", cents: "281", requestId: uuid }]);
+
+  await expect(page.getByRole("heading", { name: "Your order is being processed" })).toBeVisible();
+  server.order = order("deposit", "processing");
+  await expect(page.getByText("The partner is sending USDC")).toBeVisible();
+  server.order = order("deposit", "done", { transactionHash: hash, completedAt: new Date().toISOString() });
+  await expect(page.getByRole("heading", { name: "The money is in your balance" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Open" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${hash}`);
+
+  // Finished: nobody asks any more, and a reload opens the same order.
+  const looks = server.looks;
+  await page.waitForTimeout(2_500);
+  expect(server.looks).toBe(looks);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "The money is in your balance" })).toBeVisible();
+  await page.getByRole("button", { name: "See balance" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+  expect(errors).toEqual([]);
+});
+
+test("local money on: a withdrawal is approved with the partner's exact figures, once, and a lost answer never sends again", async ({ page, baseURL }) => {
+  const approved: unknown[] = [], asked: unknown[] = [];
+  const server = await openRamp(page, baseURL!, (name, input) => {
+    if (name === "prepareRampWithdraw") asked.push(input);
+    if (name === "prepareRampWithdraw") return { ok: true, order: server.order = order("withdraw", "review", { payUnits: "50000000", feeUnits: "5000000", getUnits: "45000000" }) };
+    if (name !== "confirmRampWithdraw") return { ok: false, problem: "unavailable" };
+    approved.push(input);
+    server.order = order("withdraw", "sending", { ...server.order, stage: "sending", transactionHash: hash });
+    return "lost";
+  });
+  await page.goto("/withdraw?cur=idr");
+  await expect(page.locator("#ramp-amount")).toHaveValue("");
+  await page.locator("#ramp-amount").fill("9");
+  await expect(page.getByRole("alert").filter({ hasText: "Your balance is $8.40." })).toBeVisible();
+  await page.getByRole("button", { name: "$5", exact: true }).click();
+  await page.getByRole("radio", { name: /Bank account/ }).press("ArrowDown");
+  await expect(page.getByRole("radio", { name: /E-wallet/ })).toBeFocused();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "Check it first" });
+  expect(asked).toEqual([{ currency: "IDR", method: "ewallet", cents: "500", requestId: uuid }]);
+  await expect(sheet).toContainText("$4.50");
+  // The order's own way to be paid, not what the form says now.
+  await expect(sheet).toContainText("Bank account");
+  await expect(sheet).toContainText("5.00 USDC leaves your balance and cannot be taken back.");
+  await readySheet(page).getByRole("button", { name: "Approve and send" }).click();
+  await expect(page).toHaveURL(new RegExp(`/withdraw/order/${id}$`));
+  await expect(page.getByText("Waiting for Stellar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve and send" })).toHaveCount(0);
+  expect(approved).toEqual([{ orderId: id, payUnits: "50000000", getUnits: "45000000" }]);
+  server.order = order("withdraw", "done", { ...server.order!, stage: "done" });
+  await expect(page.getByRole("heading", { name: "Your withdrawal is done" })).toBeVisible();
+  expect(server.calls.filter(name => name === "confirmRampWithdraw")).toHaveLength(1);
+});
+
+test("local money on: the open order leads to its status, every refusal says what to do, and USDC keeps its own way", async ({ page, baseURL }) => {
+  let problem: RampResult = { ok: false, problem: "trustline" };
+  const server = await openRamp(page, baseURL!, () => problem);
+  await page.goto("/topup?cur=php&next=%2Fdonate%2Fv2-90001");
+  const confirm = async () => {
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await readySheet(page).getByRole("button", { name: "Confirm" }).click();
+  };
+  await confirm();
+  await expect(page.locator("[data-ramp-problem=trustline]")).toContainText("Turn on USDC");
+  problem = { ok: false, problem: "open_order", order: order("deposit", "processing") };
+  await confirm();
+  await expect(page.locator("[data-ramp-problem=open_order]").getByRole("button", { name: "View status" })).toBeVisible();
+
+  server.order = order("deposit", "processing");
+  await page.goto("/topup?next=%2Fdonate%2Fv2-90001");
+  await page.locator("[data-ramp-open]").getByRole("button", { name: "View status" }).click();
+  await expect(page).toHaveURL(new RegExp(`/topup/order/${id}\\?next=%2Fdonate%2Fv2-90001$`));
+
+  await page.goto("/topup");
+  // The row and the button that are tapped go away: what stands there next has the focus.
+  await page.getByRole("radio", { name: /^USDC/ }).click();
+  await expect(page.getByRole("button", { name: /From another wallet/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change" })).toBeFocused();
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByRole("radio")).toHaveCount(7);
+  await expect(page.getByRole("radio").first()).toBeFocused();
+  await page.goto("/topup?method=usdc-faucet&cur=usdc");
+  await expect(page.getByRole("heading", { name: "Get Testnet USDC" })).toBeVisible();
+});
+
+const review = () => order("withdraw", "review", { payUnits: "50000000", feeUnits: "5000000", getUnits: "45000000" });
+for (const kind of ["deposit", "withdraw"] as const) for (const taps of [2, 5]) test(`local money on: ${taps} quick taps on Continue approve no ${kind}, one on the sheet that was read does`, async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, name => ({ ok: true, order: server.order = name === "prepareRampWithdraw" ? review()
+    : kind === "deposit" ? order("deposit", "processing") : { ...review(), stage: "sending", transactionHash: hash } }));
+  const approve = kind === "deposit" ? "startRampDeposit" : "confirmRampWithdraw", approved = () => server.calls.filter(name => name === approve).length;
+  await page.clock.install();
+  await page.goto(kind === "deposit" ? "/topup?cur=idr" : "/withdraw?cur=idr");
+  if (kind === "withdraw") await page.getByRole("button", { name: "$5", exact: true }).click();
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeEnabled();
+  const [x, y] = await middle(next);
+  // The time stands still, so a slow computer taps as quickly as a finger.
+  await page.clock.pauseAt(Date.now() + 5_000);
+  await page.mouse.click(x, y);
+  // The sheet's own button is under the finger now, and every tap lands on it.
+  await expect.poll(() => page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest("dialog button"), [x, y])).toBe(true);
+  for (let tap = 1; tap < taps; tap++) await page.mouse.click(x, y);
+  await expect(page.getByRole("dialog", { name: "Check it first" })).toBeVisible();
+  await page.clock.resume();
+  await expect(readySheet(page)).toBeVisible();
+  expect(approved()).toBe(0);
+  await readySheet(page).getByRole("button", { name: kind === "deposit" ? "Confirm" : "Approve and send" }).click();
+  await expect(page).toHaveURL(new RegExp(`/order/${id}$`));
+  expect(approved()).toBe(1);
+});
+
+test("local money on: Enter held down on Continue approves nothing, and pressed again on the ready sheet it does", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: true, order: server.order = order("deposit", "processing") }));
+  await page.goto("/topup?cur=idr");
+  await page.getByRole("button", { name: "Continue", exact: true }).focus();
+  await page.keyboard.down("Enter");
+  const confirm = page.getByRole("dialog").getByRole("button", { name: "Confirm" });
+  await confirm.focus();
+  await page.keyboard.down("Enter");
+  await expect(readySheet(page)).toBeVisible();
+  // Still the same key: it goes on repeating.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(server.calls).toEqual([]);
+  await confirm.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/topup/order/${id}$`));
+  expect(server.calls).toEqual(["startRampDeposit"]);
+});
+
+test("local money on: after a lost answer the order is looked up by its number, and nothing starts twice", async ({ page, baseURL }) => {
+  const asked: string[] = [];
+  let lose = true;
+  const server = await openRamp(page, baseURL!, (_, input) => {
+    asked.push(input.requestId);
+    if (lose) return "lost";
+    return { ok: true, order: server.order = { ...order("deposit", "processing"), id: input.requestId } };
+  });
+  const next = page.getByRole("button", { name: "Continue", exact: true }), unknown = page.locator("[data-ramp-problem=unknown]");
+  const confirm = async () => { await next.click(); await readySheet(page).getByRole("button", { name: "Confirm" }).click(); };
+  // It is asked over some time, because a slow server saves the order late.
+  const nothing = async (looks: number) => {
+    await expect.poll(async () => { await page.clock.runFor(4_000); return page.locator("[data-ramp-problem=unavailable]").count(); }).toBe(1);
+    expect(server.looks - looks).toBe(3);
+  };
+  await page.clock.install();
+  await page.goto("/topup?cur=idr");
+  // Nobody can say: no other order starts, not in another currency either.
+  server.down = true;
+  await confirm();
+  await expect(unknown).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(next).toBeDisabled();
+  await page.getByRole("button", { name: "Change" }).click();
+  await page.getByRole("radio", { name: /PHP/ }).click();
+  await expect(unknown).toBeVisible();
+  await expect(next).toBeDisabled();
+  // A clear no, a good while later too: only then is it said that nothing was charged, and the same number is used again.
+  server.down = false;
+  let looks = server.looks;
+  await unknown.getByRole("button", { name: "View status" }).click();
+  await nothing(looks);
+  await expect(page.locator("[data-ramp-problem=unavailable]")).toContainText("Nothing was charged.");
+  looks = server.looks;
+  await confirm();
+  await nothing(looks);
+  lose = false;
+  await confirm();
+  await expect(page).toHaveURL(/\/topup\/order\/[0-9a-f-]{36}$/);
+  expect(asked).toHaveLength(3);
+  expect(asked[2]).toBe(asked[1]);
+  expect(page.url()).toContain(asked[2]);
+});
+
+test("local money on: a withdrawal found again after a lost answer is not approved by the taps that were waiting for it", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, (name, input) => {
+    if (name === "prepareRampWithdraw") { server.order = { ...review(), id: input.requestId }; return "lost"; }
+    return { ok: true, order: server.order = { ...server.order!, stage: "sending", transactionHash: hash } };
+  });
+  await page.goto("/withdraw?cur=idr");
+  await page.getByRole("button", { name: "$5", exact: true }).click();
+  const next = page.getByRole("button", { name: "Continue", exact: true }), approve = page.getByRole("button", { name: "Approve and send" });
+  await expect(next).toBeEnabled();
+  // A right thumb: its own screen opens with the approval exactly there, and the finger is still going.
+  const box = (await next.boundingBox())!, x = box.x + box.width * 0.75, y = box.y + box.height / 2;
+  await next.click();
+  await expect.poll(async () => { await page.mouse.click(x, y); return approve.isVisible(); }, { intervals: [100] }).toBe(true);
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.textContent, [x, y])).toBe("Approve and send");
+  for (let tap = 0; tap < 4; tap++) await page.mouse.click(x, y);
+  expect(server.calls).toEqual(["prepareRampWithdraw"]);
+  // Read, and tapped once.
+  await page.locator("[data-wallet-cta][data-ready]").waitFor();
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Your money is on its way" })).toBeVisible();
+  expect(server.calls).toEqual(["prepareRampWithdraw", "confirmRampWithdraw"]);
+});
+
+test("local money on: approving without a connection stays on the page, and the order is asked about before anything else", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, name => name === "prepareRampWithdraw" ? { ok: true, order: server.order = review() } : "lost");
+  await page.goto("/withdraw?cur=idr");
+  await page.getByRole("button", { name: "$5", exact: true }).click();
+  const next = page.getByRole("button", { name: "Continue", exact: true }), unknown = page.locator("[data-ramp-problem=unknown]");
+  await next.click();
+  server.down = true;
+  await readySheet(page).getByRole("button", { name: "Approve and send" }).click();
+  await expect(unknown).toBeFocused();
+  await expect(page).toHaveURL(/\/withdraw\?cur=idr$/);
+  await expect(next).toBeDisabled();
+  server.down = false; server.order = { ...review(), stage: "sending", transactionHash: hash };
+  await unknown.getByRole("button", { name: "View status" }).click();
+  await expect(page).toHaveURL(new RegExp(`/withdraw/order/${id}$`));
+  await expect(page.getByRole("heading", { name: "Your money is on its way" })).toBeFocused();
+  expect(server.calls.filter(name => name === "confirmRampWithdraw")).toHaveLength(1);
+});
+
+test("local money on: a status asked for before the approval does not bring the approval back", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: true, order: server.order = { ...review(), stage: "sending", transactionHash: hash } }));
+  server.order = review();
+  await page.goto(`/withdraw/order/${id}`);
+  const approve = page.getByRole("button", { name: "Approve and send" });
+  await expect(approve).toBeVisible();
+  let answer = () => {};
+  const late = new Promise<void>(resolve => { answer = resolve; });
+  await page.route("**/api/ramp/orders/*", async route => { await late; await route.fulfill({ json: { ok: true, order: review() } }); }, { times: 1 });
+  await page.waitForRequest("**/api/ramp/orders/*");
+  await approve.click();
+  await expect(page.getByRole("heading", { name: "Your money is on its way" })).toBeFocused();
+  // Every stage the screen shows from here on, also for a moment.
+  const screen = page.locator("[data-ramp-order]"), looks = server.looks;
+  await screen.evaluate(node => new MutationObserver(() => { node.setAttribute("data-seen", `${node.getAttribute("data-seen") ?? ""} ${node.getAttribute("data-ramp-order")}`); })
+    .observe(node, { attributeFilter: ["data-ramp-order"] }));
+  answer();
+  await expect.poll(() => server.looks).toBeGreaterThan(looks + 1);
+  await expect(screen).not.toHaveAttribute("data-seen");
+});
+
+test("local money on: an open order above four ways to pay still leaves the form on one page", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  server.order = order("deposit", "processing");
+  for (const [width, height] of [[390, 844], [360, 740]]) for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.setViewportSize({ width, height });
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await page.goto("/topup?cur=php");
+    await expect(page.locator("[data-ramp-open]")).toBeVisible();
+    await expect(page.locator("[data-wallet-cta]")).toBeVisible();
+    await expect.poll(() => page.locator("#app-content").evaluate(scroller => {
+      const line = [...scroller.querySelectorAll("p")].at(-1)!, bar = document.querySelector("[data-wallet-cta]")!;
+      return { over: scroller.scrollHeight - scroller.clientHeight, simulation: /Testnet/.test(line.textContent!), covered: line.getBoundingClientRect().bottom > bar.getBoundingClientRect().top };
+    }), `${width}x${height} ${locale}`).toEqual({ over: 0, simulation: true, covered: false });
+  }
+});
+
+test("local money on: a payout that failed after the USDC left is written to Salapi, not started again", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  server.order = order("withdraw", "failed", { transactionHash: hash });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/withdraw/order/${id}`);
+  await expect(page.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", `mailto:hallo@salapi.app?subject=${encodeURIComponent(`Order number: ${server.order.partnerOrderId}`)}`);
+  await expect(page.getByRole("button", { name: "Start again" })).toHaveCount(0);
+  // The tallest of the order's screens. One more pixel and back, so it is measured with every line there.
+  await page.setViewportSize({ width: 360, height: 741 });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await expect.poll(() => page.locator("#app-content").evaluate(scroller => scroller.scrollHeight - scroller.clientHeight)).toBe(0);
+  await page.getByRole("button", { name: "Back to Home" }).click();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("local money off: an order's address leads back to the screens of before", async ({ page, baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "A signed-in Production account may have it open");
+  await page.goto(`/topup/order/${id}`);
+  await expect(page).toHaveURL(/\/topup$/);
+  await page.goto(`/withdraw/order/${id}`);
+  await expect(page).toHaveURL(/\/withdraw$/);
 });

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readySheet } from "./helpers";
 import { screenModules } from "./screen-modules";
 
 // The organizer's real page in an empty document, with its sample money (lib/cause-v5-preview.ts): no server, wallet or
@@ -34,7 +35,7 @@ test("Send again asks first: the organizer may already have sent that money from
   expect(await asked(page), "opening it only asks for the review").toEqual(["prepareIncomeAgain"]);
 
   await card.getByRole("button", { name: "Send again" }).click();
-  await review.getByRole("button", { name: /^Send \$[\d.]+ to Binance$/ }).click();
+  await readySheet(page).getByRole("button", { name: /^Send \$[\d.]+ to Binance$/ }).click();
   await expect(card.getByText(/^Sent to Binance · /)).toBeVisible();
   await expect(review).toBeHidden();
   expect(await asked(page)).toEqual(["prepareIncomeAgain", "prepareIncomeAgain", "confirmIncomeAgain"]);
@@ -54,7 +55,7 @@ for (const { state, title, prepare, confirm, sent } of [
     await page.getByRole("button", { name: "Send again" }).click();
     for (const figure of ["$12.34", "4242", /WXYZ$/]) await expect(review.getByText(figure).last()).toBeVisible();
     await expect(review.getByText(/^It can't be reversed\. You can send this until \d/)).toBeVisible();
-    await review.getByRole("button", { name: "Send $12.34 to Binance" }).click();
+    await readySheet(page).getByRole("button", { name: "Send $12.34 to Binance" }).click();
     await expect(review).toBeHidden();
     await expect(page.getByText(sent).first()).toBeVisible();
     expect(await asked(page)).toEqual([prepare, "review-1", confirm]);
@@ -83,7 +84,7 @@ for (const { state, title, prepare, confirm, sent } of [
     await open(page, state, `actions.${confirm} = async () => { asked.push('${confirm}'); return { ok: false, code: 'expired', view }; };`);
     const review = page.getByRole("dialog", { name: title });
     await page.getByRole("button", { name: "Send again" }).click();
-    await review.getByRole("button", { name: /^Send \$/ }).click();
+    await readySheet(page).getByRole("button", { name: /^Send \$/ }).click();
     await expect(review.getByRole("alert")).toHaveText("This took too long, so nothing was sent. Check it and try again.");
     await expect(review.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(await asked(page)).toEqual([prepare, confirm]);
@@ -98,7 +99,7 @@ for (const { state, unread } of [
   test(`when Stellar can't be read, Send again says so: ${state}, ${step}`, async ({ page }) => {
     await open(page, state, `actions.${step}${state === "not-sent" ? "SendAgain" : "IncomeAgain"} = async () => ({ ok: false, code: 'unavailable', view: ${unread} });`);
     await page.getByRole("button", { name: "Send again" }).click();
-    if (step === "confirm") await page.getByRole("dialog").getByRole("button", { name: /^Send \$/ }).click();
+    if (step === "confirm") await readySheet(page).getByRole("button", { name: /^Send \$/ }).click();
     await expect(page.getByRole("alert")).toHaveText("Stellar can't be checked right now. Nothing was sent. Try again in a moment.");
     await expect(page.getByRole("button", { name: "Send again" })).toBeEnabled();
   });
@@ -106,7 +107,7 @@ for (const { state, unread } of [
 test("a payment nobody can tell the outcome of yet is not taken for one that worked", async ({ page }) => {
   await open(page, "income-not-sent", "actions.confirmIncomeAgain = async () => ({ ok: false, code: 'checking', view: { ...view, income: { ...view.income, recordsAvailable: false, last: null } } });");
   await page.getByRole("button", { name: "Send again" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /^Send \$/ }).click();
+  await readySheet(page).getByRole("button", { name: /^Send \$/ }).click();
   await expect(page.getByRole("alert")).toHaveText("We lost the connection, so we don't know yet if this worked. Wait a moment, then check this page again.");
 });
 
@@ -122,11 +123,11 @@ test("a review that comes late opens over no other sheet, and while a new one is
   await expect(page.locator("button", { hasText: "Send again" })).toBeEnabled();
   await expect(how).toBeVisible();
   await expect(review).toBeHidden();
-  await how.getByRole("button", { name: "Got it" }).click();
+  await readySheet(page).getByRole("button", { name: "Got it" }).click();
 
   await page.getByRole("button", { name: "Send again" }).click();
   await answer();
-  await review.getByRole("button", { name: /^Send \$/ }).click();
+  await readySheet(page).getByRole("button", { name: /^Send \$/ }).click();
   await review.getByRole("button", { name: "Try again" }).click();
   await expect(review.getByRole("button", { name: "Close" })).toBeDisabled();
   await answer();

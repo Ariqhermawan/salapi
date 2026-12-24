@@ -26,6 +26,8 @@ export type AccountDeletionDeps = {
   identityChecks(userId: string): Promise<DiditKycRow[]>;
   /** Asks Didit to erase them, once the account is gone. Never fails the deletion: what is left goes to the team. */
   eraseIdentityChecks(checks: DiditKycRow[]): void;
+  /** True while an Add money or Withdraw order is on its way in or out: its USDC, or its return, needs the key. */
+  orderInFlight(userId: string): Promise<boolean>;
   /** Best effort: files kept under the account's own storage folder. */
   removeFiles(userId: string): Promise<void>;
   /** Deletes the Auth user; every row keyed to it cascades, including the encrypted wallet key. */
@@ -67,10 +69,13 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   // key is gone.
   const unsettled = async () => {
     if (!wallet) return false;
-    try { return await deps.grantInFlight(userId) || await deps.returnInFlight(wallet.publicKey) || await deps.usdcUnits(wallet.publicKey) > 0n; }
+    try { return await deps.grantInFlight(userId) || await deps.returnInFlight(wallet.publicKey) || await deps.orderInFlight(userId)
+      || await deps.usdcUnits(wallet.publicKey) > 0n; }
     catch { return true; }
   };
   if (wallet) {
+    // Asked before the sweep too: it would race a withdrawal's payment for the same USDC.
+    try { if (await deps.orderInFlight(userId)) return { ok: false, code: "sweep_failed" }; } catch { return { ok: false, code: "sweep_failed" }; }
     let units: bigint;
     try { units = await deps.usdcUnits(wallet.publicKey); } catch { return { ok: false, code: "sweep_failed" }; }
     // Never erase a key while its USDC is still in the wallet: a failed or unconfirmed sweep stops here, and a retry

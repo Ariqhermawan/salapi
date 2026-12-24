@@ -18,7 +18,8 @@ const INVENTORIED_PATHS = ["lib/money.ts", "lib/campaign-money.ts", "lib/server/
   "lib/server/causeV5Gifts.ts", "lib/server/causeV5Request.ts", "app/cause-v5-gift-actions.ts",
   "lib/server/causeV5Refunds.ts", "app/cause-v5-refund-actions.ts", "lib/cause-v5-returns.ts", "lib/server/causeV5Returns.ts",
   "lib/server/causeV5Launch.ts", "lib/server/causeV5Pages.ts", "app/cause-v5-create-actions.ts", "lib/server/causeV5Lists.ts",
-  "lib/server/causeWallet.ts"];
+  "lib/server/causeWallet.ts",
+  "lib/ramp.ts", "lib/server/rampAnchor.ts", "lib/server/rampOrders.ts", "app/ramp-actions.ts"];
 const FORBIDDEN = [
   ["Number or Number.*", /\bNumber\s*(?:\.|\()/g],
   ["parseFloat", /\bparseFloat\s*\(/g],

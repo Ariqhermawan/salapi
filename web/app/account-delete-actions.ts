@@ -15,6 +15,7 @@ import { currentUserId, loadCustodialSigner } from "@/lib/server/userWallet";
 import { accountData, decimalUnits, treasuryConfig } from "@/lib/server/usdcTreasury";
 import { sweepUsdcToTreasuryAs } from "@/lib/server/stellar";
 import { returnUnderWay } from "@/lib/server/causeV5Returns";
+import { rampOrderUnderWay } from "@/lib/server/rampOrders";
 import { rememberGrantIdentity } from "@/lib/server/usdcGrants";
 import { deleteAccount, launchedCauseCount, type AccountDeletionResult } from "@/lib/server/accountDeletion";
 
@@ -106,6 +107,7 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       returnInFlight: returnUnderWay,
       identityChecks: readDiditRecords,
       eraseIdentityChecks,
+      orderInFlight: rampOrderUnderWay,
       sweepToTreasury: async (secret, units) => !!treasury && (await sweepUsdcToTreasuryAs(secret, treasury, units)).ok,
       removeFiles: async id => {
         await removeDraftFiles(admin, id).catch(() => undefined);
