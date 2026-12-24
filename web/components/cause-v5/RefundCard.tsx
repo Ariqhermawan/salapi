@@ -114,7 +114,8 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
         if (part?.state === "confirmed") landed = part.hash;
         setProblem(part?.state === "confirmed" ? refunded === false ? { text: b("Only part of your refund was sent. The rest is still here for you. Try again later.") } : null
           : part?.state === "checking" ? null
-            : taken && !taken.ok && (taken.code === "no_trustline" || taken.code === "unauthorized") ? taken.code
+            // "Nothing was sent" is only true where this tap asked for no payment from the contract.
+            : taken && !taken.ok && (taken.code === "no_trustline" || taken.code === "unauthorized" || (taken.code === "network_fee" && refunded === null)) ? taken.code
               : part || taken ? "return_busy" : null);
       }
       if (landed) {

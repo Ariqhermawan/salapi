@@ -75,6 +75,18 @@ test("without anything left in the contract, their part of the stopped withdrawa
   expect((await asked(page)).slice(0, 2)).toEqual(["takeReturn", "refundStatus"]);
 });
 
+test("a part Salapi can't cover the network fee for says so, and beside the contract's own payment never that nothing was sent", async ({ page }) => {
+  const refused = "takeReturn: async () => ({ ok: false, code: 'network_fee' })", fee = "Salapi can't cover the network fee right now. Nothing was sent. Try again later.";
+  await open(page, "en", "frozen-backonly", refused);
+  await confirm(page);
+  await expect(card(page)).toContainText(fee);
+  await page.unrouteAll();
+  await open(page, "en", "frozen-back", refused);
+  await confirm(page);
+  await expect(card(page)).toContainText("Your part of the stopped withdrawal is not sent yet.");
+  await expect(card(page)).not.toContainText(fee);
+});
+
 test("when only the contract's payment lands, the card says which money is back and that the rest still waits, never that nothing was sent", async ({ page }) => {
   for (const answers of ["", "takeReturn: async () => ({ ok: false, code: 'unavailable' }),", "takeReturn: async () => { throw new Error('lost'); },"]) {
     await open(page, "en", "frozen-backbusy", answers);
