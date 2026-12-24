@@ -165,7 +165,7 @@
 @keyframes burst { 0% { opacity: 0; translate: -50% -50%; scale: 0.3; } 9% { opacity: 1; } 46%, 100% { opacity: 0; translate: calc(-50% + var(--x)) calc(-50% + var(--y)); scale: 1; } }
 .thanksName { color: var(--sl-primary-ink); -webkit-text-fill-color: var(--sl-primary-ink); }
 /* The gift card: the cause photo with the donor's photo on its edge, "@name gave $1" with the amount in a chip, the cause,
-   then the organizer and the Disaster Vault's 1% in two columns. Share draws the same card (lib/cause-gift-poster.ts). */
+   then the organizer and Salapi's 2% in two columns. Share draws the same card (lib/cause-gift-poster.ts). */
 .gift { position: relative; width: 100%; box-sizing: border-box; margin: 20px 0 0; padding: 8px 8px 16px; border-radius: 16px; background: linear-gradient(135deg, #335cff, #203eaf); color: #fff; text-align: left; box-shadow: 0 10px 24px -12px rgb(32 62 175 / 0.55); }
 .giftPhoto { position: relative; height: 164px; border-radius: 12px; }
 .giftPhoto[data-bare] { height: 56px; background: rgb(255 255 255 / 0.12); }
@@ -195,9 +195,8 @@
 .giftFoot small { display: block; color: rgb(255 255 255 / 0.72); font-size: 12px; line-height: 16px; }
 .giftFoot > div > span { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 14px; font-weight: 500; line-height: 18px; }
 .giftFoot b { min-width: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-/* The organizer's photo and the vault's piggy bank, both 28 px (owner decision, 9 Dec 2026); the vault's line may wrap. */
-.giftFoot i { position: relative; flex: none; width: 28px; height: 28px; }
-.giftFoot i > img { position: absolute; top: 50%; left: 50%; width: 42px; height: 28px; max-width: none; translate: -50% -50%; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.3)); }
+/* The organizer's photo and Salapi's mark, both 28 px (owner decision, 9 Dec 2026); the fee's line may wrap. */
+.giftFoot > div > span > img { flex: none; }
 .giftFoot > div + div b { white-space: normal; }
 /* Sharing with many people (a Gemini doodle, light and dark art), wide and low, centred in the room left. */
 /* The doodle gives way (data-give, app/globals.css): it takes the room the card and the link leave, so a short phone

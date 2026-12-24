@@ -303,7 +303,8 @@ for (const locale of ["id", "tl"] as const) for (const theme of ["light", "dark"
         };
         const found: string[] = [];
         const rows = [...document.querySelectorAll("[data-testid='cause-v2-donate-amount'] *")].filter(el => has(el, "row"));
-        if (rows.length < 4) found.push(`only ${rows.length} rows found`);
+        // The organizer, Salapi's one fee and what the cause receives.
+        if (rows.length < 3) found.push(`only ${rows.length} rows found`);
         for (const row of rows) {
           const parts: Array<[string, ReturnType<typeof rect>]> = [];
           const main = [...row.children].find(el => has(el, "rowMain"));

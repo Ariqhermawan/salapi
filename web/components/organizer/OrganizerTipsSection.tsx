@@ -95,7 +95,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
   // Each rule is said only beside a tip it is true for, and stays true after the photos: the list can't tell when they were posted.
   const given = c("A tip that names a cause came with a donation: @{handle} gets 98% once photos of what the money bought are posted, and 2% goes to Salapi.", { handle });
   const rules = !page || page === "hidden" ? [] : [
-    ...(page.tips.some(tip => !tip.cause) ? [c("A tip sent straight to @{handle} goes to their own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })] : []),
+    ...(page.tips.some(tip => !tip.cause) ? [c("A tip sent straight to @{handle} goes to their own wallet, not to a cause: 98% to them and 2% to Salapi. Every tip is on Stellar Testnet.", { handle })] : []),
     ...(page.tips.some(tip => tip.cause) ? [given] : []),
   ];
   if (hidden) return null;

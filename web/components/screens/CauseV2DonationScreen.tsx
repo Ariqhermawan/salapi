@@ -29,7 +29,7 @@ import { useAddMoney } from "@/lib/ui/come-back";
 import { amountInput } from "@/lib/ui/amount-input";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { FLOW_EXITS } from "@/lib/flow-exit";
-import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, preparedDonationMatches } from "@/lib/cause-v2-view";
+import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2FundingOpen, oneSalapiFee, preparedDonationMatches } from "@/lib/cause-v2-view";
 import { causeV2DonatePath, DONATE_AMOUNT_DRAFT as AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents as amountCents, type CauseV2DonateStep } from "@/lib/cause-v2-route";
 import { causeStorageId, causeV2LinkId } from "@/lib/cause-deployment";
 import { causeV2ReceiptKey, readCauseV2SavedReceipt } from "@/lib/cause-v2-donation-review";
@@ -130,8 +130,6 @@ function withChip(text: string, amount: string, className: string) {
   const at = amount ? text.indexOf(amount) : -1;
   return at < 0 ? text : <>{text.slice(0, at)}<span className={className}>{amount}</span>{text.slice(at + amount.length)}</>;
 }
-/** The Disaster Vault's piggy bank (Home's vault tile), on the Thank you card and its poster. */
-const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
 /** The tip's button sparks once the sheet or dialog over it has closed (useExitDelay's 200 ms, and a frame or two). */
 const TIP_SPARK_MS = 260;
 const usdShort = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -366,11 +364,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const tooSmall = cents === null || cents < DONATE_MIN_CENTS;
   const fundingOpen = causeV2FundingOpen(campaign, now) && !campaign.paused;
   // The fees at entry (K2): the cause's own split of the typed dollars, exactly as the contract will split them. Before an
-  // amount is typed each row reads $0.00 with its share (taken from a $100 example).
+  // amount is typed each row reads $0.00 with its share (taken from a $100 example). Salapi's two parts of 1% are one fee.
   const organizerFeeBps = campaign.config.organizerFeeBps;
-  const screenSplit = cents !== null && cents > 0 ? causeDonateScreenSplit(cents, organizerFeeBps) : null;
+  const screenSplit = oneSalapiFee(cents !== null && cents > 0 ? causeDonateScreenSplit(cents, organizerFeeBps) : null);
   const split = screenSplit && cents !== null ? causeDonationCents(cents, screenSplit) : null;
-  const shareSplit = screenSplit ?? causeDonateScreenSplit(10_000, organizerFeeBps);
+  const shareSplit = screenSplit ?? oneSalapiFee(causeDonateScreenSplit(10_000, organizerFeeBps));
   const shares = shareSplit ? causeDonationShares(shareSplit, locale) : null;
   const totalCents = (split?.youPay ?? 0) + tipCents;
   const handlePending = step === "amount" && (auth === "checking" || (auth === "signedIn" && !handleChecked));
@@ -586,7 +584,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   }, [thanks, tip.state]);
   const given = receiptSplit ? usdShort(receiptSplit.youPay) : "";
   // The gift card (owner decision 9 Dec 2026, mockup "Revamp Thank you"): the donor by name and photo, "gave $1" with the
-  // amount in a chip, the cause, then the organizer and the vault's 1% side by side. Share draws the same card at 9:16.
+  // amount in a chip, the cause, then the organizer and Salapi's 2% side by side. Share draws the same card at 9:16.
   // "Thank you, @name" with the name in blue: the sentence is split where the name goes.
   const thankYou = t("Thank you, @{name}", { name: "\u0000" }).split("@\u0000");
   const giftLine = handle ? t("gave {amount}", { amount: given }) : t("I gave {amount}", { amount: given });
@@ -597,7 +595,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     destinationLine: t("to {title}", { title: campaign.title }),
     donor: !handle ? null : anon ? { name: t("Anonymous"), anonymous: true } : { name: `@${handle}`, photoUrl: ownPhoto },
     organizer: { label: t("Organized by"), name: organizer, photoUrl: organizerPhoto },
-    vault: { label: t("Disaster relief"), line: t("Gets 1% of this gift"), art: VAULT_PIG },
+    fee: t("Gets 2% of this gift"),
   }) : Promise.resolve(null), [anon, campaign.title, cover, giftLine, given, handle, organizer, organizerPhoto, ownPhoto, receiptSplit, t]);
 
   /** One place prepares the donation, so a later option (how the donor appears in Activity) is one argument away. */
@@ -953,16 +951,10 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
               {infoButton("organizer", t("What is the organizer fee?"))}
             </div>
-            <div className={styles.row}><span className={`${styles.rowIcon} ${styles.vaultIcon}`} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing */}
-              <img src="/prototype-ui/tile-vault.png" width={28} height={28} alt="" /></span>
-              <span className={styles.rowMain}><strong>{t("Disaster relief")}</strong></span>
-              <strong className={styles.value}>{money(split?.vault ?? 0)}{shares && <small>{shares.vault}</small>}</strong>
-              {infoButton("vault", t("What is the disaster relief share?"))}</div>
             <div className={styles.row}><span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
               {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
               <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
-              <span className={styles.rowMain}><strong>{t("Platform fee")}</strong></span>
+              <span className={styles.rowMain}><strong>Salapi</strong><small>{t("Platform fee")}</small></span>
               <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
               {infoButton("platform", t("What is the platform fee?"))}</div>
           </section>
@@ -1012,12 +1004,11 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               <p className={styles.giftAmount}>{withChip(giftLine, given, styles.giftChip)}</p>
               <p className={styles.giftTitle}>{t("to {title}", { title: campaign.title })}</p>
               <div className={styles.giftFoot}>
-                {/* Owner decision (9 Dec 2026): a larger organizer photo, the vault's piggy bank at the same size, and the
-                    vault's line says plainly that it gets 1% of the gift. The poster draws the same (lib/cause-gift-poster.ts). */}
+                {/* Owner decisions (9 and 25 Dec 2026): a larger organizer photo, then Salapi's mark at the same size with its one
+                    fee of 2%. The poster draws the same (lib/cause-gift-poster.ts). */}
                 <div><small>{t("Organized by")}</small><span><AccountAvatar name={organizer.replace(/^@/, "")} photoUrl={organizerPhoto} size={28} alt="" /><b>{organizer}</b></span></div>
-                <div><small>{t("Disaster relief")}</small><span><i aria-hidden="true">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-                  <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{t("Gets 1% of this gift")}</b></span></div>
+                {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
+                <div><small>Salapi</small><span><img src="/salapi-mark-prototype.svg" alt="" width={28} height={28} /><b>{t("Gets 2% of this gift")}</b></span></div>
               </div>
             </figcaption>
           </figure>
@@ -1095,8 +1086,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
               {busy ? t("Checking…") : t("Check status")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
     </div>, webDock ?? frame)}
 
-    <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"}
-      inStages={campaign.config.recurring && campaign.stages.length > 1} />
+    <DonorFeeInfo open={info} onClose={() => setInfo(null)} inStages={campaign.config.recurring && campaign.stages.length > 1} />
 
     {/* K1 on a phone: the tip's amount in a bottom sheet over Donate (the web popup opens its own dialog, see openTip). */}
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>

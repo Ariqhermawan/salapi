@@ -9,12 +9,9 @@ export const ORGANIZER_TIP_COPY = {
   "Amount · USD": ["Halaga · USD", "Jumlah · USD", "Số tiền · USD"],
   "Amount": ["Halaga", "Jumlah", "Số tiền"],
   "Quick amounts": ["Quick amount", "Jumlah cepat", "Số tiền nhanh"],
-  // A USDC tip through the tip router (owner decision, 13 Dec 2026): 98% to the organizer, 1% Vault, 1% Salapi.
-  "98% goes to @{handle}’s own wallet, 1% to disaster relief and 1% to Salapi. It is a thank-you to the organizer, not a donation to a cause.": ["98% ang diretso sa sariling wallet ni @{handle}, 1% sa tulong sa sakuna at 1% sa Salapi. Pa-thank you ito sa organizer, hindi donation sa fundraiser.", "98% masuk ke wallet pribadi @{handle}, 1% untuk bantuan bencana, dan 1% untuk Salapi. Ini tanda terima kasih untuk penggalang dana, bukan donasi ke galang dana.", "98% vào ví riêng của @{handle}, 1% cho cứu trợ thiên tai và 1% cho Salapi. Đây là lời cảm ơn gửi người tổ chức, không phải tiền quyên góp cho mục đích."],
+  // A USDC tip through the tip router (owner decision, 13 Dec 2026): 98% to the organizer, and Salapi's one fee of 2%.
+  "98% goes to @{handle}’s own wallet and 2% to Salapi. It is a thank-you to the organizer, not a donation to a cause.": ["98% ang diretso sa sariling wallet ni @{handle} at 2% sa Salapi. Pa-thank you ito sa organizer, hindi donation sa fundraiser.", "98% masuk ke wallet pribadi @{handle} dan 2% untuk Salapi. Ini tanda terima kasih untuk penggalang dana, bukan donasi ke galang dana.", "98% vào ví riêng của @{handle} và 2% cho Salapi. Đây là lời cảm ơn gửi người tổ chức, không phải tiền quyên góp cho mục đích."],
   "Organizer": ["Organizer", "Penggalang dana", "Người tổ chức"],
-  "Disaster relief": ["Tulong sa sakuna", "Bantuan bencana", "Cứu trợ thiên tai"],
-  // The disaster relief sheet on Review (components/cause/DonorFeeInfo.tsx): this tip's 1%.
-  "From this tip": ["Mula sa tip na ito", "Dari tip ini", "Từ tip này"],
   "Goes straight to @{handle}’s own wallet. It is a thank-you to the organizer, not a donation to a cause.": ["Diretso ito sa sariling wallet ni @{handle}. Pa-thank you ito sa organizer, hindi donation sa fundraiser.", "Langsung masuk ke wallet pribadi @{handle}. Ini tanda terima kasih untuk penggalang dana, bukan donasi ke galang dana.", "Chuyển thẳng vào ví riêng của @{handle}. Đây là lời cảm ơn gửi người tổ chức, không phải tiền quyên góp cho mục đích."],
   "Testnet XLM has no real value. The amount is sent at today’s CoinGecko quote.": ["Walang totoong value ang Testnet XLM. Ise-send ang halaga gamit ang presyo ngayon sa CoinGecko.", "Testnet XLM tidak punya nilai nyata. Jumlahnya dikirim pakai kurs CoinGecko hari ini.", "Testnet XLM không có giá trị thực. Số tiền được gửi theo tỷ giá CoinGecko hôm nay."],
   "Testnet USDC has no real value.": ["Walang totoong value ang Testnet USDC.", "Testnet USDC tidak punya nilai nyata.", "Testnet USDC không có giá trị thực."],
@@ -55,7 +52,7 @@ export const ORGANIZER_TIP_COPY = {
   // An XLM tip (only while the USDC rollout is off) still goes whole; a USDC tip goes through the tip router.
   "Organizer · 100%": ["Organizer · 100%", "Penggalang · 100%", "Người tổ chức · 100%"],
   "Organizer · 98%": ["Organizer · 98%", "Penggalang · 98%", "Người tổ chức · 98%"],
-  "Gets 1% of this tip": ["Tatanggap ng 1% ng tip na ito", "Mendapat 1% dari tip ini", "Nhận 1% lượt tip này"],
+  "Gets 2% of this tip": ["Tatanggap ng 2% ng tip na ito", "Mendapat 2% dari tip ini", "Nhận 2% lượt tip này"],
   "Gets {amount}": ["Tatanggap ng {amount}", "Menerima {amount}", "Nhận {amount}"],
   "View transaction on Stellar": ["Tingnan ang transaction sa Stellar", "Lihat transaksi di Stellar", "Xem giao dịch trên Stellar"],
   "Anonymous": ["Anonimo", "Anonim", "Ẩn danh"],
