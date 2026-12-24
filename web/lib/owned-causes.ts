@@ -6,7 +6,7 @@ import type { CauseV5HomeMoney, CauseV5HomeRow, CauseV5OwnedResult, CauseV5State
 import type { CauseStatusPhrase } from "@/lib/i18n/cause-status";
 import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
 import { ledgerMs } from "@/lib/ledger-time";
-import { causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "@/lib/owned-cause-step";
+import { causeV5Held, causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "@/lib/owned-cause-step";
 
 /*
  * "Your causes": every cause an account launched, whichever contract holds it, as one list any screen can draw. What each
@@ -37,9 +37,9 @@ export type OwnedCause = {
   asset: "USDC" | "XLM";
   /** What donors gave, on Cause v5 (fees come off when it is withdrawn); what is left after the fees, on the earlier kinds. */
   raisedUnits: string; goalUnits: string;
-  /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more). Null
-   *  for the earlier kinds, which pay out in stages. */
-  money: CauseV5HomeMoney & { feePercent: number; photosOver: boolean } | null;
+  /** The two balances of a Cause v5 (`feePercent`: the organizer's fee; `photosOver`: nothing locked opens any more;
+   *  `onHold`: a report under review holds the withdrawals). Null for the earlier kinds, which pay out in stages. */
+  money: CauseV5HomeMoney & { feePercent: number; photosOver: boolean; onHold: boolean } | null;
   /** Whether money left it or photos were added, so that its history holds something. Null for a Cause v1: its own page
    *  tells its history. */
   past: boolean | null;
@@ -110,7 +110,7 @@ function v5Cause(row: CauseV5HomeRow, first: boolean): OwnedCause {
   const status = causeV5Status(row);
   return { routeId: row.routeId, title: row.title, category: row.category, photoUrl: row.photoUrl, createdAt: row.createdAt, donorCount: row.donorCount,
     status, tone: TONE[status], asset: "USDC", raisedUnits: row.donatedUnits, goalUnits: row.goalUnits,
-    money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row) }, past: row.withdrawnUnits !== "0", onProfile: row.onProfile, step: causeV5Step(row, first) };
+    money: { ...row.money, feePercent: row.organizerFeeBps / 100, photosOver: causeV5PhotosOver(row), onHold: causeV5Held(row).withdraw }, past: row.withdrawnUnits !== "0", onProfile: row.onProfile, step: causeV5Step(row, first) };
 }
 
 /** What waits for the organizer first, then what goes on, then what is over; each as the list has it (newest first). */

@@ -327,10 +327,12 @@ function LiveHome({ first }: { first: HomeCauseCatalog | null }) {
   }, [guest, photo.status, photo.profile]);
 
   const web: HomeWebParts | undefined = webView ? ({ causes, mine }) => <WebHome causes={causes} mine={mine} now={catalog.now} waiting={catalog.status === "loading"} /> : undefined;
-  // "Personal" is the same word in all four languages. ponytail: counts Cause v5 causes only; add the earlier kinds with "Your causes".
+  // "Personal" is the same word in all four languages.
   const ownRows = ownCauses && ownCauses.owner === organizer ? ownCauses.rows : keptOwnCauses(organizer);
+  // Every cause of theirs, the earlier kinds too, as the same answer kept it (app/api/account/causes); null when it is not known.
+  const ownTotal = readCached<{ total?: number | null }>(organizer, PRIVATE_KEYS.ownCauses)?.value.total ?? null;
   const own = organizer && !guest && (ownRows ? ownRows.length > 0 : !ownFailed)
-    ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownRows} total={ownRows?.length ?? 0} /> } : undefined;
+    ? { balanceLabel: "Personal", list: <OrganizerCauses rows={ownRows} total={ownTotal} /> } : undefined;
   const home = <PrototypeHomeScreen web={web} organizer={own} liveData={{
     guest,
     handle: handle ?? null,

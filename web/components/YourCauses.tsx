@@ -25,6 +25,7 @@ import { causeStatusCopy } from "@/lib/i18n/cause-status";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
 import { isLocalPreview } from "@/lib/local-preview";
+import { REPORT_WAIT } from "@/lib/owned-cause-step";
 import { hasOlderCauses, loadMoreOwnedCauses, type OwnedCause, type OwnedCauses } from "@/lib/owned-causes";
 import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
 import styles from "./YourCauses.module.css";
@@ -114,8 +115,9 @@ const Manage = ({ cause, locale, c }: Pick<Card, "cause" | "locale" | "c">) => <
 
 function PhoneCard(card: Card) {
   const { cause, locale, c } = card, { step, money } = cause, say = stepWords(card), past = cause.past !== null;
-  // The step sits above the card with its sentence. So does what an earlier cause waits for: History has its old place below.
-  const strip = past && !step.done && (step.action !== null || !money);
+  // The step sits above the card with its sentence. So does what an earlier cause waits for, and what a report holds back:
+  // History has its old place below.
+  const strip = past && !step.done && (step.action !== null || !money || step.short === REPORT_WAIT);
   const Wait = step.done ? RiCheckboxCircleFill : RiTimeLine;
   return <article className={styles.card} data-cause={cause.routeId} tabIndex={-1}>
     {strip ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
@@ -158,8 +160,10 @@ function Pots({ cause, money, locale, c }: Pick<Card, "cause" | "locale" | "c"> 
   const { step, status } = cause, fee = income(money), withdraw = `${manageOf(cause)}/withdraw`;
   const units = formatUsdcList, some = money.toWithdrawUnits !== "0", out = money.reachedUnits !== "0";
   const tips = (BigInt(money.lockedUnits) - BigInt(money.lockedFeeUnits)).toString();
-  // The last withdrawal is not settled: its page comes first, and the withdraw page would refuse the next one.
-  const waits = step.action?.kind === "check" ? stepWords({ cause, locale, c })(step.why) : null;
+  // The last withdrawal is not settled: its page comes first, and the withdraw page would refuse the next one. It refuses any
+  // while a report is under review, too.
+  const check = step.action?.kind === "check", onHold = some && money.onHold;
+  const waits = check ? stepWords({ cause, locale, c })(step.why) : onHold ? c("Salapi is checking a report. Withdrawals wait until this is done.") : null;
   const donations = waits ? `${some ? `${c("To withdraw, after fees.")} ` : ""}${waits}` : some ? [c("To withdraw, after fees."), out ? c("{amount} is already withdrawn.", { amount: units(money.reachedUnits) })
     : step.why === "Ready to withdraw. The first {amount} checks your address." ? c("The first withdrawal is {amount}, to check your exchange address. Then you choose how much.", { amount: units(money.firstUnits) }) : ""].join(" ").trim()
     // Money may be left in a stopped or refunding cause, so it never says that everything is withdrawn.
@@ -167,9 +171,9 @@ function Pots({ cause, money, locale, c }: Pick<Card, "cause" | "locale" | "c"> 
       : out ? c("Everything is withdrawn. {amount} left this cause.", { amount: units(money.reachedUnits) }) : c("When someone donates, the money waits here until you withdraw it.");
   const go = (label: YouPhrase, href: string, look: "need" | "tint") => <div className={styles.go}><Link href={href} prefetch={false} className={styles.button} data-look={look}>{c(label)}</Link></div>;
   return <>
-    <section className={styles.pot} data-next={waits !== null || step.action?.kind === "withdraw" || undefined}>
+    <section className={styles.pot} data-next={check || step.action?.kind === "withdraw" || undefined}>
       <h3>{c("This cause's donations")}</h3><strong>{units(money.toWithdrawUnits)}</strong><p>{donations}</p>
-      {waits ? go("Check it", manageOf(cause), "need") : some ? go("Withdraw to your exchange", withdraw, step.action?.kind === "withdraw" ? "need" : "tint") : null}
+      {check ? go("Check it", manageOf(cause), "need") : some && !onHold ? go("Withdraw to your exchange", withdraw, step.action?.kind === "withdraw" ? "need" : "tint") : null}
     </section>
     <section className={styles.pot} data-next={fee.state === "Open now" || undefined}>
       <h3>{c("Fee and tips")}{fee.state === "Open now" ? <span className={styles.chip} data-tone="live">{c("Open now")}</span> : null}</h3><strong>{units(fee.units)}</strong>

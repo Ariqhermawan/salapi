@@ -67,6 +67,10 @@ test("a Scheduled cause past its goal is never a Funding pick, shows its real st
   assert.deepEqual(openHomeCauses({ causes: [cause("v2-53", { state: "Scheduled", netTotal: "92530" })], now: String(now) }), []);
   assert.deepEqual(openHomeCauses({ causes: [cause("v2-9", { state: "Funding", paused: true, netTotal: "1" })], now: String(now) }), []);
   assert.equal(openHomeCauses({ causes: [cause("v2-8", { state: "Funding", netTotal: "1" })], now: String(now) }).length, 1);
+  // Past its deadline an earlier cause owes its donors a proof; a Cause v5 is closed to gifts, and waits for none.
+  const over = { state: "Funding" as const, paused: false, fundingDeadline: String(now) };
+  assert.deepEqual(["v3", "v4", "v5"].map(version => causeBrowseStatus({ ...over, version }, String(now))), ["Awaiting proof", "Awaiting proof", "Closed"]);
+  assert.equal(causeBrowseStatus({ ...over, fundingDeadline: String(now + 1), version: "v5" }, String(now)), "Funding");
   const campaign = { state: "Scheduled" as const, paused: false, config: { fundingDeadline: "1798175040" } };
   assert.equal(causeV2StatusWord(campaign as never, String(now)), "Scheduled");
   assert.equal(causeV2FundingOpen(campaign as never, String(now)), false, "the cause page and donate route offer no donation");

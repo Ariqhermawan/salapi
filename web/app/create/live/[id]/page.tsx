@@ -37,11 +37,13 @@ export default async function CreatedCausePage({ params }: { params: Promise<{ i
     endsAt={Number.isFinite(deadline.getTime()) ? deadline.toISOString() : null} />;
 }
 
-/** The organizer's own Cause v5 cause just launched. Its page is null while SALAPI_CAUSE_V5 is off. */
+/** The organizer's own Cause v5 cause just launched. One that can't be read now is not gone: Manage says so and offers to try
+ *  again (it is not found there while SALAPI_CAUSE_V5 is off), where an empty Create form would ask for it a second time. */
 async function CreatedCauseV5({ id, routeId }: { id: bigint; routeId: string }) {
   const wallet = await requireOrganizerSession(`/create/live/${routeId}`);
   const cause = await publicCauseV5(id);
-  if (!cause || !wallet.ok || wallet.address !== cause.creator) redirect("/create");
+  if (!cause || !wallet.ok) redirect(`/manage/${routeId}`);
+  if (wallet.address !== cause.creator) redirect("/create");
   const causeHref = `/cause/${routeId}`, goalCents = usdcUnitsToCentsExact(cause.goalUnits);
   const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://salapi.app");
   return <CauseCreateLiveScreen causeHref={causeHref} link={new URL(causeHref, site.origin).href}
