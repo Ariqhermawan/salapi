@@ -21,7 +21,7 @@ const popover = {
   Content: ({ children, ...props }: Record<string, unknown>) => React.createElement("div", { role: "dialog", "aria-label": props["aria-label"], "data-popover": "" }, children as React.ReactNode),
 };
 
-function render(causes: HomeCause[], { locale = "en", search = "", loading = false, dollarsOnly = false, photos = new Map<string, string>() } = {}) {
+function render(causes: HomeCause[], { locale = "en", search = "", loading = false, dollarsOnly = false, photos = new Map<string, string>(), welcome = false } = {}) {
   const load = appRequire({ stubs: {
     "next/link": { default: ({ href, children, prefetch, ...props }: Record<string, unknown>) =>
       React.createElement("a", { href, "data-prefetch": String(prefetch), ...props }, children as React.ReactNode) },
@@ -34,6 +34,7 @@ function render(causes: HomeCause[], { locale = "en", search = "", loading = fal
       return React.createElement("img", { src, alt, ...rest });
     } },
     "@/components/I18nProvider": { useT: () => ({ locale }) },
+    "@/components/welcome/WelcomeProvider": { useWelcome: () => ({ open: welcome }) },
     // The figure rolls through MoneyFlow (@number-flow/react); here it is its plain text.
     "@/components/ui/MoneyFlow": { default: ({ value }: { value: string }) => value, MONEY_SLOT: "{money}",
       MoneyLine: ({ line, value }: { line: string; value: string }) => line.replace("{money}", value) },
@@ -209,4 +210,13 @@ test("every pick, Trending, New and Almost there, hands its cover and the cause'
     assert.match(inner, new RegExp(`<span data-collage="https://media\\.example/${id}-0\\.jpg https://media\\.example/${id}-1\\.jpg https://media\\.example/${id}-2\\.jpg"><img src="https://media\\.example/${id}-0\\.jpg" alt="" class="cover"`));
   }
   assert.match(read("../components/HomeCausePicks.tsx"), /<CauseCollage photos=\{\[cause\.coverSrc, \.\.\.cause\.morePhotos \?\? \[\]\]\}/);
+});
+
+test("under the guest welcome no cover is fetched ahead of the welcome's own buttons; without it the first cover comes first", () => {
+  const causes = live.map(item => ({ ...item, coverSrc: `/c/${item.id}.jpg` }));
+  const covers = (html: string) => [...html.matchAll(/<img src="\/c\/[^>]*>/g)].map(([tag]) => ({ lazy: tag.includes('loading="lazy"'), first: /fetchPriority="high"/i.test(tag) }));
+  const under = covers(render(causes, { welcome: true })), home = covers(render(causes));
+  assert.ok(home.length > 1);
+  assert.deepEqual(under, home.map(() => ({ lazy: true, first: false })));
+  assert.deepEqual(home, home.map((_, index) => ({ lazy: false, first: index === 0 })));
 });

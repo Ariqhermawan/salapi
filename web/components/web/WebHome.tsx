@@ -13,6 +13,7 @@ import CauseSwipeCard, { causeSwipeCardClass } from "@/components/CauseSwipeCard
 import { OrganizerRatingSlot } from "@/components/ui/OrganizerRating";
 import { PICK_LABEL } from "@/components/CausePeek";
 import { IllustrationChip, NewsDay, NewsMark } from "@/components/vault/DisasterShowcase";
+import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import WebQuickDonate from "@/components/web/WebQuickDonate";
 import { causeStoryPhotos, useWebStory, WebStoryPhotos } from "@/components/web/WebStory";
 import { homeCausePickLists, homeCausesClosestFirst, homeCauseHref, homeCauseProgress, type HomeCause, type HomePickKind } from "@/lib/home-campaigns";
@@ -97,6 +98,8 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
   const checked = validateMarketPrices(prices);
   const dollarsOnly = useCatalogDollarsOnly();
   const [open, setOpen] = useState<HomeCause | null>(null);
+  // Under the guest welcome no photo here is seen: none is asked for before its own buttons answer (as HomeCausePicks).
+  const covered = useWelcome().open;
   const short = useSyncExternalStore(watchShort, () => matchMedia(SHORT).matches, () => false);
   const { lead, week, more, news, trending, tabs } = webHomeCauses(causes, now, short && mine ? 0 : short || mine ? 2 : WEEK_ROWS);
   const [picked, setPicked] = useState<HomePickKind | null>(null);
@@ -180,7 +183,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
         })}
       </div> : null}
       {/* A new tab starts at its first cause. */}
-      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked}>{cause =>
+      <HeroCarousel key={tab?.kind ?? "lead"} causes={heroCauses} tab={tab?.kind ?? null} paused={open !== null} priority={!picked && !covered} covered={covered}>{cause =>
         <div className={styles.leadCopy}>
           {/* A div: the avatar draws a div, which a p may not hold. */}
           <div className={styles.leadBy} data-testid="web-hero-organizer">{organizer(cause, 64)}</div>
@@ -202,7 +205,7 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
           const percent = homeCauseProgress(cause);
           const { raised, goal } = money(cause);
           return <li key={cause.id}>{opener(cause, styles.row, "web-week-row", <>
-            <span className={styles.thumb}>{cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" sizes="112px" minWidth={128} /> : null}</span>
+            <span className={styles.thumb}>{cause.coverSrc ? <MediaImg src={cause.coverSrc} alt="" loading={covered ? "lazy" : undefined} sizes="112px" minWidth={128} /> : null}</span>
             <span className={styles.rowCopy}>
               <strong>{cause.title}</strong>
               <span className={styles.rowMoney} data-testid="web-week-money">{raised === null ? VALUE_UNAVAILABLE[locale] : <>
@@ -261,9 +264,9 @@ export default function WebHome({ causes, now, mine = false, waiting = false }: 
  *  Quick donate's popup does, owner 16 Dec 2026): a tap, a drag or a trackpad swipe steps a photo, and past its last
  *  photo (on its own after 5 s too) the next cause starts at its first, before its first the previous one at its last,
  *  round the row's ends. The arrows, dots and arrow keys jump a whole cause and stop at the ends. Only the cause in view plays, and none while a popup is open. */
-function HeroCarousel({ causes, tab, paused, priority, children }: { causes: HomeCause[]; tab: HomePickKind | null; paused: boolean;
+function HeroCarousel({ causes, tab, paused, priority, covered, children }: { causes: HomeCause[]; tab: HomePickKind | null; paused: boolean;
   /** The first cause's cover is the page's main picture (no tab picked yet). */
-  priority: boolean; children: (cause: HomeCause) => ReactNode }) {
+  priority: boolean; covered: boolean; children: (cause: HomeCause) => ReactNode }) {
   const { locale } = useT();
   const [index, setIndex] = useState(0);
   // The cause the last move went to starts its story afresh: at its first photo, or at its last coming back.
@@ -296,7 +299,7 @@ function HeroCarousel({ causes, tab, paused, priority, children }: { causes: Hom
   return <div className={styles.heroCarousel} {...panel} aria-roledescription="carousel" tabIndex={-1} onKeyDown={onKeyDown} data-testid="web-hero">
     {/* A transform, not a scroll: it lines up again at any width, and only the stories and the buttons move it. */}
     <div className={styles.heroTrack} style={{ transform: `translateX(${-at * 100}%)` }}>
-      {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} paused={paused} near={Math.abs(slide - at) <= 1}
+      {causes.map((cause, slide) => <HeroSlide key={cause.id} cause={cause} current={slide === at} paused={paused} near={!covered && Math.abs(slide - at) <= 1}
         priority={priority && slide === 0} entry={arrival.to === slide ? arrival : null} onEdge={by => edge(slide, by)}>{children(cause)}</HeroSlide>)}
     </div>
     {count > 1 ? <div className={styles.heroNav}>
