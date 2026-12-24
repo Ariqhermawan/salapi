@@ -8,8 +8,8 @@ import {
 import { verifiesPreparedTransaction } from "@/lib/server/stellar";
 
 // The salapi.app side of passkey wallets. wallet.salapi.app calls it with the salapi.app session (same site, so the
-// browser sends the session cookie with credentials: "include"); the app calls `status` and `review` itself. Only those
-// two origins are answered, every answer is private and uncached, and a write needs one of them as its Origin. A refusal is
+// browser sends the session cookie with credentials: "include"); the app only reads `status` and `review`. Every answer
+// is private and uncached, and a write is taken from the wallet's own pages alone, by their Origin. A refusal is
 // { ok: false, issue }, a code from lib/i18n/passkey-wallet.ts that the page puts in the reader's language.
 //   GET  ?step=status              allowed, custody, wallet address and setup stage of the signed-in owner; with &reach=1
 //                                  (Security) also whether wallet.salapi.app answers, for an account that may use it
@@ -19,16 +19,11 @@ import { verifiesPreparedTransaction } from "@/lib/server/stellar";
 
 const base = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", Vary: "Origin, Cookie" };
 
-function allowedOrigin(request: Request): string | null {
-  const origin = request.headers.get("origin");
-  const { wallet, app } = passkeyWalletOrigins();
-  return origin === wallet || origin === app ? origin : null;
-}
+const fromWallet = (request: Request) => request.headers.get("origin") === passkeyWalletOrigins().wallet;
 
 function headersFor(request: Request): Record<string, string> {
-  const origin = allowedOrigin(request);
   const { wallet } = passkeyWalletOrigins();
-  return origin === wallet
+  return fromWallet(request)
     ? { ...base, "Access-Control-Allow-Origin": wallet, "Access-Control-Allow-Credentials": "true" }
     : base;
 }
@@ -70,8 +65,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  // A write only from salapi.app or wallet.salapi.app (no other site can make the browser send the session here).
-  if (!allowedOrigin(request)) return new Response(null, { status: 403, headers: base });
+  // The steps of a move and a signature come from wallet.salapi.app, never from a page of the app or another site.
+  if (!fromWallet(request)) return new Response(null, { status: 403, headers: base });
   const step = new URL(request.url).searchParams.get("step");
   let body: Record<string, unknown> = {};
   try {

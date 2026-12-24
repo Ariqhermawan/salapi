@@ -112,7 +112,7 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "not_in_personal": return t("Your Personal wallet holds less than this now. Add money there first, or keep it in Personal.");
     case "nothing_to_withdraw": return t("There is nothing to withdraw right now.");
     case "not_owner": return t("Only this cause's organizer can do this.");
-    case "passkey_wallet": return t("This is for wallets that sign in with Google or email for now.");
+    case "passkey_wallet": return t("This isn't available for passkey wallets yet. Nothing was sent or changed.");
     case "frozen": return t("Salapi stopped this cause. Donors can take back what is left. What you already earned can still be moved.");
     case "under_review": return t("Salapi is checking a report. Withdrawals wait until this is done.");
     case "open_report": return t("Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest.");

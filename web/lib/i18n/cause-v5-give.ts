@@ -20,6 +20,7 @@ export const CAUSE_V5_GIVE_COPY = {
   // The same words as every other screen the sponsor can refuse on.
   "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["Salapi can't cover the network fee right now. Nothing was sent. Try again later."],
   "You've already reviewed many transactions this hour. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["You've already reviewed many transactions this hour. Nothing was sent. Try again later."],
+  "Approve this with your passkey first. No transaction was submitted.": SPONSOR_REFUSAL_COPY["Approve this with your passkey first. No transaction was submitted."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
   "The tip can't be sent right now, and nothing was sent. You can still donate without it.": ["Hindi maipadala ang tip ngayon, kaya walang naipadala. Puwede ka pa ring mag-donate nang walang tip.", "Tipnya sedang tidak bisa dikirim, jadi belum ada uang yang keluar. Kamu tetap bisa berdonasi tanpa tip.", "Hiện không gửi được tip và chưa gửi gì cả. Bạn vẫn có thể quyên góp mà không kèm tip."],
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],

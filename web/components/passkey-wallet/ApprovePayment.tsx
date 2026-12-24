@@ -45,6 +45,12 @@ export default function ApprovePayment({ locale, contracts }: { locale: Locale; 
     } catch (error) { setIssue(error instanceof PasskeyProblem ? error.issue : "unavailable"); }
   }, []);
   useEffect(() => { const first = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(first); }, [load]);
+  // Salapi sends a window that is still open on to the next review, and only its #id changes: read that one from the start.
+  useEffect(() => {
+    const next = () => window.location.reload();
+    window.addEventListener("hashchange", next);
+    return () => window.removeEventListener("hashchange", next);
+  }, []);
   useEffect(() => {
     if (!open || done) return;
     const tick = window.setInterval(() => setLeft(Math.max(0, Math.ceil((open.until - performance.now()) / 1000))), 1_000);

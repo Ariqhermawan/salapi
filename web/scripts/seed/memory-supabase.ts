@@ -4,10 +4,11 @@
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
-type Filter = { kind: "eq" | "in" | "gte"; key: string; value: unknown };
+type Filter = { kind: "eq" | "in" | "gte" | "gt"; key: string; value: unknown };
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
+  wallet_confirmation_intents: () => ({ id: randomUUID(), consumed_at: null, user_signature: null, user_signer: null }),
   cause_campaign_v2_drafts: () => ({
     draft_id: randomUUID(), status: "draft", beneficiary_wallet: null, campaign_id: null, public_media: [],
     beneficiary_proofs: [], metadata_json: null, metadata_hash: null, transaction_hash: null, public_acknowledged: false,
@@ -36,6 +37,7 @@ export function createMemorySupabase() {
     const project = (row: Row) => !columns || columns === "*" ? { ...row }
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
+      : filter.kind === "gt" ? String(row[filter.key]) > String(filter.value)
       : filter.kind === "gte" ? String(row[filter.key]) >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
@@ -73,6 +75,8 @@ export function createMemorySupabase() {
       update(value: Row) { operation = "update"; payload = value; return builder; },
       delete() { operation = "delete"; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
+      is(key: string, value: null) { filters.push({ kind: "eq", key, value }); return builder; },
+      gt(key: string, value: unknown) { filters.push({ kind: "gt", key, value }); return builder; },
       gte(key: string, value: unknown) { filters.push({ kind: "gte", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },
       order(key: string, options?: { ascending?: boolean }) { order ??= { key, ascending: options?.ascending !== false }; return builder; },

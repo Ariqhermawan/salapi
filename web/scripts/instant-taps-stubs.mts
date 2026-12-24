@@ -2,6 +2,8 @@
 // lib/server/shortReadCache.ts) in the isolated-module tests that compile one file with a fixed dependency map. They
 // keep nothing, so every read goes through as it did before the caches; scripts/private-cache.test.mts tests the real
 // modules.
+import * as passkeyWallet from "../lib/passkey-wallet.ts";
+
 const PRIVATE_KEYS = {
   homeWallet: "home-wallet", homeHandle: "home-handle", activity: "/api/account/activity", spending: "/api/account/spending",
   receive: "/api/account/receive", you: "you-overview", yourCauses: "your-causes", photo: "account-photo", causeNotices: "inbox-cause-notices",
@@ -46,6 +48,7 @@ export const passkeyApprovalStub = {
 export function instantTapStub(name: string, resolve?: (name: string) => unknown): unknown {
   // Passkey wallets (lib/passkey-approval.ts): every wallet in these tests is a server wallet, so Confirm runs as before.
   if (name === "@/lib/passkey-approval") return passkeyApprovalStub;
+  if (name === "@/lib/passkey-wallet") return passkeyWallet;
   if (name === "@/lib/server/walletUsername" && resolve) return {
     walletUsernameOf(address: string) {
       const stellar = resolve("@/lib/server/stellar") as { CONTRACTS: { usernameRegistry: string }; readContract(...args: unknown[]): Promise<unknown>; sc: { addr(value: string): unknown } };

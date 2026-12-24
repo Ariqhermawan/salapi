@@ -133,6 +133,12 @@ test("an unreadable wallet key stops before anything is removed", async () => {
   assert.deepEqual(calls, []);
 });
 
+test("a wallet its owner moved to a passkey says so, and nothing is removed: Salapi can't return its test USDC", async () => {
+  const { calls, deps: d } = deps({ wallet: async () => "passkey" });
+  assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "passkey" });
+  assert.deepEqual(calls, []);
+});
+
 test("a failed Auth delete is reported, not taken for success", async () => {
   const { deps: d } = deps({ deleteUser: async () => false });
   assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "unavailable" });

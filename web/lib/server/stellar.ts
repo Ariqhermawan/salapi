@@ -499,7 +499,7 @@ export async function submitPreparedContractCallsAs(
 
 /** Sign and submit only the exact Circle-issued Testnet USDC payment confirmed by its owner. */
 export async function submitPreparedUsdcPaymentAs(
-  secret: string,
+  signing: UserSigning,
   transactionXdr: string,
   expected: PreparedUsdcPaymentExpectation,
 ): Promise<TxResult> {
@@ -508,11 +508,10 @@ export async function submitPreparedUsdcPaymentAs(
     const srv = server();
     if (await rpcPassphrase(srv) !== Networks.TESTNET)
       throw new Error("The configured Stellar RPC is not connected to Testnet.");
-    const keypair = Keypair.fromSecret(secret);
-    if (keypair.publicKey() !== expected.source)
+    if (accountOf(signing) !== expected.source)
       return { ok: false, error: "The signed-in wallet changed. Review the withdrawal again." };
     const transaction = parsedPreparedUsdcPayment(transactionXdr, expected);
-    transaction.sign(keypair);
+    signAs(transaction, signing);
     return await submitUserSigned(srv, transaction);
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "The prepared USDC withdrawal could not be signed." };

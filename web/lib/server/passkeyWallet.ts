@@ -8,10 +8,12 @@ import { passkeyLinkMessage, passkeyWalletOrigins } from "@/lib/passkey-wallet";
 import { launchedCauseCount } from "@/lib/server/accountDeletion";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { noteActionFailure } from "@/lib/server/actionErrors";
+import { arisanGatheringContract } from "@/lib/server/arisanGatherings";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import {
-  addPasskeySignerAs, prepareMasterKeyOff, readPasskeyCustody, removePasskeySignerAs, submitMasterKeyOff,
+  addPasskeySignerAs, arisanRoomsV42Id, donationCampaignId, prepareMasterKeyOff, readContract, readPasskeyCustody, recurringCampaignId,
+  removePasskeySignerAs, sc, smartSavingsId, submitMasterKeyOff,
 } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
@@ -118,6 +120,60 @@ export async function passkeyPageReachable(): Promise<boolean> {
   return up;
 }
 
+const held = (units: unknown): boolean => {
+  if (typeof units !== "bigint") throw new Error("An amount on Stellar could not be read.");
+  return units > 0n;
+};
+
+/** Money in a contract that only Salapi's key can move for this wallet today: a savings goal, an Arisan room, or an old
+ *  campaign (D4 and recurring) they run and can still pay out. Throws when any of it can't be read.
+ *  ponytail: reads every Arisan room and every old campaign, a few dozen and none added; index them by wallet if that grows. */
+async function moneyElsewhere(address: string): Promise<PasskeyIssue | null> {
+  const read = (contract: string, method: string, ...args: Array<ReturnType<typeof sc.addr>>) => readContract(contract, method, args, 8_000);
+  const savings = async () => {
+    const contract = smartSavingsId();
+    if (!contract) return false;
+    try { return held((await read(contract, "goal_of", sc.addr(address)) as { saved?: unknown } | null)?.saved); }
+    catch (error) {
+      // Contract Error #5 is this contract's NoGoal; anything else is a read that failed.
+      if (error instanceof Error && /Error\(Contract,\s*#?5\)/i.test(error.message)) return false;
+      throw error;
+    }
+  };
+  const arisan = async (contract: string) => {
+    const count = await read(contract, "room_count");
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) throw new Error("The Arisan rooms could not be read.");
+    return (await Promise.all(Array.from({ length: count }, async (_, index) => {
+      const room = sc.u32(index + 1);
+      if (!held(await read(contract, "locked_of", room, sc.addr(address)))) return false;
+      const status = (await read(contract, "get_room", room) as { status?: unknown } | null)?.status;
+      return !["Done", "Dissolved"].includes(String(status)); // over: the contract has already paid its members
+    }))).includes(true);
+  };
+  const campaigns = async (contract: string | null) => {
+    if (!contract) throw new Error("An old campaign contract is not configured.");
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    for (let before = 0n; ;) {
+      const page = await read(contract, "campaigns", sc.u64(before), sc.u32(10));
+      if (!Array.isArray(page)) throw new Error("The old campaigns could not be read.");
+      for (const campaign of page as Array<{ id?: unknown; escrow?: unknown; approvals?: unknown; config?: { creator?: unknown; review_deadline?: unknown } }>) {
+        const { id, escrow, approvals, config } = campaign ?? {};
+        if (typeof id !== "bigint" || id < 1n || (before > 0n && id >= before) || typeof config?.creator !== "string"
+          || typeof config.review_deadline !== "bigint" || !Array.isArray(approvals)) throw new Error("An old campaign could not be read.");
+        before = id;
+        // Past its review date without two approvals, only its donors can take the money back.
+        if (held(escrow) && config.creator === address && (now < config.review_deadline || approvals.length >= 2)) return true;
+      }
+      if (page.length < 10) return false;
+    }
+  };
+  const rooms = [...new Set([arisanGatheringContract("upfront"), arisanGatheringContract("installments"), arisanGatheringContract("scheduled"), arisanRoomsV42Id()])];
+  const [saved, joined, ran] = await Promise.all([savings(),
+    Promise.all(rooms.map(contract => contract ? arisan(contract) : false)),
+    Promise.all([donationCampaignId(), recurringCampaignId()].map(campaigns))]);
+  return saved ? "savings" : joined.includes(true) ? "arisan" : ran.includes(true) ? "old_campaign" : null;
+}
+
 /** Allowed owner with a server wallet that can live without Salapi's key: the move may go on. Asked again before each
  *  step, the last one above all. */
 async function movable(): Promise<State | Refused> {
@@ -133,6 +189,8 @@ async function movable(): Promise<State | Refused> {
   try {
     const account = await readTestnetAccount(owner.address);
     if (!account || !testnetUsdcBalance(account).authorized) return refuse("usdc_off");
+    const elsewhere = await moneyElsewhere(owner.address);
+    if (elsewhere) return refuse(elsewhere);
   } catch { return refuse("account_unread"); }
   return state;
 }

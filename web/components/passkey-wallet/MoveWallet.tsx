@@ -5,7 +5,7 @@
 // is next (lib/server/passkeyWallet.ts), so a page closed halfway opens again where it was, and a lost answer is read,
 // never assumed. Before the last step the owner can still stop and keep the wallet as it was.
 import { Networks, TransactionBuilder, hash, type Transaction } from "@stellar/stellar-sdk/base";
-import { RiAlarmWarningLine, RiCheckLine, RiShieldCheckLine, RiWindowLine } from "@remixicon/react";
+import { RiAlarmWarningLine, RiCheckLine, RiShieldCheckLine, RiTimeLine, RiWindowLine } from "@remixicon/react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "@/lib/i18n/config";
@@ -160,7 +160,7 @@ export default function MoveWallet({ locale, organizationId, authProxyConfigId }
     <Problem t={t} issue={issue ?? "not_allowed"} />
   </WalletPage>;
 
-  const blocked = issue === "organizer" || issue === "usdc_off" || issue === "other_signer";
+  const blocked = issue !== null && ["organizer", "savings", "arisan", "old_campaign", "usdc_off", "other_signer"].includes(issue);
   const steps = [["step1", "step1Text"], ["step2", "step2Text"], ["step3", "step3Text"]] as const;
   return <WalletPage t={t} back={CONTINUE} title={t("setupTitle")} actions={<>
     {step === 1 ? <PasskeyKey t={t} name={passkeyName(handle)} organizationId={organizationId} authProxyConfigId={authProxyConfigId}
@@ -192,6 +192,7 @@ export default function MoveWallet({ locale, organizationId, authProxyConfigId }
         <div className={styles.fact}><RiShieldCheckLine size={24} aria-hidden /><dt>{t("sameTitle")}</dt><dd>{t("sameText")}</dd></div>
         <div className={styles.fact}><RiWindowLine size={24} aria-hidden /><dt>{t("changesTitle")}</dt><dd>{t("changesText")}</dd></div>
       </> : null}
+      <div className={styles.fact}><RiTimeLine size={24} aria-hidden /><dt>{t("notYetTitle")}</dt><dd>{t("notYetText")}</dd></div>
       <div className={styles.fact} data-tone="warning"><RiAlarmWarningLine size={24} aria-hidden /><dt>{t("riskTitle")}</dt><dd>{t("riskText")}</dd></div>
     </dl>
     <p className={styles.note}>{t("walletIs")}: <span className={styles.address}>{read.walletAddress}</span><br />{t("testnet")}</p>

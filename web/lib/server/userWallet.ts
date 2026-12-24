@@ -7,6 +7,8 @@
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { isLocalPreview } from "@/lib/local-preview";
+import { passkeyRefusal } from "@/lib/passkey-wallet";
+export { PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { createSponsoredAccountAs, demoPublic, networkFeeSponsor, type UserSigning } from "@/lib/server/stellar";
 import { ensureTestnetAccount, ensureTestnetAccountRead, getTestnetNativeBalance } from "@/lib/server/walletReadiness";
 import {
@@ -19,14 +21,11 @@ import { encryptSecret, decryptSecret } from "@/lib/server/walletCrypto";
 
 export type Signer = { publicKey: string; secret: string; demo: boolean };
 
-/** Thrown wherever the server would need the key of a wallet whose owner moved it to a passkey (custody 'turnkey',
- *  docs/noncustodial-wallet/DESIGN.md §7): that key no longer signs for the account, and Salapi never uses it again. */
-export const PASSKEY_WALLET_ONLY = "This needs your passkey, and it isn't available for passkey wallets yet. No transaction was submitted.";
-
-/** A passkey wallet's signer for everything but its key: its address reads as before (balances, Home, Receive), and
- *  touching `secret` throws, so no server path can sign for it or fall back to another key. */
+/** The signer of a wallet whose owner moved it to a passkey (custody 'turnkey', docs/noncustodial-wallet/DESIGN.md §7),
+ *  for everything but its key: its address reads as before (balances, Home, Receive), and touching `secret` throws, as
+ *  getAuthenticatedSigner does. That key no longer signs for the account, and Salapi never uses it or another instead. */
 function passkeySigner(publicKey: string): Signer {
-  return { publicKey, demo: false, get secret(): string { throw new Error(PASSKEY_WALLET_ONLY); } };
+  return { publicKey, demo: false, get secret(): string { throw passkeyRefusal("passkey_wallet"); } };
 }
 
 function demoSigner(): Signer {
@@ -257,7 +256,7 @@ export async function getAuthenticatedSigner(expectedOwnerId?: string): Promise<
   if (!supabaseAdminConfigured()) throw new Error("Wallet service is unavailable");
   const { data, error } = await createSupabaseAdmin().from("wallets")
     .select("public_key, secret_cipher, custody").eq("user_id", userId).maybeSingle();
-  if (!error && data?.custody === "turnkey") throw new Error(PASSKEY_WALLET_ONLY);
+  if (!error && data?.custody === "turnkey") throw passkeyRefusal("passkey_wallet");
   if (error || !data?.public_key || !data.secret_cipher || (data.custody !== undefined && data.custody !== "server"))
     throw new Error("Your saved wallet is unavailable. Signer actions are blocked.");
   const secret = decryptSecret(data.secret_cipher);
@@ -286,14 +285,12 @@ export async function getConfirmSigning(intent: { ownerId: string; walletAddress
     throw new Error("Your saved wallet is unavailable. Signer actions are blocked.");
   if (data.custody === "turnkey") {
     if (typeof data.signer_public_key !== "string" || !intent.userSignature || intent.userSigner !== data.signer_public_key)
-      throw Object.assign(new Error(PASSKEY_SIGNATURE_NEEDED), { code: "passkey_signature_needed" });
+      throw passkeyRefusal("passkey_signature_needed");
     return { publicKey: data.public_key, signing: { account: data.public_key, signer: data.signer_public_key, signature: intent.userSignature } };
   }
   const signer = savedSigner(data);
   return { publicKey: signer.publicKey, signing: signer.secret };
 }
-
-export const PASSKEY_SIGNATURE_NEEDED = "Approve this with your passkey first. No transaction was submitted.";
 
 /**
  * The current user's stored wallet public key, resolved READ-ONLY: it never

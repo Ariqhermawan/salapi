@@ -55,6 +55,7 @@ import ArisanGatheringPanel from "./ArisanGatheringPanel";
 import ArisanInboxLink from "@/components/ArisanInboxLink";
 import { VaultSheet } from "@/components/VaultParts";
 import { arisanCopy } from "@/lib/i18n/arisan-parity";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import parity from "./ArisanParity.module.css";
 const PREVIEW_WALLET = PREVIEW_ACCOUNT.address;
 
@@ -416,7 +417,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
         const result = await submission.run(() => arisanUpdateRoomSchedule({ roomId, contractId: st.contractId, cadence: scheduleDraft.cadence, firstKocok, joinDeadline, timeZone: scheduleDraft.timeZone }));
         if (!result) return;
         if (!result.ok) {
-          setScheduleError(result.error || "The schedule could not be saved. Refresh the room before retrying.");
+          setScheduleError(balanceMessage(locale, result.error) || "The schedule could not be saved. Refresh the room before retrying.");
           return;
         }
         setEditingSchedule(false);
@@ -486,7 +487,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
           // instead of a raw HostError / XDR dump.
           const text = r.errorKey && r.errorKey !== "arisan.somethingWrong"
             ? t(r.errorKey)
-            : r.errorKey === "arisan.somethingWrong" ? roomCopy.notConfirmed : r.error || roomCopy.notConfirmed;
+            : r.errorKey === "arisan.somethingWrong" ? roomCopy.notConfirmed : r.error ? balanceMessage(locale, r.error) : roomCopy.notConfirmed;
           const refreshed = await readLatestRoom();
           const guidance = r.pending ? null : arisanDrawRecovery(previewAction, before, refreshed?.ready ? refreshed : null, locale);
           setMsg({ tone: "err", text: guidance ? `${text} ${guidance}` : text });
@@ -529,7 +530,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
         const r: FinalizeResult | null = await submission.run(() => arisanFinalize(roomId, st.contractId));
         if (!r) return;
         if (!r.ok) {
-          setMsg({ tone: "err", text: r.error || t("arisan.somethingWrong") });
+          setMsg({ tone: "err", text: balanceMessage(locale, r.error) || t("arisan.somethingWrong") });
           return;
         }
         // A no-reveal fallback or a sole eligible recipient is not a fresh
@@ -563,7 +564,7 @@ export default function ArisanRoomScreen({ roomId, contractId, previewScenario, 
         const result = await submission.run(() => arisanDrawV42(st.id, st.contractId));
         if (!result) return;
         if (!result.ok) {
-          setMsg({ tone: "err", text: result.error || roomCopy.notConfirmed });
+          setMsg({ tone: "err", text: balanceMessage(locale, result.error) || roomCopy.notConfirmed });
           await refresh();
           return;
         }

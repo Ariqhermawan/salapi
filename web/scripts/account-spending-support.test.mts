@@ -78,9 +78,13 @@ function ownerHarness(options: { user?: { id: string; is_anonymous?: boolean } |
   });
   return { ...api, calls };
 }
-test("spending/support owner read selects only public key and never decrypts, creates or funds a wallet", async () => {
+test("spending/support owner read selects only public key and custody, and never decrypts, creates or funds a wallet", async () => {
   const h = ownerHarness(), r = await h.readAccountWallet();
-  assert.equal(r.ok, true); assert.equal(r.ownerId, ownerId); assert.equal(r.address, address); assert.equal(h.calls.columns, "public_key"); assert.equal(h.calls.owner, ownerId);
+  assert.equal(r.ok, true); assert.equal(r.ownerId, ownerId); assert.equal(r.address, address); assert.equal(h.calls.columns, "public_key, custody"); assert.equal(h.calls.owner, ownerId);
+  // Only a wallet that has moved to a passkey says so (lib/server/confirmationIntent.ts reads it before every review).
+  assert.equal("passkey" in r, false);
+  assert.equal("passkey" in await ownerHarness({ row: { public_key: address, custody: "server" } }).readAccountWallet(), false);
+  assert.equal((await ownerHarness({ row: { public_key: address, custody: "turnkey" } }).readAccountWallet()).passkey, true);
 });
 for (const options of [{ user: null }, { user: null, authError: new AuthSessionMissingError() }, { authError: {} }, { authThrows: true }, { user: { id: ownerId, is_anonymous: true } }, { user: { id: "invalid", is_anonymous: false } }]) {
   test(`unverified auth cannot access private wallet data: ${JSON.stringify(options)}`, async () => { const h = ownerHarness(options); assert.equal((await h.readAccountWallet()).ok, false); assert.equal(h.calls.db, 0); });

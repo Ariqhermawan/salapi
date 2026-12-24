@@ -15,26 +15,38 @@ export type PasskeyApproval = { wait(): Promise<PasskeyApprovalOutcome> };
 
 let custody: "server" | "turnkey" | "unknown" = "unknown";
 let loading: Promise<void> | null = null;
+/** This account may move its wallet, or has begun to. Everyone else's Confirm asks nothing more. */
+let mayMove = false;
+let watching = false;
 
-/** Reads once per page whether the signed-in wallet signs with a passkey. Until it is known, Confirm runs as before. */
-export function primePasskeyCustody(): Promise<void> {
+/** Reads whether the signed-in wallet signs with a passkey. Until it is known, Confirm runs as before. The answer is
+ *  kept, but "server" gets old: the wallet can move in another tab (never back), so `again` reads that one anew. */
+export function primePasskeyCustody(again = false): Promise<void> {
   if (!passkeyWalletsConfigured()) { custody = "server"; return Promise.resolve(); }
+  if (!watching) {
+    watching = true;
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (mayMove || custody === "unknown")) void primePasskeyCustody(true); });
+  }
+  if (again && custody === "server") loading = null;
   loading ??= fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
     .then(async response => {
       // Signed out: no wallet of theirs signs here. Any other failure is not an answer, and is asked again.
       if (response.status === 401) { custody = "server"; return; }
-      const body = await response.json() as { ok?: boolean; custody?: string };
+      const body = await response.json() as { ok?: boolean; custody?: string; allowed?: boolean; stage?: string };
       if (!response.ok || !body.ok) throw new Error("unread");
-      custody = body.custody === "turnkey" ? "turnkey" : "server";
+      mayMove = body.allowed === true || body.stage !== "none";
+      // Two reads can answer out of order: a wallet that has moved stays moved.
+      if (custody !== "turnkey") custody = body.custody === "turnkey" ? "turnkey" : "server";
     })
     .catch(() => { loading = null; });
   return loading;
 }
 
-/** Whether this tap needs the passkey. Not known yet (the read failed): it is asked again for the next tap, and the
- *  server refuses a passkey wallet's Confirm without its signature meanwhile. */
+/** Whether this tap needs the passkey. Not known yet (the read failed), or a wallet that may have moved in another
+ *  window: asked again for the next tap. Meanwhile the server refuses a passkey wallet's Confirm without its signature
+ *  and sends nothing (lib/server/confirmationIntent.ts); the screen then prepares a new review. */
 function signsWithPasskey(): boolean {
-  if (custody === "unknown") void primePasskeyCustody();
+  if (custody === "unknown" || (custody === "server" && mayMove)) void primePasskeyCustody(true);
   return custody === "turnkey";
 }
 

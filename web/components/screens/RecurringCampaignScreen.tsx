@@ -9,6 +9,7 @@ import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { isLocalPreview } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_TEXT } from "@/lib/i18n/recurring-campaign";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { CAUSES_CATALOG_PATH } from "@/lib/campaign-discovery";
 import { RECURRING_CAMPAIGN_PREVIEW_NOW, recurringCampaignFixture, recurringCampaignFixtureName, type RecurringCampaignFixture } from "@/lib/recurring-campaign-preview";
@@ -151,7 +152,7 @@ export default function RecurringCampaignScreen({ id = "", fixture, standaloneCr
     setError(""); setDone(null); setBusy(true);
     try {
       const result = await prepareRecurringCampaignConfirmation(request);
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(balanceMessage(locale, result.error)); return; }
       setDialog({ label: result.summary, action, intentId: result.intentId, kind: result.action, fee: result.feeStroops });
     } catch { setError(text.prepareFailed); }
     finally { setBusy(false); }

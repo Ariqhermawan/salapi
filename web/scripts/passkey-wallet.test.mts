@@ -2,13 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Account, Contract, Keypair, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { Account, Asset, Contract, Keypair, Memo, Networks, Operation, StrKey, TransactionBuilder, nativeToScVal, xdr, type Transaction } from "@stellar/stellar-sdk";
 import {
-  passkeyWalletsConfigured, isPasskeyWalletHost, passkeyLinkMessage, passkeyWalletHostRoute, passkeyWalletLook, passkeyWalletOrigins,
+  PASSKEY_SIGNATURE_NEEDED, PASSKEY_WALLET_ONLY, passkeyWalletsConfigured, isPasskeyWalletHost, passkeyLinkMessage, passkeyWalletHostRoute, passkeyWalletLook, passkeyWalletOrigins,
   passkeyWalletUrl, turnkeySignatureBase64,
 } from "../lib/passkey-wallet.ts";
 import { describeTransaction, type PasskeyContracts } from "../lib/passkey-review.ts";
+import { passkeyAppCopy } from "../lib/i18n/passkey-app.ts";
 import { passkeyCopy, type PasskeyCopyKey } from "../lib/i18n/passkey-wallet.ts";
+import { SPONSOR_REFUSAL_COPY } from "../lib/i18n/sponsor-refusals.ts";
 import { appRequire } from "./app-require.ts";
 import { createMemorySupabase } from "./seed/memory-supabase.ts";
 
@@ -64,10 +66,34 @@ test("wallet host: a link carries the language and look; without them the browse
   assert.equal(look("lang=xx%3B%20a%3Db&theme=%3Cscript%3E"), "salapi_locale=en; salapi-theme=light");
 });
 
-test("API: answers only salapi.app and wallet.salapi.app, writes need one of them as Origin, nothing is cached", () => {
+test("API: a write is taken from wallet.salapi.app alone, the app only reads, and nothing is cached", async () => {
   const route = read("../app/api/passkey-wallet/route.ts");
-  assert.match(route, /origin === wallet \|\| origin === app \? origin : null/);
-  assert.match(route, /if \(!allowedOrigin\(request\)\) return new Response\(null, \{ status: 403/);
+  const asked: string[] = [];
+  const step = (name: string) => async () => { asked.push(name); return { ok: true, stage: "none" }; };
+  const load = (env: Record<string, string> = {}) => appRequire({ globals: { process: { env } }, stubs: {
+    "@/lib/server/confirmationIntent": { attachPasskeySignature: async () => { asked.push("review"); return true; }, readPendingPasskeyReview: async () => null },
+    "@/lib/server/stellar": { verifiesPreparedTransaction: () => true },
+    "@/lib/server/passkeyWallet": { passkeyWalletStatus: async () => ({ ok: true, allowed: true, custody: "server", walletAddress: G, stage: "none" }),
+      startPasskeySetup: step("start"), linkPasskeySetup: step("link"), addPasskeySigner: step("signer"), preparePasskeyMasterOff: step("master-prepare"),
+      finishPasskeyMasterOff: step("master-submit"), undoPasskeySetup: step("undo") },
+  } })<{ GET(request: Request): Promise<Response>; POST(request: Request): Promise<Response>; OPTIONS(request: Request): Response }>("@/app/api/passkey-wallet/route");
+  const steps = ["start", "link", "signer", "master-prepare", "master-submit", "undo", "review"];
+  const post = async (api: ReturnType<typeof load>, name: string, origin: string | null) =>
+    (await api.POST(new Request(`https://salapi.app/api/passkey-wallet?step=${name}`, { method: "POST", body: "{}", headers: origin ? { origin } : {} }))).status;
+  const api = load();
+  for (const origin of ["https://salapi.app", "https://evil.test", "null", null])
+    for (const name of steps) assert.equal(await post(api, name, origin), 403, `${name} from ${origin}`);
+  assert.deepEqual(asked, [], "no step of a move is even read");
+  for (const name of steps) assert.equal(await post(api, name, "https://wallet.salapi.app"), 200, name);
+  assert.deepEqual(asked.splice(0), steps);
+  // A development server names its own two origins (lib/passkey-wallet.ts).
+  const local = load({ NEXT_PUBLIC_PASSKEY_WALLET_ORIGIN: "http://wallet.localhost:3000", NEXT_PUBLIC_PASSKEY_APP_ORIGIN: "http://localhost:3000" });
+  assert.equal(await post(local, "start", "http://wallet.localhost:3000"), 200); assert.equal(await post(local, "start", "http://localhost:3000"), 403);
+  const status = await api.GET(new Request("https://salapi.app/api/passkey-wallet?step=status"));
+  assert.equal(status.status, 200); assert.equal(status.headers.get("cache-control"), "private, no-store"); assert.equal(status.headers.get("access-control-allow-origin"), null);
+  const preflight = (origin: string) => api.OPTIONS(new Request("https://salapi.app/api/passkey-wallet", { method: "OPTIONS", headers: { origin } })).status;
+  assert.deepEqual([preflight("https://wallet.salapi.app"), preflight("https://evil.test")], [204, 403]);
+  assert.doesNotMatch(read("../lib/passkey-approval.ts") + read("../components/screens/SecurityScreen.tsx"), /method: "POST"/, "the app only asks");
   assert.match(route, /"Access-Control-Allow-Origin": wallet, "Access-Control-Allow-Credentials": "true"/);
   assert.doesNotMatch(route, /Access-Control-Allow-Origin": "\*"/);
   assert.match(route, /"Cache-Control": "private, no-store"/);
@@ -132,6 +158,9 @@ test("Tip, a refund and a rating ask the passkey in the tap, and confirm on the 
   order(refund, "startPasskeyApproval(review.value.intentId)", "await approval.wait()", 'if (outcome !== "signed")', "return; }", "causeV2ConfirmRefund(");
   const rating = between(read("../components/screens/CauseV2DetailScreen.tsx"), "async function sendRating()", "async function checkRating()");
   order(rating, "openPasskeyApproval()", "await causeV2PrepareRating(", "await passkey.approve(prepared.intentId).wait()", 'if (outcome !== "signed")', "return; }", "await causeV2ConfirmRating(", "passkey?.close()");
+  const withdraw = between(read("../components/screens/UsdcWithdrawScreen.tsx"), "const confirm = async () => {", "await confirmWalletUsdcWithdrawal(");
+  order(withdraw, "startPasskeyApproval(prepared.intentId)", "await approval.wait()", 'if (outcome !== "signed")', "return; }");
+  assert.doesNotMatch(withdraw.slice(0, withdraw.indexOf("startPasskeyApproval(")), /await /, "the window opens in the tap");
   const actions = read("../app/cause-v2-actions.ts");
   for (const name of ["causeV2ConfirmDonation", "causeV2ConfirmRating", "causeV2ConfirmRefund"]) {
     const body = between(actions, `export async function ${name}(`, "\nexport ");
@@ -144,17 +173,19 @@ test("Tip, a refund and a rating ask the passkey in the tap, and confirm on the 
 
 const contractId = (fill: number) => StrKey.encodeContract(Buffer.alloc(32, fill));
 const KNOWN: PasskeyContracts = { causeV2: contractId(31), causeV3: contractId(32), causeV4: contractId(33), causeV5: contractId(34),
-  tipRouter: contractId(36), usdc: contractId(37), xlm: contractId(38) };
+  tipRouter: contractId(36), usdc: contractId(37), xlm: contractId(38),
+  usdcIssuer: Keypair.fromRawEd25519Seed(Buffer.alloc(32, 39)).publicKey(), withdrawalFee: Keypair.fromRawEd25519Seed(Buffer.alloc(32, 40)).publicKey() };
 
 test("approve page: a payment Salapi makes from this wallet reads in words, and any other call is shown raw", () => {
   const wallet = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 7)).publicKey(), other = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8)).publicKey();
-  const unknown = contractId(35);
+  const unknown = contractId(35), contractFree = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 41)).publicKey();
   const u64 = (value: bigint) => nativeToScVal(value, { type: "u64" }), i128 = (value: bigint) => nativeToScVal(value, { type: "i128" });
   const u32 = (value: number) => nativeToScVal(value, { type: "u32" }), none = nativeToScVal(null);
   const who = (address: string) => nativeToScVal(address, { type: "address" });
   // As the page gets it: a prepared transaction back from its XDR.
+  let memo: Memo = Memo.none();
   const text = (...operations: Parameters<TransactionBuilder["addOperation"]>[0][]) => {
-    const built = new TransactionBuilder(new Account(wallet, "1"), { fee: "100", networkPassphrase: Networks.TESTNET });
+    const built = new TransactionBuilder(new Account(wallet, "1"), { fee: "100", networkPassphrase: Networks.TESTNET, memo });
     for (const operation of operations) built.addOperation(operation);
     return describeTransaction(TransactionBuilder.fromXDR(built.setTimeout(60).build().toXDR(), Networks.TESTNET) as Transaction, KNOWN);
   };
@@ -182,6 +213,16 @@ test("approve page: a payment Salapi makes from this wallet reads in words, and 
   for (const contract of [KNOWN.causeV2, KNOWN.causeV3, KNOWN.causeV4, KNOWN.causeV5])
     assert.deepEqual(lines(call(contract, "refund", u64(12n), who(wallet))), ["Take back your refund", "Cause: #12", "Amount: Worked out by the cause's contract"]);
 
+  // Withdraw is two classic payments: to the address, and Salapi's fee. The memo an exchange asks for is part of it.
+  const usdc = new Asset("USDC", KNOWN.usdcIssuer), pay = (destination: string, amount: string, asset = usdc, source?: string) => Operation.payment({ destination, amount, asset, source });
+  const out = pay(other, "4.75"), feeOut = pay(KNOWN.withdrawalFee, "0.25"), rest = ["Salapi withdrawal fee: $0.25 USDC", "They receive: $4.75 USDC"];
+  assert.deepEqual(lines(out, feeOut), ["Withdraw $5.00 USDC", to, ...rest]);
+  for (const [set, said] of [[Memo.text("Café 104729"), "Café 104729"], [Memo.id("18446744073709551615"), "18446744073709551615"]] as const) {
+    memo = set; assert.deepEqual(lines(out, feeOut), ["Withdraw $5.00 USDC", to, `Memo: ${said}`, ...rest]);
+  }
+  memo = Memo.hash(Buffer.alloc(32, 1)); assert.ok("raw" in text(out, feeOut), "a memo Salapi never writes");
+  memo = Memo.none();
+
   // The same call on another contract, from another wallet, with other values, another function, or more than one: raw.
   const send = call(KNOWN.usdc, "transfer", who(wallet), who(other), i128(125_000_000n));
   for (const [what, ...operations] of [
@@ -198,13 +239,19 @@ test("approve page: a payment Salapi makes from this wallet reads in words, and 
     ["six stars", call(KNOWN.causeV3, "rate", u64(3n), who(wallet), u32(6), none)],
     ["an organizer's claim", call(KNOWN.causeV5, "claim_income", u64(12n))],
     ["two payments", send, send],
+    ["a withdrawal without the fee", out],
+    ["a withdrawal whose fee goes elsewhere", out, pay(contractFree, "0.25")],
+    ["a withdrawal with a third payment", out, feeOut, out],
+    ["a withdrawal in another USDC", pay(other, "4.75", new Asset("USDC", other)), feeOut],
+    ["a withdrawal in XLM", pay(other, "4.75", Asset.native()), pay(KNOWN.withdrawalFee, "0.25", Asset.native())],
+    ["a withdrawal from another account", pay(other, "4.75", usdc, contractFree), feeOut],
     ["account settings", Operation.setOptions({ masterWeight: 0 })],
   ] as Array<[string, ...Parameters<typeof text>]>) assert.ok("raw" in text(...operations), what);
   const raw = (...given: Parameters<typeof text>) => { const read = text(...given); return "raw" in read ? read.raw : []; };
   // Money is an i128: a long id or time is shown as it is.
   assert.deepEqual(raw(call(unknown, "pay", u64(1_798_761_600n), i128(500_000n))), [`pay · ${unknown}`, "1798761600", "0.05 (i128, 7 decimals)"]);
   assert.deepEqual(raw(Operation.setOptions({ masterWeight: 0 })), ["setOptions", "masterWeight: 0"]);
-  assert.match(read("../app/passkey-wallet/sign/page.tsx"), /causeV5: CONTRACTS\.causeCampaignV5Usdc, tipRouter: CONTRACTS\.tipRouterUsdc/, "the contracts it knows are the pinned ones");
+  assert.match(read("../app/passkey-wallet/sign/page.tsx"), /causeV5: CONTRACTS\.causeCampaignV5Usdc, tipRouter: CONTRACTS\.tipRouterUsdc[^}]*usdcIssuer: STELLAR_TESTNET_USDC\.issuer, withdrawalFee: USDC_WITHDRAWAL_FEE_WALLET/, "the contracts it knows are the pinned ones");
 });
 
 test("wallet pages' words: every line in four languages, with the same blanks, and none that belongs elsewhere", () => {
@@ -222,6 +269,11 @@ test("wallet pages' words: every line in four languages, with the same blanks, a
       assert.doesNotMatch(row[2], /dompet/i, key);
     }
   }
+  // Every screen that can meet a refusal looks its sentence up in SPONSOR_REFUSAL_COPY (spread into their dictionaries).
+  for (const sentence of [PASSKEY_WALLET_ONLY, PASSKEY_SIGNATURE_NEEDED]) assert.equal(new Set([sentence, ...(SPONSOR_REFUSAL_COPY as Record<string, readonly string[]>)[sentence]]).size, 4, sentence);
+  // What can't be undone is told before it: MoveWallet.tsx shows this on each step, the last one too.
+  assert.match(passkeyCopy("en")("notYetText"), /start a cause, use savings or Arisan, rate or take a refund from an old campaign, claim a username or delete your account/);
+  assert.doesNotMatch(passkeyCopy("en")("notYetText"), /withdraw/i, "Withdraw asks the passkey like Send");
 });
 
 // ---- The server's steps (lib/server/passkeyWallet.ts) over an in-memory row and account. ----
@@ -230,6 +282,7 @@ const OWNER = "00000000-0000-4000-8000-000000000001";
 const G = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21)).publicKey(), K = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 22));
 const ORG = "11111111-2222-4333-8444-555555555555";
 type Steps = typeof import("../lib/server/passkeyWallet.ts");
+type OldCampaign = { id: bigint; escrow: bigint; approvals: string[]; config: { creator: string; review_deadline: bigint } };
 
 function world(t: { mock: { timers: { enable(options: { apis: ["Date"]; now: number }): void; tick(ms: number): void } } }) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-24T10:00:00.000Z") });
@@ -237,6 +290,8 @@ function world(t: { mock: { timers: { enable(options: { apis: ["Date"]; now: num
   db.memory.rows("wallets").push({ user_id: OWNER, public_key: G, custody: "server", signer_public_key: null, turnkey_sub_org_id: null, username: "maria" });
   const chain = { master: 1, weights: new Map<string, number>(), threshold: 0 };
   const state = { signedIn: true, causes: 0, usdc: true, horizon: true, sent: [] as string[],
+    /** Money in contracts: a savings goal, Arisan rooms, old campaigns newest first; `unread` names a contract that doesn't answer. */
+    saved: null as bigint | null, rooms: [] as { status: string; locked: bigint }[], old: { D4: [], D5: [] } as Record<string, OldCampaign[]>, unread: "",
     /** What the network does with the next transaction: takes it, takes it but the answer is lost, or drops it. */
     network: "ok" as "ok" | "lost" | "dropped",
     beforeSend: null as null | (() => Promise<unknown>), env: { NONCUSTODIAL_WALLET_MODE: "allowlist", NONCUSTODIAL_WALLET_OWNERS: ` x, ${OWNER}` } as Record<string, string> };
@@ -255,7 +310,19 @@ function world(t: { mock: { timers: { enable(options: { apis: ["Date"]; now: num
       "@/lib/server/accountDeletion": { launchedCauseCount: async () => state.causes },
       "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ publicKey: G, secret: "server-key", demo: false }) },
       "@/lib/server/usdcWallet": { readTestnetAccount: async () => ({}), testnetUsdcBalance: () => ({ authorized: state.usdc }) },
+      "@/lib/server/arisanGatherings": { arisanGatheringContract: (kind: string) => kind === "installments" ? null : kind },
       "@/lib/server/stellar": {
+        sc: { addr: (value: string) => value, u32: (value: number) => value, u64: (value: bigint) => value },
+        smartSavingsId: () => "SAVINGS", arisanRoomsV42Id: () => null, donationCampaignId: () => "D4", recurringCampaignId: () => "D5",
+        async readContract(contract: string, method: string, [first, second]: [never, never]) {
+          if (state.unread === contract) throw new Error("No answer");
+          if (method === "goal_of") { assert.equal(first, G); if (state.saved === null) throw new Error("HostError: Error(Contract, #5)"); return { saved: state.saved }; }
+          if (method === "room_count") return contract === "scheduled" ? state.rooms.length : 0;
+          if (method === "locked_of") { assert.equal(second, G); return state.rooms[first - 1].locked; }
+          if (method === "get_room") return { status: [state.rooms[first - 1].status] };
+          assert.equal(method, "campaigns");
+          return state.old[contract].filter(campaign => first === 0n || campaign.id < first).slice(0, second);
+        },
         readPasskeyCustody: async (_account: string, signer: string) => state.horizon ? { masterWeight: chain.master, signerWeight: chain.weights.get(signer) ?? 0,
           maxThreshold: chain.threshold, otherSigners: [...chain.weights].filter(([key, weight]) => key !== signer && weight > 0).length } : null,
         addPasskeySignerAs: (_secret: string, key: string) => send("add", () => chain.weights.set(key, 1)),
@@ -401,6 +468,75 @@ test("who may move: an owner on the list, without causes to run, with USDC on, a
   state.signedIn = false; await all("signin");
 });
 
+test("who may move: not while money sits where a passkey can't take it out, and a read that fails refuses", async t => {
+  const { steps, state, link, last } = world(t);
+  const now = BigInt(Date.now()) / 1000n, campaign = (id: number, more: Partial<OldCampaign> = {}, creator = G, until = now + 60n): OldCampaign =>
+    ({ id: BigInt(id), escrow: 0n, approvals: [], config: { creator, review_deadline: until }, ...more });
+  const start = async () => { const answer = await steps.startPasskeySetup(); return answer.ok ? "ok" : answer.issue; };
+  state.saved = 1n; assert.equal(await start(), "savings");
+  state.saved = 0n; assert.equal(await start(), "ok", "an empty goal holds nothing");
+  for (const [status, issue] of [["Open", "arisan"], ["Active", "arisan"], ["Done", "ok"], ["Dissolved", "ok"]] as const) {
+    state.rooms = [{ status: "Active", locked: 0n }, { status, locked: 5n }];
+    assert.equal(await start(), issue, status);
+  }
+  for (const contract of ["D4", "D5"]) {
+    // Theirs is on the second page, behind ten of other people's.
+    const others = Array.from({ length: 10 }, (_, index) => campaign(12 - index, { escrow: 9n }, "G-someone"));
+    for (const [what, mine, issue] of [
+      ["still collecting or in review", campaign(1, { escrow: 5n }), "old_campaign"],
+      ["approved, not paid out yet", campaign(1, { escrow: 5n, approvals: ["a", "b"] }, G, now - 1n), "old_campaign"],
+      ["ended unpaid: only its donors can take that back", campaign(1, { escrow: 5n, approvals: ["a"] }, G, now - 1n), "ok"],
+      ["paid out", campaign(1), "ok"],
+    ] as const) { state.old[contract] = [...others, mine]; assert.equal(await start(), issue, `${contract}: ${what}`); }
+    state.old[contract] = [{ ...campaign(1), escrow: undefined as never }];
+    assert.equal(await start(), "account_unread", "an answer that is not a campaign");
+    state.old[contract] = [];
+  }
+  for (const contract of ["SAVINGS", "upfront", "scheduled", "D4", "D5"]) {
+    state.unread = contract; assert.equal(await start(), "account_unread", contract);
+  }
+  state.unread = "";
+  // Asked again before the step that can't be undone: money saved after the first ones stops it there.
+  await link(); await steps.addPasskeySigner();
+  state.saved = 7n;
+  assert.deepEqual(await steps.preparePasskeyMasterOff(), refused("savings"));
+  assert.deepEqual(await steps.finishPasskeyMasterOff(last), refused("savings"));
+  assert.deepEqual(state.sent, ["add"]);
+  assert.deepEqual(await steps.undoPasskeySetup(), { ok: true, stage: "none" }, "stopping stays possible");
+});
+
+test("Confirm: what a passkey wallet can't sign is refused before a review is saved or used up", async () => {
+  const db = createMemorySupabase(), key = K.publicKey();
+  db.memory.rows("wallets").push({ user_id: OWNER, public_key: G, custody: "turnkey", signer_public_key: key, turnkey_sub_org_id: ORG });
+  let passkey = true;
+  const service = appRequire({ stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: OWNER, address: G, ...(passkey ? { passkey } : {}) }) },
+  } })<typeof import("../lib/server/confirmationIntent.ts")>("@/lib/server/confirmationIntent");
+  const rows = () => db.memory.rows("wallet_confirmation_intents");
+  const review = (action: Parameters<typeof service.createConfirmationIntent>[0]["action"]) => service.createConfirmationIntent({ action, payload: {}, transactionXdr: "xdr", feeStroops: "100" });
+  for (const action of ["campaign_refund", "campaign_create", "cause_v1_refund", "cause_v2_create", "cause_v5_create", "cause_v5_withdraw", "cause_v5_claim"] as const) {
+    await assert.rejects(review(action), { message: PASSKEY_WALLET_ONLY }, action);
+    // A review opened just before the wallet moved.
+    passkey = false; const { id } = await review(action); passkey = true;
+    await assert.rejects(service.consumeConfirmationIntent(id, action), { message: PASSKEY_WALLET_ONLY }, action);
+    assert.equal(rows().splice(0)[0].consumed_at, null, `${action} is not used up`);
+  }
+  for (const action of ["username_send", "wallet_usdc_withdrawal", "cause_v2_donate", "cause_v2_rate", "cause_v2_refund", "cause_v5_donate"] as const) {
+    const { id } = await review(action);
+    await assert.rejects(service.consumeConfirmationIntent(id, action), { message: PASSKEY_SIGNATURE_NEEDED }, action);
+    assert.equal(rows()[0].consumed_at, null, `${action} waits for the passkey`);
+    assert.equal(await service.attachPasskeySignature(id, "signature", () => true), true);
+    assert.deepEqual((({ userSignature, userSigner }) => [userSignature, userSigner])(await service.consumeConfirmationIntent(id, action)), ["signature", key]);
+    await assert.rejects(service.consumeConfirmationIntent(id, action), /expired or was already used/);
+    rows().splice(0);
+  }
+  // A server wallet: every action, and no passkey asked.
+  passkey = false;
+  const { id } = await review("cause_v5_create");
+  assert.equal((await service.consumeConfirmationIntent(id, "cause_v5_create")).userSignature, null);
+});
+
 test("Security's row: the wallet's page is asked once in a while, and a parking page is not it", async () => {
   const asked: string[] = [];
   let answer: () => Promise<Response> = async () => { throw new TypeError("no such host"); };
@@ -415,6 +551,9 @@ test("Security's row: the wallet's page is asked once in a while, and a parking 
   const screen = read("../components/screens/SecurityScreen.tsx");
   assert.match(screen, /if \(row !== "rowMove" \|\| \(body\.allowed && reachable\)\) setPasskey/);
   assert.match(screen, /onClick=\{passkey\.reachable \? /);
+  // A wallet that has not moved is invited to; the row must not say its passkey already guards it.
+  assert.deepEqual((["en", "tl", "id", "vi"] as const).map(locale => passkeyAppCopy(locale)("rowMove")),
+    ["Move your wallet to a passkey", "Ilipat ang wallet mo sa passkey", "Pindahkan wallet kamu ke passkey", "Chuyển ví của bạn sang passkey"]);
 });
 
 // ---- One signature by the passkey (lib/passkey-sign.ts), with a stand-in authenticator and Turnkey. ----
@@ -466,7 +605,7 @@ test("Confirm: a wallet that signs with a passkey is known before the tap; an un
   const opened: string[] = [], reads: string[] = [];
   const popup = { closed: false, close() { popup.closed = true; }, location: { replace(url: string) { opened.push(url); } } };
   const approval = appRequire({ globals: {
-    process: { env: { NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID: "org-1" } }, document: { documentElement: { lang: "id", dataset: { theme: "dark" } } },
+    process: { env: { NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID: "org-1" } }, document: { documentElement: { lang: "id", dataset: { theme: "dark" } }, addEventListener() {} },
     window: { open: (url: string) => { opened.push(url); return popup; } }, setTimeout: (run: () => void) => { run(); return 0; },
     fetch: (url: string) => { reads.push(url); return answer(); },
   }, stubs: { react: { useEffect() {} } } })<Approval>("@/lib/passkey-approval");
@@ -486,4 +625,33 @@ test("Confirm: a wallet that signs with a passkey is known before the tap; an un
   const closed = await approval.startPasskeyApproval("i3")!.wait();
   assert.equal(closed, "closed");
   assert.match(approval.passkeyApprovalMessage("closed"), /belum|tidak/i, "in the screen's language");
+});
+
+test("Confirm: a wallet moved in another tab is noticed on coming back, and by the tap after a refused one", async () => {
+  type Approval = typeof import("../lib/passkey-approval.ts");
+  let status: Record<string, unknown> = {}, reads = 0, shown = () => {};
+  const page = { visibilityState: "visible", documentElement: { lang: "en", dataset: {} }, addEventListener(name: string, run: () => void) { assert.equal(name, "visibilitychange"); shown = run; } };
+  const load = () => appRequire({ globals: { process: { env: { NEXT_PUBLIC_TURNKEY_ORGANIZATION_ID: "org-1" } }, document: page,
+    window: { open: () => ({ closed: false }) }, fetch: async () => { reads++; return Response.json({ ok: true, ...status }); } }, stubs: { react: { useEffect() {} } } })<Approval>("@/lib/passkey-approval");
+  const settled = () => new Promise(setImmediate).then(() => new Promise(setImmediate));
+  const server = { custody: "server", allowed: false, stage: "none" }, moved = { custody: "turnkey", allowed: true, stage: "done" };
+
+  // Hidden while the wallet moves, then shown again.
+  status = { ...server, allowed: true }; let approval = load(); await approval.primePasskeyCustody();
+  await approval.primePasskeyCustody(); assert.equal(reads, 1, "one read for a page, however many screens open");
+  page.visibilityState = "hidden"; shown(); assert.equal(reads, 1);
+  status = moved; page.visibilityState = "visible"; shown(); await settled();
+  assert.equal(reads, 2); assert.ok(approval.startPasskeyApproval("i1"), "the next tap asks the passkey");
+  shown(); await settled(); assert.equal(reads, 2, "a passkey wallet never goes back, so it is not asked again");
+
+  // Two windows side by side: this one stays visible. The refused Confirm's own tap has already asked again.
+  status = { ...server, allowed: true }; approval = load(); await approval.primePasskeyCustody();
+  status = moved;
+  assert.equal(approval.startPasskeyApproval("i2"), null, "refused by the server, nothing sent");
+  await settled(); assert.ok(approval.startPasskeyApproval("i2"));
+
+  // An account that can't move asks nothing more, however often it confirms or comes back.
+  status = server; approval = load(); await approval.primePasskeyCustody(); reads = 0;
+  for (let tap = 0; tap < 3; tap++) { assert.equal(approval.startPasskeyApproval("i3"), null); shown(); }
+  await settled(); assert.equal(reads, 0);
 });

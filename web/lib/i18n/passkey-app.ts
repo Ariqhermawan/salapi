@@ -6,7 +6,7 @@ import type { Locale } from "./config";
 const COPY = {
   // Security
   rowTitle: ["Passkey wallet (beta)", "Passkey wallet (beta)", "Wallet passkey (beta)", "Ví passkey (beta)"],
-  rowMove: ["Only your passkey can send your money", "Passkey mo lang ang makakapagpadala ng pera mo", "Hanya passkey kamu yang bisa mengirim uangmu", "Chỉ passkey của bạn gửi được tiền của bạn"],
+  rowMove: ["Move your wallet to a passkey", "Ilipat ang wallet mo sa passkey", "Pindahkan wallet kamu ke passkey", "Chuyển ví của bạn sang passkey"],
   rowFinish: ["Finish moving your wallet", "Tapusin ang paglipat ng wallet mo", "Selesaikan pemindahan wallet kamu", "Hoàn tất việc chuyển ví"],
   rowDone: ["Your wallet uses your passkey", "Passkey mo na ang gamit ng wallet mo", "Wallet kamu sudah pakai passkey", "Ví của bạn đã dùng passkey"],
   rowAway: ["The passkey page can't be reached right now. Try again later.", "Hindi maabot ang passkey page ngayon. Subukan ulit mamaya.", "Halaman passkey sedang tidak bisa dibuka. Coba lagi nanti.", "Hiện không mở được trang passkey. Hãy thử lại sau."],

@@ -369,7 +369,7 @@ function LiveSavingsScreen() {
           link: r.link,
         });
       } else {
-        setMsg({ tone: "err", text: r.error || t("savings.somethingWrong") });
+        setMsg({ tone: "err", text: r.error ? moneyMessage(locale, r.error) : t("savings.somethingWrong") });
       }
       await refresh();
     });
@@ -420,7 +420,7 @@ function LiveSavingsScreen() {
         setDepAmt("");
         setMsg({ tone: "ok", text, link: r.link });
       } else {
-        setMsg({ tone: "err", text: r.error || t("savings.somethingWrong") });
+        setMsg({ tone: "err", text: r.error ? moneyMessage(locale, r.error) : t("savings.somethingWrong") });
       }
       await refresh();
     });
@@ -440,7 +440,7 @@ function LiveSavingsScreen() {
         if (accountAddress) clearGoals(accountAddress);
         setMsg({ tone: "ok", text: t("savings.releasedOk"), link: r.link });
       } else {
-        setMsg({ tone: "err", text: r.error || t("savings.somethingWrong") });
+        setMsg({ tone: "err", text: r.error ? moneyMessage(locale, r.error) : t("savings.somethingWrong") });
       }
       await refresh();
     });

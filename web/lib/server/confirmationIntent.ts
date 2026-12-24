@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { readAccountWallet } from "@/lib/server/accountWallet";
+import { passkeyRefusal } from "@/lib/passkey-wallet";
 import {
   confirmationIntentDigest,
   CONFIRMATION_INTENT_TTL_SECONDS,
@@ -53,6 +54,13 @@ export async function getConfirmationWallet(guestMessage?: string): Promise<Conf
   return confirmationWallet(guestMessage);
 }
 
+/** What a passkey wallet can confirm: the screens that ask its owner's passkey (startPasskeyApproval) and an action that
+ *  signs with getConfirmSigning. Everything else would need a key Salapi no longer uses, so it is refused before a review
+ *  is saved or used up, and so is a new action until it is listed here. */
+const PASSKEY_ACTIONS: ReadonlySet<ConfirmationIntentAction> = new Set<ConfirmationIntentAction>([
+  "username_send", "wallet_usdc_withdrawal", "cause_v2_donate", "cause_v2_rate", "cause_v2_refund", "cause_v5_donate",
+]);
+
 /** Reviews one account may open in an hour. A person opens a few; the count is of the account's own rows only. */
 const MAX_REVIEWS_PER_HOUR = 60;
 export const TOO_MANY_REVIEWS = "You've already reviewed many transactions this hour. Nothing was sent. Try again later.";
@@ -68,6 +76,7 @@ export async function createConfirmationIntent(input: {
   if (input.expectedWallet && (input.expectedWallet.ownerId !== wallet.ownerId
     || input.expectedWallet.address !== wallet.address))
     throw new Error("Your account wallet changed. Review the action again.");
+  if (wallet.passkey && !PASSKEY_ACTIONS.has(input.action)) throw passkeyRefusal("passkey_wallet");
   if (typeof input.transactionXdr !== "string" || input.transactionXdr.length > 128_000
     || !/^[1-9]\d{0,15}$/.test(input.feeStroops))
     throw new Error("The transaction could not be prepared safely. Review it again.");
@@ -183,6 +192,12 @@ export async function consumeConfirmationIntent(
 ): Promise<StoredConfirmationIntent> {
   if (!validConfirmationIntentId(id)) throw new Error("This confirmation is invalid. Review the transaction again.");
   const wallet = await confirmationWallet();
+  if (wallet.passkey) {
+    if (!PASSKEY_ACTIONS.has(action)) throw passkeyRefusal("passkey_wallet");
+    // Still open and not approved yet: said before the review is used up, so the owner can approve and confirm this one.
+    const review = await readPendingPasskeyReview(id);
+    if (review && !review.signed) throw passkeyRefusal("passkey_signature_needed");
+  }
   const consumedAt = new Date().toISOString();
   const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
     .update({ consumed_at: consumedAt })

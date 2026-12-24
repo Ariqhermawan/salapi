@@ -8,7 +8,9 @@ import { formatUsdcExact } from "./usdc-money.ts";
 // from the transaction itself, never from a label the server sent. Not in lib/passkey-wallet.ts: proxy.ts loads that one.
 
 /** Salapi's own contracts, pinned by the page that serves this one (app/passkey-wallet/sign/page.tsx). */
-export type PasskeyContracts = { causeV2: string; causeV3: string; causeV4: string; causeV5: string; tipRouter: string; usdc: string; xlm: string };
+export type PasskeyContracts = { causeV2: string; causeV3: string; causeV4: string; causeV5: string; tipRouter: string; usdc: string; xlm: string;
+  /** For a withdrawal, two classic payments: the issuer of the USDC it moves, and Salapi's wallet for its fee. */
+  usdcIssuer: string; withdrawalFee: string };
 export type ReviewWords = { key: PasskeyCopyKey; vars?: Record<string, string | number> };
 /** In words, or `raw`: anything that is not exactly a payment Salapi makes from this wallet. */
 export type ReviewText = { title: ReviewWords; rows: Array<{ label: PasskeyCopyKey; value: string | ReviewWords }> } | { raw: string[] };
@@ -49,7 +51,23 @@ function words(contract: string, name: string, args: unknown[], wallet: string, 
   return null;
 }
 
+/** A USDC withdrawal (lib/server/stellar.ts prepareUsdcPaymentAs): the payment, Salapi's fee, and nothing beside them. */
+function withdrawal({ operations, memo }: Transaction, known: PasskeyContracts): ReviewText | null {
+  const [out, fee] = operations.map(operation => operation.type === "payment" && operation.source === undefined
+    && operation.asset.code === "USDC" && operation.asset.issuer === known.usdcIssuer ? operation : null);
+  if (operations.length !== 2 || !out || !fee || fee.destination !== known.withdrawalFee || out.destination === fee.destination
+    || !["none", "text", "id"].includes(memo.type)) return null;
+  // The SDK writes a classic amount with all seven decimals, and reads a text memo back as bytes.
+  const units = (amount: string) => BigInt(amount.replace(".", "")), shown = (value: bigint) => `${formatUsdcExact(value)} USDC`;
+  const text = memo.value instanceof Uint8Array ? new TextDecoder().decode(memo.value) : String(memo.value ?? "");
+  return { title: { key: "doWithdraw", vars: { amount: shown(units(out.amount) + units(fee.amount)) } }, rows: [
+    { label: "to", value: shortAddress(out.destination) }, ...(text ? [{ label: "memo" as const, value: text }] : []),
+    { label: "withdrawalFee", value: shown(units(fee.amount)) }, { label: "arrives", value: shown(units(out.amount)) }] };
+}
+
 export function describeTransaction(transaction: Transaction, known: PasskeyContracts): ReviewText {
+  const paidOut = withdrawal(transaction, known);
+  if (paidOut) return paidOut;
   const raw: string[] = [];
   for (const operation of transaction.operations) {
     if (operation.type === "invokeHostFunction" && operation.func.type === "hostFunctionTypeInvokeContract") {

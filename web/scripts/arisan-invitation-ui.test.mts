@@ -10,6 +10,7 @@ import { formatIllustrativeUsd, pesosToStroopsExact } from "../lib/money.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import type { ArisanReviewedInvitation } from "../lib/arisan-invitation.ts";
+import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 
 const viewer = "GCUBT6T7SMQKJE5L2TJLUQQPSBBU5GVHALGLWWECEJUIV2YFFCSXGHY7";
 const initialNow = 1_800_000_000_000;
@@ -105,6 +106,7 @@ function setup(initialHydrated = true) {
         arisanJoin(invitation: ArisanReviewedInvitation) { const result = deferred<{ ok: true; id: number } | { ok: false; error: string }>(); joins.push({ invitation, result }); return result.promise; },
       };
       if (name.endsWith(".module.css")) return { __esModule: true, default: {} };
+      if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
       throw Error(`Unexpected invitation dependency ${name}`);
     },
   });

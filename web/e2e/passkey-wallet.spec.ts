@@ -3,8 +3,8 @@ import { passkeyAppCopy } from "../lib/i18n/passkey-app";
 import { passkeyCopy } from "../lib/i18n/passkey-wallet";
 import { screenModules } from "./screen-modules";
 
-// Moving a wallet to a passkey (components/passkey-wallet/MoveWallet.tsx) and its row in Security, alone in an empty
-// page: the server's answers and the passkey are stand-ins, so no account, wallet or Turnkey is reached. What the server
+// Moving a wallet to a passkey (components/passkey-wallet/MoveWallet.tsx), approving with it (ApprovePayment.tsx) and its
+// row in Security, alone in an empty page: the server's answers and the passkey are stand-ins, so no account, wallet or Turnkey is reached. What the server
 // itself refuses is in scripts/passkey-wallet.test.mts.
 type Stage = "none" | "started" | "linked" | "signer_added" | "done";
 type World = { stage: Stage; allowed: boolean; answers: Record<string, unknown>; steps: string[]; signed: string[]; master: unknown; next: Record<string, Stage> };
@@ -59,6 +59,20 @@ test("three steps, one passkey prompt each, and focus follows to the next one", 
   expect((await world(page)).signed).toEqual(["K", "K"]);
 });
 
+test("every step up to the last says what does not work yet, and money left behind stops the move with its reason", async ({ page }) => {
+  for (const stage of ["none", "linked", "signer_added"] as const) {
+    await open(page, { stage });
+    await expect(page.getByText(t("notYetText"))).toBeVisible();
+  }
+  for (const issue of ["savings", "arisan", "old_campaign"] as const) {
+    await open(page, { stage: "signer_added", master: master(), answers: { "master-prepare": { ok: false, issue } } });
+    await page.getByRole("checkbox").check();
+    await expect(page.getByRole("alert")).toHaveText(t(issue));
+    await expect(page.getByRole("button", { name: t("finish") })).toBeDisabled();
+    expect((await world(page)).signed).toEqual([]);
+  }
+});
+
 test("a linked passkey whose next step was lost goes on without a second prompt", async ({ page }) => {
   await open(page, { stage: "linked", next: { signer: "signer_added" } });
   await page.getByRole("button", { name: t("linkContinue") }).click();
@@ -85,6 +99,41 @@ test("before the last step the move can be stopped, also by an account no longer
   await page.getByRole("button", { name: t("undo") }).click();
   await expect(current(page)).toContainText(t("step1"));
   await expect(page.getByRole("status")).toHaveText(t("undone"));
+});
+
+const approvePage = screenModules(["components/passkey-wallet/ApprovePayment"], {
+  "@stellar/stellar-sdk/base": `{ Networks: { TESTNET: 'testnet' }, TransactionBuilder: { fromXDR: xdr => ({ source: '${WALLET}', xdr, hash: () => new Uint8Array(32) }) } }`,
+  "lib/passkey-review": "{ shortAddress: text => text, describeTransaction: transaction => ({ title: { key: 'doSend', vars: { amount: transaction.xdr } }, rows: [] }) }",
+  "lib/passkey-sign": `{ PasskeyProblem: window.Problem ??= class extends Error { constructor(issue) { super(issue); this.issue = issue; } },
+    hexOf: () => 'hash', signWithPasskey: async () => 'signature' }`,
+});
+test("the approval window that is still open always shows the newest review, and approves that one", async ({ page, context }) => {
+  const approved: string[] = [];
+  await context.route("**/*", route => route.abort());
+  await context.route("http://app.test/", route => route.fulfill({ contentType: "text/html", body: "<title>Salapi</title>" }));
+  await context.route("http://wallet.test/**", route => {
+    const { pathname, searchParams } = new URL(route.request().url()), id = searchParams.get("id");
+    if (pathname === "/page.js") return route.fulfill({ contentType: "text/javascript", body: `window.ask = window.fetch;
+      ${approvePage}
+      window.fetch = (url, init) => window.ask('/api' + new URL(url).search, init);
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/passkey-wallet/ApprovePayment').default, { locale: 'en', contracts: {} }));` });
+    if (pathname !== "/api") return route.fulfill({ contentType: "text/html", body: "<div id='root'></div><script src='/page.js'></script>" });
+    if (route.request().method() === "POST") { approved.push((route.request().postDataJSON() as { id: string }).id); return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: id === "expired" ? { ok: false, issue: "review_gone" } : { ok: true, review: { id, walletAddress: WALLET, transactionXdr: `for ${id}`, secondsLeft: 100, signer: "K", subOrgId: "org", signed: false } } });
+  });
+  await page.goto("http://app.test/");
+  // As lib/passkey-approval.ts opens it: one named window, sent on to the next review by its #id alone.
+  const tap = (id: string) => page.evaluate(id => { window.open(`http://wallet.test/sign#${id}`, "salapi-passkey", "popup=yes,width=440,height=760"); }, id);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), tap("expired")]);
+  await expect(popup.getByRole("alert")).toHaveText(t("review_gone"));
+  await tap("first");
+  await expect(popup.getByText(t("doSend", { amount: "for first" }))).toBeVisible();
+  await tap("second");
+  await expect(popup.getByText(t("doSend", { amount: "for second" }))).toBeVisible();
+  await expect(popup.getByText(t("doSend", { amount: "for first" }))).toHaveCount(0);
+  expect(context.pages()).toHaveLength(2);
+  await popup.getByRole("button", { name: t("approve"), exact: true }).click();
+  await expect.poll(() => approved).toEqual(["second"]);
 });
 
 const security = screenModules(["components/screens/SecurityScreen"], {

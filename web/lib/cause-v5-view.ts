@@ -265,7 +265,7 @@ export type CauseV5GiftCode =
   | "signed_out" | "no_wallet" | "not_found" | "unavailable" | "invalid_amount" | "invalid_tip" | "own_wallet"
   | "paused" | "closed"
   /** An earlier gift to this cause comes first: show it (`gift`, or `pendingGift` without one), do not offer a new one. */
-  | "gift_checking" | "expired" | "network_fee" | "too_many_reviews";
+  | "gift_checking" | "expired" | "network_fee" | "too_many_reviews" | "passkey_signature_needed";
 /** The last four carry their own figures: lib/ui/shortfall-line.ts puts them into words. */
 export type CauseV5GiftFailure = { ok: false; code: CauseV5GiftCode; /** With `gift_checking`: that earlier gift, when Confirm met it. */ gift?: CauseV5Gift }
   | UsdcShortfallResult | UsdcBalanceUnavailableResult | UsdcBalanceRefusedResult | UsdcTrustlineRefusedResult;
@@ -308,7 +308,7 @@ export type CauseV5RefundCode =
   /** The donor's own wallet cannot receive USDC yet, or Circle froze it. */
   | "no_trustline" | "unauthorized"
   /** An earlier refund from this cause has no known outcome yet: show it (`refundStatus`), do not offer a new one. */
-  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews"
+  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews" | "passkey_signature_needed"
   /** The cause's wallet is paying another donor back right now. It pays one at a time. */
   | "return_busy";
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
@@ -371,7 +371,9 @@ export type CauseV5ActionCode =
   /** The confirmed address the fee and tips go to can't take them now. */
   | "saved_address"
   | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
-  | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
+  | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos"
+  /** A passkey wallet's review its owner has not approved yet: it stays open. */
+  | "passkey_signature_needed";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
 export type CauseV5ViewResult = { ok: true; view: CauseV5OrganizerView } | CauseV5Failure;
 

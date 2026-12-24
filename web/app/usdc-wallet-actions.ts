@@ -2,12 +2,13 @@
 
 import { StrKey } from "@stellar/stellar-sdk";
 import { isLocalPreview } from "@/lib/local-preview";
+import { isPasskeyRefusal, PASSKEY_SIGNATURE_NEEDED, PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { readAccountDetails } from "@/lib/server/accountDetails";
 import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTestnetFeeParameters, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import { cachedRead, READ_TTL } from "@/lib/server/shortReadCache";
-import { getAuthenticatedSigner } from "@/lib/server/userWallet";
+import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
 import { networkFeeSponsored, prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
 import { recordWalletWithdrawalLabel } from "@/lib/server/walletActivityWithdrawal";
@@ -187,7 +188,8 @@ export async function enableWalletUsdc() {
     if (result.pending) return { ok: false as const, pending: true as const, hash: result.hash,
       error: "The setup status is still unknown. Refresh the wallet state before trying again." };
     return { ok: false as const, error: "USDC could not be enabled. Refresh the wallet state and try again." };
-  } catch {
+  } catch (error) {
+    if (isPasskeyRefusal(error)) return { ok: false as const, error: PASSKEY_WALLET_ONLY };
     return { ok: false as const, error: "USDC setup could not be confirmed. Refresh the wallet state before trying again." };
   }
 }
@@ -283,10 +285,11 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
     const payload = parseUsdcWithdrawalPayload(intent.payload);
     if (!payload || payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved withdrawal details are invalid. Review it again." };
-    const signer = await getAuthenticatedSigner(intent.ownerId);
-    if (signer.demo || signer.publicKey !== payload.sender)
+    // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
+    const { publicKey, signing } = await getConfirmSigning(intent);
+    if (publicKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the withdrawal again." };
-    const result = await submitPreparedUsdcPaymentAs(signer.secret, intent.transactionXdr, {
+    const result = await submitPreparedUsdcPaymentAs(signing, intent.transactionXdr, {
       source: payload.sender, destination: payload.recipient, amountUnits: payload.amountUnits,
       feeDestination: payload.feeDestination, feeUnits: payload.feeUnits,
       memoType: payload.memoType, memo: payload.memo, feeStroops: intent.feeStroops,
@@ -302,7 +305,8 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
     }
     return { ok: false as const, ...(result.hash ? { hash: result.hash, link: txLink(result.hash) } : {}),
       error: "The Testnet network did not confirm this withdrawal. Check its status before trying again." };
-  } catch {
+  } catch (error) {
+    if (isPasskeyRefusal(error)) return { ok: false as const, error: PASSKEY_SIGNATURE_NEEDED };
     return { ok: false as const, error: "The USDC withdrawal could not be confirmed. Check wallet activity before trying again." };
   }
 }

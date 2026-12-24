@@ -26,6 +26,18 @@ export function passkeyWalletsConfigured(organizationId = process.env.NEXT_PUBLI
   return typeof organizationId === "string" && organizationId.trim().length > 0;
 }
 
+/** What a passkey wallet hears where Salapi would have to sign for it, and where its own signature is still missing.
+ *  Translated in lib/i18n/sponsor-refusals.ts, whose keys these are. */
+export const PASSKEY_WALLET_ONLY = "This isn't available for passkey wallets yet. Nothing was sent or changed.";
+export const PASSKEY_SIGNATURE_NEEDED = "Approve this with your passkey first. No transaction was submitted.";
+export type PasskeyRefusalCode = "passkey_wallet" | "passkey_signature_needed";
+export const passkeyRefusal = (code: PasskeyRefusalCode) =>
+  Object.assign(new Error(code === "passkey_wallet" ? PASSKEY_WALLET_ONLY : PASSKEY_SIGNATURE_NEEDED), { code });
+/** For an action that answers every other failure with one general sentence: this one is told as it is. */
+export function isPasskeyRefusal(error: unknown): error is Error & { code: PasskeyRefusalCode } {
+  return error instanceof Error && (error.message === PASSKEY_WALLET_ONLY || error.message === PASSKEY_SIGNATURE_NEEDED);
+}
+
 export function isPasskeyWalletHost(hostname: string, walletOrigin = passkeyWalletOrigins().wallet): boolean {
   const host = hostname.toLowerCase();
   try { return host === new URL(walletOrigin).hostname; } catch { return false; }
