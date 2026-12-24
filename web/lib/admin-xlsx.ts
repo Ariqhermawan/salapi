@@ -4,6 +4,7 @@
 // Excel dates, so the filter groups signups by year and month.
 import { deflateRawSync } from "node:zlib";
 import { providerLabel, wibMonth, type AdminAccountRow, type Lookup } from "./admin-users.ts";
+import { CHECK_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type UserDevice } from "./admin-devices.ts";
 
 type Cell = { text: string; style?: number } | { num: number; style?: number } | null;
@@ -52,13 +53,14 @@ const fromLookup = <T>(value: Lookup<T>, ok: (value: T) => Cell, none: Cell = nu
 /**
  * Two sheets: one row per real account, and a summary with totals per signup month. With `devices` (by lowercase user
  * id) each row also names its first device and the device count, and the summary adds the device breakdown; null
- * says in the summary that device data was unavailable.
+ * says in the summary that device data was unavailable. With `identity`, each row also names its identity check and who
+ * holds the wallet's key (the accounts carry both, see markIdentity).
  */
 export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: ReadonlySet<string>, now: Date, period: ExportPeriod = {},
-  devices?: ReadonlyMap<string, readonly UserDevice[]> | null): Buffer {
+  devices?: ReadonlyMap<string, readonly UserDevice[]> | null, identity?: Pick<DirectoryIdentity, "checks" | "passkeys">): Buffer {
   const withDevices = Boolean(devices);
   const header = ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Tx terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID",
-    ...(withDevices ? ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"] : [])];
+    ...(withDevices ? ["Perangkat pertama", "Sistem operasi", "Browser", "Jumlah perangkat"] : []), ...(identity ? ["Verifikasi", "Jenis wallet"] : [])];
   const accounts: Cell[][] = rows.map(({ user, wallet, username, sentTx }) => {
     const created = Number.isFinite(Date.parse(user.created_at)) ? user.created_at : null;
     const list = devices?.get(user.id.toLowerCase()) ?? [];
@@ -79,6 +81,8 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
       adminIds.has(user.id.toLowerCase()) ? text("Ya") : null,
       text(user.id, MONO),
       ...deviceCells,
+      ...(identity ? [identity.checks ? text(user.check ? CHECK_LABEL[user.check] : "Belum mulai") : failed,
+        wallet.status === "none" ? null : identity.passkeys ? text(user.passkey ? "Passkey" : "Salapi") : failed] : []),
     ];
   });
 
@@ -100,6 +104,8 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     [text("Total akun asli", LABEL), num(rows.length, INTEGER)],
     [text("Total tx terkirim", LABEL), num(totalTx, INTEGER)],
     ...(failedTx ? [[text("Akun dengan tx gagal dimuat", LABEL), num(failedTx, INTEGER)]] : []),
+    ...(identity ? [[text("Akun terverifikasi", LABEL), identity.checks ? num(rows.filter(row => row.user.check === "approved").length, INTEGER) : failed],
+      [text("Wallet passkey", LABEL), identity.passkeys ? num(rows.filter(row => row.user.passkey).length, INTEGER) : failed]] : []),
     [],
     [text("Bulan daftar", HEADER), text("Akun", HEADER), text("Tx terkirim", HEADER)],
     ...[...months].sort(([a], [b]) => b.localeCompare(a)).map(([month, totals]) =>
@@ -107,7 +113,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     ...deviceSummary(rows, devices),
   ];
   return xlsx([
-    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 12, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
+    { name: "Akun asli", widths: [20, 13, 34, 22, 60, 12, 11, 20, 8, 38, ...(withDevices ? [16, 16, 20, 10] : []), ...(identity ? [18, 13] : [])], rows: [header.map(title => text(title, HEADER)), ...accounts], table: true },
     { name: "Ringkasan", widths: [28, 20, 14], rows: summary },
   ]);
 }

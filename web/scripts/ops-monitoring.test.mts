@@ -48,6 +48,7 @@ const FULL: DigestStats = {
   feedback: { total: 2, byKind: { bug: 1, suggestion: 1 } },
   openFeedback: 5,
   reports: { received: 0, open: 1, held: [] },
+  verifications: { approved: 2, retry: 1, waiting: 1 },
 };
 
 test("the digest states each figure, the change in volume since the last digest, and escapes error text", () => {
@@ -73,10 +74,10 @@ test("the digest states each figure, the change in volume since the last digest,
 
 test("data that could not be read is 'belum tersedia', never 0; problems lead the message", () => {
   const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grantsPaid: null, grants: null,
-    treasury: null, errors: null, feedback: null, openFeedback: null, reports: null };
+    treasury: null, errors: null, feedback: null, openFeedback: null, reports: null, verifications: null };
   const message = formatDigest(none, AT);
   for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Donasi 24 jam: belum tersedia", "Dibayar 24 jam: belum tersedia · antrean: belum tersedia",
-    "Treasury: belum tersedia", "Feedback: belum tersedia", "Belum ditangani: belum tersedia", "Laporan cause: belum tersedia"]) assert.ok(message.includes(line), line);
+    "Treasury: belum tersedia", "Feedback: belum tersedia", "Belum ditangani: belum tersedia", "Laporan cause: belum tersedia", "Verifikasi identitas, semua akun: belum tersedia"]) assert.ok(message.includes(line), line);
   assert.doesNotMatch(message, /: 0\b/);
   const bad = formatDigest({ ...FULL, gas: "missing", grantsPaid: 0, grants: { open: 1, failed: 2 }, treasury: "unreadable",
     volume: { totalUnits: "100000000", previousUnits: "150000000" } }, AT);
@@ -134,7 +135,7 @@ const PROOF_DUE = { state: "Open", withdrawn: 100n, feeBase: 100n, incomeHeld: 5
 type Row = Record<string, unknown>;
 const NOW = Date.parse("2026-12-24T01:00:00Z"), DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
-async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}, { at = NOW, telegram = true, volume = null as string | null } = {}) {
+async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}, { at = NOW, telegram = true, volume = null as string | null, env = {} as Record<string, string> } = {}) {
   const tables: Record<string, Row[]> = { monitoring_digests: [], ...given }, selected: string[] = [];
   const from = (table: string) => {
     const keep: ((row: Row) => boolean)[] = [];
@@ -152,6 +153,8 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
       range(from: number, to: number) { first = from; most = to - from + 1; return query; },
       gte(column: string, value: string) { keep.push(row => String(row[column]) >= value); return query; },
       lt(column: string, value: string) { keep.push(row => String(row[column]) < value); return query; },
+      neq(column: string, value: unknown) { keep.push(row => row[column] !== value); return query; },
+      or(filter: string) { const parts = filter.split(",").map(part => part.split(".")); keep.push(row => parts.some(([column, op, value]) => op === "is" ? row[column] === null : row[column] === value)); return query; },
       order(column: string, { ascending = true } = {}) { by = column; sign = ascending ? 1 : -1; return query; }, limit(count: number) { most = count; return query; },
       delete: () => query, abortSignal: () => query,
       async insert(row: Row) { tables[table].push(row); return { error: null }; },
@@ -165,7 +168,7 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
     constructor(...args: unknown[]) { if (args.length) super(...args as [number]); else super(at); }
     static now() { return at; }
   }
-  const load = appRequire({ globals: { process: { env: {} }, Date: Clock }, stubs: {
+  const load = appRequire({ globals: { process: { env }, Date: Clock }, stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
     "@/lib/server/causeCampaignV5": { async readCauseV5(id: bigint) {
       if (!campaigns[`v5-${id}`]) throw new Error("RPC down");
@@ -181,6 +184,25 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
   assert.equal(run.ok, true);
   return { message, selected, run };
 }
+
+test("the digest counts identity checks in one line, each result once, and only when there is something", async () => {
+  const check = (status: string, days: number, didit_status = "In Review", environment: string | null = "live"): Row =>
+    // `updated_at` moves whenever the app looks at the check again, so it never makes an old result news.
+    ({ owner_id: "SECRET OWNER", status, didit_status, environment, last_event_at: daysAgo(days), updated_at: daysAgo(0.1), session_url: "SECRET LINK" });
+  const rows = [check("approved", 0.2), check("approved", 0.9), check("approved", 3), check("retry", 0.5), check("retry", 2), check("rejected", 0.5), check("not_started", 0.5),
+    check("pending", 1.2), check("pending", 0.8), check("pending", 5, "Awaiting User"), check("approved", 0.3, "Approved", "sandbox"), check("approved", 0.3, "Approved", null)];
+  const line = async (rows: Row[] | undefined, env: Record<string, string>) => {
+    const { message, selected } = await runDigest(rows ? { didit_kyc_sessions: rows } : {}, {}, { env });
+    assert.doesNotMatch(message, /SECRET/);
+    assert.ok(selected.filter(read => read.startsWith("didit_kyc_sessions")).every(read => read === "didit_kyc_sessions: owner_id"), "counts only");
+    return message.split("\n").filter(text => text.includes("Verifikasi identitas"));
+  };
+  const live = { NEXT_PUBLIC_DIDIT_ENVIRONMENT: "live" };
+  assert.deepEqual(await line(rows, live), ["   Verifikasi identitas, semua akun: 2 baru lolos · 1 perlu diulang · 1 menunggu lebih dari 24 jam"]);
+  assert.deepEqual(await line(rows, {}), ["   Verifikasi identitas, semua akun: 2 baru lolos"], "Sandbox counts only its own, old rows without a mode included");
+  assert.deepEqual(await line([check("approved", 3)], live), []);
+  assert.deepEqual(await line(undefined, live), ["   Verifikasi identitas, semua akun: belum tersedia"], "a failed read is not a quiet day");
+});
 
 test("the digest names each reported Cause v5 cause with the days its fee and tips stay held, and never what a report says", async () => {
   const report = (cause_id: string, age: number, status = "received"): Row => ({ id: "r", cause_id, status, created_at: daysAgo(age), details: "SECRET STORY", reporter_id: "SECRET REPORTER", reason: "fraud" });
@@ -503,7 +525,7 @@ test("every Telegram template is valid Telegram HTML, whatever users and data pu
   const digests: [string, DigestStats][] = [
     ["full", FULL],
     ["none", { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grantsPaid: null, grants: null,
-      treasury: null, errors: null, feedback: null, openFeedback: null, reports: null }],
+      treasury: null, errors: null, feedback: null, openFeedback: null, reports: null, verifications: null }],
     ["problems", { ...FULL, gas: "missing", grantsPaid: 0, grants: { open: 1, failed: 2 }, treasury: "unreadable",
       volume: { totalUnits: "100000000", previousUnits: "150000000" }, donations: { count: 2, donors: 2, usdcUnits: "1", xlmStroops: "35000000", unread: 3, split: null } }],
     ["hostile", { ...FULL, errors: { total: 1, identities: 1, top: hostile, topCount: 1, money: { total: 1, top: hostile, topCount: 1 } }, feedback: { total: 1, byKind: { [hostile]: 1 } } }],
