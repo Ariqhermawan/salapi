@@ -25,6 +25,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
   kit.initials = (name: string) => name.replace(/^@/, "").slice(0, 2).toUpperCase();
   // The web version (two columns on a computer) is off in these harnesses: every screen draws its phone layout.
   kit.useWebMoney = () => undefined;
+  // The wait before a press counts needs a page (e2e/send-recipient.spec.ts taps it).
+  kit.usePressGuard = () => ({});
   return {
     "@remixicon/react": new Proxy({}, { get: () => () => null }),
     "@/lib/i18n/wallet-parity": walletParity,
