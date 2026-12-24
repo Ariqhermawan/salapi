@@ -1,4 +1,4 @@
-// The admin "Wallet fee" section (admin.salapi.app/?section=fee-wallets): the real route, fee reader, move rules, sponsor
+// Moving the USDC of Salapi's fee wallets (admin.salapi.app/?section=fee-wallets): the real route, fee rule, move rules, sponsor
 // wrapping and settling, over a fake Stellar that keeps balances, sequence numbers and expiry, and a fake table that enforces
 // the migration's grants, steps and one-under-way index. A double payment would show up as money. Nothing leaves the process
 // and every key is made here.
@@ -81,8 +81,7 @@ function world(setup: { env?: Record<string, string | undefined>; access?: strin
   const chain = {
     accounts: new Map<string, Holder>([[MAIN.publicKey(), { usdc: { units: 50_000_000n }, sequence: 7n }], [SECOND.publicKey(), { usdc: { units: 4_999_999n }, sequence: 7n }],
       [FORMER.publicKey(), { usdc: { units: 1_156_099_998n }, sequence: 7n }], [TO.publicKey(), { usdc: { units: 0n }, sequence: 7n }]]),
-    outcome: "ok" as Outcome, sent: [] as FeeBumpTransaction[], landed: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; bump: FeeBumpTransaction }>(), horizonDown: false,
-    payments: new Map<string, Row[]>(), pageSize: 200, silent: false,
+    outcome: "ok" as Outcome, sent: [] as FeeBumpTransaction[], landed: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; bump: FeeBumpTransaction }>(), horizonDown: false, silent: false,
   };
   class Server {
     async getNetwork() { return { passphrase: Networks.TESTNET }; }
@@ -119,16 +118,12 @@ function world(setup: { env?: Record<string, string | undefined>; access?: strin
     if (url.hostname === "api.telegram.org") { if (telegram.down) throw new Error("Telegram is down"); messages.push(String((JSON.parse(String(init.body)) as Row).text)); return json({ ok: true }); }
     assert.equal(url.origin, "https://horizon-testnet.stellar.org");
     if (chain.horizonDown) return json({}, 503);
-    const [, kind, id, list] = url.pathname.split("/");
+    const [, kind, id] = url.pathname.split("/");
     if (kind === "transactions") {
       const found = chain.landed.get(id);
       return found ? json({ hash: id, successful: found.status === "SUCCESS", created_at: new Date(found.at * 1000).toISOString(), fee_bump_transaction: { hash: hashOf(found.bump) } }) : json({}, 404);
     }
     assert.equal(kind, "accounts");
-    if (list === "payments") {
-      const all = chain.payments.get(id) ?? [], at = Number(url.searchParams.get("cursor") ?? 0), records = all.slice(at, at + chain.pageSize);
-      return json({ _embedded: { records }, _links: { next: { href: `https://horizon-testnet.stellar.org/accounts/${id}/payments?order=desc&limit=200&cursor=${at + chain.pageSize}` } } });
-    }
     const holder = chain.accounts.get(id);
     return holder ? json({ account_id: id, sequence: holder.sequence.toString(), subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, data: holder.memoRequired ? { "config.memo_required": "MQ==" } : {},
       balances: [{ asset_type: "native", balance: "0.0000000" }, ...(holder.usdc ? [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: usdc(holder.usdc.units),
@@ -162,7 +157,10 @@ function world(setup: { env?: Record<string, string | undefined>; access?: strin
   const confirm = (move: string) => post({ step: "confirm", move });
   const review = async (over: Row = {}) => { const answer = await prepare(over); assert.equal(answer.status, 303, /role="alert">([^<]+)/.exec(answer.page)?.[1]); assert.equal(answer.notice, null); return answer.move; };
   const flush = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
-  return { env, clock, viewer, rows, db, registry, chain, names, messages, telegram, load, get, post, prepare, confirm, review, flush, held: (pair: Keypair) => chain.accounts.get(pair.publicKey())!.usdc!.units };
+  /** The block as Fee masuk draws it, with what each wallet holds now. */
+  const block = async () => load<typeof import("../lib/admin-fee-wallets.ts")>("@/lib/admin-fee-wallets").renderFeeMoves(
+    await load<typeof import("../lib/server/adminFeeWallets.ts")>("@/lib/server/adminFeeWallets").loadFeeWallets(), address => chain.accounts.get(address)!.usdc!.units).value;
+  return { block, env, clock, viewer, rows, db, registry, chain, names, messages, telegram, load, get, post, prepare, confirm, review, flush, held: (pair: Keypair) => chain.accounts.get(pair.publicKey())!.usdc!.units };
 }
 const StrKeyBase = (address: string) => address.startsWith("M") ? MuxedAccount.fromAddress(address, "0").baseAccount().accountId() : address;
 const alertOf = (page: string) => [...page.matchAll(/role="alert">([^<]+)/g)].map(match => match[1]).join(" | ");
@@ -199,7 +197,7 @@ test("a wallet moves only with its own key: missing, another key, Preview and th
   }
   // The former wallet is a team member's own: no form, no setting for it, and a hand-made request is refused whatever is set.
   const w = world({ env: { SALAPI_FEE_WALLET_SECRET: FORMER.secret(), SALAPI_FEE_WALLET_FORMER_SECRET: FORMER.secret() } }), former = card((await w.get()).page, "Wallet fee lama");
-  assert.doesNotMatch(former, /<form|SALAPI_/); assert.match(former, /milik anggota tim \(@jamamam\) dan juga dipakai pribadi/); assert.match(former, /masih menerima separuh fee Cause v2 sampai v5/); assert.match(former, /termasuk uang yang bukan milik Salapi/);
+  assert.doesNotMatch(former, /<form|SALAPI_/); assert.match(former, /milik anggota tim dan juga dipakai pribadi/);
   assert.match(alertOf((await w.prepare({ wallet: FORMER.publicKey() })).page), /tidak bisa dipindahkan/); assert.match(alertOf((await w.prepare({ wallet: OTHER.publicKey() })).page), /tidak bisa dipindahkan/);
   untouched(w);
   // The key goes away between review and Confirm.
@@ -212,7 +210,8 @@ test("a move: reviewed first, paid once with the fee on Salapi, and done only wh
   const w = world(), move = await w.review({ destination: "@Farrel", memo: "120045" });
   assert.equal(w.chain.sent.length, 0, "a review sends nothing");
   const { page } = await w.get(`/?section=fee-wallets&move=${move}`);
-  for (const part of [MAIN.publicKey(), TO.publicKey(), "@farrel", "2.50 USDC", "120045", "Dibayar sponsor Salapi", "Berlaku sampai", "Konfirmasi, pindahkan"]) assert.ok(page.includes(part), part);
+  for (const part of [MAIN.publicKey(), TO.publicKey(), "@farrel", "120045", "Dibayar sponsor Salapi", "Berlaku sampai", "Konfirmasi, pindahkan"]) assert.ok(page.includes(part), part);
+  assert.match(page, /Konfirmasi, pindahkan 2[.,]50 USDC/);
   const { move: back, notice } = await w.confirm(move); assert.deepEqual([back, notice], [move, null]);
   assert.deepEqual([w.held(MAIN), w.held(TO), w.chain.sent.length], [25_000_000n, 25_000_000n, 1]);
   const [bump] = w.chain.sent, inner = bump.innerTransaction;
@@ -229,7 +228,8 @@ test("a move: reviewed first, paid once with the fee on Salapi, and done only wh
 test("everything: the whole balance, fixed in the review, and only one of the two ways to say how much", async () => {
   const w = world(), move = await w.review({ wallet: SECOND.publicKey(), amount: "", all: "1" });
   assert.equal(w.rows[0].amount_units, "4999999"); await w.confirm(move);
-  assert.deepEqual([w.held(SECOND), w.held(TO)], [0n, 4_999_999n]); assert.match(card((await w.get()).page, "Wallet fee kedua"), /Belum ada USDC untuk dipindahkan/);
+  assert.deepEqual([w.held(SECOND), w.held(TO)], [0n, 4_999_999n]); const block = await w.block();
+  assert.match(card(block, "Wallet fee kedua"), /Belum ada USDC untuk dipindahkan/); assert.doesNotMatch(card(block, "Wallet fee kedua"), /<form/); assert.match(card(block, "Wallet fee utama"), /isi 5[.,]00 USDC[\s\S]*<form/);
   for (const [over, says] of [[{ all: "1" }, /salah satu saja/], [{ amount: "" }, /salah satu saja/], [{ amount: "1,5" }, /pakai titik/], [{ amount: "0" }, /lebih dari 0/], [{ amount: "-1" }, /lebih dari 0/],
     [{ amount: "0.00000001" }, /7 angka/], [{ amount: "1e3" }, /pakai titik/], [{ amount: "5.0000001" }, /tidak cukup/]] as const) {
     const fresh = world(), answer = await fresh.prepare(over);
@@ -334,7 +334,7 @@ test("a destination that could not take it is refused before anything is saved",
   const w = world(); await w.confirm(await w.review({ destination: muxed })); assert.equal(w.held(TO), 25_000_000n);
 });
 
-test("fees: Salapi's part of causes and tips and the withdrawal fee, never a personal transfer or a partial sum", async () => {
+test("fees: Salapi's part of causes and tips and the withdrawal fee, never a personal transfer", () => {
   const w = world(), { CONTRACTS } = w.load<{ CONTRACTS: Record<string, string> }>("@/lib/server/stellar"), me = FORMER.publicKey(), person = OTHER.publicKey();
   let count = 0;
   const base = (id = "26000000000000001") => ({ id, transaction_successful: true, transaction_hash: (++count).toString(16).padStart(64, "0"), created_at: "2026-12-24T20:30:00Z" });
@@ -358,26 +358,15 @@ test("fees: Salapi's part of causes and tips and the withdrawal fee, never a per
     call(Address.contract(Buffer.alloc(32, 9)).toString(), change(person, me, "1.0000000"), change(person, twin, "1.0000000")), call(v5, change(v5, me, "3.0000000", { asset_issuer: person }), change(v5, twin, "3.0000000", { asset_issuer: person })),
     { ...fees[0], transaction_successful: false }, { type: "create_account" }, null,
   ] as Row[];
-  w.chain.payments.set(me, [...fees, ...personal]);
   const { feeArrival } = w.load<typeof import("../lib/server/adminFeeWallets.ts")>("@/lib/server/adminFeeWallets");
   assert.deepEqual(fees.map(item => feeArrival(item, me)?.source), ["cause", "cause", "cause", "cause", "tip", "tip", "withdrawal"]);
+  assert.equal(fees.reduce((sum, item) => sum + feeArrival(item, me)!.units, 0n), 14_736_559n);
   personal.forEach((item, at) => assert.equal(feeArrival(item, me), null, `personal ${at}`));
-  const { page } = await w.get(), former = card(page, "Wallet fee lama");
-  for (const [source, amount] of [["Cause \\(penarikan dan donasi\\)", "1.1836559"], ["Tip", "0.04"], ["Biaya tarik", "0.25"]]) assert.match(former, new RegExp(`<td>${source}</td><td>${amount.replace(".", "\\.")} USDC</td>`));
-  assert.match(former, /<strong>1\.4736559 USDC<\/strong><span>Fee terkumpul/); assert.match(former, /115\.6099998 USDC/); assert.match(former, /25 Des 2026, 03\.30 WIB/); assert.ok(former.includes(`/tx/${fees[0].transaction_hash}`));
-  assert.match(page, /Fee terkumpul<\/span><strong>1\.4736559 USDC/);
-
-  // More transfers than one view reads: said so, and never as the total.
-  w.chain.payments.set(me, Array.from({ length: 2_001 }, () => fees[0]));
-  const partial = (await w.get()).page;
-  assert.match(card(partial, "Wallet fee lama"), /Belum lengkap<\/strong><span>Sedikitnya 247\.3118 USDC, dari 2\.000 transfer terbaru saja/); assert.doesNotMatch(partial, /Fee terkumpul<\/span><strong>\d/);
-  w.chain.horizonDown = true; const down = (await w.get()).page;
-  assert.match(card(down, "Wallet fee lama"), /Gagal dimuat/); assert.doesNotMatch(down, /Fee terkumpul<\/span><strong>\d/);
 });
 
-test("without its table the section still shows balances and fees, and offers no move", async () => {
+test("without its table the block offers no move and says why", async () => {
   const w = world({ missing: true }), { status, page } = await w.get();
-  assert.equal(status, 200); assert.match(alertOf(page), /fee_wallet_moves\) belum ada/); assert.match(page, /115\.6099998 USDC/); assert.doesNotMatch(page, /<form/);
+  assert.equal(status, 200); assert.match(alertOf(page), /fee_wallet_moves\) belum ada/); assert.doesNotMatch(page, /<form/);
   assert.match(alertOf((await w.prepare()).page), /Tabel pemindahan belum ada/); assert.equal((await w.get(`/?section=fee-wallets&move=${randomUUID()}`)).status, 404); assert.equal(w.chain.sent.length, 0);
   const down = world(); down.db.down = true; const unread = await down.get(); assert.equal(unread.status, 200); assert.match(alertOf(unread.page), /tidak bisa dibaca/); assert.doesNotMatch(unread.page, /<form/);
 });

@@ -1,16 +1,22 @@
-// The admin "Wallet fee" section (admin.salapi.app/?section=fee-wallets): what Salapi's own fee wallets collected and hold,
-// and moving their Testnet USDC with the network fee paid by the fee sponsor. Pure: data in, HTML out.
-// lib/server/adminFeeWallets.ts reads the figures, lib/server/feeWalletMoves.ts makes the moves.
+// Salapi's own fee wallets, and moving their Testnet USDC with the network fee paid by the fee sponsor: the block at the end of
+// Fee masuk (admin.salapi.app/?section=fee-wallets). Pure: data in, HTML out. What the wallets collected and hold is drawn by
+// lib/admin-money-view.ts, lib/server/feeWalletMoves.ts makes the moves.
 import { html, type SafeHtml } from "./admin-html.ts";
 import { sevenDecimals } from "./admin-receipts-view.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
 import { SALAPI_FORMER_FEE_WALLET, SALAPI_SECOND_FEE_WALLET, USDC_WITHDRAWAL_FEE_WALLET } from "./usdc.ts";
 
 export type FeeWallet = {
+  /** The `wallet=` of the Fee masuk filter. */
+  id: string;
   address: string;
   name: string;
-  /** What it receives, said on its card. */
+  /** Its name where "Wallet fee" is already said. */
+  label: string;
+  /** What it receives, said beside its balance. */
   about: string;
+  /** The team member whose own wallet it is, so what it holds is not all Salapi's. */
+  owner: string | null;
   /** The server setting that holds its key. Null: a wallet Salapi only looks at, which can never be moved from here. */
   secretEnv: string | null;
 };
@@ -20,28 +26,20 @@ export type FeeWallet = {
  * replaces gets its own entry here with `secretEnv: null`, so what it collected stays visible.
  */
 export const FEE_WALLETS: readonly FeeWallet[] = [
-  { address: USDC_WITHDRAWAL_FEE_WALLET, name: "Wallet fee utama", secretEnv: "SALAPI_FEE_WALLET_SECRET",
-    about: "Menerima separuh fee tip dan seluruh biaya tarik sejak 25 Desember 2026." },
-  { address: SALAPI_SECOND_FEE_WALLET, name: "Wallet fee kedua", secretEnv: "SALAPI_FEE_WALLET_SECOND_SECRET",
-    about: "Menerima separuh fee Cause v5 dan separuh fee tip." },
-  { address: SALAPI_FORMER_FEE_WALLET, name: "Wallet fee lama", secretEnv: null,
-    about: "Wallet ini milik anggota tim (@jamamam) dan juga dipakai pribadi, jadi saldonya bukan milik Salapi semuanya dan tidak bisa dipindahkan dari sini. Wallet ini masih menerima separuh fee Cause v2 sampai v5, karena kontraknya tidak bisa diubah. Fee tip dan biaya tarik masuk ke sini hanya sampai 25 Desember 2026." },
+  { id: "main", address: USDC_WITHDRAWAL_FEE_WALLET, name: "Wallet fee utama", label: "Utama", owner: null, secretEnv: "SALAPI_FEE_WALLET_SECRET",
+    about: "Menerima separuh fee tip dan seluruh biaya tarik sejak 25 Des 2026." },
+  { id: "second", address: SALAPI_SECOND_FEE_WALLET, name: "Wallet fee kedua", label: "Kedua", owner: null, secretEnv: "SALAPI_FEE_WALLET_SECOND_SECRET",
+    about: "Menerima separuh fee cause v5 dan separuh fee tip." },
+  { id: "former", address: SALAPI_FORMER_FEE_WALLET, name: "Wallet fee lama", label: "Lama", owner: "@jamamam", secretEnv: null,
+    about: "Wallet pribadi @jamamam. Masih menerima separuh fee cause v2 sampai v5, karena kontraknya tidak bisa diubah." },
 ];
 const walletName = (address: string) => FEE_WALLETS.find(wallet => wallet.address === address)?.name ?? short(address);
 
 export type FeeSource = "cause" | "tip" | "withdrawal";
 export type FeeArrival = { hash: string; at: string; units: bigint; source: FeeSource };
-/** Newest first. `truncated`: older transfers were not read, so the sum is not the total. `read`: transfers looked at. */
-export type FeeWalletFees = { arrivals: readonly FeeArrival[]; truncated: boolean; read: number };
 /** "ready": its own key is set. The others say why it cannot be moved; none of them ever carries the key. */
 export type FeeWalletKey = "ready" | "view_only" | "missing" | "wrong" | "preview";
-export type FeeWalletRow = {
-  wallet: FeeWallet;
-  key: FeeWalletKey;
-  /** null: Horizon could not be read. */
-  balance: { heldUnits: bigint; spendableUnits: bigint } | null;
-  fees: FeeWalletFees | null;
-};
+export type FeeWalletRow = { wallet: FeeWallet; key: FeeWalletKey };
 
 export type FeeMoveStatus = "review" | "sending" | "done" | "failed";
 export type FeeMove = {
@@ -96,13 +94,6 @@ export function adminFeeWalletsUrl(move?: string, notice?: FeeMoveProblem): stri
   return `/?section=fee-wallets${move ? `&move=${encodeURIComponent(move)}` : ""}${notice ? `&notice=${notice}` : ""}`;
 }
 
-/** What one wallet collected, per source, in exact base units. */
-export function sumFees(arrivals: readonly FeeArrival[]): Record<FeeSource | "total", bigint> {
-  const sum = { cause: 0n, tip: 0n, withdrawal: 0n, total: 0n };
-  for (const { source, units } of arrivals) { sum[source] += units; sum.total += units; }
-  return sum;
-}
-
 const DATE = new Intl.DateTimeFormat("id-ID", {
   timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
@@ -111,10 +102,8 @@ const when = (iso: string) => Number.isFinite(Date.parse(iso)) ? `${DATE.format(
 const short = (value: string) => `${value.slice(0, 6)}…${value.slice(-4)}`;
 const usdc = (units: bigint) => `${sevenDecimals(units.toString())} USDC`;
 const EXPLORER = "https://stellar.expert/explorer/testnet";
-const LATEST = 5;
-const SOURCE: Record<FeeSource, string> = { cause: "Cause (penarikan dan donasi)", tip: "Tip", withdrawal: "Biaya tarik" };
 const KEY: Record<Exclude<FeeWalletKey, "ready">, (env: string) => SafeHtml> = {
-  view_only: () => html`Hanya lihat.`,
+  view_only: () => html`Hanya lihat: wallet ini milik anggota tim dan juga dipakai pribadi, jadi isinya tidak bisa dipindahkan dari sini.`,
   missing: env => html`Hanya lihat: setelan <code>${env}</code> belum diisi di Vercel Production.`,
   wrong: env => html`Hanya lihat: isi setelan <code>${env}</code> bukan kunci untuk alamat ini.`,
   preview: env => html`Hanya lihat: deployment Preview tidak pernah memakai <code>${env}</code>.`,
@@ -142,7 +131,7 @@ const destination = (move: FeeMove) => html`${move.destinationName ? html`<stron
 
 function moveForm(row: FeeWalletRow, form?: FeeMoveForm): SafeHtml {
   const typed = form?.wallet === row.wallet.address ? form : undefined;
-  return html`<form class="filters" method="post" action="${adminFeeWalletsUrl()}" autocomplete="off">
+  return html`<form class="filters" method="post" action="${adminFeeWalletsUrl()}#pindah" autocomplete="off">
     <input type="hidden" name="step" value="prepare"><input type="hidden" name="wallet" value="${row.wallet.address}">
     <label class="field grow"><span>Tujuan</span><input name="destination" required maxlength="80" spellcheck="false" autocapitalize="off" placeholder="G… atau @username" value="${typed?.destination ?? ""}"></label>
     <label class="field"><span>Memo (opsional)</span><input name="memo" maxlength="40" value="${typed?.memo ?? ""}"></label>
@@ -151,57 +140,32 @@ function moveForm(row: FeeWalletRow, form?: FeeMoveForm): SafeHtml {
     <div class="filter-actions"><button class="button" type="submit">Tinjau pemindahan</button></div></form>`;
 }
 
-function walletCard(row: FeeWalletRow, data: FeeWalletsData, form?: FeeMoveForm): SafeHtml {
-  const { wallet, balance, fees } = row, sums = fees && sumFees(fees.arrivals);
-  const total = !fees || !sums ? html`<strong>Gagal dimuat</strong><span>Horizon tidak bisa dibaca</span>`
-    : fees.truncated ? html`<strong>Belum lengkap</strong><span>Sedikitnya ${usdc(sums.total)}, dari ${fees.read.toLocaleString("id-ID")} transfer terbaru saja</span>`
-    : html`<strong>${usdc(sums.total)}</strong><span>Fee terkumpul</span>`;
-  const busy = Array.isArray(data.moves) && data.moves.some(move => move.wallet === wallet.address && move.status === "sending");
+function walletCard(row: FeeWalletRow, held: bigint | null, data: FeeWalletsData, form?: FeeMoveForm): SafeHtml {
+  const { wallet } = row, busy = Array.isArray(data.moves) && data.moves.some(move => move.wallet === wallet.address && move.status === "sending");
   return html`<section class="panel" aria-label="${wallet.name}">
-    <div class="panel-title"><div><span class="eyebrow">${row.key === "ready" ? "BISA DIPINDAHKAN" : "HANYA LIHAT"}</span><h2>${wallet.name}</h2></div>
-      <a class="addr" href="${EXPLORER}/account/${wallet.address}" target="_blank" rel="noopener noreferrer">${wallet.address} ↗</a></div>
-    <p class="muted">${wallet.about}</p>
-    <div class="active-grid">
-      <div>${total}</div>
-      <div>${balance ? html`<strong>${usdc(balance.heldUnits)}</strong>` : html`<strong>Gagal dimuat</strong>`}<span>${wallet.secretEnv ? "Saldo USDC sekarang" : "Saldo USDC, termasuk uang yang bukan milik Salapi"}</span></div>
-      ${wallet.secretEnv ? html`<div><strong>XLM</strong><span>Tidak diperlukan untuk memindahkan: fee jaringan dibayar sponsor Salapi</span></div>` : ""}
-    </div>
-    ${fees && sums ? html`<table class="mini"><thead><tr><th>Sumber fee</th><th>${fees.truncated ? "Yang sudah terbaca" : "Jumlah"}</th></tr></thead>
-      <tbody>${(Object.keys(SOURCE) as FeeSource[]).map(source => html`<tr><td>${SOURCE[source]}</td><td>${usdc(sums[source])}</td></tr>`)}</tbody></table>` : ""}
-    ${fees?.arrivals.length ? html`<div class="scroll-x"><table class="mini"><caption class="eyebrow">Fee terbaru</caption>
-      <thead><tr><th>Waktu</th><th>Sumber</th><th>Jumlah</th><th>Transaksi</th></tr></thead>
-      <tbody>${fees.arrivals.slice(0, LATEST).map(fee => html`<tr><td>${when(fee.at)}</td><td>${SOURCE[fee.source]}</td><td>${usdc(fee.units)}</td><td>${txLink(fee.hash)}</td></tr>`)}</tbody></table></div>`
-      : fees ? html`<p class="muted">Belum ada fee yang masuk.</p>` : ""}
+    <div class="panel-title"><h3>${wallet.name}</h3>${held !== null && html`<span class="muted">isi ${usdc(held)}</span>`}</div>
     ${row.key !== "ready" ? html`<p class="note">${KEY[row.key](wallet.secretEnv ?? "")}</p>`
       : !Array.isArray(data.moves) || !data.sponsored ? ""
       : busy ? html`<p class="note">${PROBLEM.busy}</p>`
-      : balance && balance.spendableUnits === 0n ? html`<p class="note">Belum ada USDC untuk dipindahkan.</p>` : moveForm(row, form)}
+      : held === 0n ? html`<p class="note">Belum ada USDC untuk dipindahkan.</p>` : moveForm(row, form)}
   </section>`;
 }
 
-/** The section. `problem` and `form`: what stopped the last Prepare, with what was typed. */
-export function renderFeeWalletsPanel(viewer: AdminViewer, data: FeeWalletsData, asked: { problem?: FeeMoveProblem; form?: FeeMoveForm } = {}): SafeHtml {
-  const whole = data.wallets.every(row => row.fees && !row.fees.truncated);
-  const sums = sumFees(data.wallets.flatMap(row => row.fees?.arrivals ?? []));
-  const figure = (units: bigint) => whole ? html`<strong>${usdc(units)}</strong>` : html`<strong>Belum lengkap</strong>`;
+/**
+ * The end of Fee masuk: a form for each wallet Salapi holds the key of, and what was moved from here. `held`: what a wallet
+ * holds now, null when that is not known. `problem` and `form`: what stopped the last Prepare, with what was typed.
+ */
+export function renderFeeMoves(data: FeeWalletsData, held: (address: string) => bigint | null, asked: { problem?: FeeMoveProblem; form?: FeeMoveForm } = {}): SafeHtml {
   const rows = Array.isArray(data.moves) ? (data.moves as readonly FeeMove[]).filter(move => move.status !== "review") : [];
-  return renderShell(viewer, "/", html`
-    <header class="head"><div><span class="eyebrow">STELLAR TESTNET</span><h1>Wallet fee</h1>
-      <p>Fee yang dikumpulkan Salapi, dan memindahkan USDC-nya tanpa XLM · ${when(data.now.toISOString())}</p></div>
-      <a class="button" href="${adminFeeWalletsUrl()}">↻ Perbarui data</a></header>
+  return html`<section class="moves" id="pindah" aria-labelledby="pindah-h">
+    <div><h2 id="pindah-h">Pindahkan isi wallet</h2><p class="muted">USDC keluar dari wallet fee tanpa XLM: fee jaringannya dibayar sponsor Salapi. Tidak ada yang terkirim sebelum kamu mengonfirmasi di halaman berikutnya.</p></div>
     ${asked.problem ? notice(PROBLEM[asked.problem]) : ""}
-    ${data.moves === "missing" ? notice("Tabel pemindahan (fee_wallet_moves) belum ada di database ini. Saldo dan fee tetap tampil, tetapi belum ada yang bisa dipindahkan.")
+    ${data.moves === "missing" ? notice("Tabel pemindahan (fee_wallet_moves) belum ada di database ini, jadi belum ada yang bisa dipindahkan.")
       : data.moves === "unavailable" ? notice("Catatan pemindahan tidak bisa dibaca, jadi untuk sementara tidak ada yang bisa dipindahkan. Muat ulang sebentar lagi.") : ""}
     ${data.sponsored ? "" : notice("Sponsor fee sedang mati atau tidak bisa dipakai, jadi untuk sementara tidak ada yang bisa dipindahkan.")}
-    <section class="ribbon facts" aria-label="Fee semua wallet">
-      <div class="stat blue"><span class="eyebrow">Fee terkumpul</span>${figure(sums.total)}<small>${whole ? `${data.wallets.length} wallet, sejak awal` : "Ada wallet yang belum terbaca semuanya, jadi jumlahnya tidak ditampilkan"}</small></div>
-      <div class="stat"><span class="eyebrow">Dari cause</span>${figure(sums.cause)}<small>Penarikan dan donasi</small></div>
-      <div class="stat"><span class="eyebrow">Dari tip</span>${figure(sums.tip)}<small>Bagian Salapi dari tiap tip</small></div>
-      <div class="stat"><span class="eyebrow">Biaya tarik</span>${figure(sums.withdrawal)}<small>0.25 USDC per penarikan</small></div>
-    </section>
-    ${data.wallets.map(row => walletCard(row, data, asked.form))}
+    ${data.wallets.map(row => walletCard(row, held(row.wallet.address), data, asked.form))}
     <section class="panel" aria-labelledby="fee-moves-title">
-      <div class="panel-title"><div><span class="eyebrow">RIWAYAT</span><h2 id="fee-moves-title">Pemindahan dari panel ini</h2></div></div>
+      <div class="panel-title"><h3 id="fee-moves-title">Pemindahan dari panel ini</h3></div>
       ${rows.length ? html`<div class="table-wrap"><table class="users">
         <thead><tr><th>Waktu</th><th>Dari</th><th>Ke</th><th>Jumlah</th><th>Status</th><th>Admin</th><th>Transaksi</th></tr></thead>
         <tbody>${rows.map(move => html`<tr>
@@ -214,13 +178,18 @@ export function renderFeeWalletsPanel(viewer: AdminViewer, data: FeeWalletsData,
           <td data-label="Transaksi">${move.status === "done" && move.hash ? txLink(move.hash) : html`<span class="muted">${move.status === "failed" ? "Tidak ada" : "Belum jelas"}</span>`}</td>
         </tr>`)}</tbody></table></div>` : html`<p class="empty">${Array.isArray(data.moves) ? "Belum ada pemindahan." : "Tidak tersedia."}</p>`}
     </section>
-    <footer class="foot">Saldo dan fee dibaca langsung dari Horizon (Stellar Testnet). Yang dihitung fee hanya bagian Salapi dari kontrak cause dan tip, dan biaya tarik 0.25 USDC. Transfer lain, termasuk transfer pribadi, tidak dihitung.</footer>`);
+  </section>`;
+}
+
+/** ponytail: the block alone, until the route draws Fee masuk with renderMoneyPage (lib/admin-money-view.ts). Delete it then. */
+export function renderFeeWalletsPanel(viewer: AdminViewer, data: FeeWalletsData, asked: { problem?: FeeMoveProblem; form?: FeeMoveForm } = {}): SafeHtml {
+  return renderShell(viewer, "/", html`<header class="head"><div><h1>Fee masuk</h1></div></header>${renderFeeMoves(data, () => null, asked)}`);
 }
 
 /** One move: its review with Konfirmasi, or what became of it. */
 export function renderFeeMove(viewer: AdminViewer, move: FeeMove | null, now: Date, problem?: FeeMoveProblem): SafeHtml {
   const page = (title: string, body: SafeHtml) => renderShell(viewer, "/", html`
-    <header class="head"><div><a class="back" href="${adminFeeWalletsUrl()}">← Wallet fee</a><h1>${title}</h1></div></header>
+    <header class="head"><div><a class="back" href="${adminFeeWalletsUrl()}#pindah">← Fee masuk</a><h1>${title}</h1></div></header>
     ${problem ? notice(PROBLEM[problem]) : ""}${body}`);
   if (!move) return page("Pemindahan", problem ? html`` : notice(PROBLEM.gone));
   const open = move.status === "review" && !expired(move, now), mine = move.actorId === viewer.viewerId;
@@ -239,7 +208,7 @@ export function renderFeeMove(viewer: AdminViewer, move: FeeMove | null, now: Da
     </dl>
     <div class="report-actions">${open && mine ? html`<p class="muted">Yang sudah terkirim tidak bisa ditarik kembali. Cocokkan alamat tujuan dan memonya dulu.</p>
         <div class="report-buttons"><form method="post" action="${adminFeeWalletsUrl()}"><input type="hidden" name="step" value="confirm"><input type="hidden" name="move" value="${move.id}"><button class="button" type="submit">Konfirmasi, pindahkan ${usdc(move.units)}</button></form>
-        <a class="button ghost" href="${adminFeeWalletsUrl()}">Batal</a></div>`
+        <a class="button ghost" href="${adminFeeWalletsUrl()}#pindah">Batal</a></div>`
       : open ? html`<p class="muted">Hanya admin yang menyiapkannya yang bisa mengonfirmasi.</p>`
       : move.status === "review" ? html`<p class="muted">${PROBLEM.expired}</p>`
       : move.status === "failed" ? html`<p class="warn">${FAILURE[move.failure ?? "not_landed"]}</p>`
