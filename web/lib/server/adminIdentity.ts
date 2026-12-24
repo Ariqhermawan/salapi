@@ -130,7 +130,7 @@ export async function loadVerifications(teamIds: ReadonlySet<string>, now = Date
   const [checks, users, refused, launched] = await Promise.all([
     orNull(async () => (await everyRow((from, to) => db.from(CHECKS).select(COLUMNS).order("owner_id")
       .order("wallet_address").order("applicant_type").range(from, to).abortSignal(timeout())) as Record<string, unknown>[]).map(row => toCheck(row, now)).sort(newestFirst)),
-    orNull(async () => markTeam((await loadAdminDirectory()).users, teamIds)),
+    orNull(async () => markTeam((await loadAdminDirectory({ wallets: false })).users, teamIds)),
     orNull(() => refusedChecks(now)),
     orNull(launchedOwners),
   ]);
@@ -140,7 +140,7 @@ export async function loadVerifications(teamIds: ReadonlySet<string>, now = Date
   const best = checks && bestChecks(checks.filter(check => check.mode === mode));
   const organizers = users && launched ? users.filter(user => accountSegment(user) === "real" && launched.has(user.id.toLowerCase())) : null;
   return {
-    mode, connected: diditKycReady(), missing, checks, refused,
+    mode, connected: diditKycReady(), missing, checks, refused, accounts: users !== null,
     names: new Map([...owners].map((id): [string, AccountName] => {
       const user = accounts.get(id);
       return [id, { username: handles.get(id) ?? null, email: user?.email ?? null, segment: user ? accountSegment(user) : null }];
