@@ -167,6 +167,8 @@ test("Your causes on a computer: rows with the balances beside them, their sheet
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 
+  // The ongoing ones make the page long enough to scroll.
+  await page.getByRole("button", { name: /^Ongoing/ }).click();
   await page.mouse.move(900, 400);
   await page.mouse.wheel(0, 600);
   const card = page.locator("[data-profile-state]").first(), menu = page.locator("nav.sl-tabbar");
