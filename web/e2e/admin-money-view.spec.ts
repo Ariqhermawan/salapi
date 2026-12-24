@@ -78,3 +78,11 @@ test("Tab reaches every node of the flow with a visible ring, and skips the stre
   }
   expect(reached.size).toBe(nodes);
 });
+
+// CI falls back to a wider letter than the page's own, and so does a computer that could not load it: the amounts must still stay in their column.
+test("large amounts stay in their column with a wide letter at 360 px", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 860 });
+  await show(page, "Fee masuk, large amounts");
+  await page.evaluate(() => { document.body.style.fontFamily = "Verdana, 'DejaVu Sans', sans-serif"; });
+  expect(await page.evaluate(() => [...document.querySelectorAll(".hist .amt")].filter(amount => amount.getBoundingClientRect().right > amount.closest("td")!.getBoundingClientRect().right + 1).map(amount => amount.textContent))).toEqual([]);
+});

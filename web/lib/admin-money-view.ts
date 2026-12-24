@@ -749,7 +749,7 @@ ${stackedTable(".many")}
 /* A line of the history and a wallet are stacked where the columns leave no room for the words. */
 @media (max-width:1180px){.hist,.hist tbody{display:block}.hist thead{display:none}
 .hist tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1px 10px;padding:11px 0;border-bottom:1px solid var(--line)}.hist td{padding:0;border:0;width:auto;text-align:left}.hist .hday{display:block;padding:0;border:0}.hist .hday th{display:block;padding:18px 0 6px}
-.hist .p{order:1;grid-column:1/3}.hist .f{order:2;text-align:right}.hist .w{order:3;grid-column:1/-1}.hist .g{order:4;font-size:12px;color:var(--ink3)}.hist .b{order:5;text-align:right}.hist .t{order:4;font-size:12px}.f>small{max-width:240px}
+.hist .p{order:1;grid-column:1/3}.hist .f{order:2;text-align:right}.hist .w{order:3;grid-column:1/-1}.hist .g{order:4;font-size:12px;color:var(--ink3)}.hist .g .amt{white-space:normal;overflow-wrap:anywhere}.hist .b{order:5;text-align:right}.hist .t{order:4;font-size:12px}.f>small{max-width:240px}
 ${stackedTable(".recon")}}
 @media (min-width:1001px) and (max-width:1180px){.moves .filters{grid-template-columns:1fr 1fr}.moves .field.grow{grid-column:1/-1}}
 @media (max-width:860px){main{padding:20px 16px 32px;gap:28px}.top{grid-template-columns:minmax(0,1fr)}.sum{max-width:420px}.recent{columns:1}}
@@ -760,7 +760,7 @@ ${stackedTable(".recon")}}
 .end{gap:1px}.bowl{width:20px}.el{font-size:12px}.el b{font-size:13px}.el small{display:none}.el em{font-size:11px;line-height:1.2}
 .strip{padding-left:28px}.cut{left:calc(28px + (100% - 28px)/var(--n)*var(--a));width:calc((100% - 28px)/var(--n)*var(--w))}.strip b{font-size:10px}.strip b small{font-size:9px}.strip .sparse b{visibility:hidden}.plot em{font-size:11px}
 .strip-bar h2{width:100%}.seg-nav a{padding:6px 9px}.rank th,.rank td{padding-inline:4px}.rank tr>:last-child:nth-child(5){display:none}
-.f>small{max-width:150px}.recon .is{flex:0 0 100%;margin:0;text-align:left}.how{margin-top:-14px}.chan{height:92px}.chan li{padding-left:8px}.chan b{font-size:19px}.chan span{font-size:11px;line-height:1.2}}
+.f>small{max-width:150px}.hist .g{font-size:11px}.recon .is{flex:0 0 100%;margin:0;text-align:left}.how{margin-top:-14px}.chan{height:92px}.chan li{padding-left:8px}.chan b{font-size:19px}.chan span{font-size:11px;line-height:1.2}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 @media (forced-colors:active){.lay path,.lay rect,.plot i{forced-color-adjust:none}}
 .moves{display:grid;gap:14px;scroll-margin-top:12px}.moves h3{margin:0;font-size:15px;font-weight:600}.moves .panel{border-color:transparent;padding:16px 18px}.moves .panel-title{margin-bottom:8px;align-items:baseline}.moves .note{margin:0;font-size:13px}.moves .filters{margin:0}.moves .muted{font-size:13px;max-width:92ch}.moves .users td{border-top:1px solid var(--line)}.moves .empty{padding:14px 0;border:0;text-align:left}
