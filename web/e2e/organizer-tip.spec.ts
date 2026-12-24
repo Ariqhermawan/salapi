@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { organizerTipCopy } from "../lib/i18n/organizer-tip";
 import type { Locale } from "../lib/i18n/config";
-import { readyBar } from "./helpers";
+import { readyBar, tapThrough } from "./helpers";
 
 // The organizer Tip flow on the real /organizer/<handle>/tip route, against the harness organizer
 // (lib/server/e2eHarness.ts harnessTipOrganizer). Every Server Action is intercepted: nothing moves on Testnet.
@@ -288,6 +288,22 @@ for (const locale of ["tl", "vi"] as const) {
     await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-anonymous-${locale}-360x640.png`) });
   });
 }
+
+test("one tap too many on the disaster relief sheet over Confirm tip sends nothing", async ({ page }) => {
+  const { calls, main, c } = await openTip(page, { usdc: true });
+  await main.locator("#tip-amount").fill("5");
+  await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+  const confirm = readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true });
+  await expect(confirm).toBeEnabled();
+  await page.getByTestId("tip-review").locator('[data-tip-row="vault"] button').click();
+  const sheet = page.getByRole("dialog", { name: c("Disaster relief") });
+  await expect(sheet).toBeVisible();
+  await tapThrough(sheet.getByRole("button", { name: "Got it", exact: true }), c("Confirm tip"));
+  await expect(confirm).toBeEnabled();
+  expect(calls.confirm).toEqual([]);
+  await confirm.click();
+  await expect.poll(() => calls.confirm.length).toBe(1);
+});
 
 test("quick taps on Review tip send nothing, one on the review that was read does", async ({ page }) => {
   await page.clock.install();

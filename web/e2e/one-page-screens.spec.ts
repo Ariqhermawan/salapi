@@ -4,6 +4,7 @@ import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
 import { REFERRAL_HIDDEN } from "../lib/referral";
+import { readyDonate } from "./helpers";
 
 // A screen the source designs as one page never scrolls (owner decision, docs/product/plan-v42.md "Motion dan layar
 // tampil utuh", 10 Dec 2026). Such a screen marks its root `data-one-page`, and its drawings give way first
@@ -376,7 +377,7 @@ async function giveOnePage(scope: Scope, locale: Locale) {
   await scope.getByTestId("cause-v2-show-username").getByRole("checkbox").check();
   await expect.poll(() => onePage(scope), { message: `${locale} Donate, anonymous`, timeout: 10_000 }).toBe("ok");
 
-  await scope.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(scope).click();
   await expect(scope.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
   await scope.locator("#app-content [data-bare]").evaluate(photo => photo.removeAttribute("data-bare"));
   await expect.poll(() => onePage(scope), { message: `${locale} Thank you`, timeout: 10_000 }).toBe("ok");
@@ -475,7 +476,7 @@ test.describe("a gift in the web version's two sides", () => {
       await expect.poll(() => onePage(page), { message: "under a dollar", timeout: 10_000 }).toBe("ok");
 
       await page.getByTestId("cause-v2-donation-amount").fill("70");
-      await confirm.click();
+      await readyDonate(page).click();
       await expect(page.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
       await expect(side).toHaveCount(0);
       expect((await page.locator(".sl-app-frame").boundingBox())!.width, "Thank you is the phone column").toBe(480);

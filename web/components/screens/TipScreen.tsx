@@ -468,7 +468,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
         {error ? <p role="alert" className={donate.error}>{error}</p> : null}
       </div>
       {/* Where Review tip was. */}
-      <CtaBar approves={`${review.asset} ${review.units}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
+      <CtaBar approves={`${review.asset} ${review.units} ${review.routed} ${vaultInfo}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
       {/* The tip leaves the vault's part at once, so the sheet leaves out the donation escrow's line. */}
       <DonorFeeInfo open={vaultInfo ? "vault" : null} onClose={() => setVaultInfo(false)} vaultAmount={routedSplit ? formatUsdcExact(routedSplit.vault) : "—"}
         vaultLabel={c("From this tip")} escrow={false} />

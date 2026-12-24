@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyDonate } from "./helpers";
 
 // Owner's QA, 17 Dec 2026 (00:30 WIB, 1707 × 932): Quick donate's Amount step had a 457 px frame under the organizer and
 // Recent donations, so its $2…$20 chips and Pay from sat under the pinned Review donation. Since K2 (19 Dec 2026) the
@@ -208,7 +209,7 @@ for (const [width, height, locale] of SHORT) {
     // Thank you: the popup drops the organizer card, so the frame grows by its room. The harness cause has no cover;
     // a real one has, so the gift card keeps the photo's room.
     await page.locator("iframe[data-fit]").evaluate((element, grow) => { (element as HTMLElement).style.height = `${(element as HTMLElement).offsetHeight + grow}px`; }, organizer);
-    await donate.getByTestId("cause-v2-confirm-donation").click();
+    await readyDonate(donate).click();
     await expect(donate.getByTestId("cause-v2-donation-done")).toBeVisible({ timeout: 30_000 });
     await donate.locator('[data-testid="cause-v2-donation-status"] [data-bare]').evaluate(photo => photo.removeAttribute("data-bare"));
     // The photo gives back the room the comment card takes on the next frame (CauseV2DonationScreen's measured fit).

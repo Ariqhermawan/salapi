@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { readyDonate } from "./helpers";
 
 const local = (baseURL: string | undefined) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname);
 
@@ -199,7 +200,7 @@ for (const show of [true, false]) test(`Donate names a donor with a @username by
     await expect(anonymous).toBeChecked();
     await expect(row).not.toContainText("rina_p");
   }
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low." })).toBeVisible();
   expect(confirms).toEqual([["intent-1", show]]);
 });
@@ -255,7 +256,7 @@ test("Claim a username opens the claim form in a sheet over Donate: focus stays 
   // Nothing was claimed: the amount is unchanged and Donate sends it, still Anonymous.
   await expect(page.getByRole("img", { name: "$9.30", exact: true })).toBeVisible();
   await expect(page.getByTestId("cause-v2-show-username").getByRole("checkbox")).not.toBeChecked();
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low." })).toBeVisible();
   expect(confirms).toEqual([["intent-1", false]]);
 });
@@ -364,7 +365,7 @@ test("a confirm rejected with a hash but not pending (tx_insufficient_fee) stays
   await page.goto("/qa-cause-v1-detail?surface=donate&amount=10");
   const confirm = page.getByTestId("cause-v2-confirm-donation");
   await expect(confirm).toBeEnabled();
-  await confirm.click();
+  await readyDonate(page).click();
   await expect(page.getByRole("alert").filter({ hasText: "The Stellar network fee was too low. Nothing was moved; review it again." })).toBeVisible();
   expect(confirms).toHaveLength(1);
   await expect(page).not.toHaveURL(/\/success/);

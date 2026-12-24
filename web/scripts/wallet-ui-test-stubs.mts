@@ -12,7 +12,7 @@ import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
-  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy"] as const;
+  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy", "Guarded"] as const;
 
 /** What the isolated wallet harnesses answer for the person's own photo; a test sets it and resets it to null. */
 export const walletUiState: { ownPhoto: string | null } = { ownPhoto: null };

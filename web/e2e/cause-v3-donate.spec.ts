@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyDonate, tapThrough } from "./helpers";
 
 // DESIGN.md PR-09: donating to a USDC cause on the real `/donate/v3-90001` routes (the dev/CI harness twin [C21]). The
 // harness cookies set the wallet: `salapi_e2e_balance` is the XLM that pays the network fee, `salapi_e2e_usdc` the Circle
@@ -95,7 +96,7 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   await expect(page.getByText(/Network fee|You send/)).toHaveCount(0);
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(0);
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);
@@ -113,7 +114,7 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
     ? route.abort("connectionreset") : route.fallback());
   await page.goto("/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   // The read-back cannot be read: Donate waits, saying so, and nothing is sent again.
   await expect(page.getByText("Donation status could not be verified. Check it before trying again.")).toBeVisible();
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
@@ -126,7 +127,7 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   // A lost answer read back at once opens Thank you in place.
   await page.goto("/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
   expect(calls.filter(call => call.name === "causeV2CheckDonation")).toHaveLength(3);
@@ -175,7 +176,7 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   await expect(pill).toHaveText("Extra tip $1");
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$11.00", exact: true })).toBeVisible();
   await expect(page.getByText("incl. $1 tip")).toBeVisible();
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByTestId("cause-v2-tip-status")).toHaveAttribute("data-state", "sent");
   const names = calls.map(call => call.name).filter(name => /Donation|OrganizerTip$/.test(name) && name !== "causeV2CancelDonation");
@@ -183,6 +184,24 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);
   // The tip goes to the organizer's own wallet, shown by name as the donation was (Donate anonymously left unticked).
   expect(calls.find(call => call.name === "prepareOrganizerTip")?.args).toEqual(["harness_org", { asset: "USDC", usd: "1.00" }, organizer, true]);
+});
+
+// 24 Dec 2026: Donate lies under the sheets' last buttons, and it pays in one tap.
+test("USDC cause: one tap too many on a sheet over Donate sends nothing", async ({ page, baseURL }) => {
+  await wallet(page, baseURL, "500000000");
+  const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true }), sent = () => calls.filter(call => call.name === "causeV2PrepareDonation");
+  await page.goto("/donate/v3-90001?amount=10");
+  await expect(readyDonate(page)).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId("cause-v2-tip-pill").click();
+  await tapThrough(page.getByRole("dialog").getByRole("button", { name: "No tip" }), "Donate");
+  await expect(readyDonate(page)).toBeEnabled();
+  expect(sent()).toHaveLength(0);
+  await page.getByRole("button", { name: "What is the disaster relief share?" }).click();
+  await tapThrough(page.getByRole("dialog").getByRole("button", { name: "Got it" }), "Donate");
+  await expect(readyDonate(page)).toBeEnabled();
+  expect(sent()).toHaveLength(0);
+  await readyDonate(page).click();
+  await expect.poll(() => sent().length).toBe(1);
 });
 
 // salapi.app, 20 Dec 2026: Ariq's $2 tip went through, but its Confirm was answered a second time ("already used") and the
@@ -208,7 +227,7 @@ test("USDC cause: a tip whose Confirm answers with an earlier submission is chec
     const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
     await sheet.getByRole("button", { name: "$1", exact: true }).click();
     await sheet.getByRole("button", { name: "Add $1 tip" }).click();
-    await page.getByTestId("cause-v2-confirm-donation").click();
+    await readyDonate(page).click();
     const status = page.getByTestId("cause-v2-tip-status");
     await expect(status).toHaveAttribute("data-state", state);
     await expect(page.getByTestId("cause-v2-tip-retry"), state).toHaveCount(0);
@@ -238,7 +257,7 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
   await page.getByTestId("cause-v2-tip-pill").click();
   await page.getByTestId("cause-v2-tip-amount").fill("1");
   await page.getByTestId("cause-v2-tip-add").click();
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.getByTestId("cause-v2-tip-status")).toHaveAttribute("data-state", "sent");
   const card = page.getByTestId("cause-donor-comment-add");
   await expect(card).toBeVisible();
@@ -324,7 +343,7 @@ test("USDC cause: a server USDC shortfall (the network fee) is said under the am
     error: "Network fees are running low. Contact Salapi support." } });
   await page.goto("/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.getByText("Network fees are running low. Contact Salapi support.", { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/\/success/);
 });
@@ -369,7 +388,7 @@ test("USDC cause: Donate shows Sending, then Still sending after 15 s, then Than
   page.on("request", request => { if (request.method() === "GET" && /\/donate\/v3-90001\/success/.test(request.url())) pageLoads.push(request.url()); });
   await page.goto("/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   const sending = page.getByTestId("cause-v2-donate-sending");
   await expect(sending).toBeVisible();
   await expect(sending.getByRole("heading", { name: "Sending $10 to Harness cause for flow navigation" })).toBeVisible();

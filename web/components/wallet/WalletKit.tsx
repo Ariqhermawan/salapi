@@ -3,7 +3,7 @@
 // Thin React ports of the v4.2 source pieces the wallet screens share: ScreenHeader, Button, the pinned
 // .cta-bar, Card/Rows/ListRow, FieldHint, SuccessMark, SwapIcon, CopyRow, Chip, MethodCard, EmptyState,
 // Doodle and BottomSheet. Markup and class names follow src/components/*; styles are WalletKit.module.css.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
@@ -118,6 +118,13 @@ export function CtaBar({ children, note, approves }: { children: ReactNode; note
 function Bar({ children, note, approves }: { children: ReactNode; note?: ReactNode; approves?: string }) {
   const bar = useRef<HTMLDivElement>(null), guard = usePressGuard(bar, approves !== undefined, approves ?? "");
   return <div ref={bar} className={styles.ctaBar} data-wallet-cta="true" {...approves === undefined ? {} : guard}>{note ? <p role="status">{note}</p> : null}{children}</div>;
+}
+
+/** The same guard for a screen's own panel. `on` is false while a sheet lies over it: a sheet that slides away lets the next
+ *  tap through, and one more tap on its last button would approve what is under it. */
+export function Guarded({ on = true, step = "", ...div }: { on?: boolean; step?: string } & ComponentProps<"div">) {
+  const node = useRef<HTMLDivElement>(null);
+  return <div {...div} {...usePressGuard(node, on, step)} ref={node} />;
 }
 
 export function Card({ children, center, className }: { children: ReactNode; center?: boolean; className?: string }) {
