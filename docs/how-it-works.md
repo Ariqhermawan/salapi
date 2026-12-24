@@ -47,9 +47,12 @@ costs themselves. Their own pay waits for proof.
   each tip. After the refund year, so does what nobody claimed, and any fee or tip
   that no proof ever opened.
 
-On 23 December 2026 the Salapi team tested the full cycle: a gift of 50 USDC with a
-2 USDC tip, two withdrawals sent on to a practice account that stands in for an
-exchange, proof, and the organizer's claim. That test ran on
+On 24 December 2026 the Salapi team tested the full cycle on this contract with
+[one test cause](https://salapi.app/cause/v5-1): a gift of 50 USDC, three withdrawals
+sent on to a practice account that stands in for an exchange, photos, and the
+organizer's fee, once to that practice account and once to their own wallet. The gift
+came from the organizer's own test account. A gift with a 2 USDC tip was tested on
+23 December, on
 [an earlier v5 contract](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2),
 which still paid 1% to the shared disaster fund. The contract in use now does not.
 
