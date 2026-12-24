@@ -109,6 +109,9 @@ test("an assigned partner opens a partner wallet's page by the reference they ca
   assert.deepEqual([(await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).to, partnerWalletPath(partner)], [null, `/ngo/${partner}`]);
   for (const query of [{}, { partner: "other" }] as Record<string, string>[]) assert.equal((await accepts("ngo/[id]", query, PARAMS)).to, "/causes");
   assert.equal((await pages()("ngo/[id]", { partner: "storm-2026" }, PARAMS)).to, `/signin?${new URLSearchParams({ next: link.pathname + link.search })}`);
+  // Nobody contributes there while it is hidden, and it offers to again with the switch off.
+  assert.equal((await accepts("ngo/[id]", Object.fromEntries(link.searchParams), PARAMS)).props?.contribute, false);
+  assert.equal((await pages({ hidden: false })("ngo/[id]", {}, PARAMS)).props?.contribute, true);
   // Both screens a partner reads draw the wallets with that link.
   for (const file of ["DisasterPartnersV4", "screens/TransparencyScreen"]) {
     const screen = readFileSync(new URL(`../components/${file}.tsx`, import.meta.url), "utf8");
@@ -194,6 +197,32 @@ test("a gift already made keeps its receipt: the amount and its Stellar link, no
   }
   assert.match(show(true, "USDC", false), /Open Activity/);
   assert.match(show(false, "USDC", false), /Open the vault/);
+});
+
+test("an NGO's page offers no gift to a pool that takes none, and still takes a report", () => {
+  const show = (contribute: boolean, locale: string) => {
+    const { default: Screen } = appRequire({ globals: { document: {}, window: { location: { search: "" } } }, stubs: {
+      "@remixicon/react": new Proxy({}, { get: () => () => null }), "@phosphor-icons/react/dist/csr/Flag": { Flag: () => null },
+      "next/navigation": { useRouter: () => ({ push() {}, replace() {} }) }, "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
+      "@/components/I18nProvider": { useT: () => ({ locale, currency: "en" }) }, "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => true },
+      "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: { status: "unavailable" } }) },
+      "@/lib/ui/useXlmValuesAtTime": { useXlmValuesAtTime: () => ({ figure: () => null }) },
+      "@/components/screens/CauseOrganizerParts": { CauseScreenHeader: () => null }, "@/components/screens/CauseV1DetailScreen": { CauseV1ReportSheet: () => null },
+      "@/components/ui/kit": { Ico: new Proxy({}, { get: () => () => null }), PoweredByStellar: () => null },
+    } })<{ default: React.ComponentType<Record<string, unknown>> }>("@/components/screens/DisasterRecipientScreen");
+    return renderToStaticMarkup(React.createElement(Screen, { address: partner, vaultKey: "legacy-v4", contribute }));
+  };
+  for (const locale of LOCALES) {
+    const copy = disasterVaultCopy(locale), hidden = show(false, locale), open = show(true, locale);
+    for (const words of [`>${copy("Donate")}</button>`, copy("Donations go to the shared Disaster Vault.")]) {
+      assert.ok(!hidden.includes(words), `${locale}: ${words}`);
+      assert.ok(open.includes(words), `${locale}: ${words} is back with the switch off`);
+    }
+    // Alone in its row, Report says its name instead of being a flag beside an empty space.
+    const report = copy("Report this NGO");
+    assert.ok(hidden.includes(`${report}</button>`), locale);
+    assert.ok(open.includes(`aria-label="${report}"`) && !open.includes(`${report}</button>`), locale);
+  }
 });
 
 test("a disaster's cause shows its aid groups without the pool's 20%, which is not a share of that cause", () => {

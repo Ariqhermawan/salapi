@@ -179,7 +179,7 @@ test("every sentence is there in four languages, with the same figures and no da
 
 test("Donate never promises a refund: those words are only on a cause whose refunds are open, and every sentence for donors is on a screen", () => {
   const read = (name: string) => readFileSync(new URL(`../components/${name}.tsx`, import.meta.url), "utf8");
-  const donating = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen"].map(read).join("\n"), page = ["cause-v5/DonorScreen", "cause-v5/RefundCard"].map(read).join("\n");
+  const donating = ["cause/DonorFeeInfo", "cause-v5/DonateAfter", "cause-v5/DonateScreen"].map(read).join("\n"), page = ["cause-v5/DonorScreen", "cause-v5/MoneyWent", "cause-v5/RefundCard"].map(read).join("\n");
   const screens = donating + page;
   assert.doesNotMatch(donating, /cause-v5-(?:refund|returns)/);
   for (const english of Object.keys(CAUSE_V5_RETURNS_COPY)) assert.ok((page + read("cause-v5/ManageScreen")).includes(JSON.stringify(english)), `unused: ${english}`);
