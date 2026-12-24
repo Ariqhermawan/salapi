@@ -8,6 +8,7 @@ export const CAUSE_HISTORY_COPY = {
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
   "Has not arrived yet": ["Hindi pa dumarating", "Belum sampai", "Chưa đến nơi"],
   "{amount} moved to Personal": ["{amount} nailipat sa Personal", "{amount} dipindahkan ke Personal", "Đã chuyển {amount} sang Personal"],
+  "{amount} sent to your exchange": ["{amount} naipadala sa exchange mo", "{amount} dikirim ke exchange kamu", "Đã gửi {amount} đến sàn của bạn"],
   "Stage {n}": ["Stage {n}", "Tahap {n}", "Giai đoạn {n}"],
   "Receipt": ["Receipt", "Bukti transaksi", "Biên lai"],
   "Photos added": ["Na-add na ang photos", "Foto ditambahkan", "Đã thêm ảnh"],

@@ -71,6 +71,26 @@ test("the organizer also reads what of their fee and tips moved to Personal, as 
   await assert.rejects(ownRead(w), "someone else's cause");
 });
 
+test("fee and tips that went on to the exchange say so, once each, and are never called moved to Personal when nobody could read where they went", async () => {
+  const w = world();
+  w.chain.income = 3_000_000n;
+  await withdraw(w);
+  assert.ok((await w.actions.causeV5MarkSeen(String(w.rows()[0].id))).ok);
+  prove(w);
+  const ready = await w.actions.causeV5PrepareIncomeSend("v5-7");
+  assert.ok(ready.ok);
+  assert.ok((await w.actions.causeV5ConfirmIncomeSend(ready.intentId)).ok);
+  const own = async () => (await ownRead(w)).filter(item => item.kind === "moved").map(({ units, exchange, underway, hash }) => ({ units, exchange, underway, hash }));
+  const [saved] = w.sends(), units = String(w.chain.claimed);
+  assert.deepEqual(await own(), [{ units, exchange: true, underway: undefined, hash: saved.forward_hash }]);
+  saved.status = "sending";
+  assert.deepEqual(await own(), [{ units, exchange: undefined, underway: true, hash: saved.claim_hash }]);
+  saved.status = "held";
+  assert.deepEqual(await own(), [{ units, exchange: undefined, underway: undefined, hash: saved.claim_hash }], "it stands in the Personal wallet");
+  w.chain.broken.add("cause_v5_income_sends:read");
+  await assert.rejects(ownRead(w));
+});
+
 test("a history that could not be read is never an empty one, and only a whole one is kept at the edge", async () => {
   const w = world();
   await withdraw(w); prove(w);
@@ -183,6 +203,8 @@ test("every word of the list is in four languages, keeps its figures, and names 
   const slots = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort().join();
   for (const [english, words] of Object.entries(CAUSE_HISTORY_COPY)) for (const text of [english, ...words]) {
     assert.equal(slots(text), slots(english), `${english} → ${text}`);
-    assert.doesNotMatch(text, /[–—]|\bQA\b|exchange|memo|vault/i, text);
+    assert.doesNotMatch(text, /[–—]|\bQA\b|memo|vault/i, text);
+    // The organizer's own fee and tips are never in the public list.
+    if (english !== "{amount} sent to your exchange") assert.doesNotMatch(text, /exchange/i, text);
   }
 });

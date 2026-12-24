@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { causeV2RouteId, causeV5RouteId } from "@/lib/cause-deployment";
+import { savedSends } from "@/lib/cause-v5-income";
 import { causeStageHistory, causeV5History, newestFirst, publicCauseHistory, type CauseHistoryItem } from "@/lib/cause-history";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
@@ -53,17 +54,22 @@ export async function readPublicCauseHistory(routeId: string): Promise<CauseHist
   return causeStageHistory({ key: route.key, contractId, campaign, operations: rowsOf(operations), notes });
 }
 
-/** A Cause v5's history for its own organizer: also the money on its way, and the fee and tips that moved to Personal. */
+/** A Cause v5's history for its own organizer: also the money on its way, and where the fee and tips went. */
 export async function readOwnCauseHistory(routeId: unknown): Promise<CauseHistoryItem[]> {
-  const { contractId, campaign } = await readOrganizerCause(routeId);
+  const { contractId, campaign, income } = await readOrganizerCause(routeId);
+  // Unread, some of what was claimed may be at the exchange: none of it is called moved to Personal.
+  if (income === null && campaign.incomeClaimed > 0n) throw new Error(UNREAD);
+  const sends = savedSends(income).flatMap((row): CauseHistoryItem[] => row.amount === null ? [] : [{ id: `moved:${row.claimHash}`, kind: "moved", at: row.at, units: row.amount.toString(),
+    ...(row.status === "sent" ? { exchange: true, hash: row.forwardHash ?? row.claimHash } : { ...(row.status === "sending" ? { underway: true } : {}), hash: row.claimHash }) }]);
   const [events, claims] = await Promise.all([causeV5Events({ contractId, campaign }), campaign.incomeClaimed === 0n ? { data: [], error: null }
     : saved("cause_campaign_v2_operations", "transaction_hash,amount_stroops,confirmed_at", contractId, campaign.id.toString())
       .eq("action", "claim_fee").order("confirmed_at", { ascending: false }).limit(50).abortSignal(AbortSignal.timeout(4_000))]);
-  const moved = rowsOf(claims).flatMap((row): CauseHistoryItem[] => {
+  const claimed = rowsOf(claims).flatMap((row): CauseHistoryItem[] => {
     const { transaction_hash: hash, amount_stroops: units } = row, at = Date.parse(String(row.confirmed_at));
     return typeof hash === "string" && typeof units === "string" && /^[1-9]\d{0,38}$/.test(units) && Number.isFinite(at)
       ? [{ id: `moved:${hash}`, kind: "moved", at, units, hash }] : [];
   });
+  const moved = [...sends, ...claimed.filter(item => !sends.some(send => send.id === item.id))];
   // The contract knows the sum of every move; one we have no record of still shows, without its date.
   const rest = campaign.incomeClaimed - moved.reduce((sum, item) => sum + BigInt(item.units!), 0n);
   return newestFirst([...causeV5History(events), ...moved, ...(rest > 0n ? [{ id: "moved", kind: "moved" as const, at: null, units: rest.toString() }] : [])]);

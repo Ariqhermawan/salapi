@@ -39,7 +39,7 @@ export default function CauseHistory({ items, none, onRetry, amount = item => fo
     <ul className={styles.log} data-testid="cause-history">{(all ? items : items.slice(0, SHOWN)).map(item => {
       const Icon = ICON[item.kind], { photos } = item;
       const what = item.kind === "proof" ? c("Photos added")
-        : c(item.kind === "moved" ? "{amount} moved to Personal" : item.underway ? "{amount} on its way" : "{amount} withdrawn", { amount: amount(item) });
+        : c(item.underway ? "{amount} on its way" : item.exchange ? "{amount} sent to your exchange" : item.kind === "moved" ? "{amount} moved to Personal" : "{amount} withdrawn", { amount: amount(item) });
       const about = [ready && item.at ? formatCauseDate(item.at / 1000, locale, { withYear: false, withTime: true }) : "", item.underway ? c("Has not arrived yet") : "",
         item.stage ? c("Stage {n}", { n: item.stage }) : "", item.note ? withdrawalNoteText(item.note, locale) : ""].filter(Boolean).join(" · ");
       return <li key={item.id} data-kind={item.kind}>

@@ -19,6 +19,8 @@ export type CauseHistoryItem = {
   note?: string;
   /** The money left the cause and has not arrived yet. */
   underway?: true;
+  /** The fee and tips went on from the Personal wallet to the organizer's exchange. */
+  exchange?: true;
   /** Empty when Salapi can't show them now. */
   photos?: string[];
   /** Cause v2 to v4, from 1; none when the cause has one stage. */

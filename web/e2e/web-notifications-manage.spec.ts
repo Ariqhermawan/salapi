@@ -156,6 +156,7 @@ test("Your causes on a computer: rows with the balances beside them, their sheet
   await page.getByRole("button", { name: /^Done/ }).click();
   await page.locator('[data-cause="v5-4"]').getByTestId("cause-balances").click();
   await expect(sheet.getByTestId("cause-history").getByRole("listitem").first()).toContainText("$148.10 moved to Personal");
+  await expect(sheet).toContainText("Already moved out of this cause.");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
 
