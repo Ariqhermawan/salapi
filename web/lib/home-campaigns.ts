@@ -46,7 +46,8 @@ export type HomeCause = {
 };
 export type HomeCauseOrganizer = { wallet: string; handle: string | null; place: string };
 
-export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
+/** `partial`: the server could not read one of the causes on Stellar, so the list is short (lib/cause-v2-catalog.ts). */
+export type HomeCauseCatalog = { causes: HomeCause[]; now: string; partial?: true };
 /** One namespace's catalog as read, with its phase-only listing [C8]: Home keeps only listed `current` namespaces. */
 type HomeNamespaceCatalog = HomeCauseCatalog & { listing: CauseCatalogListing };
 /** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
@@ -58,6 +59,8 @@ const DAY = 86_400n;
 /** Prototype `LiveTicker`: eight causes at most, two donations each. */
 export const HOME_TICKER_CAUSES = 8;
 export const HOME_TICKER_PER_CAUSE = 2;
+/** The web version's cause popup: the newest gifts of its one cause (Ariq, 25 Dec 2026: four, not the strip's two). */
+export const CAUSE_POPUP_ROWS = 4;
 const UNSIGNED = /^(?:0|[1-9]\d{0,19})$/;
 const AMOUNT = /^(?:0|[1-9]\d{0,38})$/;
 const CONTRACT = /^C[A-Z2-7]{55}$/;
@@ -151,15 +154,15 @@ function visibleDonation(value: unknown, now: string): value is HomePublicDonati
     && typeof value.display.handle === "string" && /^[a-z0-9_]{3,32}$/.test(value.display.handle));
 }
 
-/** A cause's shown donations: only the valid ones, newest first, no repeat, two at most. Only the fields the strip
- *  prints are kept, so nothing else a server might send reaches the screen. */
-function publicDonations(value: unknown, now: string): HomePublicDonation[] {
+/** A cause's shown donations: only the valid ones, newest first, no repeat, two at most (`rows`). Only the fields the
+ *  strip prints are kept, so nothing else a server might send reaches the screen. */
+function publicDonations(value: unknown, now: string, rows = HOME_TICKER_PER_CAUSE): HomePublicDonation[] {
   if (!Array.isArray(value)) return [];
   const added = new Set<string>();
   return value.filter(item => visibleDonation(item, now))
     .sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt)))
     .filter(item => !added.has(item.id) && added.add(item.id))
-    .slice(0, HOME_TICKER_PER_CAUSE)
+    .slice(0, rows)
     .map(({ id, amountStroops, createdAt, display }) => {
       const photoUrl = display.kind === "public_handle" ? publicAccountPhotoUrl(display.photoUrl, display.handle) : null;
       return { id, amountStroops, createdAt, display: display.kind === "public_handle"
@@ -212,7 +215,7 @@ export async function readPublicHomeCauses(abort: AbortSignal) {
   // are not read at all. Otherwise (the rollout off, or v3 failing) every namespace is read exactly as before.
   const v3 = await readHomeUsdcPages(signal).catch((error: unknown) => ({ error }));
   if (!("error" in v3) && v3.listing.listed && v3.listing.role === "current")
-    return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now };
+    return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now, ...shortOf([v3]) };
   const v1 = readHomeCausePages(async before => {
     const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
@@ -227,6 +230,7 @@ export async function readPublicHomeCauses(abort: AbortSignal) {
     return {
       causes: current.flatMap(catalog => catalog.causes).sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
       now: listed.reduce((latest, catalog) => BigInt(catalog.now) > BigInt(latest) ? catalog.now : latest, "0"),
+      ...shortOf(current),
     };
   });
 }
@@ -301,10 +305,14 @@ async function readCatalogPageListing(url: string, signal: AbortSignal, key: Cau
   if (!response.ok) throw new Error("Cause catalog unavailable");
   const result: unknown = await response.json();
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
-  if (!page || !Array.isArray(page.causes)) throw new Error("Cause catalog unavailable");
+  // A page with nothing on it because a cause could not be read never says there is none.
+  if (!page || !Array.isArray(page.causes) || !page.causes.length && record(result) && result.partial === true)
+    throw new Error("Cause catalog unavailable");
   return { page, listing: causeCatalogListing(result, key) };
 }
 
+/** `partial` when any of these lists is. */
+const shortOf = (lists: readonly { partial?: true }[]): { partial?: true } => lists.some(list => list.partial) ? { partial: true } : {};
 const latestNow = (pages: readonly { now: string }[]) => pages.reduce((latest, page) => BigInt(page.now) > BigInt(latest) ? page.now : latest, "0");
 
 /** The USDC causes as one namespace: v3 and v4 (K14) share the phase's listing rule, so v3's page speaks for both. v5 has
@@ -312,7 +320,7 @@ const latestNow = (pages: readonly { now: string }[]) => pages.reduce((latest, p
  *  share an id. Any one failing fails them all, so a cause never drops out without a word. */
 async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCatalog> {
   const pages = await Promise.all((["v3", "v4", "v5"] as const).map(key => readHomeCauseV2Pages(signal, key)));
-  return { causes: pages.flatMap(page => page.causes), now: latestNow(pages), listing: pages[0].listing };
+  return { causes: pages.flatMap(page => page.causes), now: latestNow(pages), listing: pages[0].listing, ...shortOf(pages) };
 }
 
 /** One catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. */
@@ -338,6 +346,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | 
   let contractId = "";
   let now = "0";
   let offset = 0;
+  let partial = false;
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
     // The browse scope, the very URL the Causes page asks, so both screens share one edge copy; Home keeps the open
@@ -360,7 +369,8 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | 
     now = page.now;
     // The pages are kept apart and may be of different ages: a cause launched between them puts one cause on both.
     for (const cause of homePageCauses(page.causes, now, key)) if (!causes.has(cause.id)) causes.set(cause.id, cause);
-    if (page.nextOffset === null) return { causes: [...causes.values()], now, listing };
+    partial ||= record(result) && result.partial === true;
+    if (page.nextOffset === null) return { causes: [...causes.values()], now, listing, ...(partial ? { partial } : {}) };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % V2_PAGE_SIZE !== 0)
       throw new Error("Cause v2 catalog cursor did not advance");
@@ -389,7 +399,8 @@ export function homeTickerDonations<T extends HomeCause>(causes: readonly T[], d
 
 /** Read `/api/public/cause-campaign-v2|v3/recent-donations` strictly: only the causes asked for, only valid donations.
  *  `key` is the namespace that answered; a page that names another deployment is refused. */
-export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey | "v5" = "v2"): Map<string, HomePublicDonation[]> {
+export function parseHomeRecentDonations(result: unknown, requested: readonly string[], key: CauseV2RouteKey | "v5" = "v2",
+  rows = HOME_TICKER_PER_CAUSE): Map<string, HomePublicDonation[]> {
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
   if (!page || !unsigned(page.now) || !Array.isArray(page.causes) || page.deployment !== undefined && page.deployment !== key)
     throw new Error("Recent donations unavailable");
@@ -399,26 +410,28 @@ export function parseHomeRecentDonations(result: unknown, requested: readonly st
     if (!record(item) || typeof item.id !== "string" || !/^[1-9]\d{0,19}$/.test(item.id)) continue;
     const id = `${key}-${item.id}`;
     if (!wanted.has(id) || donations.has(id)) continue;
-    const shown = publicDonations(item.recentDonors, page.now);
+    const shown = publicDonations(item.recentDonors, page.now, rows);
     if (shown.length) donations.set(id, shown);
   }
   return donations;
 }
 
 /** The LIVE strip's donations for the Cause v2 to v5 causes among the first eight open ones, one read per namespace that
- *  has any; none asked, none read. `at`: the pushed moment of a new gift, read past the edge's older copy. */
-export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal, at = ""): Promise<HomeRecentDonations> {
+ *  has any; none asked, none read. `at`: the pushed moment of a new gift, read past the edge's older copy. `rows`: more of
+ *  one cause's gifts, for its popup (CAUSE_POPUP_ROWS); each `id` is then its transaction hash. */
+export async function readHomeRecentDonations(openCauses: readonly { id: string }[], abort: AbortSignal, at = "",
+  rows = HOME_TICKER_PER_CAUSE): Promise<HomeRecentDonations> {
   const ticker = homeTickerCauses(openCauses);
   const groups = (["v2", "v3", "v4", "v5"] as const).map(key => ({ key,
     ids: ticker.flatMap(cause => new RegExp(`^${key}-[1-9]\\d{0,19}$`).test(cause.id) ? [cause.id] : []) })).filter(group => group.ids.length);
   if (!groups.length) return new Map();
   const signal = AbortSignal.any([abort, AbortSignal.timeout(20_000)]);
   const pages = await Promise.all(groups.map(async ({ key, ids }) => {
-    const response = await fetch(`/api/public/${causeApiNamespace(key)}/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}${/^\d{1,13}$/.test(at) ? `&at=${at}` : ""}`, {
+    const response = await fetch(`/api/public/${causeApiNamespace(key)}/recent-donations?ids=${ids.map(id => id.slice(3)).join(",")}${/^\d{1,13}$/.test(at) ? `&at=${at}` : ""}${rows === HOME_TICKER_PER_CAUSE ? "" : `&rows=${rows}`}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Recent donations unavailable");
-    return parseHomeRecentDonations(await response.json(), ids, key);
+    return parseHomeRecentDonations(await response.json(), ids, key, rows);
   }));
   return new Map(pages.flatMap(page => [...page]));
 }

@@ -3,7 +3,7 @@
 import { RiChat3Line, RiHeart3Fill } from "@remixicon/react";
 import NumberFlow from "@number-flow/react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import AccountAvatar from "@/components/AccountAvatar";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { causeDonorCommentRemove, causeDonorCommentSave, causeDonorCommentState, causeDonorComments } from "@/app/cause-donor-comment-actions";
@@ -181,25 +181,38 @@ export function CauseRowComment({ routeId, transactionHash, comment, mine, free,
     onPosted={onChange} onRefused={onChange} /> : null;
 }
 
-/** The web story popup's newest few comments, read only, and nothing while there are none. On the cause page itself
- *  (C14, phone) `onSeeAll` opens its own Activity tab in place instead of loading the page again. */
-export default function CauseDonorComments({ routeId, preview = 3, className, onSeeAll }: {
-  routeId: string; preview?: number; className?: string; onSeeAll?: () => void;
-}) {
-  const t = useCauseCopy();
-  const locale = useCauseLocale();
-  const [rows, setRows] = useState<readonly CauseDonorComment[]>(() => kept.get(routeId)?.slice(0, preview) ?? []);
+/** A cause's newest page of comments: those kept from the last visit until `read`, when this visit's answer is in (a read
+ *  that failed keeps them). `more`: the cause has more than these. */
+export type CauseCommentsRead = { rows: readonly CauseDonorComment[]; more: boolean; read: boolean };
+export function useCauseComments(routeId: string): CauseCommentsRead {
+  const [comments, setComments] = useState<CauseCommentsRead>(() => ({ rows: kept.get(routeId) ?? [], more: false, read: false }));
   useEffect(() => {
     let live = true;
     void causeDonorComments(routeId).catch(() => null).then(value => {
       const read = parseCauseDonorCommentsRead(value);
-      if (!read.ok) return;
       // One page: it never replaces the longer list Donor activity read.
-      if (!read.more || !kept.has(routeId)) kept.set(routeId, read.comments);
-      if (live) setRows(read.comments.slice(0, preview));
+      if (read.ok && (!read.more || !kept.has(routeId))) kept.set(routeId, read.comments);
+      if (live) setComments(current => read.ok ? { rows: read.comments, more: read.more, read: true } : { ...current, read: true });
     });
     return () => { live = false; };
-  }, [routeId, preview]);
+  }, [routeId]);
+  return comments;
+}
+
+/** The newest few comments, read only, and nothing while there are none. On the cause page itself (C14, phone) `onSeeAll`
+ *  opens its own Activity tab in place instead of loading the page again. */
+export default function CauseDonorComments({ routeId, preview = 3, ...rest }: {
+  routeId: string; preview?: number; className?: string; onSeeAll?: () => void;
+}) {
+  return <CauseCommentsPreview routeId={routeId} rows={useCauseComments(routeId).rows.slice(0, preview)} {...rest} />;
+}
+
+/** The same, from comments already read (the web version's cause popup). `onOpen`: how its link opens the page. */
+export function CauseCommentsPreview({ routeId, rows, className, onSeeAll, onOpen }: {
+  routeId: string; rows: readonly CauseDonorComment[]; className?: string; onSeeAll?: () => void; onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
+  const t = useCauseCopy();
+  const locale = useCauseLocale();
   if (!rows.length) return null;
   return <section className={`${styles.preview} ${className ?? ""}`} aria-label={t("Comments")} data-testid="cause-donor-comments-preview">
     <h3>{t("Comments")}</h3>
@@ -211,6 +224,6 @@ export default function CauseDonorComments({ routeId, preview = 3, className, on
       </div>
     </article>)}
     {onSeeAll ? <button type="button" className={styles.link} onClick={onSeeAll}>{t("See all comments")}</button>
-      : <Link className={styles.link} href={`/cause/${routeId}?tab=activity`}>{t("See all comments")}</Link>}
+      : <Link className={styles.link} href={`/cause/${routeId}?tab=activity`} onClick={onOpen}>{t("See all comments")}</Link>}
   </section>;
 }

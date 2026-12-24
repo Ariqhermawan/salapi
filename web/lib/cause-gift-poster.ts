@@ -87,27 +87,7 @@ function avatar(c: CanvasRenderingContext2D, cx: number, cy: number, size: numbe
   c.restore();
 }
 
-/** The Disaster Vault mark when its piggy bank cannot be read: a shield on the blue tint, `size` across. */
-function shield(c: CanvasRenderingContext2D, cx: number, cy: number, size: number) {
-  const k = size / 20;
-  c.beginPath();
-  c.arc(cx, cy, 10 * k, 0, Math.PI * 2);
-  c.fillStyle = TINT;
-  c.fill();
-  c.beginPath();
-  c.moveTo(cx, cy - 5 * k);
-  c.lineTo(cx + 4 * k, cy - 3.4 * k);
-  c.lineTo(cx + 4 * k, cy);
-  c.quadraticCurveTo(cx + 4 * k, cy + 3.6 * k, cx, cy + 5.2 * k);
-  c.quadraticCurveTo(cx - 4 * k, cy + 3.6 * k, cx - 4 * k, cy);
-  c.lineTo(cx - 4 * k, cy - 3.4 * k);
-  c.closePath();
-  c.strokeStyle = BLUE;
-  c.lineWidth = 1.4 * k;
-  c.stroke();
-}
-
-/** The organizer's photo and the vault's piggy bank on the poster, as on the Thank you card (owner decision, 9 Dec 2026). */
+/** The organizer's photo and Salapi's mark on the poster, as on the Thank you card (owner decision, 9 Dec 2026). */
 const FOOT_MARK = 28;
 
 const initial = (name: string) => name.replace(/^@/, "").charAt(0).toUpperCase();
@@ -147,15 +127,15 @@ export type GiftPosterInput = {
   amountLine: string;
   destinationLine: string;
   organizer: GiftPosterPerson & { label: string };
-  /** `art`: the vault's piggy bank (a same-origin image), drawn at the organizer photo's size. */
-  vault: { label: string; line: string; art?: string | null };
+  /** The words under "Salapi" beside the organizer: its one fee ("Gets 2% of this gift"). */
+  fee: string;
 };
 
 /**
  * The 9:16 gift poster the Share sheet hands over (owner decision 9 Dec 2026, mockup "Revamp Thank you"): Salapi's
  * mark over a white card with the cause photo, the donor's photo and @username, "gave $1" with the amount in a chip,
- * the cause, and the organizer and the Disaster Vault's 1% side by side, each with its 28 px photo or piggy bank and the
- * vault's line wrapped to at most three lines. The Thank you screen shows the same card.
+ * the cause, and the organizer and Salapi's fee side by side, each with its 28 px photo or mark and the
+ * fee's line wrapped to at most three lines. The Thank you screen shows the same card.
  * Words come translated; photos load as `load` allows, and one that cannot be read falls back to the initials.
  */
 export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | null> {
@@ -163,9 +143,8 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   const canvas = document.createElement("canvas");
   const c = canvas.getContext("2d");
   if (!c) return null;
-  const [photo, logo, mesh, face, host, pig] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
-    input.donor?.photoUrl && !input.donor.anonymous ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null,
-    input.vault.art ? load(input.vault.art) : null]);
+  const [photo, logo, mesh, face, host] = await Promise.all([input.cover ? load(input.cover) : null, load(MARK), load(PATTERN),
+    input.donor?.photoUrl && !input.donor.anonymous ? load(input.donor.photoUrl) : null, input.organizer.photoUrl ? load(input.organizer.photoUrl) : null]);
   const width = 350;
   const height = width * H / W;
   const cardX = 28;
@@ -186,15 +165,15 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   const amountY = photoH + (input.donor ? 30 : 18);
   const titleY = amountY + (oneRow ? 1 : 2) * 44 + 2;
   const footY = titleY + title.length * 24 + 14;
-  // Organizer | Disaster Vault: two columns from the text's left edge to 12 px inside the card, a 28 px mark in each,
-  // and the value beside it (the vault's line on up to three lines).
+  // Organizer | Salapi: two columns from the text's left edge to 12 px inside the card, a 28 px mark in each,
+  // and the value beside it (the fee's line on up to three lines).
   const footW = cardX + cardW - 12 - textX;
   const half = footW / 2;
   const valueW = half - 10 - FOOT_MARK - 6;
   c.font = `500 13px ${FONT}`;
   const organizerLines = wrap(c, input.organizer.name, valueW, 1);
-  const vaultLines = wrap(c, input.vault.line, valueW, 3);
-  const block = Math.max(FOOT_MARK, vaultLines.length * 16);
+  const feeLines = wrap(c, input.fee, valueW, 3);
+  const block = Math.max(FOOT_MARK, feeLines.length * 16);
   const cardH = footY + 34 + block + 14;
   const top = (height - 48 - cardH) / 2;
   const cardY = top + 48;
@@ -280,7 +259,7 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
   c.fillStyle = INK;
   title.forEach((line, index) => c.fillText(line, textX, cardY + titleY + index * 24, textW));
 
-  // Organizer | Disaster Vault, as two columns under a hairline.
+  // Organizer | Salapi, as two columns under a hairline.
   const lineY = cardY + footY;
   const middle = lineY + 34 + block / 2;
   c.fillStyle = "#e1e4ea";
@@ -300,9 +279,9 @@ export async function drawGiftPoster(input: GiftPosterInput): Promise<Blob | nul
     lines.forEach((line, index) => c.fillText(line, left + FOOT_MARK + 6, middle + (index - (lines.length - 1) / 2) * 16 + 1, valueW));
   };
   column(textX, input.organizer.label, organizerLines, (cx, cy) => avatar(c, cx, cy, FOOT_MARK, host, initial(input.organizer.name), null));
-  column(textX + half + 10, input.vault.label, vaultLines, (cx, cy) => pig
-    ? c.drawImage(pig, cx - FOOT_MARK * 0.75, cy - FOOT_MARK / 2, FOOT_MARK * 1.5, FOOT_MARK)
-    : shield(c, cx, cy, FOOT_MARK));
+  column(textX + half + 10, "Salapi", feeLines, (cx, cy) => logo
+    ? c.drawImage(logo, cx - FOOT_MARK / 2, cy - FOOT_MARK / 2, FOOT_MARK, FOOT_MARK)
+    : avatar(c, cx, cy, FOOT_MARK, null, "S", null));
   return toBlob(canvas);
 }
 

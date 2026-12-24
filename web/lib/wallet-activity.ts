@@ -101,7 +101,7 @@ export type WalletActivityItem = {
   context?: WalletActivityContext;
   /** A confirmed organizer tip (organizer_tips, matched to both ends of this movement). `anonymous`: the tipper chose
    *  not to be named, so the organizer's view names and pictures nobody. A tipper's tip through the tip router is one row:
-   *  `amountStroops` is the whole tip, and `vaultUnits` / `salapiUnits` are its 1% Disaster Vault and 1% Salapi parts. */
+   *  `amountStroops` is the whole tip, and `salapiUnits` is Salapi's fee; `vaultUnits` is the Disaster Vault's 1% of a tip before 25 Dec 2026, else 0. */
   tip?: { anonymous: boolean; vaultUnits?: string; salapiUnits?: string };
   /** An XLM movement's dollars at its transaction time (PR-13, DESIGN.md §1.4), set by the server only when this
    *  viewer's money is USDC (the server's per-viewer rollout rule: a preview owner, or everyone once the phase is `default`): the value, or null

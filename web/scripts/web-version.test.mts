@@ -106,8 +106,12 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
 test("web Causes: numbers panel, a rail of views, Highlights over the chapters, and the phone screen for Saved and categories", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
+  // A list that misses a cause gives no total and no count: panel, rail, chapters and a category's own figures.
+  for (const kept of [/const total = partial \? null : raisedSum\(/, /const count = \(n: number\) => partial \? null : /, /\{!partial && <b>\{item\.n\}<\/b>\}/, /\{!partial && <dl className=\{styles\.catStats\}>/])
+    assert.match(page, kept);
+  assert.match(page, /\{!partial && <div><dt>\{causesCopy\(locale, "Causes"\)\}/);
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);
@@ -369,6 +373,17 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(quick, /onClick=\{\(\) => turn\("story"\)\} data-testid="web-quick-read-story"/);
   assert.match(quick, /onClick=\{\(\) => turn\("photos"\)\}/);
   assert.match(quick, /className=\{styles\.storyFull\} onClick=\{openPage\}/);
+  // Ariq, 25 Dec 2026: Full page is a white button with its icon in both modes, and the title is a link in both. Every link
+  // to the cause's page, See all comments too, closes the popup first (e2e/web-popup-leave.spec.ts).
+  assert.match(quick, /<Link href=\{homeCauseHref\(cause\.id\)\} className=\{styles\.quickFull\} onClick=\{openPage\}/);
+  assert.match(quick, /<h2><Link href=\{homeCauseHref\(cause\.id\)\} onClick=\{openPage\}/);
+  assert.equal(quick.match(/<RiExpandDiagonalLine /g)?.length, 2);
+  assert.match(quick, /onOpenPage=\{openPage\}/);
+  const parts = read("../components/web/WebQuickStory.tsx");
+  assert.match(parts, /<h2 key="title">\{onOpenPage \? <Link href=\{homeCauseHref\(cause\.id\)\} onClick=\{onOpenPage\}>/);
+  assert.match(parts, /<CauseCommentsPreview routeId=\{cause\.id\} rows=\{comments\.rows\.slice\(0, 3\)\} onOpen=\{onOpenPage\} \/>/);
+  assert.match(read("../components/cause/CauseDonorComments.tsx"), /href=\{`\/cause\/\$\{routeId\}\?tab=activity`\} onClick=\{onOpen\}/);
+  assert.match(read("../components/web/WebHome.module.css"), /\.quickFull, \.quickStory \.storyFull \{ [^}]*background:#fff; color:#0e121b;/);
   // Owner's QA, 17 Dec 2026: View profile closes the popup before the profile opens, as Full page does; any other page
   // change (Back, Forward, the frame's flow) closes Quick donate and Contribute too, unless a gift is on its way
   // (e2e/web-popup-leave.spec.ts).
@@ -382,12 +397,17 @@ test("Quick donate's photos play as a story, Read full story turns to the full s
   assert.match(leave, /if \(pathname !== opened\.current && !latest\.current\.busy\(\)\) latest\.current\.close\(\);/);
   // Recent donations sit over the photo, in the copy that Read full story hides, never above the donation frame: there
   // they left Amount's chips and Pay from under Review (owner's QA, 17 Dec 2026; e2e/web-quick-donate-fit.spec.ts).
-  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} feed=\{recent\} \/>\s*<h2>/);
+  assert.match(quick, /<div className=\{styles\.quickCopy\} inert=\{reading\}>\s*\{\/\*[\s\S]*?\*\/\}\s*<QuickRecent causeId=\{cause\.id\} feed=\{recent\} fit onComments=\{onComments\} \/>\s*<h2>/);
   // Recent donations on the photos and, under the figures, in the full story (Welcome A v2, Ariq 18 Dec 2026): one feed,
-  // read once for both, and the story shows its parts together once that feed is here (Ariq, 22 Dec 2026).
-  assert.equal(quick.match(/useQuickRecent\(/g)?.length, 1);
+  // read once for both, and the story shows its parts together once that feed is here (Ariq, 22 Dec 2026). The comments
+  // are read once too, for the rows and the story, and only by the open popup.
+  assert.equal(quick.match(/useQuickGifts\(/g)?.length, 1);
+  assert.equal(parts.match(/= useCauseComments\(/g)?.length, 1);
   assert.equal(quick.match(/<QuickRecent /g)?.length, 2);
-  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} feed=\{recent\} \/>\} ready=\{!!recent\}/);
+  assert.match(quick, /recent=\{<QuickRecent causeId=\{cause\.id\} feed=\{recent\} onComments=\{onComments\} \/>\} ready=\{!!recent\}\s+comments=\{comments\}/);
+  // A tap on that box turns no photo; a swipe that starts on it still does.
+  assert.match(parts, /className=\{`\$\{styles\.feed\}\$\{arrive\}`\} data-story-still=""/);
+  assert.match(story, /return step\(dx < 0 \? 1 : -1\);\s+if \(from\.still \|\| /);
   assert.match(read("../components/web/WebCauseLinks.tsx"), /const story = link\.hasAttribute\("data-quick-story"\);[\s\S]*if \(cause\) setOpen\(\{ cause, story \}\);/);
   assert.match(story, /return \[cause\.coverSrc, \.\.\.\(cause\.morePhotos \?\? \[\]\)\]/);
   // A hidden page plays nothing (19 Dec 2026): its timers stepped the story under no frame.

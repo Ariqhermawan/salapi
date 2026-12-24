@@ -6,12 +6,19 @@ import { STAGE_LABEL, type AccountIdentity } from "./admin-identity.ts";
 import { checkTable } from "./admin-verifications-view.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, type UserDevice } from "./admin-devices.ts";
 import { formatStroops } from "./format-stroops.ts";
+import { formatUsdcList } from "./usdc-money.ts";
 import type { WalletActivityItem } from "./wallet-activity.ts";
 
+/** One confirmed gift: to a cause (`campaignId` is its route id, "v3-14") or to a campaign from before the causes ("7").
+ *  `asset` is null when its contract or amount could not be read; `anonymous` is known for the old campaigns only. */
+export interface AdminDonation { campaignId: string; asset: "USDC" | "XLM" | null; amountStroops: string; createdAt: string; anonymous: boolean; hash: string }
 export interface AdminDonations {
   count: number;
+  usdcUnits: string;
   totalStroops: string;
-  recent: { campaignId: string; amountStroops: string; createdAt: string; anonymous: boolean; hash: string }[];
+  /** Gifts in `count` that are in neither sum. */
+  unread: number;
+  recent: AdminDonation[];
 }
 export interface AdminUserDetail {
   row: AdminAccountRow;
@@ -53,6 +60,13 @@ function show<T>(value: Lookup<T>, ok: (value: T) => SafeHtml | string, none: st
   return value.status === "ok" ? ok(value.value) : value.status === "none" ? html`<span class="muted">${none}</span>` : failed;
 }
 
+const gift = (asset: AdminDonation["asset"], units: string) => asset === "USDC" ? `${formatUsdcList(units)} USDC` : asset === "XLM" ? `${formatStroops(units)} XLM` : "Jumlah tidak terbaca";
+/** What an account gave, USDC and XLM apart, never added up or converted. */
+function given({ usdcUnits, totalStroops, unread }: AdminDonations): string {
+  const sums = [usdcUnits !== "0" || totalStroops === "0" ? gift("USDC", usdcUnits) : "", totalStroops !== "0" ? gift("XLM", totalStroops) : ""];
+  return `${sums.filter(Boolean).join(" · ")} total${unread ? ` · ${number(unread)} jumlahnya tidak terbaca` : ""}`;
+}
+
 function fact(label: string, value: SafeHtml | string, sub: SafeHtml | string = ""): SafeHtml {
   return html`<div class="stat"><span class="eyebrow">${label}</span><strong>${value}</strong><small>${sub}</small></div>`;
 }
@@ -84,7 +98,7 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
       ${fact("Username", show(row.username, handle => html`<span class="handle">@${handle}</span>`, "Belum dibuat"))}
       ${fact("Saldo", show(balances, list => list.length ? list.map(item => `${amount(item.amount)} ${item.asset}`).join(" · ") : "0 XLM", "Tanpa wallet"), "Stellar Testnet")}
       ${fact("Tx terkirim", show(row.sentTx, count => number(count), "Belum aktif"), "Dari sequence number wallet")}
-      ${fact("Donasi", show(donations, total => number(total.count), "Belum ada"), donations.status === "ok" ? `${formatStroops(donations.value.totalStroops)} XLM total` : "")}
+      ${fact("Donasi", show(donations, total => number(total.count), "Belum ada"), donations.status === "ok" ? given(donations.value) : "")}
     </section>
     <section class="panel" aria-labelledby="wallet-title">
       <div class="panel-title"><div><span class="eyebrow">${identity?.passkey ? "WALLET PASSKEY" : identity?.passkey === null ? "WALLET" : "WALLET CUSTODIAL"}</span><h2 id="wallet-title">Alamat wallet</h2></div>
@@ -116,7 +130,7 @@ export function renderAdminUserDetail(page: AdminDetailPage): SafeHtml {
       <section class="panel" aria-labelledby="arisan-title"><div class="panel-title"><div><span class="eyebrow">ARISAN</span><h2 id="arisan-title">Room</h2></div></div>
         ${show(arisanRooms, rooms => rooms.length ? html`<ul class="list">${rooms.map(room => html`<li><span>${room}</span></li>`)}</ul>` : html`<p class="muted">Belum ikut arisan.</p>`, "Belum ada wallet")}</section>
       <section class="panel" aria-labelledby="donations-title"><div class="panel-title"><div><span class="eyebrow">DONASI</span><h2 id="donations-title">Terbaru</h2></div></div>
-        ${show(donations, total => total.recent.length ? html`<ul class="list">${total.recent.map(item => html`<li><span>Kampanye #${item.campaignId}${item.anonymous ? html` <small>(anonim)</small>` : ""}</span><span>${formatStroops(item.amountStroops)} XLM <small>${date(item.createdAt)}</small></span></li>`)}</ul>` : html`<p class="muted">Belum berdonasi.</p>`, "Belum ada")}</section>
+        ${show(donations, total => total.recent.length ? html`<ul class="list">${total.recent.map(item => html`<li><span>Kampanye #${item.campaignId}${item.anonymous ? html` <small>(anonim)</small>` : ""}</span><span>${gift(item.asset, item.amountStroops)} <small>${date(item.createdAt)}</small></span></li>`)}</ul>` : html`<p class="muted">Belum berdonasi.</p>`, "Belum ada")}</section>
     </div>
     <section class="panel" aria-labelledby="history-title">
       <div class="panel-title"><div><span class="eyebrow">SNAPSHOT HARIAN</span><h2 id="history-title">Tx terkirim per hari</h2></div></div>

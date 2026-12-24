@@ -89,8 +89,13 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   await expect(fees).toContainText("@harness_org");
   await expect(fees).toContainText("Organizer fee");
   await expect(fees.getByRole("img", { name: "$0.50", exact: true })).toBeVisible();
-  await expect(fees).toContainText("Disaster relief");
-  await expect(fees).toContainText("Platform fee");
+  // Ariq, 25 Dec 2026: the contract's two parts of 1% are one Salapi fee, never a row for disaster relief.
+  const salapi = fees.locator(":scope > div").filter({ hasText: "Platform fee" });
+  await expect(salapi).toContainText("Salapi");
+  await expect(salapi).toContainText("2%");
+  await expect(salapi.getByRole("img", { name: "$0.20", exact: true })).toBeVisible();
+  await expect(page.locator(".causeReceives, [class*=causeReceives]").getByRole("img", { name: "$9.30", exact: true })).toBeVisible();
+  await expect(page.getByText(/disaster/i)).toHaveCount(0);
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$10.00", exact: true })).toBeVisible();
   await expect(page.getByText("From Salapi balance", { exact: true })).toBeVisible();
   await expect(page.getByText(/Network fee|You send/)).toHaveCount(0);
@@ -99,6 +104,8 @@ test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate 
   await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
+  await expect(page.getByText("Gets 2% of this gift")).toBeVisible();
+  await expect(page.getByText(/disaster/i)).toHaveCount(0);
   expect(calls.find(call => call.name === "causeV2PrepareDonation")?.args).toEqual(["v3-90001", "10.00"]);
   expect(calls.filter(call => call.name === "causeV2ConfirmDonation")).toHaveLength(1);
 });
@@ -134,19 +141,19 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(2);
 });
 
-// #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story; disaster relief keeps its sheet.
+// #584 (owner, 19-20 Dec 2026): on the one-screen Donate, each fee's i opens that row's own doodle story. Salapi's says where each half of the 2% goes.
 test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, answers);
   await page.goto("/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-donate-fees")).toContainText("@harness_org");
   for (const [button, story, art] of [["What is the organizer fee?", "Why an organizer fee?", "story-work.png"],
-    ["What is the platform fee?", "Why a platform fee?", "story-team.png"], ["What does the cause receive?", "Where your donation goes", "story-split.png"],
-    ["What is the disaster relief share?", "Disaster relief", "illo-vault.png"]] as const) {
+    ["What is the platform fee?", "Why a platform fee?", "story-team.png"], ["What does the cause receive?", "Where your donation goes", "story-split-v5.png"]] as const) {
     await page.getByRole("button", { name: button }).click();
     const sheet = page.getByRole("dialog", { name: story });
     await expect(sheet).toBeVisible();
     await expect(sheet.locator(`img[src*="${art}"]`).first()).toBeAttached();
+    if (story === "Why a platform fee?") await expect(sheet).toContainText("On this earlier cause, the other half goes to Salapi's disaster aid fund. Its contract fixed that, so it can't be changed.");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: story })).toHaveCount(0);
   }
@@ -169,7 +176,7 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByText("Tip @harness_org")).toBeVisible();
-  await expect(sheet.getByText("98% goes to the organizer, 1% to disaster relief, 1% platform fee.")).toBeVisible();
+  await expect(sheet.getByText("98% goes to the organizer, 2% to Salapi.")).toBeVisible();
   await sheet.getByRole("button", { name: "$1", exact: true }).click();
   await sheet.getByRole("button", { name: "Add $1 tip" }).click();
   await expect(sheet).toHaveCount(0);
@@ -196,7 +203,8 @@ test("USDC cause: one tap too many on a sheet over Donate sends nothing", async 
   await tapThrough(page.getByRole("dialog").getByRole("button", { name: "No tip" }), "Donate");
   await expect(readyDonate(page)).toBeEnabled();
   expect(sent()).toHaveLength(0);
-  await page.getByRole("button", { name: "What is the disaster relief share?" }).click();
+  await page.getByRole("button", { name: "What is the platform fee?" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Slide 3", exact: true }).click();
   await tapThrough(page.getByRole("dialog").getByRole("button", { name: "Got it" }), "Donate");
   await expect(readyDonate(page)).toBeEnabled();
   expect(sent()).toHaveLength(0);

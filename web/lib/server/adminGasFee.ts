@@ -23,7 +23,7 @@ const HASH = /^[a-f0-9]{64}$/;
 const KINDS = new Set<GasFeeKind>(["fee_bump", "account", "trustline"]);
 
 /** null: Horizon answered 404 (the account does not exist). Any other failure throws. */
-async function horizon(pathOrUrl: string): Promise<unknown> {
+export async function horizon(pathOrUrl: string): Promise<unknown> {
   // Paging links come from Horizon's response: follow them only on Horizon itself.
   const url = pathOrUrl.startsWith(`${HORIZON}/`) ? pathOrUrl : `${HORIZON}/${pathOrUrl}`;
   const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });

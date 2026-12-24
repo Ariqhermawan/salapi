@@ -82,14 +82,20 @@ export function countLandingDonors(causes: LandingStatsCause[], donations: Landi
 
 // Owner decision (10 Dec 2026, landing q1): the landing's amount also counts user-to-user USDC Sends confirmed on
 // Stellar Testnet, never the sign-up grant, a referral reward, a payout, refund or withdrawal, XLM or a sponsor's fee.
-// Only a direct USDC SAC `transfer` qualifies (that is all Send and an organizer tip sign): a donation calls its cause
-// contract, a withdrawal is a classic payment, a grant or referral comes from the treasury, which is no Salapi wallet.
+// Two calls qualify: a direct USDC SAC `transfer` (a Send), and a `tip` through the tip router, for what reached the
+// organizer. A donation calls its cause contract, a withdrawal is a classic payment, a grant or referral comes from the
+// treasury, which is no Salapi wallet.
 const SEND_CONTRACT = new Address(USDC_TESTNET_SAC).toScVal().toXDR("base64");
 const SEND_METHOD = xdr.ScVal.scvSymbol("transfer").toXDR("base64");
+const TIP_METHOD = xdr.ScVal.scvSymbol("tip").toXDR("base64");
 
-/** The exact USDC units `sender` sent to other Salapi wallets in these Horizon `/payments` records. Throws on a record
- *  it cannot read, so a partial read never becomes a figure. */
-export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWallets: ReadonlySet<string>): bigint {
+/** The organizer a router `tip(from, to, amount)` call names. */
+const tipRecipient = (parameters: unknown) => Address.fromScVal(xdr.ScVal.fromXDR(String((parameters as Array<{ value?: unknown } | null>)[3]?.value), "base64")).toString();
+
+/** The exact USDC units `sender` sent to other Salapi wallets in these Horizon `/payments` records, tips through
+ *  `tipRouter` included. Throws on a record it cannot read, so a partial read never becomes a figure. */
+export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWallets: ReadonlySet<string>, tipRouter: string): bigint {
+  const router = new Address(tipRouter).toScVal().toXDR("base64");
   let total = 0n;
   for (const record of records) {
     if (!record || typeof record !== "object") throw new Error("Invalid payment record.");
@@ -98,10 +104,14 @@ export function sumSalapiUsdcSends(records: unknown[], sender: string, salapiWal
     if (raw.transaction_successful !== true) throw new Error("Unconfirmed payment record.");
     if (raw.type !== "invoke_host_function") continue;
     const [contract, method] = Array.isArray(raw.parameters) ? raw.parameters as Array<Record<string, unknown> | null> : [];
-    if (contract?.type !== "Address" || contract.value !== SEND_CONTRACT || method?.type !== "Sym" || method.value !== SEND_METHOD) continue;
+    if (contract?.type !== "Address" || method?.type !== "Sym") continue;
+    const tip = contract.value === router && method.value === TIP_METHOD;
+    if (!tip && (contract.value !== SEND_CONTRACT || method.value !== SEND_METHOD)) continue;
     const changes = raw.asset_balance_changes;
-    if (!Array.isArray(changes) || changes.length !== 1) throw new Error("Unexpected USDC transfer record.");
-    const change = changes[0] as Record<string, unknown> | null;
+    // The router pays its two 1% shares first (none on a tiny tip) and the organizer last (contracts/tip-router).
+    if (!Array.isArray(changes) || (tip ? changes.length < 1 || changes.length > 3 : changes.length !== 1)) throw new Error("Unexpected USDC transfer record.");
+    const change = changes.at(-1) as Record<string, unknown> | null;
+    if (tip && change?.to !== tipRecipient(raw.parameters)) throw new Error("Unexpected tip record.");
     if (change?.type !== "transfer" || change.asset_code !== "USDC" || change.asset_issuer !== USDC_TESTNET_ISSUER) continue;
     if (change.from !== sender || change.to === sender || typeof change.to !== "string" || !salapiWallets.has(change.to)) continue;
     const units = activityXlmToStroops(change.amount);

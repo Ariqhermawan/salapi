@@ -12,7 +12,8 @@ import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { causeDeploymentByContract, causeDeploymentListed, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { publicCauseV5Catalog } from "@/lib/server/causeV5Lists";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
-import { RPC_URL } from "@/lib/server/stellar";
+import { everyRow } from "@/lib/server/causeV5Withdrawals";
+import { CONTRACTS, RPC_URL } from "@/lib/server/stellar";
 import { publicVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
 import { usdcListedPublicly } from "@/lib/server/usdcRollout";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -23,9 +24,6 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
 const FRESH_MS = 30_000;
 const RETRY_MS = 15_000;
 const MAX_PAGES = 50;
-const MAX_DONATIONS = 10_000;
-const MAX_WALLETS = 50_000;
-const MAX_SEND_REVIEWS = 50_000;
 const HORIZON = "https://horizon-testnet.stellar.org";
 const PAYMENTS_PAGE = 200;
 const MAX_PAYMENT_PAGES = 50;
@@ -68,7 +66,7 @@ async function readPublicCauses(): Promise<LandingStatsCause[]> {
     for (let page = 0; ; page += 1) {
       if (page >= MAX_PAGES) throw new Error(`Cause ${deployment.key} catalog is too long to count.`);
       const result = await (deployment.key === "v5" ? publicCauseV5Catalog(offset, true) : publicCauseV2Catalog(offset, true, deployment));
-      if (!result.ok) throw new Error(`Cause ${deployment.key} catalog unavailable.`);
+      if (!result.ok || result.partial) throw new Error(`Cause ${deployment.key} catalog unavailable.`);
       for (const cause of result.page.causes) causes.push({ contractId: result.page.contractId, id: cause.id,
         creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount,
         ...(deployment.asset === "USDC" ? { asset: "USDC" as const } : {}) });
@@ -86,15 +84,12 @@ async function readConfirmedDonations(): Promise<LandingDonation[] | null> {
   if (!supabaseAdminConfigured()) return null;
   try {
     const admin = createSupabaseAdmin();
-    const tables = await Promise.all(OPERATION_TABLES.map(table => admin.from(table)
-      .select("wallet_address, contract_id, campaign_id").eq("action", "donate").eq("status", "confirmed").limit(MAX_DONATIONS)));
+    const tables = await Promise.all(OPERATION_TABLES.map(table => everyRow((from, to) => admin.from(table)
+      .select("wallet_address, contract_id, campaign_id").eq("action", "donate").eq("status", "confirmed").order("operation_id").range(from, to))));
     const donations: LandingDonation[] = [];
-    for (const { data, error } of tables) {
-      if (error || !Array.isArray(data) || data.length >= MAX_DONATIONS) return null;
-      for (const row of data as Array<Record<string, unknown>>) {
-        if (typeof row.wallet_address !== "string" || typeof row.contract_id !== "string" || typeof row.campaign_id !== "string") return null;
-        donations.push({ wallet: row.wallet_address, contractId: row.contract_id, campaignId: row.campaign_id });
-      }
+    for (const row of tables.flat() as Array<Record<string, unknown>>) {
+      if (typeof row.wallet_address !== "string" || typeof row.contract_id !== "string" || typeof row.campaign_id !== "string") return null;
+      donations.push({ wallet: row.wallet_address, contractId: row.contract_id, campaignId: row.campaign_id });
     }
     return donations;
   } catch { return null; }
@@ -126,17 +121,14 @@ async function readPayments(wallet: string): Promise<unknown[]> {
   throw new Error("Payment history is too long to count.");
 }
 
-/** User-to-user USDC Sends confirmed on Stellar Testnet, in exact units (owner decision, 10 Dec 2026). Every wallet that
- *  ever confirmed a USDC Send review is read from the chain, and only its direct USDC transfers to another Salapi wallet
- *  count. Null when any part cannot be read in full. */
 /** Every Salapi wallet, or null when they cannot all be read. */
 async function readSalapiWallets(): Promise<ReadonlySet<string> | null> {
   if (!supabaseAdminConfigured()) return null;
   try {
-    const wallets = await createSupabaseAdmin().from("wallets").select("public_key").limit(MAX_WALLETS);
-    if (wallets.error || !Array.isArray(wallets.data) || wallets.data.length >= MAX_WALLETS) return null;
+    const admin = createSupabaseAdmin();
+    const wallets = await everyRow((from, to) => admin.from("wallets").select("public_key").order("user_id").range(from, to));
     const salapi = new Set<string>();
-    for (const row of wallets.data as Array<Record<string, unknown>>) {
+    for (const row of wallets as Array<Record<string, unknown>>) {
       if (typeof row.public_key !== "string" || !WALLET.test(row.public_key)) return null;
       salapi.add(row.public_key);
     }
@@ -144,18 +136,21 @@ async function readSalapiWallets(): Promise<ReadonlySet<string> | null> {
   } catch { return null; }
 }
 
+/** User-to-user USDC Sends and organizer tips confirmed on Stellar Testnet, in exact units (owner decision, 10 Dec 2026).
+ *  Every wallet that ever confirmed a USDC Send review is read from the chain, and what its Sends and tips brought to
+ *  another Salapi wallet counts. Null when any part cannot be read in full. */
 async function readConfirmedUsdcSends(salapi: ReadonlySet<string>): Promise<string | null> {
   try {
-    const reviews = await createSupabaseAdmin().from("wallet_confirmation_intents").select("wallet_address").eq("action", "username_send")
-      .eq("payload->>asset", "USDC").not("consumed_at", "is", null).limit(MAX_SEND_REVIEWS);
-    if (reviews.error || !Array.isArray(reviews.data) || reviews.data.length >= MAX_SEND_REVIEWS) return null;
-    const senders = [...new Set((reviews.data as Array<Record<string, unknown>>).map(row => row.wallet_address))]
+    const admin = createSupabaseAdmin();
+    const reviews = await everyRow((from, to) => admin.from("wallet_confirmation_intents").select("wallet_address").eq("action", "username_send")
+      .eq("payload->>asset", "USDC").not("consumed_at", "is", null).order("id").range(from, to));
+    const senders = [...new Set((reviews as Array<Record<string, unknown>>).map(row => row.wallet_address))]
       .filter((wallet): wallet is string => typeof wallet === "string" && salapi.has(wallet));
     let total = 0n;
     // ponytail: a few senders today; past ~200 senders, keep a Send record at Confirm instead of reading every history.
     for (let start = 0; start < senders.length; start += SENDER_READS_AT_ONCE) {
       const sums = await Promise.all(senders.slice(start, start + SENDER_READS_AT_ONCE)
-        .map(async sender => sumSalapiUsdcSends(await readPayments(sender), sender, salapi)));
+        .map(async sender => sumSalapiUsdcSends(await readPayments(sender), sender, salapi, CONTRACTS.tipRouterUsdc)));
       for (const sum of sums) total += sum;
     }
     return total.toString();

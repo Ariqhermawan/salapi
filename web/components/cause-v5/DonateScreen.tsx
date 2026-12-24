@@ -31,7 +31,7 @@ import type { AvailableBalance } from "@/lib/available-balance";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "@/lib/cause-v2-route";
-import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, type CauseDonateSplit } from "@/lib/cause-v2-view";
+import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, oneSalapiFee } from "@/lib/cause-v2-view";
 import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftReview } from "@/lib/cause-v5-view";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
@@ -74,10 +74,6 @@ const HASH = /^[a-f0-9]{64}$/;
 const TIP_SPARK_MS = 260;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdShort = (cents: number) => usd(cents).replace(/\.00$/, "");
-
-/** Salapi's fee is the contract's two parts of 1% (its `vault` and `salapi` wallets): added in units before a cent or a
- *  percent is made of it, so it is what the two really pay and never 2% worked out again. */
-const oneSalapiFee = (split: CauseDonateSplit | null) => split && { ...split, vault: "0", salapi: String(BigInt(split.vault) + BigInt(split.salapi)) };
 
 /** This tab's notes, so a reload can say what a tap did: the review sent to Confirm, and whether a gift shows its donor. */
 const note = {
@@ -533,7 +529,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
         {blocked ? t("Enable USDC") : t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
     </div>, frame)}
 
-    <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount="" escrow={false} v5={v} />
+    <DonorFeeInfo open={info} onClose={() => setInfo(null)} v5={v} />
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
       {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped || field.unit}
         words={tipWords} onAdd={addTip} onNoTip={() => { setTipChosen(NO_TIP_AMOUNT); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}

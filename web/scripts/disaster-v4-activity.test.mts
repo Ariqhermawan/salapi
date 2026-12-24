@@ -217,7 +217,7 @@ test("row H: a Vault link with no tab opens Vault; category, NGO and partner lin
 });
 
 test("the tip router's 1% counts only when the tipper's own transfer reached the vault in that transaction, and names no tipper", async () => {
-  // Owner decision, 13 Dec 2026: CONTRACTS.tipRouterUsdc pays the USDC vault 1% of every USDC tip in the tipper's own transaction.
+  // Owner decision, 13 Dec 2026: CONTRACTS.tipRouterUsdcV1 paid the USDC vault 1% of every USDC tip until 25 Dec 2026 in the tipper's own transaction.
   const usdcVault = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
   const usdcCause = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
   const usdcSac = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";

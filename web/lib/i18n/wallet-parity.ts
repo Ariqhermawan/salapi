@@ -166,6 +166,7 @@ export const WALLET_PARITY_COPY = {
   "Usually arrives within 5 minutes": ["Karaniwang dumarating sa loob ng 5 minuto", "Biasanya tiba dalam 5 menit", "Thường đến trong vòng 5 phút"],
   "Withdrawal receipt details": ["Withdrawal receipt details", "Detail bukti penarikan", "Chi tiết biên nhận rút tiền"],
   "The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.": ["Confirmed na ang transfer. Hindi na-save ang withdrawal label nito, kaya baka lumabas ito sa Ipinadala sa Activity.", "Transfer sudah terkonfirmasi. Label penarikannya gagal disimpan, jadi transfer ini mungkin muncul di Terkirim pada Aktivitas.", "Giao dịch đã xác nhận. Không lưu được nhãn rút tiền nên giao dịch có thể hiện trong mục Đã gửi của Hoạt động."],
+  "The transaction status is still unknown. Do not send it again; check the Testnet transaction.": ["Hindi pa alam ang status ng transaction. Huwag nang i-send ulit; i-check ang transaction sa Testnet.", "Status transaksinya belum diketahui. Jangan kirim lagi; cek transaksinya di Testnet.", "Chưa rõ trạng thái giao dịch. Đừng gửi lại; hãy kiểm tra giao dịch trên Testnet."],
   "Withdrawal status unknown": ["Hindi alam ang status ng withdrawal", "Status penarikan belum diketahui", "Chưa rõ trạng thái lệnh rút"],
   "Withdrawal not confirmed": ["Hindi confirmed ang withdrawal", "Penarikan tidak terkonfirmasi", "Lệnh rút chưa được xác nhận"],
   // Receipts opened by their link

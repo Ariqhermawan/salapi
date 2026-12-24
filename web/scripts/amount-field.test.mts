@@ -135,44 +135,34 @@ test("MoneyFlow's parts print the formatter's text again, character for characte
 });
 
 // Owner, 13 Dec 2026: Create's goal box showed a "0" that read as a typed value to delete, and its fee preview joined
-// Salapi and the Disaster Vault in one row. The box starts empty; each 1% has its own row, as on Donate's review.
-test("Create's goal box has no 0 placeholder and its preview lists the disaster relief and platform 1% apart", () => {
+// Salapi and the Disaster Vault in one row. The box starts empty. Ariq, 24 and 25 Dec 2026: Salapi's fee is 2% on every
+// kind of cause, so the preview has one row for it, "Salapi · 2%", rounded once.
+test("Create's goal box has no 0 placeholder and its preview has one Salapi row of 2%, rounded once", async () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.doesNotMatch(create, /<input id="cause-goal"[^>]*placeholder=/);
   assert.doesNotMatch(create, /<input id=\{`stage-amount-\$\{index\}`\}[^>]*placeholder=/);
-  assert.match(create, /c\("Disaster relief · 1%"\)\}<\/dt><dd>\{money\(projection\.vault\)\}/);
-  assert.match(create, /c\("Platform fee · 1%"\)\}<\/dt><dd>\{money\(projection\.salapi\)\}/);
-  assert.doesNotMatch(create, /projection\.salapi \+ projection\.vault/);
-});
-
-// Ariq, 24 Dec 2026: on a Cause v5 both parts of 1% are Salapi's, so its preview has one row for them, "Salapi · 2%".
-test("Create's preview of a Cause v5 has one Salapi row of 2%, rounded once, and none for disaster relief", async () => {
-  const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
-  assert.match(create, /\{!v5 && <div><dt>\{c\("Disaster relief · 1%"\)\}/);
-  assert.match(create, /<dt>\{v5 \? c\("Salapi · 2%"\) : c\("Platform fee · 1%"\)\}<\/dt>/);
-  assert.match(create, /: splitDonation\(targetCents, feeBps, v5\) : null;/);
+  assert.match(create, /<dt>\{c\("Salapi · 2%"\)\}<\/dt><dd>\{money\(projection\.salapi\)\}/);
+  assert.doesNotMatch(create, /projection\.vault|Disaster relief ·/);
   const ts = (await import("typescript")).default;
-  const code = `${create.match(/const VAULT_BPS = \d+;/)![0]}${create.match(/const SALAPI_BPS = \d+;/)![0]}${create.match(/const ORGANIZER_FEE_MAX_BPS = \d+;/)![0]}${create.match(/function splitDonation\([^]*?\n\}/)![0]}`;
-  const split = Function(`${ts.transpile(code)}; return splitDonation;`)() as (cents: number, bps: number, v5?: boolean) => Record<string, number>;
-  assert.deepEqual(split(150, 500, true), { donation: 150, vault: 0, salapi: 3, organizerFee: 8, campaignReceives: 139 }, "3 cents, as Donate shows it");
-  assert.deepEqual(split(150, 500), { donation: 150, vault: 2, salapi: 2, organizerFee: 8, campaignReceives: 138 }, "every other cause: a row for each 1%");
-  assert.deepEqual(split(100_000, 300, true), { donation: 100_000, vault: 0, salapi: 2_000, organizerFee: 3_000, campaignReceives: 95_000 });
+  const code = `${create.match(/const SALAPI_BPS = \d+;/)![0]}${create.match(/const ORGANIZER_FEE_MAX_BPS = \d+;/)![0]}${create.match(/function splitDonation\([^]*?\n\}/)![0]}`;
+  const split = Function(`${ts.transpile(code)}; return splitDonation;`)() as (cents: number, bps: number) => Record<string, number>;
+  assert.deepEqual(split(150, 500), { donation: 150, salapi: 3, organizerFee: 8, campaignReceives: 139 }, "3 cents, as Donate shows it");
+  assert.deepEqual(split(100_000, 300), { donation: 100_000, salapi: 2_000, organizerFee: 3_000, campaignReceives: 95_000 });
 });
 
 test("every fee line in Create's preview has Donate's i, opening its own explanation", () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
-  for (const [key, label] of [["organizer", "What is the organizer fee?"], ["vault", "What is the disaster relief share?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])
+  for (const [key, label] of [["organizer", "What is the organizer fee?"], ["platform", "What is the platform fee?"], ["cause", "What does the cause receive?"]])
     assert.ok(create.includes(`{feeRowInfo("${key}", c("${label}"))}</dd>`), key);
   assert.match(create, /c\("Donors give"\)\}<\/dt><dd>\{money\(projection\.donation\)\}<span className=\{styles\.feeSlot\}/);
   assert.match(create, /start=\{organizerStoryStart\[feeStory\]\}/);
-  assert.match(create, /<DonorFeeInfo open=\{feeInfo === "vault" \? "vault" : null\}[^;]*?vaultLabel=\{c\("If the goal is reached"\)\} vaultLink=\{false\}/);
   const story = read("../components/screens/PrototypeFeeStory.tsx");
-  const slides = [...story.matchAll(/\{ art: "([a-z-]+)", title:/g)].map(match => match[1]);
+  const slides = [...story.matchAll(/\{ art: "([a-z\d-]+)", title:/g)].map(match => match[1]);
   const start = Function(`return ${story.match(/organizerStoryStart = (\{[^}]+\})/)![1]}`)();
   assert.deepEqual({ story: slides[start.story], cause: slides[start.cause], organizer: slides[start.organizer], platform: slides[start.platform] },
-    { story: "work", cause: "split", organizer: "share", platform: "salapi" });
+    { story: "work", cause: "split-v5", organizer: "share", platform: "salapi" });
   const organizerCopy = read("../lib/i18n/cause-organizer.ts");
-  for (const label of ["What is the disaster relief share?", "What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
+  for (const label of ["What is the platform fee?", "What does the cause receive?"]) assert.ok(organizerCopy.includes(`"${label}": [`), label);
 });
 
 // Owner, 16 Dec 2026: Home's balance rolled when a payment came in, but Quick donate's "Pay from" changed as plain text.

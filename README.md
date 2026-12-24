@@ -165,7 +165,7 @@ The contracts run on Testnet and cannot be upgraded:
 |---|---|---|
 | Cause v5, for new causes | [`cause-campaign-v5`](contracts/cause-campaign-v5) | [`CD6VO6I6…WDIL`](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL) |
 | Cause v3, for older causes | [`cause-campaign-v3`](contracts/cause-campaign-v3) | [`CAMC4NZI…PV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) |
-| Tip router | [`tip-router`](contracts/tip-router) | [`CCU6V62O…5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) |
+| Tip router | [`tip-router`](contracts/tip-router) | [`CDOLKWJ4…UOF2`](https://stellar.expert/explorer/testnet/contract/CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2) |
 | Username registry | [`username-registry`](contracts/username-registry) | [`CDDINUQX…M4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) |
 
 Full IDs and earlier contracts are in [the deployment record](docs/operations/deployments.md).

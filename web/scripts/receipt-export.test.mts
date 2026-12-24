@@ -123,3 +123,24 @@ test("the owner's export reads only the signed-in account's own wallet, and refu
   assert.match(response.headers.get("cache-control") ?? "", /private, no-store/);
   assert.doesNotMatch(await response.text(), /account_id/);
 });
+
+test("a report holds every receipt, newest first, though the database answers at most 1,000 rows a read", async () => {
+  const saved = Array.from({ length: 1201 }, (_, index) => ({ intent_id: `send-${index}`, owner_id: owner, wallet_address: wallet, status: "confirmed", created_at: new Date(1_800_000_000_000 + index * 1000).toISOString() }));
+  let sendsDown = false;
+  const from = (table: string) => {
+    let rows = table === "wallet_send_receipts" ? saved : [], newest = false;
+    const query = { select: () => query, eq: () => query, not: () => query, abortSignal: () => query,
+      order: (_column: string, options?: { ascending?: boolean }) => { if (options?.ascending === false) newest = true; return query; },
+      limit: (most: number) => { rows = (newest ? rows.toReversed() : rows).slice(0, most); return query; },
+      range: (first: number, last: number) => { rows = (newest ? rows.toReversed() : rows).slice(first, last + 1); return query; },
+      then: (done: (answer: unknown) => unknown) => Promise.resolve(sendsDown && table === "wallet_send_receipts" ? { data: null, error: { message: "down" } } : { data: rows.slice(0, 1000), error: null }).then(done) };
+    return query;
+  };
+  const { readReceiptRows } = appRequire({ stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } })<typeof import("../lib/server/receiptExport.ts")>("@/lib/server/receiptExport");
+  for (const scope of ["all", { ownerId: owner, wallet }] as const) {
+    const rows = await readReceiptRows(scope);
+    assert.deepEqual([rows?.length, rows?.[0].receiptId, rows?.at(-1)?.receiptId], [1201, "send-1200", "send-0"]);
+  }
+  sendsDown = true;
+  assert.equal(await readReceiptRows("all"), null, "a report that cannot be read in full is not given");
+});

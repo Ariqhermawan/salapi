@@ -62,6 +62,22 @@ test("Tips given counts the tip inside a Cause v5 donation, once, beside the tip
   assert.equal(await read(), null, "a total nobody could read in full is not shown");
 });
 
+test("This month on the public card is the month in Jakarta, whatever clock the server runs on", async () => {
+  const rows = [row({ amount_stroops: "500000000", receipt: null, confirmed_at: "2026-12-31T03:00:00Z" }), row({ amount_stroops: "200000000", receipt: null, confirmed_at: "2026-12-31T19:00:00Z" })];
+  const admin = { from: (table: string) => { const query: object = new Proxy({}, { get: (_, name) => name === "then"
+    ? (done: (value: unknown) => void) => done({ data: table === "organizer_tips" ? [] : rows, error: null }) : () => query }); return query; } };
+  const { readPublicGiving } = appRequire({ stubs: { "@/lib/server/causeDeployments": { causeDeploymentByContract: routeOf } } })<typeof import("../lib/server/youProfile.ts")>("@/lib/server/youProfile");
+  // 1 Jan 2027, 06:00 WIB: $50 on 31 Dec and $20 on 1 Jan, 02:00 WIB. In UTC all of it is still December.
+  const before = process.env.TZ;
+  try {
+    for (const zone of ["UTC", "America/New_York", "Asia/Jakarta"]) {
+      process.env.TZ = zone;
+      const giving = await readPublicGiving(admin as never, { id: "me", app_metadata: { salapi_show_giving: true } } as never, new Date("2026-12-31T23:00:00Z"));
+      assert.deepEqual([giving?.monthUsdcUnits, giving?.usdcUnits], ["200000000", "700000000"], zone);
+    }
+  } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+});
+
 test("every You profile phrase is translated (only proper names stay English)", () => {
   const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout", "1 donor", "{count} donors"]);
   for (const [phrase, row] of Object.entries(YOU_COPY)) {

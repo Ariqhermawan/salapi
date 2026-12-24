@@ -89,7 +89,7 @@ function successModule(options: { items: WalletActivityItem[]; code?: "unauthent
     },
     require(name: string) {
       if (name === "server-only") return {};
-      if (name === "../usdc") return { USDC_WITHDRAWAL_FEE_WALLET: feeWallet };
+      if (name === "../usdc") return { isWithdrawalFee: (to: string) => to === feeWallet };
       if (name === "../wallet-activity") return { parseWalletActivityDetailId };
       if (name === "./walletActivity") return { async currentWalletActivity(_cursor: null, detail: { operationId: string }) {
         reads.push(detail.operationId);

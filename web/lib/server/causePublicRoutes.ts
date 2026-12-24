@@ -3,7 +3,7 @@ import "server-only";
 import type { CauseV2RouteKey } from "@/lib/cause-deployment";
 import type { CauseCatalogListing, CauseV2CatalogCause, CauseV2CatalogResult, UsdcCatalogSet } from "@/lib/cause-v2-catalog";
 import { parseTickerCauseIds } from "@/lib/cause-v2-recent-donations";
-import { homeCatalogFromSets, type HomeCauseCatalog } from "@/lib/home-campaigns";
+import { CAUSE_POPUP_ROWS, homeCatalogFromSets, type HomeCauseCatalog } from "@/lib/home-campaigns";
 import { publicCauseV2Catalog, publicCauseV2Detail, publicCauseV2FeaturedDisaster, publicCauseV2Metadata, publicCauseV2Proof,
   publicCauseV2ProofImage } from "@/lib/server/causeCampaignV2";
 import { causeDeployment, causeDeploymentListed, causeDeploymentListingRole } from "@/lib/server/causeDeployments";
@@ -44,8 +44,8 @@ async function requestPhase() {
   return { harness, phase: harness ?? usdcRolloutPhase() };
 }
 
-/** One snapshot per namespace, contract, offset and scope; only verified (ok) pages are kept. */
-const catalogSnapshots = new Map<string, (offset: number, browse: boolean) => Promise<Awaited<ReturnType<typeof publicCauseV2Catalog>>>>();
+/** One snapshot per namespace, contract, offset and scope; only verified (ok), whole pages are kept. */
+const catalogSnapshots = new Map<string, ReturnType<typeof publicCatalogSnapshot<[offset: number, browse: boolean], CauseV2CatalogResult>>>();
 function catalogSnapshot(deployment: NonNullable<ReturnType<typeof causeDeployment>>) {
   const name = `${deployment.key}:${deployment.contractId}`;
   let read = catalogSnapshots.get(name);
@@ -68,7 +68,7 @@ async function wholeList(source: UsdcCatalogSet["source"], listing: CauseCatalog
   const causes = new Map<string, CauseV2CatalogCause>();
   for (let offset = 0; ;) {
     const result = await page(offset, true);
-    if (!result.ok) throw new Error("Not a whole list.");
+    if (!result.ok || result.partial) throw new Error("Not a whole list.");
     for (const cause of result.page.causes) if (!causes.has(cause.id)) causes.set(cause.id, cause);
     if (result.page.nextOffset === null) return { source, listing, causes: [...causes.values()], now: result.page.now };
     const next = Number(result.page.nextOffset);
@@ -154,11 +154,11 @@ export async function causeCatalogGET(request: Request, key: CauseV2RouteKey) {
   if (!listing.listed) return Response.json({ ok: true, page: { contractId: deployment!.contractId, now: "0", nextOffset: null, causes: [] },
     ...listing }, { status: 200, headers: edge(noStore) });
   if (fresh !== null) {
-    const result = await publicCauseV2Catalog(offset, scope === "browse", deployment!);
+    const result = await catalogSnapshot(deployment!).fresh(offset, scope === "browse");
     return Response.json(result.ok ? { ...result, ...listing } : result, { status: result.ok ? 200 : 503, headers: noStore });
   }
   const result = await catalogSnapshot(deployment!)(offset, scope === "browse");
-  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: catalogEdge(noStore) })
+  return result.ok ? Response.json({ ...result, ...listing }, { status: 200, headers: result.partial ? noStore : catalogEdge(noStore) })
     : Response.json(result, { status: 503, headers: noStore });
 }
 
@@ -219,25 +219,29 @@ export async function causeFeaturedDisasterGET(request: Request, key: CauseV2Rou
     return Response.json({ ok: true, featured: null }, { status: 200, headers: harness ? noSniff : edge(noSniff) });
   // The same warm layers as the catalog: a shared snapshot of the verified feed and the edge's long stale window.
   const result = harness ? await publicCauseV2FeaturedDisaster(deployment) : await featuredSnapshot(deployment)();
-  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok ? catalogEdge(noSniff) : noSniff });
+  return Response.json(result, { status: result.ok ? 200 : 503, headers: result.ok && !result.partial ? catalogEdge(noSniff) : noSniff });
 }
 
-/** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order). */
+/** Home's LIVE strip: `?ids=29,26` (one to eight open causes of this namespace, in Home's order), two gifts each. The web
+ *  version's cause popup asks for four of its one cause: `?ids=29&rows=4`. */
 export async function causeRecentDonationsGET(request: Request, key: CauseV2RouteKey | "v5") {
   const query = new URL(request.url).searchParams;
   // `at` (ms) only names the moment a new gift was pushed to open Homes, so that read gets its own edge copy, shared by
   // every Home that asks after the same push, instead of one up to 30 s old. It changes nothing in the answer.
   const at = query.getAll("at");
-  const ids = [...query.keys()].every(name => name === "ids" || name === "at") && query.getAll("ids").length === 1
-    && at.length <= 1 && at.every(value => /^\d{1,13}$/.test(value)) ? parseTickerCauseIds(query.get("ids")) : null;
-  if (!ids) return Response.json({ ok: false, error: "Invalid recent donations request." }, { status: 400, headers: noSniff });
+  const rows = query.getAll("rows");
+  const ids = [...query.keys()].every(name => name === "ids" || name === "at" || name === "rows") && query.getAll("ids").length === 1
+    && at.length <= 1 && at.every(value => /^\d{1,13}$/.test(value))
+    && rows.length <= 1 && rows.every(value => value === String(CAUSE_POPUP_ROWS)) ? parseTickerCauseIds(query.get("ids")) : null;
+  if (!ids || rows.length && ids.length !== 1) return Response.json({ ok: false, error: "Invalid recent donations request." }, { status: 400, headers: noSniff });
   const deployment = causeDeployment(key);
   if (!deployment) return unpinned(noSniff);
-  // The page holds no viewer data (Anonymous unless opted in, no address, owner or hash), so one copy serves everyone.
+  // The page holds no viewer data (Anonymous unless opted in, no address or owner), so one copy serves everyone. With
+  // `rows` each gift comes under its transaction hash, an Anonymous one too (lib/cause-v2-recent-donations.ts).
   const { harness, phase } = await requestPhase();
   if (!(key === "v5" ? causeV5Listing().listed : causeDeploymentListed(deployment, phase)))
     return Response.json({ ok: true, page: { deployment: key, now: "0", causes: [] } }, { status: 200, headers: harness ? noSniff : edge(noSniff) });
-  const result = await publicCauseV2TickerPage(ids, deployment);
+  const result = await publicCauseV2TickerPage(ids, deployment, rows.length ? CAUSE_POPUP_ROWS : undefined);
   return result.ok ? Response.json({ ok: true, page: { deployment: key, ...result.page } }, { status: 200, headers: edge(noSniff) })
     : Response.json(result, { status: 503, headers: noSniff });
 }

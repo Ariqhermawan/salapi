@@ -629,7 +629,9 @@ test("the detail page shows each part, says when a part failed, and escapes acco
         activityItem({ context: { type: "campaign-donation", contractId: "C", referenceId: "7", title: "<i>Solar</i>" } }),
         activityItem({ id: "2", direction: "received", counterparty: address.replace("G", "G"), kind: "account-created", amountStroops: "100000000000" }),
       ] },
-      donations: { status: "ok", value: { count: 2, totalStroops: "150000000", recent: [{ campaignId: "7", amountStroops: "125000000", createdAt: "2026-11-19T16:11:30Z", anonymous: true, hash: "b".repeat(64) }] } },
+      donations: { status: "ok", value: { count: 3, usdcUnits: "500000000", totalStroops: "150000000", unread: 1, recent: [
+        { campaignId: "7", asset: "XLM", amountStroops: "125000000", createdAt: "2026-11-19T16:11:30Z", anonymous: true, hash: "b".repeat(64) },
+        { campaignId: "v3-14", asset: "USDC", amountStroops: "500000000", createdAt: "2026-11-19T16:11:30Z", anonymous: false, hash: "c".repeat(64) }] } },
       campaigns: { status: "none" },
       arisanRooms: { status: "error" },
       history: { status: "ok", value: [{ day: "2026-11-19", txSent: 23 }, { day: "2026-11-20", txSent: 24 }] },
@@ -642,7 +644,8 @@ test("the detail page shows each part, says when a part failed, and escapes acco
   assert.match(page, /<span class="handle">@owner_1<\/span>/);
   assert.match(page, /9875\.5 XLM · 12 USDC/);
   assert.match(page, /<strong>24<\/strong>/);
-  assert.match(page, /15 XLM total/); // 150000000 stroops
+  assert.match(page, /\$50\.00 USDC · 15 XLM total · 1 jumlahnya tidak terbaca/); // 150000000 stroops; the two assets are never added up
+  assert.match(page, /Kampanye #v3-14<\/span><span>\$50\.00 USDC /);
   assert.match(page, /Donasi kampanye<small>&lt;i&gt;Solar&lt;\/i&gt;<\/small>/);
   assert.match(page, /<span class="dir-sent">Kirim<\/span>/);
   assert.match(page, /12\.5 XLM/);
@@ -678,6 +681,7 @@ function detailModule(o: { wallet?: string | null; horizon?: { status: number; b
     for (const method of ["select", "order", "eq"]) chain[method] = (...args: unknown[]) => { if (method === "eq") filters.push(`${name}:${args.join("=")}`); return chain; };
     chain.or = (filter: string) => { filters.push(`${name}:or(${filter})`); return chain; };
     chain.limit = () => Promise.resolve(result);
+    chain.range = (from: number, to: number) => Promise.resolve(data === "error" ? result : { data: data.slice(from, to + 1), error: null });
     chain.then = (resolve: (value: unknown) => void) => resolve(result); // awaited without limit()
     return chain;
   };
@@ -738,6 +742,29 @@ test("the detail loader totals donations, dedupes rooms, keeps known balances, a
   // Horizon answering for another account is a failure, not data.
   const wrong = plain(await detailModule({ wallet: address, horizon: { status: 200, body: { id: other, balances: [] } } }).api.loadAdminUserDetail(user({ id: adminId })));
   assert.deepEqual(wrong.balances, { status: "error" });
+});
+
+test("an account's gifts to the causes and the causes it launched are on its page, USDC and XLM apart", async () => {
+  const v3 = "CAJB74NEZWTK5HIDNXIY3R5CCSZQ74IPWRCESQMK2BZCC7JUOV35TLBH";
+  const gift = (n: number, amount_stroops: string, contract_id = v3) => ({ contract_id, campaign_id: "14", amount_stroops, created_at: `2026-12-2${n}T03:00:00Z`, transaction_hash: String(n).repeat(64) });
+  const { api, filters } = detailModule({ wallet: address, tables: {
+    campaign_donors: [{ campaign_id: "7", amount_stroops: "50000000", created_at: "2026-11-18T00:00:00Z", anonymous: true, transaction_hash: "h2" }],
+    cause_campaign_v2_operations: [gift(0, "100000000"), gift(1, "100000000"), gift(2, "300000000"), gift(3, "10000000", "C".repeat(56))],
+    circles_testnet_campaigns: [{ campaign_id: "7", campaign_title: "Old one", created_at: "2026-11-01T00:00:00Z", archived_at: null }],
+    cause_campaign_v2_drafts: [{ campaign_id: "14", contract_id: v3, metadata_json: JSON.stringify({ title: "Books for Malaya" }), published_at: "2026-12-10T00:00:00Z" }],
+  } });
+  const { donations, campaigns } = plain(await api.loadAdminUserDetail(user({ id: adminId })));
+  const { recent, ...figures } = donations.value;
+  // Three gifts of $50 in all, one old one of 5 XLM, and one on a contract this app does not know: counted, in neither sum.
+  assert.deepEqual(figures, { count: 5, usdcUnits: "500000000", totalStroops: "50000000", unread: 1 });
+  assert.deepEqual(recent.map((item: { campaignId: string; asset: string | null }) => [item.campaignId, item.asset]),
+    [["?-14", null], ["v3-14", "USDC"], ["v3-14", "USDC"], ["v3-14", "USDC"], ["7", "XLM"]]);
+  assert.deepEqual(campaigns.value.map((item: { campaignId: string; title: string }) => [item.campaignId, item.title]), [["v3-14", "Books for Malaya"], ["7", "Old one"]]);
+  for (const filter of ["owner_id=" + adminId, "action=donate", "status=confirmed"]) assert.ok(filters.includes(`cause_campaign_v2_operations:${filter}`), filter);
+  assert.ok(filters.includes("cause_campaign_v2_drafts:status=published"));
+  // One table unread: the part says so instead of a smaller total.
+  const down = plain(await detailModule({ wallet: address, tables: { cause_campaign_v2_operations: "error", cause_campaign_v1_drafts: "error" } }).api.loadAdminUserDetail(user({ id: adminId })));
+  assert.deepEqual([down.donations, down.campaigns], [{ status: "error" }, { status: "error" }]);
 });
 
 test("a snapshot within an hour of the last one does no reads or writes", async () => {

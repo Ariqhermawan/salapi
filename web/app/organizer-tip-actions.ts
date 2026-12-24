@@ -8,8 +8,8 @@ import { parseSendContext, tipContext, tipHash, tipOrganizerUnits, tipWallet, ty
 
 /*
  * Tip the organizer (lib/organizer-tip.ts). A tip is a username Send to the organizer's personal wallet: the same server
- * path, balance checks and single-use review, in USDC only, through the tip router (CONTRACTS.tipRouterUsdc: 1% Disaster
- * Vault, 1% Salapi, the rest to the organizer; owner decision 13 Dec 2026). The tip context (organizer wallet, display choice) is bound into the saved
+ * path, balance checks and single-use review, in USDC only, through the tip router (CONTRACTS.tipRouterUsdc: 2% to
+ * Salapi, the rest to the organizer; owner decision 25 Dec 2026). The tip context (organizer wallet, display choice) is bound into the saved
  * intent payload. Confirm (app/actions.ts) records a confirmed tip on the server; a pending one is recorded by the
  * reconcile below or by the next Activity read of either side (lib/server/organizerTips.ts). Nothing here signs anything.
  */

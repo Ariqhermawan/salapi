@@ -83,6 +83,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Setelan:** `SALAPI_RAMP` (`lib/server/rampRollout.ts`): `off` memakai layar lama, `preview` hanya pemilik, `default` semua orang.
 - **Admin:** daftar pesanan di `admin.salapi.app/?section=ramp` (`lib/admin-ramp.ts`, `lib/server/adminRamp.ts`); yang macet lebih dari 30 menit atau gagal disebut di digest harian.
 - **Cek:** semuanya Testnet, "Coming soon" tetap tidak bisa dipakai, pesanan yang sama terbuka lagi sesudah muat ulang, dan satu penarikan tidak pernah dibayar dua kali. `e2e/payment-channels.spec.ts`, `scripts/ramp-orders.test.mts`, `scripts/provider-demo-flow.test.mts`.
+- **Wallet fee Salapi (admin):** `admin.salapi.app/?section=fee-wallets`: fee terkumpul dan memindahkan USDC-nya (`lib/admin-fee-wallets.ts`, `lib/server/adminFeeWallets.ts`, `lib/server/feeWalletMoves.ts`, tabel `fee_wallet_moves`). `scripts/admin-fee-wallets.test.mts`.
 
 ## 13. Profil dan halaman penggalang
 - **Sebutan:** tab Profil, You, profil publik, organizer. **Rute:** `/you`, `/organizer/[username]`, `/ngo/[id]`.

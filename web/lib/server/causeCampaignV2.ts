@@ -236,6 +236,9 @@ export async function publicCauseV2ReportTarget(idValue: unknown, deployment: Ca
     beneficiaryWallet: detail.campaign.config.beneficiary };
 }
 
+/** The contract's Missing: no cause has this number. */
+const MISSING_CAUSE = /Error\(Contract, #1\)/;
+
 /** Home reads active funding; Donate also follows verified published causes through payout. */
 export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = false,
   deployment: CauseDeployment | null = xlmCauseV2()): Promise<CauseV2CatalogResult> {
@@ -258,11 +261,21 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       if (!read) { read = readContract(CONTRACTS.usernameRegistry, "username_of", [sc.addr(creator)]); usernames.set(creator, read); read.catch(() => undefined); }
       return read;
     };
+    let partial = false;
     const causeRows: Array<CauseV2CatalogCause | null> = await Promise.all(catalog.rows.map(async stored => {
+      const id = parseCauseV1Id(stored.campaignId);
+      if (id === null) return null;
+      // One read per cause: a failed one is asked once more, and a second failure makes the page say it is short.
+      const read = () => readContract(contractId, "campaign", [sc.u64(id)]);
+      let raw: unknown;
+      try { raw = await read().catch(read); }
+      catch (error) {
+        // The contract's Missing is an answer: it has no cause with this number.
+        if (!(error instanceof Error && MISSING_CAUSE.test(error.message))) partial = true;
+        return null;
+      }
       try {
-        const id = parseCauseV1Id(stored.campaignId);
-        if (id === null) return null;
-        const campaign = parseCauseV2Campaign(await readContract(contractId, "campaign", [sc.u64(id)]));
+        const campaign = parseCauseV2Campaign(raw);
         if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac || campaign.unlisted) return null;
         if (browse ? campaign.state === "Closed" && campaign.total === "0"
           : campaign.state !== "Funding" || campaign.paused || BigInt(campaign.config.fundingDeadline) <= now) return null;
@@ -287,7 +300,7 @@ export async function publicCauseV2Catalog(offsetValue: unknown = 0, browse = fa
       cause.recentDonorHeat = trend.heat;
     }
     return { ok: true, page: { contractId, now: now.toString(),
-      nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes } };
+      nextOffset: catalog.hasMore ? String(offsetValue + CAUSE_V2_CATALOG_PAGE_SIZE) : null, causes }, ...(partial ? { partial } : {}) };
   } catch {
     return { ok: false, error: "The Causes catalog is unavailable. Refresh and try again." };
   }
@@ -346,13 +359,15 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
       return read;
     };
     const found: Array<Omit<CauseV2FeaturedDisaster, "organizer" | "organizerPhoto"> & { organizer: Promise<string | null>; creator: string }> = [];
+    // One of the disaster causes could not be read, so the feed is short and is not kept for the next visitor.
+    let partial = false;
     const answer = async () => {
       // Every card's organizer photo in one read, as the cause page shows it; a failed read is initials, never a failed feed.
       const photos = await readPublicAccountPhotos([...new Set(found.map(item => item.creator))])
         .then(read => read.photos, () => new Map<string, string>());
       const disasters: CauseV2FeaturedDisaster[] = await Promise.all(found.map(async ({ creator, ...item }) =>
         ({ ...item, organizer: await item.organizer, organizerPhoto: photos.get(creator) ?? null })));
-      return { ok: true as const, featured: disasters[0] ?? null, disasters };
+      return { ok: true as const, featured: disasters[0] ?? null, disasters, ...(partial ? { partial } : {}) };
     };
     for (let pageNumber = 0; pageNumber < 20; pageNumber += 1) {
       const catalog = pageNumber === 0 ? await firstPage : await readPublishedCauseV2CatalogMetadata(contractId, pageNumber * 40, 40);
@@ -362,8 +377,11 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
         try {
           if ((JSON.parse(record.metadataJson) as Record<string, unknown>).category !== "Disaster relief") return [];
         } catch { return []; }
-        return [[record.draftId, publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment })
-          .catch(() => ({ ok: false as const }))] as const];
+        const id = parseCauseV1Id(record.campaignId);
+        return id === null ? [] : [[record.draftId, checkedCauseV2Campaign(id, deployment, true).catch((error: unknown) => {
+          if (!(error instanceof Error && MISSING_CAUSE.test(error.message))) partial = true;
+          return null;
+        })] as const];
       }));
       // A disaster cause that fails any check below (unreadable, or its record does not match the ledger) is left out,
       // never shown unverified, and never takes the other disasters down with it.
@@ -376,8 +394,8 @@ export async function publicCauseV2FeaturedDisaster(deployment: CauseDeployment 
           || typeof metadata.title !== "string" || typeof metadata.summary !== "string")
           continue;
 
-        const detail = await (details.get(record.draftId) ?? publicCauseV2Detail(record.campaignId, { allowUnlisted: true, deployment }));
-        if (!detail.ok || detail.contractId !== contractId) continue;
+        const detail = await details.get(record.draftId);
+        if (!detail || detail.contractId !== contractId) continue;
         const campaign = detail.campaign;
         if (!isActiveDisasterCause(campaign, now, disasterShowcase({ contractId, id: campaign.id }, campaign.title) !== null)) continue;
 
@@ -447,7 +465,7 @@ export async function readCauseV2Campaign(deployment: CauseDeployment | null, id
     readContract(contractId, "campaign", [sc.u64(id)]), readContract(contractId, "clock"), readFeeClaims(deployment, id),
   ]).catch((error: unknown) => {
     // The contract's Missing: a number no cause has is the caller's, not a network failure (lib/action-errors.ts).
-    throw error instanceof Error && /Error\(Contract, #1\)/.test(error.message) ? new Error("There is no cause with this number.") : error;
+    throw error instanceof Error && MISSING_CAUSE.test(error.message) ? new Error("There is no cause with this number.") : error;
   });
   const campaign = withFeeClaims(parseCauseV2Campaign(raw), claims);
   if (campaign.id !== id.toString() || campaign.config.token !== deployment?.tokenSac

@@ -321,8 +321,8 @@ test("Donate shows every fee at entry in the contract's split, and the pay panel
   const ui = review({ handle: "rina_p" });
   const all = await ui.settle();
   const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
-  // $10 at a 5% organizer fee: $0.50, then $0.10 to the vault and $0.10 platform fee, each with its share.
-  assert.equal(fees, "MA@maria_sOrganizer fee$0.505%Disaster relief$0.101%Platform fee$0.101%");
+  // $10 at a 5% organizer fee: $0.50, then Salapi's one fee, the contract's $0.10 and $0.10 (Ariq, 25 Dec 2026).
+  assert.equal(fees, "MA@maria_sOrganizer fee$0.505%SalapiPlatform fee$0.202%");
   assert.equal(youPay(all), "$10.00");
   assert.ok(all.some(node => node.type === "small" && text(node) === "From Salapi balance"));
   assert.equal(ui.tipPill(all), undefined, "an XLM cause has no tip pill: the tip router moves USDC");
@@ -609,7 +609,7 @@ test("a cause with no organizer fee reads \"No organizer fee\" $0.00, and still 
   const ui = review({ usdc: true, handle: "rina_p", organizerFeeBps: 0 });
   const all = await ui.settle();
   const fees = text(all.find(node => node.props["data-testid"] === "cause-v2-donate-fees"));
-  assert.ok(fees.startsWith("MA@maria_sNo organizer feeAdd an extra tip$0.00Disaster relief"), fees);
+  assert.ok(fees.startsWith("MA@maria_sNo organizer feeAdd an extra tip$0.00SalapiPlatform fee"), fees);
   assert.ok(ui.tipPill(all), "the pill stays");
   assert.deepEqual(plain(await ui.confirm()), [INTENT, true], "the exact USDC split matches the rows: sent");
 });
@@ -929,8 +929,9 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
     "@/lib/ui/session-owner": { sessionOwnerId: async () => viewer },
     "@/components/cause/CauseParts": { CauseSheet: Sheet, useClientReady: () => true },
     // Donor comments under each row (option C) read through Server Actions; here no comments and no own rows.
-    "@/components/cause/CauseDonorComments": { CauseRowComment: () => null,
-      useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {} }) },
+    "@/components/cause/CauseDonorComments": { CauseRowComment: (row: { transactionHash: string; comment?: { text: string }; free: boolean; who: { anonymous?: boolean } }) =>
+        row.comment || row.free ? React.createElement("q", { "data-anonymous": String(row.who.anonymous) }, row.comment?.text ?? `Add to ${row.transactionHash}`) : null,
+      useCauseRowComments: () => ({ byHash: new Map(), standing: { own: [], free: [] }, reload: async () => {}, ...extra.comments as object }) },
     "@/components/cause/useCauseCopy": { useCauseCopy: () => causeCopy("en"), useCauseLocale: () => "en" },
   } })<{ default: (props: Record<string, unknown>) => React.ReactElement }>("@/components/cause/CauseActivityFeed");
   const props = { only: "User", causeId, donorCount, organizer: "@maria_s", onRefresh() {}, activity: activityRead, ...extra };
@@ -962,6 +963,20 @@ function causePage(session: ReturnType<typeof sessionStore>, activityRead: activ
 }
 
 const STALE = { donations: [], donationsAvailable: true, updates: [], updatesAvailable: true };
+
+test("the newest 50 donations are called the latest, never every record", async () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => ({ ...donation(1, null), id: `gift-${index}` }));
+  const shown = async (count: number, donorCount: number) => /(\d+ records? shown|Latest \d+ donations)/.exec(await causePage(sessionStore(), { ...STALE, donations: many(count) }, donorCount).html())?.[0];
+  assert.equal(await shown(50, 120), "Latest 50 donations");
+  assert.equal(await shown(49, 49), "49 records shown");
+  // The viewer's own gifts past those 50 have no row, so their comment, and the newest that can take one, stand below.
+  const comments = { byHash: new Map([[hash(7), { id: "mine", transactionHash: hash(7), text: "Well done" }], [hash(8), { id: "other", transactionHash: hash(8), text: "Not mine" }]]),
+    standing: { own: ["mine"], free: [hash(6), hash(5)] } };
+  const below = async (count: number, more: object = comments) => (await causePage(sessionStore(), { ...STALE, donations: many(count) }, 120, "4", OWNER, { routeId: "v3-4", comments: more }).html())
+    .split('data-testid="cause-activity-older-comment"')[1]?.match(/<q[^>]*>[^<]+/g) ?? [];
+  assert.deepEqual(await below(50), ['<q data-anonymous="undefined">Well done', `<q data-anonymous="undefined">Add to ${hash(6)}`], "never told it is Anonymous when that is not known");
+  assert.deepEqual([await below(49), await below(50, {}), await below(50, { ...comments, standing: { own: [], free: [hash(1)] } })], [[], [], []], "a gift with its own row keeps its comment there");
+});
 
 test("the cause Activity feed renders an Anonymous donation as Anonymous with no photo and no receipt link", async () => {
   const page = causePage(sessionStore(), { ...STALE,
@@ -1312,7 +1327,7 @@ test("Thank you's gift card shows the donor's own photo and the organizer's publ
   assert.equal(text(card.find(node => node.props.className === "giftName")), "@rina_p");
   assert.equal(text(card.find(node => node.props.className === "giftChip")), "$10");
   assert.equal(text(card.find(node => node.props.className === "giftAmount")), "gave $10");
-  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sDisaster reliefGets 1% of this gift$/);
+  assert.match(text(card.find(node => node.props.className === "giftFoot")), /^Organized by@maria_sSalapiGets 2% of this gift$/);
   // The doodle, light and dark, sits after the link.
   assert.deepEqual(nodes(all.find(node => node.props.className === "successDoodle")).filter(node => node.type === "img").map(node => node.props.src),
     ["/prototype-causes/doodle-share.png", "/prototype-causes/doodle-share-dark.png"]);
