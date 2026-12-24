@@ -19,7 +19,8 @@ export { comeBackPath, topUpHref };
  * left it (who, how much) is kept in memory only, never in web storage, and is handed back once, to the
  * same path, so the form comes back as it was left. A reload drops it, as the prototype's store did.
  * The web's Donate popup is a frame with a memory of its own that closes with it: it tells the page around it
- * (KEPT_FORM), which opens Add money in its place and keeps the form (components/web/WebQuickDonate).
+ * (KEPT_FORM), which opens Add money in its place and keeps the form (components/web/WebQuickDonate). Opened again, the
+ * popup gives it back: the frame's address carries it, but for the tip, which the frame asks for (KEPT_FORM, no values).
  */
 export const KEPT_FORM = "salapi:kept-form";
 

@@ -25,7 +25,7 @@ import { formatUsdcAvailable, usdCentsToUsdcUnits, USDC_UNITS_PER_CENT, USDC_UNI
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
-import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { amountInput } from "@/lib/ui/amount-input";
 import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { FLOW_EXITS } from "@/lib/flow-exit";
@@ -375,7 +375,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
   const totalCents = (split?.youPay ?? 0) + tipCents;
   const handlePending = step === "amount" && (auth === "checking" || (auth === "signedIn" && !handleChecked));
 
-  // The address keeps the dollars, what was typed and "Donate anonymously", so a reload and Sign in come back to them.
+  // The address keeps the dollars, what was typed and "Donate anonymously", so a reload comes back to them.
   const carry = (next: AmountCarried, hidden = anonymous) =>
     window.history.replaceState(window.history.state, "", causeV2DonatePath(id, "amount", { ...next, anonymous: hidden }));
   const update = (next: string) => {
@@ -455,6 +455,8 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       else { const draft = donateTipDraft(data.usd); if (draft) addTip({ amount: draft.usd, typed: typeof data.typed === "string" ? data.typed : "" }); }
     };
     window.addEventListener("message", onMessage);
+    // Opened again after Add money: the popup answers with the tip the form held then.
+    window.parent.postMessage({ type: KEPT_FORM }, window.location.origin);
     return () => window.removeEventListener("message", onMessage);
   }, [addTip, inPopup]);
 

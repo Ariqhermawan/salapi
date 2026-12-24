@@ -16,7 +16,7 @@
 /* Over the balance: Add money under what is wrong. In a short window it stands beside it, and what is wrong names the
    balance, so the line that did gives its room. */
 .sub > [data-add-money] { display: block; margin-top: 4px; }
-@media (max-height: 760px) {
+@media (max-height: 760px), (min-width: 1024px) and (max-height: 820px) {
   .sub > :is([data-shortfall], [data-add-money]) { display: inline; margin: 0; }
   .sub > [data-add-money] { margin-inline-start: 8px; }
   .sub:has(> [data-shortfall="balance"]) > [data-available] { display: none; }

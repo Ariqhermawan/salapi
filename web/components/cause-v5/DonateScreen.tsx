@@ -40,7 +40,7 @@ import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type Pa
 import { donateTipDraft } from "@/lib/send-asset";
 import { NETWORK_FEE_ESTIMATE_STROOPS } from "@/lib/spend-check";
 import { amountInput } from "@/lib/ui/amount-input";
-import { takeKept, useAddMoney } from "@/lib/ui/come-back";
+import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { sessionCookieOwner } from "@/lib/ui/session-owner";
@@ -187,7 +187,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
   const shares = shareOf ? causeDonationShares(shareOf, locale) : null;
   const canDonate = !tooSmall && !gap && !busy && ready === "ready" && spending.status === "ready" && !!line && handleChecked && !rereading;
 
-  // The address keeps the dollars, what was typed and "Donate anonymously", so a reload and Sign in come back to them.
+  // The address keeps the dollars, what was typed and "Donate anonymously", so a reload comes back to them.
   const carry = (next: AmountCarried, hidden = anonymous) =>
     window.history.replaceState(window.history.state, "", causeV2DonatePath(routeId, "amount", { ...next, anonymous: hidden }));
   const addMoney = useAddMoney(() => ({ ...field.carried, anonymous: anonymous ? "1" : "", tip: tipText, tipTyped }),
@@ -254,7 +254,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     const read = await Promise.resolve(early ?? actions.pendingGift(routeId)).catch(() => null);
     if (!open.current) return;
     if (read?.ok) { if (read.gift) found(read.gift); setReady("ready"); setError(""); return; }
-    if (read && "code" in read && read.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(donatePath)}`); return; }
+    if (read && "code" in read && read.code === "signed_out") { router.replace(`/signin?next=${encodeURIComponent(donatePath + window.location.search)}`); return; }
     setReady("blocked"); setError(t("Donation status could not be verified. Try again before donating."));
   };
 
@@ -307,6 +307,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       if (draft) addTip({ amount: draft.usd, typed: typeof data.typed === "string" ? data.typed : "" }); else if (data.usd === "") setTipChosen(NO_TIP_AMOUNT);
     };
     window.addEventListener("message", onMessage);
+    // Opened again after Add money: the popup answers with the tip the form held then.
+    window.parent.postMessage({ type: KEPT_FORM }, window.location.origin);
     return () => window.removeEventListener("message", onMessage);
   }, [addTip, inPopup]);
 

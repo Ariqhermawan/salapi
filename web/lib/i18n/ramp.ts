@@ -51,6 +51,7 @@ export const RAMP_COPY = {
   "Max": ["Max", "Semua", "Tối đa"],
   "You get about {amount}": ["Makakakuha ka ng mga {amount}", "Kamu terima sekitar {amount}", "Bạn nhận khoảng {amount}"],
   "You need about {amount} more.": ["Kulang ka pa ng mga {amount}.", "Kamu masih kurang sekitar {amount}.", "Bạn còn thiếu khoảng {amount}."],
+  "One order brings up to about {amount}.": ["Hanggang mga {amount} ang madadagdag ng isang order.", "Satu pesanan menambah paling banyak sekitar {amount}.", "Mỗi đơn nạp được tối đa khoảng {amount}."],
   "The least is $1.": ["$1 ang pinakamababa.", "Paling sedikit $1.", "Ít nhất là $1."],
   "The most is {amount} at a time.": ["Hanggang {amount} lang bawat beses.", "Paling banyak {amount} sekali jalan.", "Tối đa {amount} mỗi lần."],
   "Your balance is {amount}.": ["{amount} ang balance mo.", "Saldomu {amount}.", "Số dư của bạn là {amount}."],

@@ -397,22 +397,26 @@ for (const { locale, size } of GIFT_CASES) {
 for (const web of [false, true]) test.describe(web ? "on a computer" : "on a phone", () => {
   if (web) test.use({ isMobile: false, hasTouch: false });
   test("Send does not scroll over the balance", async ({ page, baseURL }) => {
-    const sizes = web ? [{ width: 1280, height: 720 }, { width: 1280, height: 800 }] : [SHORT, { width: 360, height: 664 }, { width: 375, height: 667 }, { width: 390, height: 844 }];
-    for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+    const sizes = web ? [{ width: 1280, height: 720 }, { width: 1366, height: 768 }, { width: 1280, height: 800 }] : [SHORT, { width: 360, height: 664 }, { width: 375, height: 667 }, { width: 390, height: 844 }];
+    // Typed in rupiah there is one more line, what it makes in dollars.
+    for (const rupiah of [false, true]) for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await answerGift(page, baseURL!, locale, { myHandle: "rina_p", unresolvedSendReceipt: { ok: true, receipt: null } });
-      await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_usdc", "15000000"], ["salapi_view", web ? "web" : "phone"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+      const now = Math.floor(Date.now() / 1000);
+      if (rupiah) await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "fresh", source: "CoinGecko", fetchedAt: now, assets: {
+        xlm: { prices: { usd: 0.2, php: 11, idr: 3200, vnd: 5200 }, updatedAt: now }, usdc: { prices: { usd: 1, php: 61, idr: 17_820, vnd: 26_300 }, updatedAt: now } } } }));
+      await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_usdc", "15000000"], ["salapi_view", web ? "web" : "phone"], ["salapi_currency", rupiah ? "id" : "en"]].map(([name, value]) => ({ name, value, url: baseURL! })));
       await page.setViewportSize(sizes[0]);
       await page.goto("/send", { waitUntil: "domcontentloaded", timeout: 45_000 });
       const shortfall = page.locator('#app-content [data-shortfall="balance"]');
       await expect(async () => {
-        await page.locator("#send-amount").fill("5");
-        await expect(shortfall).toContainText("$1.50", { timeout: 1_000 });
+        await page.locator("#send-amount").fill(rupiah ? "90000" : "5");
+        await expect(shortfall).toContainText(rupiah ? "Rp" : "$1.50", { timeout: 1_000 });
       }).toPass({ timeout: 30_000 });
       await expect(page.locator('#app-content [data-shortfall="balance"] + span button')).toBeVisible();
       for (const size of sizes) {
         await page.setViewportSize(size);
-        await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { message: `${locale} ${size.width}x${size.height}`, timeout: 10_000 }).toBe(0);
+        await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { message: `${locale} ${size.width}x${size.height}${rupiah ? " in rupiah" : ""}`, timeout: 10_000 }).toBe(0);
       }
     }
   });

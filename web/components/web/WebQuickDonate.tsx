@@ -18,7 +18,7 @@ import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
-import { KEPT_FORM, keepForm } from "@/lib/ui/come-back";
+import { KEPT_FORM, keepForm, takeKept } from "@/lib/ui/come-back";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import type { AmountCarried } from "@/lib/ui/useLocalAmount";
@@ -80,6 +80,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   const dialog = useRef<HTMLDialogElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const donatePath = causeV2DonatePath(cause.id);
+  // The browser's Back from Add money leaves the page the popup was opened on: opened again, its form is as it was left.
+  const [kept] = useState(() => takeKept(donatePath));
+  const tipLeft = useRef<AmountCarried | null>(kept?.tip ? { amount: kept.tip, typed: kept.tipTyped } : null);
   const [step, setStep] = useState<QuickDonateStep>("amount");
   // The donate form's shape until the frame shows the form itself, then a crossfade (owner, 17 Dec 2026).
   const ready = useFrameReady(frame);
@@ -168,8 +171,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
       window.clearInterval(timer);
       leaving.current = true;
       shut();
-      if (path.startsWith("/signin")) router.push(`/signin?next=${encodeURIComponent(donatePath)}`);
-      else if (path !== homeCauseHref(cause.id)) router.push(`${path}${at?.search ?? ""}`);
+      if (path !== homeCauseHref(cause.id)) router.push(`${path}${at?.search ?? ""}`);
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
   }, [cause.id, donatePath, guest, router]);
@@ -210,7 +212,11 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null; values?: Record<string, string> } | null;
       // Add money opens in this page and comes back to this donation in it, so the form's tip and anonymity are kept here.
-      if (data?.type === KEPT_FORM && data.values) { keepForm(donatePath, data.values); return; }
+      if (data?.type === KEPT_FORM) {
+        if (data.values) keepForm(donatePath, data.values);
+        else if (tipLeft.current) { giveTip(frame.current, tipLeft.current); tipLeft.current = null; }
+        return;
+      }
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
       const { split, whereItGoes } = data.words ?? {};
       setTipAsk({ handle: data.handle, initial: data.initial, typed: typeof data.typed === "string" ? data.typed : "", photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null,
@@ -220,7 +226,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     return () => window.removeEventListener("message", onMessage);
   }, [donatePath, guest]);
   const answerTip = (tip: AmountCarried | null) => {
-    if (tip) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd: tip.amount, typed: tip.typed }, window.location.origin);
+    if (tip) giveTip(frame.current, tip);
     setTipAsk(null);
   };
 
@@ -299,7 +305,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
           <GuestDonate cause={cause} onSignIn={signIn} photo={slides[story.at] ?? cause.coverSrc} />
         </div> : <div className={styles.frameBox} data-ready={ready || undefined}>
           <WebFrameSkeleton kind="donate" label={webCopy(locale, "Loading donation…")} ready={ready} />
-          <iframe ref={frame} src={donatePath} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
+          <iframe ref={frame} src={causeV2DonatePath(cause.id, "amount", kept && { ...kept, anonymous: kept.anonymous === "1" })} className={`${styles.frame} sl-quick-frame`} title={webCopy(locale, "Donate to {name}", { name: cause.title })}
             data-web-popup="donate" onLoad={() => forwardFrameEscape(frame.current, shutIfIdle)} />
         </div>}
       </section>
@@ -309,6 +315,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   {tipAsk ? <TipDialog ask={tipAsk} t={causeCopy(locale)} onAnswer={answerTip} /> : null}
   </>;
 }
+
+const giveTip = (frame: HTMLIFrameElement | null, tip: AmountCarried) =>
+  frame?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd: tip.amount, typed: tip.typed }, window.location.origin);
 
 type TipAsk = { handle: string; initial: string; typed: string; photoUrl: string | null; /** Sent by a Cause v5's frame. */ words?: TipWords };
 

@@ -13,7 +13,7 @@ import TypeInRow from "@/components/wallet/TypeInRow";
 import { CtaBar, Doodle, EmptyState, WalletButton, WalletHeader, WalletSheet, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { rampCopy, rampMethodName, RAMP_PROBLEM_TEXT } from "@/lib/i18n/ramp";
 import { RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampKind, type RampOrder, type RampProblem, type RampResult } from "@/lib/ramp";
-import { RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresetFor, rampPresets, rampTyped } from "@/lib/ramp-view";
+import { RAMP_MOST_UNITS, RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresetFor, rampPresets, rampTyped } from "@/lib/ramp-view";
 import { usdcSendDraft } from "@/lib/send-asset";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -90,8 +90,8 @@ function Amount({ kind, currency, next, need, standing, path, balance, lost, onL
   const typed = useLocalAmount(!withdraw && !!local, withdraw ? undefined : local ? { typed: `${local}-${quick[1].text}` } : { amount: quick[1].text }, local ?? undefined);
   // Short of an amount elsewhere: it starts on the first quick amount that brings it, once a rate can tell which.
   const needed = usdTextToUsdcUnits(need), [fitting, setFitting] = useState(needed !== null);
-  const fit = fitting && needed !== null ? rampPresetFor(currency, needed, prices) : null;
-  if (fit !== null) { setFitting(false); typed.edit(fit); }
+  const fit = needed !== null ? rampPresetFor(currency, needed, prices) : null;
+  if (fitting && fit) { setFitting(false); typed.edit(fit.text); }
   const [method, setMethod] = useState(RAMP_METHODS[kind][currency][0]);
   const [review, setReview] = useState(false);
   const [prepared, setPrepared] = useState<RampOrder | null>(null);
@@ -201,7 +201,8 @@ function Amount({ kind, currency, next, need, standing, path, balance, lost, onL
         : !withdraw && typed.needsRate ? <TypeInRow typed={typed} units={units} onFlip={() => { setFitting(false); typed.flip(); }} />
           : withdraw && available === null ? <span role="status">{c(checking ? "Checking your balance…" : "We could not read your balance.")}{checking ? null : <> <button type="button" className={css.act} onClick={balance.retry}>{c("Try again")}</button></>}</span>
             : <Line text={c("You get about {amount}", { amount: MONEY_SLOT })} value={withdraw ? gets ? `${gets.replace("≈ ", "")} ${currency}` : loading ? "…" : `${rampExact(estimate.getUnits)} USD` : `${rampExact(estimate.getUnits)} USDC`} />}
-        {needed !== null ? <span className={kit.block} data-ramp-need="">{c("You need about {amount} more.", { amount: dollars(needed) })}</span> : null}</>} />
+        {needed !== null ? <span className={kit.block} data-ramp-need="">{c("You need about {amount} more.", { amount: dollars(needed) })}
+          {fit && !fit.enough ? <> {c("One order brings up to about {amount}.", { amount: dollars(RAMP_MOST_UNITS) })}</> : null}</span> : null}</>} />
     {problem && !review && !stands ? <Problem key={problem.n} ref={box} problem={problem.problem} order={problem.order} path={path} next={next} onUsdc={onUsdc}
       onLook={() => { if (busy || !lost) return; setBusy(true); void find(lost); }} /> : null}
     <Ways kind={kind} currency={currency} value={method} onChange={setMethod} still={still} />

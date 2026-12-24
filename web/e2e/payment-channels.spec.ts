@@ -439,14 +439,28 @@ test("local money on: Add money opened from a gift that is short names what is m
   // Rp 100k is $5.61, of which the partner keeps $0.56: the first of the four that brings $4.50.
   await expect(page.locator("#ramp-amount")).toHaveValue("100.000");
   await expect(page.locator("[data-ramp-need]")).toHaveText("You need about $4.50 more.");
+  // The radios are not drawn beside a row of names, so nothing sparks: it did over Back, in the top left corner.
+  const sparks = (width: number, height: number) => page.setViewportSize({ width, height }).then(() => page.getByRole("radio", { checked: false }).first().evaluate(way => {
+    (way as HTMLElement).click();
+    const radio = way.lastElementChild!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>("body > canvas")].map(spark => { const box = spark.getBoundingClientRect(); return Math.abs(box.x + box.width / 2 - radio.x - radio.width / 2) < 2; });
+  }));
+  expect(await sparks(390, 844)).toEqual([true]);
+  await expect(page.locator("body > canvas")).toHaveCount(0);
+  expect(await sparks(360, 640)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
   // What the person types stays theirs.
   await page.getByRole("button", { name: "Rp 50k" }).click();
   await expect(page.locator("#ramp-amount")).toHaveValue("50.000");
+  // More than one order brings: it starts on the largest, and says that one order will not do.
+  await page.goto("/topup?cur=idr&need=23.50");
+  await expect(page.locator("#ramp-amount")).toHaveValue("150.000");
+  await expect(page.locator("[data-ramp-need]")).toHaveText("You need about $23.50 more. One order brings up to about $9.00.");
   for (const [width, height] of [[360, 640], [375, 812], [390, 844]]) for (const locale of ["en", "tl", "id", "vi"]) {
     await page.setViewportSize({ width, height });
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    await page.goto("/topup?cur=php&need=4.50");
-    await expect(page.locator("[data-ramp-need]")).toBeVisible();
+    await page.goto("/topup?cur=php&need=23.50");
+    await expect(page.locator("[data-ramp-need]")).toContainText("$9.00");
     await expect.poll(() => wholePage(page), `${width}x${height} ${locale}`).toEqual({ over: 0, cut: [] });
   }
   // An address that says something else says nothing here.
@@ -455,19 +469,23 @@ test("local money on: Add money opened from a gift that is short names what is m
   await expect(page.locator("[data-ramp-need]")).toHaveCount(0);
 });
 
-test("local money on: with an open order or after a refusal, a short phone still shows the whole form", async ({ page, baseURL }) => {
-  test.setTimeout(180_000);
+test("local money on: with an open order or after a refusal, a phone still shows the whole form, also when short of an amount", async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
   let problem: "partner" | "trustline" | "open_order" = "partner";
   const server = await openRamp(page, baseURL!, () => ({ ok: false, problem, ...(problem === "open_order" ? { order: server.order! } : {}) }));
   const card = page.locator("[data-ramp-open]");
   for (const locale of ["en", "tl", "id", "vi"]) {
     await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-    for (const [width, height] of SHORT_PHONES) for (const state of ["an open order", "partner", "trustline", "open_order"] as const) {
+    // A phone a little taller lists the ways as rows, until something stands above them: that ran 137 to 162 px over (25 Dec 2026).
+    for (const [width, height] of [...SHORT_PHONES, [390, 763], [360, 780], [375, 812], [360, 822]]) for (const state of ["nothing", "an open order", "partner", "trustline", "open_order"] as const) {
+      const tall = height > 700;
+      if (tall && state !== "an open order" && state !== "trustline") continue;
       await page.setViewportSize({ width, height });
       server.order = state === "an open order" || state === "open_order" ? order("deposit", "processing") : null;
-      await page.goto("/topup?cur=php");
+      await page.goto(`/topup?cur=php${tall ? "&need=23.50" : ""}`);
+      await expect(page.locator("[data-ramp-need]")).toHaveCount(tall ? 1 : 0);
       if (server.order) await expect(card).toBeVisible();
-      if (state !== "an open order") {
+      if (state !== "nothing" && state !== "an open order") {
         problem = state;
         await page.locator("[data-wallet-cta] button").last().click();
         await readySheet(page).locator("button").last().click();
@@ -482,14 +500,14 @@ test("local money on: with an open order or after a refusal, a short phone still
 
 test.describe("local money on, on a computer", () => {
   test.use({ isMobile: false, hasTouch: false });
-  test("Add money stays on one page in a 1280 x 800 window, also when short of an amount or refused", async ({ page, baseURL }) => {
+  for (const [width, height] of [[1280, 800], [1366, 768], [1440, 830]]) test(`Add money stays on one page in a ${width} x ${height} window, also when short of an amount or refused`, async ({ page, baseURL }) => {
     test.setTimeout(120_000);
     await openRamp(page, baseURL!, () => ({ ok: false, problem: "trustline" }));
     await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize({ width, height });
     for (const locale of ["en", "tl", "id", "vi"]) {
       await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
-      for (const path of ["/topup?cur=php", "/topup?cur=php&need=4.50"]) {
+      for (const path of ["/topup?cur=php", "/topup?cur=php&need=23.50"]) {
         await page.goto(path);
         await expect(page.locator("#ramp-amount")).toBeVisible();
         await expect.poll(() => wholePage(page), `${locale} ${path}`).toEqual({ over: 0, cut: [] });

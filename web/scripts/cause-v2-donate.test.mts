@@ -37,12 +37,14 @@ test("donate steps live on their own routes and a guest signs in before the amou
   assert.equal(causeV2DonatePath("4", "success", { tx: hash, amount: "5" }), `/donate/v2-4/success?tx=${hash}`);
   assert.equal(causeV2DonatePath("4", "amount", { amount: "1e9" }), "/donate/v2-4");
   assert.equal(causeV2DonatePath("4", "success", { tx: "nope" }), "/donate/v2-4/success");
-  // "Donate anonymously" outlives a reload and Sign in, and ends with the gift.
+  // "Donate anonymously" outlives a reload, and ends with the gift.
   assert.equal(causeV2DonatePath("4", "amount", { amount: "5", anonymous: true }), "/donate/v2-4?amount=5&anon=1");
   assert.equal(causeV2DonatePath("4", "success", { tx: hash, anonymous: true }), `/donate/v2-4/success?tx=${hash}`);
   // A Review link cannot be confirmed by another session, so the guest returns to Amount with the amount kept.
   assert.equal(causeV2DonateGatePath("4", "review", { amount: "5" }), "/donate/v2-4?amount=5");
   assert.equal(causeV2DonateGatePath("4", "success", { tx: hash }), `/donate/v2-4/success?tx=${hash}`);
+  // A page that hands over "Donate anonymously" gets it back after Sign in.
+  assert.equal(causeV2DonateGatePath("4", "amount", { amount: "5", tx: hash, anonymous: true }), "/donate/v2-4?amount=5&anon=1");
   assert.equal(causeV2DonateAmount("10"), "10");
   assert.equal(causeV2DonateAmount("10.123"), undefined);
   assert.equal(causeV2DonateAmount(["10"]), undefined);

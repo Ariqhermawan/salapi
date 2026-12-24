@@ -39,15 +39,19 @@ export function rampEstimate(cents: bigint): { feeUnits: bigint; getUnits: bigin
   return { feeUnits: fee * CENT, getUnits: (cents - fee) * CENT };
 }
 
-/** The first quick amount that brings these USDC units once the fee is off, or the largest when none does. Null while no
- *  rate says what a local amount brings. */
-export function rampPresetFor(currency: RampCurrency, units: bigint, prices: MarketPriceResult, now = Date.now()): string | null {
+/** The most USDC one order brings. */
+export const RAMP_MOST_UNITS = rampEstimate(RAMP_MAX_CENTS).getUnits;
+
+/** The first quick amount that brings these USDC units once the fee is off, or the largest, not `enough`, when none does.
+ *  Null while no rate says what a local amount brings. */
+export function rampPresetFor(currency: RampCurrency, units: bigint, prices: MarketPriceResult, now = Date.now()): { text: string; enough: boolean } | null {
   const local = LOCAL[currency];
   const amounts = RAMP_PRESETS[currency].flatMap(({ text }) => {
     const cents = usdTextToCents(local ? localTextToUsd(text, prices, local, now) : text);
     return cents !== null && cents <= RAMP_MAX_CENTS ? [{ text, get: rampEstimate(cents).getUnits }] : [];
   });
-  return (amounts.find(({ get }) => get >= units) ?? amounts.at(-1))?.text ?? null;
+  const pick = amounts.find(({ get }) => get >= units) ?? amounts.at(-1);
+  return pick ? { text: pick.text, enough: pick.get >= units } : null;
 }
 
 /** An order keeps dollars to the cent, and a cent is Rp 178: an estimate is rounded to a step above that, in the smallest

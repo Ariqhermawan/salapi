@@ -8,7 +8,7 @@ import { localLimit, localMinimum, localTextToUsd } from "../lib/local-amount.ts
 import { localTextToUsdcCents } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { RAMP_CURRENCIES, RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampStage } from "../lib/ramp.ts";
-import { RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresetFor, rampPresets, rampView } from "../lib/ramp-view.ts";
+import { RAMP_MOST_UNITS, RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresetFor, rampPresets, rampView } from "../lib/ramp-view.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Component = { default(props: Record<string, unknown>): Element | null };
@@ -137,15 +137,19 @@ test("the estimate takes the partner's 10% rounded down to the cent, and adds up
 
 test("someone short of an amount starts on the first quick amount that brings it, or on the largest", () => {
   // $3.50 is Rp 62k, and Rp 100k is the first to bring it once the partner's 10% is off.
-  assert.equal(rampPresetFor("IDR", 35_000_000n, rates(), NOW), "100000");
-  assert.equal(rampPresetFor("USD", 1n, rates(), NOW), RAMP_PRESETS.USD[0].text);
+  assert.deepEqual(rampPresetFor("IDR", 35_000_000n, rates(), NOW), { text: "100000", enough: true });
+  assert.equal(rampPresetFor("USD", 1n, rates(), NOW)!.text, RAMP_PRESETS.USD[0].text);
+  // $8.50 is within one order ($10, of which $9 arrives), but no quick amount in rupiah brings it.
+  assert.equal(RAMP_MOST_UNITS, 90_000_000n);
+  assert.deepEqual(rampPresetFor("IDR", 85_000_000n, rates(), NOW), { text: "150000", enough: false });
+  assert.deepEqual(rampPresetFor("USD", 90_000_000n, rates(), NOW), { text: "10", enough: true });
   for (const currency of RAMP_CURRENCIES) {
     const largest = RAMP_PRESETS[currency].at(-1)!.text, local = rampLocal(currency);
     const brings = (text: string) => rampEstimate(local ? localTextToUsdcCents(text, rates(), local, NOW)! : BigInt(text) * 100n).getUnits;
-    assert.equal(rampPresetFor(currency, 900_000_000n, rates(), NOW), largest, `${currency}: more than an order can bring`);
+    assert.deepEqual(rampPresetFor(currency, 900_000_000n, rates(), NOW), { text: largest, enough: false }, `${currency}: more than an order can bring`);
     for (const { text } of RAMP_PRESETS[currency]) {
       const picked = rampPresetFor(currency, brings(text), rates(), NOW)!;
-      assert.ok(brings(picked) >= brings(text), `${currency} ${picked} brings what ${text} does`);
+      assert.ok(picked.enough && brings(picked.text) >= brings(text), `${currency} ${picked.text} brings what ${text} does`);
     }
   }
   assert.equal(rampPresetFor("IDR", 35_000_000n, { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }, NOW), null, "no rate says nothing yet");

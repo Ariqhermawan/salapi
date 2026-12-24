@@ -310,7 +310,7 @@ button.method:active, a.method:active { scale: 0.98; }
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-send]) .ctaBar { left: calc(100% - clamp(480px, 42%, 640px) + 48px); right: 48px; bottom: 24px; }
 }
 /* A short laptop window (1280 x 800): the seven currencies beside the amount take less, so the page does not scroll. */
-@media (min-width: 1024px) and (max-height: 820px) and (pointer: fine) {
+@media (min-width: 1024px) and (max-height: 840px) and (pointer: fine) {
   :global(html[data-view="web"]) .webChoice .options { gap: 6px; }
   :global(html[data-view="web"]) .webChoice .option { min-height: 56px; padding: 7px 16px; }
 }

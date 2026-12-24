@@ -79,7 +79,7 @@ test("Add money says what is missing, to the cent above, and a form in the web's
   donate.useAddMoney(() => values)();
   assert.deepEqual(donate.told, [[{ type: donate.KEPT_FORM, values }, "https://salapi.app"]]);
   // That page keeps it for the donation Add money comes back to.
-  assert.match(readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8"), /data\?\.type === KEPT_FORM && data\.values\) \{ keepForm\(donatePath, data\.values\); return; \}/);
+  assert.match(readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8"), /data\?\.type === KEPT_FORM\) \{\s*if \(data\.values\) keepForm\(donatePath, data\.values\);/);
 });
 
 function successModule(options: { items: WalletActivityItem[]; code?: "unauthenticated" | "unavailable"; operations?: { id: string; type: string; transaction_hash: string; asset_balance_changes?: { type: string }[] }[] }) {
