@@ -41,7 +41,7 @@ type Hue = "tip" | "gift" | "cause" | "donate" | "user" | "etc";
 type Kind = { label: string; brief?: string; hue: Hue; phrase: string };
 /** `owner`: the team member whose own wallet it is. */
 type End = { label: string; address: string; about: string; owner: string | null };
-type Flow = { section: string; unit: "USDC" | "XLM"; name: string; heads: readonly [string, string, string]; kinds: Record<string, Kind>; legend: readonly (readonly [Hue, string])[] };
+type Flow = { section: "fee-wallets" | "gas-fee"; unit: "USDC" | "XLM"; name: string; heads: readonly [string, string, string]; kinds: Record<string, Kind>; legend: readonly (readonly [Hue, string])[] };
 const FLOWS: Record<FlowKey, Flow> = {
   fees: {
     section: "fee-wallets", unit: "USDC", name: "Fee masuk", heads: ["Dari siapa", "Lewat apa", "Ke wallet"],
