@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MAX_SHARES_PER_UNIT, OUTSIDE, outsideBefore, returnParts, sharesBeforeLast, splitExactly, type CauseGift, type CauseTakenOut } from "../lib/cause-v5-returns.ts";
 import type { CauseV5Return } from "../lib/cause-v5-view.ts";
+import { IDS } from "./usdc-registry-fixture.mts";
 import { DAYS_LATER, DONORS, FIRST_GROSS, GIVER, key, ORGANIZER, OWNER, USD, world, type Outcome, type Setup, type World } from "./cause-v5-world.mts";
 
 // ── Whose money it is ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -436,8 +437,9 @@ test("a cause stopped while the payment to the exchange was being signed: it is 
   assert.deepEqual([blind.rows()[0].status, blind.chain.forwards.length], ["forwarding", 0]);
 });
 
+const underWay = (w: World, wallet: string) => w.load<typeof import("../lib/server/causeV5Returns.ts")>("lib/server/causeV5Returns.ts").returnUnderWay(wallet);
+
 test("an account whose part is on its way can't be deleted until Stellar says what became of it", async () => {
-  const underWay = (w: World, wallet: string) => w.load<typeof import("../lib/server/causeV5Returns.ts")>("lib/server/causeV5Returns.ts").returnUnderWay(wallet);
   const w = await stopped();
   assert.equal(await underWay(w, A), false, "nothing was worked out yet");
   w.chain.giveBack = "late";
@@ -448,6 +450,27 @@ test("an account whose part is on its way can't be deleted until Stellar says wh
   w.chain.broken.add("cause_v5_returns:read");
   await assert.rejects(underWay(w, A), "not known is not no");
   assert.equal(await underWay(await stopped({ returnsMissing: true }), A), false, "before 20261224130000");
+});
+
+test("a part on its way is judged by the saved wallet of its own cause, also once new causes go to a newer contract", async () => {
+  const w = await stopped();
+  w.chain.giveBack = "late";
+  await taken(w, A);
+  // The withdrawal and its wallet are cause 8 of the contract before. Cause 8 of the one in use now has another wallet, whose
+  // numbers are far ahead: asked about that one, nobody could say the payment never landed.
+  const old = { contract_id: IDS.v4, campaign_id: "8" }, now = w.campaign(), other = key(200).publicKey();
+  Object.assign(w.rows().at(-1)!, old); Object.assign(w.tables.cause_wallets[0], old);
+  w.chain.launched.push({ ...now, id: 8n, config: { ...now.config, cause_wallet: other } });
+  w.chain.sequences.set(other, 1_000n);
+  assert.equal(await underWay(w, A), true, "it can still land");
+  w.chain.now += 400n;
+  assert.equal(await underWay(w, A), false, "its time passed, and it never did");
+  // Not known is not no.
+  const blind = await stopped();
+  blind.chain.giveBack = "late";
+  await taken(blind, A);
+  blind.chain.broken.add("cause_wallets:read");
+  await assert.rejects(underWay(blind, A));
 });
 
 test("money that waits for a stopped cause's donors does not hold back another cause with the same address", async () => {
