@@ -164,6 +164,19 @@ test("at most two donations per cause, newest first, and at most eight causes in
   }
 });
 
+// Ariq, 25 Dec 2026: the web version's cause popup showed two gifts, the strip's cap. It asks for four of its one cause,
+// each under its own transaction hash, which that cause's Activity already shows, so a donor's comment finds its gift.
+test("one cause's popup gets its four newest gifts by transaction hash; a cause with fewer has what it has", async () => {
+  const gifts = [1, 2, 3, 4, 5, 6].map(n => donation(n, "29", n));
+  const { api } = reads({ operations: { "29": [donation(9, "29", 0, { status: "pending" }), ...gifts], "26": gifts.slice(0, 3).map(row => ({ ...row, campaign_id: "26", receipt: { ...row.receipt, campaignId: "26" } })) } });
+  const popup = await readCauseV2TickerPage(["29"], api, "v2", 4);
+  assert.deepEqual(popup.causes[0].recentDonors.map(row => [row.id, row.amountStroops]), [1, 2, 3, 4].map(n => [hash(n), String(10_000_000 * n)]));
+  assert.deepEqual((await readCauseV2TickerPage(["26"], api, "v2", 4)).causes[0].recentDonors.map(row => row.id), [1, 2, 3].map(hash));
+  // Nothing else is new in it, and Home's strip keeps its two, by their place.
+  assert.doesNotMatch(JSON.stringify(popup), /G[A-Z2-7]{55}|[0-9a-f]{8}-[0-9a-f]{4}-|wallet|owner|receipt/i);
+  assert.deepEqual((await readCauseV2TickerPage(["29"], api)).causes[0].recentDonors.map(row => row.id), ["1", "2"]);
+});
+
 test("causes that are not open as Home counts them are left out and never read from Supabase", async () => {
   const campaigns: Record<string, CauseV2TickerCampaign | null> = {
     "1": campaign("1"),
@@ -252,7 +265,7 @@ test("the route accepts one to eight distinct Cause v2 ids and nothing else", ()
   assert.match(source("../app/api/public/cause-campaign-v2/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v2"\)/);
   assert.match(source("../app/api/public/cause-campaign-v3/recent-donations/route.ts"), /causeRecentDonationsGET\(request, "v3"\)/);
   const route = source("../lib/server/causePublicRoutes.ts");
-  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(name => name === "ids" \|\| name === "at"\) && query\.getAll\("ids"\)\.length === 1/);
+  assert.match(route, /\[\.\.\.query\.keys\(\)\]\.every\(name => name === "ids" \|\| name === "at" \|\| name === "rows"\) && query\.getAll\("ids"\)\.length === 1/);
   // `at` (Home's Realtime push, ms) is optional, at most once and digits only; it only names an edge copy.
   assert.match(route, /at\.length <= 1 && at\.every\(value => \/\^\\d\{1,13\}\$\/\.test\(value\)\)/);
   // The catalog's edge rule, on ok pages only; errors are never cached.

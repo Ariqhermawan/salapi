@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
-  HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
+  CAUSE_POPUP_ROWS, HOME_TICKER_CAUSES, homeCauseHref, homeCausePicks, homeCauseProgress, homePickCategories, homeTickerCauses, openHomeCauses,
   parseHomeRecentDonations, readHomeCausePages, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause,
 } from "../lib/home-campaigns.ts";
 import { nextOrganizer, organizerSummaryRating } from "../lib/ui/usePublicOrganizerRatings.ts";
@@ -209,6 +209,18 @@ test("the LIVE strip asks only for the Cause v2 causes among Home's first eight 
     await readHomeRecentDonations(open, new AbortController().signal, "x&ids=1");
     assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21&at=1797059132000",
       "/api/public/cause-campaign-v2/recent-donations?ids=29,26,25,24,23,22,21"]);
+
+    // The web version's cause popup asks for four of its one cause, and keeps four.
+    seen.length = 0;
+    const hashes = ["a", "b", "c", "d", "e"].map(letter => letter.repeat(64));
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      seen.push(String(input));
+      return Response.json({ ok: true, page: { now: String(now), causes: [{ id: "29", recentDonors: hashes.map((hash, index) => donation(hash, now - index)) }] } });
+    }) as typeof fetch;
+    const popup = await readHomeRecentDonations([cause("v2-29")], new AbortController().signal, "1797059132000", CAUSE_POPUP_ROWS);
+    assert.deepEqual(seen, ["/api/public/cause-campaign-v2/recent-donations?ids=29&at=1797059132000&rows=4"]);
+    assert.deepEqual(popup.get("v2-29")?.map(row => row.id), hashes.slice(0, 4));
+    assert.equal((await readHomeRecentDonations([cause("v2-29")], new AbortController().signal)).get("v2-29")?.length, 2, "Home's strip keeps two");
 
     seen.length = 0;
     assert.equal((await readHomeRecentDonations([cause("7"), cause("8")], new AbortController().signal)).size, 0);

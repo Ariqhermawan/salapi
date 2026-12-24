@@ -55,3 +55,27 @@ for (const lost of [false, true]) test(`Quick donate closes when its View profil
   await expect(page).toHaveURL(/\/organizer\/harness_org$/);
   await expect(popup(page)).toHaveCount(0);
 });
+
+// Ariq, 25 Dec 2026: Full page went unnoticed, and the title did nothing. Both are links to the cause's page, over the
+// photos and in the story: a click closes the popup first; a middle click opens a tab and leaves the popup as it is.
+test("the title and Full page open the cause's page from the photos and from the story, and close the popup", async ({ page, baseURL }) => {
+  test.setTimeout(150_000);
+  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  const story = popup(page).getByTestId("web-quick-story");
+  for (const inStory of [false, true]) for (const name of ["title", "Full page"]) {
+    await openQuickDonate(page);
+    if (inStory) await popup(page).getByTestId("web-quick-read-story").click();
+    const link = name === "title" ? inStory ? story.locator("h2 a") : popup(page).getByTestId("web-quick-title")
+      : inStory ? story.getByRole("link", { name: "Full page" }) : popup(page).getByTestId("web-quick-full-page");
+    await expect(link).toHaveAttribute("href", "/cause/v3-90001");
+    if (!inStory) {
+      const [tab] = await Promise.all([page.context().waitForEvent("page"), link.click({ button: "middle" })]);
+      await tab.close();
+      await expect(popup(page)).toBeVisible();
+    }
+    // By keyboard over the photos, by mouse in the story.
+    if (inStory) await link.click(); else { await link.focus(); await page.keyboard.press("Enter"); }
+    await expect(page).toHaveURL(/\/cause\/v3-90001$/);
+    await expect(popup(page)).toHaveCount(0);
+  }
+});
