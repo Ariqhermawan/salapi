@@ -121,8 +121,8 @@ test("no screen downloads a public Storage photo at its upload size (Supabase eg
   }
 });
 
-test("the small vault art on Thank you and in Activity is its 288 px copy, not the 1080 px poster", () => {
-  for (const file of ["../components/screens/CauseV2DonationScreen.tsx", "../components/screens/ActivityScreen.tsx"])
+test("the small vault art in Activity and on its receipt is its 288 px copy, not the 1080 px poster", () => {
+  for (const file of ["../components/screens/ActivityScreen.tsx", "../components/screens/TransferActivityDetail.tsx"])
     assert.match(source(file), /"\/prototype-ui\/disaster-vault-funded-288\.webp"/, file);
   assert.ok(statSync(new URL("../public/prototype-ui/disaster-vault-funded-288.webp", import.meta.url)).size < 40_000);
 });
