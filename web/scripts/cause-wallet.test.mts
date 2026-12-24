@@ -94,14 +94,16 @@ function sources(directory: string): string[] {
   });
 }
 
-test("only causeWallet.ts, account deletion's row count and the migration name the table, and causeWallet.ts returns no secret", () => {
+test("only causeWallet.ts, account deletion's row count, a return's address and the migration name the table, and causeWallet.ts returns no secret", () => {
   const files = ["app/", "components/", "lib/", "scripts/", "supabase/"].flatMap(sources)
     .filter(path => !["scripts/cause-wallet.test.mts", "scripts/account-deletion.test.mts"].includes(path));
   assert.deepEqual(files.filter(path => /cause_wallets|cause-wallet/.test(read(path))),
-    ["lib/server/accountDeletion.ts", "lib/server/causeWallet.ts", "scripts/cause-v5-create.test.mts", "scripts/cause-v5-world.mts", `supabase/migrations/${MIGRATION}`]);
+    ["lib/server/accountDeletion.ts", "lib/server/causeV5Returns.ts", "lib/server/causeWallet.ts", "scripts/cause-v5-create.test.mts", "scripts/cause-v5-return.test.mts", "scripts/cause-v5-world.mts", `supabase/migrations/${MIGRATION}`]);
   // Account deletion only asks whether the owner has a row; it never reads a key column.
   assert.deepEqual(read("lib/server/accountDeletion.ts").match(/from\("cause_wallets"\)[^;]*;/g),
     ['from("cause_wallets").select("draft_id").eq("owner_id", userId).limit(1);']);
+  // A return only asks for the address that pays it.
+  assert.deepEqual(read("lib/server/causeV5Returns.ts").match(/from\("cause_wallets"\)\.select\([^)]*\)/g), ['from("cause_wallets").select("public_key")']);
   // package.json names only this test file (its suite entry).
   assert.deepEqual(read("package.json").match(/cause_wallets|cause-wallet[^"\s]*/g), ["cause-wallet.test.mts"]);
   const code = read("lib/server/causeWallet.ts");
@@ -114,11 +116,11 @@ test("only causeWallet.ts, account deletion's row count and the migration name t
   // The signers answer only whether Stellar confirmed the payment, and take the id of a saved row: no amount or address.
   assert.deepEqual([...code.matchAll(/^export async function \w+[\s\S]*?\): Promise<([^>]+)>/gm)].map(match => match[1]),
     ["{ publicKey: string }", "{ publicKey: string }", "void", "boolean", "boolean"]);
-  assert.match(code, /sendCauseForward\(\{ withdrawalId, ownerId \}: \{ withdrawalId: string; ownerId: string \}\)/);
+  assert.match(code, /sendCauseForward\(\{ withdrawalId, ownerId, reviewed \}: \{ withdrawalId: string; ownerId: string; reviewed: string \}\)/);
   assert.match(code, /sendCauseReturn\(\{ returnId \}: \{ returnId: string \}\)/);
   assert.equal(code.match(/\.sign\(/g)?.length, 1);
   assert.equal(code.match(/submitSignedPayment\(/g)?.length, 1);
-  assert.ok(code.indexOf("const saved = await save(") > 0 && code.includes("return saved ? (await submitSignedPayment("), "the hashes are saved before the payment is submitted, and one that could not be saved is not");
+  assert.match(code, /const putBack = await save\([^\n]*\n  if \(!putBack\) return false;\n  const sent = await submitSignedPayment\(/, "the hashes are saved before the payment is submitted, and one that could not be saved is not");
   for (const path of ["lib/server/causeWallet.ts", "lib/server/causeForwardPayment.ts"]) {
     assert.doesNotMatch(read(path), /console\./, path);
     assert.match(read(path), /^import "server-only";/, path);

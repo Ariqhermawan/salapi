@@ -1,6 +1,7 @@
 import "server-only";
 
 import { newestActivity, ORGANIZER_ACTIVITY_LIMIT, organizerActivityItems, type ActivityCause, type OrganizerActivityItem } from "@/lib/organizer-activity";
+import { seedCauseCover } from "@/lib/i18n/cause-seed-content";
 import { isLocalPreview } from "@/lib/local-preview";
 import { parseCauseV1Id } from "@/lib/cause-v1-route";
 import { checkedCauseV2Campaign, projectCauseV2CatalogCause } from "@/lib/server/causeCampaignV2";
@@ -68,7 +69,7 @@ const causeCard = publicCatalogSnapshot(["you-cause-card", "1"], async (key: "v2
     catch { kept = false; } // shown without an @username, and not kept, so the next read asks the registry again
     return { ok: kept, card: {
       contractId: checked.contractId, stages: checked.campaign.stages.length,
-      cause: { route: `${key}-${projected.id}`, title: projected.title, coverSrc: projected.coverSrc ?? null,
+      cause: { route: `${key}-${projected.id}`, title: projected.title, coverSrc: seedCauseCover({ routeId: `${key}-${projected.id}` }, projected.title, projected.coverSrc ?? null),
         organizer: { wallet: projected.creatorWallet, handle }, done: causeDone(projected.state) },
       activity: { version: key, asset: deployment.asset, id: projected.id, title: projected.title, createdAt: projected.createdAt },
     } };

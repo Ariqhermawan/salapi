@@ -58,7 +58,7 @@ export async function readOwnedCausePages(v1Before: unknown, v2Before: unknown, 
   return { ...read, photos: Object.fromEntries(photos.flat()), reported: held };
 }
 
-/** What happened to the money of the signed-in organizer's own Cause v5, newest first; null when it could not be read. */
+/** What happened to the money of the signed-in organizer's own cause (Cause v2 to v5), newest first; null when it could not be read. */
 export async function readOwnedCauseHistory(routeId: unknown): Promise<CauseHistoryItem[] | null> {
   return readOwnCauseHistory(routeId).catch(() => null);
 }

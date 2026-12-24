@@ -72,7 +72,10 @@ async function openHome(page: Page, { estimateLine = true }: { estimateLine?: bo
   const estimate = wallet.locator("[data-home-balance]");
   if (await estimate.count() === 0 && await wallet.getByText("Guest account", { exact: true }).count()) {
     await expect(wallet.getByText("Guest account", { exact: true })).toBeVisible();
-    await page.unrouteAll({ behavior: "wait" });
+    // The stub may still be asking the server for the wallet (route.fetch in `setup`). "wait" does not hold it: once another
+    // request finishes, Playwright turns interception off and sends the wallet's request on itself, and the stub's own answer
+    // then fails with "Route is already handled!". Nothing of this test is left to answer, so that late answer is dropped.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     test.skip(true, "Market value is private and is not rendered for a guest wallet.");
   }
   await expect(estimate).toHaveCount(1);

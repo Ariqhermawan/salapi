@@ -12,6 +12,7 @@ import { CAUSE_V5_GIVE_COPY } from "../lib/i18n/cause-v5-give.ts";
 import { CAUSE_V5_REFUND_COPY, causeV5RefundCopy } from "../lib/i18n/cause-v5-refund.ts";
 import { CAUSE_V5_RETURNS_COPY } from "../lib/i18n/cause-v5-returns.ts";
 import { causeV5Rules } from "../lib/i18n/cause-v5-rules.ts";
+import { docsCopy } from "../lib/i18n/docs.ts";
 import { learnGuidesCopy } from "../lib/i18n/learn-guides.ts";
 import { legalPage } from "../lib/i18n/legal.ts";
 import { usdcFaqCopy } from "../lib/i18n/usdc-faq.ts";
@@ -71,6 +72,8 @@ test("a memo in the address field and an address missing on this network each sa
   assert.match(problemText(t, "no_account", "Binance", PREVIEW_ADDRESS), /no account at this address on Stellar yet/);
   assert.match(problemText(t, "no_trustline", "your exchange", PREVIEW_ADDRESS, true), /isn't set up to hold USDC on Stellar Testnet/);
   assert.match(problemText(t, "no_trustline", "Binance", PREVIEW_ADDRESS), /isn't set up to hold USDC/);
+  // Where the fee and tips go there is no field to mend: never "copy it again" or "add the number".
+  assert.match(problemText(t, "saved_address", "Binance"), /^The saved address at Binance can't receive USDC right now\. Nothing was sent there\. .*Personal/);
 });
 
 test("the amount someone types is what the exchange receives, between $15.00 and everything", () => {
@@ -218,6 +221,11 @@ test("nothing on a Cause v5's screens names the Vault, disaster relief or a 1% p
     // What nobody takes in the year refunds are open is Salapi's, and the card, Learn and Terms say so.
     assert.match(causeV5RefundCopy(locale)("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
     for (const last of [guides[2].body[1], terms.paragraphs[2]]) assert.match(last, /Salapi\.$/, locale);
+    // Donors of a stopped cause get back held tips, and never the 2% a tip paid when it was given (`donate` in the contract).
+    // The other 2% in Terms and Docs is what a refund after the deadline pays.
+    const stopped = causeV5RefundCopy(locale)("Your tips and the organizer's fee that were still held. Nothing is taken off now, but the 2% Salapi took from a tip when you gave it does not come back.");
+    for (const [text, times] of [[guides[2].body[1], 1], [stopped, 1], [terms.paragraphs[2], 2], [docsCopy(locale, true).rules[0].body[3], 2]] as const)
+      assert.equal(text.match(/2%/g)?.length, times, `${locale}: ${text}`);
   }
 });
 

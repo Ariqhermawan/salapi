@@ -4,16 +4,16 @@ import { BASE_FEE, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
 import { incomeAgainBlock, incomeDestination, incomeSendBlock, savedSends, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
 import { parseExchangeMemo, withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
-  CauseV5AddressCode, CauseV5AddressInput, CauseV5DestinationInput, CauseV5Failure, CauseV5IncomeReview, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
+  CauseV5ActionCode, CauseV5AddressCode, CauseV5AddressInput, CauseV5AgainReview, CauseV5DestinationInput, CauseV5Failure, CauseV5IncomeReview, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
 } from "@/lib/cause-v5-view";
 import { addressBlock, claimBlock, proofBlock, sendBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
-import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
+import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, forwardMark, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
 import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
-import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
-import { closeClaim, keepIncome, readIncomeSend, saveIncomeSend, sendIncome, settleIncomeSend } from "@/lib/server/causeV5Income";
+import { destinationRefusal, practiceExchange, savedAddressRefusal, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { closeClaim, keepIncome, readIncomeSend, requireIncomeReady, saveIncomeSend, sendIncome, settleIncomeSend } from "@/lib/server/causeV5Income";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
@@ -32,8 +32,9 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
  * take the fee and tips that proof unlocks, to their Personal wallet or on to their exchange. Every action signs in, checks
  * the organizer and reads the contract again itself; what the screen sends is only a request.
  *
- * Every payment is saved with its hash before it is submitted, the one to the exchange included. An outcome nobody saw
- * is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
+ * Every payment is reviewed first (Prepare saves a review that lives 2 minutes and counts once; Confirm uses it), and saved
+ * with its hash before it is submitted, the one to the exchange included. An outcome nobody saw is only ever looked up
+ * (reconcile), and "Send again" pays only what provably did not land.
  */
 
 /** How often a payment Stellar just confirmed is asked for again, while the RPC node that answers has not seen it yet. */
@@ -150,9 +151,18 @@ async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<
   if (!cause) throw new CauseV5Refusal("unavailable");
   const block = sendBlock(cause.campaign, { rows: [row], reports: await readCauseV5Reports(cause.campaign) });
   if (block) throw new CauseV5Refusal(block);
-  const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId });
+  const landed = await sendCauseForward({ withdrawalId: row.id, ownerId: row.ownerId, reviewed: forwardMark(row) });
   const now = await readWithdrawal(row.id, row.ownerId);
   return now?.status === "forwarding" ? settled(now, causeWallet, landed) : now ?? row;
+}
+
+/** The page after a Confirm that may have moved money. A payment to the exchange `refused` at once is no failure of that
+ *  Confirm: the card of the money that waits says why it went no further. */
+async function pageAfterForward(routeId: string, refused: CauseV5ActionCode | undefined): Promise<CauseV5ViewResult> {
+  const page = await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+  if (!refused || !page.ok || page.view.withdrawals[0]?.state !== "not_sent") return page;
+  const [last, ...earlier] = page.view.withdrawals;
+  return { ok: true, view: { ...page.view, withdrawals: [{ ...last, refused }, ...earlier] } };
 }
 
 export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5ViewResult> {
@@ -181,12 +191,13 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
       withdrawInnerHash: Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex") });
     if (!row) throw new CauseV5Refusal("withdrawal_in_flight");
     // From here the money may move, so whatever happens next is told by the saved row, never by an error.
+    let refused: CauseV5ActionCode | undefined;
     try {
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       const now = await settled(row, campaign.causeWallet, sent.ok);
       if (now.status === "held") await forward(now, campaign.causeWallet);
-    } catch (error) { failure(error); }
-    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    } catch (error) { refused = failure(error).code; }
+    return await pageAfterForward(routeId, refused);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -201,17 +212,83 @@ async function ownWithdrawal(withdrawalId: unknown): Promise<{ row: CauseV5Withd
   return { row, routeId, cause };
 }
 
-export async function causeV5SendAgain(withdrawalId: string): Promise<CauseV5ViewResult> {
+// "Send again": the payment to the exchange that provably did not land, once more. What it pays and where is on the saved row;
+// the review says it back and holds it to that row as it stood. It is kept as a review of the kind of payment it repeats, and
+// its shape is its own: no other Confirm accepts it, and this one accepts no other.
+
+type AgainKind = "withdrawal" | "income";
+type AgainRow = Pick<CauseV5WithdrawalRow, "id" | "exchange" | "destination" | "memo" | "practice" | "forwardAttempts">;
+type AgainReview = { again: AgainKind; id: string; attempt: number; amount: string; exchange: string; address: string; memo: string };
+const AGAIN_ACTION = { withdrawal: "cause_v5_withdraw", income: "cause_v5_claim" } as const;
+
+const againReview = (again: AgainKind, row: AgainRow, units: bigint): AgainReview =>
+  ({ again, id: row.id, attempt: row.forwardAttempts, amount: units.toString(), exchange: row.exchange, address: row.destination, memo: row.memo });
+
+/** Saves the review of paying `units` from `source` once more. The payment is built again when it is sent. */
+async function reviewAgain(again: AgainKind, row: AgainRow, units: bigint, { wallet }: OrganizerCause, source: string, expectedSequence: bigint | null): Promise<CauseV5AgainReview> {
+  const memo = parseExchangeMemo(row.memo);
+  if (memo.type === "invalid") throw new CauseV5Refusal("memo_invalid");
+  const payment = await prepareCauseForwardPayment({ source, destination: row.destination, amountStroops: units, memo,
+    maxTimeSeconds: CONFIRMATION_INTENT_TTL_SECONDS, expectedSequence });
+  const review = againReview(again, row, units);
+  const intent = await createConfirmationIntent({ action: AGAIN_ACTION[again], payload: review, transactionXdr: payment.xdr, feeStroops: BASE_FEE, expectedWallet: wallet });
+  return { ok: true, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt), amountUnits: review.amount, exchange: row.exchange,
+    practice: row.practice, address: review.address, memo: review.memo };
+}
+
+/** Uses a review of this kind once, and answers whether the row, read again, is still exactly the one it was made for. */
+async function usedAgain<O extends { row: AgainRow; routeId: string; cause: OrganizerCause }>(intentId: string, again: AgainKind, read: (id: unknown) => Promise<O>) {
+  const intent = await consumedReview(intentId, AGAIN_ACTION[again]);
+  const review = record(intent.payload) ? intent.payload : {};
+  if (review.again !== again) throw new CauseV5Refusal("expired");
+  // The first Confirm may have sent it, so for a second one a failed read is never "nothing was sent".
+  const own = await read(review.id).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
+  return { own, used: intent.used, holds: (units: bigint) => {
+    const now: Record<string, unknown> = againReview(again, own.row, units);
+    return own.cause.wallet.address === intent.walletAddress && Object.keys(now).every(key => now[key] === review[key]);
+  } };
+}
+
+/** After an error only the saved row can say whether money went out: it counts the attempt before anything is sent. */
+async function toldByRow(row: { status: string; forwardAttempts: number }, read: () => Promise<typeof row | null>, error: unknown): Promise<never> {
+  if (error instanceof CauseV5Refusal) throw error;
+  const now = await read().catch(() => null);
+  if (now?.status === row.status && now.forwardAttempts === row.forwardAttempts) throw error;
+  failure(error);
+  throw new CauseV5Refusal("checking");
+}
+
+/** Refuses unless the money of a saved withdrawal waits in the cause wallet. */
+function requireHeld({ status }: CauseV5WithdrawalRow): void {
+  if (status !== "held") throw new CauseV5Refusal(status === "not_withdrawn" ? "not_found" : status === "returning" ? "frozen" : "checking");
+}
+
+export async function causeV5PrepareSendAgain(withdrawalId: string): Promise<CauseV5AgainReview | CauseV5Failure> {
   let routeId: string | undefined;
   try {
-    const own = await ownWithdrawal(withdrawalId);
+    const own = await ownWithdrawal(withdrawalId), { cause } = own, { causeWallet } = cause.campaign;
     routeId = own.routeId;
-    const { causeWallet } = own.cause.campaign;
     const row = await settled(own.row, causeWallet, false);
-    const now = row.status === "held" ? await forward(row, causeWallet) : row;
-    if (now.status !== "forwarded")
-      throw new CauseV5Refusal(now.status === "held" ? "not_sent" : now.status === "not_withdrawn" ? "not_found" : now.status === "returning" ? "frozen" : "checking");
-    return await latest(routeId);
+    requireHeld(row);
+    const block = sendBlock(cause.campaign, cause)
+      ?? await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, ownWallets(cause), row.arrive);
+    if (block) throw new CauseV5Refusal(block);
+    return await reviewAgain("withdrawal", row, row.arrive, cause, causeWallet, row.forwardSequence);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5ConfirmSendAgain(intentId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const { own, used, holds } = await usedAgain(intentId, "withdrawal", ownWithdrawal);
+    routeId = own.routeId;
+    if (used) throw new CauseV5Refusal("checking");
+    const { row } = own;
+    requireHeld(row);
+    if (!holds(row.arrive)) throw new CauseV5Refusal("expired");
+    const now = await forward(row, own.cause.campaign.causeWallet).catch(error => toldByRow(row, () => readWithdrawal(row.id, row.ownerId), error));
+    if (now.status !== "forwarded") throw new CauseV5Refusal(now.status === "held" ? "not_sent" : "checking");
+    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -263,8 +340,9 @@ export async function causeV5ConfirmAddress(intentId: string): Promise<CauseV5Vi
       practice: practiceExchange(row.ownerId)?.address === to.address });
     if (!moved) throw new CauseV5Refusal("checking");
     // From here the money may move, so whatever happens next is told by the saved row, never by an error.
-    try { await forward(moved, cause.campaign.causeWallet); } catch (error) { failure(error); }
-    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    let refused: CauseV5ActionCode | undefined;
+    try { await forward(moved, cause.campaign.causeWallet); } catch (error) { refused = failure(error).code; }
+    return await pageAfterForward(routeId, refused);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -307,7 +385,7 @@ function stepReview(routeId: string, { contractId, campaign }: OrganizerCause, p
 async function checkedIncomeDestination(cause: OrganizerCause): Promise<CauseV5WithdrawalRow> {
   const to = incomeDestination(cause.rows ?? [], cause.campaign.id);
   if (!to) throw new CauseV5Refusal("address_not_confirmed");
-  const refusal = await destinationRefusal({ exchange: to.exchange, address: to.destination, memo: to.memo }, ownWallets(cause), cause.campaign.incomeClaimable);
+  const refusal = await savedAddressRefusal({ exchange: to.exchange, address: to.destination, memo: to.memo }, ownWallets(cause), cause.campaign.incomeClaimable);
   if (refusal) throw new CauseV5Refusal(refusal);
   return to;
 }
@@ -385,10 +463,15 @@ async function takeStep(intentId: string, kind: "proof" | "claim" | "send"): Pro
       else status = await settleOrganizerStep(step);
     } catch (error) { failure(error); }
     // The money is in Personal: whatever happens now is told by the saved row, never by an error.
-    if (send?.status === "held" && "sequence" in claim) try { await payIncome(send, BigInt(claim.sequence)); } catch (error) { failure(error); }
+    let refused: CauseV5ActionCode | undefined;
+    if (send?.status === "held" && "sequence" in claim) try { await payIncome(send, BigInt(claim.sequence)); } catch (error) { refused = failure(error).code; }
     if (feeRefused) throw new CauseV5Refusal("network_fee");
     if (status !== "confirmed" && !(send && status === "submitting")) throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
-    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    const page = await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    // The claim worked, so this is no failure: the card of the money that waits says why it went no further.
+    if (refused && page.ok && page.view.income.last?.state === "not_sent")
+      return { ok: true, view: { ...page.view, income: { ...page.view.income, last: { ...page.view.income.last, refused } } } };
+    return page;
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -476,20 +559,36 @@ async function ownIncomeSend(sendId: unknown): Promise<{ row: CauseV5IncomeRow; 
   return { row: await settleIncomeSend(row), routeId, cause };
 }
 
-export async function causeV5SendIncomeAgain(sendId: string): Promise<CauseV5ViewResult> {
+/** What waits in the Personal wallet to go on to the exchange, or a refusal. The cause and the reports on it were just read. */
+function heldIncome({ row, cause }: { row: CauseV5IncomeRow; cause: OrganizerCause }): bigint {
+  if (row.status !== "held" || row.amount === null) throw new CauseV5Refusal(row.status === "not_claimed" || row.status === "kept" ? "not_found" : "checking");
+  const block = incomeAgainBlock(cause.campaign, cause, row);
+  if (block) throw new CauseV5Refusal(block);
+  return row.amount;
+}
+
+export async function causeV5PrepareIncomeAgain(sendId: string): Promise<CauseV5AgainReview | CauseV5Failure> {
   let routeId: string | undefined;
   try {
-    const own = await ownIncomeSend(sendId);
+    const own = await ownIncomeSend(sendId), { row, cause } = own;
     routeId = own.routeId;
-    let { row } = own;
-    if (row.status === "held") {
-      const block = incomeAgainBlock(own.cause.campaign, own.cause, row);
-      if (block) throw new CauseV5Refusal(block);
-      row = await payIncome(row);
-    }
-    const { status } = row;
-    if (status !== "sent") throw new CauseV5Refusal(status === "held" ? "not_sent" : status === "sending" || status === "claiming" ? "checking" : "not_found");
-    return await latest(routeId);
+    const units = heldIncome(own);
+    await requireIncomeReady(row, cause.campaign.causeWallet);
+    return await reviewAgain("income", row, units, cause, row.walletAddress, null);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5ConfirmIncomeAgain(intentId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const { own, used, holds } = await usedAgain(intentId, "income", ownIncomeSend);
+    routeId = own.routeId;
+    if (used) throw new CauseV5Refusal("checking");
+    const { row } = own;
+    if (!holds(heldIncome(own))) throw new CauseV5Refusal("expired");
+    const { status } = await payIncome(row).catch(error => toldByRow(row, () => readIncomeSend(row.id, row.ownerId), error));
+    if (status !== "sent") throw new CauseV5Refusal(status === "held" ? "not_sent" : "checking");
+    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 

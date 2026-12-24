@@ -6,6 +6,7 @@ import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeV5Failure, networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
+import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
@@ -71,8 +72,9 @@ export async function settleOrganizerStep(step: OrganizerStep): Promise<Organize
 }
 
 /** Records how a step ended. "failed" without asking Stellar is only for one that was certainly never sent. `paid` is what
- *  the contract said it paid for a claim. */
+ *  the contract said it paid for a claim. Every setting that landed passes here, also one only found later. */
 export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed" | "failed", paid?: unknown): Promise<void> {
+  if (status === "confirmed") dropCatalogSnapshots(step.action);
   const now = new Date().toISOString();
   const { error } = await createSupabaseAdmin().from(TABLE).update({ status, updated_at: now, confirmed_at: now,
     ...(step.action === "claim_fee" && typeof paid === "bigint" ? { amount_stroops: paid.toString() } : {}) })

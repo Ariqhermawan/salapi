@@ -6,7 +6,6 @@ import type { CauseV5Return } from "@/lib/cause-v5-view";
 import { EXPIRY_MARGIN_SECONDS, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { NO_TABLE } from "@/lib/server/accountDeletion";
-import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { donorTotal, savedUnits } from "@/lib/server/causeV5Gifts";
 import { causeWalletPayment, donatedByThen, everyRow, landedWithdrawals, lastWithdrawal, readReturning, settleWithdrawal, startReturn } from "@/lib/server/causeV5Withdrawals";
 import { HORIZON } from "@/lib/server/stellar";
@@ -171,6 +170,11 @@ export function savePartPayment(part: CauseV5Part, payment: { hash: string; inne
     payment_sequence: payment.sequence, payment_max_time: payment.maxTime });
 }
 
+/** A saved payment that never left: this part waits again at once, and the next one uses the number this was built on. */
+export function partNeverLeft(part: CauseV5Part) {
+  return advance(part, { status: "waiting" });
+}
+
 /** Asks Stellar what became of a payment to a donor and records the answer. It never sends anything. */
 export async function settlePart(part: CauseV5Part, causeWallet: string): Promise<CauseV5Part> {
   if (part.status !== "paying" || part.hash === null || part.sequence === null || part.maxTime === null) return part;
@@ -186,14 +190,23 @@ export async function anotherIsPaid(part: CauseV5Part, causeWallet: string): Pro
   return other !== null && (await settlePart(other, causeWallet)).status === "paying";
 }
 
+/** The wallet that pays a withdrawal back: the one saved for its own contract and cause, as lib/server/causeWallet.ts signs
+ *  with. The contract in use now may be a newer one. */
+async function walletOf({ ownerId, contractId, campaignId }: CauseV5WithdrawalRow): Promise<string> {
+  const { data, error } = await createSupabaseAdmin().from("cause_wallets").select("public_key").eq("owner_id", ownerId)
+    .eq("contract_id", contractId).eq("campaign_id", campaignId.toString()).abortSignal(timeout()).maybeSingle();
+  if (error || typeof data?.public_key !== "string") throw new Error("The cause wallet is unavailable.");
+  return data.public_key;
+}
+
 /** Whether a payment back to this wallet can still land, once Stellar was asked. Throws while that can't be known. */
 export async function returnUnderWay(wallet: string): Promise<boolean> {
   const { data, error } = await table().select(COLUMNS).eq("wallet_address", wallet).eq("status", "paying").abortSignal(timeout());
   if (error && NO_TABLE.has(error.code)) return false;
   if (error || !Array.isArray(data)) throw new Error("The saved returns are unavailable.");
   for (const part of data.map(partOf)) {
-    const withdrawal = await readReturning(part.withdrawalId), cause = withdrawal && await readCauseV5(withdrawal.campaignId);
-    if (!cause || (await settlePart(part, cause.campaign.causeWallet)).status === "paying") return true;
+    const withdrawal = await readReturning(part.withdrawalId);
+    if (!withdrawal || (await settlePart(part, await walletOf(withdrawal))).status === "paying") return true;
   }
   return false;
 }

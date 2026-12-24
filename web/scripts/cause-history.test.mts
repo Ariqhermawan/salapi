@@ -124,11 +124,11 @@ test("the address takes one whole cause id and nothing else, and answers for no 
 // ── Cause v2 to v4: stages ───────────────────────────────────────────────────────────────────────────────────────────
 
 const creator = "G" + "A".repeat(55), contractId = "C" + "3".repeat(55), proofHash = "ab".repeat(32);
-const stage = (over: Record<string, unknown> = {}) => ({ funded: "250000000", proofHash: null, released: false, ...over });
+const stage = (over: Record<string, unknown> = {}) => ({ funded: "250000000", organizerFee: "0", proofHash: null, released: false, ...over });
 const operation = (action: string, stageIndex: number, hash: string, at: string) => ({ contract_id: contractId, campaign_id: "4", wallet_address: creator, action, status: "confirmed",
   transaction_hash: hash.repeat(64), receipt: { campaignId: "4", stageIndex }, confirmed_at: at });
-const staged = (stages: unknown[], operations: unknown = [], notes = new Map<string, string>()) => causeStageHistory({ key: "v4", contractId, operations, notes,
-  campaign: { id: "4", title: "Books", config: { creator }, stages } as never });
+const staged = (stages: unknown[], operations: unknown = [], notes = new Map<string, string>(), feeClaims?: (string | null)[]) => causeStageHistory({ key: "v4", contractId, operations, notes,
+  campaign: { id: "4", title: "Books", config: { creator }, stages, feeClaims } as never });
 
 test("a stage's payout and proof come from the contract; a saved record adds their date and receipt", () => {
   const stages = [stage({ proofHash, released: true }), stage({ proofHash: "cd".repeat(32) }), stage()];
@@ -146,26 +146,47 @@ test("a stage's payout and proof come from the contract; a saved record adds the
   assert.equal(staged([stage({ released: true })], [{ ...operation("release", 0, "b", "2026-12-12T09:00:00Z"), campaign_id: "5" }])[0].at, null);
 });
 
+test("the organizer's fee is paid with its stage, or on its own once they claimed it", () => {
+  const stages = [stage({ organizerFee: "7500000", released: true }), stage({ organizerFee: "7500000", released: true }), stage({ organizerFee: "7500000" })];
+  const paid = [operation("release", 0, "b", "2026-12-12T09:00:00Z"), operation("release", 1, "d", "2026-12-14T09:00:00Z")];
+  const fees = (items: CauseHistoryItem[]) => items.filter(item => item.kind === "moved").map(({ stage, at, units, fee, hash }) => [stage, at, units, fee, hash?.[0]]);
+  // Cause v2 and v3: one transaction pays the stage and the fee.
+  assert.deepEqual(fees(staged(stages, paid)), [[2, Date.parse("2026-12-14T09:00:00Z"), "7500000", true, "d"], [1, Date.parse("2026-12-12T09:00:00Z"), "7500000", true, "b"]]);
+  // Cause v4 says when each was claimed. The first one was claimed last, so it comes first.
+  const late = Date.parse("2026-12-20T09:00:00Z"), claim = { ...operation("claim_fee", 0, "e", "2026-12-20T09:00:05Z"), receipt: { action: "claim_fee", campaignId: "4", stageIndex: 0 } };
+  const v4 = staged(stages, [...paid, claim], undefined, [String(late / 1000), null, null]);
+  assert.deepEqual([fees(v4), v4.map(item => item.id)], [[[1, late, "7500000", true, "e"]], ["fee:0", "out:1", "out:0"]]);
+  assert.deepEqual(fees(staged(stages, [], undefined, [null, null, null])), [], "still in escrow: nothing moved");
+});
+
 test("a stage cause's history needs its record on Stellar and both of its tables", async () => {
   const metadata = JSON.stringify({ note: "Forty kits" }), hash = createHash("sha256").update(metadata).digest("hex");
   const down = new Set<string>();
+  let wallet = creator;
   const rows: Record<string, unknown[]> = { cause_campaign_v2_operations: [operation("submit_proof", 0, "a", "2026-12-10T09:00:00Z")],
     // Words that do not hash to the proof on Stellar are not the organizer's.
     cause_campaign_v2_proofs: [{ proof_hash: hash, metadata_json: metadata }, { proof_hash: proofHash, metadata_json: metadata }] };
   const query = (table: string): unknown => new Proxy({}, { get: (_, name) => name === "then"
     ? (resolve: (value: unknown) => void) => resolve(down.has(table) ? { data: null, error: { code: "57014" } } : { data: rows[table], error: null }) : () => query(table) });
-  const { readPublicCauseHistory } = appRequire({ stubs: {
+  const { readPublicCauseHistory, readOwnCauseHistory } = appRequire({ stubs: {
+    "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => { if (!wallet) throw new Error("Sign in."); return { ownerId: OWNER, address: wallet }; } },
     "@/lib/server/causeDeployments": { causeDeployment: (key: string) => key === "v4" ? { key, contractId } : null },
     "@/lib/server/causeCampaignV2": { publicCauseV2Detail: async () => down.has("stellar") ? { ok: false, error: "down" }
-      : { ok: true, contractId, campaign: { id: "4", title: "Books", config: { creator }, stages: [stage({ proofHash: hash }), stage({ proofHash })] } } },
+      : { ok: true, contractId, campaign: { id: "4", title: "Books", config: { creator }, stages: [stage({ proofHash: hash }), stage({ proofHash, released: true, organizerFee: "7500000" })] } } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: query }) },
   } })<typeof import("../lib/server/causeHistory.ts")>("@/lib/server/causeHistory");
   const items = await readPublicCauseHistory("v4-4");
-  assert.deepEqual(items?.map(item => [item.id, item.note, item.photos?.length]), [["proof:1", undefined, 0], ["proof:0", "Forty kits", 1]]);
+  assert.deepEqual(items?.map(item => [item.id, item.note, item.photos?.length]), [["out:1", undefined, undefined], ["proof:1", undefined, 0], ["proof:0", "Forty kits", 1]]);
+  // The organizer reads the same, and the fee they were paid, which the public never does.
+  assert.deepEqual((await readOwnCauseHistory("v4-4")).map(item => item.id), ["fee:1", "out:1", "proof:1", "proof:0"]);
+  for (const other of ["G" + "B".repeat(55), ""]) { wallet = other; await assert.rejects(readOwnCauseHistory("v4-4"), "not their cause, or nobody is signed in"); }
+  wallet = creator;
   assert.equal(await readPublicCauseHistory("v3-4"), null, "a contract that is not pinned");
+  for (const id of ["v3-4", "v1-4", "4", null]) await assert.rejects(readOwnCauseHistory(id), String(id));
   for (const broken of ["stellar", "cause_campaign_v2_operations", "cause_campaign_v2_proofs"]) {
     down.clear(); down.add(broken);
     await assert.rejects(readPublicCauseHistory("v4-4"), broken);
+    await assert.rejects(readOwnCauseHistory("v4-4"), broken);
   }
 });
 
@@ -197,6 +218,7 @@ test("each row says what happened, and only what has a public transaction has a 
   ]);
   assert.match(words, /^\|\$5\.45 moved to Personal\|Photos added\|Stage 2 · Forty kits\|Photos added\|These photos can't be shown right now\.\|\$15\.00 on its way\|Has not arrived yet · First small withdrawal[^|]*\|Receipt\|/);
   assert.equal(html.match(/<img/g)?.length, 2);
+  assert.equal(drawn([{ id: "fee:0", kind: "moved", at: null, units: "7500000", fee: true, stage: 1 }]).words, "|$0.75 fee paid to you|Stage 1|");
   assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true }]).words, "|$15.00 goes back to donors|Salapi stopped it before it reached the organizer|");
   // Four show, then the rest on a tap.
   assert.equal(html.match(/<li/g)?.length, 4);

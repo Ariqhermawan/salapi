@@ -6,9 +6,10 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { AID_GROUPS, DISASTER_SHOWCASES, SHOWCASE_CONTRACTS, aidGroup, aidGroupShowcase, disasterShowcase, googleMapsUrl, oncePerDisaster }
   from "../lib/disaster-showcase.ts";
-import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
+import { localizeHomeCause, localizeSeedCampaign, localizeSeedCause, SEED_CAUSE_CONTENT, SEED_CAUSE_CONTRACTS, seedCauseCover, seedCauseText } from "../lib/i18n/cause-seed-content.ts";
 import { disasterVaultCopy } from "../lib/i18n/disaster-vault.ts";
 import { formatCauseDate } from "../lib/cause-date.ts";
+import { appRequire } from "./app-require.ts";
 import { day, fromIco, outletCandidates } from "./showcase-news-from-url.mts";
 
 const GUIUAN = SEED_CAUSE_CONTENT["guiuan-storm-relief"].en.title;
@@ -92,6 +93,31 @@ test("an illustrated cause reads its illustration in every language, English too
     coverSrc: "/disasters/karhutla-kalbar-2026/photo-1.jpg" });
 });
 
+test("a list's cover and its other photos come from where its title does (24 Dec 2026)", () => {
+  for (const { routeId, chainTitle, photos, text } of DISASTER_SHOWCASES) {
+    const ref = { contractId: SHOWCASE_CONTRACTS[routeId.slice(0, 2) as "v3" | "v4"], id: routeId.slice(3) };
+    for (const own of ["https://store.example/own.jpg", null]) {
+      assert.equal(seedCauseCover({ routeId }, chainTitle, own), photos[0].src);
+      assert.equal(seedCauseCover(ref, chainTitle, own), photos[0].src);
+      assert.equal(seedCauseCover({ routeId }, `${chainTitle}.`, own), own, "an edited title is any other cause");
+    }
+    // The Donate cards join a cause's next photos to its cover: never the ones of the cause on chain beside the illustration's.
+    const card = localizeSeedCause({ routeId }, { title: chainTitle, coverSrc: "/own.jpg", morePhotos: ["/own-2.jpg"] }, "id");
+    assert.deepEqual(card, { title: text.id.title, coverSrc: photos[0].src, morePhotos: photos.slice(1).map(photo => photo.src) });
+  }
+  assert.equal(seedCauseCover({ routeId: "v2-11" }, GUIUAN, "/own.jpg"), "/own.jpg", "a translated cause has its own cover");
+  // Activity's rows and receipts: the cover of the exact campaign, by its contract and id.
+  const catalog = (projected: Record<string, unknown>) => appRequire({ stubs: {
+    "@/lib/cause-campaign-v1": { parseCauseV1Campaign: (raw: unknown) => raw }, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (raw: unknown) => raw },
+    "@/lib/cause-campaign-v5": {}, "@/lib/server/causeCampaignV1": { projectCauseV1CatalogCause: () => projected },
+    "@/lib/server/causeCampaignV2": { projectCauseV2CatalogCause: () => projected }, "@/lib/server/causeV1Drafts": {}, "@/lib/server/causeV5Pages": {},
+  } })<typeof import("../lib/server/activityDonationCovers.ts")>("@/lib/server/activityDonationCovers");
+  const cover = (projected: Record<string, unknown>) => catalog(projected).verifiedDonationCover(3, SHOWCASE_CONTRACTS.v3, {}, {} as never);
+  assert.equal(cover({ id: "6", title: GUIUAN, coverSrc: "/own.jpg" }), "/disasters/karhutla-kalbar-2026/photo-1.jpg");
+  assert.equal(cover({ id: "7", title: "Books", coverSrc: "/own.jpg" }), "/own.jpg");
+  assert.equal(cover({ id: "7", title: "Books" }), null);
+});
+
 test("each news card opens its disaster's cause to donate, in every language (owner, 13 Dec 2026)", () => {
   const screen = readFileSync(new URL("../components/screens/TransparencyScreen.tsx", import.meta.url), "utf8");
   const card = readFileSync(new URL("../components/vault/DisasterShowcase.tsx", import.meta.url), "utf8");
@@ -156,13 +182,14 @@ test("every file, news link and aid group an illustration names is real and comp
 test("Quick donate shows the illustrated disaster, not its chain title, in English and Indonesian", () => {
   assert.deepEqual(DISASTER_SHOWCASES.map(item => item.routeId), ["v4-2", "v4-3", "v3-6", "v3-5"]);
   for (const disaster of DISASTER_SHOWCASES) {
-    const raw = { id: disaster.routeId, title: disaster.chainTitle, coverSrc: "/causes/chain.png",
+    const raw = { id: disaster.routeId, title: disaster.chainTitle, coverSrc: "/causes/chain.png", morePhotos: ["/causes/chain-2.png"],
       organizer: { wallet: "GB7IAQ", handle: null, place: "the chain cause's place" } };
     for (const locale of ["en", "id"] as const) {
       const shown = localizeHomeCause(raw, locale);
       assert.equal(shown.title, disaster.text[locale].title, `${disaster.routeId} ${locale}`);
       assert.equal(shown.organizer?.place, disaster.text[locale].location);
       assert.equal(shown.coverSrc, disaster.photos[0].src);
+      assert.deepEqual(shown.morePhotos, disaster.photos.slice(1).map(photo => photo.src), "its own other photos, never the chain cause's");
       assert.equal(shown.id, disaster.routeId);
       assert.equal(shown.organizer?.wallet, "GB7IAQ");
       assert.deepEqual(localizeHomeCause(shown, locale), shown, "localizing twice changes nothing");

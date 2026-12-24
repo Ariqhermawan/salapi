@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 229,
+    date: "2026-12-24",
+    items: {
+      en: ["Activity on a computer: a cause's title no longer runs under its photo.", "Your causes: tap History on any cause, earlier ones too, to see its money and photos. Each cause now shows the same photo everywhere.", "When an organizer hides or ends a cause, the lists follow within moments."],
+      tl: ["Activity sa computer: hindi na natatakpan ng photo ang title ng fundraiser.", "Sa Mga cause mo: i-tap ang Kasaysayan ng kahit aling fundraiser, pati ang mga nauna, para makita ang pera at photos nito. Iisa na ang photo ng bawat fundraiser saanman.", "Kapag itinago o tinapos ng organizer ang isang fundraiser, susunod ang mga listahan sa loob ng ilang saglit."],
+      id: ["Aktivitas di komputer: judul galang dana tidak lagi tertutup fotonya.", "Di Galang danamu: ketuk Riwayat pada galang dana mana pun, termasuk yang lama, untuk melihat uang dan fotonya. Foto tiap galang dana kini sama di semua layar.", "Saat penggalang menyembunyikan atau mengakhiri galang dana, daftarnya ikut berubah dalam waktu singkat."],
+      vi: ["Hoạt động trên máy tính: tên mục đích gây quỹ không còn bị ảnh che.", "Trong các mục của bạn: chạm Lịch sử ở bất kỳ mục nào, kể cả mục cũ, để xem tiền và ảnh. Mỗi mục đích nay hiện cùng một ảnh ở mọi nơi.", "Khi người tổ chức ẩn hoặc kết thúc một mục đích, các danh sách sẽ cập nhật trong giây lát."],
+    },
+  },
+  {
     id: 228,
     date: "2026-12-24",
     items: {

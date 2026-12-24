@@ -141,6 +141,8 @@ export type CauseV5Withdrawal = {
   practice: boolean;
   address: string;
   memo: string;
+  /** Why a `not_sent` one went no further just now, only in the answer to the Confirm that took it out or changed its address. */
+  refused?: CauseV5ActionCode;
   /** The payment to the exchange, for "See receipt". Null until it is known to have landed. */
   hash: string | null;
 };
@@ -170,13 +172,16 @@ export type CauseV5Share = {
  *   wallet; the organizer may have used or sent it from there since, which nobody can tell apart.
  * - `sent`: both landed on Stellar.
  * - `failed`: the claim provably did not land, so nothing left the cause.
+ * - `unknown_amount`: the claim landed and nobody can read any more what it paid, so Salapi sends nothing on. For good.
  */
 export type CauseV5IncomeSend = {
   id: string;
-  state: "checking" | "not_sent" | "sent" | "failed";
+  state: "checking" | "not_sent" | "sent" | "failed" | "unknown_amount";
   /** Whether a `not_sent` one may still go on to this address now. */
   again: CauseV5Capability;
-  /** What the contract said the claim paid. Null until it is known to have landed. */
+  /** Why a `not_sent` one went no further just now, only in the answer to the Confirm that claimed it. */
+  refused?: CauseV5ActionCode;
+  /** What the contract said the claim paid. Null until it is known to have landed, and for `unknown_amount`. */
   amountUnits: string | null;
   at: number;
   exchange: CauseV5Exchange;
@@ -192,7 +197,7 @@ export type CauseV5Income = {
   destination: Omit<CauseV5Destination, "verified"> | null;
   /** False when the saved sends could not be read: `last`, `sentUnits` and `movedUnits` then say nothing. */
   recordsAvailable: boolean;
-  /** The newest send, or null when there is none or its money was left in the Personal wallet. */
+  /** The newest send, or null when there is none or the organizer left its money in the Personal wallet. */
   last: CauseV5IncomeSend | null;
   /** What was claimed, in two parts: what reached the exchange this way, and what stays in the Personal wallet. A send that
    *  is still open is in neither: `last` tells it. */
@@ -360,6 +365,8 @@ export type CauseV5AddressCode =
 
 export type CauseV5ActionCode =
   | CauseV5AddressCode | CauseV5BlockReason
+  /** The confirmed address the fee and tips go to can't take them now. */
+  | "saved_address"
   | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
   | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };
@@ -375,6 +382,8 @@ export type CauseV5WithdrawReview = {
   grossUnits: string; arriveUnits: string; vaultUnits: string; salapiUnits: string; organizerUnits: string;
 };
 
+/** "Send again", as the server reviewed it on the saved payment: everything the sheet shows comes from here. */
+export type CauseV5AgainReview = CauseV5IncomeReview & { practice: boolean };
 export type CauseV5IncomeReview = { ok: true; intentId: string; expiresAt: number; amountUnits: string } & Pick<CauseV5Destination, "exchange" | "address" | "memo">;
 
 /** The `actions` prop. Every write answers with the latest view, so the screen always shows what the server read. */
@@ -382,8 +391,10 @@ export type CauseV5OrganizerActions = {
   checkDestination(input: CauseV5DestinationInput): Promise<{ ok: true } | { ok: false; code: CauseV5AddressCode }>;
   prepareWithdraw(input: CauseV5WithdrawInput): Promise<CauseV5WithdrawReview | CauseV5Failure>;
   confirmWithdraw(intentId: string): Promise<CauseV5ViewResult>;
-  /** Repeats only the payment to the exchange of a `not_sent` withdrawal. */
-  sendAgain(withdrawalId: string): Promise<CauseV5ViewResult>;
+  /** Reviews repeating only the payment to the exchange of a `not_sent` withdrawal. Nothing moves yet. */
+  prepareSendAgain(withdrawalId: string): Promise<CauseV5AgainReview | CauseV5Failure>;
+  /** Pays what was reviewed, once. */
+  confirmSendAgain(intentId: string): Promise<CauseV5ViewResult>;
   /** Reviews sending a `not_sent` withdrawal to another address: all of it, in one payment. Nothing changes yet. */
   prepareAddress(input: CauseV5AddressInput): Promise<CauseV5WithdrawReview | CauseV5Failure>;
   /** Saves the reviewed address and pays it. */
@@ -406,8 +417,10 @@ export type CauseV5OrganizerActions = {
   prepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure>;
   /** Claims them into the Personal wallet, then sends exactly what the claim paid on to the reviewed address. */
   confirmIncomeSend(intentId: string): Promise<CauseV5ViewResult>;
-  /** Repeats only the payment to the exchange of a `not_sent` one, from the Personal wallet as it is now: reviewed first. */
-  sendIncomeAgain(sendId: string): Promise<CauseV5ViewResult>;
+  /** Reviews repeating only the payment to the exchange of a `not_sent` one, from the Personal wallet as it is now. */
+  prepareIncomeAgain(sendId: string): Promise<CauseV5AgainReview | CauseV5Failure>;
+  /** Pays what was reviewed, once. */
+  confirmIncomeAgain(intentId: string): Promise<CauseV5ViewResult>;
   /** Leaves the money of a `not_sent` one in the Personal wallet, for good. */
   keepIncome(sendId: string): Promise<CauseV5ViewResult>;
 };

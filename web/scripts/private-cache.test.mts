@@ -827,7 +827,7 @@ test("on an organizer's Cause v5 page every action that can move money drops wha
   const cache = tab().load();
   cache.rememberOwner(ownerA);
   const lost = () => Promise.reject(Error("lost")), refused = async () => ({ ok: false, code: "checking" });
-  const given = { checkDestination: refused, prepareWithdraw: refused, confirmWithdraw: lost, sendAgain: refused, reconcile: refused, markSeen: refused,
+  const given = { checkDestination: refused, prepareWithdraw: refused, confirmWithdraw: lost, prepareSendAgain: refused, confirmSendAgain: refused, reconcile: refused, markSeen: refused,
     prepareProof: refused, confirmProof: refused, prepareShare: lost, confirmShare: refused, somethingNew: refused };
   // The page itself, with the sheets it hands its actions to standing in: what they get is what a tap runs.
   const sheets: (typeof given)[] = [];
@@ -845,7 +845,7 @@ test("on an organizer's Cause v5 page every action that can move money drops wha
     assert.deepEqual(answer, given[name] === lost ? "lost" : { ok: false, code: "checking" }, `${name} answers as it did`);
     if (!cache.readCached(ownerA, key)) dropped.push(name);
   }
-  const writes = ["confirmWithdraw", "sendAgain", "confirmProof", "confirmShare", "somethingNew"];
+  const writes = ["confirmWithdraw", "confirmSendAgain", "confirmProof", "confirmShare", "somethingNew"];
   assert.deepEqual(dropped, [...writes, ...writes], "an address check, a review or another look at Stellar keeps it; an action nobody named does not");
 });
 
