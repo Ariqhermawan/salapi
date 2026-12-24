@@ -502,7 +502,10 @@ test("a withdrawal that has not settled is the cause's next step, and a stopped 
 test("earlier causes have no second balance, and their step follows their contract", async () => {
   const drawn = await drawnTabs({ owned: previewOwnedCauses("old"), launched: 3 });
   assert.doesNotMatch(drawn.panel, /To withdraw|Fee and tips/);
-  assert.match(drawn.panel, /No donors yet\|[^]*Share your cause\|Manage\|[^]*Post an update\|Manage\|Released\|3 donors\|[^]*All money is released\|Manage\|/);
+  // The same places as on a Cause v5: the step above its card, the history and the page below. A finished one has no step.
+  assert.match(drawn.panel, /\|Share your cause\|Live\|No donors yet\|[^]*\|History\|Manage\|[^]*\|Post an update\|Live\|1 donor\|[^]*\|History\|Manage\|Released\|3 donors\|[^]*\|History\|Manage\|/);
+  // One that only waits says what for, without a button.
+  assert.match((await drawnTabs({ owned: previewOwnedCauses("xlm"), launched: 1 })).panel, /\|Donors are checking your proof\.\|In review\|[^]*\|History\|Manage\|/);
   assert.match(drawn.html, /data-tone="quiet">Released</);
   assert.match(drawn.html, /href="\/manage\/v4-2\/updates\/new"/);
 });

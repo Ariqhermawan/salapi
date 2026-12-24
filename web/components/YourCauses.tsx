@@ -114,10 +114,11 @@ const Manage = ({ cause, locale, c }: Pick<Card, "cause" | "locale" | "c">) => <
 
 function PhoneCard(card: Card) {
   const { cause, locale, c } = card, { step, money } = cause, say = stepWords(card), past = cause.past !== null;
+  // The step sits above the card with its sentence. So does what an earlier cause waits for: History has its old place below.
+  const strip = past && !step.done && (step.action !== null || !money);
   const Wait = step.done ? RiCheckboxCircleFill : RiTimeLine;
   return <article className={styles.card} data-cause={cause.routeId} tabIndex={-1}>
-    {/* The step, or what the cause waits for, sits above the card with its sentence. A Cause v1 has none: it only says so below. */}
-    {past && !step.done ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
+    {strip ? <div className={styles.strip} data-need={step.need || undefined}><p>{say(step.why)}</p><StepButton {...card} look={step.need ? "need" : "tint"} /></div> : null}
     <div className={styles.inner}>
       <div className={styles.head}><Photo cause={cause} sizes="92px" width={256} /><div><Standing cause={cause} locale={locale} c={c} /><h3>{titleOf(cause, locale)}</h3></div></div>
       <Bar cause={cause} c={c} /><Figures cause={cause} c={c} />
