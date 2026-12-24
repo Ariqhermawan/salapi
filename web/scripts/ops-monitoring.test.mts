@@ -122,8 +122,8 @@ test("a Cause v5 report names the fee and tips it holds, and a withdrawal the re
       + "v5-2 (penarikan dihentikan, fee dan tip tertahan kurang dari 1 hari lagi), v5-1 (fee dan tip tertahan 22 hari lagi)");
   // Only the review's stop is left, which no day ends: it stands first. What a proof already unlocked is never called held.
   assert.equal(line([{ causeId: "v5-1", days: 3, stopped: false, claimable: true }, { causeId: "v5-2", days: "none", stopped: true }, { causeId: "v5-3", days: "none", stopped: true, claimable: true }]),
-    "   Pencairan yang tertahan laporan: v5-2 (penarikan dihentikan), v5-3 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim), "
-      + "v5-1 (fee dan tip tertahan 3 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim)");
+    "   Pencairan yang tertahan laporan: v5-2 (penarikan dihentikan), v5-3 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal), "
+      + "v5-1 (fee dan tip tertahan 3 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal)");
 });
 
 /** The real digest over saved rows and v5 causes, at one fixed moment. A table that is not given is down. A cause has taken
@@ -210,8 +210,8 @@ test("the digest never calls money held that the organizer can claim, or that is
   const report = (cause_id: string, age: number, status = "received"): Row => ({ cause_id, status, created_at: daysAgo(age) });
   const { message } = await runDigest({ cause_reports: [report("v5-1", 1), report("v5-2", 1, "under_review"), report("v5-3", 24), report("v5-4", 24, "under_review"), report("v5-5", 1), report("v5-6", 1)] }, causes);
   assert.equal(message.split("\n").find(line => line.includes("tertahan laporan")), "   Pencairan yang tertahan laporan: "
-    + "v5-2 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim), v5-4 (penarikan dihentikan), "
-    + "v5-6 (fee dan tip tertahan 22 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim)");
+    + "v5-2 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal), v5-4 (penarikan dihentikan), "
+    + "v5-6 (fee dan tip tertahan 22 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal)");
 });
 
 test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {

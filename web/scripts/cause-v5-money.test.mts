@@ -22,7 +22,7 @@ test("fee rounds down, exactly like the contract's amount * bps / 10_000", () =>
   assert.throws(() => fee(-1n, 100), RangeError);
 });
 
-test("tipSplit: 1% Vault and 1% Salapi now, the rest held for the organizer", () => {
+test("tipSplit: Salapi's two parts of 1% now, the rest held for the organizer", () => {
   // a_tip_pays_one_percent_each_at_once_and_holds_the_rest_for_the_organizer: tip 1_999 -> 19, 19, 1_961 held.
   assert.deepEqual(tipSplit(1_999n), { vault: 19n, salapi: 19n, organizer: 1_961n });
   assert.deepEqual(tipSplit(0n), { vault: 0n, salapi: 0n, organizer: 0n });
@@ -44,6 +44,12 @@ test("withdrawSplit matches the contract tests' splits", () => {
   // income_waits_for_a_proof_and_is_claimed_once_by_the_creator: 20_000 holds 1_000, 10_000 holds 500.
   assert.equal(withdrawSplit(20_000n, 500).organizer, 1_000n);
   assert.equal(withdrawSplit(10_000n, 500).organizer, 500n);
+});
+
+test("Salapi's 2% is the two parts the contract pays, each rounded down, never 2% worked out once", () => {
+  // $12.3456789: 1_234_567 twice. 2% of it in one go would say 2_469_135, a stroop nobody paid.
+  for (const { vault, salapi } of [withdrawSplit(123_456_789n, 500), tipSplit(123_456_789n)]) assert.equal(vault + salapi, 2_469_134n);
+  assert.equal(fee(123_456_789n, 200), 2_469_135n);
 });
 
 test("withdrawSplit rounding at single stroops, and the parts always add up", () => {

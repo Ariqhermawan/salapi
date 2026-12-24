@@ -5,7 +5,7 @@ import { refundClosesAt, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5Refund, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundResult, CauseV5RefundReview, CauseV5RefundStatus } from "@/lib/cause-v5-view";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
-import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeV5FeeWalletsReady, readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { closeRefund, earlierRefund, readRefund, refundedSoFar, refundQuote, saveRefund, settleRefund } from "@/lib/server/causeV5Refunds";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
@@ -51,12 +51,11 @@ async function refundingCause(id: bigint): Promise<{ contractId: string; campaig
 }
 
 /** A transfer to an account that cannot hold USDC fails the whole refund, with a code the contract also uses for something
- *  else, so every receiver is asked first. The Vault is a contract and needs nothing. */
+ *  else, so every receiver is asked first: the donor and both Salapi fee wallets. */
 async function refuseLines(figures: CauseV5RefundFigures, donor: string): Promise<void> {
-  const [mine, salapi] = await Promise.all([usdcLineState(donor),
-    figures.salapiUnits === "0" ? "ok" as const : verifiedCauseV5().then(facts => usdcLineState(facts.salapi))]);
+  const [mine, feesReady] = await Promise.all([usdcLineState(donor), figures.salapiUnits === "0" || causeV5FeeWalletsReady()]);
   if (mine !== "ok") throw new RefundRefusal(mine === "unauthorized" ? "unauthorized" : "no_trustline");
-  if (salapi !== "ok") throw new RefundRefusal("unavailable");
+  if (!feesReady) throw new RefundRefusal("unavailable");
 }
 
 const refundArgs = (id: bigint, donor: string) => [sc.u64(id), sc.addr(donor)];

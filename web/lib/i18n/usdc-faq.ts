@@ -1,4 +1,5 @@
 import type { Locale } from "./config";
+import { causeV5Rules } from "./cause-v5-rules.ts";
 import type { LearnGuidesCopy } from "./learn-guides";
 
 // The USDC FAQ (/learn/usdc), from the draft "FAQ USDC, user agreement, dan agreement organizer Salapi" (Ariq, 20 Dec 2026),
@@ -156,6 +157,10 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
   },
 };
 
-export function usdcFaqCopy(locale: Locale): LearnGuidesCopy {
-  return COPY[locale] ?? COPY.en;
+/** Where "Are there fees?" stands, in every language. */
+const FEES = 4;
+/** `causeV5`: this viewer sees Cause v5 (causeV5ShownTo). The answer on fees then also says what those causes take. */
+export function usdcFaqCopy(locale: Locale, causeV5 = false): LearnGuidesCopy {
+  const copy = COPY[locale] ?? COPY.en;
+  return !causeV5 ? copy : { ...copy, guides: copy.guides.map((guide, index) => index === FEES ? { ...guide, body: [...guide.body, causeV5Rules(locale).usdcFees] } : guide) };
 }

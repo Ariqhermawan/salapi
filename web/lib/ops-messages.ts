@@ -157,7 +157,7 @@ function heldFor({ days, stopped, claimable }: HeldPayout): string {
     if (stopped === undefined) return days < 0 ? "lewat hari ke-23, sudah bisa cair" : left;
     parts.push(days < 0 ? "lewat hari ke-23, bukti sudah bisa diposting" : `fee dan tip tertahan ${left}`);
   }
-  if (claimable) parts.push("fee dan tip yang sudah dibuka bukti tetap bisa diklaim");
+  if (claimable) parts.push("fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal");
   return parts.join(", ");
 }
 

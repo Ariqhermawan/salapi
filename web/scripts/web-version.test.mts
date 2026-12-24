@@ -982,6 +982,9 @@ test("a popup closes on Review while nothing is sent, and stays open while Confi
   for (const file of ["../components/web/WebQuickDonate.tsx", "../components/web/WebContribute.tsx"]) {
     const popup = read(file);
     assert.match(popup, /const shutIfIdle = \(\) => \{ if \(!locked\(\)\) shut\(\); \};/, file);
+    // One way out, which never waits for the dialog's `close` event: a page transition can swallow it (e2e/web-popup-leave.spec.ts).
+    assert.match(popup, /const shut = \(\) => \{ dialog\.current\?\.close\(\); onClosed\(\); \};/, file);
+    assert.equal(popup.match(/dialog\.current\?\.close\(\)/g)?.length, 1, file);
     assert.match(popup, /onClick=\{shutIfIdle\} disabled=\{sending\}>/, file);
     assert.match(popup, /onLoad=\{\(\) => forwardFrameEscape\(frame\.current, shutIfIdle\)\}/, file);
   }

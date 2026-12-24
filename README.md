@@ -111,8 +111,9 @@ flowchart TD
 - **The fee and tip** stay in the contract until the organizer posts proof. No donor ratings are needed.
 - **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%.
 
-The fixed 2% ($0.20 of the $10, $0.02 of a $1 tip) is split in half: one part for Salapi, one for a shared disaster
-fund. With no organizer fee, the cause gets $9.80. [How it works](docs/how-it-works.md)
+The fixed 2% is $0.20 of the $10 and $0.02 of a $1 tip. Today it is split in half: one part for Salapi, one for a
+shared disaster fund. In Cause v5 all of it goes to Salapi, and so does what nobody claims within the year that refunds
+are open. With no organizer fee, the cause gets $9.80. [How it works](docs/how-it-works.md)
 has the full rules and what we found in the terms of seven other donation platforms.
 
 ## Who holds the keys
@@ -165,14 +166,14 @@ user activity. Each link opens the transaction on StellarExpert.
 | Cause | Gift | Proof | Money out | Organizer paid |
 |---|---|---|---|---|
 | [School garden](https://salapi.app/cause/v4-1), 20 Dec<br>Paid in stages | 54 USDC from 3 donors ([one of them](https://stellar.expert/explorer/testnet/tx/bfecb0a24344efa60b8add5c00355c98206f48f4a98e7c9f3ec126f3b1a71807)) | [Proof](https://stellar.expert/explorer/testnet/tx/1cef617179e33b29b17b1e00749b6777220c16d2694bf6578717b136715f411c), [3 ratings](https://stellar.expert/explorer/testnet/tx/298357cdddde7e3e724b560fc09958979da5ce74f5d33c0532218221e570b3ba) | [50.22](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) | [2.70](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) |
-| [Village library](https://salapi.app/cause/v5-1), 23 Dec<br>Withdraw any time (preview) | [50 USDC and a 2 USDC tip](https://stellar.expert/explorer/testnet/tx/ded68d89b05af8e4ceea9883ffdf5ba391f6d9dbbb1c173921c4185a8c1c3c4a) | [Proof](https://stellar.expert/explorer/testnet/tx/eb8f90a607135e867b1ce1705c87b3cf105a097fe8e20abccc8d3cefa83cc517) | [15.00](https://stellar.expert/explorer/testnet/tx/0942d0b9e9bce02cea2896d2538ca975d8e47b683fcdd0afad32a5e30340fd2f), then [31.50](https://stellar.expert/explorer/testnet/tx/4bd48bf97a0ac187a5817f54142a918ae25ad5a9b5c6dbbbf9fe45f8ac9b4c2a) | [4.46](https://stellar.expert/explorer/testnet/tx/680f64c21076719fc2063af2c20952360cdf81df64bd6de5b145e76c174274b8), fee and tip |
+| [Village library](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2), 23 Dec<br>Withdraw any time (preview), on the contract before the one below. That one still paid 1% to the disaster fund | [50 USDC and a 2 USDC tip](https://stellar.expert/explorer/testnet/tx/ded68d89b05af8e4ceea9883ffdf5ba391f6d9dbbb1c173921c4185a8c1c3c4a) | [Proof](https://stellar.expert/explorer/testnet/tx/eb8f90a607135e867b1ce1705c87b3cf105a097fe8e20abccc8d3cefa83cc517) | [15.00](https://stellar.expert/explorer/testnet/tx/0942d0b9e9bce02cea2896d2538ca975d8e47b683fcdd0afad32a5e30340fd2f), then [31.50](https://stellar.expert/explorer/testnet/tx/4bd48bf97a0ac187a5817f54142a918ae25ad5a9b5c6dbbbf9fe45f8ac9b4c2a) | [4.46](https://stellar.expert/explorer/testnet/tx/680f64c21076719fc2063af2c20952360cdf81df64bd6de5b145e76c174274b8), fee and tip |
 
 The contracts run on Testnet and cannot be upgraded:
 
 | Contract | Source | On StellarExpert |
 |---|---|---|
 | Cause, for new causes | [`cause-campaign-v3`](contracts/cause-campaign-v3) | [`CAMC4NZI…PV55`](https://stellar.expert/explorer/testnet/contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55) |
-| Cause v5, withdraw any time (preview) | [`cause-campaign-v5`](contracts/cause-campaign-v5) | [`CBGICGUA…JJR2`](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2) |
+| Cause v5, withdraw any time (preview) | [`cause-campaign-v5`](contracts/cause-campaign-v5) | [`CD6VO6I6…WDIL`](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL) |
 | Tip router | [`tip-router`](contracts/tip-router) | [`CCU6V62O…5CZW`](https://stellar.expert/explorer/testnet/contract/CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW) |
 | Username registry | [`username-registry`](contracts/username-registry) | [`CDDINUQX…M4G3`](https://stellar.expert/explorer/testnet/contract/CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3) |
 

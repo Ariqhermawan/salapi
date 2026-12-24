@@ -1,23 +1,25 @@
 "use server";
 
 import { BASE_FEE, Networks, TransactionBuilder } from "@stellar/stellar-sdk";
+import { incomeAgainBlock, incomeDestination, incomeSendBlock, savedSends, type CauseV5IncomeRow } from "@/lib/cause-v5-income";
 import { parseExchangeMemo, withdrawRule, withdrawSplit } from "@/lib/cause-v5-money";
 import type {
-  CauseV5AddressCode, CauseV5AddressInput, CauseV5DestinationInput, CauseV5Failure, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
+  CauseV5AddressCode, CauseV5AddressInput, CauseV5DestinationInput, CauseV5Failure, CauseV5IncomeReview, CauseV5OwnedResult, CauseV5ViewResult, CauseV5WithdrawInput, CauseV5WithdrawReview,
 } from "@/lib/cause-v5-view";
 import { addressBlock, claimBlock, proofBlock, sendBlock, verifiedDestinations, withdrawBlock } from "@/lib/cause-v5-view-model";
 import { CauseV5Refusal, destinationKey, FIRST_WITHDRAWAL_NOTE, withdrawalInFlight, withdrawalNote, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
-import { readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
+import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { closeClaim, keepIncome, readIncomeSend, saveIncomeSend, sendIncome, settleIncomeSend } from "@/lib/server/causeV5Income";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
 import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
-import { nowSeconds, organizerCauseV5View, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
+import { failureOn, latest, nowSeconds, readCauseV5Reports, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
 import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
@@ -27,8 +29,8 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
 
 /*
  * What an organizer can do with their Cause v5 cause: take money out to their exchange, show donors what it bought, and
- * take the fee and tips that proof unlocks. Every action signs in, checks the organizer and reads the contract again
- * itself; what the screen sends is only a request.
+ * take the fee and tips that proof unlocks, to their Personal wallet or on to their exchange. Every action signs in, checks
+ * the organizer and reads the contract again itself; what the screen sends is only a request.
  *
  * Every payment is saved with its hash before it is submitted, the one to the exchange included. An outcome nobody saw
  * is only ever looked up (reconcile), and "Send again" pays only what provably did not land.
@@ -37,17 +39,6 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
 /** How often a payment Stellar just confirmed is asked for again, while the RPC node that answers has not seen it yet. */
 const SETTLE_TRIES = 4;
 const SETTLE_PAUSE_MS = 1_000;
-
-/** The same refusal with the cause as it is now, so a stale screen catches up. */
-async function failureOn(routeId: unknown, error: unknown): Promise<CauseV5Failure> {
-  const failed = failure(error);
-  const view = await readOrganizerCause(routeId).then(organizerCauseV5View, () => null);
-  return view ? { ...failed, view } : failed;
-}
-
-async function latest(routeId: string): Promise<CauseV5ViewResult> {
-  return { ok: true, view: organizerCauseV5View(await readOrganizerCause(routeId)) };
-}
 
 function destinationOf(input: unknown): ExchangeDestination {
   if (!record(input) || input.exchange !== "binance" && input.exchange !== "other" || typeof input.address !== "string"
@@ -78,6 +69,14 @@ export async function causeV5CheckDestination(input: CauseV5DestinationInput): P
   } catch (error) {
     return { ok: false, code: error instanceof CauseV5Refusal && error.code === "not_stellar" ? "not_stellar" : "unavailable" };
   }
+}
+
+/** Every account a withdrawal pays has to take USDC now: the exchange's, and both Salapi fee wallets, which the contract pays in
+ *  the same call. One that cannot would fail the whole withdrawal on Stellar. */
+async function refuseReceivers(cause: OrganizerCause, destination: ExchangeDestination, toCause: bigint): Promise<void> {
+  const [refusal, feesReady] = await Promise.all([destinationRefusal(destination, ownWallets(cause), toCause), causeV5FeeWalletsReady()]);
+  if (refusal) throw new CauseV5Refusal(refusal);
+  if (!feesReady) throw new CauseV5Refusal("unavailable");
 }
 
 type WithdrawTerms = { gross: bigint; note: string; first: boolean; vault: bigint; salapi: bigint; organizer: bigint; toCause: bigint };
@@ -116,8 +115,7 @@ export async function causeV5PrepareWithdraw(input: CauseV5WithdrawInput): Promi
     const cause = await readOrganizerCause(input.routeId);
     const { campaign, contractId, wallet } = cause;
     const terms = withdrawTerms(cause, destination, input.grossUnits, input.note);
-    const refusal = await destinationRefusal(destination, ownWallets(cause), terms.toCause);
-    if (refusal) throw new CauseV5Refusal(refusal);
+    await refuseReceivers(cause, destination, terms.toCause);
     const { attestor } = await verifiedCauseV5();
     requirePermitKey(attestor);
     // The contract pays the cause wallet, so its account and USDC line must exist before the money can move.
@@ -170,9 +168,8 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
     const terms = withdrawTerms(cause, review, review.grossUnits, review.note);
     if (wallet.address !== intent.walletAddress || contractId !== review.contractId || campaign.withdrawalCount !== review.index
       || terms.first !== review.first || terms.note !== review.note) throw new CauseV5Refusal("expired");
-    // The exchange account may have changed since the review: money it cannot take must not leave the cause.
-    const refusal = await destinationRefusal(review, ownWallets(cause), terms.toCause);
-    if (refusal) throw new CauseV5Refusal(refusal);
+    // These accounts may have changed since the review: money the exchange cannot take must not leave the cause.
+    await refuseReceivers(cause, review, terms.toCause);
     const { signing } = await getConfirmSigning(intent);
     const expected = { source: wallet.address, contractId, method: "withdraw", feeStroops: intent.feeStroops,
       args: withdrawArgs({ contractId, campaignId: campaign.id, gross: terms.gross, index: review.index, note: terms.note }, review.permit) };
@@ -277,6 +274,8 @@ export async function causeV5Reconcile(routeId: string): Promise<CauseV5ViewResu
     const open = cause.rows?.find(row => row.campaignId === cause.campaign.id && withdrawalInFlight(row));
     if (open && open.status !== "held") await settled(open, cause.campaign.causeWallet, false);
     // The money on its way to the exchange comes first; then a proof or a claim nobody saw land.
+    const income = savedSends(cause.income).find(row => row.status === "claiming" || row.status === "sending");
+    if (income) await settleIncomeSend(income);
     if (await organizerStepOpen(cause.wallet.ownerId, cause.contractId, cause.campaign.id)) throw new CauseV5Refusal("checking");
     return await latest(routeId);
   } catch (error) { return failureOn(routeId, error); }
@@ -294,11 +293,23 @@ export async function causeV5MarkSeen(withdrawalId: string): Promise<CauseV5View
 
 // ── Proof, and the fee and tips it unlocks ─────────────────────────────────────────────────────────────────────────
 
-type StepReview = { routeId: string; contractId: string; proofHash: string | null; withdrawals: number; proofs: number; claimable: string };
+type StepReview = { routeId: string; contractId: string; proofHash: string | null; withdrawals: number; proofs: number; claimable: string;
+  /** Where the claimed money goes on to, or null when it stays in Personal. */
+  sendTo: string | null };
 
 /** What a proof or a claim was reviewed on: another withdrawal, proof or claim since then asks for a new review. */
-function stepReview(routeId: string, { contractId, campaign }: OrganizerCause, proofHash: string | null): StepReview {
-  return { routeId, contractId, proofHash, withdrawals: campaign.withdrawalCount, proofs: campaign.proofCount, claimable: campaign.incomeClaimable.toString() };
+function stepReview(routeId: string, { contractId, campaign }: OrganizerCause, proofHash: string | null, to: CauseV5WithdrawalRow | null): StepReview {
+  return { routeId, contractId, proofHash, withdrawals: campaign.withdrawalCount, proofs: campaign.proofCount, claimable: campaign.incomeClaimable.toString(),
+    sendTo: to && destinationKey(to.destination, to.memo) };
+}
+
+/** The confirmed exchange address the open fee and tips go to, checked on Stellar again: a payment it cannot credit is lost. */
+async function checkedIncomeDestination(cause: OrganizerCause): Promise<CauseV5WithdrawalRow> {
+  const to = incomeDestination(cause.rows ?? [], cause.campaign.id);
+  if (!to) throw new CauseV5Refusal("address_not_confirmed");
+  const refusal = await destinationRefusal({ exchange: to.exchange, address: to.destination, memo: to.memo }, ownWallets(cause), cause.campaign.incomeClaimable);
+  if (refusal) throw new CauseV5Refusal(refusal);
+  return to;
 }
 
 /** The organizer's cause for a proof or a claim, refused while an earlier one's outcome is unknown. */
@@ -308,8 +319,19 @@ async function stepCause(routeId: unknown): Promise<OrganizerCause> {
   return cause;
 }
 
-/** Signs, saves and submits a reviewed step, then says what became of it. */
-async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<CauseV5ViewResult> {
+/** Pays the exchange once from a `held` send, as `forward` does for a withdrawal: the cause and the reports on it are read
+ *  again first, and money that may not go out now stays in the Personal wallet. */
+async function payIncome(row: CauseV5IncomeRow, claimSequence?: bigint): Promise<CauseV5IncomeRow> {
+  const cause = await readCauseV5(row.campaignId);
+  if (!cause) throw new CauseV5Refusal("unavailable");
+  const block = sendBlock(cause.campaign, { rows: [], reports: await readCauseV5Reports(cause.campaign) });
+  if (block) throw new CauseV5Refusal(block);
+  return sendIncome(row, cause.campaign.causeWallet, claimSequence);
+}
+
+/** Signs, saves and submits a reviewed step, then says what became of it. "send" is a claim whose money goes on to the
+ *  exchange: its row is saved before the claim is sent, and from then on that row tells what became of the money. */
+async function takeStep(intentId: string, kind: "proof" | "claim" | "send"): Promise<CauseV5ViewResult> {
   let routeId: string | undefined;
   try {
     const intent = await consumedReview(intentId, kind === "proof" ? "cause_v5_proof" : "cause_v5_claim");
@@ -319,34 +341,53 @@ async function takeStep(intentId: string, kind: "proof" | "claim"): Promise<Caus
     // A second Confirm of one review may meet the first still on its way, so a failed read is never "nothing was sent".
     const cause = await stepCause(routeId).catch(error => { throw intent.used ? new CauseV5Refusal("checking") : error; });
     const { wallet, contractId, campaign } = cause;
-    const block = kind === "proof" ? proofBlock(campaign, { ...cause, nowSeconds: nowSeconds() }) : claimBlock(campaign, cause);
+    if (intent.used && kind === "send") throw new CauseV5Refusal("checking");
+    const block = kind === "proof" ? proofBlock(campaign, { ...cause, nowSeconds: nowSeconds() }) : kind === "send" ? incomeSendBlock(campaign, cause) : claimBlock(campaign, cause);
     if (intent.used && (!block || block === "unavailable")) throw new CauseV5Refusal("checking");
     if (block) throw new CauseV5Refusal(block);
+    const to = kind === "send" ? await checkedIncomeDestination(cause) : null;
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
-    const now: Record<string, unknown> = stepReview(routeId, cause, proofHash);
+    const now: Record<string, unknown> = stepReview(routeId, cause, proofHash, to);
     if (wallet.address !== intent.walletAddress || (kind === "proof") !== (proofHash !== null)
       || Object.keys(now).some(key => now[key] !== payload[key])) throw new CauseV5Refusal("expired");
     const { signing } = await getConfirmSigning(intent);
     const expected = { source: wallet.address, contractId, feeStroops: intent.feeStroops, ...stepCall(campaign.id, proofHash) };
+    const hash = preparedContractCallHashAs(signing, intent.transactionXdr, expected);
     const step = await saveOrganizerStep({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaign,
-      action: kind === "proof" ? "submit_proof" : "claim_fee", hash: preparedContractCallHashAs(signing, intent.transactionXdr, expected),
+      action: kind === "proof" ? "submit_proof" : "claim_fee", hash,
       transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops, ...(proofHash ? { proofHash } : { amount: campaign.incomeClaimable }) });
     if (await anotherStepOpen(step, wallet.ownerId, contractId)) {
       await closeOrganizerStep(step, "failed");
       throw new CauseV5Refusal("checking");
     }
+    const claim = TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET);
+    let send: CauseV5IncomeRow | null = null;
+    if (to) try {
+      send = await saveIncomeSend({ ownerId: wallet.ownerId, walletAddress: wallet.address, contractId, campaignId: campaign.id, exchange: to.exchange,
+        destination: to.destination, memo: to.memo, practice: to.practice, claimHash: hash, claimInnerHash: Buffer.from(claim.hash()).toString("hex"),
+        claimMaxTime: step.maxTime, claimedBefore: campaign.incomeClaimed });
+      if (!send) throw new CauseV5Refusal("checking");
+    } catch (error) {
+      // Nothing was submitted: without its row, nobody would know where the claimed money was meant to go.
+      await closeOrganizerStep(step, "failed");
+      throw error;
+    }
     // From here it may have landed, so only Stellar's answer counts, never an error.
     let status: OrganizerStepStatus = "submitting", feeRefused = false;
     try {
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
+      if (send) send = sent.ok ? await closeClaim(send, { landed: true, at: Date.now(), value: sent.value })
+        : sent.hash ? await settleIncomeSend(send) : await closeClaim(send, { landed: false, at: 0 });
       feeRefused = !sent.ok && networkFeeRefused(sent.error);
       if (sent.ok) await closeOrganizerStep(step, status = "confirmed", sent.value);
       // Without a hash it never left (the sponsor refused the fee, say), so it can be reviewed again at once.
       else if (!sent.hash) await closeOrganizerStep(step, status = "failed");
       else status = await settleOrganizerStep(step);
     } catch (error) { failure(error); }
+    // The money is in Personal: whatever happens now is told by the saved row, never by an error.
+    if (send?.status === "held" && "sequence" in claim) try { await payIncome(send, BigInt(claim.sequence)); } catch (error) { failure(error); }
     if (feeRefused) throw new CauseV5Refusal("network_fee");
-    if (status !== "confirmed") throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
+    if (status !== "confirmed" && !(send && status === "submitting")) throw new CauseV5Refusal(status === "failed" ? "unavailable" : "checking");
     return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
@@ -357,12 +398,12 @@ function stepCall(campaignId: bigint, proofHash: string | null) {
 }
 
 /** Saves the review of a step on the cause just read. */
-async function prepareStep(routeId: string, cause: OrganizerCause, proofHash: string | null) {
+async function prepareStep(routeId: string, cause: OrganizerCause, proofHash: string | null, to: CauseV5WithdrawalRow | null = null) {
   const { wallet, contractId, campaign } = cause;
   const { method, args } = stepCall(campaign.id, proofHash);
   const prepared = await prepareContractCallAs(wallet.address, contractId, method, args);
   const intent = await createConfirmationIntent({ action: proofHash === null ? "cause_v5_claim" : "cause_v5_proof",
-    payload: stepReview(routeId, cause, proofHash), transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
+    payload: stepReview(routeId, cause, proofHash, to), transactionXdr: prepared.transactionXdr, feeStroops: prepared.feeStroops, expectedWallet: wallet });
   return { ok: true as const, intentId: intent.id, expiresAt: Date.parse(intent.expiresAt) };
 }
 
@@ -387,18 +428,77 @@ export async function causeV5ConfirmProof(intentId: string): Promise<CauseV5View
   return takeStep(intentId, "proof");
 }
 
+/** The contract pays the Personal wallet, which must be able to hold USDC. */
+async function requirePersonalLine({ campaign }: OrganizerCause): Promise<void> {
+  const line = await usdcLineState(campaign.creator);
+  if (line !== "ok") throw new CauseV5Refusal(line);
+}
+
 export async function causeV5PrepareShare(routeId: string): Promise<{ ok: true; intentId: string; expiresAt: number; amountUnits: string } | CauseV5Failure> {
   try {
     const cause = await stepCause(routeId);
     const block = claimBlock(cause.campaign, cause);
     if (block) throw new CauseV5Refusal(block);
-    // It is paid to the Personal wallet, which must be able to hold USDC.
-    const line = await usdcLineState(cause.campaign.creator);
-    if (line !== "ok") throw new CauseV5Refusal(line);
+    await requirePersonalLine(cause);
     return { ...await prepareStep(routeId, cause, null), amountUnits: cause.campaign.incomeClaimable.toString() };
   } catch (error) { return failureOn(routeId, error); }
 }
 
 export async function causeV5ConfirmShare(intentId: string): Promise<CauseV5ViewResult> {
   return takeStep(intentId, "claim");
+}
+
+/** One approval for both payments: the claim into the Personal wallet, and that same amount on to the exchange. */
+export async function causeV5PrepareIncomeSend(routeId: string): Promise<CauseV5IncomeReview | CauseV5Failure> {
+  try {
+    const cause = await stepCause(routeId);
+    const block = incomeSendBlock(cause.campaign, cause);
+    if (block) throw new CauseV5Refusal(block);
+    await requirePersonalLine(cause);
+    const to = await checkedIncomeDestination(cause);
+    return { ...await prepareStep(routeId, cause, null, to), amountUnits: cause.campaign.incomeClaimable.toString(),
+      exchange: to.exchange, address: to.destination, memo: to.memo };
+  } catch (error) { return failureOn(routeId, error); }
+}
+
+export async function causeV5ConfirmIncomeSend(intentId: string): Promise<CauseV5ViewResult> {
+  return takeStep(intentId, "send");
+}
+
+/** One of the signed-in organizer's own sends with its cause, both read fresh, and what Stellar says of it by now. */
+async function ownIncomeSend(sendId: unknown): Promise<{ row: CauseV5IncomeRow; routeId: string; cause: OrganizerCause }> {
+  const wallet = await getConfirmationWallet();
+  const row = typeof sendId === "string" ? await readIncomeSend(sendId, wallet.ownerId) : null;
+  if (!row) throw new CauseV5Refusal("not_found");
+  const routeId = `v5-${row.campaignId}`;
+  const cause = await readOrganizerCause(routeId);
+  if (cause.contractId !== row.contractId || cause.wallet.address !== row.walletAddress) throw new CauseV5Refusal("not_found");
+  return { row: await settleIncomeSend(row), routeId, cause };
+}
+
+export async function causeV5SendIncomeAgain(sendId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const own = await ownIncomeSend(sendId);
+    routeId = own.routeId;
+    let { row } = own;
+    if (row.status === "held") {
+      const block = incomeAgainBlock(own.cause.campaign, own.cause, row);
+      if (block) throw new CauseV5Refusal(block);
+      row = await payIncome(row);
+    }
+    const { status } = row;
+    if (status !== "sent") throw new CauseV5Refusal(status === "held" ? "not_sent" : status === "sending" || status === "claiming" ? "checking" : "not_found");
+    return await latest(routeId);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
+}
+
+export async function causeV5KeepIncome(sendId: string): Promise<CauseV5ViewResult> {
+  let routeId: string | undefined;
+  try {
+    const own = await ownIncomeSend(sendId);
+    routeId = own.routeId;
+    if (!await keepIncome(own.row)) throw new CauseV5Refusal("checking");
+    return await latest(routeId);
+  } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
