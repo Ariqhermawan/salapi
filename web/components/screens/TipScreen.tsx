@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { RiArrowLeftSLine, RiInformationFill, RiWallet3Line } from "@remixicon/react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { cancelUsernameSend, myHandle } from "@/app/actions";
 import { checkSubmittedOrganizerTip, confirmOrganizerTip, prepareOrganizerTip } from "@/app/organizer-tip-actions";
 import { useT } from "@/components/I18nProvider";
@@ -42,6 +42,7 @@ import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
 import { formatLocalAmount } from "@/lib/ui/currency";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { useLocalAmount } from "@/lib/ui/useLocalAmount";
 import { reviewStale, useReviewRefresh } from "@/lib/ui/useReviewRefresh";
 import { sessionOwnerId } from "@/lib/ui/session-owner";
@@ -106,7 +107,10 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const usdcMode = sendAsset === "USDC";
   const { prices, loading: priceLoading, refresh } = useMarketPrices();
   // A USDC tip is typed in the Currency setting (K10, lib/ui/useLocalAmount): `typed.text` is what the field holds.
-  const typed = useLocalAmount(usdcMode);
+  // Back from adding money, the amount is as it was left (lib/ui/come-back).
+  const pathname = usePathname() ?? "";
+  const [kept] = useState(() => takeKept(pathname));
+  const typed = useLocalAmount(usdcMode, kept);
   const [liveBalance, setLiveBalance] = useState<AvailableBalance | null>(null);
   const [liveUsdc, setLiveUsdc] = useState<UsdcSpendingBalance | null>(null);
   // The balance is being read again after a money write (AvailableWalletBalance onChecking): its figure stays, dimmed, and
@@ -185,6 +189,9 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const gapLine = usdcMode
     ? usdcGap ? usdcShortfallLine(locale, usdcGap, { recipient: handle, balanceLine: limit => c("More than your balance of {amount}.", { amount: typed.limit(usdcGap.availableUnits, limit) }) }) : null
     : xlmGap ? shortfallLine(locale, xlmGap, usdPerXlm, limit => c("More than your balance of {amount}.", { amount: limit })) : null;
+  // Money added here helps where the balance is short, or where USDC is still to be turned on (Add money offers that first).
+  const moneyHelps = usdcMode ? usdcGap?.reason === "balance" || usdcGap?.reason === "no_trustline" : !!xlmGap;
+  const addMoney = useAddMoney(() => typed.carried, usdcMode && units !== null && usdcLine ? units - (usableUsdc ?? 0n) : null);
   const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
   const self = mine === handle;
   // The web version on a computer (owner, 16 Dec 2026; the #462 login note): Tip reads in two columns as Send does
@@ -500,7 +507,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
             symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
-              <span className={kit.block}>{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
+              <span className={kit.block} data-available="">{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
                 : usableStroops !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={limitAmount(usableStroops, usdPerXlm)} checking={balanceChecking} /> : null}</span>
               <TypeInRow typed={typed} units={units} onFlip={() => { version.current++; setError(""); typed.flip(); }} />
               {!usdcMode && freshQuote && units !== null && units > 0n ? <span className={kit.block}>≈ <Equivalent value={formatXlmDisplay(units, 2)} /> XLM</span> : null}
@@ -509,7 +516,8 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
                 {!priceLoading ? <button type="button" className={kit.link} onClick={() => void refresh(true)}>{c("Refresh quote")}</button> : null}
               </span> : null}
               {belowMinimum ? <span className={`${kit.hintError} ${kit.block}`} role="status">{typed.minimum(c("Enter $1 or more."))}</span> : null}
-              {gapLine ? <span className={`${kit.hintError} ${kit.block}`} role="status" data-shortfall="">{gapLine}</span> : null}
+              {gapLine ? <span className={`${kit.hintError} ${kit.block}`} role="status" data-shortfall={usdcGap?.reason ?? ""}>{gapLine}</span> : null}
+              {gapLine && moneyHelps ? <span data-add-money=""><button type="button" className={kit.link} onClick={addMoney}>{c("Add money")}</button></span> : null}
             </>} />}
         <p className={styles.formNote}>{usdcMode ? c("Testnet USDC has no real value.")
           : c("Testnet XLM has no real value. The amount is sent at today’s CoinGecko quote.")}</p>
@@ -517,7 +525,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       {error ? <p role="alert" className={styles.error}>{error}</p> : null}
     </div>
     {!unresolved && !self && !tipsUnavailable ? <CtaBar>
-      {walletEmpty ? <WalletButton chevron onClick={() => router.push("/topup")}>{c("Add money")}</WalletButton>
+      {walletEmpty ? <WalletButton chevron onClick={addMoney}>{c("Add money")}</WalletButton>
         : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked || balanceChecking} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
     </CtaBar> : null}
   </div>;

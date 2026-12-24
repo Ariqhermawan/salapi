@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 240,
+    date: "2026-12-25",
+    items: {
+      en: ["When your balance is short, Add money now says how much is missing and starts on an amount that covers it when it can. Back brings your donation as you left it, with its amount, tip and anonymous choice.", "A tip bigger than your balance now has an Add money button too.", "Add money fits on one page on smaller phones, even with an open order."],
+      tl: ["Kapag kulang ang balanse mo, sinasabi na ng Mag-top up kung magkano ang kulang at nagsisimula sa halagang sapat kung kaya. Pagbalik mo, nandoon pa rin ang donasyon mo: halaga, tip at piniling anonymous.", "May button na rin na Mag-top up kapag mas malaki ang tip kaysa sa balanse mo.", "Kasya na sa isang page ang Mag-top up sa maliliit na phone, kahit may bukas na order."],
+      id: ["Kalau saldomu kurang, Isi saldo kini menyebut berapa kurangnya dan langsung memilih jumlah yang cukup bila bisa. Saat kembali, donasimu tetap seperti tadi: jumlah, tip, dan pilihan anonim.", "Tip yang melebihi saldo kini juga punya tombol Isi saldo.", "Isi saldo kini muat satu halaman di HP yang lebih kecil, juga saat ada pesanan yang masih terbuka."],
+      vi: ["Khi số dư không đủ, Nạp tiền nay cho biết còn thiếu bao nhiêu và chọn sẵn mức đủ nếu có thể. Khi quay lại, khoản quyên góp vẫn như cũ: số tiền, tip và lựa chọn ẩn danh.", "Tip lớn hơn số dư nay cũng có nút Nạp tiền.", "Nạp tiền nay vừa một trang trên điện thoại nhỏ hơn, kể cả khi còn đơn đang mở."],
+    },
+  },
+  {
     id: 239,
     date: "2026-12-25",
     items: {

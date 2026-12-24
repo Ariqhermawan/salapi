@@ -177,7 +177,6 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const [err, setErr] = useState("");
   const [shareStatus, setShareStatus] = useState("");
   const [sharing, setSharing] = useState(false);
-  const addMoney = useAddMoney(() => ({ to, ...typed.carried }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
   const reviewDialog = useRef<HTMLDialogElement>(null), reviewDock = useRef<HTMLDivElement>(null);
@@ -247,6 +246,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   // What can be typed: spendable less the fee, floored, so the "Available" figure is never itself refused.
   const usableStroops = !isLocalPreview && spendBalance ? spendLimit(spendBalance, feeAllowance) : null;
   const insufficient = usdcMode ? !!usdcGap : !!shortfall;
+  const addMoney = useAddMoney(() => ({ to, ...typed.carried }), usdcMode && units && usableUsdcUnits !== null ? units - usableUsdcUnits : null);
   const reviewAvailable = usdcMode ? usableUsdcUnits !== null ? formatUsdcAvailable(usableUsdcUnits) : null
     : !isLocalPreview && spendBalance && recipient
     ? limitAmount(spendLimit(spendBalance, recipient.feeStroops ? BigInt(recipient.feeStroops) : feeAllowance), usdPerXlm) : null;
@@ -886,7 +886,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
                   {balanceMessage(locale, "Your USDC balance could not be confirmed. Nothing was prepared.")}{" "}
                   <button type="button" className={kit.link} onClick={reviewTransfer}>{w("Try again")}</button></span> : null}
-                {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
+                {insufficient ? <span data-add-money=""><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </> : <>
                 {/* What can be sent, always in view. */}
@@ -901,7 +901,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                 {balanceUnconfirmed === amount && !shortfallLine ? <span className={`${kit.hintError} ${kit.block} ${styles.amountError}`} role="alert" data-balance-unconfirmed="">
                   {balanceMessage(locale, "Your available balance could not be confirmed. No transfer was prepared.")}{" "}
                   <button type="button" className={kit.link} onClick={reviewTransfer}>{w("Try again")}</button></span> : null}
-                {insufficient ? <span className={`${kit.block} ${styles.addMoney}`}><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
+                {insufficient ? <span data-add-money=""><button type="button" className={kit.link} onClick={addMoney}>{m("Add money")}</button></span> : null}
                 {!withinAmountLimit ? <span className={`${kit.hintError} ${kit.block}`} role="alert">{m("The amount exceeds the supported safety limit.")}</span> : null}
               </>} />}
             <p className={styles.formNote}>{usdcMode ? typed.local && typed.rate ? m("Rate 1 USDC {rate} from CoinGecko. Review fixes the exact USDC. Testnet USDC has no real value.", { rate: typed.rate })

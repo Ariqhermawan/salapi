@@ -132,6 +132,8 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
       const timer = window.setTimeout(() => setMounted(false), EXIT_MS);
       return () => window.clearTimeout(timer);
     }
+    // Opened with the page: the sheet is drawn once the phone's layer is there, and takes the focus then.
+    if (!layer) return;
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) close.current(); };
     window.addEventListener("keydown", onKey);
@@ -141,7 +143,7 @@ export function BottomSheet({ open, onClose, title, closeLabel, children }: {
       window.cancelAnimationFrame(frame);
       if (opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, layer]);
 
   const trap = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     const box = sheet.current;
