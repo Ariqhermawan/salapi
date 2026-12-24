@@ -43,7 +43,6 @@ function render(name: ScreenName, locale: Locale, preview = true, props: Record<
       "next/link": { default: box },
       "next/image": { default: (props: Record<string, unknown>) => React.createElement("span", null, props.alt as string) },
       "next/navigation": { useRouter: () => ({ push: forbidden, replace: forbidden }), useSearchParams: () => ({ get: () => null }) },
-      "@sumsub/websdk-react": { default: () => null },
       "@/components/I18nProvider": { useT: () => ({ locale, currency: "en", currencyPref: "en", t: (key: string) => translate(locale, key), setLocale: forbidden, setCurrency: forbidden }) },
       "@/components/AccountAvatar": { default: box },
       "@/components/AccountPhotoEditor": { default: () => null },
@@ -105,7 +104,7 @@ test("interpolation preserves exact numeric warnings and does not erase unknown 
   for (const locale of LOCALES) {
     assert.ok(accountText(locale, "decimalError", { dp: 7 }).includes("7"));
     assert.ok(accountText(locale, "upTo", { value: 10 }).includes("10%"));
-    assert.ok(accountText(locale, "previewChecks", { kind: "NGO" }).includes("NGO"));
+    assert.ok(accountText(locale, "kycStep", { step: 2, total: 3 }).includes("2"));
     assert.ok(accountText(locale, "tierWarning", {}).includes("{tier}"));
   }
 });
@@ -171,10 +170,13 @@ for (const locale of LOCALES) {
     assert.equal(html.includes(w("Nothing to withdraw")), false);
     assert.ok(html.includes(w("USDC balance unavailable"))); assert.match(html, /disabled=""/); assert.equal(reads, 1);
   });
-  test(`${locale}: actual KYC surface localizes live checklist and sandbox warnings`, () => {
+  test(`${locale}: actual KYC surface waits for its first answer, and says who checks and whether it is a test`, () => {
     const kyc = render("KycTierScreen", locale);
-    for (const key of ["sumsubSandbox", "identityDocumentBody", "selfieBody", "kycCheckingStatus"] as const) assert.ok(kyc.includes(c[key]), key);
-    assert.ok(kyc.includes(accountText(locale, "previewChecks", { kind: c.individual })));
+    // This process is not a Didit live build, so the header says test mode; without the keys, not connected.
+    for (const key of ["kycHeaderTest", "kycCheckingStatus"] as const) assert.ok(kyc.includes(c[key]), key);
+    assert.ok(render("KycTierScreen", locale, true, { connected: false }).includes(c.kycOff));
+    // No checklist before the answer: a result must not replace something the person started to read.
+    assert.ok(!kyc.includes(c.identityDocumentBody) && !kyc.includes('role="checkbox"'));
     assert.match(kyc, /data-kyc-screen="true"/);
     assert.doesNotMatch(kyc, /Sample photo|sample selfie|Choose an example result|Submit sample for review/);
   });
@@ -206,6 +208,8 @@ test("the Indonesian money words are the same on every screen", () => {
   for (const file of readdirSync(dir).filter(name => name.endsWith(".ts"))) {
     const source = readFileSync(new URL(file, dir), "utf8");
     assert.doesNotMatch(source, /dompet(?! dhuafa)/i, `${file} says wallet`);
+    // Didit runs the identity check (owner decision, 24 Dec 2026): legal.ts alone names the old one, in its change log.
+    if (file !== "legal.ts") assert.doesNotMatch(source, /sumsub/i, `${file} names a provider Salapi no longer uses`);
     // Rows are `"English": ["tl", "id", "vi"]`.
     for (const [, key, id] of source.matchAll(/^\s*"([^"]+)": \["[^"]*", "([^"]*)", "[^"]*"\]/gm)) if (Object.hasOwn(words, key)) {
       seen.add(key);

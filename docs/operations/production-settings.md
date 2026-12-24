@@ -16,7 +16,7 @@ Nilai `default` juga memasukkan v5 ke daftar cause di Home, Causes, Saved, dan S
 
 Sejak 24 Desember 2026 sekitar 14:49 WIB, pemeriksaan identitas di Production memakai Didit mode live: KTP dan selfie sungguhan, walau Salapi tetap di Stellar Testnet. Selama Didit terpasang, akun yang belum lolos tidak bisa meluncurkan cause baru, dan waiver KYC Testnet tidak lagi berlaku untuk peluncuran `v5`. Pencairan cause `v2` sampai `v4` tetap mengikuti `CAUSE_V2_TESTNET_KYC_WAIVER`. Donasi, Send, dan Receive tidak meminta KYC. Setelannya:
 
-- `NEXT_PUBLIC_KYC_PROVIDER=didit` memilih Didit; tanpa nilai ini app memakai Sumsub, yang tidak terpasang di Production.
+- `NEXT_PUBLIC_KYC_PROVIDER` tidak dibaca lagi sejak Sumsub dihapus dari kode: Didit satu-satunya penyedia. Nilainya boleh dibiarkan.
 - `NEXT_PUBLIC_DIDIT_ENVIRONMENT=live` memilih mode live. Tanpa nilai ini app memakai mode Sandbox dan membaca `DIDIT_*`, bukan `DIDIT_LIVE_*`. Kedua `NEXT_PUBLIC_*` ditanam saat build, jadi perubahannya baru berlaku sesudah redeploy.
 - `DIDIT_LIVE_API_KEY` (rahasia), `DIDIT_LIVE_KYC_WORKFLOW_ID` (perorangan), dan `DIDIT_LIVE_KYB_WORKFLOW_ID` (organisasi) wajib ada ketiganya. Kalau salah satu kosong, app menganggap KYC belum terpasang: layarnya menampilkan "not connected" dan cause bisa diluncurkan lagi tanpa KYC selama waiver Testnet aktif.
 - `DIDIT_LIVE_WEBHOOK_SECRET` (rahasia) memeriksa tanda tangan `https://salapi.app/api/webhooks/didit`. Kalau kosong, webhook menjawab 503, tetapi status tetap terbaca saat pengguna membuka layarnya.

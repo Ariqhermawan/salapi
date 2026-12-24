@@ -6,7 +6,7 @@ const BODY_LIMIT = 256 * 1024;
 
 /**
  * Didit `status.updated` webhook. 5xx makes Didit retry (twice); 401 for a bad signature is final. No chain write here:
- * the payout path attests the KYC pass itself (`selectCauseV2PayoutKycMode`), exactly as it does for Sumsub on v3.
+ * the payout path attests the KYC pass itself (`selectCauseV2PayoutKycMode`).
  */
 export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") ?? 0) > BODY_LIMIT) return Response.json({ ok: false }, { status: 413, headers });

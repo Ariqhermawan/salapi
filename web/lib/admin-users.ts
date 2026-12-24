@@ -1,5 +1,6 @@
 // Pure admin-panel helpers (no I/O). The server loader and the HTML view both
 // build on these, and scripts/admin-panel.test.mts covers them directly.
+import { CHECK_STATUSES, type CheckStatus } from "./admin-identity.ts";
 
 export type AdminSegment = "real" | "team" | "simulation" | "load_test" | "qa";
 export type AdminSegmentFilter = AdminSegment | "all";
@@ -16,13 +17,19 @@ export interface AdminAuthUser {
   user_metadata?: Record<string, unknown>;
   /** Set by the server from SALAPI_ADMIN_USER_IDS + SALAPI_TEAM_USER_IDS, never by users. */
   team?: boolean;
+  /** Set by the server (markIdentity): the best identity check, and a wallet only its owner's passkey signs for. */
+  check?: CheckStatus;
+  passkey?: boolean;
 }
 
 /**
  * month is a WIB calendar month ("2026-11") or "" for every month; from/to are
  * inclusive WIB signup days ("2026-11-01") or ""/absent for an open end.
  */
-export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: number; month: string; sort: AdminSort; from?: string; to?: string }
+export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: number; month: string; sort: AdminSort; from?: string; to?: string; check?: CheckFilter }
+/** An identity check status, or accounts that never started one. */
+export type CheckFilter = CheckStatus | "none";
+export const CHECK_FILTERS: readonly CheckFilter[] = [...CHECK_STATUSES, "none"];
 export interface MonthlySignups { month: string; total: number; real: number }
 export interface DailySignups { day: string; total: number; real: number }
 
@@ -171,6 +178,7 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
   const sort = params.get("sort") ?? "daftar";
   let from = validDay(params.get("from")), to = validDay(params.get("to"));
   if (from && to && from > to) [from, to] = [to, from];
+  const check = CHECK_FILTERS.find(status => status === params.get("check"));
   return {
     segment: (SEGMENT_FILTERS as readonly string[]).includes(segment) ? segment as AdminSegmentFilter : DEFAULT_SEGMENT,
     q: (params.get("q") ?? "").trim().slice(0, MAX_QUERY_LENGTH),
@@ -179,6 +187,7 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
     sort: SORT_KEYS.includes(sort) ? sort as AdminSort : "daftar",
     from,
     to,
+    ...(check ? { check } : {}),
   };
 }
 
@@ -187,6 +196,11 @@ function validDay(value: string | null): string {
   if (!value || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return "";
   const time = Date.parse(`${value}T00:00:00Z`);
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? value : "";
+}
+
+/** Accounts with the identity check the filter asks for (none asked: all of them). */
+export function withCheck(users: readonly AdminAuthUser[], check: CheckFilter | undefined): AdminAuthUser[] {
+  return check ? users.filter(user => (user.check ?? "none") === check) : [...users];
 }
 
 /** Signup month and WIB day-range filters together (each optional). */
@@ -210,7 +224,7 @@ const time = (iso: string | null | undefined): number => {
 };
 
 /**
- * Filtered by signup month/day range, segment and an email / user ID substring, in the
+ * Filtered by signup month/day range, identity check, segment and an email / user ID substring, in the
  * requested order. "tx" sorts by the snapshot's sent count (no snapshot row = last).
  */
 export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, txById?: ReadonlyMap<string, number>): AdminAuthUser[] {
@@ -219,7 +233,7 @@ export function filterUsers(users: readonly AdminAuthUser[], query: AdminQuery, 
     // Oldest first; an undated account still goes last.
     : query.sort === "lama" ? (Number.isFinite(time(user.created_at)) ? -time(user.created_at) : -Infinity)
     : time(query.sort === "masuk" ? user.last_sign_in_at : user.created_at);
-  return inPeriod(users, query)
+  return withCheck(inPeriod(users, query), query.check)
     .filter(user => query.segment === "all" || accountSegment(user) === query.segment)
     .filter(user => !needle || (user.email ?? "").toLowerCase().includes(needle) || user.id.toLowerCase().includes(needle))
     // Never signed in (or no date) goes last; ties fall back to newest signup.

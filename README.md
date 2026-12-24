@@ -212,7 +212,7 @@ Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --
 - **The contracts enforce** the fee split, when refunds open and what they pay. New causes hold the organizer's fee and tips until a proof. Older ones pay out only after a proof and three donor ratings.
 - **Salapi's server enforces the rest:** that a proof has photos, the $15 first withdrawal, and the pauses after a report.
 - **You still trust Salapi on Testnet.** One server holds the encrypted wallet keys and Salapi's approval keys. [Moving the wallet keys out](#who-holds-the-keys) comes before Mainnet.
-- **Photos and ratings are not proof of delivery.** The contract cannot tell whether a photo is true, and in new causes nobody approves it before the organizer's pay opens. Organizer identity checks are waived on Testnet.
+- **Photos and ratings are not proof of delivery.** The contract cannot tell whether a photo is true, and in new causes nobody approves it before the organizer's pay opens. Since 24 December 2026, [Didit](https://didit.me) checks an organizer's real ID and selfie before a new cause starts. That check is about the organizer, not about who receives the help, and earlier causes started without it.
 
 The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 

@@ -611,7 +611,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
               <span className={styles.kycCopy}>
                 <span className={styles.kycTitle}>{c("Identity check (KYC)")} <CauseChip tone={view?.kycApproved ? "success" : CAUSE_KYC_TONE[kyc]}>{view?.kycApproved ? c(CAUSE_KYC_LABEL.approved) : c(CAUSE_KYC_LABEL[kyc])}</CauseChip></span>
                 <span className={styles.kycNote}>{c(kycNote)}</span>
-                {view?.testnetKycWaivedAt && <span className={styles.kycNote}>{c("Testnet-only waiver recorded on Stellar at {date}. This is not a Sumsub approval.", { date: dateLabel(view.testnetKycWaivedAt, tag, c("Not set")) })}</span>}
+                {view?.testnetKycWaivedAt && <span className={styles.kycNote}>{c("Testnet-only waiver recorded on Stellar at {date}. This is not an identity check.", { date: dateLabel(view.testnetKycWaivedAt, tag, c("Not set")) })}</span>}
               </span>
               {!view?.kycApproved && kyc !== "approved" && <button type="button" className={styles.secondaryButton} disabled={kyc === "loading" || kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc])}</button>}
             </div>}
@@ -689,7 +689,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <span><strong>{c("Use Testnet-only KYC waiver for this claim")}</strong><small>{c("Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.")}</small></span>
           </label>}
           {view && !view.kycApproved && (kycSoon ? <p className={styles.hint}>{c(kycNote)}</p>
-            : !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Complete Sumsub verification to claim.")}</p>)}
+            : !view.testnetKycWaiverEnabled && <p className={styles.hint}>{c("The Testnet-only waiver is disabled. Finish the identity check to claim.")}</p>)}
           {view && !view.kycApproved && <button type="button" className={styles.secondaryButton} disabled={kycSoon} onClick={verify}>{c(CAUSE_KYC_ACTION[kyc === "approved" ? "none" : kyc])}</button>}
           {error && <p className={styles.error} role="alert">{error}</p>}
           {ownerLine(c("Only this cause's organizer can claim the payout."))}
@@ -756,7 +756,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       {review?.kind === "release" && campaign.feeClaims && campaign.config.organizerFeeBps > 0 &&
         <p className={styles.notice}>{c("Your benefit stays apart and opens after this claim. Donors see when you claim it.")}</p>}
       {review?.kind === "release" && review.value.kycMode === "testnet_waiver" &&
-        <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.")}</p>}
+        <p className={styles.notice}>{c("Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not an identity check.")}</p>}
       {showXlmFee ? <p className={styles.sheetLine}>{c("Maximum network fee · {fee}", { fee: `${formatStroops(reviewFee)} XLM` })}</p> : null}
       {error && <p className={styles.error} role="alert">{error}</p>}
       {receipt && <p className={styles.notice}>{receipt.message}</p>}

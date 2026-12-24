@@ -6,43 +6,29 @@
 //
 // Level 0 is the level every account starts on and the only level the product
 // grants today, so it is shown for a signed-in account and never for a guest.
-// The identity-check row is read from the server-verified Sumsub status route,
-// never from client state, and its wording stays sandbox-honest.
+// The identity-check row is read from the server-verified Didit status route,
+// never from client state; the furthest-along of a person's and an NGO's check
+// counts, so an account that verified as an NGO is never shown "Not verified".
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { T, Btn, Card, Chip, Row } from "@/components/ui/kit";
+import { KYC_LIVE as LIVE, readCauseKyc, type CauseKyc } from "@/lib/cause-v2-manage";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { ScreenHeader } from "./AccountKit";
 import { limitsCopy } from "@/lib/i18n/limits";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useGrowingPoll } from "@/lib/ui/useGrowingPoll";
 
-type KycStatus = "not_started" | "pending" | "approved" | "retry" | "rejected";
-type View = { kind: "loading" } | { kind: "guest" } | { kind: "unavailable" } | { kind: "ready"; status: KycStatus };
+type View = { kind: "loading" } | { kind: "guest" } | { kind: "unavailable" } | { kind: "ready"; status: CauseKyc };
 
-const APPLICANT_TYPES = ["individual", "company"] as const;
-// The furthest-along check an account holds is the one Limits reports, so an
-// NGO account that verified as a company is never shown as "Not verified".
-const RANK: Record<KycStatus, number> = { not_started: 0, rejected: 1, retry: 2, pending: 3, approved: 4 };
-const isStatus = (value: unknown): value is KycStatus =>
-  value === "not_started" || value === "pending" || value === "approved" || value === "retry" || value === "rejected";
-
-const STATUS_LABEL: Record<KycStatus, "statusNotStarted" | "statusPending" | "statusApproved" | "statusRetry" | "statusRejected"> = {
-  not_started: "statusNotStarted", pending: "statusPending", approved: "statusApproved", retry: "statusRetry", rejected: "statusRejected",
-};
-// Didit live (local only, `NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`): the check is real, so the Sandbox wording would be untrue.
-const DIDIT_LIVE = process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live";
-const DIDIT_LIVE_APPROVED: Record<string, string> = { en: "Identity check passed", tl: "Pasado ang identity check", id: "Pemeriksaan identitas lolos", vi: "Đã qua kiểm tra danh tính" };
-const DIDIT_LIVE_NOTE: Record<string, string> = {
-  en: "Didit checks your real ID and selfie. Salapi still runs on Stellar Testnet, so a pass does not raise your level yet.",
-  tl: "Sinusuri ng Didit ang totoong ID at selfie mo. Nasa Stellar Testnet pa rin ang Salapi, kaya hindi pa nito tinataasan ang level mo.",
-  id: "Didit memeriksa kartu identitas dan selfie aslimu. Salapi masih berjalan di Stellar Testnet, jadi hasil lolos belum menaikkan level kamu.",
-  vi: "Didit kiểm tra giấy tờ và ảnh selfie thật của bạn. Salapi vẫn chạy trên Stellar Testnet nên kết quả đạt chưa nâng cấp tài khoản của bạn.",
-};
-const STATUS_TONE: Record<KycStatus, "neutral" | "warn" | "success"> = {
-  not_started: "neutral", pending: "warn", approved: "success", retry: "warn", rejected: "neutral",
+const STATUS_LABEL = {
+  none: "statusNotStarted", pending: "statusPending", approved: LIVE ? "statusPassed" : "statusApproved", retry: "statusRetry", rejected: "statusRejected",
+} as const satisfies Record<CauseKyc, string>;
+const STATUS_TONE: Record<CauseKyc, "neutral" | "warn" | "success"> = {
+  none: "neutral", pending: "warn", approved: "success", retry: "warn", rejected: "neutral",
 };
 
 /** `kycReady`: the identity provider is connected (the server's kycReady(), as Create and Manage take it). Until then no
@@ -54,42 +40,38 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
   const goBack = useGoBack("/settings/account");
   const [view, setView] = useState<View>({ kind: "loading" });
 
-  const read = useCallback(async (signal?: AbortSignal) => {
-    setView({ kind: "loading" });
-    try {
-      // No session on this device: the guest state, without two status calls that can only answer 401. Read from the
-      // cookie, not getSession(): that answers null when a refresh merely failed, and the server decides those (401 below).
-      if (supabaseConfigured() && !hasAuthCookie()) {
-        if (!signal?.aborted) setView({ kind: "guest" });
-        return;
-      }
-      const responses = await Promise.all(APPLICANT_TYPES.map(type =>
-        fetch(`/api/verification/${process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub"}/status?applicantType=${type}`, { cache: "no-store", signal })
-          .then(async response => ({ response, body: await response.json().catch(() => null) as { ok?: boolean; status?: unknown } | null }))));
-      if (signal?.aborted) return;
-      if (responses.some(({ response }) => response.status === 401)) { setView({ kind: "guest" }); return; }
-      const statuses = responses.map(({ response, body }) => response.ok && body?.ok === true && isStatus(body.status) ? body.status : null);
-      if (statuses.some(status => status === null)) { setView({ kind: "unavailable" }); return; }
-      setView({ kind: "ready", status: (statuses as KycStatus[]).reduce((best, status) => RANK[status] > RANK[best] ? status : best, "not_started") });
-    } catch {
-      if (!signal?.aborted) setView({ kind: "unavailable" });
-    }
-  }, []);
+  /** `saved`: Salapi's own record, at once; without it the server asks Didit first. */
+  const read = useCallback(async (saved = false, signal?: AbortSignal) => {
+    // No session on this device: the guest state, without two status calls that can only answer 401. Read from the
+    // cookie, not getSession(): that answers null when a refresh merely failed, and the server decides those (401 below).
+    const answer = supabaseConfigured() && !hasAuthCookie() ? "guest" : await readCauseKyc(fetch, signal, saved);
+    if (signal?.aborted) return null;
+    if (answer === "guest") setView({ kind: "guest" });
+    // A status already on the screen stays when a later read fails; the saved one failing leaves it to the live one.
+    else if (answer === "unavailable" || answer === "loading") setView(shown => saved || shown.kind === "ready" ? shown : { kind: "unavailable" });
+    else setView({ kind: "ready", status: answer });
+    return answer;
+  }, [setView]);
 
+  // What Salapi already knows shows at once; then Didit is asked, unless there is nothing left to learn.
   useEffect(() => {
     const controller = new AbortController();
-    void Promise.resolve().then(() => read(controller.signal));
+    void (async () => {
+      const saved = await read(true, controller.signal);
+      if (saved && saved !== "approved" && saved !== "guest") await read(false, controller.signal);
+    })();
     return () => controller.abort();
   }, [read]);
+  useGrowingPoll(read, view.kind === "ready" && view.status === "pending");
 
   // The identity check opens the existing wizard; its Back returns here.
   // The check ends back here with "Done" (source Verify63).
   const verify = () => router.push(`/you/kyc-tier?returnTo=${encodeURIComponent("/you/tiers")}`);
-  const soon = !kycReady && view.kind === "ready" && (view.status === "not_started" || view.status === "retry");
+  const soon = !kycReady && view.kind === "ready" && (view.status === "none" || view.status === "retry");
   const signIn = () => router.push(`/signin?next=${encodeURIComponent("/you/tiers")}`);
 
   const statusChip = view.kind === "ready"
-    ? <Chip kind={STATUS_TONE[view.status]}>{DIDIT_LIVE && view.status === "approved" ? DIDIT_LIVE_APPROVED[locale] ?? DIDIT_LIVE_APPROVED.en : c[STATUS_LABEL[view.status]]}</Chip>
+    ? <Chip kind={STATUS_TONE[view.status]}>{c[STATUS_LABEL[view.status]]}</Chip>
     : <Chip kind="neutral">{view.kind === "loading" ? c.statusChecking : c.statusUnavailable}</Chip>;
 
   const levels: { name: string; rows: [string, string][] }[] = [
@@ -117,7 +99,7 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
             {view.kind === "unavailable" ? (
               <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>
             ) : null}
-            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{soon ? c.opensSoon : process.env.NEXT_PUBLIC_KYC_PROVIDER !== "didit" ? c.sandboxNote : DIDIT_LIVE ? DIDIT_LIVE_NOTE[locale] ?? DIDIT_LIVE_NOTE.en : c.sandboxNote.replaceAll("Sumsub", "Didit")}</p>
+            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{soon ? c.opensSoon : LIVE ? c.checkNote : c.sandboxNote}</p>
           </Card>
         )}
 
@@ -143,10 +125,10 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
         {view.kind === "guest" ? (
           <Btn onClick={signIn}>{c.signIn}</Btn>
         ) : view.kind === "unavailable" ? (
-          <Btn kind="secondary" onClick={() => void read()}>{c.retry}</Btn>
+          <Btn kind="secondary" onClick={() => { setView({ kind: "loading" }); void read(); }}>{c.retry}</Btn>
         ) : (
           <Btn disabled={view.kind === "loading" || soon} onClick={verify}>
-            {view.kind === "ready" && view.status !== "not_started" ? c.viewIdentityCheck : c.verifyIdentity}
+            {view.kind === "ready" && view.status !== "none" ? c.viewIdentityCheck : c.verifyIdentity}
           </Btn>
         )}
       </div>

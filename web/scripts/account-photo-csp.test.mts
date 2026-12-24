@@ -39,18 +39,16 @@ test("avatar CSP permits only Google image domains and the configured storage or
   assert.equal(csp.split("; ").find(source => source.startsWith("media-src")), "media-src 'self' blob: https://project-id.supabase.co");
 });
 
-test("Sumsub camera and iframe access is limited to the KYC route and provider origin", async () => {
+test("the identity check runs on Didit's own page: Verify identity opens no camera, frames nobody and calls no outside provider", async () => {
   const proxy = loadProxy("https://project-id.supabase.co");
   const home = await proxy(request("/settings"));
   assert.equal(home.headers.get("Permissions-Policy"), "camera=(), microphone=(), geolocation=()");
   assert.match(home.headers.get("Content-Security-Policy")!, /frame-src 'none'/);
-  assert.doesNotMatch(home.headers.get("Content-Security-Policy")!, /api\.sumsub\.com/);
-
   const kyc = await proxy(request("/you/kyc-tier"));
-  assert.equal(kyc.headers.get("Permissions-Policy"), 'camera=(self "https://api.sumsub.com"), microphone=(self "https://api.sumsub.com"), geolocation=()');
-  const csp = kyc.headers.get("Content-Security-Policy")!;
-  assert.match(csp, /frame-src https:\/\/api\.sumsub\.com/);
-  assert.match(csp, /connect-src .*https:\/\/api\.sumsub\.com/);
+  assert.equal(kyc.headers.get("Permissions-Policy"), home.headers.get("Permissions-Policy"));
+  const csp = kyc.headers.get("Content-Security-Policy")!, plain = (value: string) => value.replace(/'nonce-[^']+'/g, "'nonce'");
+  assert.equal(plain(csp), plain(home.headers.get("Content-Security-Policy")!));
+  assert.doesNotMatch(csp, /sumsub|didit/);
   assert.equal(kyc.request.headers.get("Content-Security-Policy"), csp);
 });
 
@@ -152,8 +150,6 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
   assert.equal(callback.headers.get("Content-Security-Policy"), callback.request.headers.get("Content-Security-Policy"));
   assert.match(directive(callback.headers.get("Content-Security-Policy")!, "script-src"), /^script-src 'self' 'nonce-[^']+' 'strict-dynamic' https:\/\/accounts\.google\.com\/gsi\/client$/);
   assert.equal(callback.headers.get("Cross-Origin-Opener-Policy"), "same-origin-allow-popups");
-  // KYC keeps its Sumsub frame and adds Google's.
-  assert.match((await proxy(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com https:\/\/accounts\.google\.com\/gsi\/;/);
   // Unset, no page gets any Google source or COOP.
   const off = loadProxy("https://project-id.supabase.co", "production");
   for (const path of ["/signin", "/app", "/you", "/you/kyc-tier"]) {
@@ -161,7 +157,6 @@ test("on-page Google sign-in adds exactly the GIS sources and popup-safe COOP to
     assert.doesNotMatch(response.headers.get("Content-Security-Policy")!, /accounts\.google\.com/, path);
     assert.equal(response.headers.get("Cross-Origin-Opener-Policy"), null, path);
   }
-  assert.match((await off(request("/you/kyc-tier"))).headers.get("Content-Security-Policy")!, /frame-src https:\/\/api\.sumsub\.com;/);
   // The admin host keeps the redirect flow, so its sign-in gets no Google sources.
   const admin = await proxy(request("/signin", "admin.salapi.app"));
   assert.doesNotMatch(admin.headers.get("Content-Security-Policy")!, /accounts\.google\.com/);
@@ -204,7 +199,6 @@ test("the web version alone may frame the app's own pages (Quick donate); everyo
   const web = { salapi_view: "web" };
   assert.equal(directive((await proxy(request("/app", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self'");
   assert.equal(directive((await proxy(request("/app", undefined, { salapi_view: "phone" }))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'none'");
-  assert.match((await proxy(request("/you/kyc-tier", undefined, web))).headers.get("Content-Security-Policy")!, /frame-src 'self' https:\/\/api\.sumsub\.com;/);
   const google = loadProxy("https://project-id.supabase.co", "production", "123.apps.googleusercontent.com");
   assert.equal(directive((await google(request("/signin", undefined, web))).headers.get("Content-Security-Policy")!, "frame-src"), "frame-src 'self' https://accounts.google.com/gsi/");
 });

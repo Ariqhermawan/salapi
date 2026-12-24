@@ -476,7 +476,7 @@ function attestorSecret(deployment: CauseDeployment) {
 }
 
 /**
- * Record the timestamp of a signed Sumsub Sandbox approval against the exact
+ * Record the timestamp of a passed identity check (Didit) against the exact
  * payout wallet. The dedicated key is checked against the immutable contract
  * key before signing; it is never returned or logged.
  */
@@ -501,7 +501,7 @@ export async function attestCauseV2KycPass(input: { walletAddress: unknown; veri
       || Buffer.from(signer.rawPublicKey()).toString("hex") !== Buffer.from(pinnedKey).toString("hex"))
       throw new Error("Cause v2 KYC attestation key does not match this deployment.");
     if (typeof nowValue !== "bigint" || nowValue <= 0n || verifiedAt > nowValue)
-      throw new Error("The Sumsub approval time is not valid for the Testnet ledger.");
+      throw new Error("The identity check's approval time is not valid for the Testnet ledger.");
     if (typeof existing === "bigint" && existing <= verifiedAt) return { ok: true as const, configured: true as const, recordedAt: existing.toString() };
 
     const issuedAt = nowValue;

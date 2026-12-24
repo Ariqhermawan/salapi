@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 234,
+    date: "2026-12-24",
+    items: {
+      en: ["The identity check now opens in every Salapi language. Verify your identity shows your last result right away and updates by itself, and tapping again takes you back to the check you already started.", "Before you start, you see what you need: your ID card, a selfie and about 2 minutes. When the result is in, you get a notification, and one button takes you back to your cause.", "When you delete your account, Salapi also asks Didit, the company that runs the check, to erase the data from your identity check."],
+      tl: ["Nabubuksan na ang identity check anumang wika ang gamit mo sa Salapi. Makikita mo agad ang huling resulta at kusa itong nag-a-update. Kapag nag-tap ka ulit, babalik ka sa check na nasimulan mo na.", "Bago magsimula, makikita mo ang kailangan: ID card, selfie at mga 2 minuto. Kapag may resulta na, may notification ka, at isang button lang ang pabalik sa fundraiser mo.", "Kapag dinelete mo ang account mo, hihilingin din ng Salapi sa Didit, ang kumpanyang nagpapatakbo ng check, na burahin ang data mula sa identity check mo."],
+      id: ["Pemeriksaan identitas kini bisa dibuka di semua bahasa Salapi. Hasil terakhirmu langsung terlihat dan berubah sendiri tanpa tombol segarkan. Kalau diketuk lagi, kamu kembali ke pemeriksaan yang sudah kamu mulai.", "Sebelum mulai, kamu tahu apa yang perlu disiapkan: KTP, selfie, dan sekitar 2 menit. Begitu hasilnya keluar, kamu dapat notifikasi, dan satu tombol membawamu kembali ke galang danamu.", "Saat kamu menghapus akun, Salapi juga meminta Didit, perusahaan yang menjalankan pemeriksaan, menghapus data dari pemeriksaan identitasmu."],
+      vi: ["Phần kiểm tra danh tính nay mở được ở mọi ngôn ngữ của Salapi. Kết quả gần nhất hiện ngay và tự cập nhật. Chạm lần nữa, bạn sẽ quay lại đúng lần kiểm tra đã bắt đầu.", "Trước khi bắt đầu, bạn thấy cần chuẩn bị gì: giấy tờ tùy thân, ảnh selfie và khoảng 2 phút. Khi có kết quả, bạn nhận thông báo, và một nút đưa bạn về lại mục đích của mình.", "Khi bạn xóa tài khoản, Salapi cũng yêu cầu Didit, công ty thực hiện phần kiểm tra, xóa dữ liệu từ lần kiểm tra danh tính của bạn."],
+    },
+  },
+  {
     id: 233,
     date: "2026-12-24",
     items: {

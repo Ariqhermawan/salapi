@@ -8,6 +8,7 @@ import { givenCauses } from "@/lib/server/causeV5Gifts";
 import { givenCauseNotices, ownCauseNotices } from "@/lib/server/causeV5News";
 import { openRefunds } from "@/lib/server/causeV5Refunds";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { readIdentityNotices } from "@/lib/server/diditKyc";
 import { readContract, sc } from "@/lib/server/stellar";
 import { readWalletActivityPage } from "@/lib/server/walletActivity";
 import { donatedCauseV2Ids, type CauseNotice } from "@/lib/inbox";
@@ -20,9 +21,10 @@ import { causeV2ProofDue, causeV2RefundsOpenedAt } from "@/lib/cause-v2-view";
  *  time (the stage's review deadline minus the contract's fixed 7-day window), the day the wait for proof began, and the
  *  day refunds opened. Each notice names its deployment, so `v2-5` and `v3-5` are never one cause. Cause v5 reads the
  *  gifts saved here, as a refund opens months later, past the newest payments (lib/server/causeV5Refunds.ts), and tells its
- *  donors of every withdrawal and proof, and its organizer what is live and still needs photos (lib/server/causeV5News.ts). */
+ *  donors of every withdrawal and proof, and its organizer what is live and still needs photos (lib/server/causeV5News.ts).
+ *  The result of an identity check is the one notice that is not from the chain (lib/server/diditKyc.ts). */
 export type InboxCauseNotice = CauseNotice;
-/** `complete`: false when a read of Cause v5 failed, so "no refund", or no withdrawal, is not known. */
+/** `complete`: false when a read of Cause v5 or of the identity checks failed, so "no refund", or no withdrawal, is not known. */
 export type InboxCauseNoticesResult =
   | { ok: true; ownerId: string; notices: InboxCauseNotice[]; complete: boolean }
   | { ok: false; guest: boolean; complete: boolean };
@@ -83,6 +85,7 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
   const givenV5 = givenCauses(wallet);
   const unread = () => ({ notices: [], complete: false });
   const causesV5 = Promise.all([ownCauseNotices(wallet).catch(unread), givenCauseNotices(wallet.address, givenV5).catch(unread)]);
+  const identity = readIdentityNotices(wallet).then(notices => ({ notices, complete: true }), unread);
   const refundsV5 = openRefunds(wallet, givenV5).catch(() => ({ refunds: [], complete: false }));
   const owned = Promise.all(pinnedCauseDeployments().flatMap(deployment => deployment.wasm === 2 && deployment.key !== "v1"
     && (deployment.key === live || deployment.asset === "USDC")
@@ -136,9 +139,9 @@ export async function readInboxCauseNotices(donatedIds?: unknown): Promise<Inbox
     }
     for (const notice of gave) if (notice) notices.push(notice);
   } catch { /* No Cause v2 deployment here: the inbox shows its other notices. */ }
-  const newsV5 = await causesV5;
-  for (const news of newsV5) notices.push(...news.notices);
+  const saved = [...await causesV5, await identity];
+  for (const news of saved) notices.push(...news.notices);
   const { refunds, complete } = await refundsV5;
   for (const refund of refunds) notices.push({ kind: "refund", deployment: "v5", campaignId: refund.campaignId, title: refund.title, at: iso(refund.openedAt), amountUnits: refund.payoutUnits });
-  return { ok: true, ownerId: wallet.ownerId, notices, complete: complete && newsV5.every(news => news.complete) };
+  return { ok: true, ownerId: wallet.ownerId, notices, complete: complete && saved.every(news => news.complete) };
 }

@@ -1,8 +1,8 @@
 import type { Locale } from "./config";
 // Copy for the Limits screen (v4.2 source: Tiers64 in You57.tsx). Level 0 is the
 // level every account starts on; Levels 1 and 2 are information only, because no
-// account can be raised above Level 0 yet. The identity check runs in the Sumsub
-// Sandbox, so its wording never claims a production verification.
+// account can be raised above Level 0 yet. Didit runs the identity check:
+// `checkNote` and `statusPassed` where it checks a real ID (Production), `sandboxNote` and `statusApproved` in test mode.
 const en = {
   title: "Limits", back: "Back",
   yourLevel: "Your level", level0: "Level 0",
@@ -15,10 +15,11 @@ const en = {
   nextLevelsNote: "Planned levels. No account is raised above Level 0 yet.",
   verifyIdentity: "Verify your identity", viewIdentityCheck: "View your identity check",
   statusChecking: "Checking…", statusNotStarted: "Not verified", statusPending: "Under review",
-  statusApproved: "Sandbox check passed", statusRetry: "More info needed", statusRejected: "Not approved",
+  statusApproved: "Sandbox check passed", statusPassed: "Passed", statusRetry: "More info needed", statusRejected: "Not approved",
   statusUnavailable: "Unavailable",
   opensSoon: "Identity checks open soon.",
-  sandboxNote: "The identity check runs in the Sumsub Sandbox. A sandbox result does not verify your real identity and does not raise your level.",
+  checkNote: "Didit checks your ID and selfie. Passing it lets you launch causes. It does not raise your level yet.",
+  sandboxNote: "The identity check runs in test mode here. A test result does not verify your real identity and does not raise your level.",
   guest: "Sign in to see your level and identity check.", signIn: "Sign in",
   unavailable: "Your identity check could not be read. Your level has not changed.", retry: "Retry",
 };
@@ -37,10 +38,11 @@ const copies: Record<Locale, Copy> = {
     nextLevelsNote: "Level ini masih rencana. Belum ada akun yang naik di atas Level 0.",
     verifyIdentity: "Verifikasi identitasmu", viewIdentityCheck: "Lihat pemeriksaan identitasmu",
     statusChecking: "Memeriksa…", statusNotStarted: "Belum diverifikasi", statusPending: "Sedang ditinjau",
-    statusApproved: "Pemeriksaan sandbox lolos", statusRetry: "Perlu informasi tambahan", statusRejected: "Tidak disetujui",
+    statusApproved: "Pemeriksaan sandbox lolos", statusPassed: "Lolos", statusRetry: "Perlu informasi tambahan", statusRejected: "Tidak disetujui",
     statusUnavailable: "Tidak tersedia",
     opensSoon: "Verifikasi identitas segera dibuka.",
-    sandboxNote: "Pemeriksaan identitas berjalan di Sumsub Sandbox. Hasil sandbox tidak memverifikasi identitas aslimu dan tidak menaikkan level kamu.",
+    checkNote: "Didit memeriksa kartu identitas dan selfie-mu. Kalau lolos, kamu bisa meluncurkan galang dana. Level kamu belum naik karenanya.",
+    sandboxNote: "Pemeriksaan identitas di sini masih mode uji coba. Hasilnya tidak memverifikasi identitas aslimu dan tidak menaikkan level kamu.",
     guest: "Masuk dulu untuk lihat level dan pemeriksaan identitasmu.", signIn: "Masuk",
     unavailable: "Pemeriksaan identitasmu gagal dimuat. Level kamu tidak berubah.", retry: "Coba lagi",
   },
@@ -56,10 +58,11 @@ const copies: Record<Locale, Copy> = {
     nextLevelsNote: "Planned pa lang ang mga level na ito. Wala pang account na lumalampas sa Level 0.",
     verifyIdentity: "I-verify ang identity mo", viewIdentityCheck: "Tingnan ang identity check mo",
     statusChecking: "Chine-check…", statusNotStarted: "Hindi pa verified", statusPending: "Chine-check",
-    statusApproved: "Pasado sa sandbox check", statusRetry: "Kailangan ng dagdag na info", statusRejected: "Hindi na-approve",
+    statusApproved: "Pasado sa sandbox check", statusPassed: "Pasado", statusRetry: "Kailangan ng dagdag na info", statusRejected: "Hindi na-approve",
     statusUnavailable: "Hindi available",
     opensSoon: "Malapit nang magbukas ang ID verification.",
-    sandboxNote: "Sa Sumsub Sandbox tumatakbo ang identity check. Hindi nito vine-verify ang totoong identity mo at hindi nito tinataasan ang level mo.",
+    checkNote: "Chine-check ng Didit ang ID at selfie mo. Kapag pumasa, puwede ka nang mag-launch ng fundraiser. Hindi pa nito tinataasan ang level mo.",
+    sandboxNote: "Nasa test mode ang identity check dito. Hindi nito vine-verify ang totoong identity mo at hindi nito tinataasan ang level mo.",
     guest: "Mag-sign in para makita ang level at identity check mo.", signIn: "Mag-sign in",
     unavailable: "Hindi ma-load ang identity check mo. Walang nagbago sa level mo.", retry: "Subukan ulit",
   },
@@ -75,10 +78,11 @@ const copies: Record<Locale, Copy> = {
     nextLevelsNote: "Các cấp này đang được lên kế hoạch. Hiện chưa có tài khoản nào vượt Cấp 0.",
     verifyIdentity: "Xác minh danh tính", viewIdentityCheck: "Xem phần kiểm tra danh tính",
     statusChecking: "Đang kiểm tra…", statusNotStarted: "Chưa xác minh", statusPending: "Đang xét duyệt",
-    statusApproved: "Đã qua kiểm tra sandbox", statusRetry: "Cần thêm thông tin", statusRejected: "Không được duyệt",
+    statusApproved: "Đã qua kiểm tra sandbox", statusPassed: "Đã qua", statusRetry: "Cần thêm thông tin", statusRejected: "Không được duyệt",
     statusUnavailable: "Không khả dụng",
     opensSoon: "Xác minh danh tính sắp mở.",
-    sandboxNote: "Phần kiểm tra danh tính chạy trên Sumsub Sandbox. Kết quả sandbox không xác minh danh tính thật của bạn và không nâng cấp tài khoản của bạn.",
+    checkNote: "Didit kiểm tra giấy tờ và ảnh selfie của bạn. Khi đạt, bạn có thể ra mắt mục đích gây quỹ. Việc này chưa nâng cấp của bạn.",
+    sandboxNote: "Ở đây phần kiểm tra danh tính đang ở chế độ thử. Kết quả thử không xác minh danh tính thật và không nâng cấp của bạn.",
     guest: "Đăng nhập để xem cấp và phần kiểm tra danh tính của bạn.", signIn: "Đăng nhập",
     unavailable: "Không đọc được phần kiểm tra danh tính. Cấp của bạn không thay đổi.", retry: "Thử lại",
   },

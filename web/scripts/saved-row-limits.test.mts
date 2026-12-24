@@ -142,7 +142,7 @@ test("the digest counts page errors and money failures together, and names the m
   };
   await module("../lib/server/dailyDigest.ts", database({}), { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: table }) },
     "@/lib/server/landingStats": { readLandingStats: async () => null }, "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null },
-    "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
+    "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminIdentity": { countVerifications: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
     "@/lib/server/adminDirectory": { loadAdminDirectory: async () => null }, "@/lib/server/telegram": { sendTelegram: async () => ({ ok: true, configured: true }) },
     "@/lib/ops-messages": { formatDigest: (given: typeof stats) => { stats = given; return ""; } } }).runDailyDigest();
   assert.deepEqual(JSON.parse(JSON.stringify(stats!.errors)), { total: 6, identities: 3, top: page.message, topCount: 4, money: { total: 2, top: money.message, topCount: 2 } });

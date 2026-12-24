@@ -57,12 +57,12 @@ const rows = {
   tierLadderSub: ["What each tier would unlock", "Ano ang mabubuksan ng bawat level", "Yang terbuka di tiap level", "Mỗi cấp sẽ mở khóa những gì"],
   whatYouSend: ["What you send", "Ang ipapadala mo", "Yang kamu kirim", "Những gì bạn gửi"],
   sendDocument: ["Document", "Dokumento", "Dokumen", "Giấy tờ"],
-  sendDocumentValue: ["A government ID, captured in the Sumsub step", "Government ID, kukunan sa Sumsub step", "Kartu identitas resmi, difoto di langkah Sumsub", "Giấy tờ tùy thân, chụp ở bước Sumsub"],
-  sendCompanyDocument: ["Registration document, captured in the Sumsub step", "Registration document, kukunan sa Sumsub step", "Dokumen pendaftaran, difoto di langkah Sumsub", "Giấy đăng ký, chụp ở bước Sumsub"],
+  sendDocumentValue: ["A photo of your ID card", "Photo ng ID card mo", "Foto kartu identitasmu", "Ảnh giấy tờ tùy thân"],
+  sendCompanyDocument: ["Proof of registration", "Patunay ng rehistrasyon", "Bukti pendaftaran", "Giấy đăng ký"],
   sendSelfie: ["Selfie", "Selfie", "Selfie", "Ảnh selfie"],
-  sendSelfieValue: ["1 photo, in the Sumsub step", "1 photo, sa Sumsub step", "1 foto, di langkah Sumsub", "1 ảnh, chụp ở bước Sumsub"],
+  sendSelfieValue: ["1 photo of your face", "1 photo ng mukha mo", "1 foto wajahmu", "1 ảnh khuôn mặt bạn"],
   sendRepresentative: ["Representative", "Kinatawan", "Perwakilan", "Người đại diện"],
-  sendRepresentativeValue: ["The person who signs, in the Sumsub step", "Ang pipirma, sa Sumsub step", "Orang yang tanda tangan, di langkah Sumsub", "Người ký, ở bước Sumsub"],
+  sendRepresentativeValue: ["The person who signs", "Ang pipirma", "Penanda tangan", "Người ký"],
 } as const satisfies Record<string, readonly [string, string, string, string]>;
 
 export type AccountParityKey = keyof typeof rows;
