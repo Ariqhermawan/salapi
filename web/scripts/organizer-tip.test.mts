@@ -272,11 +272,13 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────
 
 type Row = Record<string, unknown>;
-/** The tip router's fee receivers (its immutable config): the USDC Disaster Vault and Salapi's fee wallet. */
+/** The tip routers' fee receivers (their immutable configs): Salapi's fee wallet, and its second one, or the USDC Disaster
+ *  Vault for the first router (13 to 25 Dec 2026). */
+const TIP_SECOND = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 const TIP_VAULT = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
-const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
+const TIP_ROUTER = "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
   intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
@@ -796,7 +798,7 @@ test("the router's split matches the contract: 1% each, rounded half up, and the
     assert.equal(tip.tipOrganizerUnits(asset, units, router), null, JSON.stringify([asset, units, router]));
 });
 
-test("the tipper's routed tip is one Activity row: the whole tip, with its 1% Vault and 1% Salapi parts; the organizer sees their 98%", async () => {
+test("the tipper's routed tip is one Activity row: the whole tip, with its fee parts, Salapi's alone since 25 Dec 2026; the organizer sees their 98%", async () => {
   const routedTx = preparedFrom(tipper, "11");
   const usdc = (overrides: Partial<WalletActivityItem>) => item({ hash: routedTx.hash, asset: USDC_ACTIVITY_ASSET, ...overrides });
   const toOrganizer = usdc({ id: "9:sac-2", amountStroops: "49000000" });
@@ -810,6 +812,11 @@ test("the tipper's routed tip is one Activity row: the whole tip, with its 1% Va
     ["9:sac-2", "50000000", { anonymous: false, vaultUnits: "500000", salapiUnits: "500000" }],
     ["8:sac-0", "50000000", null],
   ]);
+  // The same tip through today's router: both parts are Salapi's and the Vault got nothing.
+  const toSecond = usdc({ id: "9:sac-0", amountStroops: "500000", counterparty: TIP_SECOND });
+  const now = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toSalapi, toOrganizer, other], owner);
+  assert.deepEqual(plain(now.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),
+    [["9:sac-2", "50000000", { anonymous: false, vaultUnits: "0", salapiUnits: "1000000" }], ["8:sac-0", "50000000", null]]);
   // A fee transfer missing from the page (or of another amount): no fold, the organizer's part stays a plain tip row.
   const split = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toVault, toOrganizer], owner);
   assert.deepEqual(plain(split.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),

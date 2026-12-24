@@ -420,7 +420,7 @@ test("prepared signing rechecks Testnet, exact call arguments, expiry and review
 type UsdcLine = { trustline: boolean; authorized: boolean; availableUnits: string };
 type RecipientLine = { trustline: boolean; authorized: boolean; headroomUnits?: string } | null | "unavailable";
 /** The tip router's pinned id (CONTRACTS.tipRouterUsdc). */
-const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
+const TIP_ROUTER = "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4";
 function actionsSetup(options: { authenticatedSignerFails?: boolean; result?: Result; preview?: boolean; reveal?: boolean; viewer?: string | null; viewerResolver?: () => Promise<string | null>; members?: string[]; roomByCode?: number; recipient?: string; signerPublicKey?: string; availableStroops?: string; nativeStroops?: string; spendingSequence?: string[]; spendingUnavailable?: boolean; prototypeToken?: string; v42Contract?: string | null; demoSigner?: boolean; supabase?: boolean;
   /** The USDC rollout switch's environment, read live by the real lib/server/usdcRollout.ts (mutate it to flip). */
   rollout?: Record<string, string>;
