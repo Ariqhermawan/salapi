@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 // Owner, 17 Dec 2026: on the web version's Causes, Trending is the Highlights card, and it fits on one screen at laptop
 // sizes, in Light and Dark, down to Read story and Donate with no scrolling. New and Closest to goal
 // follow as chapters made like For you's: the same cards, a heading with Browse's icon, a count and Explore.
+// Owner, 25 Dec 2026: a view chosen in Browse fits as well, its banner and Spotlight down to Read story and Donate, and
+// opens at the top of the page however far down the last one was scrolled. The app scrolls inside .sl-main.
 //
 // The harness lists one cause without a Testnet read (New, and Closest to goal as nothing is past half). Here it is
 // given three donors this week so it trends too; the card gets a title on two lines, as most live causes have.
@@ -19,8 +21,10 @@ test.beforeEach(({ baseURL }) => {
 // A catalog re-read still on its way when a test ends is let go.
 test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
-async function open(page: Page, baseURL: string, theme: string, trending: boolean) {
-  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"]].map(([name, value]) => ({ name, value, url: baseURL })));
+const scrolled = (page: Page) => page.evaluate(() => document.querySelector(".sl-main")!.scrollTop);
+
+async function open(page: Page, baseURL: string, theme: string, trending: boolean, locale = "en") {
+  await page.context().addCookies([["salapi_view", "web"], ["salapi_e2e_phase", "default"], ["salapi_locale", locale]].map(([name, value]) => ({ name, value, url: baseURL })));
   await page.addInitScript(look => localStorage.setItem("salapi-theme", look), theme);
   await page.route("**/api/public/landing-stats*", route => route.fulfill({ json: { stats: { donors: 54, organizers: 13 } } }));
   await page.route("**/api/market-prices*", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
@@ -50,16 +54,56 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
       const box = (element: Element | null | undefined) => element!.getBoundingClientRect();
       const article = document.querySelector(`${selector} article`)!;
       const actions = [...article.querySelectorAll("a, button")].filter(element => /^(Read story|Donate)/.test(element.textContent?.trim() ?? ""));
-      return { scrollY, lines: Math.round(box(article.querySelector("h3")).height / parseFloat(getComputedStyle(article.querySelector("h3")!).lineHeight)),
+      return { lines: Math.round(box(article.querySelector("h3")).height / parseFloat(getComputedStyle(article.querySelector("h3")!).lineHeight)),
         card: box(article).bottom, actions: actions.map(element => box(element).bottom), foot: innerHeight };
     }, HIGHLIGHTS);
-    expect(at.scrollY, "no scrolling").toBe(0);
+    expect(await scrolled(page), "no scrolling").toBe(0);
     expect(at.lines, "a two-line title").toBe(2);
     expect(at.actions, "Read story and Donate").toHaveLength(2);
     for (const bottom of at.actions) expect(bottom, "Read story and Donate in the window").toBeLessThanOrEqual(at.foot);
     expect(at.card, "the card in the window").toBeLessThanOrEqual(at.foot);
   });
 }
+
+// Tagalog has the longest headlines and figures' names.
+for (const [theme, locale] of [["light", "tl"], ["dark", "en"]]) for (const [width, height] of SIZES) {
+  test(`every view in Browse fits the window at ${width} × ${height} (${theme}, ${locale})`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, baseURL!, theme, true, locale);
+    const rows = page.locator("[data-web-causes] nav button");
+    // All causes, Trending, New, Closest to goal, and the harness cause's category.
+    await expect(rows).toHaveCount(5);
+    for (let row = 1; row < 5; row++) {
+      await rows.nth(row).click();
+      await expect(rows.nth(row)).toHaveAttribute("aria-current", "true");
+      const banner = page.locator('section[aria-labelledby="web-causes-cat"]');
+      await banner.locator("article h3 a").evaluate((link, title) => { link.textContent = title; }, TWO_LINES);
+      await banner.evaluate(element => Promise.all(element.closest("[data-web-causes]")!.getAnimations({ subtree: true })
+        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity && animation.timeline instanceof DocumentTimeline).map(animation => animation.finished)));
+      const at = await banner.evaluate(element => ({ banner: element.getBoundingClientRect().bottom, foot: innerHeight,
+        actions: [...element.querySelectorAll("article h3 ~ div:last-child a")].map(action => action.getBoundingClientRect().bottom) }));
+      const name = await rows.nth(row).innerText();
+      expect(await scrolled(page), `${name}: no scrolling`).toBe(0);
+      expect(at.actions, `${name}: Read story and Donate`).toHaveLength(2);
+      for (const bottom of at.actions) expect(bottom, `${name}: Read story and Donate in the window`).toBeLessThanOrEqual(at.foot);
+      expect(at.banner, `${name}: the whole banner in the window`).toBeLessThanOrEqual(at.foot);
+    }
+  });
+}
+
+test("a view chosen after scrolling opens at the top, the open one too", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, baseURL!, "dark", true);
+  const rail = page.getByRole("navigation", { name: "Browse" });
+  for (const [name, heading] of [["Community", "Fix the small things a neighbourhood needs"], ["Closest to goal", "Closest to goal"], ["Closest to goal", "Closest to goal"], ["All causes", "Highlights"]]) {
+    await page.mouse.move(1000, 600);
+    await page.mouse.wheel(0, 2000);
+    await expect.poll(() => scrolled(page), { message: "the page is scrolled down" }).toBeGreaterThan(200);
+    await rail.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeInViewport();
+    expect(await scrolled(page), `${name} opens at the top`).toBe(0);
+  }
+});
 
 for (const theme of ["light", "dark"]) {
   test(`New and Closest to goal follow as chapters made like For you's (${theme})`, async ({ page, baseURL }) => {
