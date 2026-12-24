@@ -21,3 +21,11 @@
 
 @keyframes lift { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+/* Send in its popup (WebMoneyPopup.tsx): the form with its longest line still ends above the button, on a short laptop too. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) { padding-bottom: 96px; }
+}
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 740px) {
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) :global([data-top-bar]) { margin: 0 0 8px; }
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) > .steps { margin-top: 16px; }
+}

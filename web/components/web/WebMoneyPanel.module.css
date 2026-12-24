@@ -1,0 +1,38 @@
+/* The two sides of Add money, Withdraw and Receive in the web version (WebMoneyPanel.tsx), in Send's measures
+   (SendRevamp.module.css [data-web-send]): the panel on the left, the form 480 to 640 px wide on the right, under the row
+   of its steps where it has them. A popup's Close stands at the end of the first row. */
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .sides.sides { --send-side: clamp(480px, 42%, 640px); position: relative; padding: 16px 48px 104px calc(100% - var(--send-side) + 48px); }
+  :global(html[data-view="web"]) .sides.sides:has(ol[data-web-only]) { padding-top: 60px; }
+  :global(html[data-view="web"]) .sides.sides ol[data-web-only] { position: absolute; top: 24px; left: calc(100% - var(--send-side) + 48px); margin: 0; }
+  :global(html[data-view="web"]) .sides.sides > header { margin: 0 0 16px; padding: 8px 0 0; }
+  :global(html[data-web-popup="money"]) .sides.sides:not(:has(ol[data-web-only])) > header { padding-right: 56px; }
+  /* The chosen currency with "Change" is in the form, not a list beside it. */
+  :global(html[data-view="web"]) .sides.sides > div[data-web-only] { display: none; }
+  :global(html[data-view="web"]) .sides.sides > section:has(> img + strong) { display: flex; min-height: 48px; padding-block: 6px; }
+  :global(html[data-view="web"]) .sides.sides > section:has(> img + strong) + * { margin-top: 0; }
+  /* No button is pinned under the faucet's steps. */
+  :global(html[data-view="web"]) .sides.sides[data-faucet-screen] { padding-bottom: 24px; }
+  /* Three ways to pay or more stand two by two, so all of a form is in the popup over its button (the chosen one keeps its
+     border and tint). The currencies, seven of them, stay a list. */
+  :global(html[data-view="web"]) .sides.sides [role="radiogroup"]:has(> :nth-child(3)):not(:has(> :nth-child(5))) { grid-template-columns: 1fr 1fr; }
+  :global(html[data-view="web"]) .sides.sides [role="radiogroup"]:has(> :nth-child(3)):not(:has(> :nth-child(5))) > button { min-height: 52px; padding: 5px 12px; }
+  :global(html[data-view="web"]) .sides.sides [role="radiogroup"]:has(> :nth-child(3)):not(:has(> :nth-child(5))) > button > :last-child { margin-left: -32px; visibility: hidden; }
+}
+/* A short laptop. */
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 740px) {
+  :global(html[data-view="web"]) .sides.sides { padding-bottom: 96px; }
+  :global(html[data-view="web"]) .sides.sides[data-faucet-screen] { padding-bottom: 16px; }
+  :global(html[data-view="web"]) .sides.sides[data-faucet-screen] > :last-child { row-gap: 8px; }
+  :global(html[data-view="web"]) .sides.sides:has(ol[data-web-only]) { padding-top: 52px; }
+  :global(html[data-view="web"]) .sides.sides ol[data-web-only] { top: 16px; }
+  :global(html[data-view="web"]) .sides.sides > header { margin-bottom: 8px; }
+  :global(html[data-view="web"]) .sides.sides section:has(> [data-amount-row]) { padding: 12px 16px; }
+  :global(html[data-view="web"]) .sides.sides > :has(> input) { padding-block: 12px; }
+  :global(html[data-view="web"]) .sides.sides [data-ramp-open] { margin-bottom: 8px; padding-block: 6px; }
+}
+.card { color: var(--sl-ink); }
+.order { width: 100%; text-align: left; }
+/* The order's own card is this one. */
+.order > section { padding: 0; border: 0; background: none; box-shadow: none; }
+.say { max-width: 400px; margin: 0; color: #fff; font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; text-wrap: balance; }

@@ -12,6 +12,8 @@ const WebViewContext = createContext(false);
 const WebCauseLinks = dynamic(() => import("@/components/web/WebCauseLinks"), { ssr: false });
 /** Contribute over the Vault (components/web/WebContribute): web version only. */
 const WebContributeHost = dynamic(() => import("@/components/web/WebContribute").then(mod => mod.WebContributeHost), { ssr: false });
+/** Send, Add money, Withdraw and Receive over the screen (components/web/WebMoneyPopup): web version only. */
+const WebMoneyPopupHost = dynamic(() => import("@/components/web/WebMoneyPopup"), { ssr: false });
 
 export function WebViewProvider({ web, children }: { web: boolean; children: ReactNode }) {
   useComputerViewTransitions(web);
@@ -20,7 +22,7 @@ export function WebViewProvider({ web, children }: { web: boolean; children: Rea
   useEffect(() => web ? whenScreenSettled(() => {
     void Promise.allSettled([import("@/components/web/WebHome"), import("@/components/web/WebCauses"), hasAuthCookie() ? null : import("@/components/welcome/Welcome")]);
   }) : undefined, [web]);
-  return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}{web ? <WebContributeHost /> : null}</WebViewContext.Provider>;
+  return <WebViewContext.Provider value={web}>{children}{web ? <WebCauseLinks /> : null}{web ? <WebContributeHost /> : null}{web ? <WebMoneyPopupHost /> : null}</WebViewContext.Provider>;
 }
 
 /** Off a computer (Try the App's 390 px frame on the landing, a narrow window) the web version moves between screens as the

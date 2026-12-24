@@ -19,6 +19,7 @@ import { useAddMoney } from "@/lib/ui/come-back";
 import AmountCard from "@/components/wallet/AmountCard";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { WebMoneyCover, useWebSides } from "@/components/web/WebMoneyPanel";
 import { BrandMarks, CARDS } from "@/components/wallet/BrandMarks";
 import styles from "./PrototypeWithdrawScreen.module.css";
 import { invalidateMoneyReads, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS } from "@/lib/ui/private-cache";
@@ -53,7 +54,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   const addMoney = useAddMoney();
   const { locale } = useT();
   const w = walletCopy(locale);
-  const webMoney = useWebMoney();
+  const webMoney = useWebMoney(), { web, root } = useWebSides(), sides = web && !!choice;
   const currency = initialCurrency ?? null;
   const [wallet, setWallet] = useState<WalletState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,12 +200,22 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     catch { setShareStatus(w("Couldn’t copy the receipt")); }
   };
 
+  // The web version's blue side: what leaves, the fee and what arrives, as they are typed and then as they went.
+  const cover = (amount: bigint, fee: bigint, to: string | null) => <WebMoneyCover title={w("Withdraw")} headline={dollars(amount)} line={w("Stellar network only · $0.25 Salapi fee")}>
+    <Rows>
+      <ListRow label={w("To")} value={to ? shortAddress(to) : "…"} />
+      <ListRow label={w("Salapi withdrawal fee")} value={dollars(fee)} />
+      <ListRow label={w("You’ll receive")} value={dollars(amount > fee ? amount - fee : 0n)} />
+    </Rows>
+  </WebMoneyCover>;
+
   // 54b: the withdrawal is on its way. Only a confirmed Testnet payment reaches this screen.
   if (receipt?.ok && "amountUsdc" in receipt) {
     const heading = w("Withdrawal on its way");
     const destination = usdcToUnitsExact(receipt.amountUsdc);
     const fee = usdcToUnitsExact(receipt.feeUsdc);
-    return <div className={kit.screen} data-withdraw-screen="success">
+    return <div {...root} data-withdraw-screen="success">
+      {web && destination !== null && fee !== null ? cover(destination, fee, sentTo) : null}
       <WalletReceipt heading={heading} sub={w("Usually arrives within 5 minutes")} pending rowsLabel={w("Withdrawal receipt details")}
         shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share(heading)} onDone={goBack} status={shareStatus || undefined}>
         {/* From @you with "You", the arrow, then the wallet it went to with its memo (ReceiptView Route). */}
@@ -223,8 +234,9 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   }
 
   // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
-  return <div className={kit.screen} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
-    {...(!receipt && !short ? webMoney : undefined)}>
+  return <div {...(sides ? root : { className: kit.screen, ...(!receipt && !short ? webMoney : undefined) })} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
+    data-money-sending={busy === "confirm" ? "" : undefined}>
+    {sides ? cover(amountUnits ?? 0n, WITHDRAWAL_FEE_UNITS, recipientOk ? recipient : null) : null}
     <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : receipt ? goBack : onBack ?? goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
@@ -257,7 +269,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
         <CtaBar><WalletButton chevron disabled>{w("Continue")}</WalletButton></CtaBar>
       </> : <>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <MethodCard badge={<img src="/prototype-money/xlm.svg" alt="" />} bare name={w("Stellar wallet")} note={w("Stellar network only · $0.25 Salapi fee")} />
+        {sides ? null : <MethodCard badge={<img src="/prototype-money/xlm.svg" alt="" />} bare name={w("Stellar wallet")} note={w("Stellar network only · $0.25 Salapi fee")} />}
         {loading ? <p className={styles.status} role="status">{w("Checking your USDC balance…")}</p> : null}
         {wallet && !wallet.ok ? <Card className={styles.stateCard}><p aria-live="polite">{walletMessage(locale, wallet.error)}</p>
           {wallet.code === "guest" ? <Link className={kit.link} href="/signin?next=%2Fwithdraw%3Fcur%3Dusdc">{w("Sign in")}</Link>

@@ -1,0 +1,16 @@
+/* Send, Add money, Withdraw and Receive over the screen (WebMoneyPopup.tsx): the web version's two-sided page in a frame, at
+   Quick donate's size (WebHome.module.css .quick). The dialog, Close and the crossfade are Contribute's. */
+.sheet.sheet { width: min(1040px, 100vw - 64px); height: min(760px, 100dvh - 32px); }
+.close.close { top: 20px; right: 20px; z-index: 2; }
+.frame.frame { position: relative; }
+/* Where the frame's own sides come: the blue one, and the form's shape in the form's column. */
+.side { position: absolute; inset: 0 480px 0 0; background: url('/illustrations/home-card-pattern.webp') center / cover no-repeat, radial-gradient(90% 70% at 0% 0%, var(--sl-white-16), transparent 62%), linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom)); }
+.form { position: absolute; inset: 0 0 0 auto; box-sizing: border-box; width: 480px; padding: 60px 32px 24px; background: var(--sl-canvas); }
+.form > div { position: relative; height: 100%; }
+/* The two sides start at 1024 px, so on the narrowest computers the frame keeps 1040 px and is drawn a little smaller. */
+@media (max-width: 1103.98px) {
+  .sheet.sheet { width: 960px; }
+  .frame.frame { width: 1040px; height: calc(100% / .9230769); transform: scale(.9230769); transform-origin: 0 0; }
+  .side { right: 443px; }
+  .form { width: 443px; }
+}
