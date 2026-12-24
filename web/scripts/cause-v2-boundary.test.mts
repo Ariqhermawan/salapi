@@ -5,7 +5,7 @@ import { causeFeeClaimStatus, causeHeldFeeStroops, parseCauseFeeClaims, parseCau
 import { selectCauseV2PayoutKycMode } from "../lib/cause-v2-kyc-mode.ts";
 import { causeV2ManageApplied, causeV2ManageSnapshot, CAUSE_V2_MANAGE_METHODS, CAUSE_V2_MANAGE_OPERATION,
   checkCauseV2ManageAction, parseCauseV2ManageAction, type CauseV2ManageCampaign,
-  causeKycFromSumsub, readCauseKyc, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
+  causeKycFromStatuses, readCauseKyc, readIdentityCheck, CAUSE_KYC_LABEL, CAUSE_KYC_ACTION, causeV2Proof, causeV2ProofOpen, causeV2Claimable,
   causeV2StageViews, causeV2ClaimMissing, causeV2Turn, type CauseV2PayoutCampaign,
   causeKycSoon, causeKycSoonNote, CAUSE_KYC_NOTE, CAUSE_KYC_SOON_MANAGE_NOTE, CAUSE_KYC_SOON_NOTE, CAUSE_KYC_SOON_WAIVER_NOTE } from "../lib/cause-v2-manage.ts";
 import { causeV2ProofDue, causeV2RefundsOpenedAt } from "../lib/cause-v2-view.ts";
@@ -84,47 +84,47 @@ test("Cause v2 owner history still rejects a malformed creator", () => {
       ownerWallet, "0"), /Invalid Cause v2 owner history/);
 });
 
-test("explicit Testnet waiver is prepared without Sumsub or an attestor write", async () => {
-  let sumsubReads = 0;
+test("explicit Testnet waiver is prepared without an identity check or an attestor write", async () => {
+  let reads = 0;
   const mode = await selectCauseV2PayoutKycMode({
     waiverOptIn: true,
     waiverEnabled: true,
-    readSumsubPass: async () => { sumsubReads += 1; return null; },
-    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+    readPass: async () => { reads += 1; return null; },
+    recordPass: async () => assert.fail("No pass was returned."),
   });
   assert.equal(mode, "testnet_waiver");
-  assert.equal(sumsubReads, 0);
+  assert.equal(reads, 0);
 });
 
 test("an opted-in waiver still fails closed when the Testnet method is disabled", async () => {
-  let sumsubReads = 0;
+  let reads = 0;
   await assert.rejects(() => selectCauseV2PayoutKycMode({
     waiverOptIn: true,
     waiverEnabled: false,
-    readSumsubPass: async () => { sumsubReads += 1; return null; },
-    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
+    readPass: async () => { reads += 1; return null; },
+    recordPass: async () => assert.fail("No pass was returned."),
   }), /Testnet-only KYC waiver is disabled/);
-  assert.equal(sumsubReads, 0);
+  assert.equal(reads, 0);
 });
 
-test("Sumsub lookup failures remain fail-closed without an explicit Testnet waiver", async () => {
+test("Identity check lookup failures remain fail-closed without an explicit Testnet waiver", async () => {
   await assert.rejects(() => selectCauseV2PayoutKycMode({
     waiverOptIn: false,
     waiverEnabled: true,
-    readSumsubPass: async () => { throw new Error("Sumsub approval binding is unavailable."); },
-    recordSumsubPass: async () => assert.fail("No Sumsub pass was returned."),
-  }), /Sumsub approval binding is unavailable/);
+    readPass: async () => { throw new Error("The approval is unavailable."); },
+    recordPass: async () => assert.fail("No pass was returned."),
+  }), /The approval is unavailable/);
 });
 
-test("a durable Sumsub pass is recorded when no waiver is selected", async () => {
+test("a passed identity check is recorded when no waiver is selected", async () => {
   let recordedPass: string | null = null;
   const mode = await selectCauseV2PayoutKycMode({
     waiverOptIn: false,
     waiverEnabled: true,
-    readSumsubPass: async () => "approved-at-123",
-    recordSumsubPass: async pass => { recordedPass = pass; },
+    readPass: async () => "approved-at-123",
+    recordPass: async pass => { recordedPass = pass; },
   });
-  assert.equal(mode, "sumsub");
+  assert.equal(mode, "identity");
   assert.equal(recordedPass, "approved-at-123");
 });
 
@@ -245,7 +245,7 @@ test("claim and refund actions preserve donor approval, exact KYC cutoff, and ch
   assert.match(action, /method = "release_testnet"/);
   assert.match(kycMode, /if \(lookupFailed\)/);
   assert.match(action, /method: "release_testnet"/);
-  assert.match(action, /p\.kycMode !== "sumsub" && p\.kycMode !== "testnet_waiver"/);
+  assert.match(action, /p\.kycMode !== "identity" && p\.kycMode !== "testnet_waiver"/);
   assert.match(action, /p\.testnetWaiverOptIn !== \(p\.kycMode === "testnet_waiver"\)/);
   assert.match(action, /after\.campaign\.stages\[stageIndex\]\?\.released/);
   assert.match(action, /gross_stages\.slice\(campaign\.currentStage\)/);
@@ -352,12 +352,12 @@ test("Cause v2 manage routes resolve one screen each and 404 on anything else", 
 });
 
 
-test("the organizer identity check reads both Sumsub applicant types and stays sandbox-honest", async () => {
-  assert.equal(causeKycFromSumsub(["not_started", "not_started"]), "none");
-  assert.equal(causeKycFromSumsub(["rejected", "pending"]), "pending");
-  assert.equal(causeKycFromSumsub(["retry", "approved"]), "approved");
-  assert.equal(causeKycFromSumsub(["approved", "bogus"]), null);
-  assert.equal(causeKycFromSumsub([]), null);
+test("the organizer identity check reads both applicant types and stays sandbox-honest", async () => {
+  assert.equal(causeKycFromStatuses(["not_started", "not_started"]), "none");
+  assert.equal(causeKycFromStatuses(["rejected", "pending"]), "pending");
+  assert.equal(causeKycFromStatuses(["retry", "approved"]), "approved");
+  assert.equal(causeKycFromStatuses(["approved", "bogus"]), null);
+  assert.equal(causeKycFromStatuses([]), null);
   assert.equal(CAUSE_KYC_LABEL.approved, "Sandbox check passed");
   assert.deepEqual([CAUSE_KYC_ACTION.none, CAUSE_KYC_ACTION.pending, CAUSE_KYC_ACTION.retry, CAUSE_KYC_ACTION.rejected],
     ["Verify", "View", "Try again", "View"]);
@@ -368,8 +368,16 @@ test("the organizer identity check reads both Sumsub applicant types and stays s
     return reply(200, { ok: true, status: url.includes("company") ? company : individual });
   }) as unknown as typeof fetch;
   assert.equal(await readCauseKyc(both("pending", "approved")), "approved");
-  assert.deepEqual(urls, ["/api/verification/sumsub/status?applicantType=individual", "/api/verification/sumsub/status?applicantType=company"]);
+  assert.deepEqual(urls, ["/api/verification/didit/status?applicantType=individual", "/api/verification/didit/status?applicantType=company"]);
   assert.equal(await readCauseKyc((() => reply(401, { ok: false })) as unknown as typeof fetch), "guest");
+  // Salapi's own record first (it answers at once), and one type on its own with "goes on with the same link".
+  urls.length = 0;
+  assert.equal(await readCauseKyc(both("not_started", "retry"), undefined, true), "retry");
+  assert.ok(urls.every(url => url.endsWith("&saved=1")));
+  const one = (body: unknown) => readIdentityCheck("individual", { fetcher: (() => reply(200, body)) as unknown as typeof fetch });
+  assert.deepEqual(await one({ ok: true, status: "not_started", canContinue: true }), { status: "not_started", canContinue: true });
+  assert.deepEqual(await one({ ok: true, status: "pending" }), { status: "pending", canContinue: false });
+  assert.deepEqual(await one({ ok: true, status: "In Review" }), { status: "unavailable" }, "a provider's own word is never shown");
   assert.equal(await readCauseKyc((() => reply(503, { ok: false })) as unknown as typeof fetch), "unavailable");
   assert.equal(await readCauseKyc((() => Promise.reject(new Error("offline"))) as unknown as typeof fetch), "unavailable");
 });
@@ -592,33 +600,37 @@ test("the organizer's Donations list reads the confirmed donations with the Anon
     assert.ok(Object.hasOwn(CAUSE_ORGANIZER_COPY, phrase), `${phrase} has TL/ID/VI copy`);
 });
 
-test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is connected (owner, 13 Dec 2026)", async () => {
+test("KYC before a cause starts: step 2 and the launch lock only once the identity check is connected (owner, 13 Dec 2026)", async () => {
+  const asked: unknown[] = [];
   const load = (ready: boolean, statuses: Record<string, unknown>) => appRequire({ stubs: {
     "@/lib/server/circlesSignup": { resolveCirclesSignupIdentity: async () => ({ status: "verified", ownerId: "owner" }) },
-    // Sumsub by default; the Didit Sandbox provider (NEXT_PUBLIC_KYC_PROVIDER=didit) is only selected where the flag is set.
-    "@/lib/kyc-provider": { kycProvider: () => "sumsub" },
-    "@/lib/server/diditKyc": { diditKycReady: () => { throw new Error("Didit must not be read"); },
-      readDiditKycStatus: () => { throw new Error("Didit must not be read"); }, readApprovedDiditPassForWallet: () => null },
-    "@/lib/server/sumsub": { sumsubReady: () => ready, readApprovedSumsubPassForWallet: async () => null,
-      readSumsubStatus: async ({ applicantType }: { applicantType: string }) => statuses[applicantType] === null
-        ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] } },
+    "@/lib/server/diditKyc": { diditKycReady: () => ready, readApprovedDiditPassForWallet: async () => null,
+      readDiditKycStatus: async ({ applicantType }: { applicantType: string }, { ask }: { ask?: string } = {}) => {
+        asked.push(ask);
+        return statuses[applicantType] === null ? { ok: false, error: "down" } : { ok: true, status: statuses[applicantType] };
+      } },
   } })<typeof import("../lib/server/causeKyc.ts")>("@/lib/server/causeKyc");
   const wallet = { ownerId: "owner", address: ownerWallet };
   const refused = (ready: boolean, individual: unknown, company: unknown = "not_started") =>
     load(ready, { individual, company }).refuseLaunchWithoutKyc(wallet).then(() => false, (error: Error) => error.message);
   const message = load(true, {}).KYC_BEFORE_LAUNCH;
-  // Sumsub not connected: Create stays open, whatever the account holds.
+  // Not connected: Create stays open, whatever the account holds.
   assert.equal(await refused(false, "not_started"), false);
   assert.equal(await refused(false, null), false);
   // Connected: only an approved check (either applicant type) launches; pending, retry, rejected or unreadable is refused.
   assert.equal(await refused(true, "approved"), false);
   assert.equal(await refused(true, "not_started", "approved"), false);
   for (const status of ["not_started", "pending", "retry", "rejected", null]) assert.equal(await refused(true, status), message);
+  // The launch has Didit asked, about an approval too; Create's first paint reads Salapi's own row and waits for nobody.
+  assert.deepEqual([...new Set(asked)], ["confirm"]);
+  asked.length = 0;
+  assert.equal(await load(true, { individual: "pending", company: "not_started" }).readCauseKycOnServer(wallet), "pending");
+  assert.deepEqual(asked, ["saved", "saved"]);
 
   // The launch checks it before anything is read or prepared, for every Cause v2-WASM deployment.
   const actions = source("../app/cause-v1-actions.ts");
   assert.match(actions, /refuseCreateElsewhere\(deployment, wallet\.ownerId\);\n    if \(deployment\) await refuseLaunchWithoutKyc\(wallet\);\n[\s\S]*?readCauseV1PublishDraft/);
-  // Step 2: the page passes Sumsub's state; Continue waits for an approved check only when it is connected.
+  // Step 2: the page passes whether the check is connected; Continue waits for an approved check only when it is connected.
   assert.match(source("../app/create/page.tsx"), /kycRequired=\{kycReady\(\)\}/);
   const screen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(screen, /step === 2 && kycRequired && kyc !== "approved" && "beneficiary-kyc"/);
@@ -652,7 +664,7 @@ test("Manage says what Create says about the identity check until the provider i
   assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: true }, true), CAUSE_KYC_SOON_WAIVER_NOTE);
   assert.equal(causeKycSoonNote({ testnetKycWaiverEnabled: false }, true), CAUSE_KYC_SOON_MANAGE_NOTE);
   assert.match(manager, /kycSoon \? causeKycSoonNote\(view, viewLoaded\) : CAUSE_KYC_NOTE\[kyc\]/);
-  // Payout shows it in the KYC row; Claim shows it in place of "Complete Sumsub verification", which cannot start yet.
+  // Payout shows it in the KYC row; Claim shows it in place of "Finish the identity check to claim", which cannot start yet.
   // Neither Verify sends anyone to a check that cannot start.
   assert.match(manager, /<span className=\{styles\.kycNote\}>\{c\(kycNote\)\}<\/span>/);
   assert.match(manager, /\(kycSoon \? <p className=\{styles\.hint\}>\{c\(kycNote\)\}<\/p>\s*: !view\.testnetKycWaiverEnabled && <p className=\{styles\.hint\}>\{c\("The Testnet-only waiver is disabled\./);

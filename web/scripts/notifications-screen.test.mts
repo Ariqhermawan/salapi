@@ -318,6 +318,22 @@ test("Cause v2 news reads as the source's lines and opens the proof or the cause
   assert.match(action, /REVIEW_WINDOW_SECONDS = 7n \* 24n \* 60n \* 60n/, "the proof time is the contract's review deadline minus its 7-day window");
 });
 
+test("the result of an identity check is told in the person's language and opens the next step", () => {
+  const notice = (result: "approved" | "retry" | "rejected", type: "individual" | "company" = "individual") => ({ kind: "identity" as const, result, type, at: latest });
+  assert.deepEqual(inbox.causeNoticeRow(notice("approved"), "en"),
+    { title: "Identity check passed", subtitle: "You can start a cause now", href: "/create", kind: "identity" });
+  assert.equal(inbox.causeNoticeRow(notice("approved"), "id").title, "Pemeriksaan identitas lolos");
+  assert.equal(inbox.causeNoticeRow(notice("retry"), "en").href, "/you/kyc-tier");
+  assert.equal(inbox.causeNoticeRow(notice("rejected", "company"), "en").href, "/you/kyc-tier?applicantType=company");
+  for (const locale of ["tl", "id", "vi"]) for (const result of ["approved", "retry", "rejected"] as const) {
+    const row = inbox.causeNoticeRow(notice(result), locale), en = inbox.causeNoticeRow(notice(result), "en");
+    assert.ok(row.title !== en.title && row.subtitle !== en.subtitle, `${locale} ${result}`);
+  }
+  // A second try, or the organization's own check, is another row; the same result keeps its row, so it is read once.
+  assert.equal(new Set([notice("retry"), notice("approved"), notice("approved", "company"), { ...notice("retry"), at: "2026-12-24T01:00:00.000Z" }].map(inbox.causeNoticeEntryId)).size, 4);
+  assert.equal(inbox.causeNoticeEntryId(notice("approved")), inbox.causeNoticeEntryId(notice("approved")));
+});
+
 // Organizer tips: anonymity is decided per row. Alice's Anonymous tip never notifies the organizer as "@alice", even when
 // the page knows @alice from another row (her plain transfer), and even if the row still carried her wallet.
 test("an Anonymous tip notifies the organizer as Anonymous, while the same sender's plain transfer keeps her name", () => {

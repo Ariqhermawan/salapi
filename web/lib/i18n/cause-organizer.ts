@@ -4,7 +4,7 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
 // Copy for the organizer's side of Cause: Create cause, the launched screen, Your causes and Manage
 // (v4.2 source Create25, Manage32, Manage33). English is the key; each row is [Tagalog, Indonesian,
-// Vietnamese]. The identity check runs in the Sumsub Sandbox, so no line claims a real verification.
+// Vietnamese]. Didit runs the identity check; no line names it as a verification it is not.
 export const CAUSE_ORGANIZER_COPY = {
   ...SPONSOR_REFUSAL_COPY,
   // Categories (source CATEGORIES).
@@ -92,11 +92,16 @@ export const CAUSE_ORGANIZER_COPY = {
   "Not verified": ["Hindi pa verified", "Belum diverifikasi", "Chưa xác minh"],
   "Under review": ["Nire-review", "Sedang ditinjau", "Đang xét duyệt"],
   "Sandbox check passed": ["Pasado sa sandbox check", "Lolos cek sandbox", "Đã qua kiểm tra sandbox"],
-  "Identity check passed": ["Pasado ang identity check", "Pemeriksaan identitas lolos", "Đã qua kiểm tra danh tính"],
+  // A chip beside the username (Create, Manage): short, so the name still fits.
+  "Identity check passed": ["Pasado sa ID check", "Lolos cek identitas", "Đã qua kiểm tra ID"],
   "More info needed": ["Kailangan ng dagdag na info", "Perlu info tambahan", "Cần thêm thông tin"],
   "Not approved": ["Hindi na-approve", "Tidak disetujui", "Không được duyệt"],
   "Checking…": ["Chine-check…", "Mengecek…", "Đang kiểm tra…"],
   "Unavailable": ["Hindi available", "Tidak tersedia", "Không khả dụng"],
+  "Under review. Your draft is saved, and Continue opens once it is approved.": ["Nire-review pa. Naka-save ang draft mo, at magbubukas ang Tuloy kapag na-approve na.", "Sedang ditinjau. Drafmu tersimpan, dan tombol Lanjut terbuka setelah disetujui.", "Đang xét duyệt. Bản nháp đã được lưu, và nút Tiếp tục sẽ mở khi được duyệt."],
+  "Identity check passed. You can continue.": ["Pasado ang identity check. Puwede ka nang tumuloy.", "Pemeriksaan identitas lolos. Kamu bisa lanjut.", "Đã qua kiểm tra danh tính. Bạn có thể tiếp tục."],
+  "One more try is needed. Continue opens once it is approved.": ["Kailangan ng isang subok pa. Magbubukas ang Tuloy kapag na-approve na.", "Perlu coba sekali lagi. Tombol Lanjut terbuka setelah disetujui.", "Bạn cần thử thêm một lần. Nút Tiếp tục sẽ mở khi được duyệt."],
+  "Not approved, so this account can't start a cause for now. Tap View to see what you can do.": ["Hindi na-approve, kaya hindi muna makakapagsimula ng fundraiser ang account na ito. I-tap ang Tingnan para makita ang puwede mong gawin.", "Belum disetujui, jadi akun ini belum bisa memulai galang dana. Ketuk Lihat untuk tahu langkah berikutnya.", "Chưa được duyệt nên tài khoản này hiện chưa thể bắt đầu mục đích. Nhấn Xem để biết bạn có thể làm gì."],
   "Needed before the first payout. It takes a few minutes.": ["Kailangan ito bago ang unang payout. Ilang minuto lang.", "Wajib sebelum pencairan pertama. Cuma beberapa menit.", "Cần hoàn tất trước lần giải ngân đầu tiên. Chỉ mất vài phút."],
   "Under review. We tell you when it is done.": ["Nire-review pa. Sasabihan ka namin kapag tapos na.", "Sedang ditinjau. Kami kabari kalau sudah selesai.", "Đang xét duyệt. Chúng tôi sẽ báo bạn khi xong."],
   "Sandbox check passed. Testnet payouts are open for this account.": ["Pasado sa sandbox check. Puwede nang tumanggap ng Testnet payout ang account na ito.", "Lolos cek sandbox. Akun ini sudah bisa menerima pencairan Testnet.", "Đã qua kiểm tra sandbox. Tài khoản này đã có thể nhận giải ngân trên Testnet."],
@@ -403,7 +408,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "After the goal is reached or the deadline passes.": ["Kapag naabot ang goal o lumampas ang deadline.", "Setelah target tercapai atau tenggat lewat.", "Sau khi đạt mục tiêu hoặc đã qua hạn chót."],
   "3 ratings minimum, from donors.": ["At least 3 ratings mula sa mga donor.", "Minimal 3 penilaian dari donatur.", "Tối thiểu 3 đánh giá từ người quyên góp."],
   "{rated} of {needed}": ["{rated} sa {needed}", "{rated} dari {needed}", "{rated}/{needed}"],
-  "Testnet-only waiver recorded on Stellar at {date}. This is not a Sumsub approval.": ["Naitala sa Stellar ang Testnet-only waiver noong {date}. Hindi ito approval ng Sumsub.", "Pengecualian khusus Testnet tercatat di Stellar pada {date}. Ini bukan persetujuan Sumsub.", "Miễn trừ chỉ áp dụng cho Testnet đã được ghi trên Stellar lúc {date}. Đây không phải phê duyệt của Sumsub."],
+  "Testnet-only waiver recorded on Stellar at {date}. This is not an identity check.": ["Naitala sa Stellar ang Testnet-only waiver noong {date}. Hindi ito identity check.", "Pengecualian khusus Testnet tercatat di Stellar pada {date}. Ini bukan pemeriksaan identitas.", "Miễn trừ chỉ áp dụng cho Testnet đã được ghi trên Stellar lúc {date}. Đây không phải kiểm tra danh tính."],
   "Upload proof": ["I-upload ang proof", "Unggah bukti", "Tải bằng chứng lên"],
   "View proof": ["Tingnan ang proof", "Lihat bukti", "Xem bằng chứng"],
   "Cause funds claimed to {to}. Your benefit is still in escrow.": ["Na-claim na ang pondo ng cause papunta sa {to}. Nasa escrow pa ang share mo.", "Dana cause sudah diklaim ke {to}. Bagianmu masih di escrow.", "Đã nhận tiền của cause về {to}. Phần của bạn vẫn trong ký quỹ."],
@@ -450,7 +455,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "Salapi 1% and disaster relief 1% ({amount}) leave escrow in the same transaction.": ["Sabay na lalabas sa escrow ang 1% ng Salapi at 1% para sa tulong sa sakuna ({amount}) sa iisang transaction.", "Salapi 1% dan bantuan bencana 1% ({amount}) keluar dari escrow dalam transaksi yang sama.", "Salapi 1% và cứu trợ thiên tai 1% ({amount}) được chuyển khỏi ký quỹ trong cùng giao dịch."],
   "Use Testnet-only KYC waiver for this claim": ["Gamitin ang Testnet-only KYC waiver para sa claim na ito", "Pakai pengecualian KYC khusus Testnet untuk klaim ini", "Dùng miễn trừ KYC chỉ dành cho Testnet cho lần nhận này"],
   "Confirming records the waiver on Testnet and sends this stage payout. This is not identity verification.": ["Kapag nag-confirm ka, maitatala ang waiver sa Testnet at maipapadala ang payout ng stage na ito. Hindi ito ID verification.", "Dengan konfirmasi, pengecualian dicatat di Testnet dan pencairan tahap ini dikirim. Ini bukan verifikasi identitas.", "Khi xác nhận, miễn trừ sẽ được ghi trên Testnet và khoản giải ngân của giai đoạn này sẽ được gửi. Đây không phải xác minh danh tính."],
-  "The Testnet-only waiver is disabled. Complete Sumsub verification to claim.": ["Naka-disable ang Testnet-only waiver. Tapusin ang Sumsub verification para makapag-claim.", "Pengecualian khusus Testnet sedang nonaktif. Selesaikan verifikasi Sumsub untuk klaim.", "Miễn trừ chỉ dành cho Testnet đang tắt. Hãy hoàn tất xác minh Sumsub để nhận tiền."],
+  "The Testnet-only waiver is disabled. Finish the identity check to claim.": ["Naka-disable ang Testnet-only waiver. Tapusin ang identity check para makapag-claim.", "Pengecualian khusus Testnet sedang nonaktif. Selesaikan pemeriksaan identitas untuk klaim.", "Miễn trừ chỉ dành cho Testnet đang tắt. Hãy hoàn tất kiểm tra danh tính để nhận tiền."],
   "Only this cause's organizer can claim the payout.": ["Ang organizer lang ng fundraiser na ito ang puwedeng mag-claim ng payout.", "Hanya penggalang dana dari galang dana ini yang bisa mengklaim pencairan.", "Chỉ người tổ chức mục đích này mới nhận được giải ngân."],
   "Claiming…": ["Kine-claim…", "Mengklaim…", "Đang nhận…"],
   "Claim {amount}": ["I-claim ang {amount}", "Klaim {amount}", "Nhận {amount}"],
@@ -491,7 +496,7 @@ export const CAUSE_ORGANIZER_COPY = {
   "{title} · stage {n}. The photo hash and note will be anchored on Stellar.": ["{title} · stage {n}. Maitatala sa Stellar ang hash ng photo at ang note.", "{title} · tahap {n}. Hash foto dan catatannya akan dicatat di Stellar.", "{title} · giai đoạn {n}. Mã băm của ảnh và ghi chú sẽ được ghi trên Stellar."],
   "{amount} leaves escrow: {toYou} to {to}, {service} to Salapi and disaster relief.": ["Lalabas sa escrow ang {amount}: {toYou} sa {to}, {service} sa Salapi at sa tulong sa sakuna.", "{amount} keluar dari escrow: {toYou} ke {to}, {service} untuk Salapi dan bantuan bencana.", "{amount} được chuyển khỏi ký quỹ: {toYou} cho {to}, {service} cho Salapi và cứu trợ thiên tai."],
   "{amount} to your donor wallet.": ["{amount} papunta sa donor wallet mo.", "{amount} kembali ke wallet donasimu.", "{amount} về ví quyên góp của bạn."],
-  "Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not Sumsub approval or identity verification.": ["Napili ang Testnet-only KYC waiver. Kapag nag-confirm ka, maitatala ito sa Testnet at mare-release ang stage na ito. Hindi ito approval ng Sumsub o ID verification.", "Pengecualian KYC khusus Testnet dipilih. Dengan konfirmasi, pengecualian dicatat di Testnet dan tahap ini dicairkan. Ini bukan persetujuan Sumsub atau verifikasi identitas.", "Đã chọn miễn trừ KYC chỉ dành cho Testnet. Khi xác nhận, miễn trừ sẽ được ghi trên Testnet và giai đoạn này được giải ngân. Đây không phải phê duyệt của Sumsub hay xác minh danh tính."],
+  "Testnet-only KYC waiver selected. Confirming records it on Testnet and releases this stage. It is not an identity check.": ["Napili ang Testnet-only KYC waiver. Kapag nag-confirm ka, maitatala ito sa Testnet at mare-release ang stage na ito. Hindi ito identity check.", "Pengecualian KYC khusus Testnet dipilih. Dengan konfirmasi, pengecualian dicatat di Testnet dan tahap ini dicairkan. Ini bukan pemeriksaan identitas.", "Đã chọn miễn trừ KYC chỉ dành cho Testnet. Khi xác nhận, miễn trừ sẽ được ghi trên Testnet và giai đoạn này được giải ngân. Đây không phải kiểm tra danh tính."],
   "Maximum network fee · {fee}": ["Max na network fee · {fee}", "Biaya jaringan maks. · {fee}", "Phí mạng tối đa · {fee}"],
   "Confirm Testnet transaction": ["I-confirm ang Testnet transaction", "Konfirmasi transaksi Testnet", "Xác nhận giao dịch Testnet"],
   "Cancel": ["Cancel", "Batal", "Hủy"],

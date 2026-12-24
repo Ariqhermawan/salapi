@@ -170,8 +170,8 @@ async function payoutKycMode(campaign: CauseV2Campaign, stageIndex: number, waiv
   return selectCauseV2PayoutKycMode({
     waiverOptIn,
     waiverEnabled: causeV2TestnetKycWaiverEnabled(deployment),
-    readSumsubPass: () => readApprovedKycPassForWallet(campaign.config.beneficiary),
-    recordSumsubPass: async pass => {
+    readPass: () => readApprovedKycPassForWallet(campaign.config.beneficiary),
+    recordPass: async pass => {
       const marked = await attestCauseV2KycPass(pass, deployment);
       if (!marked.ok) throw new Error(marked.error);
     },
@@ -860,7 +860,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_release"
       || !deployment || p.creator !== signer.publicKey || typeof p.campaignId !== "string"
       || !Number.isInteger(p.stageIndex) || typeof p.amountStroops !== "string"
-      || (p.kycMode !== "sumsub" && p.kycMode !== "testnet_waiver")
+      || (p.kycMode !== "identity" && p.kycMode !== "testnet_waiver")
       || p.testnetWaiverOptIn !== (p.kycMode === "testnet_waiver")) throw new Error("The saved claim review is invalid.");
     const { contractId, campaign, now } = await readCauseV2Campaign(deployment, p.campaignId);
     await requireOrganizer(campaign, signer.publicKey);

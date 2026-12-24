@@ -63,6 +63,29 @@ export function failureBurstAlert(actions: readonly string[], minutes: number, a
   ].join("\n");
 }
 
+/** Didit refused to open an identity check for want of credit: nobody can start one until it is topped up. */
+export function identityCreditAlert(at: Date): string {
+  return [
+    "<b>🪪 KREDIT CEK IDENTITAS HABIS</b>",
+    "",
+    "Didit menolak membuka cek identitas baru karena saldo atau kontraknya tidak cukup. Penyelenggara baru belum bisa memulai cek sampai saldonya diisi.",
+    "",
+    `🕒 ${wibTime(at)}`,
+  ].join("\n");
+}
+
+/** An account is gone and Didit did not confirm it erased the checks: their ids, as Salapi no longer has them. Never a name. */
+export function identityEraseAlert(checks: readonly { sessionId: string | null; vendorData: string }[], at: Date): string {
+  return [
+    "<b>🪪 DATA CEK IDENTITAS BELUM TERHAPUS DI DIDIT</b>",
+    "",
+    "Sebuah akun sudah dihapus, tetapi Didit belum mengonfirmasi penghapusan data ceknya. Hapus manual di konsol Didit:",
+    ...checks.map(check => `• <code>${escapeTelegram(check.sessionId ?? check.vendorData)}</code>`),
+    "",
+    `🕒 ${wibTime(at)}`,
+  ].join("\n");
+}
+
 export type CauseReportAlert = {
   reportId: string;
   causeId: string;

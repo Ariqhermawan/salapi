@@ -45,6 +45,13 @@ export const INBOX_COPY = {
   "Refund open: you can take back your gift": ["Bukas na ang refund ng donation mo", "Refund dibuka: ambil kembali donasimu", "Đã mở hoàn tiền: bạn có thể nhận lại khoản quyên góp"],
   "{title} is live": ["Live na ang {title}", "{title} sudah LIVE", "{title} đã mở nhận quyên góp"],
   "Your cause is open for donations": ["Bukas na sa donations ang cause mo", "Galang dana kamu sudah bisa terima donasi", "Mục đích của bạn đã mở nhận quyên góp"],
+  // The result of this account's own identity check (Didit), which a cause needs before it starts.
+  "Identity check passed": ["Pasado ang identity check", "Pemeriksaan identitas lolos", "Đã qua kiểm tra danh tính"],
+  "You can start a cause now": ["Puwede ka nang magsimula ng fundraiser", "Kamu sudah bisa memulai galang dana", "Bạn có thể bắt đầu một mục đích"],
+  "Your identity check needs one more try": ["Kailangan ng isang subok pa ang identity check mo", "Pemeriksaan identitasmu perlu dicoba sekali lagi", "Bạn cần thử lại phần kiểm tra danh tính"],
+  "Tap to see what to do": ["I-tap para makita ang gagawin", "Ketuk untuk melihat caranya", "Nhấn để xem cần làm gì"],
+  "Identity check not approved": ["Hindi na-approve ang identity check", "Pemeriksaan identitas belum disetujui", "Kiểm tra danh tính chưa được duyệt"],
+  "Tap to see what you can do": ["I-tap para makita ang puwede mong gawin", "Ketuk untuk melihat langkah berikutnya", "Nhấn để xem bạn có thể làm gì"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type InboxPhrase = keyof typeof INBOX_COPY;

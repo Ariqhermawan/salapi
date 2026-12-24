@@ -68,52 +68,54 @@ export function causeV2ManageApplied(campaign: CauseV2ManageCampaign, action: Ca
 
 /**
  * The identity check as the v4.2 source names it (`lib/kyc.ts`): five states read from the
- * server-verified Sumsub status route, never from client state. Sumsub runs in its Sandbox, so the
+ * server-verified Didit status route, never from client state. Where Didit runs in its Sandbox, the
  * approved label says a sandbox check passed, not that a real identity was verified.
  */
 export type CauseKyc = "none" | "pending" | "approved" | "retry" | "rejected";
 /** `loading` and `unavailable` are this app's honest adapter states; the source has none. */
 export type CauseKycView = CauseKyc | "loading" | "unavailable";
 
-const SUMSUB_RANK = { not_started: 0, rejected: 1, retry: 2, pending: 3, approved: 4 } as const;
-type SumsubStatus = keyof typeof SUMSUB_RANK;
-const SUMSUB_TO_KYC: Record<SumsubStatus, CauseKyc> = {
+const KYC_RANK = { not_started: 0, rejected: 1, retry: 2, pending: 3, approved: 4 } as const;
+export type IdentityStatus = keyof typeof KYC_RANK;
+const STATUS_TO_KYC: Record<IdentityStatus, CauseKyc> = {
   not_started: "none", rejected: "rejected", retry: "retry", pending: "pending", approved: "approved",
 };
 export const CAUSE_KYC_APPLICANT_TYPES = ["individual", "company"] as const;
-
-/** Sumsub unless `NEXT_PUBLIC_KYC_PROVIDER=didit` (see `lib/kyc-provider.ts`); inlined by Next, so read it directly. */
-export function causeKycProvider(): "sumsub" | "didit" {
-  return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" ? "didit" : "sumsub";
-}
+export type IdentityApplicant = (typeof CAUSE_KYC_APPLICANT_TYPES)[number];
 
 /** The furthest-along check an account holds, across both applicant types; null if any status is unreadable. */
-export function causeKycFromSumsub(statuses: readonly unknown[]): CauseKyc | null {
-  if (!statuses.length || statuses.some(status => typeof status !== "string" || !Object.hasOwn(SUMSUB_RANK, status))) return null;
-  const best = (statuses as SumsubStatus[]).reduce((top, status) => SUMSUB_RANK[status] > SUMSUB_RANK[top] ? status : top, "not_started");
-  return SUMSUB_TO_KYC[best];
+export function causeKycFromStatuses(statuses: readonly unknown[]): CauseKyc | null {
+  if (!statuses.length || statuses.some(status => typeof status !== "string" || !Object.hasOwn(KYC_RANK, status))) return null;
+  const best = (statuses as IdentityStatus[]).reduce((top, status) => KYC_RANK[status] > KYC_RANK[top] ? status : top, "not_started");
+  return STATUS_TO_KYC[best];
 }
 
-/** Reads both applicant types the way Limits does. A 401 is a guest, anything unreadable is `unavailable`. */
-export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal): Promise<CauseKycView | "guest"> {
+/** One applicant type's check. `saved` answers from Salapi's own record at once; without it the server asks Didit first.
+ *  `canContinue`: begun and not finished, so the same link goes on with it. */
+export async function readIdentityCheck(type: IdentityApplicant, { fetcher = fetch, signal, saved = false }:
+  { fetcher?: typeof fetch; signal?: AbortSignal; saved?: boolean } = {}): Promise<{ status: IdentityStatus | "guest" | "unavailable"; canContinue?: boolean }> {
   try {
-    const responses = await Promise.all(CAUSE_KYC_APPLICANT_TYPES.map(type =>
-      fetcher(`/api/verification/${causeKycProvider()}/status?applicantType=${type}`, { cache: "no-store", signal })
-        .then(async response => ({ status: response.status, ok: response.ok,
-          body: await response.json().catch(() => null) as { ok?: unknown; status?: unknown } | null }))));
-    if (responses.some(response => response.status === 401)) return "guest";
-    if (responses.some(response => !response.ok || response.body?.ok !== true)) return "unavailable";
-    return causeKycFromSumsub(responses.map(response => response.body?.status)) ?? "unavailable";
+    const response = await fetcher(`/api/verification/didit/status?applicantType=${type}${saved ? "&saved=1" : ""}`, { cache: "no-store", signal });
+    if (response.status === 401) return { status: "guest" };
+    const body = await response.json().catch(() => null) as { ok?: unknown; status?: unknown; canContinue?: unknown } | null;
+    if (!response.ok || body?.ok !== true || typeof body.status !== "string" || !Object.hasOwn(KYC_RANK, body.status)) return { status: "unavailable" };
+    return { status: body.status as IdentityStatus, canContinue: body.canContinue === true };
   } catch {
-    return "unavailable";
+    return { status: "unavailable" };
   }
 }
 
-/** True only for the local Didit live spike (`NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`): the pass is a real ID check, not a sandbox one. */
-function diditLiveKyc(): boolean {
-  try { return process.env.NEXT_PUBLIC_KYC_PROVIDER === "didit" && process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live"; } catch { return false; }
+/** Reads both applicant types, for Limits, Create and Manage. A 401 is a guest, anything unreadable is `unavailable`. */
+export async function readCauseKyc(fetcher: typeof fetch, signal?: AbortSignal, saved = false): Promise<CauseKycView | "guest"> {
+  const statuses = (await Promise.all(CAUSE_KYC_APPLICANT_TYPES.map(type => readIdentityCheck(type, { fetcher, signal, saved })))).map(check => check.status);
+  return statuses.includes("guest") ? "guest" : causeKycFromStatuses(statuses) ?? "unavailable";
 }
-const KYC_LIVE = diditLiveKyc();
+
+/** Didit live (`NEXT_PUBLIC_DIDIT_ENVIRONMENT=live`, as in Production): the pass is a real ID check, not a sandbox one. */
+function diditLiveKyc(): boolean {
+  try { return process.env.NEXT_PUBLIC_DIDIT_ENVIRONMENT === "live"; } catch { return false; }
+}
+export const KYC_LIVE = diditLiveKyc();
 
 /** Source `KYC_LABEL`, with the approved label kept sandbox-honest (a live Didit pass says so instead). */
 export const CAUSE_KYC_LABEL = {

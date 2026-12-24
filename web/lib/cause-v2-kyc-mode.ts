@@ -1,9 +1,9 @@
 export async function selectCauseV2PayoutKycMode<T>(input: {
   waiverOptIn: unknown;
   waiverEnabled: boolean;
-  readSumsubPass: () => Promise<T | null>;
-  recordSumsubPass: (pass: T) => Promise<void>;
-}): Promise<"sumsub" | "testnet_waiver"> {
+  readPass: () => Promise<T | null>;
+  recordPass: (pass: T) => Promise<void>;
+}): Promise<"identity" | "testnet_waiver"> {
   if (input.waiverOptIn === true) {
     if (!input.waiverEnabled) throw new Error("The Testnet-only KYC waiver is disabled.");
     return "testnet_waiver";
@@ -13,17 +13,17 @@ export async function selectCauseV2PayoutKycMode<T>(input: {
   let lookupFailure: unknown;
   let lookupFailed = false;
   try {
-    pass = await input.readSumsubPass();
+    pass = await input.readPass();
   } catch (error) {
     lookupFailed = true;
     lookupFailure = error;
   }
 
   if (pass !== null) {
-    await input.recordSumsubPass(pass);
-    return "sumsub";
+    await input.recordPass(pass);
+    return "identity";
   }
 
-  if (lookupFailed) throw lookupFailure instanceof Error ? lookupFailure : new Error("Sumsub approval binding is unavailable.");
-  throw new Error("The payout wallet must pass Sumsub Sandbox verification before claiming.");
+  if (lookupFailed) throw lookupFailure instanceof Error ? lookupFailure : new Error("The identity check approval is unavailable.");
+  throw new Error("The payout wallet must pass the identity check before claiming.");
 }

@@ -4,7 +4,7 @@
 // Review → launched. Production renders this with `live` on Cause v2; the adapter swaps the source's
 // store for the owner-bound draft, upload, KYC route and the Prepare → Confirm → Reconcile publish.
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -38,6 +38,7 @@ import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
 import { saveLocalPreviewCause } from "@/lib/local-preview";
 import { RECURRING_CAMPAIGN_FEE_PREVIEW_NOTICE, RECURRING_CAMPAIGN_PREVIEW_NOTICE, recurringCampaignPreviewSetup } from "@/lib/prototype-recurring-preview";
 import { useGoBack } from "@/lib/ui/useGoBack";
+import { useGrowingPoll } from "@/lib/ui/useGrowingPoll";
 import { applyOncePerMount, type OncePerMount } from "@/lib/ui/once-per-mount";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { CAUSE_PARTNER_LINE_MAX, CAUSE_PARTNER_NAME_MAX, CAUSE_PARTNER_WEBSITE_MAX, parseCausePartner, type CausePartner } from "@/lib/cause-partner";
@@ -376,10 +377,10 @@ function TimePicker({ id, value, onChange, c }: { id: string; value: string; onC
 
 /** Source `kyc-row`: the identity check, its note, and Verify / View / Try again, or a check once approved. */
 function KycRow({ kyc, c, busy, onAction, gate, tone }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void; tone?: "error";
-  /** `required`: Continue waits for an approved check. `soon`: Sumsub is not connected yet, so no check can start. */
+  /** `required`: Continue waits for an approved check. `soon`: Didit is not connected yet, so no check can start. */
   gate?: "required" | "soon" }) {
   const soon = !!gate && causeKycSoon(kyc, gate === "required");
-  const note = soon ? CAUSE_KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
+  const note = soon ? CAUSE_KYC_SOON_NOTE : gate === "required" ? { ...CAUSE_KYC_NOTE, ...KYC_REQUIRED_NOTE }[kyc] : CAUSE_KYC_NOTE[kyc];
   return <div className={styles.kyc} data-kyc={kyc} data-done={kyc === "approved" || undefined}>
     <span><strong>{c("Identity check (KYC)")}</strong><small id="beneficiary-kyc-hint" data-tone={tone}>{c(note)}</small></span>
     {kyc === "approved" ? <RiCheckboxCircleFill size={24} className={styles.kycDone} aria-label={c(CAUSE_KYC_LABEL.approved)} />
@@ -416,8 +417,15 @@ const noStore = () => () => {};
 /** Btn's own transition plus opacity: the action eases to full strength as the step becomes ready, not in one jump. */
 const CTA_MOTION = { transition: "scale 150ms ease-out, background .18s, box-shadow .18s, opacity 200ms ease-out" };
 const GUEST_SESSION_ERROR = "Sign in to start a cause.";
-/** Step 2's KYC note for the owner's 13 Dec 2026 rule (mockup C2) once Sumsub locks Continue; before, CAUSE_KYC_SOON_NOTE. */
-const KYC_REQUIRED_NOTE = "Required to start a cause. Continue opens once it is approved. It takes a few minutes.";
+/** Step 2's KYC notes for the owner's 13 Dec 2026 rule (mockup C2) once Didit is connected and locks Continue; before,
+ *  CAUSE_KYC_SOON_NOTE. Each says what happens next here: CAUSE_KYC_NOTE speaks of payouts, which is Manage's side. */
+const KYC_REQUIRED_NOTE = {
+  none: "Required to start a cause. Continue opens once it is approved. It takes a few minutes.",
+  pending: "Under review. Your draft is saved, and Continue opens once it is approved.",
+  approved: "Identity check passed. You can continue.",
+  retry: "One more try is needed. Continue opens once it is approved.",
+  rejected: "Not approved, so this account can't start a cause for now. Tap View to see what you can do.",
+} as const satisfies Partial<Record<CauseKycView, string>>;
 const NO_WALLET_ERROR = "Your personal Testnet wallet is not ready. Set it up before confirming a transaction.";
 
 export default function PrototypeCreateCauseScreen({ live = false, initialRecurring = false, contractId = null, version = 1, initialCategory = null,
@@ -428,7 +436,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   /** The started draft the link names and the identity check, as the page read them on the server, so a draft opened on
    *  a later step is drawn whole on the first paint and nothing moves when the session answers. */
   initialDraft?: SavedDraft | null; initialKyc?: CauseKycView | null;
-  /** Sumsub is connected (the page's sumsubReady): step 2 then needs an approved check before Continue (owner, 13 Dec 2026). */
+  /** Didit is connected (the page's kycReady()): step 2 then needs an approved check before Continue (owner, 13 Dec 2026). */
   kycRequired?: boolean } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -672,24 +680,35 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     router.replace(`/signin?${new URLSearchParams({ next })}`);
   }, [live, sessionReady, ownerId, liveError, router, searchParams]);
 
-  // The identity check is read from the server-verified Sumsub status route, never from client state.
-  // The read starts as the page opens, beside the session read, and is shown once that session names the account. A
-  // state the page already read on the server (a draft opened on step 2) is drawn as it is; only `unavailable` is read again.
+  // The identity check is read from the server-verified Didit status route, never from client state. What Salapi already
+  // knows (`saved`) shows first: a state the page read on the server (a draft opened on step 2) is drawn as it is, else
+  // the read starts as the page opens, beside the session read, and is shown once that session names the account. Then
+  // Didit itself is asked, unless the check has passed; while it is being decided, step 2 asks again by itself.
   const kycFromServer = !!initialKyc && initialKyc !== "unavailable";
   const kycRead = useRef<ReturnType<typeof readCauseKyc> | null>(null);
+  const showKyc = useCallback((result: Awaited<ReturnType<typeof readCauseKyc>>) =>
+    // A state already on the screen stays when a later read fails.
+    setKyc(shown => result !== "guest" && result !== "unavailable" ? result : shown === "loading" ? "unavailable" : shown), []);
   useEffect(() => {
-    if (live && !kycFromServer && !kycRead.current) kycRead.current = readCauseKyc(fetch);
+    if (live && !kycFromServer && !kycRead.current) kycRead.current = readCauseKyc(fetch, undefined, true);
   }, [live, kycFromServer]);
   useEffect(() => {
-    if (!live || !ownerId || kycFromServer) return;
+    if (!live || !ownerId || initialKyc === "approved") return;
     let active = true;
-    const read = kycRead.current ?? readCauseKyc(fetch);
-    kycRead.current = null;
-    void read.then(result => {
-      if (active) setKyc(result === "guest" ? "unavailable" : result);
-    });
+    void (async () => {
+      if (!kycFromServer) {
+        const saved = await (kycRead.current ?? readCauseKyc(fetch, undefined, true));
+        kycRead.current = null;
+        if (!active) return;
+        if (saved !== "unavailable") showKyc(saved);
+        if (saved === "approved" || saved === "guest") return;
+      }
+      const result = await readCauseKyc(fetch);
+      if (active) showKyc(result);
+    })();
     return () => { active = false; };
-  }, [live, ownerId, kycFromServer]);
+  }, [live, ownerId, initialKyc, kycFromServer, showKyc]);
+  useGrowingPoll(() => readCauseKyc(fetch).then(showKyc), live && !!ownerId && step === 2 && kyc === "pending");
 
   useEffect(() => {
     if (!live || !sessionReady || !draftId) return;

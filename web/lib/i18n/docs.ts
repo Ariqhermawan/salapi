@@ -114,7 +114,7 @@ const COPY: Record<Locale, DocsCopy> = {
     limits: [
       "Stellar Testnet only. No real donations, fiat payments or Mainnet funds.",
       "No independent security audit yet. Each contract's asset, fee receivers and attestation key are fixed at deployment.",
-      "KYC has only run in Sumsub Sandbox, which checks no real identity, and payouts can use the Testnet waiver instead. Neither a Sandbox pass nor the Testnet waiver verifies who is paid.",
+      "Since 24 Dec 2026, Didit checks an organizer's real ID and selfie before a new cause starts. Earlier causes started without that check, and their payouts can use the Testnet waiver, which verifies no identity. A passed check is about the organizer. It does not verify who receives the help.",
       "Wallets are managed by Salapi. Three signer wallets do not mean three independent organizations or key holders.",
       "A receipt shows what moved on-chain. It does not prove aid arrived or verify an organization.",
       "Independent signer custody and a fiat on-ramp are outside this Testnet build.",
@@ -200,7 +200,7 @@ const COPY: Record<Locale, DocsCopy> = {
     limits: [
       "Stellar Testnet lang. Walang totoong donation, fiat payment o Mainnet funds.",
       "Wala pang independent security audit. Naka-fix pag-deploy ang asset, fee receivers at attestation key ng bawat contract.",
-      "Sa Sumsub Sandbox pa lang tumakbo ang KYC, na walang chine-check na totoong identity, at puwedeng Testnet waiver ang gamitin sa payout. Hindi vine-verify ng Sandbox pass o ng Testnet waiver kung sino ang binabayaran.",
+      "Mula 24 Dis 2026, chine-check ng Didit ang totoong ID at selfie ng organizer bago magsimula ang bagong cause. Nagsimula ang mga naunang cause nang wala ang check na iyon, at puwedeng gumamit ang payout nila ng Testnet waiver, na walang vine-verify na identity. Tungkol sa organizer ang pumasang check. Hindi nito vine-verify kung sino ang tumatanggap ng tulong.",
       "Salapi ang nagma-manage ng wallets. Hindi ibig sabihin ng tatlong signer wallet na may tatlong independent na organisasyon o key holder.",
       "Ipinapakita ng resibo kung ano ang gumalaw on-chain. Hindi nito pinapatunayan na nakarating ang tulong o na verified ang organisasyon.",
       "Labas sa Testnet build na ito ang independent signer custody at fiat on-ramp.",
@@ -286,7 +286,7 @@ const COPY: Record<Locale, DocsCopy> = {
     limits: [
       "Hanya Stellar Testnet. Tidak ada donasi sungguhan, pembayaran fiat, atau dana Mainnet.",
       "Belum ada audit keamanan independen. Aset, penerima biaya, dan kunci atestasi tiap kontrak ditetapkan saat deployment.",
-      "KYC baru berjalan di Sumsub Sandbox, yang tidak memeriksa identitas sungguhan, dan pencairan bisa memakai waiver Testnet. Lulus Sandbox maupun waiver Testnet tidak memverifikasi siapa yang dibayar.",
+      "Sejak 24 Des 2026, Didit memeriksa kartu identitas dan selfie asli penggalang sebelum galang dana baru dimulai. Galang dana sebelumnya dimulai tanpa pemeriksaan itu, dan pencairannya bisa memakai waiver Testnet, yang tidak memverifikasi identitas. Pemeriksaan yang lolos hanya soal penggalangnya. Itu tidak memverifikasi siapa yang menerima bantuan.",
       "Wallet dikelola Salapi. Tiga wallet penanda tangan tidak berarti tiga organisasi atau pemegang kunci yang independen.",
       "Bukti transaksi menunjukkan apa yang berpindah on-chain. Ini tidak membuktikan bantuan sampai atau memverifikasi organisasi.",
       "Custody penanda tangan independen dan on-ramp fiat berada di luar build Testnet ini.",
@@ -372,7 +372,7 @@ const COPY: Record<Locale, DocsCopy> = {
     limits: [
       "Chỉ Stellar Testnet. Không có quyên góp thật, thanh toán fiat hay tiền Mainnet.",
       "Chưa có kiểm toán bảo mật độc lập. Tài sản, nơi nhận phí và khóa chứng thực của mỗi hợp đồng được cố định khi triển khai.",
-      "KYC mới chỉ chạy trong Sumsub Sandbox, không kiểm tra danh tính thật, và việc chi trả có thể dùng miễn trừ Testnet. Cả KYC đạt trong Sandbox lẫn miễn trừ Testnet đều không xác minh ai được trả tiền.",
+      "Từ 24 thg 12, 2026, Didit kiểm tra giấy tờ và ảnh selfie thật của người tổ chức trước khi một mục đích gây quỹ mới bắt đầu. Các mục đích trước đó bắt đầu khi chưa có bước này, và việc chi trả của chúng có thể dùng miễn trừ Testnet, vốn không xác minh danh tính. Kết quả đạt chỉ nói về người tổ chức, không xác minh ai nhận được sự giúp đỡ.",
       "Ví do Salapi quản lý. Ba ví ký không có nghĩa là ba tổ chức hay ba người giữ khóa độc lập.",
       "Biên lai cho thấy những gì đã chuyển on-chain. Nó không chứng minh hỗ trợ đã đến nơi hay xác minh tổ chức.",
       "Lưu ký người ký độc lập và cổng nạp fiat nằm ngoài bản Testnet này.",

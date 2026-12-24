@@ -1,9 +1,10 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isLocale, type Locale } from "@/lib/i18n/config";
 
-// Didit KYC/KYB client (Sandbox by default, live only behind NEXT_PUBLIC_DIDIT_ENVIRONMENT=live). Mirrors the Sumsub flow: the server creates a session, the browser runs
-// Didit's hosted flow, and a signed webhook reports the result. Storage lives in `diditKyc.ts`.
+// Didit KYC/KYB client (Sandbox by default, live only behind NEXT_PUBLIC_DIDIT_ENVIRONMENT=live): the server creates a
+// session, the browser runs Didit's hosted flow, and a signed webhook reports the result. Storage lives in `diditKyc.ts`.
 
 export type DiditKind = "individual" | "company";
 export type DiditMappedStatus = "not_started" | "pending" | "approved" | "retry" | "rejected";
@@ -49,23 +50,36 @@ export function readDiditWebhookSecret(env: Env = process.env): string | null {
 }
 
 /**
- * Didit session status → the five states Salapi's KYC screens already understand (same set as Sumsub).
- * Unknown strings stay "pending" so a new Didit status never reads as approval.
+ * Didit session status → the five states Salapi's KYC screens understand. The full list, exact strings:
+ * https://docs.didit.me/integration/verification-statuses. Unknown strings stay "pending" so a new Didit status never
+ * reads as approval.
  */
 export function mapDiditStatus(status: unknown): DiditMappedStatus {
   switch (status) {
-    // Still in Didit's flow (or asked to do more there): the screen keeps the flow open instead of showing a result.
+    // The person has not opened Didit yet, or is still inside it: there is no result to show.
     case "Not Started":
-    case "In Progress":
-    case "Awaiting User": return "not_started";
+    case "In Progress": return "not_started";
     case "Approved": return "approved";
     case "Declined": return "rejected";
-    case "Resubmitted":
-    case "Expired":
-    case "Kyc Expired":
+    case "Resubmitted": // a reviewer asked for some steps again, on the same link
+    case "Expired": // the link was never opened in time
+    case "Kyc Expired": // approved once, and that ID has passed its own expiry date
     case "Abandoned": return "retry";
-    default: return "pending"; // In Review, anything new
+    default: return "pending"; // In Review; Awaiting User (a company whose other people still do theirs); anything new
   }
+}
+
+/** Didit's own check is over: only then does another try need a new session. Every other status goes on with the link it has. */
+export const diditCheckOver = (status: unknown) => status === "Declined" || status === "Expired" || status === "Abandoned" || status === "Kyc Expired";
+/** Begun and not finished: the person can go on where they stopped, on the same link. */
+export const diditCheckResumable = (status: unknown) => status === "In Progress" || status === "Awaiting User" || status === "Resubmitted";
+
+// Didit refuses a session in a language it does not list (https://docs.didit.me/integration/supported-languages), and it has
+// no Filipino: those screens open in English.
+const DIDIT_LANGUAGE: Record<Locale, string> = { en: "en", id: "id", vi: "vi", tl: "en" };
+/** The language Didit's page opens in. Undefined for anything unknown: Didit then follows the browser, or English. */
+export function diditLanguage(locale: unknown): string | undefined {
+  return typeof locale === "string" && isLocale(locale) ? DIDIT_LANGUAGE[locale] : undefined;
 }
 
 function sortValue(value: unknown): unknown {
@@ -110,20 +124,44 @@ export function verifyDiditWebhook(rawBody: Uint8Array, headers: Headers, secret
   return { ok: true, event: event as Record<string, unknown>, via: v2 ? "v2" : "raw" };
 }
 
+/** Didit said no. The message carries the status alone: Didit's own text can quote what was sent. */
+export class DiditError extends Error {
+  readonly status: number;
+  /** The balance or the contract does not cover the check (https://docs.didit.me/integration/api-errors). */
+  readonly noCredit: boolean;
+  constructor(status: number, body = "") {
+    super(`Didit answered ${status}`);
+    this.status = status;
+    this.noCredit = [400, 402, 403].includes(status)
+      && /enough credits|"(?:insufficient_credits|contract_billing_suspended|contract_rate_missing)"/i.test(body);
+  }
+}
+
 export function createDiditClient(config: DiditConfig, dependencies: { fetch?: typeof fetch } = {}) {
   const fetcher = dependencies.fetch ?? fetch;
-  async function call(path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
+  async function call(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
+    const { timeoutMs = 15_000, headers, ...rest } = init;
     const response = await fetcher(`${API_HOST}${path}`, {
-      ...init,
-      headers: { "x-api-key": config.apiKey, "content-type": "application/json", accept: "application/json" },
-      signal: AbortSignal.timeout(15_000),
+      ...rest,
+      headers: { "x-api-key": config.apiKey, "content-type": "application/json", accept: "application/json", ...headers },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await response.text();
-    if (!response.ok) throw new Error(`Didit ${response.status}: ${text.slice(0, 300)}`);
-    return JSON.parse(text) as Record<string, unknown>;
+    if (!response.ok) throw new DiditError(response.status, text);
+    return (text ? JSON.parse(text) : {}) as Record<string, unknown>;
+  }
+  /** The sessions Didit opened for this `vendor_data`, also those Salapi has since replaced. */
+  async function listSessions(vendorData: string, since?: Date): Promise<{ sessionId: string; createdAt: string }[]> {
+    const query = new URLSearchParams({ session_kind: "all", vendor_data: vendorData, limit: "50", ...(since ? { date_from: since.toISOString().slice(0, 10) } : {}) });
+    const { results } = await call(`/v3/sessions/?${query}`, { timeoutMs: 8_000 });
+    if (!Array.isArray(results)) throw new Error("Didit session list is unreadable");
+    return results.filter(row => row?.vendor_data === vendorData && (!since || Date.parse(row.created_at) >= since.getTime()))
+      .map(row => ({ sessionId: String(row.session_id), createdAt: String(row.created_at) }));
   }
   return {
-    async createSession(input: { kind: DiditKind; vendorData: string; callback?: string; scenario?: DiditSandboxScenario; language?: string }): Promise<DiditSession> {
+    /** `idempotencyKey`: the same one with the same body answers with the first session for 24 hours, so a second tap or a
+     *  retry after a lost answer never opens (or bills) another. */
+    async createSession(input: { kind: DiditKind; vendorData: string; callback?: string; scenario?: DiditSandboxScenario; language?: string; idempotencyKey?: string }): Promise<DiditSession> {
       const workflowId = input.kind === "company" ? config.kybWorkflowId : config.kycWorkflowId;
       if (!workflowId) throw new Error("Didit KYB workflow is not configured");
       const body: Record<string, unknown> = { workflow_id: workflowId, vendor_data: input.vendorData };
@@ -132,13 +170,36 @@ export function createDiditClient(config: DiditConfig, dependencies: { fetch?: t
       // A test scenario is a Sandbox feature: never sent with a live key.
       if (input.scenario && config.environment === "sandbox") body.sandbox_scenario = input.scenario;
       if (input.language) body.language = input.language;
-      const data = await call("/v3/session/", { method: "POST", body: JSON.stringify(body) });
+      const data = await call("/v3/session/", { method: "POST", body: JSON.stringify(body),
+        ...(input.idempotencyKey ? { headers: { "idempotency-key": input.idempotencyKey } } : {}) });
       if (typeof data.session_id !== "string" || typeof data.url !== "string") throw new Error("Didit session response is missing session_id or url");
       return { sessionId: data.session_id, url: data.url, status: String(data.status ?? "") };
     },
-    async readDecision(sessionId: string): Promise<Record<string, unknown>> {
+    async readDecision(sessionId: string, timeoutMs = 8_000): Promise<Record<string, unknown>> {
       if (!UUID.test(sessionId)) throw new Error("Invalid Didit session id");
-      return call(`/v3/session/${sessionId}/decision/`);
+      return call(`/v3/session/${sessionId}/decision/`, { timeoutMs });
+    },
+    listSessions,
+    /**
+     * Erases what Didit holds under this `vendor_data`: every session, photo and face template. A key without rights over
+     * people and companies erases the sessions one by one instead. Throws unless Didit confirmed; asking again is safe.
+     */
+    async erase(input: { kind: DiditKind; vendorData: string; sessionId: string | null }): Promise<void> {
+      if (!input.vendorData) throw new Error("Nothing named to erase");
+      try {
+        const done = await call(input.kind === "company" ? "/v3/businesses/delete/" : "/v3/users/delete/",
+          { method: "POST", body: JSON.stringify({ vendor_data_list: [input.vendorData] }) });
+        if (Number(done.deleted) > 0) return;
+      } catch (error) {
+        if (!(error instanceof DiditError) || error.status !== 403) throw error;
+      }
+      const sessions = new Set((await listSessions(input.vendorData)).map(session => session.sessionId));
+      if (input.sessionId) sessions.add(input.sessionId);
+      for (const id of sessions) {
+        if (!UUID.test(id)) throw new Error("Invalid Didit session id");
+        try { await call(`/v3/session/${id}/delete/`, { method: "DELETE", body: JSON.stringify({ deletion_instruction: "privacy_erasure" }) }); }
+        catch (error) { if (!(error instanceof DiditError) || error.status !== 404) throw error; } // 404: already gone
+      }
     },
   };
 }

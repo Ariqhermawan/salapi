@@ -164,7 +164,7 @@ for (const step of [2, 3, 4, 5]) {
         username: "e2e_organizer" }, requested };
       await route.fulfill({ response, body: (await response.text()).replace(/^1:\{"session":.*$/m, `1:${JSON.stringify(result)}`) });
     });
-    await page.route("**/api/verification/sumsub/status**", async route => {
+    await page.route("**/api/verification/didit/status**", async route => {
       await hold;
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, status: "approved" }) });
     });

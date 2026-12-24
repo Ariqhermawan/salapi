@@ -8,7 +8,7 @@ import * as spendCheck from "../lib/spend-check.ts";
 import * as usdcLines from "../lib/cause-usdc-lines.ts";
 import { CAUSE_ORGANIZER_COPY } from "../lib/i18n/cause-organizer.ts";
 import { CAUSE_V42_COPY } from "../lib/i18n/cause-v42.ts";
-import { IDS, loadRegistry, source, strict, type Registry } from "./usdc-registry-fixture.mts";
+import { IDS, loadRegistry, source, type Registry } from "./usdc-registry-fixture.mts";
 import { causeV2ClaimHold, causeV2ReportHoldDays } from "../lib/cause-v2-manage.ts";
 
 // DESIGN.md PR-08 (create and edit on the current deployment) and PR-09 (donate in USDC, trustline pre-checks for
@@ -93,7 +93,6 @@ function causeV2Actions(options: ActionOptions = {}) {
     "@/lib/server/causeV2Activity": { recordCauseV2DonorDisplay: async () => undefined },
     "@/lib/server/userWallet": { async getAuthenticatedSigner() { return { demo: false, publicKey: wallet, secret: "fixture" }; },
       async getConfirmSigning() { return { publicKey: wallet, signing: "fixture" }; } },
-    "@/lib/server/sumsub": strict("sumsub", {}),
     "@/lib/server/causeCampaignV2": {
       causeV2TestnetKycWaiverEnabled: () => true, attestCauseV2KycPass: async () => ({ ok: true }),
       async verifiedCauseDeployment(deployment: { contractId: string } | null) { if (!deployment) throw new Error("Cause v2 is not configured."); return deployment.contractId; },
