@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { appRequire } from "./app-require.ts";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox, type AdminFeedbackRow } from "../lib/admin-feedback-view.ts";
-import { causeReportAlert, escapeTelegram, feedbackAlert, formatDigest, units, type DigestStats } from "../lib/ops-messages.ts";
+import { causeReportAlert, escapeTelegram, feedbackAlert, formatDigest, units, type DigestStats, type HeldPayout } from "../lib/ops-messages.ts";
 import { isNoise, parseClientError, safeUrl } from "../lib/client-errors.ts";
+import type { CauseV5Campaign } from "../lib/cause-campaign-v5.ts";
+import { proofBlock } from "../lib/cause-v5-view-model.ts";
+import { pinnedUsdcIds } from "./usdc-registry-fixture.mts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const AT = new Date("2026-12-11T01:00:00Z");
@@ -110,6 +113,111 @@ test("an open report that holds a payout is named with the days left until day 2
   assert.equal(line({ received: 0, open: 1, held: null }), "   Pencairan yang tertahan laporan: belum tersedia");
   assert.equal(line({ received: 0, open: 0, held: [] }), undefined, "no open report, no line");
   assert.match(line({ received: 0, open: 12, held: Array.from({ length: 12 }, (_, id) => ({ causeId: `v4-${id + 1}`, days: 9 })) })!, /v4-10 \(9 hari lagi\), dan 2 lagi$/);
+});
+
+test("a Cause v5 report names the fee and tips it holds, and a withdrawal the review stopped", () => {
+  const line = (held: HeldPayout[]) => formatDigest({ ...FULL, reports: { received: 0, open: held.length, held } }, AT).split("\n").find(text => text.includes("tertahan laporan"));
+  assert.equal(line([{ causeId: "v5-1", days: 22, stopped: false }, { causeId: "v5-2", days: 0, stopped: true }, { causeId: "v5-3", days: -1, stopped: false }, { causeId: "v5-4", days: -1, stopped: true }]),
+    "   Pencairan yang tertahan laporan: v5-3 (lewat hari ke-23, bukti sudah bisa diposting), v5-4 (penarikan dihentikan, lewat hari ke-23, bukti sudah bisa diposting), "
+      + "v5-2 (penarikan dihentikan, fee dan tip tertahan kurang dari 1 hari lagi), v5-1 (fee dan tip tertahan 22 hari lagi)");
+  // Only the review's stop is left, which no day ends: it stands first. What a proof already unlocked is never called held.
+  assert.equal(line([{ causeId: "v5-1", days: 3, stopped: false, claimable: true }, { causeId: "v5-2", days: "none", stopped: true }, { causeId: "v5-3", days: "none", stopped: true, claimable: true }]),
+    "   Pencairan yang tertahan laporan: v5-2 (penarikan dihentikan), v5-3 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal), "
+      + "v5-1 (fee dan tip tertahan 3 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal)");
+});
+
+/** The real digest over saved rows and v5 causes, at one fixed moment. A table that is not given is down. A cause has taken
+ *  donations out since its last proof, so a proof is due, unless the test says otherwise. */
+const PROOF_DUE = { state: "Open", withdrawn: 100n, feeBase: 100n, incomeHeld: 5n, incomeClaimable: 0n } as const;
+type Row = Record<string, unknown>;
+const NOW = Date.parse("2026-12-24T01:00:00Z"), DAY = 86_400_000;
+const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
+async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}) {
+  const tables: Record<string, Row[]> = { monitoring_digests: [], ...given }, selected: string[] = [];
+  const from = (table: string) => {
+    const keep: ((row: Row) => boolean)[] = [];
+    let head = false, most = Infinity, by = "";
+    const answer = () => {
+      const rows = (tables[table] ?? []).filter(row => keep.every(passes => passes(row))).toSorted((a, b) => String(a[by]).localeCompare(String(b[by])));
+      return { data: head ? null : rows.slice(0, most), count: rows.length, error: tables[table] ? null : { message: "down" } };
+    };
+    const query = {
+      select(columns: string, options?: { head?: boolean }) { selected.push(`${table}: ${columns}`); head = !!options?.head; return query; },
+      eq(column: string, value: unknown) { keep.push(row => row[column] === value); return query; },
+      in(column: string, values: unknown[]) { keep.push(row => values.includes(row[column])); return query; },
+      gte(column: string, value: string) { keep.push(row => String(row[column]) >= value); return query; },
+      order(column: string) { by = column; return query; }, limit(count: number) { most = count; return query; },
+      lt: () => query, delete: () => query, abortSignal: () => query,
+      async insert() { return { error: null }; },
+      async maybeSingle() { return { data: answer().data?.[0] ?? null, error: null }; },
+      then: (resolve: (value: unknown) => unknown) => resolve(answer()),
+    };
+    return query;
+  };
+  let message = "";
+  class Clock extends Date {
+    constructor(...args: unknown[]) { if (args.length) super(...args as [number]); else super(NOW); }
+    static now() { return NOW; }
+  }
+  const load = appRequire({ globals: { process: { env: {} }, Date: Clock }, stubs: {
+    "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
+    "@/lib/server/causeCampaignV5": { async readCauseV5(id: bigint) {
+      if (!campaigns[`v5-${id}`]) throw new Error("RPC down");
+      return { contractId: "C", campaign: { id, createdAt: BigInt(NOW - 60 * DAY) / 1000n, ...PROOF_DUE, ...campaigns[`v5-${id}`] } };
+    } },
+    "@/lib/server/causeCampaignV2": { async readCauseV2Campaign() { throw new Error("RPC down"); } },
+    "@/lib/server/landingStats": { readLandingStats: async () => null }, "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null },
+    "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
+    "@/lib/server/adminDirectory": { loadAdminDirectory: async () => { throw new Error("down"); } },
+    "@/lib/server/telegram": { async sendTelegram(text: string) { message = text; return { ok: true, configured: true }; } },
+  } });
+  const run = await load<typeof import("../lib/server/dailyDigest.ts")>("@/lib/server/dailyDigest").runDailyDigest(new Date(NOW));
+  assert.equal(run.ok, true);
+  return { message, selected };
+}
+
+test("the digest names each reported Cause v5 cause with the days its fee and tips stay held, and never what a report says", async () => {
+  const report = (cause_id: string, age: number, status = "received"): Row => ({ id: "r", cause_id, status, created_at: daysAgo(age), details: "SECRET STORY", reporter_id: "SECRET REPORTER", reason: "fraud" });
+  const { message, selected } = await runDigest({ cause_reports: [
+    report("v5-1", 1), report("v5-2", 22, "under_review"), report("v5-3", 23),
+    // The oldest report still open starts the count; one the team closed starts nothing.
+    report("v5-4", 2, "under_review"), report("v5-4", 10), report("v5-4", 21, "no_action"), report("v5-5", 3, "resolved"),
+    // Nothing left to hold: the cause was stopped, or the report is about a cause from before this one was launched.
+    report("v5-6", 4, "under_review"), report("v5-7", 61),
+    report("v5-8", 5), report("v4-3", 5), report("9", 5),
+  ] }, Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(id => [`v5-${id}`, id === 6 ? { state: "Frozen" as const } : {}])));
+  assert.equal(message.split("\n").find(line => line.includes("tertahan laporan")), "   Pencairan yang tertahan laporan: v5-8 (belum tersedia), v4-3 (belum tersedia), "
+    + "v5-3 (lewat hari ke-23, bukti sudah bisa diposting), v5-2 (penarikan dihentikan, fee dan tip tertahan 1 hari lagi), "
+    + "v5-4 (penarikan dihentikan, fee dan tip tertahan 13 hari lagi), v5-1 (fee dan tip tertahan 22 hari lagi)");
+  assert.doesNotMatch(message, /SECRET|fraud/);
+  assert.deepEqual(selected.filter(read => read.startsWith("cause_reports") && /details|reason|reporter|evidence|\*/.test(read)), [], "the digest never reads them either");
+  // The digest counts the days the way the server that refuses the proof does.
+  for (const [id, age] of [[1, 1], [2, 22], [3, 23]] as const)
+    assert.equal(proofBlock(PROOF_DUE as Partial<CauseV5Campaign> as CauseV5Campaign, { rows: [], passkey: false, nowSeconds: BigInt(NOW) / 1000n,
+      reports: { oldest: BigInt(NOW - age * DAY) / 1000n, underReview: false } }) === "open_report", new RegExp(`v5-${id} \\([^)]*tertahan`).test(message), `day ${age}`);
+});
+
+test("the digest never calls money held that the organizer can claim, or that is not there yet", async () => {
+  const nothingHeld = { feeBase: 0n, incomeHeld: 0n };
+  const causes: Record<string, Partial<CauseV5Campaign>> = {
+    // The photos are posted: nothing waits for a proof any more, and the claim never asks about reports.
+    "v5-1": { ...nothingHeld, incomeClaimable: 5n }, "v5-2": { ...nothingHeld, incomeClaimable: 5n },
+    // Nothing was ever taken out, without and with a tip: there is nothing to post a proof of.
+    "v5-3": { ...nothingHeld, withdrawn: 0n }, "v5-4": { ...nothingHeld, withdrawn: 0n }, "v5-5": { feeBase: 0n, withdrawn: 0n },
+    // Taken out again after a proof: the new part waits, the part before it does not.
+    "v5-6": { incomeClaimable: 7n },
+  };
+  const report = (cause_id: string, age: number, status = "received"): Row => ({ cause_id, status, created_at: daysAgo(age) });
+  const { message } = await runDigest({ cause_reports: [report("v5-1", 1), report("v5-2", 1, "under_review"), report("v5-3", 24), report("v5-4", 24, "under_review"), report("v5-5", 1), report("v5-6", 1)] }, causes);
+  assert.equal(message.split("\n").find(line => line.includes("tertahan laporan")), "   Pencairan yang tertahan laporan: "
+    + "v5-2 (penarikan dihentikan, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal), v5-4 (penarikan dihentikan), "
+    + "v5-6 (fee dan tip tertahan 22 hari lagi, fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal)");
+});
+
+test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {
+  const gift = (confirmed_at: string): Row => ({ action: "donate", status: "confirmed", owner_id: "a", contract_id: pinnedUsdcIds().v5, amount_stroops: "50000000", confirmed_at });
+  const { message } = await runDigest({ cause_campaign_v1_operations: [], cause_campaign_v2_operations: [gift(daysAgo(0.5)), gift(daysAgo(2))] });
+  assert.match(message, /Donasi 24 jam: 1 donasi · \$5,00 USDC · 1 donatur/);
 });
 
 test("amounts are exact seven-decimal integers, never floats", () => {

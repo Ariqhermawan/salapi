@@ -283,6 +283,18 @@ test("the web version shows a table by day, the History of the picked row's othe
   assert.equal(history(), undefined);
   h.unmount();
 });
+test("the web version's panel is told the picked gift's own USDC cause, by its deployment and its number", () => {
+  const causeOf = (type: "campaign-donation" | "campaign-refund", causeVersion: 1 | 2 | 3 | 4 | 5) => {
+    const h = mount({ web: true, kept: pageResult([{ ...item("25791987282128897:sac-0", "sent"), asset: USDC_ACTIVITY_ASSET,
+      context: { type, contractId: "C" + "A".repeat(55), referenceId: "1", title: "A cause", causeVersion } }]) });
+    const cause = nodes(h.tree).find(node => node.type === "WebActivityHistory")!.props.cause;
+    h.unmount();
+    return cause;
+  };
+  assert.deepEqual(([3, 4, 5] as const).map(version => causeOf("campaign-donation", version)), ["v3-1", "v4-1", "v5-1"]);
+  // An XLM cause, and a refund, keep the plain History.
+  assert.deepEqual([causeOf("campaign-donation", 1), causeOf("campaign-donation", 2), causeOf("campaign-refund", 5)], [null, null, null]);
+});
 test("a signed-out viewer sees sign-in without any personal-history lookup", async () => {
   const h = mount();
   h.authRequests[0].resolve({ data: { user: null }, error: { name: "AuthSessionMissingError" } });

@@ -227,7 +227,9 @@
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) .screen { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto auto 1fr; align-items: start; gap: 0 32px; width: var(--web-col); min-height: 0; margin: 0 auto; padding: 24px 0 48px; }
   :global(html[data-view="web"]) .top { position: relative; grid-column: 1 / -1; gap: 16px; padding: 0 0 24px; }
-  :global(html[data-view="web"]) .top h1 { font-size: 32px; line-height: 40px; letter-spacing: -.02em; }
+  /* The cause's name, of any length, stands beside the menu in the web pages' 56 px row: Back and the photo take 116 px of its room. */
+  :global(html[data-view="web"]) .top h1 { max-width: calc(var(--web-title) - 116px); margin-right: auto; -webkit-line-clamp: none; overflow-wrap: anywhere; }
+  :global(html[data-view="web"]) .top > .thumb { margin-block: 6px; }
   :global(html[data-view="web"]) .rail { grid-column: 1; }
   :global(html[data-view="web"]) .pageProblem { grid-column: 1; }
   :global(html[data-view="web"]) .aside { grid-column: 2; grid-row: 2 / span 2; position: sticky; top: 24px; display: grid; gap: 16px; }
@@ -239,7 +241,10 @@
 }
 .asideRow { display: flex; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--sl-line); color: var(--sl-sub); font: 400 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .asideRow > b { color: var(--sl-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
-@media (min-width: 1416px) and (pointer: fine) { :global(html[data-view="web"]) .top > button:first-child { position: absolute; top: 4px; left: -52px; } }
+@media (min-width: 1416px) and (pointer: fine) {
+  :global(html[data-view="web"]) .top > button:first-child { position: absolute; top: 8px; left: -52px; }
+  :global(html[data-view="web"]) .top h1 { max-width: calc(var(--web-title) - 60px); }
+}
 
 @media (hover: hover) and (pointer: fine) {
   .source:hover:not(:disabled) { border-color: var(--sl-primary); }

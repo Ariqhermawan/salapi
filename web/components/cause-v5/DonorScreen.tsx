@@ -15,7 +15,6 @@ import CauseBudget from "@/components/cause/CauseBudget";
 import CauseDonorComments from "@/components/cause/CauseDonorComments";
 import { CauseFeeRow, CauseOrganizerCard } from "@/components/cause/CauseFacts";
 import { CauseGallery, CauseSheet, CauseToast, LastDayClock, LocalDate, useAppFrame, useCauseToast } from "@/components/cause/CauseParts";
-import CauseHistory from "@/components/cause/CauseHistory";
 import CausePartnerCard from "@/components/cause/CausePartner";
 import CausePosterSheet from "@/components/cause/CausePosterSheet";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
@@ -28,8 +27,8 @@ import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { PoweredBy } from "@/components/wallet/WalletKit";
 import styles from "@/components/cause/CauseSource.module.css";
 import { drawCausePoster } from "@/lib/cause-poster";
+import { causeV5Activity } from "@/lib/cause-v5-card";
 import type { CauseV5PublicView, CauseV5RefundActions } from "@/lib/cause-v5-view";
-import { causeV5History } from "@/lib/cause-history";
 import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
@@ -38,6 +37,7 @@ import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
+import MoneyWent, { galleryLabels } from "./MoneyWent";
 import RefundCard, { type RefundStatus } from "./RefundCard";
 
 const TABS = ["Activity", "Proof"] as const;
@@ -180,8 +180,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
     {!web && <CauseDonorComments routeId={routeId} preview={3} className={`${styles.card} ${styles.mt3} ${styles.comments}`}
       onSeeAll={() => { setTab("Activity"); tabsRef.current?.scrollIntoView({ block: "start" }); }} />}
   </>;
-  const gifts = { donations: (view.gifts ?? []).map(gift => ({ id: gift.hash, donor: gift.donor, donorPhotoUrl: gift.donorPhotoUrl ?? undefined, grossStroops: gift.amountUnits,
-    amountUsd: null, confirmedAt: new Date(gift.at).toISOString(), transactionHash: gift.hash })), donationsAvailable: view.gifts !== null, updates: [], updatesAvailable: true };
+  const gifts = causeV5Activity(view);
 
   return <>
     <main className={styles.screen} data-testid="cause-v5-detail" data-web-wide={web || undefined} data-web-cause={web || undefined}>
@@ -270,29 +269,4 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
     </CauseSheet>
     <CauseToast message={toast.message} open={toast.open} />
   </>;
-}
-
-function galleryLabels(t: ReturnType<typeof useCauseCopy>, dialog: string, video?: string) {
-  return { dialog, close: t("Close photos"), previous: t("Previous photo"), next: t("Next photo"), ...(video ? { video } : {}),
-    count: (n: number, total: number) => t("{n} of {total}", { n, total }), photo: (n: number, total: number) => t("Photo {n} of {total}", { n, total }) };
-}
-
-/** Board Y4: every withdrawal and every set of photos, newest first. The money in another currency is not shown: the
- *  receipt in the photos has it, and Salapi does not read it. */
-function MoneyWent({ view }: { view: CauseV5PublicView }) {
-  const v = causeV5GiveCopy(useCauseLocale());
-  const items = causeV5History({ withdrawals: view.withdrawals ?? [], proofs: view.proofs ?? [] });
-  return <section className={styles.card} aria-labelledby="cause-v5-money" data-testid="cause-v5-money">
-    <h2 id="cause-v5-money" className={styles.cardTitle}>{v("Where the money went")}</h2>
-    <p className={`${styles.paraSm} ${styles.sub}`}>{v("The organizer withdraws to an exchange to get local money, then posts photos of what it bought.")}</p>
-    <div className={`${styles.proofStats} ${styles.mt3}`}>
-      <div className={styles.stat}><p className={styles.statLabel}>{v("In the cause now")}</p><p className={styles.statTotal}>{formatUsdcList(view.poolUnits)}</p></div>
-      <div className={styles.stat}><p className={styles.statLabel}>{v("Withdrawn so far")}</p><p className={styles.statTotal}>{formatUsdcList(view.withdrawnUnits)}</p>
-        {view.withdrawnUnits !== "0" && <p className={styles.statLine}>{v("Fees included")}</p>}</div>
-    </div>
-    {view.withdrawals === null && <p className={`${styles.paraSm} ${styles.sub} ${styles.mt3}`} role="status">{v("The withdrawals could not be read. Refresh the page in a moment.")}</p>}
-    {view.proofs === null && <p className={`${styles.paraSm} ${styles.sub} ${styles.mt3}`} role="status">{v("The photos could not be read. Refresh the page in a moment.")}</p>}
-    {view.withdrawals?.length === 0 && view.withdrawnUnits === "0" && <p className={`${styles.paraSm} ${styles.sub} ${styles.mt3}`}>{v("Nothing has been withdrawn yet.")}</p>}
-    {items.length > 0 && <div className={styles.mt3}><CauseHistory items={items} none="" network={view.network} /></div>}
-  </section>;
 }
