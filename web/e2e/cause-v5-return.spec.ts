@@ -28,6 +28,7 @@ async function open(page: Page, locale: string, sample: string, answers = "") {
     require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/RefundCard').default,
       { routeId: 'v5-1', stopped: true, quiet: false, status: sample.refundStatus('${sample}'), actions, onToast: text => { window.asked.push('toast'); } }));` });
 }
+const TIP_CUT = "The 2% Salapi took from a tip when you gave it does not come back.";
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: string[] }).asked);
 const card = (page: Page) => page.getByTestId("cause-v5-refund");
 async function confirm(page: Page) {
@@ -52,6 +53,15 @@ for (const locale of LOCALES) test(`one amount, one review and one button take b
   await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$5.8333334" }));
   await expect(card(page).getByRole("link", { name: r("See receipt") })).toHaveCount(2);
   expect((await asked(page)).filter(call => !/^activity/.test(call))).toEqual(["prepareRefund", "confirmRefund", "takeReturn", "refundStatus", "toast"]);
+});
+
+for (const locale of LOCALES) test(`tips that come back beside a gift, or beside a stopped withdrawal, say what was already taken from them (${locale})`, async ({ page }) => {
+  for (const [sample, says] of [["frozen", true], ["frozen-back", true], ["frozen-backonly", false], ["closed", false]] as const) {
+    await open(page, locale, sample);
+    await expect(card(page).getByRole("button")).toBeVisible();
+    await expect(card(page).getByText(causeV5RefundCopy(locale)(TIP_CUT))).toHaveCount(says ? 1 : 0);
+    await page.unrouteAll();
+  }
 });
 
 test("without anything left in the contract, their part of the stopped withdrawal is reviewed and taken alone", async ({ page }) => {

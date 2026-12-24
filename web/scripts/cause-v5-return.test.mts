@@ -253,6 +253,16 @@ test("refused or failed on Stellar: nothing moved, the donor is told so, and the
   }
 });
 
+test("a payment back the fee sponsor refuses never left: the donor is told so, and nobody waits for it to expire", async () => {
+  const w = await stopped();
+  w.chain.sponsorRefuses = true;
+  assert.equal(await code(take(w, A)), "network_fee");
+  assert.deepEqual(await backOf(w, A), ["285000000", "waiting"]);
+  w.chain.sponsorRefuses = false;
+  assert.deepEqual([(await taken(w, B)).state, (await taken(w, A)).state], ["confirmed", "confirmed"]);
+  assert.deepEqual(paid(w), [[B, "19.0000000"], [A, "28.5000000"]]);
+});
+
 test("a node that has not seen the last payment yet is not asked to send one that could never land", async () => {
   const w = await stopped(); // The exchange payment failed on Stellar: its number is used.
   w.chain.behind = 1n;

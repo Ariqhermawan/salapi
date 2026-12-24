@@ -171,6 +171,11 @@ export function savePartPayment(part: CauseV5Part, payment: { hash: string; inne
     payment_sequence: payment.sequence, payment_max_time: payment.maxTime });
 }
 
+/** A saved payment that never left: this part waits again at once, and the next one uses the number this was built on. */
+export function partNeverLeft(part: CauseV5Part) {
+  return advance(part, { status: "waiting" });
+}
+
 /** Asks Stellar what became of a payment to a donor and records the answer. It never sends anything. */
 export async function settlePart(part: CauseV5Part, causeWallet: string): Promise<CauseV5Part> {
   if (part.status !== "paying" || part.hash === null || part.sequence === null || part.maxTime === null) return part;

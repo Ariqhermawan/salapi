@@ -174,6 +174,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
         : offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. Nothing is taken off now, but the 2% Salapi took from a tip when you gave it does not come back.")
         : stopped ? r("Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.")
           : r("Your part of what was never withdrawn, after 2% to Salapi.")}</p>
+      {offer && offer.incomeUnits !== "0" && (offer.shareUnits !== "0" || returning > 0n) && <p className={styles.small}>{r("The 2% Salapi took from a tip when you gave it does not come back.")}</p>}
       {offer && <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>}
       {unread}
       {!review && trouble}

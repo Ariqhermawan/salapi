@@ -29,15 +29,15 @@ export function ReviewRows({ to, amount, ex }: { to: Pick<CauseV5IncomeSend, "ex
 
 type Props<Task extends string> = {
   title: string; note: string; labelledBy: string;
-  /** Whether a view still offers this payment. When it doesn't, its card says what became of it. */
-  waits: (view: CauseV5OrganizerView) => boolean;
+  /** Whether this payment's card says by itself, from a view, what became of it (lib/cause-v5-form.ts). */
+  cardTells: (view: CauseV5OrganizerView) => boolean;
   /** What the page is doing now, and its name for paying this. */
   busy: string | null; task: Task; act: Act<"review" | Task>;
   prepare: () => Promise<CauseV5AgainReview | CauseV5Failure>; confirm: (intentId: string) => Promise<Answer>;
   problem: ScreenProblem | null; open: boolean; setOpen: (open: boolean) => void;
 };
 
-export default function SendAgain<Task extends string>({ title, note, labelledBy, waits, busy, task, act, prepare, confirm, problem, open, setOpen }: Props<Task>) {
+export default function SendAgain<Task extends string>({ title, note, labelledBy, cardTells, busy, task, act, prepare, confirm, problem, open, setOpen }: Props<Task>) {
   const { t, clock } = useCauseV5();
   const [review, setReview] = useState<CauseV5AgainReview | null>(null);
   /** The review can't be sent any more: its 2 minutes ran out, or a Confirm used it. The next one is asked for first. */
@@ -45,7 +45,7 @@ export default function SendAgain<Task extends string>({ title, note, labelledBy
   const [asking, setAsking] = useState(false);
   const sending = busy === task;
   const ex = exchangeName(t, review?.exchange ?? "other", review?.practice ?? false), amount = money(review?.amountUnits ?? "0");
-  const told = (answer: Answer): Answer => !answer.ok && answer.view && !waits(answer.view) ? { ok: true, view: answer.view } : answer;
+  const told = (answer: Answer): Answer => !answer.ok && answer.view && cardTells(answer.view) ? { ok: true, view: answer.view } : answer;
 
   async function ask() {
     let next: CauseV5AgainReview | null = null;
@@ -75,7 +75,7 @@ export default function SendAgain<Task extends string>({ title, note, labelledBy
   const wrong = sending ? null : problem ?? (over === "late" ? "expired" : null);
   return <>
     <WalletButton busy={asking && !open} disabled={busy !== null} onClick={() => void ask()}>{t("Send again")}</WalletButton>
-    <WalletSheet open={open && review !== null} title={title} labelledBy={labelledBy} closeLabel={t("Close")} closeDisabled={sending} onClose={() => setOpen(false)}
+    <WalletSheet open={open && review !== null} title={title} labelledBy={labelledBy} closeLabel={t("Close")} closeDisabled={sending || asking} onClose={() => setOpen(false)}
       footer={review && (sending || !over) ? <WalletButton busy={sending} onClick={() => void send(review.intentId)}>{sending ? t("Sending…") : t("Send {amount} to {ex}", { amount, ex })}</WalletButton>
         : <WalletButton busy={asking} onClick={() => void ask()}>{t("Try again")}</WalletButton>}>
       {review ? <div className={styles.sheet}>

@@ -72,6 +72,8 @@ test("a memo in the address field and an address missing on this network each sa
   assert.match(problemText(t, "no_account", "Binance", PREVIEW_ADDRESS), /no account at this address on Stellar yet/);
   assert.match(problemText(t, "no_trustline", "your exchange", PREVIEW_ADDRESS, true), /isn't set up to hold USDC on Stellar Testnet/);
   assert.match(problemText(t, "no_trustline", "Binance", PREVIEW_ADDRESS), /isn't set up to hold USDC/);
+  // Where the fee and tips go there is no field to mend: never "copy it again" or "add the number".
+  assert.match(problemText(t, "saved_address", "Binance"), /^The saved address at Binance can't receive USDC right now\. Nothing was sent there\. .*Personal/);
 });
 
 test("the amount someone types is what the exchange receives, between $15.00 and everything", () => {

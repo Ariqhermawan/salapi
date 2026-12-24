@@ -218,7 +218,7 @@ test("a payment that failed on Stellar goes again on the next number", async () 
   assert.equal(paid(w).length, 1);
 });
 
-test("a payment the sponsor refused after it was saved waits for its expiry too, then goes on the same number", async () => {
+test("a payment Stellar refused after it was saved waits for its expiry too, then goes on the same number", async () => {
   const w = world();
   w.chain.forward = "refused";
   const id = (await withdraw(w)).withdrawals[0].id;
@@ -228,6 +228,48 @@ test("a payment the sponsor refused after it was saved waits for its expiry too,
   assert.equal(await code(sendAgain(w, id)), "ok");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"]);
   assert.equal(paid(w).length, 1);
+});
+
+test("a payment the fee sponsor refuses never left: it waits again at once, the reason is given, and one tap later it pays once", async () => {
+  const w = world();
+  w.chain.afterWithdraw = () => { w.chain.sponsorRefuses = true; };
+  assert.equal(state(await withdraw(w)), "not_sent", "not \"checking\": Stellar never saw it");
+  w.chain.now += 1n;
+  const refused = await sendAgain(w);
+  assert.deepEqual([refused.ok || refused.code, state(refused.view), w.rows()[0].status, w.chain.forwards.length], ["network_fee", "not_sent", "held", 0]);
+  // Nothing has to expire first: another address, or the same one, right away.
+  const elsewhere = await newAddress(w, ELSEWHERE);
+  assert.ok(elsewhere.ok);
+  assert.equal(state((await w.actions.causeV5ConfirmAddress(elsewhere.intentId)).view), "not_sent");
+  Object.assign(w.chain, { sponsorRefuses: false, now: w.chain.now + 1n });
+  assert.equal(await code(sendAgain(w)), "ok");
+  assert.deepEqual([w.chain.forwards.map(transaction => transaction.sequence), w.chain.exchangePayments.map(({ to }) => to)], [["42"], [ELSEWHERE.address]], "every try was for the one number it was given");
+});
+
+test("when the withdrawal worked and the payment after it was refused at once, the card says why", async () => {
+  const stops: Array<[string, (w: ReturnType<typeof world>) => void]> = [
+    ["network_fee", w => { w.chain.sponsorRefuses = true; }], ["no_trustline", w => { w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline"); }],
+    ["under_review", w => { report(w, "under_review"); }], ["frozen", w => { Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); }],
+  ];
+  for (const [reason, stop] of stops) {
+    const w = world();
+    w.chain.afterWithdraw = () => stop(w);
+    const view = await withdraw(w);
+    assert.deepEqual([state(view), view.withdrawals[0].refused], ["not_sent", reason]);
+    assert.equal((await w.actions.causeV5Reconcile("v5-7")).view?.withdrawals[0].refused, undefined, "a later look at the page does not repeat what may be over");
+  }
+  // The same after naming another address. The one before it, that arrived, is left alone.
+  const w = world();
+  await withdraw(w);
+  await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
+  w.chain.forward = "failed";
+  await withdraw(w, { grossUnits: (20n * USD).toString() });
+  const ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  w.chain.sponsorRefuses = true;
+  const { view } = await w.actions.causeV5ConfirmAddress(ready.intentId);
+  assert.deepEqual(view?.withdrawals.map(row => [row.state, row.refused]), [["not_sent", "network_fee"], ["arrived", undefined]]);
+  assert.equal((await withdraw(world())).withdrawals[0].refused, undefined);
 });
 
 test("a payment whose number something else used is never sent again by the app", async () => {

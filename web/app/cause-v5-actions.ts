@@ -12,7 +12,7 @@ import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
 import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
-import { destinationRefusal, practiceExchange, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { destinationRefusal, practiceExchange, savedAddressRefusal, type ExchangeDestination } from "@/lib/server/causeV5Destination";
 import { closeClaim, keepIncome, readIncomeSend, requireIncomeReady, saveIncomeSend, sendIncome, settleIncomeSend } from "@/lib/server/causeV5Income";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
@@ -156,6 +156,15 @@ async function forward(row: CauseV5WithdrawalRow, causeWallet: string): Promise<
   return now?.status === "forwarding" ? settled(now, causeWallet, landed) : now ?? row;
 }
 
+/** The page after a Confirm that may have moved money. A payment to the exchange `refused` at once is no failure of that
+ *  Confirm: the card of the money that waits says why it went no further. */
+async function pageAfterForward(routeId: string, refused: CauseV5ActionCode | undefined): Promise<CauseV5ViewResult> {
+  const page = await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+  if (!refused || !page.ok || page.view.withdrawals[0]?.state !== "not_sent") return page;
+  const [last, ...earlier] = page.view.withdrawals;
+  return { ok: true, view: { ...page.view, withdrawals: [{ ...last, refused }, ...earlier] } };
+}
+
 export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5ViewResult> {
   let routeId: string | undefined;
   try {
@@ -182,12 +191,13 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
       withdrawInnerHash: Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex") });
     if (!row) throw new CauseV5Refusal("withdrawal_in_flight");
     // From here the money may move, so whatever happens next is told by the saved row, never by an error.
+    let refused: CauseV5ActionCode | undefined;
     try {
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       const now = await settled(row, campaign.causeWallet, sent.ok);
       if (now.status === "held") await forward(now, campaign.causeWallet);
-    } catch (error) { failure(error); }
-    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    } catch (error) { refused = failure(error).code; }
+    return await pageAfterForward(routeId, refused);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -330,8 +340,9 @@ export async function causeV5ConfirmAddress(intentId: string): Promise<CauseV5Vi
       practice: practiceExchange(row.ownerId)?.address === to.address });
     if (!moved) throw new CauseV5Refusal("checking");
     // From here the money may move, so whatever happens next is told by the saved row, never by an error.
-    try { await forward(moved, cause.campaign.causeWallet); } catch (error) { failure(error); }
-    return await latest(routeId).catch(() => ({ ok: false as const, code: "checking" as const }));
+    let refused: CauseV5ActionCode | undefined;
+    try { await forward(moved, cause.campaign.causeWallet); } catch (error) { refused = failure(error).code; }
+    return await pageAfterForward(routeId, refused);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }
 
@@ -374,7 +385,7 @@ function stepReview(routeId: string, { contractId, campaign }: OrganizerCause, p
 async function checkedIncomeDestination(cause: OrganizerCause): Promise<CauseV5WithdrawalRow> {
   const to = incomeDestination(cause.rows ?? [], cause.campaign.id);
   if (!to) throw new CauseV5Refusal("address_not_confirmed");
-  const refusal = await destinationRefusal({ exchange: to.exchange, address: to.destination, memo: to.memo }, ownWallets(cause), cause.campaign.incomeClaimable);
+  const refusal = await savedAddressRefusal({ exchange: to.exchange, address: to.destination, memo: to.memo }, ownWallets(cause), cause.campaign.incomeClaimable);
   if (refusal) throw new CauseV5Refusal(refusal);
   return to;
 }

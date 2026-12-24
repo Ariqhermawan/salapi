@@ -7,7 +7,7 @@ import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
-import { destinationRefusal } from "@/lib/server/causeV5Destination";
+import { savedAddressRefusal } from "@/lib/server/causeV5Destination";
 import { organizerStepFailed } from "@/lib/server/causeV5Operations";
 import { networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
@@ -175,7 +175,7 @@ async function seenSequence(address: string, sequence: bigint): Promise<boolean>
 /** Refuses what the exchange can't take now. Unless the claim `justLanded`, the money has been in Personal for a while, so
  *  whether it is still there is read too: a payment it cannot cover would only fail. */
 export async function requireIncomeReady(row: CauseV5IncomeRow, causeWallet: string, justLanded = false): Promise<void> {
-  const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, causeWallet], row.amount ?? 0n);
+  const refusal = await savedAddressRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, causeWallet], row.amount ?? 0n);
   if (refusal) throw new CauseV5Refusal(refusal);
   if (justLanded) return;
   const account = await readTestnetAccount(row.walletAddress);

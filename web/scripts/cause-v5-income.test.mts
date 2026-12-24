@@ -271,14 +271,21 @@ test("a stopped or reviewed cause sends nothing to an exchange, and its open fee
 });
 
 test("an address that can't take the money any more is refused before the claim, and before the payment", async () => {
-  const before = await open();
-  before.chain.exchange.memoRequired = false;
-  before.chain.lines.set(EXCHANGE.publicKey(), "no_trustline");
-  assert.equal(await code(prepare(before)), "no_trustline");
+  // Whatever is wrong with the saved address, this page has no field to mend it: one answer, and the money can stay in Personal.
+  for (const line of ["no_account", "no_trustline", "unauthorized"] as const) {
+    const before = await open();
+    before.chain.lines.set(EXCHANGE.publicKey(), line);
+    assert.equal(await code(prepare(before)), "saved_address", line);
+  }
+  const asks = await open();
+  asks.rows()[0].memo = ""; asks.chain.exchange.memoRequired = true;
+  assert.equal(await code(prepare(asks)), "saved_address", "it started to ask for a memo");
+  asks.chain.horizonDown = true;
+  assert.equal(await code(prepare(asks)), "unavailable", "nobody could look");
   const w = await open();
   w.chain.afterClaim = () => { w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline"); };
   assert.equal(seenBy(await send(w)).income.last?.state, "not_sent");
-  assert.equal(await code(again(w)), "no_trustline");
+  assert.equal(await code(again(w)), "saved_address");
   w.chain.lines.clear();
   assert.equal(await code(again(w)), "ok");
   assert.deepEqual(landed(w), [PAID]);
@@ -412,7 +419,7 @@ test("a review of Send again from an older tab, or of a time before something st
     ["not_found", w => w.actions.causeV5KeepIncome(String(w.sends()[0].id))],
     ["frozen", w => Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now })], ["under_review", w => report(w, "under_review")],
     ["address_not_confirmed", async w => { w.chain.donated += 100n * USD; await withdraw(w, { memo: "4242" }); }],
-    ["no_trustline", w => w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline")],
+    ["saved_address", w => w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline")],
     ["not_in_personal", w => { w.chain.personal = AMOUNT - 1n; }],
     ["passkey_wallet", w => { w.tables.wallets[0].custody = "turnkey"; }],
     ["expired", w => Object.assign(w.viewer, { ownerId: STRANGER, address: key(9).publicKey() })],
@@ -452,7 +459,7 @@ test("no Confirm accepts a review of another kind", async () => {
 
 test("when the claim worked and the payment after it was refused at once, the card says why", async () => {
   const stops: Array<[string, (w: World) => void]> = [
-    ["network_fee", w => { w.chain.sponsorRefuses = true; }], ["no_trustline", w => { w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline"); }],
+    ["network_fee", w => { w.chain.sponsorRefuses = true; }], ["saved_address", w => { w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline"); }],
     ["under_review", w => { report(w, "under_review"); }], ["frozen", w => { Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); }],
   ];
   for (const [reason, stop] of stops) {

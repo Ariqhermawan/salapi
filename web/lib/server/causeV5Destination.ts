@@ -37,6 +37,13 @@ export async function destinationRefusal({ exchange, address, memo }: ExchangeDe
   } catch { return "unavailable"; }
 }
 
+/** The same for the saved address the fee and tips go to. Their page has no field for another address or a memo, so what
+ *  exactly is wrong with it is nothing the organizer can mend there. */
+export async function savedAddressRefusal(...asked: Parameters<typeof destinationRefusal>): Promise<"saved_address" | "unavailable" | null> {
+  const refusal = await destinationRefusal(...asked);
+  return refusal === null || refusal === "unavailable" ? refusal : "saved_address";
+}
+
 /**
  * The Testnet practice exchange: a real Testnet account the owner names (CAUSE_V5_PRACTICE_EXCHANGE), with a memo of
  * nine digits that is always the same for one organizer, as a real exchange gives. Null when none is named.

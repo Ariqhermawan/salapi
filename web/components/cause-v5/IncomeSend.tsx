@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { RiCheckLine, RiErrorWarningLine, RiTimeLine } from "@remixicon/react";
 import { WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { problemText, readBack, type ScreenProblem } from "@/lib/cause-v5-form";
+import { incomeTold, problemText, readBack, type ScreenProblem } from "@/lib/cause-v5-form";
 import type { CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult } from "@/lib/cause-v5-view";
 import { exchangeName } from "@/lib/i18n/cause-v5";
 import { formatUsdcList as money } from "@/lib/usdc-money";
@@ -55,10 +55,10 @@ export function IncomeStatus({ view, actions, busy, act, problem, open, setOpen 
       <p>{t("{amount} went to your Personal wallet. Salapi has not sent it on to {ex}.", { amount, ex })} {t("If you already sent it yourself, choose Keep it in Personal.")}</p>
       <p>{t("Address")} {ends(last.address)} · {last.memo ? t("memo {memo}", { memo: last.memo }) : t("no memo")}</p>
       {refused ? <p role="status">{refused}</p> : null}
-      {why ? <p>{why}</p> : <SendAgain title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income-again" busy={busy} task="again" act={act} waits={incomeWaits}
+      {why ? <p>{why}</p> : <SendAgain title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income-again" busy={busy} task="again" act={act} cardTells={incomeTold}
         note={t("Salapi sends this from your Personal wallet. If you already sent it to {ex} yourself, this sends it a second time.", { ex })}
         prepare={() => actions.prepareIncomeAgain(last.id)} problem={problem} open={open} setOpen={setOpen}
-        confirm={intentId => actions.confirmIncomeAgain(intentId).catch(() => readBack(actions, view.routeId, now => now.income.recordsAvailable && !incomeWaits(now)))} />}
+        confirm={intentId => actions.confirmIncomeAgain(intentId).catch(() => readBack(actions, view.routeId, incomeTold))} />}
       <WalletButton kind="secondary" busy={busy === "keep"} disabled={busy !== null} onClick={() => void act("keep", () => actions.keepIncome(last.id))}>{t("Keep it in Personal")}</WalletButton>
     </div> : last?.state === "failed" ? <p className={cx(styles.small, styles.warn)} role="status">{t("That didn't go through. Your fee and tips are still here.")}</p>
       : last?.state === "unknown_amount" ? <p className={cx(styles.small, styles.warn)} role="status">{t("Your fee and tips went to your Personal wallet, but we couldn't read the exact amount, so Salapi won't send them on to {ex}. You can withdraw them from Home.", { ex })}</p> : null}

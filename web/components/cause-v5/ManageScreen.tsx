@@ -10,7 +10,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText, readBack, shownSteps, unknownYet, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, shownSteps, unknownYet, withdrawalMark, withdrawalTold, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import { donationsOpen } from "@/lib/cause-v5-settings";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
@@ -85,7 +85,8 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   const checking = last?.state === "checking" || unanswered;
   const reading = unanswered || unknownYet(view);
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
-  const sheetFor = (kind: "send" | "resend" | "again") => ({ problem, open: sheet === kind, setOpen: (open: boolean) => { setProblem(null); setSheet(open ? kind : null); } });
+  // A review that took a while to come opens over nothing the organizer opened meanwhile, and closes only its own sheet.
+  const sheetFor = (kind: "send" | "resend" | "again") => ({ problem, open: sheet === kind, setOpen: (open: boolean) => { setProblem(null); setSheet(now => open ? now ?? kind : now === kind ? null : now); } });
 
   async function act(kind: NonNullable<typeof busy>, work: () => Promise<Answer>): Promise<boolean> {
     setBusy(kind); setProblem(null);
@@ -147,7 +148,8 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
-      <SendAgain title={t("Check before you send")} labelledBy="v5-resend" note={t("This repeats only the last payment, to the same address.")} busy={busy} task="send" act={act} waits={withdrawalWaits}
+      {last.refused ? <p role="status">{problemText(t, last.refused, ex)}</p> : null}
+      <SendAgain title={t("Check before you send")} labelledBy="v5-resend" note={t("This repeats only the last payment, to the same address.")} busy={busy} task="send" act={act} cardTells={withdrawalTold}
         prepare={() => actions.prepareSendAgain(last.id)} confirm={actions.confirmSendAgain} {...sheetFor("resend")} />
       <p>{t("This repeats only the last payment, to the same address.")}</p>
       <WalletButton kind="secondary" disabled={busy !== null} onClick={() => openWithdraw({ held: last })}>{t("Use a different address")}</WalletButton>

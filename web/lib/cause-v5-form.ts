@@ -1,6 +1,6 @@
 // What the withdraw sheets decide while someone types, before the server checks it again: pure and client-safe.
 import { classifyExchangeAddress, grossForArrival, parseExchangeMemo, withdrawSplit } from "./cause-v5-money.ts";
-import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
+import type { CauseV5ActionCode, CauseV5AddressCode, CauseV5Capability, CauseV5Exchange, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5ViewResult, CauseV5Withdrawal, CauseV5WithdrawRule } from "./cause-v5-view.ts";
 import { addressFromQr, otherNetwork } from "./qr-read.ts";
 import { USDC_UNITS_PER_CENT, usdTextToUsdcUnits } from "./usdc-money.ts";
 import type { CauseV5Copy } from "./i18n/cause-v5.ts";
@@ -37,6 +37,13 @@ export function withdrawalMark(view: Pick<CauseV5OrganizerView, "withdrawals">):
  *  payment on its way may be among them. */
 export const unknownYet = ({ withdrawals, income }: Pick<CauseV5OrganizerView, "withdrawals" | "income">): boolean =>
   withdrawals[0]?.state === "checking" || income.last?.state === "checking" || !income.recordsAvailable;
+
+/** Whether a card says by itself what became of money that waited to be sent: it does not wait any more, or the card names
+ *  why it still does. Records or reports that can't be read say neither, and then an answer keeps its own words. */
+const told = (read: boolean, state: string | undefined, can: CauseV5Capability | undefined): boolean =>
+  read && (state !== "not_sent" || can?.allowed === false && can.reason !== "unavailable");
+export const withdrawalTold = ({ recordsAvailable, withdrawals: [last], can }: CauseV5OrganizerView): boolean => told(recordsAvailable, last?.state, can.send);
+export const incomeTold = ({ income: { recordsAvailable, last } }: CauseV5OrganizerView): boolean => told(recordsAvailable, last?.state, last?.again);
 
 /** A photo or share confirm whose answer was lost: read the cause once. News of it is the answer; anything else stays
  *  `checking`, never "nothing was sent". */
@@ -92,6 +99,7 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "memo_invalid": return t("This memo is too long for Stellar. Copy it again from {ex}.", { ex });
     case "memo_leading_zero": return t("This memo starts with 0, and a number memo can't. Copy it again from {ex}.", { ex });
     case "memo_with_muxed": return t("This address starts with M, so the memo is already inside it. Leave the memo empty.");
+    case "saved_address": return t("The saved address at {ex} can't receive USDC right now. Nothing was sent there. Your Personal wallet can hold this money instead.", { ex });
     case "unavailable": return t("Stellar can't be checked right now. Nothing was sent. Try again in a moment.");
     case "unknown": return t("We lost the connection, so we don't know yet if this worked. Wait a moment, then check this page again.");
     case "expired": return t("This took too long, so nothing was sent. Check it and try again.");

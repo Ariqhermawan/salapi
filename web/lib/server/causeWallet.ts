@@ -8,8 +8,9 @@ import { type CauseForwardPayment, parsedCauseForwardPayment, prepareCauseForwar
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { destinationRefusal } from "@/lib/server/causeV5Destination";
-import { nextNumber, readPart, savePartPayment } from "@/lib/server/causeV5Returns";
-import { readReturning, readWithdrawal, saveForward } from "@/lib/server/causeV5Withdrawals";
+import { networkFeeRefused } from "@/lib/server/causeV5Request";
+import { nextNumber, partNeverLeft, readPart, savePartPayment } from "@/lib/server/causeV5Returns";
+import { forwardNeverLeft, readReturning, readWithdrawal, saveForward } from "@/lib/server/causeV5Withdrawals";
 import { setupUsdcTrustlineAs, signedPaymentHash, submitSignedPayment } from "@/lib/server/stellar";
 import { ensureWalletAccount } from "@/lib/server/userWallet";
 import { decryptSecret, encryptSecret } from "@/lib/server/walletCrypto";
@@ -147,16 +148,22 @@ async function walletOf(row: Pick<CauseV5WithdrawalRow, "ownerId" | "contractId"
   return wallet as ReadyWallet;
 }
 
-/** Signs one payment out of a cause wallet and submits it, only if `save` records its hashes first and answers that it may go.
- *  True when Stellar confirmed it. */
+/** Signs one payment out of a cause wallet and submits it, only if `save` records its hashes first and answers how to put the
+ *  row back should it never leave. True when Stellar confirmed it. */
 async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "source">, expectedSequence: bigint | null,
-  save: (payment: { hash: string; innerHash: string; sequence: string; maxTime: string }) => Promise<boolean>): Promise<boolean> {
+  save: (payment: { hash: string; innerHash: string; sequence: string; maxTime: string }) => Promise<(() => Promise<unknown>) | null>): Promise<boolean> {
   const payment = { source: wallet.public_key, ...to };
   const prepared = await prepareCauseForwardPayment({ ...payment, maxTimeSeconds: FORWARD_SECONDS, expectedSequence });
   const transaction = parsedCauseForwardPayment(prepared.xdr, { ...payment, hash: prepared.hash });
   transaction.sign(Keypair.fromSecret(secretOf(wallet)));
-  const saved = await save({ hash: signedPaymentHash(transaction), innerHash: prepared.hash, sequence: prepared.sequence, maxTime: prepared.maxTime });
-  return saved ? (await submitSignedPayment(transaction)).ok : false;
+  const putBack = await save({ hash: signedPaymentHash(transaction), innerHash: prepared.hash, sequence: prepared.sequence, maxTime: prepared.maxTime });
+  if (!putBack) return false;
+  const sent = await submitSignedPayment(transaction);
+  if (sent.ok || sent.hash) return sent.ok;
+  // Without a hash it never left (the sponsor refused the fee, say). The next one uses the same number, so even then only one could land.
+  await putBack();
+  if (networkFeeRefused(sent.error)) throw new CauseV5Refusal("network_fee");
+  return false;
 }
 
 /**
@@ -164,9 +171,9 @@ async function signAndSend(wallet: ReadyWallet, to: Omit<CauseForwardPayment, "s
  * memo come from the saved row, which has to stand as it was `reviewed` (forwardMark), and the payment's hashes are saved
  * before it is submitted: a request that loses that save sends nothing. The address is read again first: it may have
  * started to ask for a memo, or lost its USDC line, since the review. So is the cause, last of all: Salapi may have stopped
- * it while the payment was signed. True when Stellar confirmed the payment. Any other outcome is unknown here, a refusal at
- * sending included: the caller settles the row (lib/server/causeV5Withdrawals.ts), the only thing that makes it `held`
- * again.
+ * it while the payment was signed. True when Stellar confirmed the payment. One that never left is `held` again at once, and
+ * refused as "network_fee" when Salapi could not pay its fee. Any other outcome is unknown here: the caller settles the row
+ * (lib/server/causeV5Withdrawals.ts).
  */
 export async function sendCauseForward({ withdrawalId, ownerId, reviewed }: { withdrawalId: string; ownerId: string; reviewed: string }): Promise<boolean> {
   const row = await readWithdrawal(withdrawalId, ownerId);
@@ -176,9 +183,11 @@ export async function sendCauseForward({ withdrawalId, ownerId, reviewed }: { wi
   if (memo.type === "invalid") throw new Error(UNAVAILABLE);
   const refusal = await destinationRefusal({ exchange: row.exchange, address: row.destination, memo: row.memo }, [row.walletAddress, wallet.public_key], row.arrive);
   if (refusal) throw new CauseV5Refusal(refusal);
-  return signAndSend(wallet, { destination: row.destination, amountStroops: row.arrive, memo }, row.forwardSequence, async payment =>
+  return signAndSend(wallet, { destination: row.destination, amountStroops: row.arrive, memo }, row.forwardSequence, async payment => {
+    const saved = await saveForward(row, payment);
     // Saved and not sent, it expires within minutes, and then the money is known to be in the cause wallet still.
-    await saveForward(row, payment) !== null && await readCauseV5(row.campaignId).then(cause => cause?.campaign.frozenAt === null, () => false));
+    return saved && await readCauseV5(row.campaignId).then(cause => cause?.campaign.frozenAt === null, () => false) ? () => forwardNeverLeft(saved) : null;
+  });
 }
 
 /**
@@ -192,5 +201,5 @@ export async function sendCauseReturn({ returnId }: { returnId: string }): Promi
   const withdrawal = part?.status === "waiting" ? await readReturning(part.withdrawalId) : null;
   if (!part?.wallet || !withdrawal) return false;
   return signAndSend(await walletOf(withdrawal), { destination: part.wallet, amountStroops: part.units, memo: { type: "none" } }, await nextNumber(withdrawal),
-    async payment => await savePartPayment(part, payment) !== null);
+    async payment => { const saved = await savePartPayment(part, payment); return saved && (() => partNeverLeft(saved)); });
 }

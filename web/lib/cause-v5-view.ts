@@ -141,6 +141,8 @@ export type CauseV5Withdrawal = {
   practice: boolean;
   address: string;
   memo: string;
+  /** Why a `not_sent` one went no further just now, only in the answer to the Confirm that took it out or changed its address. */
+  refused?: CauseV5ActionCode;
   /** The payment to the exchange, for "See receipt". Null until it is known to have landed. */
   hash: string | null;
 };
@@ -363,6 +365,8 @@ export type CauseV5AddressCode =
 
 export type CauseV5ActionCode =
   | CauseV5AddressCode | CauseV5BlockReason
+  /** The confirmed address the fee and tips go to can't take them now. */
+  | "saved_address"
   | "signed_out" | "not_found" | "invalid_amount" | "note_required" | "note_too_long" | "expired" | "not_sent" | "not_in_personal"
   | "checking" | "network_fee" | "too_many_reviews" | "invalid_photos";
 export type CauseV5Failure = { ok: false; code: CauseV5ActionCode; view?: CauseV5OrganizerView };

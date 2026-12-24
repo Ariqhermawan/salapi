@@ -118,7 +118,7 @@ test("only causeWallet.ts, account deletion's row count and the migration name t
   assert.match(code, /sendCauseReturn\(\{ returnId \}: \{ returnId: string \}\)/);
   assert.equal(code.match(/\.sign\(/g)?.length, 1);
   assert.equal(code.match(/submitSignedPayment\(/g)?.length, 1);
-  assert.ok(code.indexOf("const saved = await save(") > 0 && code.includes("return saved ? (await submitSignedPayment("), "the hashes are saved before the payment is submitted, and one that could not be saved is not");
+  assert.match(code, /const putBack = await save\([^\n]*\n  if \(!putBack\) return false;\n  const sent = await submitSignedPayment\(/, "the hashes are saved before the payment is submitted, and one that could not be saved is not");
   for (const path of ["lib/server/causeWallet.ts", "lib/server/causeForwardPayment.ts"]) {
     assert.doesNotMatch(read(path), /console\./, path);
     assert.match(read(path), /^import "server-only";/, path);

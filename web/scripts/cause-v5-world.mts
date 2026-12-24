@@ -556,6 +556,7 @@ export function world(setup: Setup = {}) {
       const part = tables.cause_v5_returns.find(row => row.payment_hash === hashOf(transaction));
       if (part) {
         assert.ok(part.status === "paying" && part.payment_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
+        if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
         return pay(transaction, chain.giveBack, "", payment => { chain.returned.push({ id: String(part.id), ...payment }); });
       }
       chain.forwards.push(transaction);
@@ -569,6 +570,7 @@ export function world(setup: Setup = {}) {
       }
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
       assert.ok(saved && saved.status === "forwarding" && saved.forward_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
+      if (chain.sponsorRefuses) { chain.forwards.pop(); return { ok: false, error: "sponsor limit" }; }
       return pay(transaction, chain.forward, String(saved.id));
     },
     async readTransactionForReceipt(hash: string) {
