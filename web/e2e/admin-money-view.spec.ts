@@ -1,0 +1,73 @@
+// The admin's money pages (lib/admin-money-view.ts) as a browser draws them, from the made-up ledger of
+// scripts/admin-money-fixture.ts: no sideways scroll, readable text, one scale for the streams, and the keyboard.
+import { expect, test, type Page } from "@playwright/test";
+import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND } from "../scripts/admin-money-fixture.ts";
+
+const LONG = { ...real(4), name: "panjangsekalinamaorangini12345" }, crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
+const acts = ["donate", "donate", "claim_username", "send", "vault_gift", "open_account", "tip", "trustline"];
+const days = (n: number) => `2026-12-${String(8 + n % 17).padStart(2, "0")}T05:00:00Z`;
+const rows = [
+  row({ account: MAIN, kind: "other", units: 12_345_678_901n, at: days(0) }), gas(CAST.team.wallet, 9_000_001n, { at: days(9) }), gas(CAST.unknown.wallet, 3n, { at: days(16) }),
+  ...crowd.flatMap((person, i) => acts.map((action, n) => gas(person.wallet, 9_876_543n / BigInt((i + 1) * (n * n + 1)), { action, at: days(i * 3 + n), contractId: "CCAUSE", campaignId: "7", amountUnits: 1_234_567_891n }))),
+  ...crowd.slice(0, 4).flatMap((person, i) => (["tip", "gift_tip", "cause_withdrawal", "withdrawal_fee"] as const).map((kind, n) => row({ account: n % 2 ? SECOND : MAIN, kind, units: 1_236_559n * BigInt(n + 1) / BigInt(i + 1), payerWallet: person.wallet, toWallet: LONG.wallet, amountUnits: 123_655_916n, at: days(i + n * 4) }))),
+  row({ payerWallet: CAST.team.wallet, units: 5_400_000n, at: days(3) }),
+];
+const from = () => data(rows, { moves: { ...MOVES, moves: [{ id: "1", actorId: CAST.team.user!.id, wallet: MAIN, destination: LONG.wallet, destinationName: LONG.name, memo: "", units: 123_456_789n, status: "done", failure: null, expiresAt: 0, hash: "a".repeat(64), createdAt: days(1), sentAt: days(1) }] } }, crowd);
+const lacking = () => ({ ...from(), ledger: ledger(rows, { caughtUp: false, accounts: ledger(rows).accounts.map(item => ({ ...item, gap: 1_234_567n })) }) });
+const PAGES: Record<string, () => ReturnType<typeof open>> = {
+  "Ringkasan": () => open("", from()), "Fee masuk": () => open("section=fee-wallets", from()), "Gas fee": () => open("section=gas-fee", from()), "Gas fee, one act": () => open("section=gas-fee&src=donate&by=minggu", from()),
+  "Gas fee, one day": () => open("section=gas-fee&from=2026-12-12&to=2026-12-12", from()), "not complete": () => open("section=gas-fee", lacking()), "not real": () => open("section=gas-fee&who=timsatu", from()),
+  "one person": () => open(`section=gas-fee&who=${LONG.name}`, from()), "cannot be read": () => open("section=fee-wallets", { ...from(), ledger: null }), "nothing yet": () => open("section=fee-wallets", data([])),
+};
+
+test.use({ isMobile: false, hasTouch: false });
+async function show(page: Page, name: string) {
+  await page.route("**/*", route => route.abort());
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setContent(PAGES[name]().document(), { waitUntil: "domcontentloaded" });
+}
+
+/** Every visible text under <main> below 4.5:1 against what is painted under it. A stream under a label counts at its strongest wash. */
+const faint = (page: Page) => page.evaluate(() => {
+  const light = (color: number[]) => { const [r, g, b] = color.map(value => (value /= 255) <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const parse = (color: string): [number[], number] => { const parts = color.match(/[\d.]+/g)!.map(Number); return [parts.slice(0, 3), parts[3] ?? 1]; }, mix = (over: number[], under: number[], alpha: number) => over.map((value, i) => value * alpha + under[i] * (1 - alpha));
+  const found: string[] = [], walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const text = (walker.currentNode as Text).data.trim(), element = walker.currentNode.parentElement!;
+    // A column before the first record is not information.
+    if (!text || element.closest("title,option,datalist,style,.before") || !element.getClientRects().length) continue;
+    const chain: Element[] = []; for (let at: Element | null = element; at; at = at.parentElement) chain.unshift(at);
+    let under = [10, 18, 36], opacity = 1;
+    for (const at of chain) { const style = getComputedStyle(at), [color, alpha] = parse(style.backgroundColor); if (alpha) under = mix(color, under, alpha); opacity *= Number(style.opacity); }
+    if (element.closest(".nd.in") && !element.closest(".dim")) under = mix([229, 102, 127], under, .64);
+    const [color, alpha] = parse(getComputedStyle(element).color), a = light(mix(color, under, alpha * opacity)), b = light(under), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    if (ratio < 4.5) found.push(`${ratio.toFixed(2)} ${element.className || element.tagName} "${text.slice(0, 30)}"`);
+  }
+  return found;
+});
+
+for (const width of [390, 1280]) test(`the admin money pages fit and read at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  for (const name of Object.keys(PAGES)) await test.step(name, async () => {
+    await show(page, name);
+    // A wide list of moves scrolls inside its own box, the page never does.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "sideways scroll").toBe(0);
+    expect(await faint(page)).toEqual([]);
+    // The stream and the wallet that catches it share one vertical scale.
+    expect(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>("svg.bowl .arc")].filter(arc => Math.abs(arc.getScreenCTM()!.d - 1) > .001).length), "bowl scale").toBe(0);
+  });
+});
+
+test("Tab reaches every node of the flow with a visible ring, and skips the streams", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await show(page, "Gas fee");
+  const reached = new Set<string>(), nodes = await page.locator(".flow a.nd").count();
+  expect(nodes).toBeGreaterThan(10);
+  for (let i = 0; i < 80 && reached.size < nodes; i++) {
+    await page.keyboard.press("Tab");
+    const at = await page.evaluate(() => { const link = document.activeElement!, style = getComputedStyle(link); return { node: link.matches(".flow a.nd") ? link.getAttribute("title")! : "", ring: style.outlineStyle, stream: Boolean(link.closest("svg")) }; });
+    expect(at.stream).toBe(false);
+    if (at.node) { reached.add(at.node); expect(at.ring, at.node).not.toBe("none"); }
+  }
+  expect(reached.size).toBe(nodes);
+});
