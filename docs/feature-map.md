@@ -85,8 +85,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Sebutan:** tab Profil, You, profil publik, organizer. **Rute:** `/you`, `/organizer/[username]`, `/ngo/[id]`.
 - **Berkas:** `components/YouProfile.tsx`, `components/YouTabs.tsx`, `components/screens/SettingsScreen.tsx` (isi `/you`), `components/screens/OrganizerProfileScreen.tsx`.
 - **Your causes:** satu-satunya daftar kelola galang dana, `/you?tab=causes` (`YOUR_CAUSES_PATH` di `lib/ui/app-tabs.ts`). Kartu dan lembar uangnya `components/YourCauses.tsx`; daftar semua versi kontrak `lib/owned-causes.ts`; langkah berikutnya per keadaan hanya di `lib/owned-cause-step.ts`. Di preview lokal: `/you?causes=none|one|old|many`.
+- **Followers, Following, Causes supported:** di `/you` ketiganya tombol; dua yang pertama membuka lembar `components/FollowListSheet.tsx`, yang ketiga membuka tab Supported. Namanya hanya untuk pemilik daftar (`readOwnFollowList` di `lib/server/organizerFollows.ts`); di profil publik tetap angka. Halaman uji: `/qa-your-causes?card=3,0`.
 - **Riwayat uang per cause:** satu daftar `components/cause/CauseHistory.tsx` untuk tiga tempat: lembar Money and history, bagian Money by cause di tab Trust profil publik (`components/organizer/OrganizerMoney.tsx`), dan halaman cause v5. Isinya dari `lib/cause-history.ts` dan `lib/server/causeHistory.ts`; versi publiknya `/api/public/cause-history/[id]`, hanya uang yang sudah sampai dan fotonya. Gagal baca ditulis gagal dengan Try again, bukan "belum ada".
-- **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut, yang butuh tindakan paling atas. `e2e/cause-organizer-profile.spec.ts`, `e2e/web-notifications-manage.spec.ts`.
+- **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut, yang butuh tindakan paling atas. `e2e/cause-organizer-profile.spec.ts`, `e2e/web-notifications-manage.spec.ts`, `e2e/you-people.spec.ts`.
 
 ## 14. Masuk, sambutan, dan username
 - **Sebutan:** halaman welcome, Sign in, popup username, onboarding. **Rute:** `/signin`, `/username`, `/heard`.

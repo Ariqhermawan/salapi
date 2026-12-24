@@ -544,3 +544,68 @@ test("Your causes says which causes are not on the public profile", async () => 
   assert.match(drawn.panel, /2 of 3 on profile\. Next steps show only to you\./);
   assert.doesNotMatch(drawn.panel, /Your causes are public/);
 });
+
+
+// ── Followers, Following and Causes supported open what they count (owner, 24 Dec 2026) ──────────────────────────────
+
+const words = (html: string) => html.replaceAll("&#x27;", "'").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+const profileModules = appRequire({ stubs: {
+  "@/app/organizer-follow-actions": {}, "@/app/account-details-actions": {}, "next/navigation": { useRouter: () => ({}) },
+  "@/components/ui/MoneyFlow": { __esModule: true, default: ({ value }: { value: string }) => value },
+} });
+
+test("the card's numbers are buttons on the account's own Profile only, named with their number, and shut until it is read", () => {
+  const { ProfileCounts } = profileModules<typeof import("../components/YouProfile.tsx")>("@/components/YouProfile");
+  const draw = (over: Partial<React.ComponentProps<typeof ProfileCounts>>) => renderToStaticMarkup(React.createElement(ProfileCounts,
+    { followers: 1, following: 0, supported: 1_213, c: (phrase, vars) => youCopy("en", phrase, vars), ...over }));
+  const open = draw({ onOpen: () => undefined });
+  assert.deepEqual([...open.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1]), ["Followers, 1", "Following, 0", "Causes supported, 1,213"]);
+  assert.deepEqual([...open.matchAll(/<button[^>]*>/g)].map(([tag]) => tag.includes('aria-haspopup="dialog"')), [true, true, false], "Causes supported opens no sheet");
+  assert.doesNotMatch(open, /disabled/);
+  const unread = [...draw({ onOpen: () => undefined, followers: null }).matchAll(/<button[^>]*>/g)].map(([tag]) => tag);
+  assert.deepEqual(unread.map(tag => tag.includes("disabled")), [true, false, false]);
+  assert.match(unread[0], /aria-label="Followers"/, "a dash is not read out as a number");
+  // A public profile: the same words and numbers, nothing to press.
+  const plainCounts = draw({});
+  assert.doesNotMatch(plainCounts, /<button|<a /);
+  assert.equal(words(plainCounts), words(open));
+  const organizer = readFileSync(new URL("../components/screens/OrganizerProfileScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(organizer, /onOpen|FollowListSheet|readOwnFollows/, "who follows whom is for the account itself");
+});
+
+test("the list says which of its states it is in: loading, failed, really empty, and longer than it shows", () => {
+  const { FollowList } = profileModules<typeof import("../components/FollowListSheet.tsx")>("@/components/FollowListSheet");
+  type Read = React.ComponentProps<typeof FollowList>["read"];
+  const draw = (read: Read, kind: "followers" | "following" = "followers", locale: "en" | "id" = "en", expected = 3) => renderToStaticMarkup(React.createElement(FollowList,
+    { read, expected, kind, locale, c: (phrase, vars) => youCopy(locale, phrase, vars), onRetry: () => undefined }));
+  const loading = draw(null);
+  assert.match(loading, /aria-busy="true"/);
+  assert.equal(loading.split("<li").length - 1, 3, "as many rows as the number that was tapped");
+  assert.equal(draw(null, "followers", "en", 900).split("<li").length - 1, 50);
+  assert.equal(draw(null, "following", "en", 0).split("<li").length - 1, 1, "a count of 0 shows that it is loading too");
+  const failed = draw({ ok: false });
+  assert.match(words(failed), /This list couldn't be loaded right now\.[^]*Try again/);
+  assert.match(failed, /role="alert"/);
+  assert.doesNotMatch(failed, /No followers yet/);
+  assert.match(words(draw({ ok: true, total: 0, people: [] })), /No followers yet/);
+  const nobody = draw({ ok: true, total: 0, people: [] }, "following");
+  assert.match(words(nobody), /You don't follow anyone yet/);
+  assert.match(nobody, /href="\/causes"/);
+
+  const two = [{ username: "rina_p", photoUrl: null, day: "2026-12-24" }, { username: null, photoUrl: null, day: "2026-12-01" }];
+  const named = draw({ ok: true, total: 2, people: two });
+  assert.match(words(named), /\|@rina_p\|Followed 24 Dec 2026\|[^]*\|Salapi user\|Followed 1 Dec 2026\|/);
+  assert.deepEqual([...named.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ["/organizer/rina_p"], "an account without a username leads nowhere");
+  assert.doesNotMatch(named, /Showing the newest/);
+  assert.match(words(draw({ ok: true, total: 1_204, people: two }, "following")), /Following since 24 Dec 2026[^]*Showing the newest 2 of 1,204\./);
+  assert.match(words(draw({ ok: true, total: 2, people: two }, "followers", "id")), /Mengikutimu sejak 24 Des 2026[^]*Pengguna Salapi/);
+});
+
+test("on Profile the third number opens the Supported tab that already lists those causes", () => {
+  const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
+  assert.match(screen, /<YouProfileExtras [^>]*[^]{0,400}onSupported=\{\(\) => showSupportedTab\(webLayout\)\}/);
+  // The lists are asked for the account this card shows, and the card takes over the count a list has just read.
+  assert.match(screen, /<YouProfileExtras ownerId=\{youProfile\?\.ownerId \?\? null\}/);
+  assert.match(screen, /onTotal=\{\(kind, total\) => setYouProfile\(value => value && \{ \.\.\.value, \[kind\]: total \}\)\}/);
+  // The jump itself, in a browser: e2e/you-people.spec.ts.
+});

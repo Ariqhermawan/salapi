@@ -48,7 +48,7 @@ import { RELEASE_NOTES } from "@/lib/release-notes";
 import { APP_VERSION, localStore, markRead } from "@/lib/whats-new";
 import { givingSummary, type YouProfile } from "@/lib/you-profile";
 import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, youCopyFor } from "@/components/YouProfile";
-import { YouTabs } from "@/components/YouTabs";
+import { showSupportedTab, YouTabs } from "@/components/YouTabs";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
 import { UNREAD_OWNED_CAUSES, type OwnedCauses } from "@/lib/owned-causes";
@@ -491,8 +491,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         </span>
         {guest ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
         </span>
-        {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
-          following={youProfile?.following ?? null} supported={giving?.causes ?? null} c={yc}
+        {profileView && accountRows ? <YouProfileExtras ownerId={youProfile?.ownerId ?? null} handle={name} followers={youProfile?.followers ?? null}
+          following={youProfile?.following ?? null} supported={giving?.causes ?? null} locale={locale} c={yc}
+          onTotal={(kind, total) => setYouProfile(value => value && { ...value, [kind]: total })} onSupported={() => showSupportedTab(webLayout)}
           onShare={() => { if (name) void shareProfile(name, yc, showToast); }} /> : null}
       </section>
 

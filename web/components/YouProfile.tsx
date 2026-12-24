@@ -11,9 +11,12 @@ import { RiEyeLine, RiFacebookCircleLine, RiGlobalLine, RiInstagramLine, RiLockL
 import { Btn } from "@/components/ui/kit";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { sparkAt } from "@/components/ui/react-bits/spark";
+import { FollowListSheet } from "@/components/FollowListSheet";
 import { BottomSheet } from "@/components/screens/AccountKit";
 import { setShowGiving } from "@/app/account-details-actions";
 import { SOCIAL_LABELS, SOCIAL_PLATFORMS, socialUrl, type OrganizerSocials, type SocialPlatform } from "@/lib/organizer-socials";
+import type { Locale } from "@/lib/i18n/config";
+import type { FollowListKind } from "@/lib/organizer-follows";
 import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
 import { youCopy, type YouPhrase } from "@/lib/i18n/you-profile";
 import type { GivingSummary } from "@/lib/you-profile";
@@ -53,23 +56,33 @@ export function YouSocials({ socials, c }: { socials: OrganizerSocials | null; c
   </span>;
 }
 
+type CountKind = FollowListKind | "supported";
 type Counts = { followers: number | null; following: number | null; supported: number | null; c: Copy };
 
 /** The blue card's three counts, on You and on a public profile alike (owner request 14 Dec 2026). Every count keeps
- *  its cell while it loads ("—"), so nothing moves when the reads land; a real change rolls (number-flow). */
-export function ProfileCounts({ followers, following, supported, c }: Counts) {
-  return <dl className={styles.counts} data-testid="you-counts">
-    <div><dt>{c("Followers")}</dt><dd><MoneyFlow value={count(followers)} /></dd></div>
-    <div><dt>{c("Following")}</dt><dd><MoneyFlow value={count(following)} /></dd></div>
-    <div><dt>{c("Causes supported")}</dt><dd><MoneyFlow value={count(supported)} /></dd></div>
+ *  its cell while it loads ("—"), so nothing moves when the reads land; a real change rolls (number-flow). `onOpen`: only
+ *  on the account's own Profile, where each number opens what it counts (owner, 24 Dec 2026); anywhere else, plain numbers. */
+export function ProfileCounts({ followers, following, supported, c, onOpen }: Counts & { onOpen?: (kind: CountKind) => void }) {
+  const cells: Array<[CountKind, string, number | null]> = [["followers", c("Followers"), followers], ["following", c("Following"), following], ["supported", c("Causes supported"), supported]];
+  if (!onOpen) return <dl className={styles.counts} data-testid="you-counts">
+    {cells.map(([kind, label, value]) => <div key={kind}><dt>{label}</dt><dd><MoneyFlow value={count(value)} /></dd></div>)}
   </dl>;
+  return <div className={styles.counts} data-testid="you-counts">
+    {cells.map(([kind, label, value]) => <button key={kind} type="button" disabled={value === null} aria-label={value === null ? label : `${label}, ${count(value)}`}
+      aria-haspopup={kind === "supported" ? undefined : "dialog"} onClick={() => onOpen(kind)}><small>{label}</small><strong><MoneyFlow value={count(value)} /></strong></button>)}
+  </div>;
 }
 
-/** Inside You's blue card, under the photo row: the three counts and the three actions. */
-export function YouProfileExtras({ handle, followers, following, supported, c, onShare }: Counts & { handle: string | null; onShare: () => void }) {
+/** Inside You's blue card, under the photo row: the three counts and the three actions. Followers and Following open
+ *  their list for the account shown here (`ownerId`), and `onTotal` brings back the count it read; `onSupported` opens
+ *  the Supported tab below, which already lists those causes. */
+export function YouProfileExtras({ ownerId, handle, followers, following, supported, locale, c, onTotal, onSupported, onShare }: Counts & { ownerId: string | null; handle: string | null; locale: Locale;
+  onTotal: (kind: FollowListKind, total: number) => void; onSupported: () => void; onShare: () => void }) {
   const router = useRouter();
+  const [list, setList] = useState<FollowListKind | null>(null);
   return <>
-    <ProfileCounts followers={followers} following={following} supported={supported} c={c} />
+    <ProfileCounts followers={followers} following={following} supported={supported} c={c} onOpen={kind => kind === "supported" ? onSupported() : setList(kind)} />
+    <FollowListSheet kind={list} expected={(list === "following" ? following : followers) ?? 0} ownerId={ownerId} onTotal={onTotal} onClose={() => setList(null)} locale={locale} c={c} />
     <div className={styles.actions}>
       <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
       <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}?as=public`)}

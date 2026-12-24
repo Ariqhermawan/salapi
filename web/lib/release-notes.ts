@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 231,
+    date: "2026-12-24",
+    items: {
+      en: ["The three numbers on your Profile now open: see who follows you, whom you follow, and the causes you supported.", "If you follow an organizer or another account, they can now see your @username, your photo and the date you followed. This includes people who already follow them. Nobody else can see it, and you can unfollow at any time."],
+      tl: ["Nabubuksan na ang tatlong numero sa Profile mo: tingnan kung sino ang nagfo-follow sa iyo, sino ang fina-follow mo, at ang mga cause na tinulungan mo.", "Kung may fina-follow kang organizer o ibang account, makikita na nila ang @username mo, ang photo mo at kung kailan ka nag-follow. Kasama rito ang mga dati nang naka-follow. Walang ibang makakakita nito, at puwede kang mag-unfollow kahit kailan."],
+      id: ["Tiga angka di Profilmu sekarang bisa dibuka: lihat siapa yang mengikutimu, siapa yang kamu ikuti, dan galang dana yang kamu dukung.", "Kalau kamu mengikuti penggalang atau akun lain, sekarang mereka bisa melihat @username, foto, dan tanggal kamu mulai mengikuti. Ini termasuk yang sudah mengikuti sejak dulu. Orang lain tidak bisa melihatnya, dan kamu bisa berhenti mengikuti kapan saja."],
+      vi: ["Ba con số trên Hồ sơ của bạn nay mở được: xem ai theo dõi bạn, bạn theo dõi ai và các mục bạn đã ủng hộ.", "Nếu bạn theo dõi một người tổ chức hoặc tài khoản khác, nay họ thấy được @username, ảnh của bạn và ngày bạn theo dõi. Điều này áp dụng cho cả những người đã theo dõi từ trước. Không ai khác thấy được, và bạn có thể bỏ theo dõi bất cứ lúc nào."],
+    },
+  },
+  {
     id: 230,
     date: "2026-12-24",
     items: {

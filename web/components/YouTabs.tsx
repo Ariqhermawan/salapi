@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiFileTextLine, RiLockLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
 import { setShownCauses } from "@/app/account-details-actions";
 import AccountAvatar from "@/components/AccountAvatar";
@@ -105,6 +106,18 @@ export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: Yo
       {end}
     </li>)}
   </ul>;
+}
+
+/** Opens the Supported tab from the card's Causes supported: picked, brought into view and holding the keyboard's focus.
+ *  `web`: the computer layout, which already shows the tabs beside the card; a phone has them below it. */
+export function showSupportedTab(web: boolean) {
+  const tab = document.getElementById("you-tab-supported");
+  if (!tab) return;
+  // Drawn first, so the page is already as tall as it gets when it is scrolled.
+  flushSync(() => tab.click());
+  tab.focus({ preventScroll: true });
+  // Smooth, or at once with reduced motion: the page's scroller decides (.sl-main).
+  (web ? tab : tab.closest("section"))?.scrollIntoView({ block: web ? "nearest" : "start" });
 }
 
 /** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs` and `owned` (the causes it launched):
