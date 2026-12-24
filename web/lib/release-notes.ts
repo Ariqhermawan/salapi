@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 233,
+    date: "2026-12-24",
+    items: {
+      en: ["Salapi opens faster the first time. On a slow connection the buttons on the welcome screen answer sooner, because about a quarter less is downloaded before them."],
+      tl: ["Mas mabilis nang bumukas ang Salapi sa unang pagkakataon. Kahit mabagal ang internet, mas maagang gumagana ang mga button sa welcome screen, dahil mga sangkapat na mas kaunti ang dina-download bago ang mga ito."],
+      id: ["Salapi kini lebih cepat saat pertama kali dibuka. Di koneksi lambat, tombol di layar sambutan lebih cepat bisa ditekan, karena unduhan sebelum itu berkurang sekitar seperempat."],
+      vi: ["Salapi nay mở nhanh hơn trong lần đầu. Khi mạng chậm, các nút ở màn hình chào mừng phản hồi sớm hơn, vì lượng tải trước đó giảm khoảng một phần tư."],
+    },
+  },
+  {
     id: 232,
     date: "2026-12-24",
     items: {

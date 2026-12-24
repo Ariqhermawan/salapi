@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { formatStroops } from "../lib/format-stroops.ts";
@@ -9,6 +10,7 @@ import * as screenSettled from "../lib/ui/screen-settled.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 import { donateTabWord } from "../lib/i18n/revamp-home.ts";
 import { appRequire } from "./app-require.ts";
+import { appPath, compileAppFile, resolveAppFile } from "./seed/app-modules.ts";
 
 type Element = { type: unknown; props: Record<string, unknown> };
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -431,4 +433,28 @@ test("every actual TabBar button is a plain button whose only handler is its cli
   }
   assert.deepEqual(clicks, items.map(item => item.id));
   assert.equal(buttons[2].props["aria-current"], "page");
+});
+
+// 24 Dec 2026: the Home bell read its dot from lib/inbox.ts, so every page's first download carried the example causes'
+// texts in four languages, which only Notifications shows.
+test("no component the root layout loads brings the example causes' texts into every page's first download", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const directive = (file: string) => /^(?:\s|\/\/.*|\/\*[^]*?\*\/)*["'](use client|use server)["']/.exec(readFileSync(file, "utf8"))?.[1];
+  // Each file's own imports that load with it: no type-only import, no `import()`, no package.
+  const imports = (file: string) => /\.tsx?$/.test(file) ? [...compileAppFile(file).matchAll(/^(?:(?:const|var) \w+ = )?(?:__\w+\()?require\("([^"]+)"\)/gm)]
+    .flatMap(([, name]) => resolveAppFile(root, name, file) ?? []) : [];
+  const reached = new Map<string, string>(); // a file in the browser's download → how the layout gets to it
+  const walked = new Set<string>();
+  const walk = (file: string, path: string, inBrowser: boolean) => {
+    const kind = directive(file);
+    if (kind === "use server") return; // the browser gets only its actions' names
+    const client = inBrowser || kind === "use client";
+    if (client ? reached.has(file) : walked.has(file)) return;
+    if (client) reached.set(file, path); else walked.add(file);
+    for (const next of imports(file)) walk(next, `${path} > ${appPath(root, next)}`, client);
+  };
+  walk(resolveAppFile(root, "@/app/layout", root)!, "app/layout", false);
+  const names = new Map([...reached].map(([file, path]) => [appPath(root, file), path]));
+  assert.ok(names.has("components/InboxBell") && names.has("lib/inbox-mark"), "the walk reaches the Home bell");
+  assert.equal(names.get("lib/i18n/cause-seed-content"), undefined);
 });

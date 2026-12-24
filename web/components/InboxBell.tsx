@@ -2,13 +2,13 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { inboxHasNew, readInboxMark } from "@/lib/inbox";
+import { inboxHasNew, readInboxMark } from "@/lib/inbox-mark";
 import { isLocalPreview } from "@/lib/local-preview";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
 
 /** The Home bell keeps its dot until Notifications is opened (DESIGN.md "In-app alert"). The dot is a notice newer
- *  than the last time this account opened the inbox on this device (`lib/inbox.ts`); globals.css draws it on the
+ *  than the last time this account opened the inbox on this device (`lib/inbox-mark.ts`); globals.css draws it on the
  *  Home bell from `html[data-inbox-new]`, so Home itself does not change. The session is read locally, with no
  *  request; a guest never has a dot. */
 export default function InboxBell() {

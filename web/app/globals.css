@@ -863,7 +863,9 @@ html[data-inbox-new] [data-testid="home-dashboard"] a[href="/notifications"]::af
 
 /* The guest welcome (components/welcome, Welcome A v2): over the whole app frame from the first paint. Home's scroll box
    lets it reach the frame (it is the welcome's containing block) and does not scroll under it; every other layer of the
-   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. */
+   frame, and Home itself, is out of sight and out of reach (Tab) until Continue as guest. Home's pictures and the page
+   pattern are not fetched under it either: they came down the line before the welcome's own buttons could answer. */
 .sl-main:has([data-welcome]) { position:static; overflow:hidden; }
-[data-welcome] ~ * { visibility:hidden; }
+[data-welcome] ~ * { visibility:hidden; content-visibility:hidden; }
+.sl-app-frame:has([data-welcome])::before { background-image:none; }
 .sl-app-frame:has([data-welcome]) > :not(main, #phone-layer) { visibility:hidden; }
