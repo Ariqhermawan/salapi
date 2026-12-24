@@ -133,14 +133,16 @@ export async function publicProofMetadata(campaignId: bigint, hash: string): Pro
   } catch { return null; }
 }
 
-/** One photo of a posted proof, only while its bytes are the ones the proof names. */
-export async function publicProofPhoto(campaignId: bigint, hash: string, photo: string): Promise<{ bytes: Buffer; sha256: string } | null> {
+/** One photo of a posted proof, only while its bytes are the ones the proof names. `small` is a list's copy of those same
+ *  checked bytes, made for each request and kept nowhere: a removed photo has no small copy either. */
+export async function publicProofPhoto(campaignId: bigint, hash: string, photo: string, small = false): Promise<{ bytes: Buffer; sha256: string } | null> {
   const metadata = /^[0-5]$/.test(photo) ? await publicProofMetadata(campaignId, hash) : null;
   const wanted = metadata && photosOf(metadata, hash)?.find((_, at) => String(at) === photo);
   if (!wanted) return null;
   try {
     const { data, error } = await createSupabaseAdmin().storage.from(BUCKET).download(photoPath(campaignId, hash, wanted));
     const bytes = error || !data ? null : Buffer.from(await data.arrayBuffer());
-    return bytes && sha256(bytes) === wanted ? { bytes, sha256: wanted } : null;
+    if (!bytes || sha256(bytes) !== wanted) return null;
+    return { bytes: small ? await sharp(bytes).resize({ width: 256, withoutEnlargement: true }).webp({ quality: 75 }).toBuffer() : bytes, sha256: wanted };
   } catch { return null; }
 }

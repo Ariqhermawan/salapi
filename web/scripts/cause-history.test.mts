@@ -235,3 +235,10 @@ test("every word of the list is in four languages, keeps its figures, and names 
     if (english !== "{amount} sent to your exchange") assert.doesNotMatch(text, /exchange/i, text);
   }
 });
+
+test("the list draws a Cause v5 proof photo from its small copy, and any other photo as it is", () => {
+  const { default: CauseHistory } = appRequire({ stubs: { "@/components/I18nProvider": { useT: () => ({ locale: "en" }) } } })<typeof import("../components/cause/CauseHistory.tsx")>("@/components/cause/CauseHistory");
+  const v5 = `/api/public/cause-campaign-v5/7/proof/${"ab".repeat(32)}/0`, v3 = "/api/public/cause-campaign-v3/4/proof/0/image";
+  const html = renderToStaticMarkup(React.createElement(CauseHistory, { none: "", items: [{ id: "a", kind: "proof", at: T0, photos: [v5] }, { id: "b", kind: "proof", at: T0, photos: [v3] }] }));
+  assert.deepEqual([...html.matchAll(/<img[^>]* src="([^"]+)"/g)].map(match => match[1]), [`${v5}?w=256`, v3]);
+});

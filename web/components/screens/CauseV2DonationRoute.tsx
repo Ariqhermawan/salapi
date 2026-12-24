@@ -13,7 +13,8 @@ import { organizerTipsReady } from "@/lib/server/organizerTips";
 import { myHandle } from "@/app/actions";
 import { causeV1SignedInState } from "@/app/cause-v1-actions";
 import { causeV2ReadPendingOperation } from "@/app/cause-v2-actions";
-import CauseV2DonationScreen, { type CauseV2DonateDonor, type CauseV2DonateInitialReads } from "./CauseV2DonationScreen";
+import { CauseV2DonationScreen } from "@/components/cause/CauseScreens";
+import type { CauseV2DonateDonor, CauseV2DonateInitialReads } from "./CauseV2DonationScreen";
 
 function nowSeconds() {
   return String(Math.floor(Date.now() / 1000));

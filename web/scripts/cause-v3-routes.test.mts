@@ -323,7 +323,7 @@ function causePage(registry: Registry, env: Record<string, string | undefined> =
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) },
     "@/lib/server/causeDeployments": registry.causes,
     "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/userWallet": { currentUserId: async () => viewer },
-    "@/components/screens/CauseV2DetailScreen": { default: Detail },
+    "@/components/cause/CauseScreens": { CauseV2DetailScreen: Detail },
   }, env);
   const open = (id: string, query: Record<string, string> = {}) =>
     page.default({ params: Promise.resolve({ id }), searchParams: Promise.resolve(query) }) as Promise<{ type: unknown; props: Record<string, unknown> }>;
@@ -456,7 +456,7 @@ function detailRoute(registry: Registry, env: Record<string, string | undefined>
     "@/lib/server/userWallet": { currentUserId: async () => viewer },
     "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
     "@/lib/server/causeV2Activity": { publicCauseV2Activity: async () => ({}) }, "@/lib/server/causeV2Reviews": { publicCauseV2Reviews: async () => ({}) },
-    "@/components/screens/CauseV2DetailScreen": { default: Detail },
+    "@/components/cause/CauseScreens": { CauseV2DetailScreen: Detail },
   }, env);
   return { open: (routeId: string) => route.default({ routeId }) as Promise<{ type: unknown; props: Record<string, unknown> }> };
 }

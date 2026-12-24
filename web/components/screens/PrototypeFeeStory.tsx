@@ -3,7 +3,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Btn } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
-import { causeOrganizerCopy, type CauseOrganizerCopy, type CauseOrganizerPhrase } from "@/lib/i18n/cause-organizer";
+import type { CauseOrganizerCopy, CauseOrganizerPhrase } from "@/lib/i18n/cause-organizer";
+import { feeStoryCopy } from "@/lib/i18n/fee-stories";
 import styles from "./PrototypeFeeStory.module.css";
 
 export type FeeStorySlide = { title: string; body: string; art: string };
@@ -67,7 +68,7 @@ export default function PrototypeFeeStory({ onDone, slides = ORGANIZER_STORY, st
   ariaLabel?: string;
 }) {
   const { locale } = useT();
-  const c = causeOrganizerCopy(locale);
+  const c = feeStoryCopy(locale);
   const track = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [at, setAt] = useState(start);

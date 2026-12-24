@@ -25,6 +25,25 @@ function nodes(value: unknown): Element[] {
   return [element, ...nodes(element.props.children)];
 }
 
+// 25 Dec 2026: what the browser downloads before a screen answers. `forbid` follows every static import; an import() in a
+// client file is a download of its own, but in a server file Next sends that screen with the page all the same.
+const SCREENS = ["@/components/screens/CauseV1DetailScreen", "@/components/screens/CauseV2DetailScreen", "@/components/screens/PrototypeCauseDetailScreen",
+  "@/components/screens/CauseV2DonationScreen", "@/components/screens/PrototypeDonationScreen", "@/components/cause-v5/DonorScreen",
+  "@/components/cause-v5/DonateScreen", "@/components/cause-v5/GivePreview"];
+for (const [entry, ...apart] of [
+  ["@/app/page", "@/components/screens/SettingsScreen"],
+  ["@/components/cause/CauseScreens", ...SCREENS],
+  ...["@/app/cause/[id]/page", "@/app/cause/_lib/cause-v5-detail", "@/app/donate/[id]/(amount)/page", "@/app/donate/[id]/success/page", "@/app/donate/[id]/review/page",
+    "@/components/cause-v5/DonateRoute", "@/components/screens/CauseV2DonationRoute"].map(route => [route, ...SCREENS]),
+  ["@/components/cause-v5/DonateScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+  ["@/components/cause-v5/DonorScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+  ["@/components/screens/CauseV2DonationScreen", "@/lib/i18n/cause-organizer", "@/lib/i18n/disaster-vault"],
+]) test(`${entry} does not bring what it does not draw first`, () => {
+  assert.doesNotThrow(() => appRequire({ forbid: apart })(entry));
+  if (entry.startsWith("@/app/cause") || entry.startsWith("@/app/donate") || entry.endsWith("Route"))
+    assert.doesNotMatch(source(`../${entry.slice(2)}.tsx`), /import\("[^"]*(?:Screen|Preview)"\)/);
+});
+
 test("rounded display formatter loads with a throwing require, like the exact one", () => {
   const exports = {} as { formatXlmDisplay(amount: string | bigint, digits?: number, locale?: string): string };
   runInNewContext(compile("../lib/format-stroops-display.ts"), {

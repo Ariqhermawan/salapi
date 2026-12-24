@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef } from "react";
-import { RiArrowRightSLine, RiCloseLine } from "@remixicon/react";
-import { PartnerAidGroupScreen, PartnerDetails, PartnerLogo, type AidGroupPartner } from "@/components/vault/AidGroupScreen";
+import { RiArrowRightSLine, RiArrowRightUpLine, RiCloseLine, RiGlobalLine } from "@remixicon/react";
+import { ScreenHeaderBar } from "@/components/ScreenHeaderBar";
 import { IllustrationChip } from "@/components/vault/DisasterShowcase";
+import { causePartnerHost, type CausePartner } from "@/lib/cause-partner";
 import { useCauseCopy } from "./useCauseCopy";
+import cause from "./CauseSource.module.css";
+import aid from "@/components/vault/AidGroupScreen.module.css";
 import styles from "./CausePartner.module.css";
+
+type AidGroupPartner = CausePartner & { cause: string };
 
 /** K7 (Ariq, 20 Dec 2026, board r2-ngo-*): the partner NGO the organizer named in Create, under the organizer. A tap
  *  opens its page in the Vault aid group's layout: full page on a phone, a side sheet on a computer (as the web Vault
@@ -37,5 +42,46 @@ export default function CausePartnerCard({ partner, web }: { partner: AidGroupPa
         <PartnerDetails partner={partner} />
       </div> : <PartnerAidGroupScreen partner={partner} onBack={close} />}
     </dialog>
+  </>;
+}
+
+/** K7 (Ariq, 20 Dec 2026): a cause's partner NGO, as its organizer named it, in this page's layout. The cause page opens
+ *  it full page on a phone and as a side sheet on a computer (above). It has only what the
+ *  organizer wrote: no map, no address and no "Got from" row, and it says Salapi has not checked it. */
+function PartnerAidGroupScreen({ partner, onBack }: { partner: AidGroupPartner; onBack: () => void }) {
+  const t = useCauseCopy();
+  // A <div>: it opens inside the cause page, whose <main> it sits in.
+  return <div className={aid.screen}>
+    <ScreenHeaderBar title={t("Partner NGO")} backLabel={t("Back")} onBack={onBack} />
+    <PartnerDetails partner={partner} />
+  </div>;
+}
+
+function PartnerLogo({ partner, size, className }: { partner: CausePartner; size: number; className?: string }) {
+  // The logo Salapi re-encoded when the organizer picked it; without one, the name's first letter.
+  // eslint-disable-next-line @next/next/no-img-element -- a 256 px logo from the cause media bucket, drawn as is
+  if (partner.logo) return <img className={className} src={partner.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
+  return <b className={className} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">{partner.name.slice(0, 1).toUpperCase()}</b>;
+}
+
+function PartnerDetails({ partner }: { partner: AidGroupPartner }) {
+  const t = useCauseCopy();
+  return <>
+    <section className={aid.head}>
+      <PartnerLogo partner={partner} size={64} className={aid.partnerLogo} />
+      <span>
+        <h2 id="cause-partner-name">{partner.name}</h2>
+        <IllustrationChip copy={t.text} label="Named by the organizer" />
+        <small className={aid.for}>{t("Partner of the cause: {title}", { title: partner.cause })}</small>
+      </span>
+    </section>
+    {partner.line ? <p className={aid.about}>{partner.line}</p> : null}
+    {partner.website ? <section className={`${cause.card} ${aid.details}`} aria-label={t("Website")}>
+      <ul>
+        <li><RiGlobalLine size={18} aria-hidden="true" /><span><small>{t("Website")}</small>
+          <a href={partner.website} target="_blank" rel="noopener noreferrer nofollow">{causePartnerHost(partner.website)}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>
+      </ul>
+    </section> : null}
+    <p className={aid.foot}>{t("The organizer named this NGO and wrote this page. Salapi has not checked the link between them, and pays the NGO nothing.")}</p>
   </>;
 }

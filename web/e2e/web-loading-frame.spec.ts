@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 
 // A hard load of the web version on a computer (17 Dec 2026):
 // - A cause page's loading frame draws the page's two web columns, so a frame painted before the page streams in keeps
@@ -19,6 +19,27 @@ test("a cause page's loading frame is the web version's two columns with the coo
   const phone = await (await request.get("/cause/v3-90001", { headers: { cookie: "salapi_e2e_phase=default" } })).text();
   expect(phone.includes('data-testid="cause-detail-loading"'), "the phone loading frame").toBe(true);
   expect(phone.includes('data-testid="cause-detail-loading" data-web-wide'), "no web columns on the phone").toBe(false);
+});
+
+// 25 Dec 2026: a tapped card's title, photo and organizer were on screen, then grey boxes for about 2 s.
+test("a tapped cause's title, photo and organizer are on its loading frame while the server is still reading", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_first_list", "1"], ["salapi_welcome", "1"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+  // Next's own copy of the frame goes through; the page itself is never answered.
+  await page.route(url => url.pathname === "/cause/v3-90001", route => route.request().headers()["next-router-prefetch"] ? route.continue() : undefined);
+  // Before that copy is in, a tap waits for the page. Next may hang up on it once it has read it, so either end counts.
+  const copy = { timeout: 20_000, predicate: (request: Request) => new URL(request.url()).pathname === "/cause/v3-90001" && !request.headers()["next-router-segment-prefetch"] };
+  const copied = Promise.any([page.waitForEvent("requestfinished", copy), page.waitForEvent("requestfailed", copy)]);
+  await page.goto("/causes");
+  const card = page.locator('#app-content a[href="/cause/v3-90001"]:visible').first();
+  await expect(card).toContainText("Harness cause in USDC");
+  await copied;
+  await card.click();
+  const frame = page.getByTestId("cause-detail-loading");
+  await expect(frame.getByRole("heading", { level: 1 })).toHaveText("Harness cause in USDC");
+  await expect(frame).toContainText("@harness_org");
+  await expect(frame.locator("img").first()).toHaveAttribute("src", "https://salapi.invalid/e2e-harness-cover.jpg");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 const LOADING = '[data-testid="cause-detail-loading"],[data-testid="vault-loading"],[data-testid="vault-loading-web"]';

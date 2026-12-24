@@ -73,13 +73,21 @@ export const FEE_STORY_COPY = {
     "Ipino-post sa page ng fundraiser ang mga proof at update, para makita mo ang naitulong mo.",
     "Bukti dan kabar terbaru diunggah di halaman galang dana, jadi kamu bisa melihat perubahan yang kamu bantu.",
     "Bằng chứng và cập nhật được đăng trên trang mục đích, để bạn thấy sự khác biệt mình đã tạo ra."],
+
+  // The buttons under every story (components/screens/PrototypeFeeStory.tsx)
+  "{n} of {total}": ["{n} sa {total}", "{n} dari {total}", "{n}/{total}"],
+  "Slide {n} of {total}": ["Slide {n} sa {total}", "Slide {n} dari {total}", "Trang {n}/{total}"],
+  "Slide {n}": ["Slide {n}", "Slide {n}", "Trang {n}"],
+  "Got it": ["Gets ko", "Oke, paham", "Đã hiểu"],
+  "Next": ["Next", "Lanjut", "Tiếp"],
 } as const satisfies Record<string, readonly [string, string, string]>;
 
 export type FeeStoryPhrase = keyof typeof FEE_STORY_COPY;
 
 const column = (locale: Locale | undefined) => locale === "tl" ? 0 : locale === "id" ? 1 : locale === "vi" ? 2 : -1;
 
-export function feeStoryCopy(locale: Locale | undefined): (phrase: FeeStoryPhrase) => string {
+export function feeStoryCopy(locale: Locale | undefined): (phrase: FeeStoryPhrase, vars?: Record<string, number>) => string {
   const index = column(locale);
-  return phrase => index === -1 ? phrase : FEE_STORY_COPY[phrase][index];
+  return (phrase, vars = {}) => Object.entries(vars).reduce<string>((text, [key, value]) => text.replace(`{${key}}`, String(value)),
+    index === -1 ? phrase : FEE_STORY_COPY[phrase][index]);
 }

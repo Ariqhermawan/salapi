@@ -33,6 +33,14 @@ export async function publicCauseV5(id: bigint): Promise<CauseV5PublicView | nul
   } catch { return null; }
 }
 
+/** The same view for Donate, which shows none of the cause's withdrawals, proofs or gifts: they are not read (null). */
+export async function causeV5ToDonate(id: bigint): Promise<CauseV5PublicView | null> {
+  try {
+    const read = await readCauseV5(id);
+    return read && causeV5PublicView(read.campaign, { page: (await causeV5Pages(read.contractId, [read.campaign])).get(id) ?? null, withdrawals: null, proofs: null, gifts: null });
+  } catch { return null; }
+}
+
 export type OrganizerCause = {
   wallet: ConfirmationWallet;
   contractId: string;

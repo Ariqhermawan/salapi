@@ -4,8 +4,11 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { createPortal } from "react-dom";
 import { RiCloseLine } from "@remixicon/react";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
-import SettingsScreen from "@/components/screens/SettingsScreen";
+import { orReload } from "@/lib/ui/or-reload";
+import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import styles from "./SettingsPanel.module.css";
+
+type Screen = typeof import("@/components/screens/SettingsScreen").default;
 
 const EXIT_MS = 200;
 const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex='-1'])";
@@ -22,6 +25,16 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
   const opener = useRef<HTMLElement | null>(null);
   if (open && !mounted) setMounted(true);
 
+  // Settings opens on a tap, so Home does not wait for its code (25 Dec 2026): it comes once Home has settled, or on that
+  // tap, and a card shimmers until then. Not next/dynamic: React keeps a shimmer up for 300 ms, also for code that is here.
+  const [SettingsScreen, setSettingsScreen] = useState<Screen | null>(null);
+  useEffect(() => {
+    if (SettingsScreen) return;
+    const load = () => import("@/components/screens/SettingsScreen").then(module => module.default);
+    const show = (screen: Screen) => setSettingsScreen(() => screen);
+    if (open) void orReload(load()).then(show, error => setSettingsScreen(() => { throw error; }));
+    else if (connectionAllowsExtras()) return whenScreenSettled(() => { load().then(show, () => {}); });
+  }, [open, SettingsScreen]);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
@@ -64,7 +77,8 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
         <h2>{title}</h2>
         <button type="button" className={styles.close} aria-label={closeLabel} onClick={() => close.current()}><RiCloseLine size={22} aria-hidden="true" /></button>
       </div>
-      <div className={styles.body}><SettingsScreen inPanel /></div>
+      <div className={styles.body}>{SettingsScreen ? <SettingsScreen inPanel />
+        : <div className="sl-skel" style={{ height: 320, borderRadius: 20 }} aria-hidden="true" />}</div>
     </div>
   </div>, layer);
 }

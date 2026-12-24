@@ -26,6 +26,8 @@ test("only https photos in the configured project's public Storage are optimized
     "https://other.supabase.co/storage/v1/object/public/x/y.jpg",          // another project
     `${ORIGIN}/storage/v1/object/sign/x/y.jpg?token=abc`,                  // a signed (private) object
     `${ORIGIN}/rest/v1/whatever`,                                          // not Storage
+    // A proof photo the team may hide: the optimizer would go on serving its copy, so its own route makes the small one.
+    `/api/public/cause-campaign-v5/1/proof/${"ab".repeat(32)}/0`, `https://salapi.app/api/public/cause-campaign-v5/1/proof/${"ab".repeat(32)}/0`,
     `${COVER}?v=2`,                                                        // a query: next.config's pattern has search ""
     "blob:https://salapi.app/123", "data:image/png;base64,AAAA", "", null, undefined,
   ]) assert.equal(isOptimizableMedia(other, ORIGIN), false, String(other));
