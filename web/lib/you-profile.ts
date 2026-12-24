@@ -42,6 +42,13 @@ export function storedGift(row: unknown, routeOf: (contractId: string) => { asse
   return { route: `${deployment.key}-${campaign}`, asset: deployment.asset, units, at };
 }
 
+/** The tip inside a Cause v5 donation: it is part of the donate payment, so it is saved only in that row's receipt. */
+export function storedGiftTip(row: unknown, routeOf: Parameters<typeof storedGift>[1]): YouTip | null {
+  const gift = storedGift(row, routeOf);
+  const units = gift && (row as { receipt?: { tipStroops?: unknown } | null }).receipt?.tipStroops;
+  return gift && typeof units === "string" && UNITS.test(units) ? { asset: gift.asset, units, at: gift.at } : null;
+}
+
 export function storedTip(row: unknown): YouTip | null {
   if (!row || typeof row !== "object") return null;
   const value = row as Record<string, unknown>;

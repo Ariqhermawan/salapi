@@ -52,12 +52,15 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, redeployed 23 and 24 Dec 2026, app screens in preview)
+## Cause v5 (withdraw any time, every new cause; on Testnet since 21 Dec 2026, redeployed 23 and 24 Dec 2026)
 
 - **Status:** deployed as
-  `CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL`. The app
-  screens are in preview: only selected accounts can create a v5 cause, and none
-  existed when this contract was deployed on 24 Dec 2026. The two earlier
+  `CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL` and open
+  to everyone: every new cause is a v5 cause
+  (`SALAPI_CAUSE_V5=default`). Going back means `preview`, where only selected
+  accounts create v5 causes and the existing ones still open by link. Never `off`,
+  which would hide money in a cause from the organizer who may withdraw it.
+  Causes on the older contracts keep their own rules. The two earlier v5
   deployments are no longer used: `CBQENVQP…L7OK` holds no cause, and
   `CBGICGUA…JJR2` one test cause and no money.
 - `contracts/cause-campaign-v5` lets the creator take out money at any time.

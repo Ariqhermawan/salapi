@@ -5,7 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
-import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
+import { givingSummary, storedGift, storedGiftTip, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY, youCopy } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
 
@@ -41,6 +41,25 @@ test("totals: USDC and XLM apart, this month in the reader's month, causes count
     usdcUnits: "985000000", xlmStroops: "50000000", causes: 2, since: "2026-09-20T10:00:00.000Z", monthUsdcUnits: "120000000", tipsUsdcUnits: "30000000",
   });
   assert.deepEqual(givingSummary([], [], new Date()), { usdcUnits: "0", xlmStroops: "0", causes: 0, since: null, monthUsdcUnits: "0", tipsUsdcUnits: "0" });
+});
+
+test("Tips given counts the tip inside a Cause v5 donation, once, beside the tips sent on their own", async () => {
+  const v5 = row({ receipt: { grossStroops: "50000000", tipStroops: "10000000" } });
+  assert.deepEqual(storedGiftTip(v5, routeOf), { asset: "USDC", units: "10000000", at: "2026-12-10T03:00:00.000Z" });
+  for (const none of [row(), row({ receipt: null }), row({ receipt: { grossStroops: "50000000", tipStroops: "0" } }), row({ contract_id: "COTHER", receipt: { tipStroops: "1" } }), null])
+    assert.equal(storedGiftTip(none, routeOf), null, JSON.stringify(none));
+
+  // The public total, over the real server read: $5 given, $1 inside it, $3 sent on its own.
+  const answers: Record<string, unknown> = { cause_campaign_v2_operations: { data: [v5, row()], error: null },
+    organizer_tips: { data: [{ asset: "USDC", amount_units: "30000000", confirmed_at: "2026-12-05T10:00:00Z" }], error: null } };
+  const admin = { from: (table: string) => { const query: object = new Proxy({}, { get: (_, name) => name === "then"
+    ? (done: (value: unknown) => void) => done(answers[table]) : () => query }); return query; } };
+  const { readPublicGiving } = appRequire({ stubs: { "@/lib/server/causeDeployments": { causeDeploymentByContract: routeOf } } })<typeof import("../lib/server/youProfile.ts")>("@/lib/server/youProfile");
+  const read = () => readPublicGiving(admin as never, { id: "me", app_metadata: { salapi_show_giving: true } } as never, new Date("2026-12-14T12:00:00Z"));
+  const giving = await read();
+  assert.deepEqual([giving?.usdcUnits, giving?.tipsUsdcUnits], ["70000000", "40000000"]);
+  answers.organizer_tips = { data: null, error: { message: "down" } };
+  assert.equal(await read(), null, "a total nobody could read in full is not shown");
 });
 
 test("every You profile phrase is translated (only proper names stay English)", () => {

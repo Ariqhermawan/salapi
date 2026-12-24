@@ -53,25 +53,35 @@ const UNSETTLED = {
 } as const satisfies Record<string, YouPhrase>;
 const UNREAD = "Your withdrawals can't be loaded right now.";
 
+const NOT_HELD = { withdraw: false, proof: false };
+/** What a report on the cause holds back, as far as it is known. */
+export const causeV5Held = ({ held }: Pick<CauseV5HomeRow, "held">) => held && held !== "unread" ? held : NOT_HELD;
+/** The few words of a step a report holds back. No chip of the card says it, so the card tells its sentence too. */
+export const REPORT_WAIT = "Salapi is checking a report" satisfies YouPhrase;
+
 /** A Cause v5: a withdrawal that has not settled comes first, as its money has bought nothing yet and the next one waits
- *  for it. Then photos of what was withdrawn, the next withdrawal, and moving the fee and tips the photos opened.
+ *  for it. Then photos of what was withdrawn, the next withdrawal, and moving the fee and tips the photos opened. A step
+ *  that a report holds back is not offered: an open report holds the photos, one under review the withdrawals.
  *  `first`: this organizer has never withdrawn, so the first withdrawal only checks their exchange address. */
-export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "donorCount" | "donatedUnits" | "withdrawnUnits" | "poolUnits" | "unsettled" | "money">, first: boolean): OwnedCauseStep {
+export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "donorCount" | "donatedUnits" | "withdrawnUnits" | "poolUnits" | "unsettled" | "money" | "held">, first: boolean): OwnedCauseStep {
   const { routeId, state, money, unsettled } = row, manage = `/manage/${routeId}`;
-  const locked = money.lockedUnits !== "0", unproven = money.unprovenUnits !== "0";
+  const locked = money.lockedUnits !== "0", unproven = money.unprovenUnits !== "0", held = causeV5Held(row);
   // On a stopped cause nothing can be sent on, and it says so below.
   if (unsettled && state !== "Frozen") {
     if (unsettled.state !== "unread") return act("check", "Check it", manage, { why: UNSETTLED[unsettled.state], amount: unsettled.units }, true);
     // Whether what was withdrawn arrived is unknown, so nothing says that it bought something.
     if (row.withdrawnUnits !== "0") return wait(UNREAD, { why: UNREAD });
   }
-  if (!causeV5PhotosOver(row) && row.withdrawnUnits !== "0" && (unproven || locked && row.poolUnits === "0"))
+  const photos = !causeV5PhotosOver(row) && row.withdrawnUnits !== "0" && (unproven || locked && row.poolUnits === "0");
+  if (photos && !held.proof)
     return act("photos", "Add photos", manage, { amount: money.unprovenUnits, fee: money.lockedUnits,
       why: !unproven ? "Show donors what their money bought. This opens your {fee}." : locked ? "Show donors what their {amount} bought. This opens your {fee}." : "Show donors what their {amount} bought." }, true);
-  if (money.toWithdrawUnits !== "0") return act("withdraw", "Withdraw", `${manage}/withdraw`,
-    first && BigInt(money.firstUnits) < BigInt(money.toWithdrawUnits) ? { why: "Ready to withdraw. The first {amount} checks your address.", amount: money.firstUnits }
+  if (money.toWithdrawUnits !== "0") return held.withdraw ? wait(REPORT_WAIT, { why: "Salapi is checking a report. Withdrawals wait until this is done." })
+    : act("withdraw", "Withdraw", `${manage}/withdraw`, row.held === "unread" ? { why: "{amount} is still in this cause.", amount: money.toWithdrawUnits }
+    : first && BigInt(money.firstUnits) < BigInt(money.toWithdrawUnits) ? { why: "Ready to withdraw. The first {amount} checks your address.", amount: money.firstUnits }
       : { why: "{amount} is ready to withdraw.", amount: money.toWithdrawUnits }, true);
   if (money.openUnits !== "0") return act("move", "Move {amount}", manage, { why: "Donors can see the photos. Your fee and tips are open.", amount: money.openUnits });
+  if (photos) return wait(REPORT_WAIT, { why: "Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest." });
   if (state === "Frozen") return wait("Salapi is checking this cause", { why: "Salapi stopped this cause and is checking it." });
   if (state === "Refunding" && row.poolUnits !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });
   if (state === "Paused") return wait("Donations are off", { why: "Donations are off." });
@@ -82,7 +92,7 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
 }
 
 const held = ({ reason, until }: CauseV2ClaimHold): OwnedCauseStep => reason === "report"
-  ? wait("Salapi is checking a report", { why: "Salapi is checking a report about this cause. The payout opens by {date}.", date: until })
+  ? wait(REPORT_WAIT, { why: "Salapi is checking a report about this cause. The payout opens by {date}.", date: until })
   : wait("The payout opens {date}", { why: "Donors checked your proof. The payout opens {date}.", date: until, clock: true });
 
 /** The earlier contracts pay out in stages: proof, three ratings, a day's wait, then the claim. `reported`: a report about

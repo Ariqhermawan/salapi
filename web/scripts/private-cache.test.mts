@@ -882,23 +882,38 @@ test("an organizer's causes on Home come from a GET beside the wallet card, and 
   // Without a place of its own while its code loads, React holds back all of Home: the balance and this read with it.
   assert.match(home, /const OrganizerCauses = dynamic\([^;]*\{ loading: \(\) => <div className="sl-skel"/);
   assert.match(home, /ownCauses\.owner === organizer \? ownCauses\.rows : keptOwnCauses\(organizer\);/);
+  // The number beside them is the account's whole count from the same answer, never the length of the v5 rows.
+  assert.match(home, /const ownTotal = readCached<[^;]+>\(organizer, PRIVATE_KEYS\.ownCauses\)\?\.value\.total \?\? null;/);
+  assert.match(home, /<OrganizerCauses rows=\{ownRows\} total=\{ownTotal\} \/>/);
   // After a money write only the name is kept: with it, that the account runs a cause, so both reads still start together.
   assert.match(home, /initialWallet \? initialWallet\.organizer : keptOrganizer\(knownOwner\(\)\)/);
   assert.match(home, /setHandle\(keptHandle\(owner\)\);\s*setOrganizer\(keptOrganizer\(owner\)\);/);
 });
 
 test("the organizer's causes GET names the account the server verified, and stays private", async () => {
+  let launched: number | null | Error = null;
   const get = async (owner: string | null, own: unknown, url = "https://salapi.app/api/account/causes") => {
     const { GET } = appRequire({ stubs: {
       "@/app/cause-v5-actions": { causeV5OwnedCauses: async () => { if (own instanceof Error) throw own; return own; } },
-      "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner },
+      "@/lib/server/userWallet": { verifiedOwnerOrNull: async () => owner, storedWalletPublicKey: async (id: string) => `wallet of ${id}` },
+      "@/lib/server/ownedCauseCount": { readOwnedCauseCount: async (id: string, wallet: string) => {
+        assert.deepEqual([id, wallet], [ownerA, `wallet of ${ownerA}`]);
+        if (launched instanceof Error) throw launched;
+        return launched;
+      } },
     } })<{ GET(request: Request): Promise<Response> }>("@/app/api/account/causes/route");
     const response = await GET(new Request(url));
     assert.equal(response.headers.get("Cache-Control"), "private, no-store");
     assert.equal(response.headers.get("Vary"), "Cookie");
     return [response.status, await response.json()];
   };
-  assert.deepEqual(await get(ownerA, { ok: true, rows: [] }), [200, { ok: true, ownerId: ownerA, rows: [] }]);
+  assert.deepEqual(await get(ownerA, { ok: true, rows: [] }), [200, { ok: true, ownerId: ownerA, rows: [], total: null }]);
+  // Every cause they launched, the earlier kinds too. A count that fails, or that is short of the rows, is no number at all.
+  const rows = [{ routeId: "v5-2" }, { routeId: "v5-1" }];
+  for (const [count, total] of [[5, 5], [2, 2], [1, null], [null, null], [new Error("down"), null]] as const) {
+    launched = count;
+    assert.deepEqual(await get(ownerA, { ok: true, rows }), [200, { ok: true, ownerId: ownerA, rows, total }], String(count));
+  }
   assert.deepEqual(await get(ownerA, { ok: false, code: "unavailable" }), [200, { ok: false, code: "unavailable" }]);
   assert.deepEqual(await get(null, { ok: true, rows: [] }), [200, { ok: false, code: "signed_out" }]);
   assert.deepEqual(await get(ownerA, new Error("down")), [503, { ok: false, code: "unavailable" }]);

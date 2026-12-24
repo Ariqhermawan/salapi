@@ -354,6 +354,9 @@ export type CauseV5HomeRow = {
    *  did. `unread`: the saved withdrawals could not be read, so nothing may say that the money arrived. */
   unsettled: { state: Exclude<CauseV5WithdrawalState, "arrived" | "failed"> | "unread"; units: string } | null;
   money: CauseV5HomeMoney;
+  /** What a report on it holds back, by the rules the server refuses by (sendBlock and proofBlock, lib/cause-v5-view-model.ts).
+   *  `unread`: the reports could not be read, so nothing may say that money is ready. Absent when there is nothing to hold. */
+  held?: { withdraw: boolean; proof: boolean } | "unread";
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

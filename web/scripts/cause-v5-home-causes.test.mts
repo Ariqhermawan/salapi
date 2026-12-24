@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { appRequire } from "./app-require.ts";
+import { causeV5CatalogCause } from "../lib/cause-v5-card.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { causesClosestFirst, causeTakesGifts, donatePicks, webCauseHighlights } from "../lib/donate-catalog.ts";
 import { homeCausePickLists, homeCausePicks, homeCauseProgress, homeCausesClosestFirst, homeTickerDonations, openHomeCauses, readHomeListedCauses,
@@ -59,6 +60,17 @@ test("Home and Causes hold v5 beside v3 and v4 once it is listed, newest first; 
   assert.deepEqual(await causesScreen(hidden).ids({ archive: false }), ["v4-4", "v3-3"]);
   // Even a page that carries causes shows none of them while it does not say it is listed.
   assert.deepEqual((await withFetch(catalogs(() => answer(false, [row("7", 10)])), () => readPublicHomeCauses(signal()))).causes.length, 2);
+});
+
+test("a v5 cause that pays its donors back says Refund available, and nothing offers to give to it", async () => {
+  const view = giveView("open"), state = (state: typeof view.state, poolUnits: string) => causeV5CatalogCause({ ...view, state, poolUnits })?.state;
+  assert.deepEqual([state("Open", "1"), state("Paused", "1"), state("Refunding", "1"), state("Refunding", "0"), state("Ended", "1"), state("Frozen", "1"), state("Closed", "0")],
+    ["Funding", "Funding", "Refundable", "Closed", "Closed", "Closed", "Closed"]);
+  const listed = catalogs(() => answer(true, [row("7", 10, { state: "Refundable" }), row("8", 5, { fundingDeadline: String(now) })])), causes = causesScreen(listed).screen;
+  const cards = causes.catalogCauseViews(await causes.readCausesCatalog(signal(), { archive: false }), null).filter(cause => cause.id.startsWith("v5-"));
+  assert.deepEqual(cards.map(cause => [cause.id, cause.status, causeTakesGifts(cause)]), [["v5-8", "Closed", false], ["v5-7", "Refund available", false]]);
+  assert.deepEqual(donatePicks(cards), []);
+  assert.ok((await withFetch(listed, () => readPublicHomeCauses(signal()))).causes.every(cause => cause.id !== "v5-7"), "Home lists only what takes gifts");
 });
 
 test("a v5 list that cannot be read is an error, as a v3 or v4 one is: a cause never drops out without a word", async () => {

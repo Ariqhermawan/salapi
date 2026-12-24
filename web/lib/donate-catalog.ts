@@ -24,10 +24,11 @@ export const causeStatusFilter = (cause: PrototypeCause) => cause.status === "Pa
   : cause.status === "Proof approved" ? "In review" : cause.status;
 export const browseStatuses = (causes: PrototypeCause[]) => [ALL, ...statuses.filter(status => causes.some(cause => causeStatusFilter(cause) === status))];
 
-export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fundingDeadline" | "paused">, now: string): PrototypeCause["status"] {
+/** `version`: the deployment of the cause. Past its deadline a Cause v5 is closed to gifts and waits for no proof. */
+export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fundingDeadline" | "paused"> & { version?: string }, now: string): PrototypeCause["status"] {
   switch (cause.state) {
     case "Funding":
-      if (BigInt(cause.fundingDeadline) <= BigInt(now)) return "Awaiting proof";
+      if (BigInt(cause.fundingDeadline) <= BigInt(now)) return cause.version === "v5" ? "Closed" : "Awaiting proof";
       return cause.paused ? "Paused" : "Funding";
     case "AwaitingProof": return "Awaiting proof";
     case "InReview": return "In review";

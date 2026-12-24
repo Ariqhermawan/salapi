@@ -68,3 +68,20 @@ test("the Manage tabs have titles of their own, and never a cause's own title", 
   const cause = load<{ metadata: unknown; generateMetadata?: unknown }>("@/app/manage/[id]/[[...parts]]/page");
   assert.deepEqual([cause.metadata, cause.generateMetadata], [{ title: "Your cause · Salapi" }, undefined]);
 });
+
+test("the older donations guide (/learn/fund) leads to Learn for everyone who is told about Cause v5", async () => {
+  for (const [setting, user, to] of [["default", null, "/learn"], ["preview", "owner", "/learn"], ["preview", "someone", null], ["off", "owner", null]] as const) {
+    let went: string | null = null;
+    const load = appRequire({ globals: { process: { env: { SALAPI_CAUSE_V5: setting, SALAPI_USDC_ROLLOUT: "default", SALAPI_USDC_ROLLOUT_OWNERS: "owner" } } }, stubs: {
+      "@/lib/server/userWallet": { currentUserId: async () => user },
+      "next/navigation": { notFound: () => { throw new Error("not found"); }, redirect: (path: string) => { went = path; throw new Error("redirect"); } },
+    } });
+    const page = load<{ default: (props: { params: Promise<{ topic: string }> }) => Promise<unknown> }>("@/app/learn/[topic]/page").default;
+    const open = (topic: string) => page({ params: Promise.resolve({ topic }) });
+    if (to) await assert.rejects(open("fund"), /redirect/); else await open("fund");
+    assert.equal(went, to, `${setting} ${user}`);
+    went = null;
+    await open("grow");
+    assert.equal(went, null, "the other guides stay");
+  }
+});

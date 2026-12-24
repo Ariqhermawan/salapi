@@ -6,7 +6,7 @@
 import { causeV5RouteId } from "./cause-deployment.ts";
 import type { CauseV2Activity } from "./cause-v2-activity.ts";
 import type { CauseV2CatalogCause } from "./cause-v2-catalog.ts";
-import type { CauseV5PublicView } from "./cause-v5-view.ts";
+import type { CauseV5PublicView, CauseV5State } from "./cause-v5-view.ts";
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -23,6 +23,10 @@ export async function fetchCauseV5(routeId: string, signal: AbortSignal): Promis
   } catch { return null; }
 }
 
+/** Its state in the words the cards know: donors can take back what is left once refunds opened, until nothing is. */
+export const causeV5CardState = (state: CauseV5State, pool: bigint): CauseV2CatalogCause["state"] =>
+  state === "Open" || state === "Paused" ? "Funding" : state === "Refunding" && pool > 0n ? "Refundable" : "Closed";
+
 /** The catalog row, as the server's own v5 catalog writes it (lib/server/causeV5Lists.ts): raised is what donors gave, its
  *  fees come off later. `id` is the bare campaign id. Null when the cause's page or its cover could not be read. */
 export function causeV5CatalogCause(view: CauseV5PublicView): CauseV2CatalogCause | null {
@@ -32,7 +36,7 @@ export function causeV5CatalogCause(view: CauseV5PublicView): CauseV2CatalogCaus
   return { id: route.id.toString(), title: view.title, category: view.category, summary: view.summary, creatorWallet: view.creator, creatorUsername: page.organizer,
     location: page.location, coverSrc: page.photos[0], media: page.photos.map((url, index) => ({ url, type: "image", sha256: "", cover: index === 0 })),
     createdAt: seconds(view.createdAt), fundingDeadline: seconds(view.deadlineAt), goal: view.goalUnits, goalUsdCents: null,
-    total: view.donatedUnits, netTotal: view.donatedUnits, state: view.state === "Open" || view.state === "Paused" ? "Funding" : "Closed",
+    total: view.donatedUnits, netTotal: view.donatedUnits, state: causeV5CardState(view.state, BigInt(view.poolUnits)),
     paused: view.state === "Paused", donorCount: view.donorCount, recentDonorCount: null, recurring: false };
 }
 

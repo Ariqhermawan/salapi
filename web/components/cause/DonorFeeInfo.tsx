@@ -44,6 +44,7 @@ function feeStory(key: StoryKey, f: (phrase: FeeStoryPhrase) => string, t: Retur
   ];
   if (v5) {
     slides[0] = { ...slides[0], art: "/prototype-fee-story/story-split-v5.png" };
+    slides[2] = { ...slides[2], body: v5("Photos of what the money bought are posted on the cause page, so you can see the difference you made.") };
     slides[3] = { art: "/prototype-fee-story/story-open-books.png", title: v5("Every withdrawal is public"),
       body: v5("Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.") };
   }

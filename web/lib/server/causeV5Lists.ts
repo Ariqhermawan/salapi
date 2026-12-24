@@ -3,9 +3,10 @@ import "server-only";
 import { CAUSE_V2_CATALOG_PAGE_SIZE, type CauseV2CatalogCause, type CauseV2CatalogResult } from "@/lib/cause-v2-catalog";
 import { causeTrendStats } from "@/lib/cause-trending";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { causeV5CardState } from "@/lib/cause-v5-card";
 import { homeMoney } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
-import { withdrawalsOver } from "@/lib/cause-v5-view-model";
+import { proofBlock, withdrawalsOver, withdrawBlock, type CauseV5Reports } from "@/lib/cause-v5-view-model";
 import { withdrawalState, type CauseV5WithdrawalRow } from "@/lib/cause-v5-withdrawal";
 import { ledgerMs } from "@/lib/ledger-time";
 import { causeDeployment } from "@/lib/server/causeDeployments";
@@ -18,6 +19,7 @@ import { readOrganizerWithdrawals } from "@/lib/server/causeV5Withdrawals";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
 import { readCauseV2Trending } from "@/lib/server/causeV2Trending";
 import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
 
 /*
  * The lists a Cause v5 cause is in: its organizer's own (Home and Your causes), and the public catalog once
@@ -61,18 +63,43 @@ function unsettled(rows: CauseV5WithdrawalRow[] | null, { id, frozenAt }: Pick<C
   return state === "arrived" || state === "failed" ? null : { state, units: last.arrive.toString() };
 }
 
+const REPORT_ROWS = 500;
+/** What the reports the team has not closed hold back on these causes, by the very rules each step is refused by, and asked
+ *  only for the causes with a step a report could stop. One read for all of them, under the rules of readCauseV5Reports
+ *  (lib/server/causeV5Views.ts, which reads one cause): a report from before a cause's launch is about another one. */
+async function heldBack(campaigns: CauseV5Campaign[]): Promise<Map<bigint, CauseV5HomeRow["held"]>> {
+  const nowSeconds = BigInt(Date.now()) / 1000n;
+  const blocks = (campaign: CauseV5Campaign, reports: CauseV5Reports) => { const input = { rows: [], passkey: false, reports, nowSeconds };
+    return [withdrawBlock(campaign, input, null), proofBlock(campaign, input)]; };
+  const asked = campaigns.filter(campaign => blocks(campaign, { underReview: false, oldest: null }).includes(null));
+  if (!asked.length) return new Map();
+  try {
+    const { data, error } = await createSupabaseAdmin().from("cause_reports").select("cause_id, status, created_at").in("cause_id", asked.map(({ id }) => `v5-${id}`))
+      .in("status", ["received", "under_review"]).order("created_at", { ascending: true }).limit(REPORT_ROWS).abortSignal(AbortSignal.timeout(3_000));
+    if (error || !Array.isArray(data) || data.length >= REPORT_ROWS) throw new Error("Cause reports are unavailable.");
+    return new Map(asked.map(campaign => {
+      // A day nobody can read is kept, and is a RangeError below: never taken for "no report".
+      const own = data.filter(row => row.cause_id === `v5-${campaign.id}` && !(Date.parse(String(row.created_at)) < ledgerMs(campaign.createdAt)));
+      const [withdraw, proof] = blocks(campaign, { underReview: own.some(row => row.status === "under_review"),
+        oldest: own.length ? BigInt(Date.parse(String(own[0].created_at))) / 1000n : null });
+      return [campaign.id, { withdraw: withdraw === "under_review", proof: proof === "open_report" }];
+    }));
+  } catch { return new Map(asked.map(({ id }) => [id, "unread"])); }
+}
+
 /** The same, as the rows Home and Your causes draw. */
 export async function ownedCausesV5(ownerId: string, wallet: string): Promise<CauseV5HomeRow[]> {
   const mine = await ownedCampaignsV5(ownerId, wallet);
   if (!mine.length) return [];
   const { contractId } = mine[0], everyone = causeV5Phase() === "default";
-  const [pages, rows] = await Promise.all([causeV5Pages(contractId, mine.map(({ campaign }) => campaign)), readOrganizerWithdrawals(ownerId, contractId).catch(() => null)]);
+  const campaigns = mine.map(({ campaign }) => campaign);
+  const [pages, rows, held] = await Promise.all([causeV5Pages(contractId, campaigns), readOrganizerWithdrawals(ownerId, contractId).catch(() => null), heldBack(campaigns)]);
   return mine.map(({ campaign }) => ({ routeId: `v5-${campaign.id}`, title: campaign.title, photoUrl: pages.get(campaign.id)?.photos[0] ?? null,
     state: campaign.state, organizerFeeBps: campaign.organizerFeeBps, category: campaign.category, createdAt: ledgerMs(campaign.createdAt),
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
     poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length,
-    unsettled: unsettled(rows, campaign), money: homeMoney(campaign) }));
+    unsettled: unsettled(rows, campaign), money: homeMoney(campaign), held: held.get(campaign.id) }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";
@@ -92,13 +119,16 @@ function catalogCause(campaign: CauseV5Campaign, row: Awaited<ReturnType<typeof 
     creatorWallet: campaign.creator, creatorUsername: null, location: page.location, coverSrc: page.photos[0],
     media: row.media.map(({ url, type, sha256, cover }) => ({ url, type, sha256, cover: cover === true })),
     createdAt: campaign.createdAt.toString(), fundingDeadline: campaign.deadline.toString(), goal: campaign.goal.toString(), goalUsdCents: null,
-    total: donated, netTotal: donated, state: open(campaign) ? "Funding" : "Closed", paused: campaign.state === "Paused",
+    total: donated, netTotal: donated, state: causeV5CardState(campaign.state, campaign.pool), paused: campaign.state === "Paused",
     donorCount: campaign.donorCount, recentDonorCount: null, recurring: false };
 }
 
-/** One cause's card wherever its organizer is shown in public: null for one the Causes list leaves out. */
-export const publicCauseV5Card = (campaign: CauseV5Campaign, row: Parameters<typeof catalogCause>[1]): CauseV2CatalogCause | null =>
-  listed(campaign, true) ? catalogCause(campaign, row) : null;
+/** One cause's card wherever its organizer is shown in public: null for one the Causes list leaves out. The profile sorts its
+ *  causes into running and finished, and only a closed one is finished there: one that pays donors back is not running. */
+export function publicCauseV5Card(campaign: CauseV5Campaign, row: Parameters<typeof catalogCause>[1]): CauseV2CatalogCause | null {
+  const card = listed(campaign, true) ? catalogCause(campaign, row) : null;
+  return card?.state === "Refundable" ? { ...card, state: "Closed" } : card;
+}
 
 /** One page of the public catalog, in the shape of the v3 and v4 ones. `offset` counts causes from the newest. */
 export async function publicCauseV5Catalog(offset: number, browse: boolean): Promise<CauseV2CatalogResult> {

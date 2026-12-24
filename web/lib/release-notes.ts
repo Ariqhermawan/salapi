@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 230,
+    date: "2026-12-24",
+    items: {
+      en: ["New causes work in a new way: the organizer can withdraw donations to their exchange at any time, each time with a public note. Their own fee and tips open only after photos of what the money bought.", "Know where your gift goes: when an organizer withdraws money or posts photos, you get a notification.", "In new causes the whole fixed 2% goes to Salapi. From 60 days after donations end, donors can take back their part of what was never withdrawn. Older causes keep their own rules."],
+      tl: ["May bagong paraan ang mga bagong fundraiser: puwedeng mag-withdraw ng donations ang organizer papunta sa exchange niya anumang oras, laging may note na makikita ng lahat. Magbubukas lang ang sarili niyang fee at tips pagka-post ng photos ng nabili.", "Alamin kung saan napupunta ang donation mo: kapag nag-withdraw ng pera ang organizer o nag-post ng photos, may notification ka.", "Sa mga bagong fundraiser, buong napupunta sa Salapi ang fixed na 2%. Simula 60 araw matapos magsara ang donations, mababawi ng mga donor ang parte nila sa hindi na-withdraw. May sarili pa ring rules ang mga luma."],
+      id: ["Galang dana baru punya cara baru: penggalang bisa menarik donasi ke exchange kapan saja, selalu dengan catatan yang bisa dilihat semua orang. Biaya dan tip miliknya baru terbuka setelah ada foto hasil belanjanya.", "Tahu ke mana donasimu pergi: saat penggalang menarik uang atau mengunggah foto, kamu dapat notifikasi.", "Di galang dana baru, biaya tetap 2% seluruhnya untuk Salapi. Mulai 60 hari setelah donasi berakhir, donatur bisa mengambil bagiannya dari dana yang tidak pernah ditarik. Galang dana lama tetap memakai aturannya sendiri."],
+      vi: ["Mục đích gây quỹ mới có cách hoạt động mới: người tổ chức có thể rút tiền về sàn giao dịch bất cứ lúc nào, mỗi lần đều có ghi chú công khai. Phí và tip của họ chỉ mở sau khi có ảnh những gì đã mua.", "Biết khoản góp của bạn đi đâu: khi người tổ chức rút tiền hoặc đăng ảnh, bạn sẽ nhận được thông báo.", "Ở mục đích mới, toàn bộ 2% cố định thuộc về Salapi. Từ 60 ngày sau khi kết thúc quyên góp, người góp có thể lấy lại phần của mình trong số tiền chưa bao giờ được rút. Mục đích cũ giữ quy tắc riêng."],
+    },
+  },
+  {
     id: 229,
     date: "2026-12-24",
     items: {

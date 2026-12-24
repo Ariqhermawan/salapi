@@ -370,7 +370,7 @@ function toCauseView(cause: CauseV2CatalogCause, now: string, prices: MarketPric
   const remainingSeconds = BigInt(cause.fundingDeadline) - BigInt(now);
   // Whole days left; 0 while funding is still open is the prototype's "Last day", never a rounded-up "1 day left".
   const daysLeft = remainingSeconds > 0n ? Number(remainingSeconds / 86_400n) : 0;
-  const status = causeBrowseStatus(cause, now);
+  const status = causeBrowseStatus({ ...cause, version: source }, now);
   return {
     // Cause v1 keeps its bare catalog id (saved causes [C18]); v2 and v3 carry their route prefix.
     id: source === "v1" ? cause.id : causeRouteId(source, cause.id),

@@ -6,7 +6,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env";
 import { causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { parseOrganizerSocials } from "@/lib/organizer-socials";
-import { givingSummary, storedGift, storedTip, type GivingSummary, type YouGift, type YouProfile, type YouTip } from "@/lib/you-profile";
+import { givingSummary, storedGift, storedGiftTip, storedTip, type GivingSummary, type YouGift, type YouProfile, type YouTip } from "@/lib/you-profile";
 import { nextShownCauses, publicSupports, shownCauseRoutes } from "@/lib/you-causes";
 
 /*
@@ -22,15 +22,24 @@ const routeOf = (contractId: string) => {
 };
 
 /** Every row read, or null: more than MAX_ROWS (ponytail: one page; page by confirmed_at if anyone gives 500 times). */
-async function ownerGifts(admin: SupabaseClient, ownerId: string): Promise<YouGift[] | null> {
+async function ownerDonations(admin: SupabaseClient, ownerId: string): Promise<{ gifts: YouGift[]; tips: YouTip[] } | null> {
   const { data, error } = await admin.from("cause_campaign_v2_operations").select("contract_id,campaign_id,amount_stroops,receipt,confirmed_at")
     .eq("owner_id", ownerId).eq("action", "donate").eq("status", "confirmed")
     .order("confirmed_at", { ascending: false }).limit(MAX_ROWS + 1).abortSignal(timeout());
   if (error || !Array.isArray(data) || data.length > MAX_ROWS) return null;
-  return data.map(row => storedGift(row, routeOf)).filter((gift): gift is YouGift => gift !== null);
+  return { gifts: data.map(row => storedGift(row, routeOf)).filter((gift): gift is YouGift => gift !== null),
+    tips: data.map(row => storedGiftTip(row, routeOf)).filter((tip): tip is YouTip => tip !== null) };
 }
 
-async function ownerTips(admin: SupabaseClient, ownerId: string): Promise<YouTip[] | null> {
+const ownerGifts = async (admin: SupabaseClient, ownerId: string) => (await ownerDonations(admin, ownerId))?.gifts ?? null;
+
+/** Every gift and every tip, the tips inside a Cause v5 donation too. Each is null when it could not be read in full. */
+async function ownerGiving(admin: SupabaseClient, ownerId: string): Promise<{ gifts: YouGift[] | null; tips: YouTip[] | null }> {
+  const [donations, tips] = await Promise.all([ownerDonations(admin, ownerId).catch(() => null), directTips(admin, ownerId).catch(() => null)]);
+  return { gifts: donations?.gifts ?? null, tips: donations && tips ? [...tips, ...donations.tips] : null };
+}
+
+async function directTips(admin: SupabaseClient, ownerId: string): Promise<YouTip[] | null> {
   const { data, error } = await admin.from("organizer_tips").select("asset,amount_units,confirmed_at")
     .eq("tipper_owner_id", ownerId).limit(MAX_ROWS + 1).abortSignal(timeout());
   if (error || !Array.isArray(data) || data.length > MAX_ROWS) return null;
@@ -61,11 +70,10 @@ export async function readYouProfile(): Promise<YouProfile | null> {
       return address ? count(admin.from("organizer_follows").select("follower_id", { count: "exact", head: true }).eq("organizer_wallet", address).abortSignal(timeout()))
         : wallet.error ? null : 0;
     });
-  const [followerCount, following, gifts, tips] = await Promise.all([
+  const [followerCount, following, { gifts, tips }] = await Promise.all([
     followers.catch(() => null),
     count(admin.from("organizer_follows").select("organizer_wallet", { count: "exact", head: true }).eq("follower_id", user.id).abortSignal(timeout())),
-    ownerGifts(admin, user.id).catch(() => null),
-    ownerTips(admin, user.id).catch(() => null),
+    ownerGiving(admin, user.id),
   ]);
   return { ownerId: user.id, socials: parseOrganizerSocials(user.app_metadata?.salapi_socials),
     showGiving: user.app_metadata?.salapi_show_giving === true, shownCauses: shownCauseRoutes(user.app_metadata?.salapi_shown_causes),
@@ -75,7 +83,7 @@ export async function readYouProfile(): Promise<YouProfile | null> {
 /** What a public profile shows of an account's giving: only when its owner turned it on, and only the totals. */
 export async function readPublicGiving(admin: SupabaseClient, user: User, now = new Date()): Promise<GivingSummary | null> {
   if (user.app_metadata?.salapi_show_giving !== true) return null;
-  const [gifts, tips] = await Promise.all([ownerGifts(admin, user.id).catch(() => null), ownerTips(admin, user.id).catch(() => null)]);
+  const { gifts, tips } = await ownerGiving(admin, user.id);
   // ponytail: "This month" is the server's (UTC) month here; the owner's own You uses their phone's month.
   return gifts && tips ? givingSummary(gifts, tips, now) : null;
 }
