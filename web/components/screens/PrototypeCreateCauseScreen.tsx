@@ -926,7 +926,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     setSaving(true);
     setLiveError("");
     const result = await createActions.confirmPublish(intentId);
-    setSaving(false);
+    // A launched cause keeps "Confirming…" until its own page is there: the button never asks for the same launch again.
+    if (!result.ok || version !== 2) setSaving(false);
     setIntentId(null);
     if (result.ok) launched(result.campaignId, result.link, result.routeId);
     else if ("pending" in result && result.pending) {
