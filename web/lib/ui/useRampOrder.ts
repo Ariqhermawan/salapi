@@ -23,8 +23,8 @@ async function ask(path: string, signal: AbortSignal) {
   } finally { window.clearTimeout(timer); signal.removeEventListener("abort", end); }
 }
 
-/** When it is asked, after a lost answer: the last time only once the server must have saved the order if it ever will
- *  (app/ramp-actions.ts reads the wallet and the orders first, each with its own time limit of a few seconds). */
+/** When it is asked, after a lost answer. The server saves the order only after it read the wallet and the open orders
+ *  (app/ramp-actions.ts), so the last look is late. An order saved later still is found by trying again: same id. */
 const LOOKS_MS = [0, 3_000, 15_000];
 /**
  * What became of a request whose answer got lost, asked by its id (lib/ramp.ts): its order, or `unavailable` once it is

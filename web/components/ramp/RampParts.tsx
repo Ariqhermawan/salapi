@@ -109,7 +109,8 @@ export function RampCurrencies({ kind, value, onChange, onList }: { kind: RampKi
     if (change.current?.offsetParent) change.current.focus();
     else (document.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? document.querySelector<HTMLElement>('[role="radio"]'))?.focus();
   }, [value]);
-  return <CurrencyChoice value={value} options={options} onChange={onChange} groupLabel={c("Currency")}
+  // The one already chosen is not chosen again: that would call back a screen that is on its way.
+  return <CurrencyChoice value={value} options={options} onChange={id => { if (id !== value) onChange(id); }} groupLabel={c("Currency")}
     title={c(kind === "deposit" ? "Which currency will you pay with?" : "Which currency do you want to get?")}
     phone={chosen ? <section className={css.cur}>
       {/* eslint-disable-next-line @next/next/no-img-element */}

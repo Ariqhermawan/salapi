@@ -310,7 +310,7 @@ export async function settleOpenRampOrders(limit: number): Promise<{ ok: boolean
 export async function rampOrderUnderWay(ownerId: string): Promise<boolean> {
   try {
     return (await readOpenRampOrders(ownerId)).some(row => ["processing", "sending", "sent"].includes(row.status)
-      || row.status === "started" && row.kind === "deposit" && row.partnerOrderId !== null);
+      || row.status === "started" && row.kind === "deposit");
   } catch (error) { if (error instanceof RampTableMissing) return false; throw error; }
 }
 

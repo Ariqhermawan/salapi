@@ -358,6 +358,19 @@ test("local money on: a withdrawal found again after a lost answer is not approv
   expect(server.calls).toEqual(["prepareRampWithdraw", "confirmRampWithdraw"]);
 });
 
+test("local money on: an order page that does not come is loaded whole, so nobody stays on the busy form", async ({ page, baseURL }) => {
+  const server = await openRamp(page, baseURL!, (_, input) => ({ ok: true, order: server.order = { ...order("deposit", "processing"), id: input.requestId } }));
+  await page.route("**/topup/order/*", route => route.request().headers().rsc ? undefined : route.fallback());
+  await page.clock.install();
+  await page.goto("/topup?cur=idr");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await readySheet(page).getByRole("button", { name: "Confirm" }).click();
+  await expect.poll(() => server.calls).toEqual(["startRampDeposit"]);
+  await expect(async () => { await page.clock.runFor(4_000); await expect(page).toHaveURL(/\/topup\/order\/[0-9a-f-]{36}$/, { timeout: 500 }); }).toPass();
+  await expect(page.locator("[data-ramp-order=processing]")).toBeVisible();
+  expect(server.calls).toEqual(["startRampDeposit"]);
+});
+
 test("local money on: approving without a connection stays on the page, and the order is asked about before anything else", async ({ page, baseURL }) => {
   const server = await openRamp(page, baseURL!, name => name === "prepareRampWithdraw" ? { ok: true, order: server.order = review() } : "lost");
   await page.goto("/withdraw?cur=idr");

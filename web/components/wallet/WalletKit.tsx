@@ -83,11 +83,12 @@ export function usePressGuard(node: RefObject<HTMLElement | null>, on: boolean, 
     since.current = performance.now();
     if (open) timer.current = window.setTimeout(() => node.current?.setAttribute("data-ready", ""), READY_MS);
   };
-  // A timer may run a hair early.
-  const ready = (event: SyntheticEvent) => !!node.current?.hasAttribute("data-ready") && event.timeStamp - since.current > READY_MS - 50;
+  // A timer may run a hair early. A press that seems to be over 10 s old comes from a browser whose event clock is off.
+  const ready = (event: SyntheticEvent) => !!node.current?.hasAttribute("data-ready")
+    && (event.timeStamp - since.current > READY_MS - 50 || performance.now() - event.timeStamp > 10_000);
   const begin = (event: SyntheticEvent) => { press.current = ready(event); if (!press.current) wait(on); };
   useLayoutEffect(() => {
-    if (press.current !== null) press.current = false;
+    if (press.current !== null) press.current = on ? false : null;
     wait(on);
     return () => wait(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only what is shown starts the wait

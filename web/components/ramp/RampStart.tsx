@@ -74,6 +74,8 @@ export default function RampStart({ kind, currency, next, initialSpending = null
 /** What the currencies and the review sheet say about themselves; the other screens say it in one line. */
 const HONEST = { deposit: "Testnet simulation. No bank or e-wallet is charged. Only the Testnet USDC really moves.",
   withdraw: "Testnet simulation. No bank or e-wallet is paid. Only the Testnet USDC really moves." } as const;
+/** While a lost answer is looked up, which can take a while. */
+const SLOW = "The connection is slow. We keep checking.";
 
 type Balance = { available: bigint | null; checking: boolean; retry: () => void };
 
@@ -88,7 +90,7 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
   const [method, setMethod] = useState(RAMP_METHODS[kind][currency][0]);
   const [review, setReview] = useState(false);
   const [prepared, setPrepared] = useState<RampOrder | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [looking, setLooking] = useState(false);
   /** `n`: said again after another try, so it is read out again. */
   const [problem, setProblem] = useState<{ problem: RampProblem; order?: RampOrder; n: number } | null>(lost ? { problem: "unknown", n: 0 } : null);
   const box = useRef<HTMLDivElement>(null), here = useRef(true);
@@ -118,10 +120,13 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
     if (order && (result.ok || unknown || order.id === prepared?.id && order.stage !== "review")) {
       // Busy until that screen is there: a tap in between would ask again.
       if (!unknown) handRampOrder(order, !withdraw && typed.local ? rampTyped(typed.text, typed.local) : undefined);
-      router.replace(rampOrderPath(order, next));
+      const to = rampOrderPath(order, next);
+      router.replace(to);
+      // One that hangs is loaded whole, as BottomNav does: nothing on this busy form leads there.
+      window.setTimeout(() => { if (here.current) window.location.replace(to); }, 8_000);
       return;
     }
-    setBusy(false);
+    setBusy(false); setLooking(false);
     if (result.ok) return;
     // The figures the person approved are not the order's any more: the sheet stays, with the real ones.
     if (result.problem === "changed" && order) setPrepared(order);
@@ -130,6 +135,7 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
   };
   /** After a lost answer. An order that was prepared here does exist: not finding it says nothing. */
   const find = async (id: string) => {
+    setLooking(true);
     const result = await whatBecameOf(id);
     settle(!result.ok && id === prepared?.id ? { ok: false, problem: "unknown" } : result, id);
   };
@@ -190,7 +196,7 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
     {problem && !review ? <Problem key={problem.n} ref={box} problem={problem.problem} order={problem.order} path={path} next={next} onUsdc={onUsdc}
       onLook={() => { if (busy || !lost) return; setBusy(true); void find(lost); }} /> : null}
     <Ways kind={kind} currency={currency} value={method} onChange={setMethod} still={still} />
-    <p className={css.note}>{c("Testnet simulation: no real bank or e-wallet takes part.")}</p>
+    <p className={css.note} role={looking && !review ? "status" : undefined}>{c(looking && !review ? SLOW : "Testnet simulation: no real bank or e-wallet takes part.")}</p>
     <CtaBar><WalletButton disabled={!ready || !!lost} busy={busy && !review} onClick={() => void ask()}>{c("Continue")}</WalletButton></CtaBar>
     <WalletSheet open={review} title={c("Check it first")} closeLabel={c("Close")} closeDisabled={busy} onClose={close} returnTo={box}
       step={prepared ? `${prepared.payUnits} ${prepared.getUnits}` : undefined}
@@ -203,6 +209,7 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
       {local ? <p className={css.line}><span>{c("In US dollars")}</span><b>${rampExact(withdraw ? get : pay)}</b></p> : null}
       <p className={css.line}><span>{c(withdraw ? "Partner fee" : "Partner fee, about 10%")}</span><b>{withdraw ? "" : "≈ "}${rampExact(fee)}</b></p>
       <p className={css.note}>{withdraw ? `${c("{amount} USDC leaves your balance and cannot be taken back.", { amount: rampExact(pay) })} ` : ""}{c(HONEST[kind])}</p>
+      {looking ? <p className={css.note} role="status">{c(SLOW)}</p> : null}
     </WalletSheet>
   </>;
 }

@@ -190,10 +190,10 @@ async function movable(): Promise<State | Refused> {
   try {
     const account = await readTestnetAccount(owner.address);
     if (!account || !testnetUsdcBalance(account).authorized) return refuse("usdc_off");
-    // An order in a local currency still on its way is finished with the key Salapi holds.
-    if (await rampOrderUnderWay(owner.ownerId)) return refuse("local_order");
     const elsewhere = await moneyElsewhere(owner.address);
     if (elsewhere) return refuse(elsewhere);
+    // Last, because the reads above take a while: such an order is finished with the key Salapi holds.
+    if (await rampOrderUnderWay(owner.ownerId)) return refuse("local_order");
   } catch { return refuse("account_unread"); }
   return state;
 }

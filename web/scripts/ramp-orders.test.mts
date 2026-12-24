@@ -667,6 +667,9 @@ test("the scheduled look settles what nobody has open, sends nothing, and says w
   const report = await w.orders.settleOpenRampOrders(25);
   assert.deepEqual([report.ok, report.checked, report.changed], [true, 2, 2]); assert.deepEqual(w.rows.map(row => row.status), ["done", "done"]);
   assert.equal(w.chain.submits, 1); assert.equal(await w.orders.rampOrderUnderWay(OWNER), false);
+  // The partner may have a deposit already while its number is still being saved.
+  const deposit = w.rows[1], was = { ...deposit }; Object.assign(deposit, { status: "started", partner_order_id: null });
+  assert.equal(await w.orders.rampOrderUnderWay(OWNER), true); Object.assign(deposit, was);
   // Orders that stay as they are take turns with the rest, also the ones nobody can be asked about.
   const line = world(); line.partner.pays = false;
   for (let made = 0; made < 25; made++) { line.viewer.ownerId = `33333333-3333-4333-8333-3333333333${String(made).padStart(2, "0")}`; ok(await line.deposit()); line.wait(1_000); }
