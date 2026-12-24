@@ -158,7 +158,7 @@ test("Your causes: the list behind the tab is asked for the count of launched ca
 
 test("a saved wallet that could not be read is said, and only an account without a row has none", async () => {
   const wallet = (answer: { data: unknown; error: unknown }) => {
-    const query = { select: () => query, eq: () => query, maybeSingle: async () => answer };
+    const query = { select: () => query, eq: () => query, abortSignal: () => query, maybeSingle: async () => answer };
     return appRequire({ stubs: {
       "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) }, "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
       "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: ownerA } }, error: null }) } }) },

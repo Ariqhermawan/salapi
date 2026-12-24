@@ -315,7 +315,7 @@ export async function storedWalletPublicKey(userId: string): Promise<string | nu
     .from("wallets")
     .select("public_key")
     .eq("user_id", userId)
-    .maybeSingle();
+    .abortSignal(AbortSignal.timeout(4_000)).maybeSingle();
   if (error) throw new Error("Your saved wallet is unavailable.");
   return (data?.public_key as string) ?? null;
 }

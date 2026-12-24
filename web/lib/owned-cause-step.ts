@@ -76,7 +76,8 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
   if (photos && !held.proof)
     return act("photos", "Add photos", manage, { amount: money.unprovenUnits, fee: money.lockedUnits,
       why: !unproven ? "Show donors what their money bought. This opens your {fee}." : locked ? "Show donors what their {amount} bought. This opens your {fee}." : "Show donors what their {amount} bought." }, true);
-  if (money.toWithdrawUnits !== "0") return held.withdraw ? wait(REPORT_WAIT, { why: "Salapi is checking a report. Withdrawals wait until this is done." })
+  // A review never holds what photos have opened, so that is offered while the withdrawals wait.
+  if (money.toWithdrawUnits !== "0" && !(held.withdraw && money.openUnits !== "0")) return held.withdraw ? wait(REPORT_WAIT, { why: "Salapi is checking a report. Withdrawals wait until this is done." })
     : act("withdraw", "Withdraw", `${manage}/withdraw`, row.held === "unread" ? { why: "{amount} is still in this cause.", amount: money.toWithdrawUnits }
     : first && BigInt(money.firstUnits) < BigInt(money.toWithdrawUnits) ? { why: "Ready to withdraw. The first {amount} checks your address.", amount: money.firstUnits }
       : { why: "{amount} is ready to withdraw.", amount: money.toWithdrawUnits }, true);

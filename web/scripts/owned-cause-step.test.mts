@@ -56,6 +56,9 @@ test("Cause v5: a report under review holds the withdrawals, an open one only th
   assert.equal(v5({ ...out, held: { withdraw: true, proof: false } }).action?.kind, "photos", "after 23 days the photos open again, whatever the review");
   assert.deepEqual(told(v5({ ...out, held: { withdraw: false, proof: true } })), ["Withdraw > /manage/v5-3/withdraw", "{amount} is ready to withdraw.", "need"]);
   assert.deepEqual(told(v5({ ...out, poolUnits: "0", money: { ...out.money, toWithdrawUnits: "0" }, held: { withdraw: false, proof: true } })), PHOTOS);
+  const opened = { ...out, money: { ...out.money, unprovenUnits: "0", lockedUnits: "0", openUnits: "60000000" } };
+  assert.equal(v5({ ...opened, held: { withdraw: true, proof: true } }).action?.kind, "move", "what the photos opened can still be moved");
+  assert.equal(v5({ ...opened, held: { withdraw: false, proof: false } }).action?.kind, "withdraw");
   for (const first of [true, false]) assert.deepEqual(told(v5({ ...ready, held: "unread" }, first)), ["Withdraw > /manage/v5-3/withdraw", "{amount} is still in this cause.", "need"]);
 });
 

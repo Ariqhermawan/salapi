@@ -436,7 +436,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         : <>{format(totals.USDC, "USDC", roll)} + {format(totals.XLM, "XLM", roll)}</>;
   const total = totalOf(true);
   // The app gives no ratings on Cause v5 (owner decision, 24 Dec 2026), so its organizer is promised none.
-  const rateable = causes.some(cause => cause.version !== "v5");
+  const rateable = !causes.length || causes.some(cause => cause.version !== "v5");
   // Every rating, one row each (owner request, 17 Dec 2026: who rated, the stars and the comment): Cause v1 rows, and each
   // app-confirmed Cause v2 and v3 rating with its comment when it has one (lib/cause-v2-reviews.ts causeV2RatingRows).
   // A cause's ratings the list does not hold (made outside the app, past the read's limit, or the rows could not be
