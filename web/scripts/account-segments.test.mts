@@ -192,15 +192,24 @@ test("the menu marks the page's own entry, keeps every section, and old links st
   const shell = (current: Parameters<typeof renderShell>[1]) => renderShell({ viewerId: ADMIN, viewerEmail: null, appUrl: "https://salapi.app" }, current, html`x`).value;
   const links = [...shell("").slice(0, shell("").indexOf("<details")).matchAll(/<a (?:aria-current="page" )?href="(\/[^"]*)">([^<]+)</g)].map(found => [found[1], found[2]]);
   assert.deepEqual(links, [["/", "Ringkasan"], ["/?section=fee-wallets", "Fee masuk"], ["/?section=gas-fee", "Gas fee"], ["/?section=users", "Pengguna"], ["/?section=verifications", "Verifikasi"],
-    ["/?section=ramp", "Isi saldo &amp; Tarik dana"], ["/?section=receipts&amp;state=attention", "Receipts"], ["/?section=cause-reports", "Cause reports"], ["/?section=cause-reviews", "Cause reviews"],
-    ["/?section=cause-comments", "Cause comments"], ["/?section=feedback&amp;state=open", "Feedback"]]);
+    ["/?section=ramp", "Isi saldo &amp; Tarik dana"], ["/?section=receipts&amp;state=attention", "Receipts"], ["/?section=cause-reports", "Laporan cause"], ["/?section=cause-reviews", "Ulasan cause"],
+    ["/?section=cause-comments", "Komentar cause"], ["/?section=feedback&amp;state=open", "Feedback"]]);
   for (const [current, label] of [["", "Ringkasan"], ["fee-wallets", "Fee masuk"], ["gas-fee", "Gas fee"]] as const)
     assert.deepEqual([...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]), [label]);
   // The rest of the menu is on the page twice: in the sidebar, and folded on a phone.
-  for (const [current, label] of [["users", "Pengguna"], ["receipts", "Receipts"], ["feedback", "Feedback"], ["cause-comments", "Cause comments"]] as const)
+  for (const [current, label] of [["users", "Pengguna"], ["receipts", "Receipts"], ["feedback", "Feedback"], ["cause-comments", "Komentar cause"]] as const)
     assert.deepEqual([...shell(current).matchAll(/aria-current="page" href="[^"]*">([^<]+)/g)].map(found => found[1]), [label, label]);
   for (const link of ["section=users", "q=a", "segment=team", "month=2026-10", "from=2026-10-01", "sort=tx", "check=none", "page=2", "format=xlsx"]) assert.ok(asksForUsers(new URLSearchParams(link)), link);
   for (const link of ["", "section=gas-fee&from=2026-10-01&page=2", "section=receipts&q=a", "notice=updated"]) assert.ok(!asksForUsers(new URLSearchParams(link)), link);
+});
+
+test("the quiet greys read on every ground of the panel (4.5:1), and no page has its own", () => {
+  const css = readFileSync(new URL("../lib/admin-view.ts", import.meta.url), "utf8"), light = (name: string) => {
+    const [r, g, b] = new RegExp(`--${name}:#(..)(..)(..)`).exec(css)!.slice(1).map(part => { const value = parseInt(part, 16) / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4; });
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  for (const ink of ["ink2", "ink3"]) for (const ground of ["bg", "panel", "panel2"]) assert.ok((light(ink) + .05) / (light(ground) + .05) >= 4.5, `${ink} on ${ground}`);
+  assert.doesNotMatch(readFileSync(new URL("../lib/admin-money-view.ts", import.meta.url), "utf8"), /--ink\d:/);
 });
 
 test("opening Pengguna or its Excel asks the chain nothing, and one account asks it twice", async () => {

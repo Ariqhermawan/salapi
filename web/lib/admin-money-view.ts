@@ -649,7 +649,7 @@ export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: UR
 // ---------- look ----------
 // On top of the panel's own styles (lib/admin-view.ts), and only on these pages: this stands inside their <main>.
 const STYLES = `
-main{--ink3:#8596b4;--tip:#5b8cff;--gift:#2eb599;--cause:#b42c92;--donate:#e5667f;--user:#a462f0;--etc:#7f8fae}
+main{--tip:#5b8cff;--gift:#2eb599;--cause:#b42c92;--donate:#e5667f;--user:#a462f0;--etc:#7f8fae}
 h1,h2,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}h2{font-size:17px;font-weight:600}
 .quiet{color:var(--ink3);font-size:13px;max-width:92ch}
 .k-tip{--c:var(--tip)}.k-gift{--c:var(--gift)}.k-cause{--c:var(--cause)}.k-donate{--c:var(--donate)}.k-user{--c:var(--user)}.k-etc{--c:var(--etc)}

@@ -402,8 +402,8 @@ test("every new word is in all four languages, and the page, Done step, story po
   assert.match(read("../components/web/WebQuickStory.tsx"), /<CauseDonorComments key=\{cause\.id\} routeId=\{cause\.id\} preview=\{3\} \/>/);
   const route = read("../app/admin/route.ts");
   assert.match(route, /if \(params\.get\("section"\) === "cause-comments"\) \{/);
-  assert.match(route, /section !== "cause-comments"\)/);
-  assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-comments">Cause comments<\/a>/);
+  assert.match(route, /section !== "cause-comments"/);
+  assert.match(read("../lib/admin-view.ts"), /<a href="\/\?section=cause-comments">Komentar cause<\/a>/);
   assert.match(read("../lib/admin-cause-comments-view.ts"), /<form method="post" action="\$\{adminCauseCommentsUrl\(filter\)\}">/);
 });
 

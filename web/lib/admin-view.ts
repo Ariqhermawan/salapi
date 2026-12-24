@@ -148,7 +148,7 @@ export interface AdminViewer { viewerId: string; viewerEmail: string | null; app
 /** A menu entry by its `section` ("" = Ringkasan). */
 export type AdminMenu = "" | "fee-wallets" | "gas-fee" | "users" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
 const MONEY_MENU = html`<a href="/">Ringkasan</a><a href="/?section=fee-wallets">Fee masuk</a><a href="/?section=gas-fee">Gas fee</a>`;
-const MORE_MENU = html`<a href="/?section=users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
+const MORE_MENU = html`<a href="/?section=users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=cause-reports">Laporan cause</a><a href="/?section=cause-reviews">Ulasan cause</a><a href="/?section=cause-comments">Komentar cause</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
 /** The menu with this page's own entry marked. */
 const markMenu = (menu: SafeHtml, current: AdminMenu) => new SafeHtml(menu.value.replace(new RegExp(`<a (?=href="/${current ? `\\?section=${current}["&]` : `"`})`), `<a aria-current="page" `));
 
@@ -465,7 +465,7 @@ export function adminHref(query: AdminQuery, page: number): string {
 }
 
 const STYLES = `
-:root{--bg:#0a1224;--panel:#101b33;--panel2:#15223f;--line:rgba(150,172,214,.14);--ink:#eef3fb;--ink2:#a9b6cc;--ink3:#7586a3;--blue:#7aa2ff;--action:#2563eb;--green:#34d399;--violet:#b9a6ff;--amber:#f5b454;--mono:'Geist Mono',ui-monospace,monospace}
+:root{--bg:#0a1224;--panel:#101b33;--panel2:#15223f;--line:rgba(150,172,214,.14);--ink:#eef3fb;--ink2:#a9b6cc;--ink3:#8596b4;--blue:#7aa2ff;--action:#2563eb;--green:#34d399;--violet:#b9a6ff;--amber:#f5b454;--mono:'Geist Mono',ui-monospace,monospace}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Geist',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
 h1,h2{margin:0;letter-spacing:-.02em}code{font-family:var(--mono)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
