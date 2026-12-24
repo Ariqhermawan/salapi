@@ -113,7 +113,9 @@ function exact(units: bigint): SafeHtml {
   const all = `${int(units / 10_000_000n)},${String(units % 10_000_000n).padStart(7, "0")}`, cut = Math.max(all.indexOf(",") + 3, all.replace(/0+$/, "").length);
   return html`<span class="amt">${all.slice(0, cut)}${cut < all.length && html`<i>${all.slice(cut)}</i>`}</span>`;
 }
-const nodeMoney = (units: bigint) => html`<span class="roomy">${money(units)}</span><span class="tight amt">${rounded(units)}</span>`;
+/** The drawing has no room for the rest from 10,000 up. The titles and the tables have it. */
+const drawnMoney = (units: bigint, unit?: string) => units < 100_000_000_000n ? money(units, unit) : html`<span class="amt">${rounded(units)}${unit && html` <small>${unit}</small>`}</span>`;
+const nodeMoney = (units: bigint) => html`<span class="roomy">${drawnMoney(units)}</span><span class="tight amt">${rounded(units)}</span>`;
 const listed = (names: readonly string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} dan ${names.at(-1)}`;
 const DAY = 86_400_000;
 const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`), msDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -319,7 +321,7 @@ export function flow(D: Desk, key: FlowKey, rows: readonly RealRow[], q: Query, 
           return html`<li><a ${box(item, !lit(right.filter(g => g.a === item.id)))} href="${go({ src: q.src === src ? "" : src })}"${q.src && q.src === src && html` aria-current="true"`} title="${kindName(item.id)}: ${item.u ? `${text(item.u)} ${F.unit}, ${int(byKind.get(item.id)!.hashes.size)} transaksi` : `${none}${D.partial[key] ? "" : " dari orang asli"}`}"><span>${small ? html`<span class="roomy">${kindName(item.id)}</span><span class="tight">${small}</span>` : kindName(item.id)}</span>${item.u ? nodeMoney(item.u) : html`<small>${none}</small>`}</a></li>`; })}</ul></div>
       <div class="gap">${layer("l4", right.map(g => path(g, `${kindName(g.a)}, ${gas ? "" : "wallet "}${ends[g.b].label}`, go({ src: srcOf(g.a), wallet: gas ? "" : g.b }))))}</div>
       <div class="col c-end"><ul aria-label="${F.heads[2]}">${wallets.map(item => { const end = ends[item.id], { held } = D.held[item.id];
-        const body = html`${bowl(item, `${key}-${item.id}`, hue)}<span class="el"><b>${end.label}</b>${end.owner && html`<em>milik anggota tim</em>`}${item.u ? html`<span>${gas ? "keluar" : "masuk"} ${nodeMoney(item.u)}</span>` : html`<span>${gas && !D.partial.gas ? "tidak ada yang keluar" : none}</span>`}${!end.owner && html`<small>${held === null ? `isi ${UNREAD}` : html`isi ${money(held, F.unit)}`}</small>`}</span>`;
+        const body = html`${bowl(item, `${key}-${item.id}`, hue)}<span class="el"><b>${end.label}</b>${end.owner && html`<em>milik anggota tim</em>`}${item.u ? html`<span>${gas ? "keluar" : "masuk"} ${nodeMoney(item.u)}</span>` : html`<span>${gas && !D.partial.gas ? "tidak ada yang keluar" : none}</span>`}${!end.owner && html`<small>${held === null ? `isi ${UNREAD}` : html`isi ${drawnMoney(held, F.unit)}`}</small>`}</span>`;
         const cls = `nd end${item.u ? "" : " dry"}${lit(item.ribbons) ? "" : " dim"}`, style = `top:${px(item.y)}px;height:${px(item.h)}px`;
         return html`<li>${gas ? html`<div class="${cls}" style="${style}">${body}</div>` : html`<a class="${cls}" style="${style}" href="${go({ wallet: q.wallet === item.id ? "" : item.id })}"${q.wallet === item.id && html` aria-current="true"`}>${body}</a>`}</li>`; })}</ul></div>
     </div></div>`;
@@ -452,7 +454,7 @@ const wallet = (end: End) => html`<b>${end.label}</b>${end.address && html` <a c
 const ok = html`<span class="ok"><span aria-hidden="true">✓</span> cocok dengan Stellar</span>`;
 const abs = (units: bigint) => units < 0n ? -units : units;
 /** What was read against the live balance, to the last unit. 0 is the proof that nothing is missing. */
-const check = (gap: bigint | null) => gap === 0n ? ok : html`<span class="off"><span aria-hidden="true">!</span> ${gap === null ? "belum bisa dicocokkan" : `${text(abs(gap))} belum terbaca`}</span>`;
+const check = (gap: bigint | null) => gap === 0n ? ok : html`<span class="miss"><span aria-hidden="true">!</span> ${gap === null ? "belum bisa dicocokkan" : `${text(abs(gap))} belum terbaca`}</span>`;
 const heldMoney = (held: bigint | null, unit: string) => held === null ? html`<span class="muted">${UNREAD}</span>` : money(held, unit);
 /** Counted over everyone the sponsor paid for, deposits of new wallets included. Nothing when a figure behind it is not known. */
 function daysLeft(D: Desk): string {
@@ -468,7 +470,7 @@ function contents(D: Desk, key: FlowKey): SafeHtml {
   if (key === "gas") {
     const { sponsor } = D.held, end = D.ends.gas.sponsor, by = new Map(tally(rows, row => row.segment)), account = D.data.limits?.account;
     const segments = (Object.keys(SEGMENT_HEAD) as Segment[]).filter(segment => segment === "real" || by.has(segment)), locked = account && account !== "missing" ? BigInt(account.sponsoring) * account.baseReserveStroops : 0n;
-    return html`<table class="recon"><caption>Isi wallet gas sekarang</caption><thead><tr><th>Wallet</th><th class="n">Diisi</th>${segments.map(segment => html`<th class="n">${SEGMENT_HEAD[segment]}</th>`)}<th class="n">Isi sekarang</th></tr></thead>
+    return html`<table class="recon${segments.length > 4 && " many"}"><caption>Isi wallet gas sekarang</caption><thead><tr><th>Wallet</th><th class="n">Diisi</th>${segments.map(segment => html`<th class="n">${SEGMENT_HEAD[segment]}</th>`)}<th class="n">Isi sekarang</th></tr></thead>
       <tbody><tr><td class="w0">${wallet(end)}<small>${end.about}${daysLeft(D)}${locked > 0n && ` ${text(locked)} XLM di antaranya terkunci sebagai deposit wallet pengguna.`}</small></td>
         ${cell("Diisi", sponsor.other, sponsor.gap)}${segments.map(segment => cell(SEGMENT_HEAD[segment], -(by.get(segment)?.u ?? 0n), sponsor.gap))}<td class="n is" data-l="Isi sekarang">${heldMoney(sponsor.held, "XLM")}${check(sponsor.gap)}</td></tr></tbody></table>`;
   }
@@ -654,22 +656,26 @@ export function renderMoneyPage(viewer: AdminViewer, data: MoneyData, params: UR
 
 // ---------- look ----------
 // On top of the panel's own styles (lib/admin-view.ts), and only on these pages: this stands inside their <main>.
+/** A wallet's figures under its name, each with its own label, for a table whose columns do not fit. */
+const stackedTable = (table: string) => `${table},${table} tbody,${table} caption{display:block}${table} thead{display:none}${table} tr{display:flex;flex-wrap:wrap;gap:4px 16px;padding:14px 0;border-top:1px solid var(--line)}${table} td{min-width:min(110px,33% - 16px);border:0;padding:0;text-align:left}${table} .w0{flex:0 0 100%;max-width:none}${table} .is{margin-left:auto;text-align:right}${table} td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink3)}`;
 const STYLES = `
 main{--tip:#5b8cff;--gift:#2eb599;--cause:#b42c92;--donate:#e5667f;--user:#a462f0;--etc:#7f8fae}
 h1,h2,p,ul,ol{margin:0;padding:0}ul,ol{list-style:none}h2{font-size:17px;font-weight:600}
 .quiet{color:var(--ink3);font-size:13px;max-width:92ch}
 .k-tip{--c:var(--tip)}.k-gift{--c:var(--gift)}.k-cause{--c:var(--cause)}.k-donate{--c:var(--donate)}.k-user{--c:var(--user)}.k-etc{--c:var(--etc)}
 .amt{white-space:nowrap;font-variant-numeric:tabular-nums}.amt i{font-style:normal;color:var(--ink3)}.amt small{font-size:.8em;color:var(--ink2);font-weight:500}
-main{padding:26px clamp(16px,3vw,40px) 40px;display:grid;gap:34px;align-content:start;min-width:0;max-width:1240px}
+main{padding:26px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:34px;align-content:start;min-width:0;max-width:1240px}
 .top{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:18px 48px;align-items:end}.say{display:grid;gap:12px;align-self:start}.top>.sift{grid-column:1/-1}.held{align-self:start}.stamp{color:var(--ink3);font-size:13px}.stamp b{color:var(--ink);font-weight:600;margin-right:6px}
 h1{font-size:clamp(25px,3.1vw,38px);line-height:1.22;font-weight:600;letter-spacing:-.03em;max-width:27ch;text-wrap:balance}
 h1 .amt{font-variant-numeric:normal}h1 .amt small{font-size:.62em;color:var(--ink);font-weight:600}
 mark{color:inherit;background:linear-gradient(var(--tip),var(--tip)) 0 100%/100% 5px no-repeat;padding-bottom:3px;white-space:nowrap}mark.x{background-image:linear-gradient(var(--donate),var(--donate))}mark.dim{background-image:linear-gradient(var(--etc),var(--etc))}
 .tok{color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:var(--ink3);text-underline-offset:5px;overflow-wrap:anywhere}.tok span{display:inline-block;margin-left:.18em;font-size:.72em;color:var(--ink2)}.tok:hover{text-decoration-line:line-through}
+/* Usernames and cause titles are typed by people: one long word breaks instead of pushing the page wide. */
+.w,.did,.dw,.rest,.mark,.lead,.moves strong{overflow-wrap:anywhere}
 .lead{color:var(--ink2)}
 /* The sum that closes, ruled like a cash book: single line above the total, double line below it. */
 .sum dl{margin:0;font-variant-numeric:tabular-nums}.sum dl>div{display:flex;justify-content:space-between;gap:16px;padding:7px 0;align-items:baseline}.sum dt small{display:block;color:var(--ink3);font-size:12px;line-height:1.4}.sum .all dt small{display:inline}.sum dd{margin:0;font-size:16px;font-weight:600}
-.sum .no dt,.sum .no dd{color:var(--ink3);font-weight:400}.sum .all{border-top:1px solid rgba(169,182,204,.6);border-bottom:3px double rgba(169,182,204,.6);font-weight:600}.sum p,.held p{text-align:right;margin-top:7px}.sum .off{opacity:1;color:var(--amber);font-size:13px}
+.sum .no dt,.sum .no dd{color:var(--ink3);font-weight:400}.sum .all{border-top:1px solid rgba(169,182,204,.6);border-bottom:3px double rgba(169,182,204,.6);font-weight:600}.sum p,.held p{text-align:right;margin-top:7px}
 .mark summary{cursor:pointer;width:max-content;max-width:100%;color:var(--ink2)}.mark summary b{color:var(--ink);font-weight:600}.mark summary span{color:var(--blue);text-decoration:underline;margin-left:4px}.mark form{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px;padding:14px 16px;border-radius:14px;background:var(--panel)}.mark fieldset{display:flex;flex-wrap:wrap;gap:4px 18px;border:0;padding:0;margin:0}.mark legend{padding:0;color:var(--ink3);font-size:12px}.mark label{display:flex;align-items:center;gap:7px;min-height:32px}.mark input{accent-color:var(--action);width:17px;height:17px;margin:0}.mark p{flex-basis:100%;color:var(--ink3);font-size:13px}
 .notice{padding:12px 14px;border-radius:12px;border-color:transparent;background:rgba(245,180,84,.1);color:#f8d49a;max-width:92ch}.notice b{color:var(--amber)}.notice a{color:inherit;font-weight:600}
 .sift summary{cursor:pointer;color:var(--ink2);width:max-content;padding:6px 0}.sift summary span{color:var(--ink)}
@@ -691,7 +697,7 @@ mark{color:inherit;background:linear-gradient(var(--tip),var(--tip)) 0 100%/100%
 .gas .lay{animation-direction:reverse}.gas .l3{animation-delay:.3s}.gas .l2{animation-delay:.6s}.gas .l1{animation-delay:.9s}
 @keyframes tide{from{-webkit-mask-position:0 0,100% 0;mask-position:0 0,100% 0}to{-webkit-mask-position:0 0,0 0;mask-position:0 0,0 0}}
 .lay path,.lay rect,.bowl rect{fill:var(--c);stroke:var(--c);stroke-width:1px;vector-effect:non-scaling-stroke}.lay path{pointer-events:visiblePainted}.lay a:hover path{fill:color-mix(in srgb,var(--c) 70%,#fff);stroke:color-mix(in srgb,var(--c) 70%,#fff)}
-.hair{opacity:.55}.gap .lay{width:calc(100% + .6px)}.off{opacity:.16}
+.hair{opacity:.55}.gap .lay{width:calc(100% + .6px)}.lay .off{opacity:.16}
 .nd{position:absolute;left:0;right:0;display:flex;align-items:flex-start;gap:8px;justify-content:space-between;color:var(--ink);text-decoration:none;font-size:14px;line-height:20px;border-radius:6px;padding:0 6px 0 2px;z-index:1}
 .nd>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}.nd.in{padding:7px 10px 0;border-radius:3px}.nd.in .amt{font-weight:600}.nd.in .amt i{color:inherit;font-weight:400}.nd.in em{color:inherit}
 .nd em,.seg{font-style:normal;font-weight:500;font-size:11px;color:var(--ink2);margin-left:5px}.nd .amt{font-size:13px}
@@ -717,13 +723,13 @@ a.nd:hover>span:first-child,a.nd:hover b{text-decoration:underline;text-underlin
 .seg-nav{display:flex;gap:2px;background:var(--bg);border-radius:10px;padding:3px}.seg-nav a{padding:4px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;font-size:13px;white-space:nowrap}.seg-nav a:hover{color:var(--ink)}.seg-nav a[aria-current]{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 th{font:500 12px/1.5 'Geist',system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:normal;padding:8px 10px;border-bottom:0}td{padding:10px;border-bottom:0}tbody tr:hover td{background:none}.n{text-align:right;font-variant-numeric:tabular-nums}
 th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
-.folds{display:grid;gap:2px}.all summary{cursor:pointer;color:var(--ink2);font-size:13px;width:max-content;max-width:100%;padding:3px 0}.all summary:hover{color:var(--ink)}.all{scroll-margin-top:12px}.rank{margin-top:6px;font-size:13px}.rank td{padding-block:6px;border-top:1px solid var(--line)}
+.folds{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}.all summary{cursor:pointer;color:var(--ink2);font-size:13px;width:max-content;max-width:100%;padding:3px 0}.all summary:hover{color:var(--ink)}.all{scroll-margin-top:12px;overflow-x:auto}.rank{margin-top:6px;font-size:13px}.rank td{padding-block:6px;border-top:1px solid var(--line)}
 .recon caption{text-align:left;font-size:17px;font-weight:600;letter-spacing:-.02em;margin-bottom:6px}.recon td{border-top:1px solid var(--line);padding-block:14px}.w0{max-width:360px}.w0 small{display:block;color:var(--ink3);font-size:13px;margin-top:3px}
-.is .amt{font-size:17px;font-weight:600}.is>:not(.amt){display:block;margin-top:3px;font-size:13px}.ok{color:var(--green);font-size:13px}.is .off,.recon .off{opacity:1;color:var(--amber);font-size:13px}
+.is .amt{font-size:17px;font-weight:600}.is>:not(.amt){display:block;margin-top:3px;font-size:13px}.ok{color:var(--green);font-size:13px}.miss{color:var(--amber);font-size:13px}
 .how{margin-top:-18px}
 .ledger{scroll-margin-top:12px;min-width:0}
 .hist{margin-top:10px}.hist .hday th{padding:20px 0 6px;border-bottom:1px solid rgba(150,172,214,.3);font-size:13px;color:var(--ink3)}.hday th span:first-child{color:var(--ink);font-size:15px;font-weight:600;margin-right:10px;text-transform:capitalize}
-.hist td{border-bottom:1px solid var(--line)}.hist{table-layout:fixed}.hist th.t{width:52px}.hist th.p{width:206px}.hist th.g{width:138px}.hist th.f{width:176px}.hist th.b{width:112px}
+.hist td{border-bottom:1px solid var(--line)}.hist th.t{width:52px}.hist th.p{width:206px}.hist th.g{width:138px}.hist th.f{width:176px}.hist th.b{width:112px}
 .hist .out td,.hist .out .who,.hist .out cite,.hist .out .w b,.hist .out .amt,.hist .out .amt small{color:var(--ink3);font-weight:400}.hist .out .w>i{opacity:.45}
 .days{margin-top:10px;border-top:1px solid var(--line)}.d{border-bottom:1px solid var(--line)}.d summary{display:grid;grid-template-columns:118px minmax(0,1fr) auto 14px;gap:0 14px;align-items:baseline;padding:11px 0;cursor:pointer;list-style:none}.d summary::-webkit-details-marker{display:none}.d summary::after{content:"";width:8px;height:8px;border:solid var(--ink3);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-3px,-3px);justify-self:end}.d[open] summary::after{transform:rotate(-135deg)}.d summary:hover .dw b{text-decoration:underline;text-underline-offset:3px}
 .dd b{font-size:19px;font-weight:600;letter-spacing:-.02em}.dd small{color:var(--ink3);font-size:12px;margin-left:6px;text-transform:capitalize}.dw b{font-weight:600}.dw small{display:block;color:var(--ink3);font-size:13px}.da{font-weight:600;font-size:15px}
@@ -738,20 +744,23 @@ th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding
 .recent li{align-items:flex-start;gap:0;padding:9px 0}.recent li>i{margin-top:6px}.recent .n{padding-left:14px;font-weight:600;white-space:nowrap}.recent .amt small{display:inline;color:var(--ink2);font-weight:500}.did{color:var(--ink2)}
 .chan{position:relative;height:104px}.chan svg{position:absolute;inset:0;width:100%;height:100%}.chan path{fill:var(--c);opacity:.42}.chan ol{position:relative;display:grid;grid-template-columns:repeat(var(--steps),1fr);height:100%;align-items:center}.chan li{padding-left:14px;display:grid;line-height:1.25}.chan b{font-size:24px;font-weight:600;letter-spacing:-.02em}.chan span{font-size:13px;color:#d3def2}
 .broken{gap:18px}.broken svg{width:100%;height:110px}.broken path{fill:var(--etc);opacity:.35}.broken p{max-width:76ch}.broken p:last-child{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+${stackedTable(".many")}
 @media (max-width:1100px){.flow{--p:170px;--k:140px;--w:150px}}
+/* A line of the history and a wallet are stacked where the columns leave no room for the words. */
+@media (max-width:1180px){.hist,.hist tbody{display:block}.hist thead{display:none}
+.hist tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1px 10px;padding:11px 0;border-bottom:1px solid var(--line)}.hist td{padding:0;border:0;width:auto;text-align:left}.hist .hday{display:block;padding:0;border:0}.hist .hday th{display:block;padding:18px 0 6px}
+.hist .p{order:1;grid-column:1/3}.hist .f{order:2;text-align:right}.hist .w{order:3;grid-column:1/-1}.hist .g{order:4;font-size:12px;color:var(--ink3)}.hist .b{order:5;text-align:right}.hist .t{order:4;font-size:12px}.f>small{max-width:240px}
+${stackedTable(".recon")}}
+@media (min-width:1001px) and (max-width:1180px){.moves .filters{grid-template-columns:1fr 1fr}.moves .field.grow{grid-column:1/-1}}
 @media (max-width:860px){main{padding:20px 16px 32px;gap:28px}.top{grid-template-columns:minmax(0,1fr)}.sum{max-width:420px}.recent{columns:1}}
 @media (max-width:640px){h1{max-width:none}.sum,.held{max-width:none}.d summary{grid-template-columns:minmax(0,1fr) auto 14px;gap:2px 10px}.dd{grid-row:1}.da{grid-row:1}.d summary::after{grid-row:1;grid-column:3}.dw{grid-column:1/-1;grid-row:2}.rest span{display:block;margin-top:4px}.stamp span{display:block}
 .sift form{display:grid;grid-template-columns:1fr 1fr}.sift .grow{grid-column:1/-1}.sift input,.sift select{font-size:16px;height:42px}
-.desk{margin-inline:-16px;border-radius:0;padding:18px 12px}.flow{--p:120px;--k:122px;--w:82px}.roomy{display:none}.tight{display:inline}.fhead b{margin:0 5px}.fhead{font-size:12px}.fhead span:last-child{padding-left:0}.nd{font-size:12px;gap:4px;padding-inline:0 2px}.nd .amt{font-size:12px}.nd.in{padding:4px 4px 0}.fees .c-kind .nd.in{flex-direction:column;justify-content:flex-start;gap:0;line-height:17px}
+.desk{margin-inline:-16px;border-radius:0;padding:18px 12px}.flow{--p:min(120px,31vw);--k:min(122px,32vw);--w:min(82px,22vw)}.roomy{display:none}.tight{display:inline}.fhead b{margin:0 5px}.fhead{font-size:12px}.fhead span:last-child{padding-left:0}.nd{font-size:12px;gap:4px;padding-inline:0 2px}.nd .amt{font-size:12px}.nd.in{padding:4px 4px 0}.fees .c-kind .nd.in{flex-direction:column;justify-content:flex-start;gap:0;line-height:17px}
 .nd.dry small{display:none}.c-who em{display:none}
 .end{gap:1px}.bowl{width:20px}.el{font-size:12px}.el b{font-size:13px}.el small{display:none}.el em{font-size:11px;line-height:1.2}
 .strip{padding-left:28px}.cut{left:calc(28px + (100% - 28px)/var(--n)*var(--a));width:calc((100% - 28px)/var(--n)*var(--w))}.strip b{font-size:10px}.strip b small{font-size:9px}.strip .sparse b{visibility:hidden}.plot em{font-size:11px}
 .strip-bar h2{width:100%}.seg-nav a{padding:6px 9px}.rank th,.rank td{padding-inline:4px}.rank tr>:last-child:nth-child(5){display:none}
-.hist,.hist tbody,.recon,.recon tbody{display:block}.hist thead,.recon thead{display:none}.recon caption{display:block}
-.hist tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1px 10px;padding:11px 0;border-bottom:1px solid var(--line)}.hist td{padding:0;border:0;width:auto;text-align:left}.hist .hday{display:block;padding:0;border:0}.hist .hday th{display:block;padding:18px 0 6px}
-.hist .p{order:1;grid-column:1/3}.hist .f{order:2;text-align:right}.hist .w{order:3;grid-column:1/-1}.hist .g{order:4;font-size:12px;color:var(--ink3)}.hist .b{order:5;text-align:right}.hist .t{order:4;font-size:12px}.f>small{max-width:150px}
-.recon tr{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 16px;padding:14px 0;border-top:1px solid var(--line)}.recon td{border:0;padding:0;text-align:left}.recon .w0,.recon .is{grid-column:1/-1;max-width:none}.recon td[data-l]::before{content:attr(data-l);display:block;font-size:12px;color:var(--ink3)}
-.how{margin-top:-14px}.chan{height:92px}.chan li{padding-left:8px}.chan b{font-size:19px}.chan span{font-size:11px;line-height:1.2}}
+.f>small{max-width:150px}.recon .is{flex:0 0 100%;margin:0;text-align:left}.how{margin-top:-14px}.chan{height:92px}.chan li{padding-left:8px}.chan b{font-size:19px}.chan span{font-size:11px;line-height:1.2}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 @media (forced-colors:active){.lay path,.lay rect,.plot i{forced-color-adjust:none}}
 .moves{display:grid;gap:14px;scroll-margin-top:12px}.moves h3{margin:0;font-size:15px;font-weight:600}.moves .panel{border-color:transparent;padding:16px 18px}.moves .panel-title{margin-bottom:8px;align-items:baseline}.moves .note{margin:0;font-size:13px}.moves .filters{margin:0}.moves .muted{font-size:13px;max-width:92ch}.moves .users td{border-top:1px solid var(--line)}.moves .empty{padding:14px 0;border:0;text-align:left}

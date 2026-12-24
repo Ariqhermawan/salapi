@@ -1,21 +1,23 @@
 // The admin's money pages (lib/admin-money-view.ts) as a browser draws them, from the made-up ledger of
-// scripts/admin-money-fixture.ts: no sideways scroll, readable text, one scale for the streams, and the keyboard.
+// scripts/admin-money-fixture.ts: no sideways scroll at any width, amounts inside their columns, readable text, one scale for the streams, and the keyboard.
 import { expect, test, type Page } from "@playwright/test";
-import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND } from "../scripts/admin-money-fixture.ts";
+import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND, seven } from "../scripts/admin-money-fixture.ts";
 
-const LONG = { ...real(4), name: "panjangsekalinamaorangini12345" }, crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
+// The widest name and cause title people can type: 32 letters, and 90 without a space.
+const LONG = { ...real(4), name: "w".repeat(32) }, TITLE = "Perpustakaan".padEnd(90, "supercalifragilistic"), crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
 const acts = ["donate", "donate", "claim_username", "send", "vault_gift", "open_account", "tip", "trustline"];
 const days = (n: number) => `2026-12-${String(8 + n % 17).padStart(2, "0")}T05:00:00Z`;
 const rows = [
   row({ account: MAIN, kind: "other", units: 12_345_678_901n, at: days(0) }), gas(CAST.team.wallet, 9_000_001n, { at: days(9) }), gas(CAST.unknown.wallet, 3n, { at: days(16) }),
   ...crowd.flatMap((person, i) => acts.map((action, n) => gas(person.wallet, 9_876_543n / BigInt((i + 1) * (n * n + 1)), { action, at: days(i * 3 + n), contractId: "CCAUSE", campaignId: "7", amountUnits: 1_234_567_891n }))),
-  ...crowd.slice(0, 4).flatMap((person, i) => (["tip", "gift_tip", "cause_withdrawal", "withdrawal_fee"] as const).map((kind, n) => row({ account: n % 2 ? SECOND : MAIN, kind, units: 1_236_559n * BigInt(n + 1) / BigInt(i + 1), payerWallet: person.wallet, toWallet: LONG.wallet, amountUnits: 123_655_916n, at: days(i + n * 4) }))),
+  ...crowd.slice(0, 4).flatMap((person, i) => (["tip", "gift_tip", "cause_withdrawal", "withdrawal_fee"] as const).map((kind, n) => row({ account: n % 2 ? SECOND : MAIN, kind, units: 1_236_559n * BigInt(n + 1) / BigInt(i + 1), payerWallet: person.wallet, toWallet: LONG.wallet, contractId: "CCAUSE", campaignId: "7", amountUnits: 123_655_916n, at: days(i + n * 4) }))),
   row({ payerWallet: CAST.team.wallet, units: 5_400_000n, at: days(3) }),
 ];
-const from = () => data(rows, { moves: { ...MOVES, moves: [{ id: "1", actorId: CAST.team.user!.id, wallet: MAIN, destination: LONG.wallet, destinationName: LONG.name, memo: "", units: 123_456_789n, status: "done", failure: null, expiresAt: 0, hash: "a".repeat(64), createdAt: days(1), sentAt: days(1) }] } }, crowd);
+const from = (list = rows) => data(list, { causes: new Map([["CCAUSE:7", TITLE]]), moves: { ...MOVES, moves: [{ id: "1", actorId: CAST.team.user!.id, wallet: MAIN, destination: LONG.wallet, destinationName: LONG.name, memo: "", units: 123_456_789n, status: "done", failure: null, expiresAt: 0, hash: "a".repeat(64), createdAt: days(1), sentAt: days(1) }] } }, crowd);
+const large = rows.map(item => ({ ...item, units: item.units * 100_003n, amountUnits: item.amountUnits && item.amountUnits * 100_003n }));
 const lacking = () => ({ ...from(), ledger: ledger(rows, { caughtUp: false, accounts: ledger(rows).accounts.map(item => ({ ...item, gap: 1_234_567n })) }) });
 const PAGES: Record<string, () => ReturnType<typeof open>> = {
-  "Ringkasan": () => open("", from()), "Fee masuk": () => open("section=fee-wallets", from()), "Gas fee": () => open("section=gas-fee", from()), "Gas fee, one act": () => open("section=gas-fee&src=donate&by=minggu", from()),
+  "Ringkasan": () => open("", from()), "Ringkasan, not complete": () => open("", lacking()), "Fee masuk, large amounts": () => open("section=fee-wallets", from(large)), "Gas fee, every kind of account": () => open("section=gas-fee", from([...large, ...seven()])), "Fee masuk": () => open("section=fee-wallets", from()), "Gas fee": () => open("section=gas-fee", from()), "Gas fee, one act": () => open("section=gas-fee&src=donate&by=minggu", from()),
   "Gas fee, one day": () => open("section=gas-fee&from=2026-12-12&to=2026-12-12", from()), "not complete": () => open("section=gas-fee", lacking()), "not real": () => open("section=gas-fee&who=timsatu", from()),
   "one person": () => open(`section=gas-fee&who=${LONG.name}`, from()), "cannot be read": () => open("section=fee-wallets", { ...from(), ledger: null }), "nothing yet": () => open("section=fee-wallets", data([])),
 };
@@ -46,12 +48,17 @@ const faint = (page: Page) => page.evaluate(() => {
   return found;
 });
 
-for (const width of [390, 1280]) test(`the admin money pages fit and read at ${width} px`, async ({ page }) => {
+// 700 and 900: half a laptop's screen, without and with the menu beside it. 1024: the move form has its five fields.
+for (const width of [360, 390, 700, 900, 1024, 1280]) test(`the admin money pages fit and read at ${width} px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 860 });
   for (const name of Object.keys(PAGES)) await test.step(name, async () => {
     await show(page, name);
-    // A wide list of moves scrolls inside its own box, the page never does.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "sideways scroll").toBe(0);
+    // A wide list of moves scrolls inside its own box, the page never does, folded or with everything open.
+    const over = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(await over(), "sideways scroll").toBe(0);
+    await page.evaluate(() => { for (const fold of document.querySelectorAll<HTMLDetailsElement>("main details")) fold.open = true; });
+    expect(await over(), "sideways scroll, everything open").toBe(0);
+    expect(await page.evaluate(() => [...document.querySelectorAll(".hist .amt,.recon .amt,.rank .amt")].filter(amount => { const own = amount.getBoundingClientRect(), cell = amount.closest("td")!.getBoundingClientRect(); return own.width && (own.left < cell.left - 1 || own.right > cell.right + 1); }).map(amount => amount.textContent)), "amounts outside their column").toEqual([]);
     expect(await faint(page)).toEqual([]);
     // The stream and the wallet that catches it share one vertical scale.
     expect(await page.evaluate(() => [...document.querySelectorAll<SVGGraphicsElement>("svg.bowl .arc")].filter(arc => Math.abs(arc.getScreenCTM()!.d - 1) > .001).length), "bowl scale").toBe(0);
