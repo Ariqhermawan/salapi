@@ -777,6 +777,11 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] [data-web-missing] > section > :is(img,span):first-child { width:200px; height:200px; margin-bottom:16px; }
   html[data-view="web"] [data-web-missing] > section > :is(h1,h2) { font-size:22px; font-weight:600; line-height:30px; }
   html[data-view="web"] .sl-main:has([data-web-missing]) > [data-room-fill] { display:none; }
+  /* A receipt's own page (/activity/<id>, /tx/<hash>): one card in the middle of the room under the menu, never a phone
+     column in an empty window. Taller than that room, it scrolls inside itself, as Activity's receipt panel does. */
+  html[data-view="web"] :has(> [data-web-receipt]) { display:grid; box-sizing:border-box; height:calc(100dvh - 32px); padding-top:92px; grid-template-rows:minmax(0,1fr); place-items:center; }
+  html[data-view="web"] [data-web-receipt] { box-sizing:border-box; width:min(480px, 100% - 64px); max-height:100%; overflow-y:auto; border:1px solid var(--sl-line); border-radius:28px; background:var(--sl-canvas); box-shadow:var(--sl-card-shadow); }
+  html[data-view="web"] .sl-main:has([data-web-receipt]) > [data-room-fill] { display:none; }
   /* One column and one header for every web page (owner, 17 Dec 2026, header option A): the page is at most 1296 px wide
      with a 32-72 px gutter, so Home, Donate, Activity, You and the Vault start their 48 px title at the same x, in a 56 px
      row 24 px from the top. A Back button hangs in the gutter once the gutter has room for it (1416 px and up). */

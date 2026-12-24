@@ -15,9 +15,9 @@ import {
 } from "@remixicon/react";
 import { TabBar, type Tab } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
-import { useWebView } from "@/components/WebView";
+import { useWebLayoutShown, useWebView } from "@/components/WebView";
 import { donateTabWord, homeCopy } from "@/lib/i18n/revamp-home";
-import { activeTab, TAB_LINK_ATTR, tabBarHidden, tabLinkTarget, tabsToWarm, type ConnectionHint } from "@/lib/ui/app-tabs";
+import { activeTab, TAB_LINK_ATTR, tabBarHidden, tabLinkTarget, tabsToWarm, webKeepsMenu, type ConnectionHint } from "@/lib/ui/app-tabs";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import { navigateFreshIfReady } from "@/lib/ui/auto-update";
 
@@ -35,7 +35,8 @@ export default function BottomNav() {
   const web = useWebView();
   const [slim, setSlim] = useState(false);
   const warmed = useRef(new Set<string>());
-  const hidden = tabBarHidden(path, params);
+  const webLayout = useWebLayoutShown();
+  const hidden = tabBarHidden(path, params) && !(webLayout && webKeepsMenu(path));
   // The tab just tapped, lit at once while its screen loads (source TabBar: the tap sets the active tab). It is
   // dropped as soon as the path or query moves, so activeTab() lights the bar again (Back to the old path included).
   const here = `${path}?${params}`;

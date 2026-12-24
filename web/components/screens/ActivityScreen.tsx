@@ -9,7 +9,7 @@ import { readWalletActivity } from "@/lib/ui/wallet-activity-read";
 import { knownOwner, PRIVATE_CACHE_INVALIDATED, PRIVATE_KEYS, readCached, rememberOwner, revalidateCached } from "@/lib/ui/private-cache";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { watchWalletActivity } from "@/lib/ui/watchWalletActivity";
-import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
+import { activityAmountParts, activityContextHref, activityUsdcEquivalent, activityValueAtTime, approximateSignedFigure, filterWalletActivity, parseWalletActivityDetailId, signedAmountFigure, spokenAmountFigure, walletActivityDetailHref, type WalletActivityFilter, type WalletActivityIdentity, type WalletActivityItem, type WalletActivityResult } from "@/lib/wallet-activity";
 import { newestNotice, noteInboxLatest } from "@/lib/inbox";
 import { anonymousTip, cardKindLabel, cardSide, purposeName, receiptKind } from "@/lib/activity-receipt";
 import { receiptCopy } from "@/lib/i18n/activity-receipts";
@@ -70,12 +70,13 @@ const emptyFilterCopy = {
 
 // Public proof (owner decision, 22 Dec 2026, docs/product/plan-v42.md): four rows the team picks, each opening the
 // explorer. Never inserted into personal history. Both amounts were read from Horizon on 22 Dec 2026 (cause v4-1); the
-// contracts are CONTRACTS.causeCampaignV4Usdc and disasterV4Usdc (scripts/wallet-activity-ui.test.mts keeps them the same).
+// contracts are CONTRACTS.causeCampaignV5Usdc, where new causes run, and disasterV4Usdc (scripts/wallet-activity-ui.test.mts
+// keeps them the same).
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const PUBLIC_PROOF = [
   { title: "proofRelease", note: "proofReleaseNote", path: "tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546" },
   { title: "proofFee", note: "proofFeeNote", path: "tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba" },
-  { title: "proofCause", note: "proofCauseNote", path: "contract/CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55" },
+  { title: "proofCause", note: "proofCauseNote", path: "contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL" },
   { title: "proofVault", note: "proofVaultNote", path: "contract/CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75" },
 ] as const;
 /** The Vault's own row waits while the Vault is hidden (lib/vault-key.ts). */
@@ -339,8 +340,11 @@ export default function ActivityScreen() {
   const web = useWebLayoutShown();
   const noSessionCookie = useNoSessionCookie();
   const [webFilter, setWebFilter] = useState<WebActivityFilter>("all");
-  const [webPick, setWebPick] = useState<string | null>(null);
-  const [webOpen, setWebOpen] = useState<string | null>(null);
+  // A payment opened from the web version's Notifications (?receipt=<its receipt's id>): its row is picked and its receipt open.
+  const askedId = searchParams.get("receipt") ?? "";
+  const askedItem = parseWalletActivityDetailId(askedId)?.itemId ?? null;
+  const [webPick, setWebPick] = useState<string | null>(askedItem);
+  const [webOpen, setWebOpen] = useState<string | null>(askedItem);
   const filteredItems = web ? personal.items.filter(WEB_ACTIVITY_FILTERS[webFilter]) : filterWalletActivity(personal.items, filter);
   const address = isLocalPreview ? PREVIEW_WALLET.address : personal.address;
   const webTable = web && tab === "personal" && !isLocalPreview && personal.items.length > 0;
@@ -364,6 +368,13 @@ export default function ActivityScreen() {
   // The face on a gift's photo: the organizer's public profile photo, read once the rows are drawn. None: the amount alone.
   const organizerPhotos = usePublicAccountPhotos(personal.items.map(item => item.context?.organizer), !web);
   const loading = !isLocalPreview && !authError && (owner === undefined || Boolean(owner && personal.status === "loading"));
+  const webReceiptId = webReceipt?.id ?? null;
+  // Not among the rows (an older payment, no list at all), or not on a computer: its own page shows it.
+  const askedElsewhere = askedItem !== null && webOpen === askedItem && webReceiptId === null && tab === "personal" && (!web || !loading);
+  useEffect(() => { if (askedElsewhere) router.replace(`/activity/${askedId}`); }, [askedElsewhere, askedId, router]);
+  useEffect(() => {
+    if (askedItem && webReceiptId === askedItem) document.querySelector(`[data-activity-receipt-trigger="${askedItem}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [askedItem, webReceiptId]);
   // A page load with a session cookie (the root layout read it, so the server's HTML has it too): until the first rows
   // come, the table's frame stands (the rail, the list's card and its head, the History), so nothing moves when they do
   // (Orchestrator, 17 Dec 2026: a signed-in hard load drew the guest's one column, then narrowed it, CLS 0.18).

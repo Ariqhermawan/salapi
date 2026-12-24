@@ -309,7 +309,8 @@ export function WebNotifications({ copy, locale, onBack, guest, loading, pending
             <ul className={styles.webList}>{group.entries.map(entry => {
               const Icon = FEED_ICON[entry.kind];
               return <li key={entry.id}>
-                <EntryRow className={styles.webRow} entry={entry} open={copy.open}>
+                {/* On a computer a payment opens in Activity, its row picked and its receipt in the panel beside the list. */}
+                <EntryRow className={styles.webRow} entry={{ ...entry, href: entry.href?.replace(/^\/activity\//, "/activity?receipt=") ?? null }} open={copy.open}>
                   <span className={styles.webIcon} data-filter={KIND_FILTER[entry.kind] ?? undefined} aria-hidden="true"><Icon size={22} /></span>
                   <span className={styles.webText}>
                     <strong>{entry.title}</strong>

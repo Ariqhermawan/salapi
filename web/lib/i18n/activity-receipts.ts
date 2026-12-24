@@ -60,6 +60,8 @@ const copy = {
   organizerGets: ["Organizer gets", "Matatanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],
   feeHeld: ["Fee shares stay in the cause's escrow until a stage is paid out.", "Nasa escrow muna ng cause ang mga fee hanggang ma-pay out ang isang stage.", "Bagian biaya ditahan di escrow galang dana sampai satu tahap dicairkan.", "Phần phí được giữ trong escrow của mục đích cho đến khi một giai đoạn được chi trả."],
   amount: ["Amount", "Halaga", "Jumlah", "Số tiền"],
+  // /tx/<hash> only, and only when it differs from the figure read to the cent ("$4.4599999" against "$4.46").
+  exactAmount: ["Exact amount", "Eksaktong halaga", "Jumlah persis", "Số tiền chính xác"],
   memo: ["Memo", "Memo", "Memo", "Memo"],
   receiptId: ["Receipt ID", "Receipt ID", "ID transaksi", "Mã biên lai"],
   recipientWallet: ["Recipient wallet", "Wallet ng tatanggap", "Wallet penerima", "Ví người nhận"],

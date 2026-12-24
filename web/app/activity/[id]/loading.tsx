@@ -23,5 +23,6 @@ export default function Loading() {
   const { id } = useParams<{ id: string }>();
   const [kept] = useState(() => keptReceipt(id));
   return kept ? <TransferActivityDetail receipt={kept.receipt} address={kept.address} identities={kept.identities} unavailable={false} fromRow />
-    : <ActivityReceiptLoading />;
+    // The web version waits in the card the receipt takes (globals.css); a phone sees a plain box round the same frame.
+    : <div data-web-wide="" data-web-receipt=""><ActivityReceiptLoading /></div>;
 }
