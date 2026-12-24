@@ -282,7 +282,7 @@ test("web polish: Home's two columns, no room left for a menu at the foot, Activ
   // The server takes the web version's cookie for a computer, so a hard load draws the web layout at once (17 Dec 2026).
   assert.match(read("../components/WebView.tsx"), /export function useWebLayoutShown\(\): boolean \{\n {2}const computer = useSyncExternalStore\(watchComputer, \(\) => matchMedia\(COMPUTER\)\.matches, \(\) => true\);\n {2}return useWebView\(\) && computer;/);
   const tabs = read("../components/YouTabs.tsx");
-  assert.match(tabs, /const tab: Tab = picked \?\? \(showOrganized \? "organized" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
+  assert.match(tabs, /const tab: Tab = picked \?\? \(leads \? "causes" : web && newsItems && !newsItems\.length && supported\?\.length \? "supported" : "news"\);/);
   for (const file of ["../components/screens/CauseOrganizerParts.module.css", "../components/cause/CauseSource.module.css"])
     assert.match(read(file), /:global\(html\[data-view="web"\]\) \.toast \{ right: 0; left: 0; width: max-content; max-width: min\(420px, 100% - 32px\); margin-inline: auto; \}/);
 });
@@ -523,6 +523,18 @@ test("web menu: one place at the top of every page, and no screen moves it", () 
   assert.match(read("../components/screens/ActivityRevamp.module.css"), /> \.webReceipt \{ grid-column: 2; grid-row: 2; display: flex; min-width: 0; min-height: 0; padding-bottom: 12px; \}/);
 });
 
+// The shell names the room a title has beside the menu, since only the shell knows the menu's width; a cause's own name can be
+// any length, so its page takes that room less what stands before the name, and shows all of it (24 Dec 2026: the menu covered
+// the end of the name on /manage/v5-…). e2e/web-top-menu.spec.ts holds the real menu to --web-menu.
+test("web menu: a cause's name of any length keeps to the room the shell leaves beside the menu, and is never cut", () => {
+  const shell = read("../app/globals.css"), page = read("../components/cause-v5/CauseV5.module.css");
+  assert.match(shell, /html\[data-view="web"\] \{ --web-menu:\d+px; --web-title:calc\(50% - var\(--web-menu\) \/ 2 - 12px\); \}/);
+  for (const window of ["1499px", "1365px", "1239px"]) assert.match(shell, new RegExp(`@media \\(max-width:${window}\\) \\{ html\\[data-view="web"\\][^\\n]*--web-menu:`), window);
+  const [inline, hanging] = [...page.matchAll(/:global\(html\[data-view="web"\]\) \.top h1 \{ max-width: calc\(var\(--web-title\) - (\d+)px\);([^}]*)\}/g)];
+  assert.deepEqual([inline?.[1], hanging?.[1]], ["116", "60"], "Back and the photo stand before the name, then the photo alone");
+  assert.match(inline[2], /-webkit-line-clamp: none;/);
+});
+
 // Owner pick, 16 Dec 2026 (board "Activity web · Opsi 2 + History"): one kind per filter, a History per other side, and the
 // month's totals in USDC only (an XLM movement's dollars are a value at the time, never money in or out).
 // Owner, 16 Dec 2026 ("terlalu kaku"): the table's rows are soft and rounded with room between them, each with the phone
@@ -576,14 +588,15 @@ test("web Activity: a session cookie draws the table's frame while the first row
 // each the cause page's own part. The panel loads only when such a gift is picked; any other row keeps its History.
 test("web Activity cause panel: the Causes card, then Your gifts, Activity and Proof & news from the cause page's parts", () => {
   const screen = read("../components/screens/ActivityScreen.tsx");
-  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[34\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
+  assert.match(screen, /cause=\{webRow\.context\?\.type === "campaign-donation" \? \/\^\\\/cause\\\/\(v\[345\]-\\d\+\)\$\/\.exec\(activityContextHref\(webRow\.context\) \?\? ""\)\?\.\[1\] \?\? null : null\}/);
   const history = read("../components/web/WebActivity.tsx");
   assert.match(history, /const WebActivityCause = lazy\(\(\) => import\("\.\/WebActivityCause"\)\);/);
   // Until the card is read, its place alone: nothing under it to drop when it fills (17 Dec 2026, a signed-in hard load).
   assert.match(history, /<Suspense fallback=\{wait\}><WebActivityCause causeId=\{cause\} head=\{head\} gifts=\{gifts\} wait=\{wait\} \/><\/Suspense>/);
   assert.match(history, /const wait = <div className=\{styles\.causeCard\} aria-hidden="true"><div className=\{`\$\{styles\.causeCardWait\} sl-skel`\} \/><\/div>;/);
   const panel = read("../components/web/WebActivityCause.tsx");
-  assert.match(panel, /if \(catalog === null\) return wait;\n  return <>/);
+  // A Cause v5's card is its own read, so that one is waited for too.
+  assert.match(panel, /if \(catalog === null \|\| \(key === "v5" && feed === null\)\) return wait;\n  return <>/);
   // A failed read shows the History's head, as for an unlisted cause, never the waiting card for good.
   assert.match(panel, /\(\) => \{ if \(active\) setCatalog\(current => current \|\| false\); \}/);
   assert.match(panel, /\{cause \? <div className=\{styles\.causeCard\}><WebCauseCard cause=\{cause\} \/><\/div> : head\}/);
@@ -1270,18 +1283,24 @@ test("web Settings, Learn and the legal pages draw their web layout first and hi
   assert.match(read("../components/web/WebSettings.tsx"), /role="radiogroup" aria-label=\{label\}>[\s\S]*role="radio" aria-checked=\{option\.active\}[^>]*onClick=\{option\.onPick\}/);
 });
 
-// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications, Your causes and Saved causes have their own web layout
+// Owner, 20 Dec 2026 ("jangan seperti tampilan hp"): Notifications and Saved causes have their own web layout
 // and hide their phone screen behind it, only in the web view.
-test("web Notifications, Your causes and Saved causes hide the phone screen behind them, only in the web view", () => {
+test("web Notifications and Saved causes hide the phone screen behind them, only in the web view", () => {
   const css = read("../app/globals.css");
-  for (const name of ["notifications", "manage", "saved"])
+  for (const name of ["notifications", "saved"])
     assert.match(css, new RegExp(`html\\[data-view="web"\\] :is\\([^)]*\\[data-web-${name}\\][^)]*\\) ~ \\* \\{ display:none; \\}`), name);
   assert.match(read("../components/screens/NotificationsScreen.tsx"), /data-web-only data-web-wide data-web-notifications/);
-  assert.match(read("../components/web/WebYourCauses.tsx"), /data-web-only data-web-wide data-web-manage/);
   assert.match(read("../components/web/WebSavedCauses.tsx"), /data-web-only data-web-wide data-web-saved/);
-  // Your causes' web cards come only in its list mode; Saved only on the /saved page.
-  assert.match(read("../components/screens/CauseV1ManageScreen.tsx"), /return web && listMode \? <>\{webList\(\{ kind: "loading" \}\)\}\{phone\}<\/> : phone;/);
+  // Saved's web cards come only on the /saved page.
   assert.match(read("../components/screens/PrototypeCausesScreen.tsx"), /return web && initialSavedOnly \? <>/);
+});
+
+// Owner's canvas, 24 Dec 2026: the blue card slid under the menu while the page scrolled (20 px from the top; the menu ends at 60).
+test("the profile card that stays in view on a computer stops below the menu, on You and on an organizer's page", () => {
+  for (const file of ["SettingsRevamp", "OrganizerProfileScreen"]) {
+    const tops = [...read(`../components/screens/${file}.module.css`).matchAll(/position: ?sticky; top: ?(\d+)px/g)].map(match => Number(match[1]));
+    assert.ok(tops.length > 0 && tops.every(top => top >= 76), `${file}: ${tops}`);
+  }
 });
 
 test("web Docs hides the phone Docs behind it, only in the web view", () => {

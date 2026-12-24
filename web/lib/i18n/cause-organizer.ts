@@ -1,3 +1,4 @@
+import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 
@@ -321,36 +322,17 @@ export const CAUSE_ORGANIZER_COPY = {
 
   // Your causes and the Manage hub (source YourCauses24, ManageHub32).
   "Your causes": ["Mga fundraiser mo", "Galang danamu", "Mục đích của bạn"],
-  "Loading your causes…": ["Nilo-load ang mga fundraiser mo…", "Memuat galang danamu…", "Đang tải mục đích của bạn…"],
   "Loading this cause…": ["Nilo-load ang fundraiser…", "Memuat galang dana…", "Đang tải mục đích…"],
-  "Couldn't load your causes": ["Hindi ma-load ang mga fundraiser mo", "Galang danamu gagal dimuat", "Không tải được mục đích của bạn"],
-  "Sign in to see your causes": ["Mag-sign in para makita ang mga fundraiser mo", "Masuk untuk melihat galang danamu", "Đăng nhập để xem mục đích của bạn"],
-  "Causes you start show here.": ["Dito lalabas ang mga fundraiser na sinimulan mo.", "Galang dana yang kamu buat akan muncul di sini.", "Mục đích bạn tạo sẽ hiện ở đây."],
   "No causes yet": ["Wala pang fundraiser", "Belum ada galang dana", "Chưa có mục đích nào"],
   "Start one and manage it here.": ["Gumawa ng isa at i-manage ito dito.", "Yuk mulai satu, lalu kelola di sini.", "Hãy tạo một mục đích và quản lý tại đây."],
-  "0 USDC raised": ["0 USDC ang nalikom", "0 USDC terkumpul", "Đã quyên góp 0 USDC"],
   "{amount} raised": ["{amount} ang nalikom", "{amount} terkumpul", "Đã quyên góp {amount}"],
   "Loading…": ["Naglo-load…", "Memuat…", "Đang tải…"],
   "Load older causes": ["I-load ang mas lumang fundraiser", "Muat galang dana sebelumnya", "Tải mục đích cũ hơn"],
-  "Some cause history could not be loaded. Try again.": ["Hindi na-load ang ilang history ng fundraiser. Subukan ulit.", "Sebagian riwayat galang dana gagal dimuat. Coba lagi.", "Không tải được một phần lịch sử mục đích. Hãy thử lại."],
-  "Some older causes could not be loaded. Try again.": ["Hindi na-load ang ilang lumang fundraiser. Subukan ulit.", "Sebagian galang dana lama gagal dimuat. Coba lagi.", "Không tải được một số mục đích cũ. Hãy thử lại."],
-  "Cause history is unavailable. Refresh and try again.": ["Hindi available ang history ng fundraiser. I-refresh at subukan ulit.", "Riwayat galang dana belum bisa dimuat. Muat ulang lalu coba lagi.", "Chưa tải được lịch sử mục đích. Hãy tải lại trang rồi thử lại."],
   "Cause data is unavailable. Refresh and try again.": ["Hindi available ang data ng fundraiser. I-refresh at subukan ulit.", "Data galang dana belum bisa dimuat. Muat ulang lalu coba lagi.", "Chưa tải được dữ liệu mục đích. Hãy tải lại trang rồi thử lại."],
   "This cause can't be managed here": ["Hindi puwedeng i-manage dito ang fundraiser na ito", "Galang dana ini tidak bisa dikelola di sini", "Không thể quản lý mục đích này tại đây"],
   "This account cannot manage this cause.": ["Hindi puwedeng i-manage ng account na ito ang fundraiser na ito.", "Akun ini tidak bisa mengelola galang dana ini.", "Tài khoản này không có quyền quản lý mục đích này."],
   "Manage cause": ["I-manage ang fundraiser", "Kelola galang dana", "Quản lý mục đích"],
-  "Live": ["Live", "LIVE", "LIVE"],
-  "Paused": ["Naka-pause", "Dijeda", "Tạm dừng"],
-  "Hidden from search": ["Hidden sa search", "Disembunyikan dari pencarian", "Ẩn khỏi tìm kiếm"],
-  "Ended": ["Tapos na", "Berakhir", "Đã kết thúc"],
-  "Closed": ["Sarado na", "Ditutup", "Đã đóng"],
-  "Stopped": ["Itinigil", "Dihentikan", "Đã dừng"],
-  "Awaiting proof": ["Hinihintay ang proof", "Menunggu bukti", "Đang chờ bằng chứng"],
-  "In review": ["Nire-review", "Sedang ditinjau", "Đang đánh giá"],
-  "Proof approved": ["Approved ang proof", "Bukti disetujui", "Bằng chứng đã được duyệt"],
-  "Next stage scheduled": ["Naka-schedule na ang susunod na stage", "Tahap berikutnya sudah dijadwalkan", "Đã lên lịch giai đoạn tiếp theo"],
-  "Refunds open": ["Bukas ang refund", "Refund dibuka", "Đang mở hoàn tiền"],
-  "Released": ["Na-release na", "Sudah dicairkan", "Đã giải ngân"],
+  ...CAUSE_STATUS_COPY,
   "Goal": ["Goal", "Target", "Mục tiêu"],
   "{percent} of goal": ["{percent} ng goal", "{percent} dari target", "{percent} mục tiêu"],
   "0 USDC raised · No donors yet": ["0 USDC ang nalikom · Wala pang donor", "0 USDC terkumpul · Belum ada donatur", "Đã quyên góp 0 USDC · Chưa có người quyên góp"],

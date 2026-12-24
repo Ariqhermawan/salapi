@@ -40,7 +40,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 6. Halaman satu galang dana
 - **Sebutan:** detail cause, halaman cause. **Rute:** `/cause/[id]`, alamatnya seperti `/cause/v3-<id>`; laporan di `/cause/[id]/report`.
-- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5), `components/CausePeek.tsx` (jendela intip dari Beranda).
+- **Berkas:** `components/screens/CauseV2DetailScreen.tsx` (v2 sampai v4), `components/screens/CauseV1DetailScreen.tsx` (v1), `components/cause-v5/DonorScreen.tsx` (v5; "Where the money went" di `components/cause-v5/MoneyWent.tsx`), `components/CausePeek.tsx` (jendela intip dari Beranda).
 - **Komputer:** "Baca cerita" membuka cerita di atas halaman, `components/web/WebStory.tsx`.
 - **Cek:** Back kembali ke posisi semula, komentar donatur, sisa hari menurut zona waktu pembaca. `e2e/cause-donor-comments.spec.ts`.
 
@@ -52,10 +52,10 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Cek:** jalur uang (Prepare, Confirm, Reconcile), saldo kurang, rupiah dan dong yang panjang. `e2e/cause-v3-donate.spec.ts`, `e2e/web-quick-donate-fit.spec.ts`.
 
 ## 8. Buat dan kelola galang dana
-- **Sebutan:** tombol plus, form Create, Manage. **Rute:** `/create`, `/create/live/[id]`, `/manage`, `/manage/[id]`.
+- **Sebutan:** tombol plus, form Create, Manage. **Rute:** `/create`, `/create/live/[id]`, `/manage/[id]`. Daftarnya ada di Profil, tab Your causes (bagian 13); `/manage` mengalihkan ke sana.
 - **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`, `components/cause-v5/IncomeSend.tsx` (fee dan tip ke exchange).
-- **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`; daftar `components/web/WebYourCauses.tsx`.
-- **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat. `e2e/web-notifications-manage.spec.ts`.
+- **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`.
+- **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat.
 
 ## 9. Disaster Vault
 - **Sebutan:** Vault, celengan babi, dana bencana. **Rute:** `/vault`, `/vault/contribute`, `/vault/success/[id]`, `/vault/aid-groups/[slug]`.
@@ -67,7 +67,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 ## 10. Aktivitas dan resi
 - **Sebutan:** riwayat, History, bukti transaksi, resi. **Rute:** `/activity`, `/activity/[id]`.
 - **Berkas:** `components/screens/ActivityScreen.tsx`, `components/screens/ActivityDiary.tsx` (baris dan kartu buku harian di HP), `components/screens/TransferActivityDetail.tsx` (resi), `components/screens/ReceiptPosterSheet.tsx` (gambar untuk dibagikan).
-- **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih).
+- **Komputer:** `components/web/WebActivity.tsx` (ringkasan bulan, tabel, dan History orang yang dipilih), `components/web/WebActivityCause.tsx` (kartu, donasi, dan bukti cause v3 sampai v5 dari donasi yang dipilih).
 - **Cek:** hari dan jam menurut zona waktu pembaca (`lib/time-zone.ts`), total bulan sama dengan jumlah barisnya. `e2e/wallet-activity.spec.ts`.
 
 ## 11. Kirim dan terima
@@ -84,7 +84,9 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 ## 13. Profil dan halaman penggalang
 - **Sebutan:** tab Profil, You, profil publik, organizer. **Rute:** `/you`, `/organizer/[username]`, `/ngo/[id]`.
 - **Berkas:** `components/YouProfile.tsx`, `components/YouTabs.tsx`, `components/screens/SettingsScreen.tsx` (isi `/you`), `components/screens/OrganizerProfileScreen.tsx`.
-- **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut. `e2e/cause-organizer-profile.spec.ts`.
+- **Your causes:** satu-satunya daftar kelola galang dana, `/you?tab=causes` (`YOUR_CAUSES_PATH` di `lib/ui/app-tabs.ts`). Kartu dan lembar uangnya `components/YourCauses.tsx`; daftar semua versi kontrak `lib/owned-causes.ts`; langkah berikutnya per keadaan hanya di `lib/owned-cause-step.ts`. Di preview lokal: `/you?causes=none|one|old|many`.
+- **Riwayat uang per cause:** satu daftar `components/cause/CauseHistory.tsx` untuk tiga tempat: lembar Money and history, bagian Money by cause di tab Trust profil publik (`components/organizer/OrganizerMoney.tsx`), dan halaman cause v5. Isinya dari `lib/cause-history.ts` dan `lib/server/causeHistory.ts`; versi publiknya `/api/public/cause-history/[id]`, hanya uang yang sudah sampai dan fotonya. Gagal baca ditulis gagal dengan Try again, bukan "belum ada".
+- **Cek:** yang terlihat orang lain sama dengan pilihan "Hanya kamu", foto profil, pengikut, yang butuh tindakan paling atas. `e2e/cause-organizer-profile.spec.ts`, `e2e/web-notifications-manage.spec.ts`.
 
 ## 14. Masuk, sambutan, dan username
 - **Sebutan:** halaman welcome, Sign in, popup username, onboarding. **Rute:** `/signin`, `/username`, `/heard`.

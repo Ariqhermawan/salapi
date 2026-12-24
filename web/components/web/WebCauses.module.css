@@ -125,7 +125,7 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .org:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 3px; }
 .org > span:last-child { display: grid; min-width: 0; line-height: 1.3; }
 .org b { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.org small { display: block; color: var(--sl-sub); font-size: 13px; white-space: nowrap; }
+.org small { display: block; color: var(--sl-sub); overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .org small svg { display: inline; margin: 0 3px 0 1px; color: var(--sl-away); vertical-align: -2px; }
 
 /* Money: raised (rolling), "raised of …" or "+$X just now", the share, the bar, donors */
@@ -145,8 +145,9 @@ a.org:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .share { grid-column: 2; grid-row: 1; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--sl-tint); color: var(--sl-primary-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .bar { position: relative; display: block; height: 8px; overflow: hidden; border-radius: 999px; background: var(--sl-fill); }
 .bar i { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--sl-grad-top), var(--sl-grad-bottom)); transition: translate 1.3s var(--ease); }
-.reach { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--sl-sub); font-size: 14px; }
-.reach > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.reach { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; color: var(--sl-sub); font-size: 14px; }
+.reach > span { display: inline-flex; align-items: center; gap: 6px; }
+.reach svg { flex: none; }
 /* Donate never gives way (17 Dec 2026, Activity's 300-320 px History): it is at least its label's width, and Read
    story shortens first; in a card that narrow it is its book icon alone (its name stays as aria-label and title). */
 .foot { container-type: inline-size; display: grid; grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr); gap: 10px; margin-top: 4px; }

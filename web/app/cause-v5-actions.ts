@@ -210,7 +210,7 @@ export async function causeV5SendAgain(withdrawalId: string): Promise<CauseV5Vie
     const row = await settled(own.row, causeWallet, false);
     const now = row.status === "held" ? await forward(row, causeWallet) : row;
     if (now.status !== "forwarded")
-      throw new CauseV5Refusal(now.status === "held" ? "not_sent" : now.status === "not_withdrawn" ? "not_found" : "checking");
+      throw new CauseV5Refusal(now.status === "held" ? "not_sent" : now.status === "not_withdrawn" ? "not_found" : now.status === "returning" ? "frozen" : "checking");
     return await latest(routeId);
   } catch (error) { return routeId ? failureOn(routeId, error) : failure(error); }
 }

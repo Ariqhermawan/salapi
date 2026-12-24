@@ -38,10 +38,12 @@ type Feed = { ok: true; payouts: Payout[]; complete: boolean; usdcLine: UsdcLine
 type PairEvent = { id: string; link: string; time: string | null; recipients: { wallet: string; amount: string }[] };
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 
-export default function DisasterRecipientScreen({ address, slug, vaultKey }: { address?: string; slug?: string;
+export default function DisasterRecipientScreen({ address, slug, vaultKey, contribute }: { address?: string; slug?: string;
   /** The v4 vault whose event feed adds links and dates to the payouts [C3]; a vault that paid this wallet too is read
    *  as well once its stored payouts show it. */
-  vaultKey: VaultKey }) {
+  vaultKey: VaultKey;
+  /** Offer a contribution to the pool. Not while the Vault is hidden: it takes none then. */
+  contribute: boolean }) {
   // Source Ngo: Back with no history returns to the vault's Activity, where the NGO payouts are listed.
   const back = useGoBack("/vault?tab=activity");
   const router = useRouter();
@@ -212,11 +214,11 @@ export default function DisasterRecipientScreen({ address, slug, vaultKey }: { a
       </div>
       <p className={styles.ogBio}>{copy("No verified organization profile is linked to this wallet yet. Wallet acceptance alone does not verify an NGO or aid delivery.")}</p>
       <div className={styles.ogActs}>
-        <button type="button" className={styles.ogDonate} onClick={() => router.push(contributeHref)}>{copy("Donate")}</button>
-        <button type="button" className={styles.ogFlag} aria-label={copy("Report this NGO")} aria-haspopup="dialog" onClick={() => void openReport()}><RiFlagLine size={18} aria-hidden="true" /></button>
+        {contribute ? <button type="button" className={styles.ogDonate} onClick={() => router.push(contributeHref)}>{copy("Donate")}</button> : null}
+        <button type="button" className={styles.ogFlag} aria-label={copy("Report this NGO")} aria-haspopup="dialog" onClick={() => void openReport()}><RiFlagLine size={18} aria-hidden="true" />{contribute ? null : copy("Report this NGO")}</button>
       </div>
       {reportError ? <p className={styles.ogNote} role="alert">{reportError}</p> : null}
-      <p className={styles.ogNote}>{copy("Donations go to the shared Disaster Vault.")}</p>
+      {contribute ? <p className={styles.ogNote}>{copy("Donations go to the shared Disaster Vault.")}</p> : null}
       <div className={styles.ogFigs}>
         {hasUsdc
           ? <div className={styles.ogFigWide}><span>{copy("From the vault")}</span><strong>{formatUsdcList(receivedUsdc)}</strong>

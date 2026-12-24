@@ -305,24 +305,19 @@ export const PASSKEY_SIGNATURE_NEEDED = "Approve this with your passkey first. N
 export async function currentWalletPublicKey(): Promise<string | null> {
   if (!supabaseAdminConfigured()) return null;
   const userId = await currentUserId();
-  return userId ? storedWalletPublicKey(userId) : null;
+  return userId ? storedWalletPublicKey(userId).catch(() => null) : null;
 }
 
 /** `userId`'s saved wallet address (its `wallets` row), read-only like currentWalletPublicKey, for a caller that has
- *  already verified the user: null without a row or when the row cannot be read. */
+ *  already verified the user: null without a row. Throws when it cannot be read, which is never "no wallet". */
 export async function storedWalletPublicKey(userId: string): Promise<string | null> {
-  if (!supabaseAdminConfigured()) return null;
-  try {
-    const admin = createSupabaseAdmin();
-    const { data } = await admin
-      .from("wallets")
-      .select("public_key")
-      .eq("user_id", userId)
-      .maybeSingle();
-    return (data?.public_key as string) ?? null;
-  } catch {
-    return null;
-  }
+  const { data, error } = await createSupabaseAdmin()
+    .from("wallets")
+    .select("public_key")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error("Your saved wallet is unavailable.");
+  return (data?.public_key as string) ?? null;
 }
 
 /** Read-only shared-demo identity for unconfigured auth or confirmed guests. */

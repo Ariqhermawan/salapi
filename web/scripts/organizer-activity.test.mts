@@ -103,6 +103,8 @@ test("Cause v5 in the feeds: every withdrawal with its date, amount and note, an
     { id: "release:v5-7:0", kind: "release", at: "2026-12-20T00:00:00.000Z", cause: about, amountUnits: "150000000", note: "Books, first batch", transactionHash: hash(1) },
     { id: "proof:v5-7:0", kind: "proof", at: "2026-12-21T00:00:00.000Z", cause: about },
   ]);
+  const [stopped] = causeV5ActivityItems(books, { withdrawals: [{ ...paid, forwarded: false, stopped: true }], proofs: [] });
+  assert.deepEqual([stopped.underway, stopped.returned], [undefined, true], "money of a stopped cause is not on its way to the organizer");
 });
 
 test("the organizer's feed puts Cause v5 beside the earlier causes, and one that could not be read is never a shorter feed", async () => {

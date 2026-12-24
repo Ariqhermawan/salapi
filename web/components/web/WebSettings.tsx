@@ -15,7 +15,7 @@ import styles from "./WebSettings.module.css";
 
 export { styles as webSettingsStyles };
 
-export type WebSettingsPage = "username" | "account" | "invite" | "causes" | "saved" | "language" | "currency" | "appearance"
+export type WebSettingsPage = "username" | "account" | "invite" | "saved" | "language" | "currency" | "appearance"
   | "notifications" | "security" | "help" | "support" | "privacy" | "terms";
 type Item = [page: WebSettingsPage, label: string, href: string, doodle: string];
 
@@ -27,8 +27,8 @@ function useGroups(): [string, Item[]][] {
   const p = accountParityCopy(locale);
   return [
     [p.account, [["username", t("settings.username"), "/username", "username"], ["account", c.accountDetails, "/settings/account", "account-details"],
-      ...(REFERRAL_HIDDEN ? [] : [["invite", c.inviteFriends, "/you/invite", "invite-friends"] satisfies Item])]],
-    [c.fundraising, [["causes", c.yourCauses, "/manage", "your-causes"], ["saved", campaignDiscoveryCopy(locale)("Saved causes"), "/saved", "saved-causes"]]],
+      ...(REFERRAL_HIDDEN ? [] : [["invite", c.inviteFriends, "/you/invite", "invite-friends"] satisfies Item]),
+      ["saved", campaignDiscoveryCopy(locale)("Saved causes"), "/saved", "saved-causes"]]],
     [t("settings.preferences"), [["language", t("settings.language"), "/settings/language", "language"], ["currency", p.currency, "/settings/currency", "currency"],
       ["appearance", c.appearance, "/settings/appearance", "appearance"], ["notifications", t("settings.notifications"), "/notifications", "notifications"],
       ["security", t("settings.security"), "/settings/security", "security"]]],

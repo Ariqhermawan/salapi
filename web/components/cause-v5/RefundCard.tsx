@@ -1,7 +1,8 @@
 "use client";
 
 // A donor's way to take money back from a Cause v5, on its page once refunds are open: what is theirs, a review with every
-// figure the contract gave, and what became of it. The contract knows the amount and pays each part once.
+// figure the contract gave, and what became of it. The contract knows the amount and pays each part once. From a cause that
+// was stopped, the same button also takes their part of a withdrawal that never left the cause's own wallet (`back`).
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -11,9 +12,10 @@ import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
 import { ListRow, Rows, WalletButton } from "@/components/wallet/WalletKit";
 import source from "@/components/cause/CauseSource.module.css";
 import { CAUSE_USDC_LINE_MESSAGES, CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
-import type { CauseV5RefundActions, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundReview, CauseV5RefundStatus } from "@/lib/cause-v5-view";
+import type { CauseV5RefundActions, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundReview, CauseV5RefundStatus, CauseV5ReturnResult } from "@/lib/cause-v5-view";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
+import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
 import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody } from "@/lib/passkey-approval";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
@@ -22,6 +24,10 @@ import { cx, receiptHref } from "./parts";
 import styles from "./CauseV5.module.css";
 
 export type RefundStatus = CauseV5RefundStatus | CauseV5RefundFailure;
+/** Reasons the contract's refund can't be paid now that say nothing about their part of a stopped withdrawal. */
+const APART = new Set<CauseV5RefundCode>(["network_fee", "unavailable", "too_many_reviews"]);
+/** Their part of a stopped withdrawal that can be taken now. */
+const waitingUnits = (status: RefundStatus) => status.ok && status.back !== null && status.back !== "unavailable" && status.back.state === "waiting" ? BigInt(status.back.units) : 0n;
 /** `status`: what the page already read. `stopped`: Salapi stopped the cause. `quiet`: say nothing to a reader with nothing here. */
 type Props = { routeId: string; stopped: boolean; quiet: boolean; status: RefundStatus; actions: CauseV5RefundActions; onToast: (message: string) => void };
 
@@ -29,12 +35,15 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
   const router = useRouter();
   const path = usePathname();
   const t = useCauseCopy(), locale = useCauseLocale();
-  const r = causeV5RefundCopy(locale), v = causeV5GiveCopy(locale);
+  const r = causeV5RefundCopy(locale), v = causeV5GiveCopy(locale), b = causeV5ReturnsCopy(locale);
   const [status, setStatus] = useState(initial);
-  const [review, setReview] = useState<CauseV5RefundReview | null>(null);
+  /** `refund`: the contract's reviewed payment, null when only the part from the stopped withdrawal can be paid now. */
+  const [review, setReview] = useState<{ refund: CauseV5RefundReview | null } | null>(null);
   const [busy, setBusy] = useState<"reading" | "sending" | null>(null);
   const [problem, setProblem] = useState<CauseV5RefundCode | { text: string } | null>(null);
   usePasskeyCustody();
+  const offer = status.ok ? status.offer : null, back = status.ok ? status.back : null;
+  const returning = waitingUnits(status);
 
   const read = async () => {
     const next = await actions.refundStatus(routeId).catch((): RefundStatus => ({ ok: false, code: "unavailable" }));
@@ -42,46 +51,73 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
     return next;
   };
   const reload = async () => { setBusy("reading"); setProblem(null); await read(); setBusy(null); };
-  /** Said beside the button. What only the figures can answer is read again instead. */
-  const refuse = async (code: CauseV5RefundCode) => {
-    if (code === "signed_out") { router.push(`/signin?next=${encodeURIComponent(path ?? `/cause/${routeId}`)}`); return; }
+  /** Said beside the button. What only the figures can answer is read again instead. The answer: the figures as they are now. */
+  const refuse = async (code: CauseV5RefundCode): Promise<RefundStatus> => {
+    if (code === "signed_out") { router.push(`/signin?next=${encodeURIComponent(path ?? `/cause/${routeId}`)}`); return status; }
     if (code !== "refund_checking" && code !== "nothing_to_refund" && code !== "not_open") setProblem(code);
-    if (code !== "no_trustline" && code !== "unauthorized" && code !== "network_fee") await read();
+    return code !== "no_trustline" && code !== "unauthorized" && code !== "network_fee" ? read() : status;
   };
 
   const open = async () => {
+    if (!offer) { setProblem(null); setReview({ refund: null }); return; }
     setBusy("reading"); setProblem(null);
     const prepared = await actions.prepareRefund(routeId).catch((): CauseV5RefundFailure => ({ ok: false, code: "unavailable" }));
-    if (prepared.ok) setReview(prepared); else await refuse(prepared.code);
+    if (prepared.ok) setReview({ refund: prepared }); else {
+      const now = await refuse(prepared.code);
+      // Their part of the stopped withdrawal is a payment of its own: it doesn't wait for one the contract can't make now.
+      if (APART.has(prepared.code) && now.ok && now.last?.state !== "checking" && waitingUnits(now) > 0n) setReview({ refund: null });
+    }
     setBusy(null);
   };
   const close = () => {
     if (busy || !review) return;
-    void actions.cancelRefund(review.intentId).catch(() => undefined);
+    if (review.refund) void actions.cancelRefund(review.refund.intentId).catch(() => undefined);
     setReview(null);
+  };
+  /** The contract's refund, as reviewed: the hash of one that landed, null while that is not known, false when it did not,
+   *  "stop" when the donor did not approve it, or has something to do or to look at first. */
+  const takeRefund = async (refund: CauseV5RefundReview, passkey: ReturnType<typeof openPasskeyApproval>): Promise<string | null | false | "stop"> => {
+    try {
+      const outcome = passkey ? await passkey.approve(refund.intentId).wait() : "signed";
+      if (outcome !== "signed") { setProblem({ text: t.text(passkeyApprovalMessage(outcome)) }); return "stop"; }
+      const result = await actions.confirmRefund(refund.intentId).finally(invalidateMoneyReads);
+      if (!result.ok) { await refuse(result.code); return APART.has(result.code) ? false : "stop"; }
+      if (result.refund.state === "failed") { setProblem("unavailable"); await read(); return false; }
+      return result.refund.state === "confirmed" ? result.refund.receipt.hash : null;
+    } catch {
+      // The answer never came. A review that can still be cancelled was never sent; otherwise the cause's own record says.
+      const unsent = await actions.cancelRefund(refund.intentId).catch(() => null);
+      if (!unsent?.ok) return null;
+      setProblem("unavailable"); await read();
+      return false;
+    }
   };
   const confirm = async () => {
     if (busy || !review) return;
     // Opened in this tap, before any await: a window opened later is blocked (lib/passkey-approval.ts).
-    const passkey = openPasskeyApproval();
+    const passkey = review.refund && openPasskeyApproval();
     setBusy("sending"); setProblem(null);
     try {
-      const outcome = passkey ? await passkey.approve(review.intentId).wait() : "signed";
-      if (outcome !== "signed") { setProblem({ text: t.text(passkeyApprovalMessage(outcome)) }); return; }
-      const result = await actions.confirmRefund(review.intentId).finally(invalidateMoneyReads);
-      if (!result.ok) { await refuse(result.code); return; }
-      if (result.refund.state === "failed") setProblem("unavailable");
+      const refunded = review.refund ? await takeRefund(review.refund, passkey) : offer ? false : null;
+      if (refunded === "stop" || (refunded === false && returning === 0n)) return;
+      let landed = refunded || null;
+      if (returning > 0n) {
+        const taken = await actions.takeReturn(routeId).catch((): CauseV5ReturnResult | null => null).finally(invalidateMoneyReads);
+        if (taken?.ok) {
+          landed = taken.back.state === "confirmed" ? taken.back.hash : landed;
+          // Never "nothing was sent" beside money that was.
+          if (refunded === false) setProblem({ text: b("Only part of your refund was sent. The rest is still here for you. Try again later.") });
+        }
+        // The contract's refund may have landed, so never "nothing was sent". An answer that never came is no answer either:
+        // the card then says what the saved part says, and this sentence only shows beside one that still waits.
+        else setProblem(taken && (taken.code === "no_trustline" || taken.code === "unauthorized") ? taken.code : "return_busy");
+      }
       await read();
-      if (result.refund.state === "confirmed") {
+      if (landed) {
         onToast(r("Refund confirmed"));
-        void keepActivityAfterWrite(result.refund.receipt.hash);
+        void keepActivityAfterWrite(landed);
         router.refresh();
       }
-    } catch {
-      // The answer never came. A review that can still be cancelled was never sent; otherwise the cause's own record says.
-      const unsent = await actions.cancelRefund(review.intentId).catch(() => null);
-      if (unsent?.ok) setProblem("unavailable");
-      await read();
     } finally { setReview(null); setBusy(null); }
   };
 
@@ -91,6 +127,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
         : problem === "network_fee" ? v("Salapi can't cover the network fee right now. Nothing was sent. Try again later.")
           : problem === "too_many_reviews" ? v("You've already reviewed many transactions this hour. Nothing was sent. Try again later.")
           : problem === "no_wallet" ? v("Your wallet could not be opened, and nothing was sent.")
+          : problem === "return_busy" ? b("Your part of the stopped withdrawal is not sent yet. Try again in a minute.")
             : v("That didn't work, and nothing was sent. Try again in a moment.");
   const trouble = message && <p className={styles.problem} role="alert"><span>{message}{problem === "no_trustline" && <> <Link className={styles.linkText} href={ENABLE_USDC_HREF}>
     {causeUsdcLineText(locale, CAUSE_USDC_NOTES.enableUsdc)}</Link></>}</span></p>;
@@ -106,41 +143,56 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
       {trouble}<WalletButton kind="secondary" busy={busy !== null} onClick={() => void reload()}>{t("Try again")}</WalletButton></>);
     return null;
   }
-  const { offer, last } = status;
-  if (last?.state === "checking") return card(r("Your refund is confirming"), <>
+  const { last } = status, returned = back !== null && back !== "unavailable" ? back : null;
+  if (last?.state === "checking" || returned?.state === "checking") return card(r("Your refund is confirming"), <>
     <p className={styles.lock} role="status"><RiTimeLine size={16} aria-hidden="true" /><span>{r("This can take a minute. Nothing more to do, and it is never paid twice.")}</span></p>
     <WalletButton kind="secondary" busy={busy !== null} onClick={() => void reload()}>{busy ? t("Checking…") : t("Check status")}</WalletButton></>);
-  const paid = last?.state === "confirmed" && <p className={styles.good} role="status"><RiCheckboxCircleFill size={16} aria-hidden="true" />
-    <span>{r("{amount} is back in your wallet", { amount: formatUsdcExact(last.receipt.payoutUnits) })}</span>
-    <Link className={styles.link} href={receiptHref(last.receipt.hash)}>{r("See receipt")}</Link></p>;
-  if (!offer) return paid ? card(r("Refund confirmed"), paid)
-    : quiet ? null : <p className={cx(styles.small, styles.refund)}>{r("This account has nothing to take back here.")}</p>;
+  const done = [last?.state === "confirmed" && { units: last.receipt.payoutUnits, hash: last.receipt.hash }, returned?.state === "confirmed" && returned].filter(one => !!one);
+  const paid = done.length > 0 && done.map((one, at) => <p key={at} className={styles.good} role="status"><RiCheckboxCircleFill size={16} aria-hidden="true" />
+    <span>{r("{amount} is back in your wallet", { amount: formatUsdcExact(one.units) })}</span>
+    {one.hash && <Link className={styles.link} href={receiptHref(one.hash)}>{r("See receipt")}</Link>}</p>);
+  // Never "nothing here" while a part of theirs can't be read.
+  const unread = back === "unavailable" && <p className={styles.problem} role="status">
+    <span>{b("There may be more for you here, from a withdrawal Salapi stopped. It can't be read right now.")}</span></p>;
+  const again = unread && <WalletButton kind="secondary" busy={busy !== null} onClick={() => void reload()}>{t("Try again")}</WalletButton>;
+  if (!offer && returning === 0n) return paid ? card(r("Refund confirmed"), <>{paid}{unread}{again}</>)
+    : unread ? card(r("Your refund can't be read right now."), <>{unread}{again}</>)
+      : quiet ? null : <p className={cx(styles.small, styles.refund)}>{r("This account has nothing to take back here.")}</p>;
 
-  const [before, after] = r("Take it by {date}. After that, it goes to Salapi.").split("{date}");
   // Salapi's 2%: the two parts of 1% the contract pays, each rounded down, so never 2% worked out again here.
-  const shown = review ?? offer, salapi = BigInt(shown.vaultUnits) + BigInt(shown.salapiUnits);
+  const shown = review ? review.refund : offer, salapi = shown ? BigInt(shown.vaultUnits) + BigInt(shown.salapiUnits) : 0n;
+  const total = (BigInt(shown?.payoutUnits ?? 0) + returning).toString();
+  // Only what is still in the contract is ever anybody else's: the stopped withdrawal stays in the cause's own wallet.
+  const [before, after] = (returning > 0n && offer ? b("Take it by {date}. After that, {amount} of it goes to Salapi.", { amount: formatUsdcList(offer.payoutUnits) })
+    : r("Take it by {date}. After that, it goes to Salapi.")).split("{date}");
   return <>
     {card(r("You can take money back"), <>
       {paid}
-      <p className={styles.figure}><b>{formatUsdcList(offer.payoutUnits)}</b></p>
-      <p className={styles.small}>{offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. No fee is taken, because Salapi stopped this cause.")
+      <p className={styles.figure}><b>{formatUsdcList((BigInt(offer?.payoutUnits ?? 0) + returning).toString())}</b></p>
+      <p className={styles.small}>{!offer ? b("Your part of a withdrawal Salapi stopped before it reached the organizer.")
+        : returning > 0n ? b("Your part of the money that never reached the organizer.")
+        : offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. No fee is taken, because Salapi stopped this cause.")
         : stopped ? r("Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.")
           : r("Your part of what was never withdrawn, after 2% to Salapi.")}</p>
-      <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>
+      {offer && <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>}
+      {unread}
       {!review && trouble}
       <WalletButton busy={busy === "reading"} onClick={() => void open()}>{r("Review refund")}</WalletButton>
     </>)}
     <CauseSheet open={review !== null} onClose={close} title={r("Review your refund")} closeLabel={t("Close")}>
       <div className={styles.sheet}>
+        {!review?.refund && offer && <p className={styles.problem} role="status"><span>{b("Only this part can be sent right now. The rest stays here for you.")}</span></p>}
         <Rows label={r("Review your refund")}>
-          {shown.shareUnits !== "0" && <ListRow label={r("Your part")} value={formatUsdcExact(shown.shareUnits)} />}
+          {shown && shown.shareUnits !== "0" && <ListRow label={r("Your part")} value={formatUsdcExact(shown.shareUnits)} />}
           {salapi > 0n && <ListRow label={r("Salapi (2%)")} value={`-${formatUsdcExact(String(salapi))}`} />}
-          {shown.incomeUnits !== "0" && <ListRow label={r("Tips and organizer fee")} value={formatUsdcExact(shown.incomeUnits)} />}
-          <ListRow total label={r("You get")} value={formatUsdcExact(shown.payoutUnits)} />
+          {shown && shown.incomeUnits !== "0" && <ListRow label={r("Tips and organizer fee")} value={formatUsdcExact(shown.incomeUnits)} />}
+          {returning > 0n && <ListRow label={b("Stopped withdrawal")} value={formatUsdcExact(returning.toString())} />}
+          <ListRow total label={r("You get")} value={formatUsdcExact(total)} />
         </Rows>
-        <p className={styles.small}>{r("It arrives in your Salapi wallet in USDC, in one payment.")}</p>
+        {returning > 0n && <p className={styles.small}>{b("Salapi's 2% was already taken from the stopped withdrawal.")}</p>}
+        <p className={styles.small}>{shown && returning > 0n ? b("It arrives in your Salapi wallet in USDC, in two payments.") : r("It arrives in your Salapi wallet in USDC, in one payment.")}</p>
         <WalletButton busy={busy === "sending"} onClick={() => void confirm()}>{busy === "sending" ? t("Sending…")
-          : r("Take back {amount}", { amount: formatUsdcList(shown.payoutUnits) })}</WalletButton>
+          : r("Take back {amount}", { amount: formatUsdcList(total) })}</WalletButton>
       </div>
     </CauseSheet>
   </>;

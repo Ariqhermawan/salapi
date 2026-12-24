@@ -93,6 +93,13 @@ export function causeReportAlert(input: CauseReportAlert): string {
   ].join("\n");
 }
 
+/** A cause whose money an open report holds, and the days left until day 23. Null days: that cause could not be read; below
+ *  zero: past day 23, so nothing is held although the report is still open. The rest is only set on a Cause v5 cause, where a
+ *  report holds the proof that unlocks the fee and tips. `stopped`: the team's review also stops its withdrawals, on no day
+ *  limit; "none" days: it stops only those, as no fee or tip waits for a proof. `claimable`: an earlier proof unlocked some
+ *  fee and tips, and no report holds those. */
+export type HeldPayout = { causeId: string; days: number | "none" | null; stopped?: boolean; claimable?: boolean };
+
 export type DigestStats = {
   windowHours: number;
   signups: { real: number; team: number; totalReal: number; signedIn48h: number } | null;
@@ -100,7 +107,7 @@ export type DigestStats = {
   volume: { totalUnits: string; previousUnits: string | null } | null;
   causes: number | null;
   donors: number | null;
-  /** Confirmed Cause gifts (v1, v2, v3) in the window, from Salapi's own donate records. USDC and XLM apart, never
+  /** Confirmed Cause gifts (v1 to v5) in the window, from Salapi's own donate records. USDC and XLM apart, never
    *  converted; `split` is null when the accounts could not be read. */
   donations: { count: number; donors: number; usdcUnits: string; xlmStroops: string; split: { real: number; team: number; other: number } | null } | null;
   gas: { availableStroops: string; paidStroops: string; paidTx: number; unlanded: number | null } | "missing" | "off" | null;
@@ -111,9 +118,7 @@ export type DigestStats = {
   feedback: { total: number; byKind: Record<string, number> } | null;
   /** Feedback with status 'open', all time (admin panel: Tandai selesai). */
   openFeedback: number | null;
-  /** `held`: the causes whose payout an open report holds, and the days left until day 23; null days: that cause could
-   *  not be read, below zero: past day 23, so the money can be claimed although the report is still open. */
-  reports: { received: number; open: number; held: { causeId: string; days: number | null }[] | null } | null;
+  reports: { received: number; open: number; held: HeldPayout[] | null } | null;
 };
 
 const NA = "belum tersedia";
@@ -144,15 +149,25 @@ function attention(stats: DigestStats): string[] {
   return lines;
 }
 
-const heldFor = (days: number | null) => days === null ? NA : days < 0 ? "lewat hari ke-23, sudah bisa cair"
-  : days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`;
+function heldFor({ days, stopped, claimable }: HeldPayout): string {
+  if (days === null) return NA;
+  const parts = stopped ? ["penarikan dihentikan"] : [];
+  if (days !== "none") {
+    const left = days === 0 ? "kurang dari 1 hari lagi" : `${num(days)} hari lagi`;
+    if (stopped === undefined) return days < 0 ? "lewat hari ke-23, sudah bisa cair" : left;
+    parts.push(days < 0 ? "lewat hari ke-23, bukti sudah bisa diposting" : `fee dan tip tertahan ${left}`);
+  }
+  if (claimable) parts.push("fee dan tip yang sudah dibuka bukti tetap bisa diklaim ke Personal");
+  return parts.join(", ");
+}
 
-/** Which payouts wait for an open report, the most urgent first. Cause ids only: never what a report says or who sent it. */
-function heldPayouts(held: { causeId: string; days: number | null }[] | null): string {
+/** Which payouts wait for an open report, the most urgent first; one with no day count comes before those. Cause ids only: never what a report says or who sent it. */
+function heldPayouts(held: HeldPayout[] | null): string {
   if (held === null) return `   Pencairan yang tertahan laporan: ${NA}`;
   if (!held.length) return "   Pencairan yang tertahan laporan: tidak ada";
-  const sorted = [...held].sort((a, b) => (a.days ?? -Infinity) - (b.days ?? -Infinity)), shown = sorted.slice(0, 10);
-  return `   Pencairan yang tertahan laporan: ${shown.map(({ causeId, days }) => `${escapeTelegram(causeId)} (${heldFor(days)})`).join(", ")}${
+  const left = ({ days }: HeldPayout) => typeof days === "number" ? days : -Infinity;
+  const sorted = [...held].sort((a, b) => left(a) === left(b) ? 0 : left(a) - left(b)), shown = sorted.slice(0, 10);
+  return `   Pencairan yang tertahan laporan: ${shown.map(cause => `${escapeTelegram(cause.causeId)} (${heldFor(cause)})`).join(", ")}${
     sorted.length > shown.length ? `, dan ${num(sorted.length - shown.length)} lagi` : ""}`;
 }
 

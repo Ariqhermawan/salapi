@@ -616,9 +616,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
    veil of the page's colour joins it, as on the cause page (FloatingCauseHeader). Nothing is drawn at rest. */
 [data-top-bar="veil"]::before { position:absolute; z-index:-1; inset:-60px 0 -12px; background:linear-gradient(color-mix(in srgb,var(--sl-canvas) 72%,transparent) 75%,transparent); opacity:0; transition:opacity 150ms ease-out; content:""; pointer-events:none; }
 [data-top-bar="veil"][data-scrolled="true"]::before { opacity:1; }
-/* On a computer the organizer's and Your causes' titles scroll away with the page: no blur over a bar that is not there. */
+/* On a computer the organizer's title scrolls away with the page: no blur over a bar that is not there. */
 @media (min-width:1024px) and (pointer:fine) {
-  html[data-view="web"] .sl-app-frame:has([data-web-profile],[data-web-manage]) .sl-top-fade { height:0; }
+  html[data-view="web"] .sl-app-frame:has([data-web-profile]) .sl-top-fade { height:0; }
   html[data-view="web"] :is([data-web-profile],[data-web-missing]) > [data-top-bar="veil"]::before { content:none; }
 }
 /* Figma 17 keeps the status bar and the home indicator over the offline screen. */
@@ -734,6 +734,15 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-app-frame-preview .sl-tabbar[data-slim] { padding:4px; translate:0 -18px; background:var(--sl-nav-fill); -webkit-backdrop-filter:blur(20px) saturate(1.6); backdrop-filter:blur(20px) saturate(1.6); box-shadow:inset 0 0 0 1px var(--sl-glass-line),0 12px 32px -8px #00000059; }
   html[data-view="web"] .sl-tabbar[data-slim]::before { opacity:0; }
   html[data-view="web"] .sl-tabbar[data-slim] .sl-tabbar-tab[data-create] { height:44px; margin-left:4px; }
+  /* The room the title's row has beside the menu, from the column's start: a title of any length (a cause's name) keeps to it,
+     less what stands before it in the row. The menu is as wide as its words, so its widest at each window is named here, with
+     room for Linux, which draws a word about 5% wider than Windows (the four places are all as wide as the longest word).
+     e2e/web-top-menu.spec.ts holds the real one to it in four languages. */
+  html[data-view="web"] { --web-menu:621px; --web-title:calc(50% - var(--web-menu) / 2 - 12px); }
+  html:not([lang="en"])[data-view="web"] { --web-menu:739px; }
+  @media (max-width:1499px) { html[data-view="web"] { --web-menu:588px; } html:not([lang="en"])[data-view="web"] { --web-menu:677px; } }
+  @media (max-width:1365px) { html[data-view="web"] { --web-menu:478px; } html:not([lang="en"])[data-view="web"] { --web-menu:541px; } }
+  @media (max-width:1239px) { html[data-view="web"], html:not([lang="en"])[data-view="web"] { --web-menu:278px; } }
   /* Narrower: tighter words, then + alone, then the four icons alone. A hidden word is 0 px, still the button's name. */
   @media (max-width:1499px) { html[data-view="web"] .sl-tabbar-tab { gap:6px; padding:0 11px; } html[data-view="web"] .sl-tabbar-tab[data-create] { padding:0 17px 0 12px; } }
   @media (min-width:1240px) and (max-width:1499px) { html:not([lang="en"])[data-view="web"] .sl-tabbar-tab:not([data-create]) { gap:5px; padding:0 8px; } } /* longer words than English: room for the title and the page's own controls beside them */
@@ -755,9 +764,9 @@ input:disabled,button:disabled { cursor:not-allowed; }
      /causes had the focus while the bar covered all of it). A scroll timeline reads this room too, so sl-reveal names its
      own (`view(0px)`). */
   html[data-view="web"] .sl-main:has(~ .sl-tabbar) { scroll-padding:76px 0 24px; }
-  /* A screen with its own web layout (Causes, the Vault, Docs, Notifications, Your causes, Saved causes, the settings
+  /* A screen with its own web layout (Causes, the Vault, Docs, Notifications, Saved causes, the settings
      pages, Learn, Privacy and Terms) keeps its phone screen mounted underneath, out of sight. */
-  html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-manage],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
+  html[data-view="web"] :is([data-web-causes],[data-web-vault],[data-web-docs],[data-web-notifications],[data-web-saved],[data-web-settings],[data-web-learn],[data-web-legal]) ~ * { display:none; }
   /* A link that points at nothing (page, cause, Manage, organizer, NGO, receipt) is one card in the middle of the window,
      the phone's screen inside it: Back and the title, the drawing, one line and the way on. */
   html[data-view="web"] :has(> [data-web-missing]) { display:grid; min-height:100dvh; place-items:center; }

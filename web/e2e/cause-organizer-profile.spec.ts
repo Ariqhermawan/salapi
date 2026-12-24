@@ -200,6 +200,73 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=reviews");
 });
 
+test("Trust lists the money of each cause: withdrawals with their receipt, photos, and a failed read that can be tried again", async ({ page }) => {
+  const cause = { category: "Community", location: "Garut", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "2000000000", goalUsdCents: null, fundingDeadline: "1800086400",
+    donorCount: 3, proofDocumented: true, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "467000000", asset: "USDC" };
+  await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now, reviews: [], activity: [], causes: [
+    { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" }, { ...cause, id: "2", version: "v4", title: "A roof for the reading room", netTotal: "0" },
+    { ...cause, id: "4", version: "v1", title: "An earlier cause", asset: "XLM" }] } } }));
+  await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+  let down = true, answer = () => {};
+  const asked = new Promise<void>(resolve => { answer = resolve; });
+  await page.route("**/api/public/cause-history/*", async route => route.request().url().endsWith("/v4-2") ? route.fulfill({ json: { ok: true, history: [] } })
+    : (await asked, down) ? route.fulfill({ status: 503, json: { ok: false, error: "down" } }) : route.fulfill({ json: { ok: true, history: [
+      { id: "proof:0", kind: "proof", at: Date.UTC(2026, 11, 20, 9, 45), photos: [cover, `${cover}?2`] },
+      { id: "out:1", kind: "out", at: Date.UTC(2026, 11, 18, 2, 12), units: "317000000", note: "Seeds and trays", hash: "c".repeat(64) },
+      { id: "out:0", kind: "out", at: Date.UTC(2026, 11, 16, 2, 12), units: "150000000", note: "First small withdrawal to check the address", hash: "d".repeat(64) }] } }));
+  await harness(page, "?surface=organizer&tab=trust");
+  const money = page.getByTestId("organizer-money"), sheet = page.getByRole("dialog", { name: "Money and history" });
+  await expect(money.getByRole("listitem")).toHaveCount(3);
+  // An earlier cause shows its one payout on its own page.
+  await expect(money.getByRole("link", { name: /An earlier cause/ })).toHaveAttribute("href", "/cause/v1-4?tab=proof");
+
+  await money.getByRole("button", { name: /Seed packets/ }).click();
+  // The buttons stand where they stay: not under a finger when the history fails or arrives.
+  const done = sheet.getByRole("button", { name: "Got it" }), top = async () => (await done.boundingBox())!.y;
+  await expect(sheet.getByRole("status", { name: "Loading…" })).toBeVisible();
+  let before = NaN;
+  await expect.poll(async () => { const last = before; before = await top(); return before === last; }).toBe(true);
+  answer();
+  await expect(sheet).toContainText("The history couldn't be loaded right now.");
+  expect(await top()).toBe(before);
+  await expect(sheet).not.toContainText("No money has reached the organizer yet.");
+  down = false;
+  await sheet.getByRole("button", { name: "Try again" }).click();
+  const rows = sheet.getByTestId("cause-history").getByRole("listitem");
+  await expect(rows).toHaveCount(3);
+  expect(await top()).toBe(before);
+  await expect(rows.nth(1)).toContainText("$31.70 withdrawn");
+  await expect(rows.nth(1)).toContainText("Seeds and trays");
+  await expect(rows.nth(1).getByRole("link", { name: "Receipt: $31.70 withdrawn" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"c".repeat(64)}`);
+  await expect(sheet.getByRole("link", { name: "Open cause" })).toHaveAttribute("href", "/cause/v5-7?tab=proof");
+  // The photo opens over the sheet, and Escape closes one of them at a time.
+  const thumb = rows.first().getByRole("button", { name: "Open photo 1 of 2" });
+  await thumb.click();
+  const gallery = page.getByRole("dialog", { name: "Photos added" }), shut = gallery.getByRole("button", { name: "Close photos" });
+  // The keyboard goes with it, stays in it, and comes back to the photo that opened it.
+  await expect(shut).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(gallery.getByRole("button", { name: "Next photo" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(shut).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(gallery.getByRole("button", { name: "Next photo" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(gallery.getByText("2 of 2", { exact: true })).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(shut).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(gallery).toHaveCount(0);
+  await expect(thumb).toBeFocused();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
+  await money.getByRole("button", { name: /reading room/ }).click();
+  await expect(sheet).toContainText("No money has reached the organizer yet.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
+
 test("an account that never made a cause opens as a donor profile: card, giving and supported causes, no organizer parts", async ({ page }) => {
   let legacyReads = 0;
   await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => { legacyReads++; return route.fulfill({ json: { ok: true, now: "1800000000", campaigns: [] } }); });

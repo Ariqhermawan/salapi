@@ -109,14 +109,16 @@ test("only causeWallet.ts, account deletion's row count and the migration name t
     ["row.secret_cipher, associatedData(row.public_key"]);
   assert.deepEqual(code.match(/^export .*$/gm)?.map(line => line.replace(/\(.*$/, "")), [
     "export async function causeWalletForDraft", "export async function ensureCauseWalletReady", "export async function ensureCauseWalletReadyFor",
-    "export async function sendCauseForward",
+    "export async function sendCauseForward", "export async function sendCauseReturn",
   ]);
-  // The signer answers only whether Stellar confirmed the payment, and takes a saved withdrawal's id: no amount or address.
+  // The signers answer only whether Stellar confirmed the payment, and take the id of a saved row: no amount or address.
   assert.deepEqual([...code.matchAll(/^export async function \w+[\s\S]*?\): Promise<([^>]+)>/gm)].map(match => match[1]),
-    ["{ publicKey: string }", "{ publicKey: string }", "void", "boolean"]);
+    ["{ publicKey: string }", "{ publicKey: string }", "void", "boolean", "boolean"]);
   assert.match(code, /sendCauseForward\(\{ withdrawalId, ownerId \}: \{ withdrawalId: string; ownerId: string \}\)/);
+  assert.match(code, /sendCauseReturn\(\{ returnId \}: \{ returnId: string \}\)/);
   assert.equal(code.match(/\.sign\(/g)?.length, 1);
-  assert.ok(code.indexOf("await saveForward(") < code.indexOf("await submitSignedPayment("), "the hashes are saved before the payment is submitted");
+  assert.equal(code.match(/submitSignedPayment\(/g)?.length, 1);
+  assert.ok(code.indexOf("const saved = await save(") > 0 && code.includes("return saved ? (await submitSignedPayment("), "the hashes are saved before the payment is submitted, and one that could not be saved is not");
   for (const path of ["lib/server/causeWallet.ts", "lib/server/causeForwardPayment.ts"]) {
     assert.doesNotMatch(read(path), /console\./, path);
     assert.match(read(path), /^import "server-only";/, path);
@@ -392,9 +394,9 @@ function walletModule({ drafts = { [DRAFT]: PUBLISHED } as Record<string, Draft>
       chain.trustlines.push(source);
       return trustline;
     } },
-    // Only sendCauseForward uses these (scripts/cause-v5-withdraw.test.mts); creating a wallet never touches them.
+    // Only the two payments use these (scripts/cause-v5-withdraw.test.mts and cause-v5-return.test.mts); creating a wallet never touches them.
     "@/lib/server/causeForwardPayment": strict("forward payment", {}), "@/lib/server/causeV5Destination": strict("destination", {}),
-    "@/lib/server/causeV5Withdrawals": strict("withdrawals", {}),
+    "@/lib/server/causeV5Withdrawals": strict("withdrawals", {}), "@/lib/server/causeV5Returns": strict("returns", {}),
   } })<WalletApi>("@/lib/server/causeWallet");
   return { api, db, chain };
 }

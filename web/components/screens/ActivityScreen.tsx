@@ -827,7 +827,7 @@ export default function ActivityScreen() {
           : <WebActivityHistory key={activityParty(webRow)} name={webFace.identityName} picture={webFace.picture} href={webLink?.href ?? null} linkLabel={webLink?.label ?? ""}
             items={webParty} picked={webRow.id} when={item => receiptDate(item.createdAt, false, locale)} kind={item => cardKindLabel(item, locale)}
             amount={figureOf} canOpen={item => Boolean(walletActivityDetailHref(item))} onOpen={setWebOpen}
-            cause={webRow.context?.type === "campaign-donation" ? /^\/cause\/(v[34]-\d+)$/.exec(activityContextHref(webRow.context) ?? "")?.[1] ?? null : null} />}
+            cause={webRow.context?.type === "campaign-donation" ? /^\/cause\/(v[345]-\d+)$/.exec(activityContextHref(webRow.context) ?? "")?.[1] ?? null : null} />}
       </aside> : null}
     </div>
   );

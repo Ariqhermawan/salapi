@@ -31,8 +31,8 @@ const arisanInbox: Extract<arisanGatherings.ArisanGatheringInboxResult, { ok: tr
 const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(nodes) : value && typeof value === "object" && "props" in value ? [value as Node, ...nodes((value as Node).props.children)] : [];
 const text = (value: unknown): string => typeof value === "string" || typeof value === "number" ? String(value) : Array.isArray(value) ? value.map(text).join("") : value && typeof value === "object" && "props" in value ? text((value as Node).props.children) : "";
 
-function setup(options: { activityStatus?: string; reportStatus?: string; arisanStatus?: string; activityValue?: unknown; reportValue?: unknown; arisanValue?: unknown; locale?: string; web?: boolean } = {}) {
-  const { activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en", web = false } = options;
+function setup(options: { activityStatus?: string; reportStatus?: string; arisanStatus?: string; activityValue?: unknown; reportValue?: unknown; arisanValue?: unknown; locale?: string; web?: boolean; vaultHidden?: boolean } = {}) {
+  const { vaultHidden = true, activityStatus = "ready", reportStatus = "ready", arisanStatus = "ready", activityValue = activity, reportValue = reports, arisanValue = arisanInbox, locale = "en", web = false } = options;
   const jsx = (type: unknown, props: Record<string, unknown>) => typeof type === "function" ? type(props) : { type: String(type), props };
   const react = { useEffect() {}, useMemo(run: () => unknown) { return run(); }, useRef(value: unknown) { return { current: value }; }, useState(value: unknown) { return [value, () => {}]; } };
   const { default: Screen } = appRequire({ stubs: {
@@ -43,6 +43,7 @@ function setup(options: { activityStatus?: string; reportStatus?: string; arisan
     "@/components/ui/kit": { AppBar: ({ title, leading }: Record<string, unknown>) => jsx("header", { children: [title, leading] }), IconButton: ({ ariaLabel, ...props }: Record<string, unknown>) => jsx("button", { ...props, "aria-label": ariaLabel }), Ico: { back: () => null, bell: () => null, send: () => null, arrowDown: () => null, chev: () => null } },
     "@/components/I18nProvider": { useT: () => ({ locale }) },
     "@/components/WebView": { useWebView: () => web },
+    "@/lib/vault-key": { VAULT_HIDDEN: vaultHidden },
     "@/lib/i18n/wallet-activity": { activityCopy, activityDayLabel: (value: string, selectedLocale: string) => {
       const date = new Date(value), now = new Date();
       return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
@@ -125,6 +126,25 @@ test("the web version draws its own layout over the phone screen, with filters r
   const guestPage = nodes(guest).find(node => "data-web-notifications" in node.props)!;
   assert.ok(!nodes(guestPage).some(node => node.type === "nav"));
   assert.ok(nodes(guestPage).some(node => node.type === "a" && node.props.href === "/signin?next=%2Fnotifications"));
+});
+
+// Owner decision, 24 Dec 2026: while the Vault is hidden its NGO pages send everyone else to Donate, so the row says what
+// happened to the report and leads nowhere. Its place, icon and time stay as every other row's.
+test("a report on an NGO stays readable while the Vault is hidden, with no link to a page that does not open", () => {
+  const ngo = `G${"A".repeat(55)}`;
+  const reportValue = { ...reports, reports: [{ ...reports.reports[0], causeId: "vault", subjectType: "ngo", subjectId: ngo }, reports.reports[0]] };
+  const links = (tree: unknown) => nodes(tree).filter(node => node.type === "a").map(node => String(node.props.href));
+  for (const web of [false, true]) for (const [locale, named] of [["en", "NGO"], ["tl", "NGO"], ["id", "LSM"], ["vi", "NGO"]]) {
+    const hidden = setup({ reportValue, web, locale });
+    assert.match(text(hidden), new RegExp(`${named} GAAAAA…AAAA`), `${locale}: the row is there`);
+    assert.ok(!links(hidden).some(href => href.startsWith("/ngo")), `${locale}: and is no link`);
+    assert.ok(links(hidden).includes("/cause/9"), "a report on a cause still opens the cause");
+    // The arrow is what says a row opens: one for each link, none on this row.
+    const rows = nodes(hidden).filter(node => node.type === "li" && text(node).includes("GAAAAA"));
+    assert.equal(rows.length, web ? 2 : 1);
+    for (const row of rows) assert.ok(!nodes(row).some(node => node.props["data-icon"] === "RiArrowRightSLine"));
+    assert.equal(links(setup({ reportValue, web, locale, vaultHidden: false })).filter(href => href === `/ngo/${ngo}`).length, web ? 2 : 1, "it links again with the switch off");
+  }
 });
 
 test("malformed report or wallet read is not rendered as notification content", () => {

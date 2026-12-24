@@ -7,7 +7,7 @@ import { appRequire } from "./app-require.ts";
 
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 function deferred<T>() {
-  let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; });
+  let resolve!: (value: T | PromiseLike<T>) => void; const promise = new Promise<T>(done => { resolve = done; });
   return { promise, resolve };
 }
 const ownerA = "11111111-1111-4111-8111-111111111111", ownerB = "22222222-2222-4222-8222-222222222222";
@@ -58,11 +58,11 @@ test("an account read fires once per page load: the same owner's repeated Auth e
 });
 
 const walletA = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57";
-type YouOverviewExports = { youOverview(options?: unknown): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown>; tabs: Promise<unknown> }> };
+type YouOverviewExports = { youOverview(options?: unknown): Promise<{ handle: Promise<unknown>; wallet: Promise<unknown>; counts: Promise<unknown>; profile: Promise<unknown>; tabs: Promise<unknown>; owned: Promise<unknown> }> };
 function youOverviewHarness() {
   const started: string[] = [];
   const parts = { handle: deferred<unknown>(), wallet: deferred<unknown>(), owner: deferred<string | null>(), saved: deferred<unknown>(),
-    address: deferred<string | null>(), count: deferred<number | null>(), profile: deferred<unknown>(), organized: deferred<unknown>() };
+    address: deferred<string | null>(), count: deferred<number | null>(), profile: deferred<unknown>(), owned: deferred<unknown>() };
   const call = (name: keyof typeof parts) => { started.push(name); return parts[name].promise; };
   // The owned-cause Stellar reads stay out: You counts causes from the account's launch rows.
   const exports = appRequire({ forbid: ["@/app/cause-v1-actions", "@/app/cause-v2-actions"], stubs: {
@@ -75,9 +75,8 @@ function youOverviewHarness() {
       storedWalletPublicKey: (owner: string) => { assert.equal(owner, ownerA); return call("address"); } },
     "@/lib/server/youProfile": { readYouProfile: () => call("profile") },
     "@/lib/server/youCauses": { readYouCauses: () => { started.push("causes"); return Promise.resolve({ ok: false }); } },
-    "@/lib/you-causes": { organizedCauses: (causes: unknown[], wallet: string, handle: string | null) => causes.map(cause => ({ cause, wallet, handle })) },
-    // Your causes reads the public organizer profile only for You's tabs, never for this overview without them.
-    "@/lib/server/causeOrganizer": { readOrganizedCauses: (wallet: string) => { assert.equal(wallet, walletA); return call("organized"); } },
+    // Your causes reads every Cause contract, only for You's tabs, never for this overview without them.
+    "@/lib/owned-causes": { loadEveryOwnedCause: (count: number | null) => { started.push(`owned:${count}`); return parts.owned.promise; } },
   } })<YouOverviewExports>("@/app/you-read-actions");
   return { started, parts, exports };
 }
@@ -106,8 +105,8 @@ test("You reads everything in ONE Server Action, every part started at once, eac
   parts.profile.resolve(null);
   assert.equal(await overview.profile, null);
   // News, Supported and Saved are asked only by You's profile view, so Settings and the panel never read them.
-  assert.equal(await overview.tabs, null);
-  assert.ok(!started.includes("causes"));
+  assert.deepEqual([await overview.tabs, await overview.owned], [null, null]);
+  assert.ok(!started.some(name => name.startsWith("owned") || name === "causes"));
 });
 
 test("You without a saved wallet address reads walletState as before, and an unknown causes count shows no number", async () => {
@@ -130,31 +129,46 @@ test("You without a saved wallet address reads walletState as before, and an unk
   assert.deepEqual(await unsavedOverview.counts, { ownerId: ownerA, causes: null, saved: 0 });
 });
 
-test("You's Your causes lists as many causes as its count, Cause v5 included, whatever the public profile shows", async () => {
-  const row = (id: number) => ({ routeId: `v5-${id}`, title: `Books ${id}`, photoUrl: null, state: "Open", donatedUnits: "0" });
-  const listed = { ok: true, handle: "ariq", causes: [{ version: "v5", id: "8", title: "Books 8", state: "Funding", netTotal: "0" }, { version: "v4", id: "3", title: "Roof", state: "Funding", netTotal: "0" }] };
-  const tabs = async (own: () => Promise<unknown[]>, phase = "default") => {
-    const calls: string[] = [];
-    const exports = appRequire({ stubs: {
-      "@/app/actions": { walletState: async () => null }, "@/app/account-actions": { settingsHandle: async () => ({ ok: true }) },
-      "@/app/cause-saved-actions": { readAccountSavedCauses: async () => ({ ok: true, causeIds: [] }) },
-      "@/lib/server/ownedCauseCount": { readOwnedCauseCount: async () => 3 },
-      "@/lib/server/userWallet": { currentUserId: async () => ownerA, storedWalletPublicKey: async () => walletA },
-      "@/lib/server/youProfile": { readYouProfile: async () => null }, "@/lib/server/youCauses": { readYouCauses: async () => ({ ok: false }) },
-      // The public profile lists a Cause v5 only once the switch is default (causeOrganizer.ts, tested in cause-organizer-lookup).
-      "@/lib/server/causeOrganizer": { readOrganizedCauses: async () => phase === "default" ? listed : { ...listed, causes: listed.causes.filter(cause => cause.version !== "v5") } },
-      "@/lib/server/causeV5Rollout": { causeV5Phase: () => phase },
-      "@/lib/server/causeV5Lists": { ownedCausesV5: async (owner: string, wallet: string) => { calls.push(`${owner}:${wallet}`); return own(); } },
-    } })<YouOverviewExports>("@/app/you-read-actions");
-    const read = await (await exports.youOverview({ tabs: true })).tabs as { organized: Array<{ route: string; offProfile?: true }> | null };
-    return { routes: read.organized?.map(cause => cause.route) ?? null, offProfile: read.organized?.filter(cause => cause.offProfile).map(cause => cause.route) ?? null, calls };
+test("Your causes: the list behind the tab is asked for the count of launched causes, and an unread one is never empty", async () => {
+  async function ownedWith(count: number | null, address: string | null | Promise<never> = walletA) {
+    const { started, parts, exports } = youOverviewHarness();
+    const overview = await exports.youOverview({ tabs: true });
+    parts.owner.resolve(ownerA); parts.address.resolve(address); parts.saved.resolve({ ok: true, causeIds: [] }); parts.wallet.resolve({ ok: false });
+    parts.profile.resolve({ gifts: [] }); parts.count.resolve(count); for (let i = 0; i < 5; i++) await flush();
+    return { started: started.filter(name => name.startsWith("owned")), parts, owned: overview.owned };
+  }
+  const some = await ownedWith(2), list = { causes: ["v5-1", "v4-1"], problem: false };
+  assert.deepEqual(some.started, ["owned:2"]);
+  some.parts.owned.resolve(list);
+  assert.equal(await some.owned, list);
+  // A count the rows cannot confirm (null) still reads; an account without a wallet launched nothing.
+  assert.deepEqual((await ownedWith(null)).started, ["owned:null"]);
+  assert.deepEqual((await ownedWith(null, null)).started, ["owned:0"]);
+  const down = await ownedWith(1);
+  down.parts.owned.resolve(Promise.reject(new Error("down")));
+  assert.equal(await down.owned, null, "the tab then says it could not be read");
+  // A wallet row that could not be read is not "no wallet": nothing is asked for and nothing is called empty.
+  const unread = await ownedWith(null, Promise.reject(new Error("timeout")));
+  assert.deepEqual([unread.started, await unread.owned], [[], null]);
+  // A guest has no list at all.
+  const guest = youOverviewHarness(), overview = await guest.exports.youOverview({ tabs: true });
+  guest.parts.owner.resolve(null); guest.parts.wallet.resolve({ ok: false });
+  assert.equal(await overview.owned, null);
+});
+
+test("a saved wallet that could not be read is said, and only an account without a row has none", async () => {
+  const wallet = (answer: { data: unknown; error: unknown }) => {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => answer };
+    return appRequire({ stubs: {
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) }, "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
+      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: ownerA } }, error: null }) } }) },
+    } })<typeof import("../lib/server/userWallet.ts")>("@/lib/server/userWallet");
   };
-  // v5-7 is hidden, so only its organizer sees it. v5-8 is on the public profile too, and listed once.
-  assert.deepEqual(await tabs(async () => [row(8), row(7)]), { routes: ["v5-8", "v5-7", "v4-3"], offProfile: ["v5-7"], calls: [`${ownerA}:${walletA}`] });
-  const preview = await tabs(async () => [row(8), row(7)], "preview");
-  assert.deepEqual([preview.routes, preview.offProfile], [["v5-8", "v5-7", "v4-3"], ["v5-8", "v5-7"]], "in preview the public profile lists no Cause v5");
-  assert.deepEqual((await tabs(async () => { throw new Error("down"); })).routes, null, "never a shorter list");
-  assert.deepEqual((await tabs(async () => [row(8)], "off")).calls, [], "off: nothing of Cause v5 is read");
+  assert.equal(await wallet({ data: { public_key: walletA }, error: null }).storedWalletPublicKey(ownerA), walletA);
+  assert.equal(await wallet({ data: null, error: null }).storedWalletPublicKey(ownerA), null);
+  const down = wallet({ data: null, error: { message: "timeout" } });
+  await assert.rejects(down.storedWalletPublicKey(ownerA));
+  assert.equal(await down.currentWalletPublicKey(), null, "every other screen keeps its own answer for that");
 });
 
 test("the causes count is the account's confirmed launches on the pinned deployments, and null rather than a guess", async () => {
@@ -251,25 +265,3 @@ test("the desktop introduction's links do not prefetch their routes on every pag
   for (const href of ["/causes", "/send", "/docs"]) assert.match(aside, new RegExp(`<Link href="${href}" prefetch=\\{false\\}>`));
 });
 
-test("Your causes: the public organizer profile is read only for an account whose launch rows say it started causes", async () => {
-  async function tabsWith(count: number | null) {
-    const { started, parts, exports } = youOverviewHarness();
-    const overview = await exports.youOverview({ tabs: true });
-    parts.owner.resolve(ownerA); parts.address.resolve(walletA); parts.saved.resolve({ ok: true, causeIds: [] });
-    parts.profile.resolve({ gifts: [] }); parts.count.resolve(count); for (let i = 0; i < 5; i++) await flush();
-    return { started, parts, tabs: overview.tabs };
-  }
-  const none = await tabsWith(0);
-  assert.deepEqual(await none.tabs, { ok: false, organized: [] });
-  assert.ok(!none.started.includes("organized"), "no organizer read for an account that started no cause");
-
-  const some = await tabsWith(2);
-  assert.ok(some.started.includes("organized"));
-  some.parts.organized.resolve({ handle: "ariq", causes: ["v4-1"] });
-  assert.deepEqual(await some.tabs, { ok: false, organized: [{ cause: "v4-1", wallet: walletA, handle: "ariq" }] });
-
-  // A count the rows cannot confirm (null) still reads; an unread profile is null, never an empty list.
-  const unknown = await tabsWith(null);
-  unknown.parts.organized.resolve(null);
-  assert.deepEqual(await unknown.tabs, { ok: false, organized: null });
-});

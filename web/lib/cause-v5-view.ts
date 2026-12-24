@@ -29,6 +29,8 @@ export type CauseV5PublicWithdrawal = {
   arriveUnits: string;
   /** Whether that has reached their exchange. Until then it is in the cause's own wallet: never say it was paid out. */
   forwarded: boolean;
+  /** Salapi stopped the cause before that: it stays in the cause's own wallet until its donors take it back. */
+  stopped?: true;
   vaultUnits: string;
   salapiUnits: string;
   organizerUnits: string;
@@ -37,6 +39,10 @@ export type CauseV5PublicWithdrawal = {
   at: number;
   hash: string;
 };
+
+/** Where a withdrawal's money is, for every list that tells of one: nothing once the organizer has it. */
+export const withdrawalStands = (out: Pick<CauseV5PublicWithdrawal, "forwarded" | "stopped">): { underway?: true; returned?: true } =>
+  out.forwarded ? {} : out.stopped ? { returned: true } : { underway: true };
 
 /** What the organizer posted after a withdrawal: public paths of its photos, or none when Salapi does not hold them. */
 export type CauseV5PublicProof = { index: number; at: number; photos: string[] };
@@ -286,6 +292,10 @@ export type CauseV5RefundFigures = {
 };
 export type CauseV5RefundReview = CauseV5RefundFigures & { ok: true; intentId: string; expiresAt: number };
 export type CauseV5RefundReceipt = CauseV5RefundFigures & { hash: string; at: number };
+/** This donor's part of a withdrawal that was still in the cause's own wallet when Salapi stopped the cause: Salapi pays it
+ *  back from there, apart from the contract's refund and once. `checking` is looked up and never sent again. */
+export type CauseV5Return = { units: string; state: "waiting" | "checking" | "confirmed"; hash: string | null; at: number };
+export type CauseV5ReturnResult = { ok: true; back: CauseV5Return } | CauseV5RefundFailure;
 /** What became of a confirmed refund, as `CauseV5Gift`: `checking` is looked up and never sent again. */
 export type CauseV5Refund = { state: "confirmed"; receipt: CauseV5RefundReceipt } | { state: "checking"; hash: string | null } | { state: "failed"; hash: string };
 export type CauseV5RefundCode =
@@ -293,12 +303,16 @@ export type CauseV5RefundCode =
   /** The donor's own wallet cannot receive USDC yet, or Circle froze it. */
   | "no_trustline" | "unauthorized"
   /** An earlier refund from this cause has no known outcome yet: show it (`refundStatus`), do not offer a new one. */
-  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews";
+  | "refund_checking" | "expired" | "network_fee" | "too_many_reviews"
+  /** The cause's wallet is paying another donor back right now. It pays one at a time. */
+  | "return_busy";
 export type CauseV5RefundFailure = { ok: false; code: CauseV5RefundCode };
 export type CauseV5RefundResult = { ok: true; refund: CauseV5Refund } | CauseV5RefundFailure;
 /** `offer`: what this donor can take now, or null. `last`: their newest refund here that did not fail, or null. After
  *  `closesAt` what nobody took goes to Salapi. */
-export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number };
+export type CauseV5RefundStatus = { ok: true; offer: CauseV5RefundFigures | null; last: CauseV5Refund | null; closesAt: number;
+  /** Their part of a stopped withdrawal, null when they have none. "unavailable": it can't be read now, and there may be one. */
+  back: CauseV5Return | "unavailable" | null };
 
 /** The refund card's `actions`. */
 export type CauseV5RefundActions = {
@@ -309,6 +323,16 @@ export type CauseV5RefundActions = {
   /** The refund behind a hash. Reads Stellar, never sends. */
   checkRefund(hash: string): Promise<CauseV5RefundResult>;
   cancelRefund(intentId: string): Promise<{ ok: boolean }>;
+  /** Pays them their part of a stopped withdrawal, once. It goes to their own wallet and nothing is signed by them. */
+  takeReturn(routeId: string): Promise<CauseV5ReturnResult>;
+};
+
+/** A cause's two balances after fees, worked out on the server (lib/cause-v5-money.ts homeMoney). `firstUnits`: what the
+ *  first withdrawal to a new exchange address brings. `unprovenUnits`: what was withdrawn since the last photos. The
+ *  organizer's fee and the tips are locked until photos, then open to move, then moved. */
+export type CauseV5HomeMoney = {
+  toWithdrawUnits: string; firstUnits: string; reachedUnits: string; unprovenUnits: string;
+  lockedUnits: string; lockedFeeUnits: string; openUnits: string; movedUnits: string;
 };
 
 /** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
@@ -319,6 +343,12 @@ export type CauseV5HomeRow = {
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
   /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
   poolUnits: string;
+  /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview. */
+  onProfile: boolean;
+  /** The newest withdrawal while its money has not settled at the exchange, and what should arrive; null when all of it
+   *  did. `unread`: the saved withdrawals could not be read, so nothing may say that the money arrived. */
+  unsettled: { state: Exclude<CauseV5WithdrawalState, "arrived" | "failed"> | "unread"; units: string } | null;
+  money: CauseV5HomeMoney;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

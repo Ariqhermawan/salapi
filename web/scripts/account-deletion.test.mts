@@ -10,6 +10,7 @@ function deps(overrides: Partial<AccountDeletionDeps> = {}) {
     wallet: async () => ({ publicKey: "GWALLET", secret: "SSECRET" }),
     usdcUnits: async () => (calls.includes("sweep 1000000000") ? 0n : 1_000_000_000n),
     grantInFlight: async () => false,
+    returnInFlight: async () => false,
     sweepToTreasury: async (_secret, units) => { calls.push(`sweep ${units}`); return true; },
     removeFiles: async () => { calls.push("files"); },
     deleteUser: async () => { calls.push("delete"); return true; },
@@ -53,6 +54,14 @@ test("USDC that arrives while the files are removed keeps the account and its ke
 test("a sign-up grant still on its way, or one that cannot be read, stops before anything is removed", async () => {
   for (const grantInFlight of [async () => true, async () => { throw new Error("Database down"); }]) {
     const { calls, deps: d } = deps({ usdcUnits: async () => 0n, grantInFlight });
+    assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "sweep_failed" });
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("a part of a stopped cause still on its way to the wallet, or one that cannot be read, stops it the same way", async () => {
+  for (const returnInFlight of [async (wallet: string) => wallet === "GWALLET", async () => { throw new Error("Database down"); }]) {
+    const { calls, deps: d } = deps({ usdcUnits: async () => 0n, returnInFlight });
     assert.deepEqual(await deleteAccount("u1", d), { ok: false, code: "sweep_failed" });
     assert.deepEqual(calls, []);
   }

@@ -3,7 +3,7 @@
 import { grossForArrival, tipSplit, withdrawSplit } from "./cause-v5-money.ts";
 import { PREVIEW_ADDRESS } from "./cause-v5-preview.ts";
 import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftReview, CauseV5Page, CauseV5PublicView, CauseV5PublicWithdrawal, CauseV5Refund, CauseV5RefundActions,
-  CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundStatus } from "./cause-v5-view.ts";
+  CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundStatus, CauseV5Return } from "./cause-v5-view.ts";
 import { usdTextToUsdcUnits } from "./usdc-money.ts";
 
 const HASH = "7b2e94c1d05f3a68e1c7b94d20f6a853b9e4d17c06a2f58be3d9147a5c0f8e61";
@@ -18,10 +18,12 @@ function taken(index: number, arrive: number, note: string, at: number, forwarde
 }
 
 /** `new`, `goal`, `way`, `many`, `paused`, `ended`, `closed`, `frozen`, `unread`, `own`; anything else is a cause that is open.
- *  `closed` and `frozen` take a refund's own sample after a dash (`closed-guest`, see `refundStatus`). */
+ *  `closed` and `frozen` take a refund's own sample after a dash (`closed-guest`, see `refundStatus`). In a `frozen` one with
+ *  a `back` sample the last withdrawal never reached the organizer. */
 export function giveView(sample: string): CauseV5PublicView {
   const name = sample.replace(/^(closed|frozen)-.*/, "$1");
   const outs = name === "new" ? [] : [taken(1, 50, "20 lamp heads, first batch", GIVE_NOW - 2 * DAY + 18_000_000, name !== "way"), taken(0, 15, "First withdrawal", GIVE_NOW - 2 * DAY)];
+  if (backOf(sample)) outs[0] = { ...outs[0], forwarded: false, stopped: true };
   const more = name === "many" ? [taken(3, 12, "Cables", GIVE_NOW - DAY), taken(2, 20, "Poles", GIVE_NOW - DAY - 3_600_000)] : [];
   const withdrawals = [...more, ...outs], donated = name === "new" ? 0n : name === "goal" ? usd(312) : usd(120);
   const withdrawn = withdrawals.reduce((sum, row) => sum + BigInt(row.grossUnits), 0n);
@@ -85,13 +87,24 @@ function refundFigures(frozen: boolean, incomeOnly = false): CauseV5RefundFigure
     incomeUnits: String(income), payoutUnits: String(share - 2n * cut + income) };
 }
 
-/** After `closed-` or `frozen-`: `guest`, `none`, `unread`, `checking`, `done`, `more` (paid before the stop, tips and fee now). */
+/** `frozen-back`: a part of the stopped withdrawal beside the contract's refund, `-backonly` without one, `-backfee` while
+ *  Salapi can't pay the contract's, and `-backbusy`, `-backwait`, `-backdone` and `-backunread`, for what became of it.
+ *  $5.8333334 of the $50.00. */
+function backOf(name: string): CauseV5Return | "unavailable" | null {
+  const way = name.split("-")[1] ?? "";
+  if (!name.startsWith("frozen") || !way.startsWith("back")) return null;
+  if (way === "backunread") return "unavailable";
+  const state = way === "backwait" ? "checking" : way === "backdone" ? "confirmed" : "waiting";
+  return { units: "58333334", state, hash: state === "waiting" ? null : HASH, at: state === "confirmed" ? GIVE_NOW : 0 };
+}
+
+/** After `closed-` or `frozen-`: `guest`, `none`, `unread`, `checking`, `done`, `more` (paid before the stop, tips and fee now), and `backOf`'s. */
 export function refundStatus(name: string): CauseV5RefundStatus | CauseV5RefundFailure {
   const frozen = name.startsWith("frozen"), way = name.split("-")[1] ?? "", closesAt = GIVE_NOW + 363 * DAY;
   if (way === "guest" || way === "unread") return { ok: false, code: way === "guest" ? "signed_out" : "unavailable" };
   const paid = (figures: CauseV5RefundFigures): CauseV5Refund => ({ state: "confirmed", receipt: { ...figures, hash: HASH, at: GIVE_NOW } });
-  return { ok: true, closesAt, offer: ["none", "checking", "done"].includes(way) ? null : refundFigures(frozen, way === "more"),
-    last: way === "checking" ? { state: "checking", hash: HASH } : way === "done" ? paid(refundFigures(frozen)) : way === "more" ? paid(refundFigures(false)) : null };
+  return { ok: true, closesAt, back: backOf(name), offer: ["none", "checking", "done", "backonly", "backwait", "backdone", "backunread"].includes(way) ? null : refundFigures(frozen, way === "more"),
+    last: way === "checking" ? { state: "checking", hash: HASH } : way === "done" || way === "backdone" ? paid(refundFigures(frozen)) : way === "more" ? paid(refundFigures(false)) : null };
 }
 
 /** `usdc` and `expired` refuse as the server does, `lost` never answers. Anything else pays. */
@@ -99,10 +112,12 @@ export function refundActions(name: string): CauseV5RefundActions {
   const frozen = name.startsWith("frozen"), way = name.split("-")[1] ?? "", figures = refundFigures(frozen, way === "more");
   const later = <T,>(value: T) => new Promise<T>(resolve => setTimeout(() => resolve(value), 500));
   const paid: CauseV5Refund = { state: "confirmed", receipt: { ...figures, hash: HASH, at: GIVE_NOW } };
-  let done = false;
+  const waiting = backOf(name), back: CauseV5Return | null = waiting && waiting !== "unavailable" ? { ...waiting, state: "confirmed", hash: HASH, at: GIVE_NOW } : null;
+  let done = false, returned = false;
+  const before = refundStatus(name), offer = before.ok ? before.offer : null;
   return {
-    refundStatus: () => later(done ? { ok: true as const, offer: null, last: paid, closesAt: GIVE_NOW + 363 * DAY } : refundStatus(name)),
-    prepareRefund: () => later(way === "usdc" ? { ok: false as const, code: "no_trustline" as const } : { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, ...figures }),
+    refundStatus: () => later(done || returned ? { ok: true as const, offer: done ? null : offer, last: done ? paid : null, closesAt: GIVE_NOW + 363 * DAY, back: returned ? back : waiting } : refundStatus(name)),
+    prepareRefund: () => later(way === "usdc" ? { ok: false as const, code: "no_trustline" as const } : way === "backfee" ? { ok: false as const, code: "network_fee" as const } : { ok: true as const, intentId: "preview", expiresAt: Date.now() + 120_000, ...figures }),
     confirmRefund: async () => {
       if (way === "lost") throw new Error("lost");
       if (way === "expired") return later({ ok: false as const, code: "expired" as const });
@@ -111,5 +126,10 @@ export function refundActions(name: string): CauseV5RefundActions {
     },
     checkRefund: () => later({ ok: true as const, refund: paid }),
     cancelRefund: () => Promise.resolve({ ok: way === "lost" }),
+    takeReturn: () => {
+      if (way === "backbusy" || !back) return later({ ok: false as const, code: "return_busy" as const });
+      returned = true;
+      return later({ ok: true as const, back });
+    },
   };
 }

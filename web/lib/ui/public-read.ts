@@ -1,6 +1,7 @@
 import type { CircleTestnetCampaignResult } from "@/lib/circles/testnet";
 import type { CampaignDonorFeedResult } from "@/lib/campaign-donor";
 import type { Campaign } from "@/lib/campaign";
+import type { CauseHistoryItem } from "@/lib/cause-history";
 
 export type PublicCampaignState = { ok: true; contractId: string; now: string; campaigns: Omit<Campaign, "contribution">[]; circleLinks?: Record<string, string> }
   | { ok: false; error: string };
@@ -26,4 +27,8 @@ export function readPublicCircleTestnet(circleId: string) {
 }
 export function readPublicCampaignDonors(campaignId: string, before = "") {
   return read<CampaignDonorFeedResult>(`/api/public/campaign-donors?campaignId=${encodeURIComponent(campaignId)}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+}
+/** One cause's withdrawals and photos (`v2-N` to `v5-N`), as its organizer's public profile lists them. */
+export function readPublicCauseHistory(routeId: string) {
+  return read<{ ok: true; history: CauseHistoryItem[] }>(`/api/public/cause-history/${encodeURIComponent(routeId)}`);
 }

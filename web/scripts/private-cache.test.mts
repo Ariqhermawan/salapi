@@ -361,12 +361,12 @@ test("a money write drops every balance and movement, asks the server for a fres
   const events: unknown[] = [];
   browser.window.addEventListener("salapi:private-read-invalidated", event => events.push((event as { detail: unknown }).detail));
   cache.rememberOwner(ownerA);
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4", "account-photo", "you-overview", "home-handle"])
+  for (const key of ["home-wallet", "your-causes", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4", "account-photo", "you-overview", "home-handle"])
     cache.writeCached(ownerA, key, { ok: true, ownerId: ownerA });
   const before = deferred<{ ok: boolean; ownerId: string; balance: string }>();
   const pending = cache.revalidateCached(ownerA, "/api/account/spending", () => before.promise, value => value.ok);
   cache.invalidateMoneyReads();
-  for (const key of ["home-wallet", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4"])
+  for (const key of ["home-wallet", "your-causes", "/api/account/spending", "/api/account/activity", "/api/account/receive", "vault-pool:legacy-v4"])
     assert.equal(cache.readCached(ownerA, key), null, `${key} is dropped`);
   // Nothing in these changes with a payment: the photo, You (name, wallet, email, counts) and Home's @username.
   for (const key of ["account-photo", "you-overview", "home-handle"])
@@ -592,7 +592,7 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/ReceiveScreen.tsx": [/await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
     "../components/cause-v5/DonateScreen.tsx": [/actions\.confirmGift\(review\.intentId, as\)\.finally\(invalidateMoneyReads\)/],
-    "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(review\.intentId\)\.finally\(invalidateMoneyReads\)/],
+    "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(refund\.intentId\)\.finally\(invalidateMoneyReads\)/, /actions\.takeReturn\(routeId\)\.catch\([^\n]*\)\.finally\(invalidateMoneyReads\);/],
     // Every write on an organizer's Cause v5 page (the next test); and once a payment nobody knew the end of (a withdrawal, or
     // fee and tips on their way to the exchange) is settled, or the page is left before it is.
     "../components/cause-v5/ManageScreen.tsx": [/actions: given, withdraw \}/, /const actions = useMemo\(\(\) => droppingMoneyReads\(given, /,

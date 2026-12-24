@@ -10,7 +10,7 @@
  */
 import { causeV2UpdateRows, type CauseV2ActivityMedia } from "./cause-v2-activity.ts";
 import type { OrganizerCause } from "./cause-organizer.ts";
-import type { CauseV5PublicProof, CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
+import { withdrawalStands, type CauseV5PublicProof, type CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
 
 export type OrganizerActivityItem = {
   id: string;
@@ -28,6 +28,8 @@ export type OrganizerActivityItem = {
   note?: string;
   /** Cause v5: the money left the cause and is not with the organizer yet, so it is never said to be withdrawn. */
   underway?: true;
+  /** Cause v5: Salapi stopped the cause before that, and its donors take the money back. */
+  returned?: true;
   transactionHash?: string;
 };
 
@@ -51,7 +53,7 @@ export function causeV5ActivityItems({ id, title }: { id: string; title: string 
   const cause = { version: "v5" as const, id, title, asset: "USDC" as const };
   return [
     ...withdrawals.map(out => ({ id: `release:v5-${id}:${out.index}`, kind: "release" as const, at: new Date(out.at).toISOString(), cause,
-      amountUnits: out.arriveUnits, note: out.note, transactionHash: out.hash, ...(out.forwarded ? {} : { underway: true as const }) })),
+      amountUnits: out.arriveUnits, note: out.note, transactionHash: out.hash, ...withdrawalStands(out) })),
     ...proofs.map(proof => ({ id: `proof:v5-${id}:${proof.index}`, kind: "proof" as const, at: new Date(proof.at).toISOString(), cause })),
   ];
 }
