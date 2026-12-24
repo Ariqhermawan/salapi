@@ -5,7 +5,9 @@
  */
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
+import { causeV2PayoutRows } from "./cause-v2-activity.ts";
 import { withdrawalStands, type CauseV5PublicProof, type CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
+import { ledgerMs } from "./ledger-time.ts";
 import { organizerActivityItems } from "./organizer-activity.ts";
 
 export type CauseHistoryItem = {
@@ -23,6 +25,8 @@ export type CauseHistoryItem = {
   returned?: true;
   /** The fee and tips went on from the Personal wallet to the organizer's exchange. */
   exchange?: true;
+  /** Cause v2 to v4: a stage paid the organizer their fee. */
+  fee?: true;
   /** Empty when Salapi can't show them now. */
   photos?: string[];
   /** Cause v2 to v4, from 1; none when the cause has one stage. */
@@ -48,13 +52,15 @@ export const publicCauseHistory = (items: readonly CauseHistoryItem[]) => items.
 /**
  * A Cause v2 to v4: the contract says which stages were paid and proven, so a row is never missing. Our records only add
  * the date and the receipt. `notes`: what the organizer wrote, by proof hash, for each proof whose record matches it.
+ * The organizer's fee is in it too, for them only (`publicCauseHistory` leaves it out).
  */
 export function causeStageHistory({ key, contractId, campaign, operations, notes }: { key: CauseV2RouteKey; contractId: string; campaign: CauseV2Campaign;
   operations: unknown; notes: ReadonlyMap<string, string> }): CauseHistoryItem[] {
-  const { id, title, createdAt, stages } = campaign;
+  const { id, title, createdAt, stages, feeClaims } = campaign;
+  const claims = causeV2PayoutRows(id, operations).filter(row => row.action === "claim_fee");
   const known = organizerActivityItems({ wallet: campaign.config.creator, contracts: new Map([[contractId, key]]), updates: null, operations, storageOrigin: "",
     causes: [{ version: key, id, title, createdAt, stageFunded: stages.map(stage => stage.funded) }] });
-  return stages.flatMap((stage, index) => {
+  const history = stages.flatMap((stage, index) => {
     const named = stages.length > 1 ? { stage: index + 1 } : {};
     const record = (kind: "proof" | "release") => known.find(item => item.kind === kind && item.stage === index + 1);
     const at = (iso?: string) => iso ? Date.parse(iso) : null;
@@ -68,6 +74,14 @@ export function causeStageHistory({ key, contractId, campaign, operations, notes
       const paid = record("release");
       items.push({ id: `out:${index}`, kind: "out", at: at(paid?.at), units: stage.funded, ...named, ...(paid?.transactionHash ? { hash: paid.transactionHash } : {}) });
     }
+    // Paid in the stage's own transaction, but Cause v4 holds it apart until the organizer claims it.
+    const claimed = feeClaims?.[index];
+    if (stage.released && stage.organizerFee !== "0" && (!feeClaims || claimed)) {
+      const paid = record("release"), hash = feeClaims ? claims.find(row => row.stageIndex === index)?.transactionHash : paid?.transactionHash;
+      items.push({ id: `fee:${index}`, kind: "moved", fee: true, at: claimed ? ledgerMs(BigInt(claimed)) : at(paid?.at), units: stage.organizerFee, ...named, ...(hash ? { hash } : {}) });
+    }
     return items;
   }).reverse();
+  // A fee may be claimed long after its stage. Without every date, the order of the stages is the best there is.
+  return history.every(item => item.at !== null) ? newestFirst(history) : history;
 }

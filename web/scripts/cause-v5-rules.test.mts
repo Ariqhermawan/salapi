@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Networks, scValToNative, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { grossForArrival, MIN_WITHDRAW, withdrawSplit } from "../lib/cause-v5-money.ts";
-import { code, DONOR, DONORS, GIVER, key, ORGANIZER, OWNER, report, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
+import { code, DONOR, DONORS, GIVER, key, ORGANIZER, OWNER, report, sendAgain, sendIncomeAgain, sha256, USD, world, type Outcome, type World } from "./cause-v5-world.mts";
 
 type Rng = (below: number) => number;
 /** mulberry32. */
@@ -267,7 +267,7 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
   const seen = { payments: 0, claims: 0, resent: 0, frozen: 0, reviewed: 0, photosHeld: 0, photosFree: 0, moved: 0, movedWhole: 0, sentOn: 0, sentOnAgain: 0, kept: 0 };
   for (let seed = 1; seed <= 240; seed++) {
     const rng = generator(seed * 7919), w = world({ donated: BigInt(20 + rng(200)) * USD + BigInt(rng(10_000_000)) }), { chain, actions } = w;
-    const reviews: string[] = [], moves: string[] = [], shares: string[] = [], sends: string[] = [];
+    const reviews: string[] = [], moves: string[] = [], shares: string[] = [], sends: string[] = [], resends: string[] = [], onAgain: string[] = [];
     let frozenForwards: number | null = null, spent = 0n;
     const twice = async (run: () => Promise<unknown>) => { await Promise.all(rng(3) ? [run()] : [run(), run()]); };
     const newest = () => String(w.rows().at(-1)?.id ?? "none"), newestSend = () => String(w.sends().at(-1)?.id ?? "none");
@@ -281,9 +281,9 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
       weather(w, rng);
       if (seed % 2 === 0) moderation(w, rng); // Half of the causes are never reported.
       const at = `seed ${seed}, step ${step}`, reviewing = openReports(w).some(row => row.status === "under_review");
-      const out = chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviewed = reviews.length + moves.length + sends.length;
+      const out = chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviewed = reviews.length + moves.length + sends.length + resends.length + onAgain.length;
       const onwards = chain.onwards.length;
-      const doing = w.rows().at(-1)?.status === "held" && rng(2) === 0 ? 25 : rng(30);
+      const doing = w.rows().at(-1)?.status === "held" && rng(2) === 0 ? 25 : ["claiming", "sending", "held"].includes(String(w.sends().at(-1)?.status)) && rng(3) === 0 ? 28 : rng(30);
       if (doing < 5) {
         const gross = pick(rng, [FIRST, FIRST, chain.donated - chain.withdrawn, chain.donated, BigInt(16 + rng(60)) * USD]);
         const review = await actions.causeV5PrepareWithdraw({ routeId: "v5-7", ...pick(rng, PLACES), grossUnits: gross.toString(), note: "Books" });
@@ -291,8 +291,12 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
       } else if (doing < 10 && reviews.length) {
         const tabs = [pick(rng, reviews.slice(-3)), pick(rng, reviews.slice(-3))];
         await Promise.all((rng(2) ? tabs : tabs.slice(1)).map(intentId => actions.causeV5ConfirmWithdraw(intentId)));
-      } else if (doing < 13) await twice(() => actions.causeV5SendAgain(newest()));
-      else if (doing < 15) await twice(() => actions.causeV5Reconcile("v5-7"));
+      } else if (doing < 13) {
+        // Its Confirm may be of an older review, from a tab left open.
+        const again = await actions.causeV5PrepareSendAgain(newest());
+        if (again.ok) resends.push(again.intentId);
+        await twice(() => actions.causeV5ConfirmSendAgain(resends.at(-1 - +(rng(4) === 0)) ?? "none"));
+      } else if (doing < 15) await twice(() => actions.causeV5Reconcile("v5-7"));
       else if (doing < 17) await actions.causeV5MarkSeen(newest());
       else if (doing < 20) {
         // A gift with a tip, or a proof posted from another device.
@@ -317,8 +321,11 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         const part = BigInt(rng(Number(chain.personal / 2n) + 1));
         chain.personal -= part; spent += part;
         chain.sequences.set(w.viewer.address, (chain.sequences.get(w.viewer.address) ?? 9n) + 1n);
-      } else if (doing > 27) await twice(() => rng(6) ? actions.causeV5SendIncomeAgain(newestSend()) : actions.causeV5KeepIncome(newestSend()));
-      else if (doing > 25) {
+      } else if (doing > 27) {
+        const again = await actions.causeV5PrepareIncomeAgain(newestSend());
+        if (again.ok) onAgain.push(again.intentId);
+        await twice(() => rng(6) ? actions.causeV5ConfirmIncomeAgain(onAgain.at(-1 - +(rng(4) === 0)) ?? "none") : actions.causeV5KeepIncome(newestSend()));
+      } else if (doing > 25) {
         const send = await actions.causeV5PrepareIncomeSend("v5-7");
         if (send.ok) sends.push(send.intentId);
         // In two tabs, or with Move to Personal in the other one.
@@ -328,13 +335,13 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
         const move = await actions.causeV5PrepareAddress({ withdrawalId: newest(), ...pick(rng, ELSEWHERE) });
         if (move.ok) moves.push(move.intentId);
         const taps = moves.length ? [pick(rng, moves.slice(-3)), pick(rng, moves.slice(-3))].slice(rng(2)) : [];
-        await Promise.all([...taps.map(intentId => actions.causeV5ConfirmAddress(intentId)), ...(taps.length && rng(3) === 0 ? [actions.causeV5SendAgain(newest())] : [])]);
+        await Promise.all([...taps.map(intentId => actions.causeV5ConfirmAddress(intentId)), ...(taps.length && rng(3) === 0 ? [sendAgain(w)] : [])]);
       } else if (step > 40 && frozenForwards === null && rng(3) === 0) {
         Object.assign(chain, { state: "Frozen", frozenAt: chain.now });
         frozenForwards = chain.forwards.length + chain.onwards.length; seen.frozen++;
       }
       if (reviewing) {
-        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviews.length + moves.length + sends.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
+        assert.deepEqual([chain.withdrawSubmits + chain.forwards.length + chain.onwards.length, reviews.length + moves.length + sends.length + resends.length + onAgain.length], [out, reviewed], `${at}: money was reviewed or sent while the team reviews a report`);
         if (doing < 13 || doing > 24) seen.reviewed++;
       }
       organizerRules(w, at, frozenForwards);
@@ -352,9 +359,9 @@ test("an organizer who taps anything, twice, at any time: no withdrawal, fee or 
     // The team closes every report: nothing stays behind because of one.
     for (const row of openReports(w)) row.status = "no_action";
     await actions.causeV5Reconcile("v5-7");
-    if (frozenForwards === null && w.rows().at(-1)?.status === "held") await actions.causeV5SendAgain(newest());
+    if (frozenForwards === null && w.rows().at(-1)?.status === "held") await sendAgain(w);
     if (w.sends().at(-1)?.status === "held") {
-      await actions.causeV5SendIncomeAgain(newestSend());
+      await sendIncomeAgain(w);
       if (w.sends().at(-1)?.status === "held") await actions.causeV5KeepIncome(newestSend());
     }
     organizerRules(w, `seed ${seed}, end`, frozenForwards);
@@ -432,7 +439,7 @@ test("donors of a stopped cause who tap anything, twice, at any time: each gets 
       else {
         // The organizer keeps trying too.
         as(organizer);
-        await w.actions.causeV5SendAgain(String(taken.id));
+        await sendAgain(w, String(taken.id));
         await w.actions.causeV5Reconcile("v5-7");
       }
       rules(at);

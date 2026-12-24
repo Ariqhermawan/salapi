@@ -179,8 +179,8 @@ export async function causeV5TakeReturn(routeId: string): Promise<CauseV5ReturnR
       if (tries <= 1) throw new RefundRefusal("return_busy");
       await pause();
     }
-    let failed = false;
-    const landed = await sendCauseReturn({ returnId: part.id }).catch(error => { causeV5Failure(error); failed = true; return false; });
+    let failed = null as "network_fee" | "unavailable" | null;
+    const landed = await sendCauseReturn({ returnId: part.id }).catch(error => { failed = causeV5Failure(error).code === "network_fee" ? "network_fee" : "unavailable"; return false; });
     // From here the money may have moved, so only the saved part says what became of it.
     let now = await readPart(part.id).catch(() => null);
     for (let tries = landed ? TRIES : 1; now?.status === "paying" && tries > 0; tries--) {
@@ -189,7 +189,7 @@ export async function causeV5TakeReturn(routeId: string): Promise<CauseV5ReturnR
       if (now.status === "paying" && tries > 1) await pause();
     }
     if (!now) return { ok: true, back: { ...returnView(part), state: "checking" } };
-    if (now.status === "waiting") throw new RefundRefusal(failed || now.attempts > part.attempts ? "unavailable" : "return_busy");
+    if (now.status === "waiting") throw new RefundRefusal(failed ?? (now.attempts > part.attempts ? "unavailable" : "return_busy"));
     return { ok: true, back: returnView(now) };
   } catch (error) { return refundFailure(error); }
 }

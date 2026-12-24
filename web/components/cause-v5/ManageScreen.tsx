@@ -10,7 +10,7 @@ import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiErrorWarningLine, R
 import MediaImage from "@/components/ui/MediaImage";
 import { useWebView } from "@/components/WebView";
 import { Chip, WalletButton, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
-import { arrivedSince, problemText, readBack, shownSteps, unknownYet, withdrawalMark, type ScreenProblem } from "@/lib/cause-v5-form";
+import { arrivedSince, problemText, readBack, shownSteps, unknownYet, withdrawalMark, withdrawalTold, type ScreenProblem } from "@/lib/cause-v5-form";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import { donationsOpen } from "@/lib/cause-v5-settings";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
@@ -21,9 +21,10 @@ import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { droppingMoneyReads, invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseSettings from "./CauseSettings";
-import IncomeSend, { IncomeStatus, type IncomeTask } from "./IncomeSend";
+import IncomeSend, { incomeWaits, IncomeStatus, type IncomeTask } from "./IncomeSend";
 import { cx, ends, lastFour, receiptHref, useCauseV5 } from "./parts";
 import ProofSheet from "./ProofSheet";
+import SendAgain, { type Answer } from "./SendAgain";
 import WithdrawSheet, { type WithdrawStart } from "./WithdrawSheet";
 import styles from "./CauseV5.module.css";
 
@@ -34,7 +35,10 @@ const PAYMENT_LIFE_MS = 5 * 60_000;
 /** The actions that move no money: an address check, a review, another look at Stellar, "Yes, I see it". */
 const QUIET = /^(?:check|prepare|reconcile|markSeen)/;
 
-type Sheet = "history" | "help" | "proof" | "share" | "send" | "again" | "how" | null;
+type Sheet = "history" | "help" | "proof" | "share" | "send" | "resend" | "again" | "how" | null;
+
+/** The last withdrawal waits in the cause's own wallet and may still go on from there. */
+const withdrawalWaits = ({ withdrawals: [last], can }: CauseV5OrganizerView): boolean => last?.state === "not_sent" && can.send.allowed;
 
 export default function ManageScreen({ view: served, actions: given, withdraw }: {
   view: CauseV5OrganizerView; actions: CauseV5OrganizerActions;
@@ -54,7 +58,7 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   if (from !== served) { setFrom(served); setView(served); }
   const canStart = view.can.withdraw.allowed && view.recordsAvailable;
   // The camera loads the withdraw address anew, also while naming another address for money that waits in the cause wallet.
-  const waits = withdraw?.scan && view.can.send.allowed && view.withdrawals[0]?.state === "not_sent" ? view.withdrawals[0] : undefined;
+  const waits = withdraw?.scan && withdrawalWaits(view) ? view.withdrawals[0] : undefined;
   const [flow, setFlow] = useState<{ open: boolean; id: number; start: WithdrawStart }>({ open: !!withdraw && canStart || !!waits, id: 0, start: { scan: withdraw?.scan, held: waits } });
   const [sheet, setSheet] = useState<Sheet>(null);
   const [busy, setBusy] = useState<"send" | "seen" | "share" | "read" | IncomeTask | null>(null);
@@ -73,7 +77,7 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   const pool = BigInt(view.poolUnits), withdrawn = BigInt(view.withdrawnUnits), claimable = BigInt(view.share.claimableUnits), held = BigInt(view.share.heldUnits);
   const steps = shownSteps(view);
   // A review of money that is no longer there to send is over: it closes, and what came of it is told on the page.
-  if (sheet === "again" ? view.income.last?.state !== "not_sent" : sheet === "send" && (claimable === 0n || !view.income.destination)) setSheet(null);
+  if (sheet === "again" ? !incomeWaits(view) : sheet === "resend" ? !withdrawalWaits(view) || unanswered : sheet === "send" && (claimable === 0n || !view.income.destination)) setSheet(null);
   // Frozen is for good: the contract has no way back, and what is left is the donors' again (contracts/cause-campaign-v5).
   // It reads as closed a year later, and then `can.send` still says it.
   const stop = view.can.send.allowed ? null : view.can.send.reason;
@@ -81,8 +85,10 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   const checking = last?.state === "checking" || unanswered;
   const reading = unanswered || unknownYet(view);
   const loseTrack = (until: number) => setLost({ mark: withdrawalMark(view), until });
+  // A review that took a while to come opens over nothing the organizer opened meanwhile, and closes only its own sheet.
+  const sheetFor = (kind: "send" | "resend" | "again") => ({ problem, open: sheet === kind, setOpen: (open: boolean) => { setProblem(null); setSheet(now => open ? now ?? kind : now === kind ? null : now); } });
 
-  async function act(kind: NonNullable<typeof busy>, work: () => Promise<CauseV5ViewResult>): Promise<boolean> {
+  async function act(kind: NonNullable<typeof busy>, work: () => Promise<Answer>): Promise<boolean> {
     setBusy(kind); setProblem(null);
     try {
       const result = await work();
@@ -142,7 +148,9 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
       <p>{t("{amount} left the cause's donations but has not reached {ex}. It is safe in this cause's wallet.", { amount: amountOf(last), ex })}</p>
-      <WalletButton busy={busy === "send"} onClick={() => void act("send", () => actions.sendAgain(last.id))}>{t("Send again")}</WalletButton>
+      {last.refused ? <p role="status">{problemText(t, last.refused, ex)}</p> : null}
+      <SendAgain title={t("Check before you send")} labelledBy="v5-resend" note={t("This repeats only the last payment, to the same address.")} busy={busy} task="send" act={act} cardTells={withdrawalTold}
+        prepare={() => actions.prepareSendAgain(last.id)} confirm={actions.confirmSendAgain} {...sheetFor("resend")} />
       <p>{t("This repeats only the last payment, to the same address.")}</p>
       <WalletButton kind="secondary" disabled={busy !== null} onClick={() => openWithdraw({ held: last })}>{t("Use a different address")}</WalletButton>
     </Standing>
@@ -219,7 +227,7 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
         : percent > 0 ? t("Your {percent}% fee is added each time you withdraw.", { percent })
           : tips > 0n ? t("Tips from donors {tips}", { tips: money(tips) }) : t("Tips from donors collect here.");
   const moved = BigInt(view.income.movedUnits);
-  const income = (kind: "send" | "again") => ({ view, actions, busy, act, problem, open: sheet === kind, setOpen: (open: boolean) => { setProblem(null); setSheet(open ? kind : null); } });
+  const income = (kind: "send" | "again") => ({ view, actions, busy, act, ...sheetFor(kind) });
   // "So far" only while it is still growing: open or already moved, it is simply the fee and tips.
   const shareName = ready || mine === 0n ? t("Fee and tips") : t("Fee and tips so far");
   const step3 = <section className={styles.card} data-next={ready || undefined} data-locked={(!ready && steps.share === "locked") || undefined} aria-label={t("Fee and tips")}>

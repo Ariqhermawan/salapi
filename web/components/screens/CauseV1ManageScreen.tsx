@@ -35,6 +35,7 @@ import {
 } from "@/app/cause-v1-actions";
 import styles from "./PrototypeManageScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { readPastWarmCopies } from "@/lib/catalog-fresh";
 
 type Mode = "hub" | "section";
 type ManageAction = "pause" | "unlist" | "end";
@@ -210,6 +211,7 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
         return;
       }
       if (result.ok) {
+        readPastWarmCopies();
         setPendingHash(""); setPendingLink(""); setPendingError(""); setPendingKind("settings"); refresh();
         return;
       }
@@ -254,6 +256,7 @@ export default function CauseV1ManageScreen({ mode, id, section = "" }: { mode: 
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV1ConfirmManageAction(prepared.intentId, action).finally(invalidateMoneyReads);
       if (submitted.ok) {
+        readPastWarmCopies();
         setNotice(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
           : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));
         refresh(); return;

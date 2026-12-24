@@ -2,6 +2,7 @@ import "server-only";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { causeCampaignV1Id } from "@/lib/server/stellar";
 
 const TABLE = "cause_campaign_v1_operations";
@@ -80,6 +81,7 @@ export async function setCauseV1OperationStatus(ownerId: unknown, transactionHas
     throw new Error("The cause operation result is invalid.");
   const contractId = causeCampaignV1Id();
   if (!contractId) throw new Error("Cause v1 is not configured.");
+  if (status === "confirmed" && record(receipt)) dropCatalogSnapshots(receipt.action);
   const { data, error } = await createSupabaseAdmin().from(TABLE).update({ status,
     ...(receipt !== undefined ? { receipt } : {}), updated_at: new Date().toISOString(),
     ...(status === "confirmed" || status === "failed" ? { confirmed_at: new Date().toISOString() } : {}) })

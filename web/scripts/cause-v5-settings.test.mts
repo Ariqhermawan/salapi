@@ -152,6 +152,32 @@ test("a setting that was lost leaves the cause as it was, and the organizer can 
   }
 });
 
+test("the public lists are read again once Stellar has the change, at once or when it is found later, and not for one that failed", async () => {
+  const dropped = (w: World) => w.calls.filter(call => call.startsWith("revalidate:"));
+  for (const change of ["hide", "end"] as const) {
+    const w = world();
+    await done(w, change);
+    assert.deepEqual(dropped(w), ['revalidate:public-cause-catalog:{"expire":1}'], change);
+    const later = world();
+    Object.assign(later.chain, { step: "landed-unseen", forgets: "all" });
+    assert.equal(await code(set(later, change)), "checking");
+    assert.deepEqual(dropped(later), [], "nobody knows yet");
+    later.chain.forgets = "none";
+    assert.equal(await code(later.settings.causeV5CheckSetting("v5-7")), "ok");
+    assert.equal(dropped(later).length, 1, `${change}: found by a later look`);
+  }
+  const failed = world();
+  failed.chain.step = "failed";
+  assert.equal(await code(set(failed, "hide")), "unavailable");
+  assert.deepEqual(dropped(failed), []);
+  // The change is on Stellar: lists that stay behind for a minute never make it look failed.
+  const stuck = world();
+  stuck.chain.broken.add("next:tags");
+  const { error } = console;
+  console.error = () => {};
+  try { assert.equal((await done(stuck, "hide")).settings.unlisted, true); } finally { console.error = error; }
+});
+
 test("a setting the contract refused, or the fee sponsor, changed nothing and can be tried at once", async () => {
   const w = world();
   w.chain.step = "failed";

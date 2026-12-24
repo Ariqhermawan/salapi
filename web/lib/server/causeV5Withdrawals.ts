@@ -129,6 +129,11 @@ export function saveForward(row: CauseV5WithdrawalRow, payment: { hash: string; 
     forward_inner_hash: payment.innerHash, forward_sequence: payment.sequence, forward_max_time: payment.maxTime });
 }
 
+/** A saved payment that never left: the money waits again at once, and the next try uses the number this one was built on. */
+export function forwardNeverLeft(row: CauseV5WithdrawalRow) {
+  return advance(row, { status: "held" });
+}
+
 /** Salapi stopped the cause: from here on this money only goes back to donors. Null when the row moved first. */
 export function startReturn(row: CauseV5WithdrawalRow) {
   return advance(row, { status: "returning" });

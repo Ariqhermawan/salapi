@@ -11,7 +11,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { Account, Keypair, Networks, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import sharp from "sharp";
 import { grossForArrival, MIN_WITHDRAW, tipSplit, withdrawSplit } from "../lib/cause-v5-money.ts";
-import type { CauseV5ActionCode, CauseV5Exchange, CauseV5OrganizerView } from "../lib/cause-v5-view.ts";
+import type { CauseV5ActionCode, CauseV5AgainReview, CauseV5Exchange, CauseV5Failure, CauseV5OrganizerView, CauseV5ViewResult } from "../lib/cause-v5-view.ts";
 import type { LandingChange } from "../lib/server/landingStats.ts";
 import * as walletCrypto from "../lib/server/walletCrypto.ts";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
@@ -556,6 +556,7 @@ export function world(setup: Setup = {}) {
       const part = tables.cause_v5_returns.find(row => row.payment_hash === hashOf(transaction));
       if (part) {
         assert.ok(part.status === "paying" && part.payment_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
+        if (chain.sponsorRefuses) return { ok: false, error: "sponsor limit" };
         return pay(transaction, chain.giveBack, "", payment => { chain.returned.push({ id: String(part.id), ...payment }); });
       }
       chain.forwards.push(transaction);
@@ -569,6 +570,7 @@ export function world(setup: Setup = {}) {
       }
       const saved = tables.cause_v5_withdrawals.find(row => row.forward_hash === hashOf(transaction));
       assert.ok(saved && saved.status === "forwarding" && saved.forward_inner_hash === hashOf(transaction), "both hashes are saved before the payment is submitted");
+      if (chain.sponsorRefuses) { chain.forwards.pop(); return { ok: false, error: "sponsor limit" }; }
       return pay(transaction, chain.forward, String(saved.id));
     },
     async readTransactionForReceipt(hash: string) {
@@ -690,7 +692,10 @@ export function world(setup: Setup = {}) {
       new Map([...named.keys()].map(name => [name, `https://salapi.app/photo/${name}`])) }),
     "@/lib/server/e2eHarness": strict("e2eHarness", {}),
     sharp: { default: sharp },
-    "next/cache": { unstable_cache: (read: unknown) => read },
+    "next/cache": { unstable_cache: (read: unknown) => read, revalidateTag: (tag: string, profile: unknown) => {
+      calls.push(`revalidate:${tag}:${JSON.stringify(profile)}`);
+      if (chain.broken.has("next:tags")) throw new Error("Route /manage used \"revalidateTag\" during render");
+    } },
     "@stellar/stellar-sdk": { ...sdk, TransactionBuilder: Builder, rpc: { ...sdk.rpc, Server } },
   };
   const nodeRequire = createRequire(import.meta.url);
@@ -780,6 +785,13 @@ export async function withdraw(w: World, input: Partial<typeof FIRST> = {}): Pro
 }
 /** The review of sending held money somewhere else, and the newest withdrawal it is about. */
 export const newAddress = (w: World, to: Partial<typeof TO> = {}, withdrawalId = String(w.rows().at(-1)?.id)) => w.actions.causeV5PrepareAddress({ withdrawalId, ...TO, ...to });
+/** "Send again" as the organizer does it: the review, then its Confirm. A review that is refused is the answer. */
+async function again(asked: Promise<CauseV5AgainReview | CauseV5Failure>, confirm: (intentId: string) => Promise<CauseV5ViewResult>): Promise<CauseV5ViewResult> {
+  const ready = await asked;
+  return ready.ok ? confirm(ready.intentId) : ready;
+}
+export const sendAgain = (w: World, id = String(w.rows().at(-1)?.id)) => again(w.actions.causeV5PrepareSendAgain(id), w.actions.causeV5ConfirmSendAgain);
+export const sendIncomeAgain = (w: World, id = String(w.sends().at(-1)?.id)) => again(w.actions.causeV5PrepareIncomeAgain(id), w.actions.causeV5ConfirmIncomeAgain);
 export async function code(result: Promise<{ ok: boolean; code?: CauseV5ActionCode }>) { const answer = await result; return answer.ok ? "ok" : answer.code; }
 export const state = (view: CauseV5OrganizerView | undefined) => view?.withdrawals[0]?.state;
 /** Whether anything read the cause wallet's own row, which is how one is set up for a withdrawal. */

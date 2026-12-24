@@ -7,9 +7,16 @@ import { Account, MuxedAccount } from "@stellar/stellar-sdk";
 import { withdrawSplit } from "../lib/cause-v5-money.ts";
 import { expiredUnseen, forwardOutcome, neverLanded, withdrawalNote, withdrawalState, withdrawOutcome } from "../lib/cause-v5-withdrawal.ts";
 import {
-  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FEE_WALLETS, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, type Setup, state, STRANGER, TO, USD, withdraw, world,
+  ATTESTOR, CAUSE_WALLET, causeWalletOpened, code, EXCHANGE, FEE_WALLETS, FIRST, FIRST_GROSS, key, LAUNCHED, newAddress, ORGANIZER, paid, PRACTICE, report, review, SALAPI, sendAgain, type Setup, state, STRANGER, TO, USD, withdraw, world,
 } from "./cause-v5-world.mts";
 import { IDS, source } from "./usdc-registry-fixture.mts";
+
+/** The review of "Send again" on its own, for a Confirm that comes later. */
+async function reviewAgain(w: ReturnType<typeof world>) {
+  const ready = await w.actions.causeV5PrepareSendAgain(String(w.rows()[0].id));
+  assert.ok(ready.ok, JSON.stringify(ready.ok ? null : ready.code));
+  return ready;
+}
 
 // ── The page ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -160,11 +167,11 @@ test("an exchange payment nobody saw land is looked up, never sent again", async
   assert.equal(state(view), "checking");
   assert.deepEqual(view.can.withdraw, { allowed: false, reason: "withdrawal_in_flight" });
   const id = view.withdrawals[0].id;
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+  assert.equal(await code(sendAgain(w, id)), "checking");
   assert.equal(await code(w.actions.causeV5PrepareWithdraw({ ...FIRST, memo: "9" })), "withdrawal_in_flight");
   w.chain.now += 10_000n; // long expired, and still unknown to the RPC: the account's number and Horizon answer
   w.chain.horizonDown = true;
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking", "a used number and no Horizon proves nothing");
+  assert.equal(await code(sendAgain(w, id)), "checking", "a used number and no Horizon proves nothing");
   w.chain.horizonDown = false;
   const settled = await w.actions.causeV5Reconcile("v5-7");
   assert.ok(settled.ok);
@@ -178,20 +185,21 @@ test("a payment that never landed waits for its expiry, then goes again on the s
   w.chain.forward = "lost";
   const id = (await withdraw(w)).withdrawals[0].id;
   w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking", "the first one may still land");
+  assert.equal(await code(sendAgain(w, id)), "checking", "the first one may still land");
   w.chain.now += 149n;
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+  assert.equal(await code(sendAgain(w, id)), "checking");
   w.chain.now += 2n;
   const settled = await w.actions.causeV5Reconcile("v5-7");
   assert.ok(settled.ok);
   assert.equal(state(settled.view), "not_sent");
   assert.equal(w.chain.forwards.length, 1, "reconcile sends nothing");
-  const answers = await Promise.all([w.actions.causeV5SendAgain(id), w.actions.causeV5SendAgain(id), w.actions.causeV5SendAgain(id)]);
+  const answers = await Promise.all([sendAgain(w, id), sendAgain(w, id), sendAgain(w, id)]);
   assert.ok(answers.some(answer => answer.ok));
   assert.equal(w.chain.forwards.length, 2, "three taps, one more payment");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"], "the old and the new envelope exclude each other");
   assert.deepEqual(paid(w), ["15.0000000"]);
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok", "already sent: nothing more happens");
+  const more = await sendAgain(w, id);
+  assert.deepEqual([more.ok || more.code, state(more.view)], ["checking", "sent"], "already sent: nothing more happens, and the page shows it");
   assert.equal(w.chain.forwards.length, 2);
 });
 
@@ -202,24 +210,66 @@ test("a payment that failed on Stellar goes again on the next number", async () 
   assert.equal(state(view), "not_sent");
   w.chain.forward = "ok";
   w.chain.behind = 1n;
-  assert.equal(await code(w.actions.causeV5SendAgain(view.withdrawals[0].id)), "unavailable", "a node that has not seen the failure still offers the used number");
+  assert.equal(await code(sendAgain(w, view.withdrawals[0].id)), "unavailable", "a node that has not seen the failure still offers the used number");
   assert.equal(w.chain.forwards.length, 1);
   w.chain.behind = 0n;
-  assert.equal(await code(w.actions.causeV5SendAgain(view.withdrawals[0].id)), "ok");
+  assert.equal(await code(sendAgain(w, view.withdrawals[0].id)), "ok");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "43"]);
   assert.equal(paid(w).length, 1);
 });
 
-test("a payment the sponsor refused after it was saved waits for its expiry too, then goes on the same number", async () => {
+test("a payment Stellar refused after it was saved waits for its expiry too, then goes on the same number", async () => {
   const w = world();
   w.chain.forward = "refused";
   const id = (await withdraw(w)).withdrawals[0].id;
   w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+  assert.equal(await code(sendAgain(w, id)), "checking");
   w.chain.now += 151n;
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(await code(sendAgain(w, id)), "ok");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"]);
   assert.equal(paid(w).length, 1);
+});
+
+test("a payment the fee sponsor refuses never left: it waits again at once, the reason is given, and one tap later it pays once", async () => {
+  const w = world();
+  w.chain.afterWithdraw = () => { w.chain.sponsorRefuses = true; };
+  assert.equal(state(await withdraw(w)), "not_sent", "not \"checking\": Stellar never saw it");
+  w.chain.now += 1n;
+  const refused = await sendAgain(w);
+  assert.deepEqual([refused.ok || refused.code, state(refused.view), w.rows()[0].status, w.chain.forwards.length], ["network_fee", "not_sent", "held", 0]);
+  // Nothing has to expire first: another address, or the same one, right away.
+  const elsewhere = await newAddress(w, ELSEWHERE);
+  assert.ok(elsewhere.ok);
+  assert.equal(state((await w.actions.causeV5ConfirmAddress(elsewhere.intentId)).view), "not_sent");
+  Object.assign(w.chain, { sponsorRefuses: false, now: w.chain.now + 1n });
+  assert.equal(await code(sendAgain(w)), "ok");
+  assert.deepEqual([w.chain.forwards.map(transaction => transaction.sequence), w.chain.exchangePayments.map(({ to }) => to)], [["42"], [ELSEWHERE.address]], "every try was for the one number it was given");
+});
+
+test("when the withdrawal worked and the payment after it was refused at once, the card says why", async () => {
+  const stops: Array<[string, (w: ReturnType<typeof world>) => void]> = [
+    ["network_fee", w => { w.chain.sponsorRefuses = true; }], ["no_trustline", w => { w.chain.lines.set(EXCHANGE.publicKey(), "no_trustline"); }],
+    ["under_review", w => { report(w, "under_review"); }], ["frozen", w => { Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); }],
+  ];
+  for (const [reason, stop] of stops) {
+    const w = world();
+    w.chain.afterWithdraw = () => stop(w);
+    const view = await withdraw(w);
+    assert.deepEqual([state(view), view.withdrawals[0].refused], ["not_sent", reason]);
+    assert.equal((await w.actions.causeV5Reconcile("v5-7")).view?.withdrawals[0].refused, undefined, "a later look at the page does not repeat what may be over");
+  }
+  // The same after naming another address. The one before it, that arrived, is left alone.
+  const w = world();
+  await withdraw(w);
+  await w.actions.causeV5MarkSeen(String(w.rows()[0].id));
+  w.chain.forward = "failed";
+  await withdraw(w, { grossUnits: (20n * USD).toString() });
+  const ready = await newAddress(w, ELSEWHERE);
+  assert.ok(ready.ok);
+  w.chain.sponsorRefuses = true;
+  const { view } = await w.actions.causeV5ConfirmAddress(ready.intentId);
+  assert.deepEqual(view?.withdrawals.map(row => [row.state, row.refused]), [["not_sent", "network_fee"], ["arrived", undefined]]);
+  assert.equal((await withdraw(world())).withdrawals[0].refused, undefined);
 });
 
 test("a payment whose number something else used is never sent again by the app", async () => {
@@ -230,13 +280,13 @@ test("a payment whose number something else used is never sent again by the app"
   w.chain.forward = "ok";
   for (const wait of [151n, 30n * 86_400n]) {
     w.chain.now += wait;
-    assert.equal(await code(w.actions.causeV5SendAgain(id)), "checking");
+    assert.equal(await code(sendAgain(w, id)), "checking");
     assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "withdrawal_in_flight");
   }
   assert.equal(w.chain.forwards.length, 1);
   // The owner's repair in the migration's header.
   Object.assign(w.rows()[0], { status: "held", forward_sequence: null });
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(await code(sendAgain(w, id)), "ok");
   assert.equal(paid(w).length, 1);
 });
 
@@ -260,7 +310,7 @@ test("a cause wallet that moved on under a repeated payment sends nothing", asyn
   await w.actions.causeV5Reconcile("v5-7");
   w.chain.sequence += 1n;
   w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "unavailable");
+  assert.equal(await code(sendAgain(w, id)), "unavailable");
   assert.equal(w.chain.forwards.length, 1);
   assert.equal(w.rows()[0].status, "held");
 });
@@ -277,7 +327,7 @@ test("a withdrawal nobody saw land: found later it goes on, and one that never l
   const settled = await found.actions.causeV5Reconcile("v5-7");
   assert.ok(settled.ok);
   assert.equal(state(settled.view), "not_sent");
-  assert.equal(await code(found.actions.causeV5SendAgain(view.withdrawals[0].id)), "ok");
+  assert.equal(await code(sendAgain(found, view.withdrawals[0].id)), "ok");
   assert.equal(paid(found).length, 1);
 
   const lost = world();
@@ -329,7 +379,7 @@ test("held money of a frozen cause is not sent on", async () => {
   w.chain.forward = "failed";
   const id = (await withdraw(w)).withdrawals[0].id;
   w.chain.state = "Frozen"; w.chain.frozenAt = w.chain.now; w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "frozen");
+  assert.equal(await code(sendAgain(w, id)), "frozen");
   assert.equal(w.chain.forwards.length, 1);
   // Frozen in the seconds between the two payments of one Confirm.
   const between = world();
@@ -366,13 +416,13 @@ test("money already in the cause wallet waits there too, its outcome is still to
   const id = (await withdraw(w)).withdrawals[0].id;
   const row = report(w, "under_review");
   w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "under_review");
+  assert.equal(await code(sendAgain(w, id)), "under_review");
   w.chain.broken.add("cause_reports:read");
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "unavailable");
+  assert.equal(await code(sendAgain(w, id)), "unavailable");
   w.chain.broken.clear();
   assert.equal(w.chain.forwards.length, 1);
   row.status = "no_action";
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(await code(sendAgain(w, id)), "ok");
   assert.equal(paid(w).length, 1);
   // The review starts in the seconds between the two payments of one Confirm.
   const between = world();
@@ -399,7 +449,7 @@ test("a review of a report from before the cause was launched stops neither of t
   const id = (await withdraw(held)).withdrawals[0].id;
   report(held, "under_review", "v5-7", LAUNCHED - 1n);
   held.chain.forward = "ok";
-  assert.equal(await code(held.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(await code(sendAgain(held, id)), "ok");
 });
 
 test("both Salapi wallets a withdrawal pays are asked at Review, before anything is signed, and again at Confirm, before anything is saved", async () => {
@@ -444,7 +494,7 @@ test("an address that can no longer be paid: the organizer names another, and th
     };
     assert.equal(state(await withdraw(w, { memo: "" })), "not_sent");
     const id = String(w.rows()[0].id), before = { ...w.rows()[0] };
-    assert.equal(await code(w.actions.causeV5SendAgain(id)), refusal);
+    assert.equal(await code(sendAgain(w, id)), refusal);
     const ready = await newAddress(w, ELSEWHERE);
     assert.ok(ready.ok);
     assert.deepEqual([ready.arriveUnits, ready.first], [String(15n * USD), true]);
@@ -518,7 +568,7 @@ test("the address changes only while the money waits in the cause wallet", async
   // A review from before the payment went out changes nothing after it.
   const w = await held(), ready = await newAddress(w, ELSEWHERE);
   assert.ok(ready.ok);
-  await w.actions.causeV5SendAgain(String(w.rows()[0].id));
+  await sendAgain(w, String(w.rows()[0].id));
   const late = await w.actions.causeV5ConfirmAddress(ready.intentId);
   assert.ok(!late.ok && late.code === "withdrawal_in_flight");
   assert.equal(state(late.view), "sent", "and it answers with the cause as it is");
@@ -559,16 +609,25 @@ test("no other address while the cause is stopped or under review, for someone e
 
 test("Send again and another address at the same moment: one payment, to the address on record", async () => {
   // Send again read the old address, and the organizer changed it before that payment was saved.
-  const w = await held(), id = String(w.rows()[0].id), sent = w.chain.forwards.length;
+  const w = await held(), id = String(w.rows()[0].id), sent = w.chain.forwards.length, old = await reviewAgain(w);
   w.chain.beforePayment = () => { w.chain.beforePayment = () => {}; Object.assign(w.rows()[0], { destination: ELSEWHERE.address, memo: ELSEWHERE.memo }); };
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "not_sent");
+  assert.equal(await code(w.actions.causeV5ConfirmSendAgain(old.intentId)), "not_sent");
   assert.equal(w.chain.forwards.length, sent, "the old address is not paid any more");
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "ok");
+  assert.equal(await code(sendAgain(w, id)), "ok");
   assert.deepEqual(w.chain.exchangePayments.map(payment => payment.to), [ELSEWHERE.address]);
+  // The same, one moment earlier: Confirm had read the row, and the payment was not begun.
+  const early = await held(), mine = await reviewAgain(early), before = early.chain.forwards.length, reports = early.tables.cause_reports;
+  Object.defineProperty(early.tables, "cause_reports", { configurable: true, get() {
+    Object.defineProperty(early.tables, "cause_reports", { value: reports });
+    Object.assign(early.rows()[0], { destination: ELSEWHERE.address, memo: ELSEWHERE.memo });
+    return reports;
+  } });
+  assert.equal(await code(early.actions.causeV5ConfirmSendAgain(mine.intentId)), "not_sent");
+  assert.deepEqual([early.rows()[0].destination, early.chain.forwards.length], [ELSEWHERE.address, before], "an address the review did not show is not paid");
   for (const order of [0, 1, 2]) {
     const both = await held(), ready = await newAddress(both, ELSEWHERE), other = await newAddress(both, { ...ELSEWHERE, memo: "778" });
     assert.ok(ready.ok && other.ok);
-    const again = () => both.actions.causeV5SendAgain(String(both.rows()[0].id));
+    const again = () => sendAgain(both, String(both.rows()[0].id));
     const taps = [again, () => both.actions.causeV5ConfirmAddress(ready.intentId), () => both.actions.causeV5ConfirmAddress(other.intentId)];
     await Promise.all([...taps.slice(order), ...taps.slice(0, order)].map(tap => tap()));
     if (both.rows()[0].status === "held") await again();
@@ -596,7 +655,7 @@ test("a new address keeps the number of the last attempt, and an older review ne
   assert.equal(await code(w.actions.causeV5ConfirmAddress(dropped.intentId)), "expired", "reviewed for the address before this one");
   assert.equal(w.rows()[0].memo, "778");
   w.chain.forward = "ok";
-  assert.equal(await code(w.actions.causeV5SendAgain(String(w.rows()[0].id))), "ok");
+  assert.equal(await code(sendAgain(w, String(w.rows()[0].id))), "ok");
   assert.deepEqual(w.chain.forwards.map(transaction => transaction.sequence), ["42", "42"], "the old and the new payment exclude each other");
   assert.deepEqual(w.chain.exchangePayments.map(({ to, memo }) => [to, memo]), [[ELSEWHERE.address, "778"]]);
 });
@@ -613,7 +672,93 @@ test("a review of one kind confirms nothing of the other, and before the migrati
   assert.ok(asked.ok);
   assert.equal(await code(early.actions.causeV5ConfirmAddress(asked.intentId)), "unavailable");
   assert.deepEqual([early.rows()[0].destination, early.chain.exchangePayments.length], [EXCHANGE.publicKey(), 0]);
-  assert.equal(await code(early.actions.causeV5SendAgain(String(early.rows()[0].id))), "ok", "the old address still works");
+  assert.equal(await code(sendAgain(early, String(early.rows()[0].id))), "ok", "the old address still works");
+});
+
+// ── "Send again" is reviewed first, like every payment (docs/operations/cause-v5-money-rules.md, rule 16) ─────────────
+
+test("Send again says what waits and where it goes, moves nothing before its Confirm, and pays once however often that is tapped", async () => {
+  const w = await held(), { attempts, sent } = { attempts: w.rows()[0].forward_attempts, sent: w.chain.forwards.length };
+  const ready = await reviewAgain(w), saved = w.intents.get(ready.intentId)!;
+  assert.deepEqual([ready.amountUnits, ready.exchange, ready.address, ready.memo], [w.rows()[0].arrive_units, TO.exchange, TO.address, TO.memo]);
+  assert.equal(ready.expiresAt, Number(w.chain.now + 120n) * 1000);
+  assert.deepEqual([saved.action, w.rows()[0].status, w.rows()[0].forward_attempts, w.chain.forwards.length], ["cause_v5_withdraw", "held", attempts, sent], "a review moves nothing");
+  const taps = await Promise.all([1, 2, 3].map(() => w.actions.causeV5ConfirmSendAgain(ready.intentId)));
+  assert.equal(taps.filter(answer => answer.ok).length, 1, "one of the three used the review");
+  const later = await w.actions.causeV5ConfirmSendAgain(ready.intentId);
+  assert.deepEqual([later.ok || later.code, state(later.view)], ["checking", "sent"], "and a later tap is told how it stands");
+  assert.deepEqual([w.chain.forwards.length, paid(w)], [sent + 1, ["15.0000000"]]);
+});
+
+test("a Confirm of Send again whose answer got lost is looked up, never paid a second time", async () => {
+  for (const outcome of ["landed-unseen", "late", "lost", "refused"] as const) {
+    const w = await held(), ready = await reviewAgain(w), other = await reviewAgain(w), sent = w.chain.forwards.length;
+    w.chain.forward = outcome;
+    if (outcome === "landed-unseen") w.chain.forgets = "payments";
+    assert.equal(await code(w.actions.causeV5ConfirmSendAgain(ready.intentId)), "checking", outcome);
+    w.chain.forward = "ok";
+    for (const one of [ready, other]) assert.equal(await code(w.actions.causeV5ConfirmSendAgain(one.intentId)), "checking", `${outcome}: the first may still land`);
+    assert.equal(await code(w.actions.causeV5PrepareSendAgain(String(w.rows()[0].id))), "checking", `${outcome}: and it can't be reviewed meanwhile`);
+    assert.equal(w.chain.forwards.length, sent + 1, outcome);
+    if (outcome === "late") w.landLate();
+    w.chain.now += 200n;
+    w.chain.forgets = "none";
+    await w.actions.causeV5Reconcile("v5-7");
+    if (w.rows()[0].status === "held") assert.equal(await code(sendAgain(w)), "ok", outcome);
+    assert.deepEqual([w.rows()[0].status, paid(w)], ["forwarded", ["15.0000000"]], `${outcome}: once`);
+  }
+  // The payment went out and then nothing could be saved: "checking", never a failure that sounds like nothing was sent.
+  const w = await held(), ready = await reviewAgain(w), push = w.chain.forwards.push.bind(w.chain.forwards);
+  w.chain.forwards.push = (...sent) => { w.chain.broken.add("cause_v5_withdrawals:update"); return push(...sent); };
+  assert.equal(await code(w.actions.causeV5ConfirmSendAgain(ready.intentId)), "checking");
+  w.chain.broken.clear();
+  assert.equal(await code(w.actions.causeV5ConfirmSendAgain(ready.intentId)), "checking");
+  assert.deepEqual(paid(w), ["15.0000000"]);
+});
+
+test("a review of Send again from an older tab pays nothing: too old, an earlier attempt, another address, or not theirs", async () => {
+  const late = await held(), old = await reviewAgain(late);
+  late.chain.now += 121n;
+  assert.equal(await code(late.actions.causeV5ConfirmSendAgain(old.intentId)), "expired");
+  // Another tab tried it meanwhile, and that payment failed too: the money waits as before, and this review is of the time before.
+  const tried = await held(), before = await reviewAgain(tried);
+  tried.chain.forward = "failed";
+  assert.equal(await code(sendAgain(tried)), "not_sent");
+  tried.chain.forward = "ok";
+  assert.equal(await code(tried.actions.causeV5ConfirmSendAgain(before.intentId)), "expired");
+  // The address was changed meanwhile, and the payment there failed.
+  const moved = await held(), there = await reviewAgain(moved), ready = await newAddress(moved, ELSEWHERE);
+  assert.ok(ready.ok);
+  moved.chain.beforePayment = () => { moved.chain.beforePayment = () => {}; throw new Error("the RPC went away"); };
+  assert.equal(await code(moved.actions.causeV5ConfirmAddress(ready.intentId)), "ok");
+  assert.deepEqual([moved.rows()[0].status, moved.rows()[0].destination], ["held", ELSEWHERE.address]);
+  assert.equal(await code(moved.actions.causeV5ConfirmSendAgain(there.intentId)), "expired", "never to the address on record now, which it did not show");
+  const theirs = await held(), one = await reviewAgain(theirs);
+  Object.assign(theirs.viewer, { ownerId: STRANGER, address: key(9).publicKey() });
+  assert.equal(await code(theirs.actions.causeV5ConfirmSendAgain(one.intentId)), "expired");
+  theirs.viewer.signedIn = false;
+  assert.equal(await code(theirs.actions.causeV5ConfirmSendAgain(one.intentId)), "signed_out");
+  for (const w of [late, tried, moved, theirs]) assert.deepEqual([w.rows()[0].status, paid(w)], ["held", []]);
+  // And a new review pays it.
+  for (const w of [late, tried]) assert.deepEqual([await code(sendAgain(w)), paid(w)], ["ok", ["15.0000000"]]);
+});
+
+test("what stops money also stops a Send again that was already reviewed", async () => {
+  const cases: Array<[string, (w: ReturnType<typeof world>) => void]> = [
+    ["frozen", w => Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now })], ["under_review", w => { report(w, "under_review"); }],
+    ["no_trustline", w => { w.chain.exchange.trustline = false; }], ["no_account", w => { w.chain.exchange.missing = true; }],
+    ["unavailable", w => { w.chain.rpcDown = true; }],
+  ];
+  for (const [refusal, stop] of cases) {
+    const w = await held(), ready = await reviewAgain(w), sent = w.chain.forwards.length;
+    stop(w);
+    assert.equal(await code(w.actions.causeV5ConfirmSendAgain(ready.intentId)), refusal);
+    assert.notEqual(await code(w.actions.causeV5PrepareSendAgain(String(w.rows()[0].id))), "ok", refusal);
+    assert.deepEqual([w.chain.forwards.length, paid(w), w.rows()[0].status], [sent, [], "held"], refusal);
+  }
+  const own = await held();
+  for (const id of ["not-an-id", randomUUID(), 5 as unknown as string]) assert.equal(await code(own.actions.causeV5PrepareSendAgain(id)), "not_found");
+  assert.equal(await code(own.actions.causeV5ConfirmSendAgain(randomUUID())), "expired");
 });
 
 test("an address the exchange cannot credit is refused before anything moves", async () => {
@@ -664,7 +809,7 @@ test("an exchange account that changed since the review: nothing leaves the caus
   assert.ok(result.ok);
   assert.equal(state(result.view), "not_sent");
   assert.equal((await w.views.publicCauseV5(7n))?.withdrawals?.[0].forwarded, false, "donors are not told it was paid out");
-  assert.equal(await code(w.actions.causeV5SendAgain(result.view.withdrawals[0].id)), "memo_required");
+  assert.equal(await code(sendAgain(w, result.view.withdrawals[0].id)), "memo_required");
   assert.equal(w.chain.forwards.length, 0);
 });
 
@@ -673,7 +818,7 @@ test("only the cause's organizer, signed in, with a wallet the server can sign f
   guest.viewer.signedIn = false;
   assert.equal(await code(guest.actions.causeV5Reconcile("v5-7")), "signed_out");
   assert.equal(await code(guest.actions.causeV5PrepareWithdraw(FIRST)), "signed_out");
-  assert.equal(await code(guest.actions.causeV5SendAgain(randomUUID())), "signed_out");
+  assert.equal(await code(sendAgain(guest, randomUUID())), "signed_out");
   const w = world();
   w.chain.forward = "failed";
   const ready = await review(w);
@@ -681,7 +826,7 @@ test("only the cause's organizer, signed in, with a wallet the server can sign f
   Object.assign(w.viewer, { ownerId: STRANGER, address: key(9).publicKey() });
   assert.equal(await code(w.actions.causeV5PrepareWithdraw(FIRST)), "not_owner");
   assert.equal(await code(w.actions.causeV5ConfirmWithdraw(ready.intentId)), "expired");
-  assert.equal(await code(w.actions.causeV5SendAgain(id)), "not_found");
+  assert.equal(await code(sendAgain(w, id)), "not_found");
   assert.equal(await code(w.actions.causeV5MarkSeen(id)), "not_found");
   const asked = await w.actions.causeV5Reconcile("v5-7");
   assert.ok(!asked.ok && asked.view === undefined, "a stranger is told nothing of the organizer's page");

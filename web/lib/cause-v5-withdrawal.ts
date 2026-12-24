@@ -116,6 +116,11 @@ export function withdrawalState(row: Pick<CauseV5WithdrawalRow, "status" | "firs
 /** An address counts as verified for one organizer with one memo: another memo may be another person's account. */
 export const destinationKey = (address: string, memo: string): string => `${address} ${memo}`;
 
+/** Which exchange payment comes next for a withdrawal: its attempt and where it goes. A payment is sent only while the saved
+ *  row still says what it was reviewed on. */
+export const forwardMark = (row: Pick<CauseV5WithdrawalRow, "forwardAttempts" | "destination" | "memo">): string =>
+  `${row.forwardAttempts} ${destinationKey(row.destination, row.memo)}`;
+
 /** The note donors read for the first small withdrawal. It never names the exchange. */
 export const FIRST_WITHDRAWAL_NOTE = "First small withdrawal to check the address";
 const MAX_NOTE_CHARS = 140;
