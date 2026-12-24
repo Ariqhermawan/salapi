@@ -3,8 +3,8 @@
 //
 // * Every cell is quoted, and a cell that a spreadsheet would read as a formula (=, +, -, @, tab, carriage return) is
 //   prefixed with an apostrophe, so an exported value can never run as a formula.
-// * The label is the server's (team or participant, from SALAPI_ADMIN_USER_IDS and SALAPI_TEAM_USER_IDS), never a
-//   value a client sent, and the deployment environment is the server's too.
+// * The label is the server's (team or participant, from the server's team list and, for admins, the panel's marks), never
+//   a value a client sent, and the deployment environment is the server's too.
 // * Counts are of wallets and accounts. Neither is a count of distinct people, and the report says so.
 // * Fees are reported as the chain charged them. max_fee_stroops is the ceiling the wallet reviewed, fee_charged_stroops
 //   is what the confirmed or failed transaction was charged, and fee_payer is the account charged: a fee-bump sponsor,
@@ -28,6 +28,8 @@ export type ReceiptExportRow = {
   ledger: string;
   createdAt: string;
   updatedAt: string;
+  /** The account is marked as team in the admin panel. Set for the admin reports only: an owner's own report never shows it. */
+  team?: boolean;
 };
 
 export const RECEIPT_EXPORT_COLUMNS = ["source", "receipt_id", "status", "network", "environment", "label", "action", "asset",
@@ -61,8 +63,8 @@ export function csvCell(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`;
 }
 
-export function receiptLabel(ownerId: string, team: ReadonlySet<string>): "team" | "participant" {
-  return team.has(ownerId) ? "team" : "participant";
+export function receiptLabel(row: Pick<ReceiptExportRow, "ownerId" | "team">, team: ReadonlySet<string>): "team" | "participant" {
+  return row.team || team.has(row.ownerId) ? "team" : "participant";
 }
 
 export function receiptsCsv(rows: ReceiptExportRow[], context: { environment: string; team: ReadonlySet<string>; admin: boolean }): string {
@@ -71,7 +73,7 @@ export function receiptsCsv(rows: ReceiptExportRow[], context: { environment: st
   for (const row of rows) {
     const values: Record<string, string> = {
       source: row.source, receipt_id: row.receiptId, status: row.status, network: "testnet", environment: context.environment,
-      label: receiptLabel(row.ownerId, context.team), action: row.action, asset: row.asset, wallet: row.wallet,
+      label: receiptLabel(row, context.team), action: row.action, asset: row.asset, wallet: row.wallet,
       recipient: row.recipient, amount_units: row.amountUnits, max_fee_stroops: row.maxFeeStroops,
       fee_charged_stroops: row.feeChargedStroops, fee_payer: row.feePayer,
       transaction_hash: row.transactionHash, inner_hash: row.innerHash, ledger: row.ledger,
@@ -104,7 +106,7 @@ export function receiptSummary(rows: ReceiptExportRow[], context: { environment:
   return {
     network: "testnet", environment: context.environment, receipts: rows.length, byStatus, bySource,
     wallets: new Set(rows.map(row => row.wallet)).size, accounts: accounts.size,
-    teamAccounts: [...accounts].filter(id => context.team.has(id)).length,
+    teamAccounts: new Set(rows.filter(row => receiptLabel(row, context.team) === "team").map(row => row.ownerId)).size,
     note: "Wallet and account counts are technical validation, not counts of distinct people.",
   };
 }

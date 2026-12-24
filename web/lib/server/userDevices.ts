@@ -9,7 +9,7 @@ import { normalizeUserAgent, type UserDevice } from "@/lib/admin-devices";
  * - recordSignInDevice: the User-Agent of the request that finished a Google sign-in (/auth/callback and the
  *   ID-token action), so a new account's sign-up device is known at once.
  * - capture_session_devices(): copies browser agents from Supabase Auth's live sessions (accounts that signed up
- *   before this table, and the email sign-in), run by the admin panel and the daily admin-snapshot cron.
+ *   before this table, and the email sign-in), run after the admin panel answered and by the daily admin-snapshot cron.
  * No IP address is stored. Until the migration is applied every read here reports "unavailable" and the panel
  * says so; sign-in never waits for or fails on any of this.
  */
@@ -45,12 +45,12 @@ export async function captureSessionDevices(): Promise<number | null> {
 }
 
 /**
- * Every recorded device, after a fresh capture from live sessions (a failed capture still shows what is stored).
+ * Every recorded device. The capture from live sessions runs after the page was sent, so what it finds shows on the next one.
  * null when the table cannot be read (for instance before the migration): the panel then says device data is unavailable.
  */
 export async function loadUserDevices(): Promise<UserDevice[] | null> {
-  await captureSessionDevices();
   try {
+    after(captureSessionDevices);
     const db = createSupabaseAdmin();
     const rows: UserDevice[] = [];
     for (let from = 0; from < MAX_ROWS; from += PAGE) {

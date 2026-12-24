@@ -17,10 +17,17 @@ export interface AdminAuthUser {
   user_metadata?: Record<string, unknown>;
   /** Set by the server from SALAPI_ADMIN_USER_IDS + SALAPI_TEAM_USER_IDS, never by users. */
   team?: boolean;
+  /** Set by the server (loadAdminDirectory): the account's saved wallet, null when it has none, absent when unread. */
+  wallet?: AccountWallet | null;
   /** Set by the server (markIdentity): the best identity check, and a wallet only its owner's passkey signs for. */
   check?: CheckStatus;
   passkey?: boolean;
 }
+
+export interface AccountWallet { address: string; username: string | null }
+/** What the panel can say about an account (/?user=<id>); "real" takes the mark away. */
+export const ACCOUNT_MARKS = ["real", "team", "qa"] as const;
+export type AccountMark = (typeof ACCOUNT_MARKS)[number];
 
 /**
  * month is a WIB calendar month ("2026-11") or "" for every month; from/to are
@@ -30,8 +37,12 @@ export interface AdminQuery { segment: AdminSegmentFilter; q: string; page: numb
 /** An identity check status, or accounts that never started one. */
 export type CheckFilter = CheckStatus | "none";
 export const CHECK_FILTERS: readonly CheckFilter[] = [...CHECK_STATUSES, "none"];
-export interface MonthlySignups { month: string; total: number; real: number }
-export interface DailySignups { day: string; total: number; real: number }
+declare const REAL: unique symbol;
+/** A row that only `onlyReal` makes: headline figures and charts take nothing else, so a team or test account can't slip in. */
+export type Real<T> = T & { readonly [REAL]: true };
+export type RealUser = Real<AdminAuthUser>;
+export interface MonthlySignups { month: string; count: number }
+export interface DailySignups { day: string; count: number }
 
 /** "none" is a confirmed absence; "error" means the read failed and proves nothing. */
 export type Lookup<T> = { status: "ok"; value: T } | { status: "none" } | { status: "error" };
@@ -41,8 +52,9 @@ export interface SnapshotState {
   day: string;
   capturedAt: string;
   latest: ReadonlyMap<string, AccountSnapshot>;
-  /** The newest snapshot at least 7 days older than `day`, once history reaches that far. */
+  /** The newest snapshot at least 7 days older than `day` and when it was taken, once history reaches that far. */
   weekAgoDay: string | null;
+  weekAgoAt: string | null;
   weekAgo: ReadonlyMap<string, AccountSnapshot> | null;
 }
 export interface ActivationFunnel {
@@ -62,7 +74,10 @@ export interface AdminAccountRow {
   user: AdminAuthUser;
   wallet: Lookup<string>;
   username: Lookup<string>;
-  sentTx: Lookup<number>;
+  /** "later": the account has a wallet but joined after the last daily snapshot, so nothing was counted yet. */
+  sentTx: Lookup<number> | { status: "later" };
+  /** When the snapshot behind `sentTx` was taken; absent = read live from Horizon. */
+  sentTxAt?: string;
 }
 
 export const ADMIN_PAGE_SIZE = 25;
@@ -91,13 +106,29 @@ export const DEFAULT_SEGMENT: AdminSegmentFilter = "real";
  *   user_metadata, so this can only move an account OUT of "real", never in.
  * - qa: reserved non-deliverable TLDs (.invalid, .test) can't belong to a person.
  * - team: admins and listed team accounts (server-side env, see markTeam).
+ * - the mark an admin gave it in the panel comes last, so it can only take an account OUT of "real", never bring one in.
  */
 export function accountSegment(user: AdminAuthUser): AdminSegment {
+  return ruleSegment(user) ?? accountMark(user)?.as ?? "real";
+}
+
+/** The segment the account's own data or the server's settings decide. Null: the panel's mark decides (real without one). */
+export function ruleSegment(user: AdminAuthUser): AdminSegment | null {
   if (user.app_metadata?.synthetic === true) return "simulation";
   if (user.user_metadata?.is_load_test_user === true) return "load_test";
   if (/\.(invalid|test)$/i.test(user.email ?? "")) return "qa";
-  if (user.team === true) return "team";
-  return "real";
+  return user.team === true ? "team" : null;
+}
+
+/** The mark in app_metadata.salapi_segment (server-only metadata, written by setAccountMark): what, by whom and when. */
+export function accountMark(user: AdminAuthUser): { as: "team" | "qa"; by: string; at: string } | null {
+  const { as, by, at } = (user.app_metadata?.salapi_segment ?? {}) as { as?: unknown; by?: unknown; at?: unknown };
+  return as === "team" || as === "qa" ? { as, by: String(by), at: String(at) } : null;
+}
+
+/** The rows of real people, by the segment `segmentOf` gives each. */
+export function onlyReal<T>(rows: readonly T[], segmentOf: (row: T) => string): Real<T>[] {
+  return rows.filter(row => segmentOf(row) === "real") as Real<T>[];
 }
 
 /** Comma/space separated Supabase user IDs. Anything not a UUID is ignored. */
@@ -120,44 +151,40 @@ export function wibDay(iso: string): string {
   return new Date(Date.parse(iso) + WIB_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Every month from the first signup through `now`, zero-filled, oldest first. */
-export function monthlySignups(users: readonly AdminAuthUser[], now: Date): MonthlySignups[] {
-  const counts = new Map<string, MonthlySignups>();
-  for (const user of users) {
-    if (!Number.isFinite(Date.parse(user.created_at))) continue;
-    const month = wibMonth(user.created_at);
-    const row = counts.get(month) ?? { month, total: 0, real: 0 };
-    counts.set(month, { month, total: row.total + 1, real: row.real + (accountSegment(user) === "real" ? 1 : 0) });
-  }
-  if (!counts.size) return [];
-  const keys = [...counts.keys()].sort();
+const countBy = (keys: readonly string[]) => keys.reduce((counts, key) => counts.set(key, (counts.get(key) ?? 0) + 1), new Map<string, number>());
+const signupMonth = (user: AdminAuthUser) => Number.isFinite(Date.parse(user.created_at)) ? [wibMonth(user.created_at)] : [];
+
+/** Every month from the first signup of these accounts through `now`, oldest first. */
+export function signupMonths(users: readonly AdminAuthUser[], now: Date): string[] {
+  const keys = [...new Set(users.flatMap(signupMonth))].sort();
+  if (!keys.length) return [];
   // A clock-skewed future signup still shows, instead of silently vanishing.
   const last = [wibMonth(now.toISOString()), keys.at(-1) ?? ""].sort().at(-1) as string;
-  const months: MonthlySignups[] = [];
+  const months: string[] = [];
   let [year, month] = keys[0].split("-").map(Number);
   for (;;) {
     const key = `${year}-${String(month).padStart(2, "0")}`;
-    months.push(counts.get(key) ?? { month: key, total: 0, real: 0 });
+    months.push(key);
     if (key >= last || months.length >= 600) return months;
     month += 1;
     if (month > 12) { month = 1; year += 1; }
   }
 }
 
-/** The last `days` WIB calendar days ending today, zero-filled, oldest first. */
-export function dailySignups(users: readonly AdminAuthUser[], now: Date, days = 30): DailySignups[] {
+/** Real sign-ups per month, zero-filled, oldest first. */
+export function monthlySignups(users: readonly RealUser[], now: Date): MonthlySignups[] {
+  const counts = countBy(users.flatMap(signupMonth));
+  return signupMonths(users, now).map(month => ({ month, count: counts.get(month) ?? 0 }));
+}
+
+/** Real sign-ups on the last `days` WIB calendar days ending today, zero-filled, oldest first. */
+export function dailySignups(users: readonly RealUser[], now: Date, days = 30): DailySignups[] {
   const today = Date.parse(`${wibDay(now.toISOString())}T00:00:00Z`);
-  const rows = new Map<string, DailySignups>();
-  for (let i = days - 1; i >= 0; i--) {
-    const day = new Date(today - i * DAY_MS).toISOString().slice(0, 10);
-    rows.set(day, { day, total: 0, real: 0 });
-  }
-  for (const user of users) {
-    if (!Number.isFinite(Date.parse(user.created_at))) continue;
-    const row = rows.get(wibDay(user.created_at));
-    if (row) rows.set(row.day, { ...row, total: row.total + 1, real: row.real + (accountSegment(user) === "real" ? 1 : 0) });
-  }
-  return [...rows.values()];
+  const counts = countBy(users.filter(user => Number.isFinite(Date.parse(user.created_at))).map(user => wibDay(user.created_at)));
+  return Array.from({ length: days }, (_, i) => {
+    const day = new Date(today - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10);
+    return { day, count: counts.get(day) ?? 0 };
+  });
 }
 
 /**
@@ -189,6 +216,12 @@ export function parseAdminQuery(params: URLSearchParams): AdminQuery {
     to,
     ...(check ? { check } : {}),
   };
+}
+
+/** Pengguna (/?section=users), and every link to it from before it had a section of its own. */
+export function asksForUsers(params: URLSearchParams): boolean {
+  return params.has("section") ? params.get("section") === "users"
+    : ["q", "segment", "month", "from", "to", "check", "sort", "page", "format"].some(key => params.has(key));
 }
 
 /** A real calendar day "YYYY-MM-DD" (2026-02-30 is rejected), else "". */
@@ -253,8 +286,8 @@ const signedInWithin = (user: AdminAuthUser, now: Date, days: number) => {
   return Number.isFinite(at) && now.getTime() - at <= days * DAY_MS;
 };
 
-/** Activation of the given (real) accounts: on-chain steps from the snapshot, sign-ins live from Auth. */
-export function activationFunnel(users: readonly AdminAuthUser[], snapshot: SnapshotState | null, now: Date): ActivationFunnel {
+/** Activation of real accounts: on-chain steps from the snapshot, sign-ins live from Auth. */
+export function activationFunnel(users: readonly RealUser[], snapshot: SnapshotState | null, now: Date): ActivationFunnel {
   const rows = snapshot ? users.map(user => snapshot.latest.get(user.id)).filter((row): row is AccountSnapshot => !!row) : [];
   let transacting7: number | null = null;
   if (snapshot?.weekAgo) {
@@ -276,4 +309,20 @@ export function activationFunnel(users: readonly AdminAuthUser[], snapshot: Snap
     signedIn30: users.filter(user => signedInWithin(user, now, 30)).length,
     transacting7,
   };
+}
+
+/** Directory rows from what is stored: the saved wallet and username, and the last snapshot's sent count (null = no
+ *  snapshot yet, undefined = it could not be read). */
+export function storedRows(users: readonly AdminAuthUser[], snapshot: SnapshotState | null | undefined): AdminAccountRow[] {
+  const none = { status: "none" } as const, error = { status: "error" } as const;
+  return users.map(user => {
+    const { wallet } = user, sent = snapshot?.latest.get(user.id);
+    if (wallet === undefined) return { user, wallet: error, username: error, sentTx: error };
+    if (!wallet) return { user, wallet: none, username: none, sentTx: none };
+    return {
+      user, wallet: { status: "ok", value: wallet.address }, username: wallet.username ? { status: "ok", value: wallet.username } : none,
+      sentTx: snapshot === undefined ? error : sent ? { status: "ok", value: sent.txSent } : { status: "later" },
+      ...(snapshot ? { sentTxAt: snapshot.capturedAt } : {}),
+    };
+  });
 }
