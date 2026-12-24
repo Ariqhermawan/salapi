@@ -16,6 +16,7 @@ import { causeV1DonationSplit } from "@/lib/cause-v1-money";
 import { readAccountBalances, readAccountSpending } from "@/lib/server/accountSpending";
 import { insufficientBalanceResult, NETWORK_FEE_ESTIMATE_STROOPS, spendShortfall, stellarBalanceFailure, stellarFailure, submitFailure,
   unknownFeeShortfall } from "@/lib/spend-check";
+import { preparedMaxTime } from "@/lib/transaction-receipt";
 import { usdCentsToUsdcUnits } from "@/lib/usdc-money";
 import { usdcBalanceUnavailableResult, usdcContractSubmitFailure, usdcShortfallResult, usdcSpendCheck } from "@/lib/usdc-spend-check";
 import { causeClaimFeeLineRefusal, causeRefundLineRefusal, causeReleaseLineRefusal } from "@/lib/server/causeUsdcLines";
@@ -42,10 +43,13 @@ const TX_HASH = /^[a-f0-9]{64}$/;
 type CauseV2OperationAction = "donate" | "submit_proof" | "rate" | "release" | "claim_fee" | "refund"
   | "set_paused" | "set_unlisted" | "end";
 
-/** The answer a screen shows. A money action also names itself, so the team sees why it failed (never whose or how much). */
-function fail(error: unknown, action?: string) {
+/** The answer a screen shows. A money action also names itself, so the team sees why it failed (never whose or how much).
+ *  `sent` is the hash of a transaction that was saved and may have gone through while its outcome could not be read or saved:
+ *  still to be checked by that hash, never an error that offers the same action again. */
+function fail(error: unknown, action?: string, sent?: string) {
   if (action) noteActionFailure(action, error);
-  return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed." };
+  return { ok: false as const, error: error instanceof Error ? error.message : "Cause action could not be completed.",
+    ...(sent ? { pending: true as const, hash: sent, link: txLink(sent) } : {}) };
 }
 
 /**
@@ -291,8 +295,10 @@ export async function causeV2ConfirmProof(intentId: string) {
   let ownerId = "";
   let walletAddress = "";
   let usedContractId = "";
+  let sent = "";
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v2_submit_proof");
+    const { intent, earlier } = await takeReview(intentId, "submit_proof");
+    if (!intent) return earlier;
     const signer = await getAuthenticatedSigner(intent.ownerId);
     if (signer.demo || signer.publicKey !== intent.walletAddress) throw new Error("Your signed-in wallet changed. Review proof submission again.");
     ownerId = intent.ownerId;
@@ -330,6 +336,7 @@ export async function causeV2ConfirmProof(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "submit_proof", transactionHash: hash, transactionXdr: intent.transactionXdr,
       feeStroops: intent.feeStroops, payload: p });
+    sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -352,7 +359,7 @@ export async function causeV2ConfirmProof(intentId: string) {
     if (hash && ownerId && walletAddress && usedContractId) {
       try { await updateOperation(ownerId, walletAddress, usedContractId, hash, "pending"); } catch { /* status check can recover by transaction hash */ }
     }
-    return fail(error, "proof.confirm");
+    return fail(error, "proof.confirm", sent);
   }
 }
 
@@ -662,34 +669,72 @@ async function prepareUsdcDonation(route: ReturnType<typeof routeCause>, wallet:
     organizerFeeStroops: split.organizer.toString(), feeStroops: intent.feeStroops, expiresAt: intent.expiresAt };
 }
 
+/** The actions whose Confirm sends one transaction for one review and saves it (saveOperation) before it is sent. */
+const REVIEWED_ACTIONS = ["donate", "submit_proof", "release", "claim_fee", "refund"] as const;
+type ReviewedAction = typeof REVIEWED_ACTIONS[number];
+
 /**
- * What a donation review this account already confirmed did, read back from the operation Confirm saved before submitting
- * it (salapi.app, 20 Dec 2026: an answer lost on the way, a Confirm sent again, a reload). Confirmed answers as Confirm did,
- * with its receipt; submitting or pending with its hash to check; failed with its hash (nothing moved). Nothing is signed
- * or sent. Null when this owner never confirmed the review, or nothing was saved for it, so nothing was submitted.
+ * What a review that was already used did, or null when it sent nothing. A Confirm that arrives again for it (its first
+ * answer was lost and the request was sent again, as on salapi.app on 20 Dec 2026, or another tab confirmed it) is answered
+ * with the operation saved before that one submission: its receipt, or its hash to check, never a refusal that invites a
+ * second one. The operation is found by the review's own transaction, so another gift to the same cause never answers.
  */
-async function earlierDonation(intentId: unknown) {
-  const intent = await readConsumedConfirmationIntent(intentId, "cause_v2_donate");
+async function earlierOperation(intentId: unknown, action: ReviewedAction) {
+  const intent = await readConsumedConfirmationIntent(intentId, `cause_v2_${action}`);
   if (!intent) return null;
+  const donate = action === "donate";
   const { data, error } = await createSupabaseAdmin().from(OP_TABLE).select("status,transaction_hash,receipt")
     .eq("owner_id", intent.ownerId).eq("wallet_address", intent.walletAddress).in("contract_id", operationContractIds())
-    .eq("action", "donate").eq("transaction_xdr", intent.transactionXdr).limit(1);
-  if (error || !Array.isArray(data)) throw new Error("Donation status could not be verified. Check it before trying again.");
+    .eq("action", action).eq("transaction_xdr", intent.transactionXdr).limit(1);
+  if (error || !Array.isArray(data)) throw new Error(unverified(action));
   const row = data[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    // Used, with nothing saved yet: the Confirm that used it may still be on its way to saving and sending. Its transaction
+    // is valid no longer than the review, so only then is "it sent nothing" known.
+    if (Date.now() < Date.parse(intent.expiresAt)) throw new Error(unverified(action));
+    return null;
+  }
   const hash = row.transaction_hash;
-  if (typeof hash !== "string" || !TX_HASH.test(hash)) throw new Error("The saved donation is invalid.");
+  if (typeof hash !== "string" || !TX_HASH.test(hash)) throw new Error("The saved transaction is invalid.");
   const link = txLink(hash);
   if (row.status === "confirmed" && record(row.receipt) && row.receipt.transactionHash === hash)
     return { ok: true as const, ...(row.receipt as { amountUsd?: unknown; asset?: unknown }), hash, link };
-  if (row.status === "failed") return { ok: false as const, pending: false as const, hash, link, error: "This donation failed. Nothing was sent." };
-  return { ok: false as const, pending: true as const, hash, link, error: `Donation status is unknown. Do not donate again. Check Testnet hash ${hash}.` };
+  if (row.status === "failed") return { ok: false as const, pending: false as const, hash, link,
+    error: donate ? "This donation failed. Nothing was sent." : "This cause transaction failed. Review and try again." };
+  return { ok: false as const, pending: true as const, hash, link, error: donate
+    ? `Donation status is unknown. Do not donate again. Check Testnet hash ${hash}.` : STILL_CONFIRMING };
+}
+const STILL_CONFIRMING = "The transaction may still be confirming. Check its on-chain status before trying again.";
+const unverified = (action: ReviewedAction) => action === "donate"
+  ? "Donation status could not be verified. Check it before trying again." : STILL_CONFIRMING;
+
+/** Uses a review up for its one submission, or answers with what it already did. */
+async function takeReview(intentId: unknown, action: ReviewedAction) {
+  try { return { intent: await consumeConfirmationIntent(intentId, `cause_v2_${action}`) }; }
+  catch (error) {
+    // Nobody is signed in any more: the review was not touched, and signing in again is what helps.
+    if (["guest", "no_wallet"].includes(String((error as { code?: unknown } | null)?.code))) throw error;
+    let earlier: Awaited<ReturnType<typeof earlierOperation>>;
+    try { earlier = await earlierOperation(intentId, action); }
+    catch { return { earlier: { ok: false as const, pending: true as const, hash: null, link: null, error: unverified(action) } }; }
+    if (earlier) return { earlier };
+    throw error;
+  }
 }
 
-/** Read-only, for a Donate screen that never got Confirm's answer: what its review did (earlierDonation), never sent again. */
+/** Read-only, for a Donate screen that never got Confirm's answer: what its review did (earlierOperation), never sent again. */
 export async function causeV2CheckDonation(intentId: unknown) {
-  try { return { ok: true as const, donation: await earlierDonation(intentId) }; }
+  try { return { ok: true as const, donation: await earlierOperation(intentId, "donate") }; }
   catch (error) { return fail(error); }
+}
+
+/** The same for the manage screen's reviews: a claim, a refund or a proof whose answer never came. */
+export async function causeV2CheckReview(intentId: unknown, actionValue: unknown) {
+  try {
+    const action = REVIEWED_ACTIONS.find(known => known === actionValue);
+    if (!action) throw new Error("Invalid Cause v2 operation.");
+    return { ok: true as const, operation: await earlierOperation(intentId, action) };
+  } catch (error) { return fail(error); }
 }
 
 /**
@@ -699,18 +744,11 @@ export async function causeV2CheckDonation(intentId: unknown) {
  * named. It is stored for this donation of the intent's own owner, and never changes what is signed or sent.
  */
 export async function causeV2ConfirmDonation(intentId: string, showUsernameValue: unknown = false) {
+  let sent = "";
   try {
     const showUsername = showUsernameValue === true;
-    let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
-    try { intent = await consumeConfirmationIntent(intentId, "cause_v2_donate"); }
-    catch (error) {
-      // A review already used is answered with what it did, never a refusal that invites a second gift.
-      let earlier: Awaited<ReturnType<typeof earlierDonation>>;
-      try { earlier = await earlierDonation(intentId); }
-      catch { return { ok: false as const, pending: true as const, hash: null, link: null, error: "Donation status could not be verified. Check it before trying again." }; }
-      if (earlier) return earlier;
-      throw error;
-    }
+    const { intent, earlier } = await takeReview(intentId, "donate");
+    if (!intent) return earlier;
     // The key Salapi holds, or for a passkey wallet the signature its owner made on wallet.salapi.app for this review.
     const confirm = await getConfirmSigning(intent);
     const signer = { publicKey: confirm.publicKey, demo: false };
@@ -747,6 +785,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       feeStroops: intent.feeStroops, amountStroops: amount.toString(), payload: p });
     // How the donor appears in Activity, keyed by this transaction. Best effort: a failure leaves them Anonymous.
     await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });
+    sent = hash;
     const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -779,7 +818,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     refreshLandingStatsAfter({ add: { kind: "gift", contractId, campaignId: campaign.id, unlisted: campaign.unlisted === true, units: amount } });
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error, "donate.confirm"); }
+  } catch (error) { return fail(error, "donate.confirm", sent); }
 }
 
 /** What holds a rated stage's payout, or its separate organizer fee, now: the day after its third rating, or a report
@@ -854,8 +893,10 @@ export async function causeV2PrepareRelease(routeIdValue: unknown, waiverOptIn: 
 }
 
 export async function causeV2ConfirmRelease(intentId: string) {
+  let sent = "";
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v2_release");
+    const { intent, earlier } = await takeReview(intentId, "release");
+    if (!intent) return earlier;
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
     const deployment = causeV2DeploymentByContract(p?.contractId);
@@ -901,6 +942,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "release", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -920,7 +962,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
       action: "release", kycMode: p.kycMode, transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error, "release.confirm"); }
+  } catch (error) { return fail(error, "release.confirm", sent); }
 }
 
 /** What a release moves out of escrow: the stage's gross, less the organizer fee on K14's split-claims contract
@@ -967,8 +1009,10 @@ export async function causeV2PrepareClaimFee(routeIdValue: unknown, stageValue: 
 }
 
 export async function causeV2ConfirmClaimFee(intentId: string) {
+  let sent = "";
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v2_claim_fee");
+    const { intent, earlier } = await takeReview(intentId, "claim_fee");
+    if (!intent) return earlier;
     const signer = await getAuthenticatedSigner(intent.ownerId);
     const p = record(intent.payload) ? intent.payload : null;
     const deployment = causeV2DeploymentByContract(p?.contractId);
@@ -989,6 +1033,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "claim_fee", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -996,15 +1041,12 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
       return { ok: false as const, pending: result.pending, hash, link: txLink(hash), error: result.error };
     }
     const after = await readCauseV2Campaign(deployment, campaign.id);
-    if (after.campaign.feeClaims?.[stageIndex] === null) {
-      await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "pending");
-      return { ok: false as const, pending: true, hash, link: txLink(hash), error: "Fee claim confirmed; ledger state is still syncing." };
-    }
+    if (after.campaign.feeClaims?.[stageIndex] === null) throw new Error("Fee claim confirmed; ledger state is still syncing.");
     const receipt = { campaignId: campaign.id, stageIndex, amountStroops: p.amountStroops, creator: campaign.config.creator,
       action: "claim_fee", transactionHash: result.hash, transactionLink: txLink(result.hash) };
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error, "claim_fee.confirm"); }
+  } catch (error) { return fail(error, "claim_fee.confirm", sent); }
 }
 
 export async function causeV2PrepareRefund(routeIdValue: unknown) {
@@ -1014,6 +1056,7 @@ export async function causeV2PrepareRefund(routeIdValue: unknown) {
     const { contractId, campaign } = await readCauseV2Campaign(route.deployment, route.id);
     if (campaign.state !== "Refundable") throw new Error("Donor refunds are not open for this cause.");
     const contribution = await readContract(contractId, "contribution", [sc.u64(BigInt(campaign.id)), sc.addr(wallet.address)]);
+    if (record(contribution) && contribution.refunded === true) throw new Error("Your refund from this cause was already sent to your wallet.");
     if (!record(contribution) || contribution.refunded !== false || !Array.isArray(contribution.gross_stages)
       || contribution.gross_stages.length !== campaign.stages.length || !contribution.gross_stages.every(value => typeof value === "bigint"))
       throw new Error("This wallet has no refundable cause allocation.");
@@ -1034,8 +1077,10 @@ export async function causeV2PrepareRefund(routeIdValue: unknown) {
 }
 
 export async function causeV2ConfirmRefund(intentId: string) {
+  let sent = "";
   try {
-    const intent = await consumeConfirmationIntent(intentId, "cause_v2_refund");
+    const { intent, earlier } = await takeReview(intentId, "refund");
+    if (!intent) return earlier;
     // Signed as a donation is (causeV2ConfirmDonation): Salapi's key, or the passkey's signature over this review.
     const confirm = await getConfirmSigning(intent);
     const signer = { publicKey: confirm.publicKey, demo: false };
@@ -1061,6 +1106,7 @@ export async function causeV2ConfirmRefund(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "refund", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: amount.toString(), payload: p });
+    sent = hash;
     const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
@@ -1074,15 +1120,16 @@ export async function causeV2ConfirmRefund(intentId: string) {
     await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, "confirmed", receipt);
     refreshLandingStatsAfter();
     return { ok: true as const, ...receipt, hash: result.hash, link: txLink(result.hash) };
-  } catch (error) { return fail(error, "refund.confirm"); }
+  } catch (error) { return fail(error, "refund.confirm", sent); }
 }
 
 export async function causeV2CheckOperation(transactionHashValue: unknown) {
+  let sent = "";
   try {
     const wallet = await getConfirmationWallet();
     if (typeof transactionHashValue !== "string" || !/^[a-f0-9]{64}$/.test(transactionHashValue)) throw new Error("Invalid cause transaction hash.");
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
-      .select("owner_id,wallet_address,contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
+      .select("owner_id,wallet_address,contract_id,campaign_id,action,status,transaction_hash,transaction_xdr,payload,receipt")
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", operationContractIds())
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
@@ -1095,11 +1142,13 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
     if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)),
       shown: data.action === "donate" ? await causeV2DonorShown({ ownerId: wallet.ownerId, contractId, transactionHash: String(data.transaction_hash) }) : null };
     if (data.status === "failed") return { ok: false as const, error: "This cause transaction failed. Review and try again.", hash: data.transaction_hash };
-    const status = await submittedTransactionStatus(String(data.transaction_hash));
+    const stored = String(data.transaction_hash);
+    const status = await submittedTransactionStatus(stored, preparedMaxTime(String(data.transaction_xdr)));
     if (!status.ok) {
-      if (!status.pending) await updateOperation(wallet.ownerId, wallet.address, contractId, String(data.transaction_hash), "failed");
-      return { ok: false as const, pending: status.pending, error: status.error, hash: data.transaction_hash, link: txLink(String(data.transaction_hash)) };
+      if (!status.pending) await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "failed");
+      return { ok: false as const, pending: status.pending, error: status.error, hash: data.transaction_hash, link: txLink(stored) };
     }
+    sent = stored;
     const campaignId = String(data.campaign_id);
     const { campaign } = await readCauseV2Campaign(deployment, campaignId);
     const payload = record(data.payload) ? data.payload : {};
@@ -1153,11 +1202,11 @@ export async function causeV2CheckOperation(transactionHashValue: unknown) {
       if (!record(contribution) || contribution.refunded !== true) throw new Error("Refund transaction is still syncing.");
       receipt = { campaignId, amountStroops: payload.amountStroops, action: "refund", transactionHash: status.hash, transactionLink: txLink(status.hash) };
     } else throw new Error("This transaction is not a Cause v2 operation.");
-    await updateOperation(wallet.ownerId, wallet.address, contractId, status.hash, "confirmed", receipt);
+    await updateOperation(wallet.ownerId, wallet.address, contractId, stored, "confirmed", receipt);
     // A gift or refund changes the landing's figures; reconciled late, it still updates them now.
     if (receipt.action === "donate" || receipt.action === "refund") refreshLandingStatsAfter();
     return { ok: true as const, routeId, receipt, hash: status.hash, link: txLink(status.hash) };
-  } catch (error) { return fail(error); }
+  } catch (error) { return fail(error, undefined, sent); }
 }
 
 export async function causeV2ReadPendingOperation(routeIdValue: unknown, actionValue: unknown) {
@@ -1295,7 +1344,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     if (typeof transactionHashValue !== "string" || !TX_HASH.test(transactionHashValue))
       throw new Error("Invalid cause transaction hash.");
     const { data, error } = await createSupabaseAdmin().from(OP_TABLE)
-      .select("contract_id,campaign_id,action,status,transaction_hash,payload,receipt")
+      .select("contract_id,campaign_id,action,status,transaction_hash,transaction_xdr,payload,receipt")
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).in("contract_id", operationContractIds())
       .eq("transaction_hash", transactionHashValue).maybeSingle();
     if (error || !record(data)) throw new Error("Cause transaction could not be found for this account.");
@@ -1309,7 +1358,7 @@ export async function causeV2CheckManageAction(transactionHashValue: unknown) {
     if (data.status === "confirmed") return { ok: true as const, routeId, receipt: data.receipt, hash: stored, link: txLink(stored) };
     if (data.status === "failed") return { ok: false as const, failed: true as const, hash: stored,
       error: "The cause setting transaction failed. Refresh settings before retrying." };
-    const status = await submittedTransactionStatus(stored);
+    const status = await submittedTransactionStatus(stored, preparedMaxTime(String(data.transaction_xdr)));
     if (!status.ok) {
       await updateOperation(wallet.ownerId, wallet.address, contractId, stored, status.pending ? "pending" : "failed");
       if (status.pending) return { ok: false as const, pending: true as const, hash: stored, link: txLink(stored),

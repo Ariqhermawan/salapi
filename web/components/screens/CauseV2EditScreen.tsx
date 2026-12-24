@@ -139,14 +139,14 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
       if (cancelled) return;
       if (!result) { setPendingNote(c("Transaction status is temporarily unavailable. Do not submit again.")); timer = setTimeout(() => void check(), 5000); return; }
       if (result.ok) { setPendingHash(""); setPendingLink(""); setPendingNote(""); done(c("Cause updated")); return; }
-      if ("failed" in result && result.failed) { setPendingHash(""); setPendingLink(""); setPendingNote(""); setError(result.error); router.refresh(); return; }
+      if ("failed" in result && result.failed) { setPendingHash(""); setPendingLink(""); setPendingNote(""); setError(causeOrganizerText(locale, result.error)); router.refresh(); return; }
       if ("link" in result && result.link) setPendingLink(result.link);
       setPendingNote(result.error);
       timer = setTimeout(() => void check(), 5000);
     };
     void check();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [pendingHash, c, done, router]);
+  }, [pendingHash, c, done, router, locale]);
 
   // Source EditGoal32c: a recurring cause's goal is fixed by its stages, and the goal closes with the window.
   useEffect(() => {

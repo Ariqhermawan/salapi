@@ -3,6 +3,7 @@
 // Isolated fixtures only: a fake RPC, keys made here, nothing leaves the process.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { appRequire } from "./app-require.ts";
 import * as sdk from "@stellar/stellar-sdk";
 import { Keypair, Memo, Networks, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -15,7 +16,7 @@ const exchange = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 92));
 const feeWallet = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 93));
 
 type MemoType = "none" | "text" | "id";
-type Result = { ok: boolean; hash?: string; error?: string };
+type Result = { ok: boolean; pending?: boolean; hash?: string | null; link?: string | null; error?: string };
 type Api = {
   prepareUsdcPaymentAs(source: string, destination: string, amountUnits: string, feeDestination: string, feeUnits: string, memoType: MemoType, memo: string): Promise<{ transactionXdr: string; feeStroops: string }>;
   submitPreparedUsdcPaymentAs(secret: string, xdr: string, expected: Record<string, string>): Promise<Result>;
@@ -108,7 +109,7 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
   const line = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, balance: "50.0000000",
     selling_liabilities: "0.0000000", buying_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true };
   const world = (custody: "server" | "turnkey") => {
-    const db = createMemorySupabase();
+    const db = createMemorySupabase(), session = { on: true };
     db.memory.rows("wallets").push({ user_id: owner, public_key: user.publicKey(), custody, secret_cipher: user.secret(),
       ...(custody === "turnkey" ? { signer_public_key: passkey.publicKey(), turnkey_sub_org_id: "org" } : {}) });
     const load = appRequire({ stubs: {
@@ -118,7 +119,7 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
       "@/lib/server/walletActivityWithdrawal": { recordWalletWithdrawalLabel: async () => true },
       "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
       "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
-      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: owner, is_anonymous: false } }, error: null }) } }) },
+      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: session.on ? { id: owner, is_anonymous: false } : null }, error: null }) } }) },
     }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout() {},
       fetch: async (url: string) => {
         const address = decodeURIComponent(url.split("/accounts/")[1] ?? "");
@@ -132,7 +133,7 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
     const { verifiesPreparedTransaction } = load<typeof import("../lib/server/stellar.ts")>("@/lib/server/stellar");
     const reviews = () => db.memory.rows("wallet_confirmation_intents");
     const { USDC_WITHDRAWAL_FEE_WALLET: feeTo } = load<typeof import("../lib/usdc.ts")>("@/lib/usdc");
-    return { actions, reviews, feeTo, async review() {
+    return { actions, reviews, feeTo, session, async review() {
       const prepared = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc: "5", memoType: "text", memo: "104729" });
       assert.equal(prepared.ok, true, prepared.error);
       return prepared.intentId!;
@@ -155,7 +156,13 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
   assert.ok(passkey.verify(transaction.hash(), transaction.signatures[0].signature as unknown as Buffer));
   assert.deepEqual(transaction.operations.map(operation => operation.type === "payment" && [operation.destination, operation.amount]),
     [[exchange.publicKey(), "4.7500000"], [feeTo, "0.2500000"]]);
-  assert.equal((await actions.confirmWalletUsdcWithdrawal(id)).ok, false); assert.equal(sent.length, before + 1, "a review is used once");
+  // The same Confirm once more (its first answer was lost on the way): that one payment, still to be checked, and nothing
+  // is sent. An answer without `pending` made the screen offer "Try again", so the money could leave twice.
+  const again = await actions.confirmWalletUsdcWithdrawal(id);
+  assert.deepEqual([again.ok, again.pending, again.hash], [false, true, done.hash]); assert.ok(again.link!.endsWith(done.hash!));
+  assert.ok(Object.hasOwn(WALLET_PARITY_COPY, again.error!), "said in the user's language");
+  assert.equal(sent.length, before + 1, "a review is used once");
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(randomUUID())).pending, undefined, "a review that was never used names no payment");
 
   // A saved signature that is not over this transaction moves nothing, whatever the row says.
   const second = await review();
@@ -163,6 +170,11 @@ test("a passkey wallet withdraws only with its owner's signature over that revie
   assert.equal((await actions.confirmWalletUsdcWithdrawal(second)).ok, false); assert.equal(sent.length, before + 1);
 
   const server = world("server"), plain = await server.review();
+  // Signed out before Confirm: no payment to check is named, and the review stays open.
+  server.session.on = false;
+  const guest = await server.actions.confirmWalletUsdcWithdrawal(plain);
+  assert.deepEqual([guest.ok, guest.pending, server.reviews()[0].consumed_at, sent.length], [false, undefined, null, before + 1]);
+  server.session.on = true;
   assert.equal(await server.approve(plain, passkey), false, "no passkey signs for a server wallet");
   assert.equal((await server.actions.confirmWalletUsdcWithdrawal(plain)).ok, true); assert.equal(sent.length, before + 2);
   assert.ok(user.verify(sent.at(-1)!.hash(), sent.at(-1)!.signatures[0].signature as unknown as Buffer));
