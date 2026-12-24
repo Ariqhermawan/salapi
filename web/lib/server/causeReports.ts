@@ -10,6 +10,7 @@ import {
   isReportScopeId, isReportUuid, isVaultNgoReport, reportDetails, ownCauseReportsEnvelope, validCauseReportEvidencePath,
   purgeCauseReportCandidates, VAULT_REPORT_SCOPE, type CauseReportStatus,
 } from "@/lib/cause-reports";
+import { ledgerMs } from "@/lib/ledger-time";
 import { isLocalPreview } from "@/lib/local-preview";
 import { SUPABASE_URL, supabaseAdminConfigured, supabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -325,6 +326,17 @@ export async function getCauseReportForModerators(reportId: unknown) {
     const report = moderatorProjection(data as StoredReport);
     return report ? { ok: true as const, report } : unavailable();
   } catch { return unavailable(); }
+}
+
+/** When the Cause v5 cause a report names was launched, in ms: a report from before that is about another cause
+ *  (lib/server/causeV5Views.ts readCauseV5Reports). Null when it names no Cause v5 cause, or that cause cannot be read now. */
+export async function reportedCauseV5LaunchedAt(causeId: string): Promise<number | null> {
+  const id = causeReportDeployment(causeId) === "v5" ? causeReportCampaignId(causeId) : null;
+  if (id === null) return null;
+  try {
+    const read = await readCauseV5(BigInt(id));
+    return read && ledgerMs(read.campaign.createdAt);
+  } catch { return null; }
 }
 
 export async function transitionCauseReport(input: {

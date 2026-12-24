@@ -21,6 +21,7 @@ import { PRIVATE_KEYS, readCached, writeCached } from "@/lib/ui/private-cache";
 import { privateCacheOwner } from "@/lib/ui/private-read";
 import { inboxCopy } from "@/lib/i18n/inbox";
 import { anonymousTip, contextTitle } from "@/lib/activity-receipt";
+import { hiddenVaultRoute, partnerWalletPath, VAULT_HIDDEN } from "@/lib/vault-key";
 import styles from "./NotificationsScreen.module.css";
 
 const labels = {
@@ -48,7 +49,8 @@ type Report = {
 };
 type CauseReportsRead = { ok: true; ownerId: string; reports: Report[] };
 type WalletActivityRead = Extract<WalletActivityResult, { ok: true }>;
-type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string; kind: InboxKind; unread?: boolean };
+/** `href` is null for a row whose page does not open for its reader. */
+type InboxEntry = { id: string; createdAt: string; title: string; subtitle: string; href: string | null; kind: InboxKind; unread?: boolean };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const REPORT_REASONS = ["fraud", "scam", "misleading_story", "money_not_used", "other"];
@@ -181,9 +183,9 @@ function inboxEntries(activity: WalletActivityRead | null, reports: CauseReports
     id: `report:${report.id}`,
     createdAt: report.statusUpdatedAt,
     title: text.report[report.status],
-    // A Disaster Vault NGO report has no cause: it names the wallet and opens its NGO page.
+    // A Disaster Vault NGO report has no cause: it names the wallet and opens its NGO page, while that page is open.
     ...report.causeId === VAULT_REPORT_SCOPE
-      ? { subtitle: text.ngo.replace("{id}", `${report.subjectId.slice(0, 6)}…${report.subjectId.slice(-4)}`), href: `/ngo/${report.subjectId}` }
+      ? { subtitle: text.ngo.replace("{id}", `${report.subjectId.slice(0, 6)}…${report.subjectId.slice(-4)}`), href: hiddenVaultRoute(partnerWalletPath(report.subjectId), VAULT_HIDDEN) ? null : partnerWalletPath(report.subjectId) }
       : { subtitle: text.cause.replace("{id}", report.causeId), href: `/cause/${report.causeId}` },
     kind: "report",
   });
@@ -243,6 +245,12 @@ const FEED_ICON: Record<InboxKind, typeof RiMegaphoneLine> = {
   rate: RiStarLine, live: RiMegaphoneLine, proof: RiFileUploadLine, refund: RiRefund2Line,
 };
 
+/** A row of the inbox: a link to what it is about, or, with nowhere to go, the same words in the same place. */
+function EntryRow({ entry, open, className, children }: { entry: InboxEntry; open: string; className: string; children: ReactNode }) {
+  return entry.href ? <Link className={className} href={entry.href} aria-label={`${entry.title}. ${open}`}>{children}</Link>
+    : <div className={className}>{children}</div>;
+}
+
 type WebFilter = "all" | "payments" | "causes";
 const WEB_FILTERS = ["all", "payments", "causes"] as const;
 /** Which filter of the web rail a kind falls under: money that moved in or out of the wallet is Payments, a gift to a
@@ -299,15 +307,15 @@ export function WebNotifications({ copy, locale, onBack, guest, loading, pending
             <ul className={styles.webList}>{group.entries.map(entry => {
               const Icon = FEED_ICON[entry.kind];
               return <li key={entry.id}>
-                <Link className={styles.webRow} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>
+                <EntryRow className={styles.webRow} entry={entry} open={copy.open}>
                   <span className={styles.webIcon} data-filter={KIND_FILTER[entry.kind] ?? undefined} aria-hidden="true"><Icon size={22} /></span>
                   <span className={styles.webText}>
                     <strong>{entry.title}</strong>
                     <span>{entry.subtitle}</span>
                   </span>
                   <span className={styles.webTime}>{entry.unread ?? isNewNotice(entry.createdAt, seenAt) ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale]} /> : null}<time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale)}</time></span>
-                  <RiArrowRightSLine className={styles.webChev} size={20} aria-hidden="true" />
-                </Link>
+                  {entry.href ? <RiArrowRightSLine className={styles.webChev} size={20} aria-hidden="true" /> : null}
+                </EntryRow>
               </li>;
             })}</ul>
           </section>)}
@@ -436,15 +444,15 @@ export default function NotificationsScreen() {
           <ul className={`${styles.list} sl-stagger`}>{group.entries.map(entry => {
             const Icon = FEED_ICON[entry.kind];
             return <li className={styles.item} key={entry.id}>
-              <Link className={styles.row} href={entry.href} aria-label={`${entry.title}. ${copy.open}`}>
+              <EntryRow className={styles.row} entry={entry} open={copy.open}>
                 <span className={styles.icon} aria-hidden="true"><Icon size={20} /></span>
                 <span className={styles.itemText}>
                   <strong className={styles.title}>{entry.title}</strong>
                   <span className={styles.subtitle}>{entry.subtitle}</span>
                 </span>
                 <span className={styles.time}><time dateTime={entry.createdAt}>{inboxTime(entry.createdAt, locale as Locale)}</time>{entry.unread ?? isNewNotice(entry.createdAt, seenAt) ? <span className={styles.unread} role="img" aria-label={unreadLabels[locale as Locale]} /> : null}</span>
-                <span className={styles.chev} aria-hidden="true"><RiArrowRightSLine size={18} /></span>
-              </Link>
+                <span className={styles.chev} aria-hidden="true">{entry.href ? <RiArrowRightSLine size={18} /> : null}</span>
+              </EntryRow>
             </li>;
           })}</ul>
         </section>)}
