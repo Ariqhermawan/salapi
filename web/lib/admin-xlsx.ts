@@ -74,8 +74,8 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
       text(user.email ?? ""),
       fromLookup(username, handle => text(`@${handle}`)),
       fromLookup(wallet, address => text(address, MONO)),
-      // An account Testnet doesn't know (yet) has sent nothing.
-      fromLookup(sentTx, count => num(count, INTEGER), num(0, INTEGER)),
+      // An account without a wallet has sent nothing; one that joined after the snapshot is not counted yet, which is not 0.
+      sentTx.status === "later" ? text("belum dihitung") : fromLookup(sentTx, count => num(count, INTEGER), num(0, INTEGER)),
       text(providerLabel(user)),
       num(excelWib(user.last_sign_in_at), DATETIME),
       adminIds.has(user.id.toLowerCase()) ? text("Ya") : null,
@@ -87,6 +87,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
   });
 
   const months = new Map<string, { accounts: number; tx: number }>();
+  const snapshotAt = rows.find(row => row.sentTxAt)?.sentTxAt, later = rows.filter(row => row.sentTx.status === "later").length;
   let totalTx = 0, failedTx = 0;
   for (const { user, sentTx } of rows) {
     const key = Number.isFinite(Date.parse(user.created_at)) ? wibMonth(user.created_at) : "";
@@ -103,6 +104,8 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     [],
     [text("Total akun asli", LABEL), num(rows.length, INTEGER)],
     [text("Total tx terkirim", LABEL), num(totalTx, INTEGER)],
+    ...(snapshotAt ? [[text("Tx dari snapshot (WIB)", LABEL), num(excelWib(snapshotAt), DATETIME)]] : []),
+    ...(later ? [[text("Akun daftar setelah snapshot", LABEL), num(later, INTEGER)]] : []),
     ...(failedTx ? [[text("Akun dengan tx gagal dimuat", LABEL), num(failedTx, INTEGER)]] : []),
     ...(identity ? [[text("Akun terverifikasi", LABEL), identity.checks ? num(rows.filter(row => row.user.check === "approved").length, INTEGER) : failed],
       [text("Wallet passkey", LABEL), identity.passkeys ? num(rows.filter(row => row.user.passkey).length, INTEGER) : failed]] : []),
