@@ -187,10 +187,12 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
   };
   // A page link in the popup (its title, Full page, See all comments, View profile) closes the popup first, then opens
   // the page (owner, 16 Dec 2026: the popup stayed on top for a moment while the cause page
-  // loaded; 17 Dec: it stayed over the organizer's profile).
+  // loaded; 17 Dec: it stayed over the organizer's profile). While a gift is on its way they open nothing, like X and Esc:
+  // the page would take the donation frame with it. A new tab always opens.
   const openPage = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || locked()) return;
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (locked()) return;
     leaving.current = true;
     shut();
     router.push(event.currentTarget.getAttribute("href") ?? homeCauseHref(cause.id));

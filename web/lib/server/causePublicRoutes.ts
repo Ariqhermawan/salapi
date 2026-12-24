@@ -236,7 +236,8 @@ export async function causeRecentDonationsGET(request: Request, key: CauseV2Rout
   if (!ids || rows.length && ids.length !== 1) return Response.json({ ok: false, error: "Invalid recent donations request." }, { status: 400, headers: noSniff });
   const deployment = causeDeployment(key);
   if (!deployment) return unpinned(noSniff);
-  // The page holds no viewer data (Anonymous unless opted in, no address, owner or hash), so one copy serves everyone.
+  // The page holds no viewer data (Anonymous unless opted in, no address or owner), so one copy serves everyone. With
+  // `rows` each gift comes under its transaction hash, an Anonymous one too (lib/cause-v2-recent-donations.ts).
   const { harness, phase } = await requestPhase();
   if (!(key === "v5" ? causeV5Listing().listed : causeDeploymentListed(deployment, phase)))
     return Response.json({ ok: true, page: { deployment: key, now: "0", causes: [] } }, { status: 200, headers: harness ? noSniff : edge(noSniff) });

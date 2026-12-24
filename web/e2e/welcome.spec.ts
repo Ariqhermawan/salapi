@@ -318,6 +318,55 @@ test.describe("phone, Quick donate", () => {
     await page.getByTestId("welcome-cause-title").click();
     await expect(page.getByTestId("welcome-sheet").getByRole("region", { name: "Photo 3 of 3" })).toBeVisible();
   });
+
+  // 25 Dec 2026: only the name gives way in a gift's row, and Tagalog's long dates left it 0 px at 360 with the amount
+  // printed over the date. A date with no room beside the sentence goes under it, over the photos and in the story.
+  for (const width of [360, 390]) test(`a gift's name, amount and date are readable in every language at ${width} px`, async ({ page, baseURL }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await welcomeHome(page, baseURL!);
+    await page.route("**/api/public/cause-campaign-v3/recent-donations*", route => {
+      const now = Math.floor(Date.now() / 1000);
+      const row = (id: string, amountStroops: string, ago: number, handle?: string) => ({ id, amountStroops, createdAt: String(now - ago),
+        display: handle ? { kind: "public_handle", handle } : { kind: "anonymous" } });
+      // The strip's two rows of one cause: the short name first in one, the longest a username can be in the other.
+      return route.fulfill({ json: { ok: true, page: { now: String(now), causes: [
+        { id: "14", recentDonors: [row("1", "250000000", 50 * 60, "jimmyansyah"), row("2", "1250000000", 9 * 3600)] },
+        { id: "21", recentDonors: [row("1", "12345600000", 50 * 60, "a_very_long_username_for_a_donor"), row("2", "250000000", 26 * 3600, "rina")] }] } } });
+    });
+    for (const locale of ["en", "id", "tl", "vi"]) for (const id of ["14", "21"]) {
+      await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+      await page.goto("/app");
+      const title = page.getByTestId("welcome-cause-title");
+      await expect(title).toBeVisible({ timeout: 15_000 });
+      if (id === "21") await expect(async () => {
+        if (!/Gloves/.test(await title.innerText())) await page.getByTestId("welcome-up-next").click({ timeout: 2_000 });
+        await expect(title).toContainText("Gloves", { timeout: 2_000 });
+      }).toPass({ timeout: 15_000 });
+      await title.click();
+      for (const where of ["photos", "story"]) {
+        if (where === "story") await page.getByTestId("welcome-sheet-read-story").click();
+        const box = page.getByTestId("welcome-sheet").getByTestId("web-quick-recent");
+        await expect(box.locator("li")).toHaveCount(2);
+        const rows = await box.evaluate(node => [...node.querySelectorAll("li")].map(li => {
+          const rect = (element: Element) => element.getBoundingClientRect();
+          const [name, sum, time] = ["b", "em", "time"].map(tag => rect(li.querySelector(tag)!));
+          return { text: li.innerText, name: name.width, face: rect(li.children[0]).right, line: rect(li.children[1]).left, sum: sum.right, sumFoot: sum.bottom,
+            time: time.left, timeTop: time.top, timeRight: time.right, timeFoot: time.bottom, foot: rect(li).bottom, edge: rect(node).right };
+        }));
+        for (const row of rows) {
+          const at = `${locale}, ${where}: ${row.text}`;
+          expect(row.name, `${at}: the name is gone`).toBeGreaterThan(24);
+          expect(row.line, `${at}: the face covers the name`).toBeGreaterThanOrEqual(row.face);
+          expect(row.sum, `${at}: the amount is cut`).toBeLessThanOrEqual(row.edge);
+          expect(row.sum <= row.time || row.sumFoot <= row.timeTop + 1, `${at}: the date covers the amount`).toBe(true);
+          expect(row.timeRight, `${at}: the date is cut`).toBeLessThanOrEqual(row.edge);
+          expect(row.timeFoot, `${at}: the date runs into the next row`).toBeLessThanOrEqual(row.foot);
+        }
+      }
+    }
+  });
 });
 
 // Welcome A v2 mockup (Ariq, 19 Dec 2026): under reduced motion the story stands still with its pill reading Play, and a
