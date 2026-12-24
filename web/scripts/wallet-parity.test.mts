@@ -217,7 +217,7 @@ test("Withdraw says it is checking the balance once, and names the sender and th
   const withdraw = readFileSync(new URL("../components/screens/UsdcWithdrawScreen.tsx", import.meta.url), "utf8");
   assert.equal((withdraw.match(/w\("Checking your USDC balance…"\)/g) ?? []).length, 1);
   assert.match(withdraw, /name: `@\$\{handle\}`, you: w\("You"\)/);
-  assert.match(withdraw, /sentMemo \? ` · \$\{w\("Memo"\)\.toLowerCase\(\)\} \$\{sentMemo\}` : ""/);
+  assert.match(withdraw, /receipt\.memo \? ` · \$\{w\("Memo"\)\.toLowerCase\(\)\} \$\{receipt\.memo\}` : ""/);
   assert.doesNotMatch(withdraw, /feeAddress/);
   assert.equal(walletText("id", "Withdraw"), "Tarik dana");
   assert.equal(walletText("id", "Add money"), "Isi saldo");

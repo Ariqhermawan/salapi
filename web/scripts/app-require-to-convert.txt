@@ -76,7 +76,6 @@ scripts/vault-campaign-media.test.mts
 scripts/wallet-activity-context.test.mts
 scripts/wallet-activity-grant.test.mts
 scripts/wallet-activity-identity.test.mts
-scripts/wallet-activity-withdrawal.test.mts
 scripts/wallet-activity.test.mts
 scripts/wallet-parity.test.mts
 scripts/wallet-readiness.test.mts

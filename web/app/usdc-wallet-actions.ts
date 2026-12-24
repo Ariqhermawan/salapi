@@ -1,6 +1,7 @@
 "use server";
 
 import { Networks, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import { CONFIRMATION_INTENT_TTL_SECONDS } from "@/lib/confirmation-intent";
 import { isLocalPreview } from "@/lib/local-preview";
 import { isPasskeyRefusal, PASSKEY_SIGNATURE_NEEDED, PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { STELLAR_TESTNET_USDC, USDC_WITHDRAWAL_FEE_WALLET, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
@@ -10,15 +11,19 @@ import { assertStellarTestnet, hasNetworkFeeBalance, readTestnetAccount, readTes
 import { cachedRead, READ_TTL } from "@/lib/server/shortReadCache";
 import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { claimUsdcGrantFor, usdcGrantStatusFor, type UsdcGrantPublicStatus } from "@/lib/server/usdcGrants";
-import { networkFeeSponsored, prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, txLink } from "@/lib/server/stellar";
+import { networkFeeSponsored, prepareUsdcPaymentAs, setupUsdcTrustlineAs, submitPreparedUsdcPaymentAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 import { recordWalletWithdrawalLabel } from "@/lib/server/walletActivityWithdrawal";
+import { preparedMaxTime } from "@/lib/transaction-receipt";
 import {
   cancelConfirmationIntent,
   consumeConfirmationIntent,
   createConfirmationIntent,
   getConfirmationWallet,
   readConsumedConfirmationIntent,
+  settleConfirmationIntent,
   TOO_MANY_REVIEWS,
+  unsettledConfirmationIntents,
+  type UsedConfirmationIntent,
 } from "@/lib/server/confirmationIntent";
 
 const MAX_USDC_UNITS = 9_223_372_036_854_775_807n;
@@ -195,6 +200,66 @@ export async function enableWalletUsdc() {
   }
 }
 
+const STILL_UNKNOWN = "The transaction status is still unknown. Do not send it again; check the Testnet transaction.";
+const NOTHING_SENT = "This withdrawal did not go through. Nothing was sent, so you can try again.";
+const NOT_SENT = { ok: false as const, error: NOTHING_SENT };
+
+/** A confirmed withdrawal nobody knows the result of yet: its review, and the reviewed transaction's own hash. When Salapi
+ *  paid the fee, Horizon and Stellar Expert find the payment by that hash too. */
+function unknownWithdrawal(intent: { id: string; transactionXdr: string }) {
+  const hash = Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex");
+  return { ok: false as const, pending: true as const, intentId: intent.id, hash, link: txLink(hash), error: STILL_UNKNOWN };
+}
+
+/** The receipt of a withdrawal Stellar confirmed. `at` is when it was confirmed here, in ms. */
+async function withdrawalReceipt(intent: { ownerId: string }, payload: UsdcWithdrawalPayload, hash: string, at: number) {
+  return { ok: true as const, hash, link: txLink(hash), at, recipient: payload.recipient, memo: payload.memo,
+    amountUsdc: usdcUnitsToAmount(payload.amountUnits), feeUsdc: usdcUnitsToAmount(payload.feeUnits), feeDestination: payload.feeDestination,
+    receiveUsdc: usdcUnitsToAmount(BigInt(payload.amountUnits) - BigInt(payload.feeUnits)),
+    activityLabelSaved: await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash }) };
+}
+
+/**
+ * What became of a confirmed withdrawal, read from Stellar by its own hash; nothing is ever signed or sent from here. Only
+ * three things say that no money left: it ended before it was sent, Stellar refused it, or its last valid second is over
+ * and Horizon, by then far enough past it, does not know it (submittedTransactionStatus). Everything else is still unknown.
+ */
+async function withdrawalResult(intent: UsedConfirmationIntent) {
+  if (intent.landed === false) return NOT_SENT;
+  const unknown = unknownWithdrawal(intent), result = await submittedTransactionStatus(unknown.hash, preparedMaxTime(intent.transactionXdr));
+  if (!result.ok && result.pending) return unknown;
+  if (intent.landed === null) await settleConfirmationIntent(intent.id, result.ok);
+  // The review is dated by its expiry: it was confirmed within these two minutes.
+  return result.ok ? withdrawalReceipt(intent, intent.payload as UsdcWithdrawalPayload, result.hash, Date.parse(intent.expiresAt) - CONFIRMATION_INTENT_TTL_SECONDS * 1000) : NOT_SENT;
+}
+
+/** This person's withdrawal whose result is still unknown, besides `own`. While there is one, on any tab or device, no
+ *  other is prepared or sent. Throws when that cannot be read, so nobody takes it for "none". */
+async function unresolvedWithdrawal(own?: string) {
+  const earlier = (await unsettledConfirmationIntents("wallet_usdc_withdrawal")).filter(intent => intent.id !== own);
+  for (const result of await Promise.all(earlier.map(withdrawalResult))) if (!result.ok && "pending" in result) return result;
+  return null;
+}
+
+/**
+ * Withdraw asks this when it opens and on "Check again". With the review it confirmed and got no answer for: what became
+ * of it. A review no Confirm reached is ended here, so one still on its way can send nothing afterwards. Without one, or
+ * with another account's: this person's unresolved withdrawal from another tab or device, or null.
+ */
+export async function checkWalletUsdcWithdrawal(intentId?: string) {
+  if (isLocalPreview) return null;
+  try {
+    if (intentId !== undefined) {
+      if (await cancelConfirmationIntent(intentId, "wallet_usdc_withdrawal")) return NOT_SENT;
+      const intent = await readConsumedConfirmationIntent(intentId, "wallet_usdc_withdrawal");
+      if (intent) return await withdrawalResult(intent);
+    }
+    return await unresolvedWithdrawal();
+  } catch {
+    return intentId === undefined ? null : { ok: false as const, pending: true as const, intentId, hash: null, link: null, error: STILL_UNKNOWN };
+  }
+}
+
 /** Prepare an exact USDC payment. No token moves until its owner confirms the saved intent. */
 export async function prepareWalletUsdcWithdrawal(input: {
   recipient: unknown;
@@ -225,6 +290,8 @@ export async function prepareWalletUsdcWithdrawal(input: {
     const feeDestination = withdrawalFeeWallet();
     if (!feeDestination) return { ok: false as const, error: "USDC withdrawals are unavailable because the fee wallet address is invalid." };
     if (recipient === feeDestination) return { ok: false as const, error: "Choose a wallet other than the withdrawal fee wallet." };
+    const unresolved = await unresolvedWithdrawal();
+    if (unresolved) return unresolved;
     await assertStellarTestnet();
     const [senderAccount, recipientAccount, feeAccount] = await Promise.all([
       readTestnetAccount(wallet.address), readTestnetAccount(recipient), readTestnetAccount(feeDestination),
@@ -278,8 +345,6 @@ export async function prepareWalletUsdcWithdrawal(input: {
   }
 }
 
-const STILL_UNKNOWN = "The transaction status is still unknown. Do not send it again; check the Testnet transaction.";
-
 /**
  * A Confirm that arrives again for a review already used: its first answer was lost and the request came again, or another
  * tab confirmed it. It is answered with that one payment, still to be checked, as Send does (earlierSendSubmission in
@@ -289,17 +354,17 @@ async function earlierWithdrawal(intentId: string) {
   try {
     const intent = await readConsumedConfirmationIntent(intentId, "wallet_usdc_withdrawal");
     if (!intent) return null;
-    // The reviewed transaction's own hash. When Salapi paid the fee, Horizon and Stellar Expert find the payment by it too.
-    const hash = Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex");
-    return { ok: false as const, pending: true as const, hash, link: txLink(hash), error: STILL_UNKNOWN };
+    return intent.landed === false ? NOT_SENT : unknownWithdrawal(intent);
   } catch {
-    return { ok: false as const, pending: true as const, hash: null, link: null, error: STILL_UNKNOWN };
+    return { ok: false as const, pending: true as const, intentId, hash: null, link: null, error: STILL_UNKNOWN };
   }
 }
 
 /** Consume a one-use reviewed intent and submit only its exact USDC payment. */
 export async function confirmWalletUsdcWithdrawal(intentId: string) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot submit Testnet withdrawals." };
+  /** The review this Confirm used up, and whether its payment may have left. */
+  let used: Awaited<ReturnType<typeof consumeConfirmationIntent>> | null = null, sent = false;
   try {
     let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
     try { intent = await consumeConfirmationIntent(intentId, "wallet_usdc_withdrawal"); }
@@ -309,6 +374,11 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
       if (earlier) return earlier;
       throw error;
     }
+    used = intent;
+    // Another one was confirmed and nobody knows yet whether it left. This one is marked used first, so of two confirmed at
+    // the same moment each sees the other and neither is sent.
+    const unresolved = await unresolvedWithdrawal(intent.id);
+    if (unresolved) return unresolved;
     const payload = parseUsdcWithdrawalPayload(intent.payload);
     if (!payload || payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved withdrawal details are invalid. Review it again." };
@@ -316,24 +386,30 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
     const { publicKey, signing } = await getConfirmSigning(intent);
     if (publicKey !== payload.sender)
       return { ok: false as const, error: "Your signed-in wallet changed. Review the withdrawal again." };
+    sent = true;
     const result = await submitPreparedUsdcPaymentAs(signing, intent.transactionXdr, {
       source: payload.sender, destination: payload.recipient, amountUnits: payload.amountUnits,
       feeDestination: payload.feeDestination, feeUnits: payload.feeUnits,
       memoType: payload.memoType, memo: payload.memo, feeStroops: intent.feeStroops,
     });
-    if (result.ok || result.pending && result.hash) {
-      const activityLabelSaved = await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash: result.hash });
-      if (result.ok) return { ok: true as const, hash: result.hash, link: txLink(result.hash),
-        amountUsdc: usdcUnitsToAmount(payload.amountUnits), feeUsdc: usdcUnitsToAmount(payload.feeUnits),
-        feeDestination: payload.feeDestination,
-        receiveUsdc: usdcUnitsToAmount(BigInt(payload.amountUnits) - BigInt(payload.feeUnits)), activityLabelSaved };
-      return { ok: false as const, pending: true as const, hash: result.hash, link: txLink(result.hash), activityLabelSaved, error: STILL_UNKNOWN };
+    if (result.ok) {
+      await settleConfirmationIntent(intent.id, true);
+      return await withdrawalReceipt(intent, payload, result.hash, Date.now());
     }
+    if (result.pending) {
+      const activityLabelSaved = await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash: result.hash });
+      return { ok: false as const, pending: true as const, intentId: intent.id, hash: result.hash, link: txLink(result.hash), activityLabelSaved, error: STILL_UNKNOWN };
+    }
+    // Refused before it was sent, or Stellar said no: it can never leave any more.
+    await settleConfirmationIntent(intent.id, false);
     return { ok: false as const, ...(result.hash ? { hash: result.hash, link: txLink(result.hash) } : {}),
       error: "The Testnet network did not confirm this withdrawal. Check its status before trying again." };
   } catch (error) {
+    if (used && sent) return unknownWithdrawal(used);
     if (isPasskeyRefusal(error)) return { ok: false as const, error: PASSKEY_SIGNATURE_NEEDED };
     return { ok: false as const, error: "The USDC withdrawal could not be confirmed. Check wallet activity before trying again." };
+  } finally {
+    if (used && !sent) await settleConfirmationIntent(used.id, false);
   }
 }
 

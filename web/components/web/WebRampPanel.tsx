@@ -3,8 +3,9 @@
 // Add money and Withdraw with local money in the web version (components/ramp): the blue side whose card follows the
 // amounts, and the currency chosen from the start.
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
-import { useWebLayoutShown } from "@/components/WebView";
+import { COMPUTER, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useRampNav } from "@/components/ramp/useRampNav";
 import type { RampChoice } from "@/components/ramp/RampParts";
 import { RAMP_PARTNER, rampCopy } from "@/lib/i18n/ramp";
@@ -35,14 +36,17 @@ export default function WebRampPanel({ kind, step, look, children }: { kind: Ram
 /**
  * The ways through Add money and Withdraw (useRampNav). On a computer a currency is chosen from the start, the person's own
  * display currency where the partner has it, else dollars: the amount and Continue are there at once and the currencies wait
- * behind "Change" (owner, 25 Dec 2026). A phone lists them first, as before.
+ * behind "Change" (owner, 25 Dec 2026). A phone lists them first, as before. A window that was a computer's when this opened
+ * and is narrower now (made smaller, or zoomed) keeps the currency, so the amount and an open review stay.
  */
 export function useWebRampNav(kind: RampKind, next: string | undefined, picked: RampCurrency | null) {
   const nav = useRampNav(kind, next), web = useWebLayoutShown(), { currency: own } = useT();
-  const [shown, setShown] = useState(picked ?? rampCurrencyOrder(own)[0]), [listing, setListing] = useState(false);
-  if (!web) return { ...nav, web, currency: picked, back: picked === null ? nav.leave : nav.toList };
-  return { ...nav, web, currency: listing ? null : shown,
-    choose: (choice: RampChoice | null) => { nav.choose(choice); if (choice && choice !== "USDC") { setShown(choice); setListing(false); } },
+  const listed = useSearchParams()?.get("cur") === "list", view = useWebView();
+  const [shown, setShown] = useState(picked ?? rampCurrencyOrder(own)[0]), [listing, setListing] = useState(listed);
+  const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia(COMPUTER).matches);
+  const choose = (choice: RampChoice | null) => { nav.choose(choice); if (choice && choice !== "USDC") { setShown(choice); setListing(false); } };
+  if (!web && !(view && wide)) return { ...nav, web, choose, currency: picked, back: picked === null ? nav.leave : nav.toList };
+  return { ...nav, web, choose, currency: listing ? null : shown,
     toList: () => { nav.toList(); setListing(true); },
     back: listing ? () => setListing(false) : nav.leave };
 }

@@ -31,6 +31,6 @@ export default function TopUpScreen(props: Props = {}) {
     return <PrototypeTopUpFlowScreen currency={props.initialCurrency} via={props.initialVia} step={props.initialStep}
       initialAmount={props.initialAmount} invalidInitialAmount={props.invalidInitialAmount} />;
   return <PrototypeTopUpScreen initialCurrency={props.initialCurrency} initialAmount={props.initialAmount} localPreview={isLocalPreview}
-    next={next ?? undefined} {...(props.ramp ? { choice: <RampCurrencies kind="deposit" value="USDC" onChange={nav.choose} onList={nav.toList} />, onBack: nav.toList } : {})}
+    next={next ?? undefined} {...(props.ramp ? { choice: <RampCurrencies kind="deposit" value="USDC" onChange={nav.choose} onList={nav.list} />, onBack: nav.list } : {})}
     onFaucet={() => router.push(`/topup?method=usdc-faucet&cur=usdc${nextQuery}`)} />;
 }

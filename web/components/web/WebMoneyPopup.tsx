@@ -66,6 +66,8 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
   const locked = () => frameSending(frame.current);
   // Set when the flow itself left the popup: then the close always goes through.
   const leaving = useRef(false);
+  /** Closed for good: the dialog's own `close` event comes after shut(). */
+  const gone = useRef(false);
   /** What moved last (lib/web-view.ts frameMoneyMoved). */
   const moved = useRef<string | null>(null);
   const closeRef = useRef(onClose);
@@ -79,16 +81,34 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
 
   /** The page behind reads its balance and movements again. */
   const readAgain = () => { refreshMoneyReads(); router.refresh(); };
-  const onClosed = () => {
+  /** The steps a flow took in its frame are the window's too, and each would stay as a Back that does nothing. They are
+   *  walked back while the frame is still there. A browser without the Navigation API keeps them. */
+  const unwind = (then: () => void) => {
+    const inside = frame.current?.contentWindow as (Window & { navigation?: { currentEntry?: { index: number } | null } }) | null | undefined;
+    let steps = 0;
+    try { steps = inside?.navigation?.currentEntry?.index ?? 0; } catch { /* Not this site's page any more. */ }
+    if (!inside || steps < 1) { then(); return; }
+    let done = false;
+    const once = () => { if (!done) { done = true; then(); } };
+    inside.addEventListener("popstate", once);
+    window.setTimeout(once, 500);
+    window.history.go(-steps);
+  };
+  const onClosed = (then?: () => void, elsewhere = false) => {
+    if (gone.current) return;
     // Chrome may close a modal on a second Esc without a cancel event: while money is on its way it opens again at once.
     if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
-    if (moved.current) readAgain();
-    closeRef.current();
+    gone.current = true;
+    // Whatever was done in there (USDC turned on, an order started) may show on the page behind.
+    readAgain();
+    const close = () => { closeRef.current(); then?.(); };
+    // The window went to another page: its own step is the last one now.
+    if (elsewhere) close(); else unwind(close);
   };
   // Gone at once, not on the dialog's `close` event, which a page transition can swallow (WebQuickDonate's shut).
-  const shut = () => { dialog.current?.close(); onClosed(); };
+  const shut = (then?: () => void, elsewhere?: boolean) => { dialog.current?.close(); onClosed(then, elsewhere); };
   const shutIfIdle = () => { if (!locked()) shut(); };
-  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
+  useClosesOnPageChange(() => { leaving.current = true; shut(undefined, true); }, locked);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -105,16 +125,17 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
       }
       window.clearInterval(timer);
       leaving.current = true;
-      shut();
-      if (step === "leave") router.push(`${now}${at?.search ?? ""}`);
+      const to = `${now}${at?.search ?? ""}`;
+      shut(step === "leave" ? () => router.push(to) : undefined);
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follows one frame from open to close; what it calls reads refs
   }, [router]);
 
   return <dialog ref={dialog} className={`${popup.sheet} ${styles.sheet}`} aria-label={title} data-testid="web-money"
-    onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
-    onClick={event => { if (event.target === dialog.current && !locked()) shut(); }}>
+    onCancel={event => { if (locked()) event.preventDefault(); }} onClose={() => onClosed()}
+    // The second click of a double click on the link lands here: it opened the popup, so it does not close it.
+    onClick={event => { if (event.target === dialog.current && event.detail < 2 && !locked()) shut(); }}>
     <button type="button" className={`${popup.close} ${styles.close}`} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>

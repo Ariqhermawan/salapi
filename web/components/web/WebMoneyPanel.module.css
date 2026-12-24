@@ -31,6 +31,20 @@
   :global(html[data-view="web"]) .sides.sides > :has(> input) { padding-block: 12px; }
   :global(html[data-view="web"]) .sides.sides [data-ramp-open] { margin-bottom: 8px; padding-block: 6px; }
 }
+/* The popup in a very short window (1366x600): the steps make room for the form, and two ways to pay stand side by side as well. */
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 680px) {
+  :global(html[data-web-popup="money"]) .sides.sides.sides:has(> header) { padding-top: 8px; padding-bottom: 88px; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides:has(> header):not(:has([data-wallet-cta])) { padding-bottom: 12px; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides ol[data-web-only] { display: none; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides > header { padding-right: 56px; }
+  :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) { grid-template-columns: 1fr 1fr; }
+  :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) > button { min-height: 52px; padding: 5px 12px; }
+  :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) > button > :last-child { margin-left: -32px; visibility: hidden; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) { padding-block: 8px; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) > input ~ label { margin-top: 8px; }
+  :global(html[data-web-popup="money"]) .sides.sides[data-faucet-screen] > header ~ div { margin-top: 0; padding-block: 8px; }
+  :global(html[data-web-popup="money"]) .sides.sides[data-faucet-screen] > header ~ div > a { padding-block: 8px; }
+}
 .card { color: var(--sl-ink); }
 .order { width: 100%; text-align: left; }
 /* The order's own card is this one. */

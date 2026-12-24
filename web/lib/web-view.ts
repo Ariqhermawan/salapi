@@ -120,12 +120,13 @@ export function moneyPopupStep(path: string): "stay" | "close" | "leave" {
   return /^\/(?:send|topup|withdraw|receive)(?:\/|$)/.test(path) ? "stay" : path === "/" || path === "/app" ? "close" : "leave";
 }
 
-/** What moved in a money popup's frame, so the page behind reads its balance again: a receipt, or a partner order's stage
- *  (a withdrawal leaves the balance before it is paid out). Null while nothing did. */
+/** What moved in a money popup's frame, so the page behind reads its balance again: a receipt, a partner order's stage (a
+ *  withdrawal leaves the balance before it is paid out), or a withdrawal that may have left. Null while nothing did. */
 export function frameMoneyMoved(frame: { contentDocument: Pick<Document, "querySelector"> | null } | null | undefined): string | null {
   try {
     const doc = frame?.contentDocument;
     if (doc?.querySelector('[data-wallet-receipt="success"]')) return "receipt";
+    if (doc?.querySelector("[data-withdraw-unknown]")) return "unknown";
     const stage = doc?.querySelector("[data-ramp-order]")?.getAttribute("data-ramp-order") ?? "";
     return ["sending", "sent", "done"].includes(stage) ? stage : null;
   } catch { return null; }

@@ -29,3 +29,9 @@
   :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) :global([data-top-bar]) { margin: 0 0 8px; }
   :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) > .steps { margin-top: 16px; }
 }
+/* A very short one (1366x600): the steps make room for the form, and the title leaves some for the popup's Close. */
+@media (min-width: 1024px) and (pointer: fine) and (max-height: 680px) {
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) > .steps { display: none; }
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) { padding-bottom: 88px; }
+  :global(html[data-web-popup="money"] [data-web-send="form"][data-send-screen]):has(> .panel) :global([data-top-bar]) { margin: 0 0 8px; padding-right: 56px; }
+}

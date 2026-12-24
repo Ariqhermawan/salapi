@@ -27,6 +27,11 @@ export type StoredConfirmationIntent = {
   userSigner?: string | null;
 };
 
+/** `consumed_at` says that a review was used: the moment of Confirm while the result is not known yet, and one of these two
+ *  times once it is. ENDED: nothing was sent (cancelled, refused before it was sent, or Stellar said no). LANDED: Stellar
+ *  confirmed it. Every other reader only asks whether it is null. */
+const ENDED = new Date(0).toISOString(), LANDED = new Date(1_000).toISOString();
+
 function canonicalExpiry(value: unknown): string {
   if (typeof value !== "string" || !Number.isFinite(Date.parse(value)))
     throw new Error("The saved confirmation expiry is invalid.");
@@ -229,6 +234,7 @@ export async function consumeConfirmationIntent(
   return { id: data.id as string, ...intent, ...signatureOf(data) };
 }
 
+/** Ends a review that was never used, so no Confirm can use it any more. False: it was used, or it is not this wallet's. */
 export async function cancelConfirmationIntent(
   id: unknown,
   action: ConfirmationIntentAction,
@@ -236,7 +242,7 @@ export async function cancelConfirmationIntent(
   if (!validConfirmationIntentId(id)) return false;
   const wallet = await confirmationWallet();
   const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
-    .update({ consumed_at: new Date().toISOString() })
+    .update({ consumed_at: ENDED })
     .eq("id", id)
     .eq("owner_id", wallet.ownerId)
     .eq("wallet_address", wallet.address)
@@ -244,30 +250,36 @@ export async function cancelConfirmationIntent(
     .is("consumed_at", null)
     .select("id")
     .maybeSingle();
-  return !error && typeof data?.id === "string";
+  if (error) throw new Error("The confirmation service is unavailable.");
+  return typeof data?.id === "string";
 }
 
-/**
- * A review this signed-in wallet already confirmed (consumed), read back unchanged: for the read-only reconcile of a
- * pending hash (an organizer tip), never to submit anything. The digest is checked as on consume, so a row edited after
- * it was saved is refused. Null when there is no such consumed review for this owner and wallet.
- */
-export async function readConsumedConfirmationIntent(
-  id: unknown,
-  action: ConfirmationIntentAction,
-): Promise<StoredConfirmationIntent | null> {
-  if (!validConfirmationIntentId(id)) return null;
+/** Notes how a confirmed review ended. If this is not saved, its result is read from Stellar again. */
+export async function settleConfirmationIntent(id: string, landed: boolean): Promise<void> {
+  const { error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
+    .update({ consumed_at: landed ? LANDED : ENDED }).eq("id", id).gt("consumed_at", LANDED);
+  if (error) console.error("confirmation intent: the result was not saved", id);
+}
+
+/** This signed-in wallet's confirmed reviews of one kind whose result is not known yet, newest first. Throws when they
+ *  cannot be read: then nobody may say there are none.
+ *  ponytail: at most 3 at once. The caller lets no second one start, so more only exist from before that rule. */
+export async function unsettledConfirmationIntents(action: ConfirmationIntentAction): Promise<UsedConfirmationIntent[]> {
   const wallet = await confirmationWallet();
-  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
-    .select("id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, user_signature, user_signer")
-    .eq("id", id)
-    .eq("owner_id", wallet.ownerId)
-    .eq("wallet_address", wallet.address)
-    .eq("action", action)
-    .not("consumed_at", "is", null)
-    .maybeSingle();
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents").select(USED_FIELDS)
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("action", action)
+    .gt("consumed_at", LANDED).order("expires_at", { ascending: false }).limit(3);
   if (error) throw new Error("The confirmation service is unavailable.");
-  if (!data) return null;
+  // One that was edited after it was saved is refused by Confirm too, so it was never sent.
+  return (data ?? []).map(row => usedIntent(row, action)).filter(intent => intent !== null);
+}
+
+/** A used review. `landed` is null while nobody knows yet what became of it. */
+export type UsedConfirmationIntent = StoredConfirmationIntent & { landed: boolean | null };
+
+const USED_FIELDS = "id, owner_id, wallet_address, action, payload, transaction_xdr, fee_stroops, intent_hash, expires_at, consumed_at, user_signature, user_signer";
+
+function usedIntent(data: Record<string, unknown>, action: ConfirmationIntentAction): UsedConfirmationIntent | null {
   const intent = {
     action: data.action as ConfirmationIntentAction,
     ownerId: data.owner_id as string,
@@ -280,5 +292,29 @@ export async function readConsumedConfirmationIntent(
   if (intent.action !== action || typeof intent.transactionXdr !== "string"
     || !/^[1-9]\d{0,15}$/.test(intent.feeStroops)
     || confirmationIntentDigest(intent) !== data.intent_hash) return null;
-  return { id: data.id as string, ...intent, ...signatureOf(data) };
+  const at = Date.parse(String(data.consumed_at));
+  return { id: data.id as string, ...intent, ...signatureOf(data), landed: at === Date.parse(ENDED) ? false : at === Date.parse(LANDED) ? true : null };
+}
+
+/**
+ * A review this signed-in wallet already confirmed (consumed), read back unchanged: for the read-only reconcile of a
+ * pending hash (an organizer tip), never to submit anything. The digest is checked as on consume, so a row edited after
+ * it was saved is refused. Null when there is no such consumed review for this owner and wallet.
+ */
+export async function readConsumedConfirmationIntent(
+  id: unknown,
+  action: ConfirmationIntentAction,
+): Promise<UsedConfirmationIntent | null> {
+  if (!validConfirmationIntentId(id)) return null;
+  const wallet = await confirmationWallet();
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents")
+    .select(USED_FIELDS)
+    .eq("id", id)
+    .eq("owner_id", wallet.ownerId)
+    .eq("wallet_address", wallet.address)
+    .eq("action", action)
+    .not("consumed_at", "is", null)
+    .maybeSingle();
+  if (error) throw new Error("The confirmation service is unavailable.");
+  return data ? usedIntent(data, action) : null;
 }

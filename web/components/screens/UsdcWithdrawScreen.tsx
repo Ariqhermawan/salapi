@@ -9,13 +9,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RiBankCardLine, RiBankLine, RiWalletLine } from "@remixicon/react";
 import { myHandle } from "@/app/actions";
-import { cancelWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUsdc, prepareWalletUsdcWithdrawal, walletUsdcState } from "@/app/usdc-wallet-actions";
+import { cancelWalletUsdcWithdrawal, checkWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUsdc, prepareWalletUsdcWithdrawal, walletUsdcState } from "@/app/usdc-wallet-actions";
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { useT } from "@/components/I18nProvider";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
 import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useAddMoney } from "@/lib/ui/come-back";
+import { keepWithdrawal, keptWithdrawal } from "@/lib/ui/kept-withdrawal";
 import AmountCard from "@/components/wallet/AmountCard";
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { Card, CopyRow, CtaBar, CurrencyChoice, Doodle, EmptyState, FieldHint, ListRow, MethodCard, Rows, WalletButton, WalletHeader, WalletSheet, shortAddress, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
@@ -28,7 +29,10 @@ import { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 type Currency = "IDR" | "PHP" | "USDC" | "Global";
 type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 type Prepared = Extract<Awaited<ReturnType<typeof prepareWalletUsdcWithdrawal>>, { ok: true }>;
-type Receipt = Awaited<ReturnType<typeof confirmWalletUsdcWithdrawal>> | { ok: false; pending: true; error: string };
+type Receipt = Awaited<ReturnType<typeof confirmWalletUsdcWithdrawal>> | NonNullable<Awaited<ReturnType<typeof checkWalletUsdcWithdrawal>>>;
+/** A withdrawal that was confirmed and got no answer: nobody knows yet whether it left. */
+const noAnswer = (intentId: string): Receipt => ({ ok: false, pending: true, intentId, hash: null, link: null,
+  error: "The transaction status is still unknown. Do not send it again; check the Testnet transaction." });
 const MINIMUM_UNITS = 10_000_000n;
 const WITHDRAWAL_FEE_UNITS = 2_500_000n;
 const CENT_UNITS = 100_000n;
@@ -68,9 +72,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   const [amountText, setAmountText] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [confirmedAt, setConfirmedAt] = useState<number | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [sentMemo, setSentMemo] = useState("");
+  const [looking, setLooking] = useState(false);
   // The receipt names the sender as the source does ("@you" and "You"); read once the review opens, never written.
   const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<"prepare" | "confirm" | "cancel" | null>(null);
@@ -96,6 +98,26 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     setChecking(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  /** Every answer about a confirmed withdrawal. Only a definite one lets go of it; until then it is found again. */
+  const settle = useCallback((answer: Receipt | null) => {
+    keepWithdrawal(answer && !answer.ok && "pending" in answer && answer.pending ? answer.intentId : null);
+    setReceipt(answer);
+  }, []);
+  /** What became of the withdrawal confirmed here, or without `id` of one from another tab or device. Never sends. */
+  const look = useCallback(async (id?: string) => {
+    setLooking(true);
+    const answer = await checkWalletUsdcWithdrawal(id).catch(() => id ? noAnswer(id) : null);
+    setLooking(false);
+    if (!answer && !id) return;
+    settle(answer);
+    if (answer?.ok) invalidateMoneyReads();
+  }, [settle]);
+  useEffect(() => {
+    const id = keptWithdrawal();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- kept on this device, so only known after hydration
+    if (id) setReceipt(noAnswer(id));
+    void look(id ?? undefined);
+  }, [look]);
   // Money moved (a payment in, lib/ui/LiveBalance.tsx, or a write in another tab): the balance reads again behind the
   // form, which stays as it is.
   useEffect(() => {
@@ -149,7 +171,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     setBusy("prepare"); setError("");
     try {
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { if ("pending" in result) settle(result); else setError(result.error); return; }
       setPrepared(result);
       if (handle === undefined) void myHandle().then(value => setHandle(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null)).catch(() => setHandle(null));
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
@@ -163,15 +185,14 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     setBusy("confirm"); setError("");
     const outcome = approval ? await approval.wait() : "signed";
     if (outcome !== "signed") { setError(passkeyApprovalMessage(outcome)); setBusy(null); setPrepared(null); return; }
-    setSentTo(prepared.recipient);
-    setSentMemo(memoValue);
+    // Kept before it is asked for: from here on the money may leave although no answer comes back.
+    keepWithdrawal(prepared.intentId);
     try {
       const result = await confirmWalletUsdcWithdrawal(prepared.intentId).finally(invalidateMoneyReads);
-      setReceipt(result);
-      if (result.ok) { setConfirmedAt(Date.now()); void refresh(); }
-    } catch {
-      setReceipt({ ok: false, pending: true, error: "The confirmation response was interrupted. Don’t submit again; check wallet activity for the Testnet transfer." });
-    } finally { setBusy(null); setPrepared(null); }
+      settle(result);
+      if (result.ok) void refresh();
+    } catch { settle(noAnswer(prepared.intentId)); }
+    finally { setBusy(null); setPrepared(null); }
   };
   const cancel = async () => {
     if (!prepared) return;
@@ -210,18 +231,18 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   </WebMoneyCover>;
 
   // 54b: the withdrawal is on its way. Only a confirmed Testnet payment reaches this screen.
-  if (receipt?.ok && "amountUsdc" in receipt) {
+  if (receipt?.ok) {
     const heading = w("Withdrawal on its way");
     const destination = usdcToUnitsExact(receipt.amountUsdc);
     const fee = usdcToUnitsExact(receipt.feeUsdc);
     return <div {...root} data-withdraw-screen="success">
-      {web && destination !== null && fee !== null ? cover(destination, fee, sentTo) : null}
+      {web && destination !== null && fee !== null ? cover(destination, fee, receipt.recipient) : null}
       <WalletReceipt heading={heading} sub={w("Usually arrives within 5 minutes")} pending rowsLabel={w("Withdrawal receipt details")}
         shareLabel={w("Share")} doneLabel={w("Done")} onShare={() => void share(heading)} onDone={goBack} status={shareStatus || undefined}>
         {/* From @you with "You", the arrow, then the wallet it went to with its memo (ReceiptView Route). */}
         <ReceiptRoute from={handle ? { side: w("From"), name: `@${handle}`, you: w("You") } : { side: w("From"), name: w("Your wallet"), mark: <RiWalletLine size={16} /> }}
-          to={{ side: w("To"), name: `${w("Stellar wallet")} · ${shortAddress(sentTo ?? recipient)}${sentMemo ? ` · ${w("Memo").toLowerCase()} ${sentMemo}` : ""}`, mark: <RiWalletLine size={16} /> }} />
-        <ListRow label={w("Date")} value={confirmedAt ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(confirmedAt) : w("Just now")} />
+          to={{ side: w("To"), name: `${w("Stellar wallet")} · ${shortAddress(receipt.recipient)}${receipt.memo ? ` · ${w("Memo").toLowerCase()} ${receipt.memo}` : ""}`, mark: <RiWalletLine size={16} /> }} />
+        <ListRow label={w("Date")} value={new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(receipt.at)} />
         <ListRow label={w("Amount")} value={destination !== null ? dollars(destination) : `${receipt.amountUsdc} USDC`} />
         <div className={kit.row}><span className={kit.rowLabel}>{w("Salapi withdrawal fee")}</span><strong className={kit.rowValue}>{fee !== null ? dollars(fee) : `${receipt.feeUsdc} USDC`}</strong></div>
         {/* The fee wallet in the short form every other wallet row uses; the full address copies. */}
@@ -234,18 +255,20 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   }
 
   // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
+  const unknown = receipt && "pending" in receipt && receipt.pending ? receipt : null;
   return <div {...(sides ? root : { className: kit.screen, ...(!receipt && !short ? webMoney : undefined) })} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
-    data-money-sending={busy === "confirm" ? "" : undefined}>
-    {sides ? cover(amountUnits ?? 0n, WITHDRAWAL_FEE_UNITS, recipientOk ? recipient : null) : null}
+    data-money-sending={busy === "confirm" ? "" : undefined} data-withdraw-unknown={unknown ? "" : undefined}>
+    {sides && receipt && !amountUnits ? <WebMoneyCover title={w("Withdraw")} headline="USDC" line={w("Stellar network only · $0.25 Salapi fee")} /> : sides ? cover(amountUnits ?? 0n, WITHDRAWAL_FEE_UNITS, recipientOk ? recipient : null) : null}
     <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : receipt ? goBack : onBack ?? goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
-      <EmptyState art="missing" title={"pending" in receipt && receipt.pending ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
-        line={!receipt.ok ? walletMessage(locale, receipt.error) : undefined}>
+      <EmptyState art="missing" title={unknown ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
+        line={walletMessage(locale, receipt.error)}>
         {"link" in receipt && receipt.link ? <a className={kit.link} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
       </EmptyState>
       <CtaBar>
-        {!("pending" in receipt && receipt.pending) ? <WalletButton kind="secondary" onClick={() => { setReceipt(null); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton> : null}
+        {unknown ? <WalletButton kind="secondary" busy={looking} onClick={() => void look(unknown.intentId)}>{w("Check again")}</WalletButton>
+          : <WalletButton kind="secondary" onClick={() => { setReceipt(null); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton>}
         <WalletButton onClick={() => router.push("/activity")}>{w("Open Activity")}</WalletButton>
       </CtaBar>
     </> : short ? <>

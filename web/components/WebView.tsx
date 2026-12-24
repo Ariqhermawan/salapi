@@ -42,7 +42,7 @@ export function useWebView(): boolean {
   return useContext(WebViewContext);
 }
 
-const COMPUTER = "(min-width:1024px) and (pointer:fine)";
+export const COMPUTER = "(min-width:1024px) and (pointer:fine)";
 function watchComputer(onChange: () => void) {
   const query = matchMedia(COMPUTER);
   query.addEventListener("change", onChange);

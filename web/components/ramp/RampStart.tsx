@@ -181,7 +181,7 @@ function Amount({ kind, currency, next, path, balance, web, lost, onLost, onUsdc
   const way = prepared?.method ?? method, away = { net: rampMethodName(locale, kind, way), mark: <MethodIcon method={way} /> };
   const localSide = (value: bigint, exact?: string): Pick<Side, "value" | "unit"> => {
     const figure = exact ?? rampFigure(value, currency, prices);
-    return figure ? { value: figure, unit: currency } : { value: rampExact(value), unit: "USD" };
+    return figure && local ? { value: figure, unit: currency } : { value: `${withdraw && !prepared ? "≈ " : ""}${figure ?? rampExact(value)}`, unit: "USD" };
   };
   const rate = local ? formatUsdcLocal(10_000_000n, prices, local) : "$1";
   const gets = withdraw ? rampFigure(estimate.getUnits, currency, prices) : null, still = busy || !!lost;
