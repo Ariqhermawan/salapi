@@ -23,7 +23,8 @@ function actionNames() {
   return new Map(Object.entries(manifest.node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
 }
 
-async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string; usdc?: boolean;
+async function fixture(page: Page, options: { mine?: string | null; locale?: string; theme?: string;
+  /** $100 of USDC, or these units ("none": USDC is not turned on). */ usdc?: boolean | string;
   /** Each Review's own id, or null when it cannot be prepared (the 2 minute refresh). */
   prepareId?: () => string | null } = {}) {
   const mine = options.mine === undefined ? "reader" : options.mine;
@@ -35,7 +36,7 @@ async function fixture(page: Page, options: { mine?: string | null; locale?: str
     ...(options.locale ? [{ name: "salapi_locale", value: options.locale, url: base }] : []),
     ...(options.theme ? [{ name: "salapi-theme", value: options.theme, url: base }] : []),
     // USDC default (Production since 7 Dec 2026), with $100 of USDC: a tip then goes through the tip router.
-    ...(options.usdc ? [{ name: "salapi_e2e_phase", value: "default", url: base }, { name: "salapi_e2e_usdc", value: "1000000000", url: base }] : []),
+    ...(options.usdc ? [{ name: "salapi_e2e_phase", value: "default", url: base }, { name: "salapi_e2e_usdc", value: options.usdc === true ? "1000000000" : options.usdc, url: base }] : []),
   ]);
   await page.route("**/*", async route => {
     const request = route.request();
@@ -303,6 +304,26 @@ test("one tap too many on the disaster relief sheet over Confirm tip sends nothi
   expect(calls.confirm).toEqual([]);
   await confirm.click();
   await expect.poll(() => calls.confirm.length).toBe(1);
+});
+
+test("a tip over the balance offers Add money on one page, and comes back as it was typed", async ({ page }) => {
+  for (const locale of ["en", "tl", "id", "vi"]) for (const usdc of ["15000000", "none"]) {
+    const { main, c } = await openTip(page, { usdc, locale });
+    await page.setViewportSize({ width: 360, height: 640 });
+    await main.locator("#tip-amount").fill("5");
+    const more = main.getByRole("button", { name: c("Add money"), exact: true });
+    await expect(more).toBeVisible();
+    await expect.poll(() => extraScroll(page), `${locale} ${usdc}`).toBe(0);
+    await more.click();
+    await expect(page).toHaveURL(new RegExp(`/topup\\?${usdc === "none" ? "need=5\\.00" : "need=3\\.50"}&next=%2Forganizer%2F${handle}%2Ftip$`));
+    await page.goBack();
+    await expect(main.locator("#tip-amount")).toHaveValue("5");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+  // An empty wallet goes there from the bar, and comes back to the tip as well.
+  await openTip(page, { usdc: "0", locale: "en" });
+  await page.locator("[data-wallet-cta]").getByRole("button", { name: "Add money" }).click();
+  await expect(page).toHaveURL(new RegExp(`/topup\\?next=%2Forganizer%2F${handle}%2Ftip$`));
 });
 
 test("quick taps on Review tip send nothing, one on the review that was read does", async ({ page }) => {

@@ -13,7 +13,7 @@ import TypeInRow from "@/components/wallet/TypeInRow";
 import { CtaBar, Doodle, EmptyState, WalletButton, WalletHeader, WalletSheet, useWebMoney, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { rampCopy, rampMethodName, RAMP_PROBLEM_TEXT } from "@/lib/i18n/ramp";
 import { RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampKind, type RampOrder, type RampProblem, type RampResult } from "@/lib/ramp";
-import { RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresets, rampTyped } from "@/lib/ramp-view";
+import { RAMP_PRESETS, rampEstimate, rampExact, rampFigure, rampLocal, rampOrderPath, rampPresetFor, rampPresets, rampTyped } from "@/lib/ramp-view";
 import { usdcSendDraft } from "@/lib/send-asset";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
@@ -21,22 +21,23 @@ import { useLocalAmount } from "@/lib/ui/useLocalAmount";
 import { useOnePageFit } from "@/lib/ui/useOnePageFit";
 import { handRampOrder, whatBecameOf } from "@/lib/ui/useRampOrder";
 import { spendingUsdc, useSpendingBalance } from "@/lib/ui/useSpendingBalance";
-import { formatUsdcAvailable, formatUsdcLocal, usdCentsToText } from "@/lib/usdc-money";
+import { formatUsdcAvailable, formatUsdcLocal, usdCentsToText, usdTextToUsdcUnits } from "@/lib/usdc-money";
 import type { AvailableBalance } from "@/lib/available-balance";
 import type { UsdcSpendingBalance } from "@/lib/usdc-spend-check";
-import { MethodIcon, OpenOrder, Pair, Problem, RampCurrencies, Ways, type Side } from "./RampParts";
+import { MethodIcon, OpenOrder, Pair, Problem, RampCurrencies, useOpenOrder, Ways, type Side } from "./RampParts";
 import { useRampNav } from "./useRampNav";
 import css from "./Ramp.module.css";
 
 const CENT = 100_000n, MIN = RAMP_MIN_CENTS * CENT, MAX = RAMP_MAX_CENTS * CENT;
 type Props = {
   kind: RampKind; currency: RampCurrency | null; next?: string;
+  /** Add money: the dollars the screen that sent the person here is short of, "3.50". */ need?: string;
   /** Withdraw: the balance read the page started, and a dev/CI harness balance (null in production). */
   initialSpending?: Promise<unknown> | null; harness?: { xlm: AvailableBalance; usdc: UsdcSpendingBalance } | null;
 };
 
-export default function RampStart({ kind, currency, next, initialSpending = null, harness = null }: Props) {
-  const { locale } = useT(), c = rampCopy(locale), webMoney = useWebMoney(), nav = useRampNav(kind, next), addMoney = useAddMoney();
+export default function RampStart({ kind, currency, next, need, initialSpending = null, harness = null }: Props) {
+  const { locale } = useT(), c = rampCopy(locale), webMoney = useWebMoney(), nav = useRampNav(kind, next, need), addMoney = useAddMoney();
   const withdraw = kind === "withdraw";
   const spending = useSpendingBalance(withdraw ? "/api/account/spending" : null, harness?.xlm ?? null, initialSpending);
   const line = harness?.usdc ?? spendingUsdc(spending.value ?? spending.checking);
@@ -46,26 +47,26 @@ export default function RampStart({ kind, currency, next, initialSpending = null
   const list = currency === null, body = useRef<HTMLDivElement>(null);
   /** The order of which nobody knows yet whether it was made or paid. Until that is known no other one starts. */
   const [lost, setLost] = useState<string | null>(null);
+  const standing = useOpenOrder(kind, currency);
   useOnePageFit(body, !short && (list || !webMoney), currency ?? "");
 
   return <div className={kit.screen} data-topup-screen={withdraw ? undefined : "true"} data-withdraw-screen={withdraw ? "true" : undefined}
     data-one-page="" {...(short ? undefined : webMoney)}>
     <WalletHeader title={c(withdraw ? "Withdraw" : "Add money")} backLabel={c("Back")} onBack={list ? nav.leave : nav.toList} />
     {short ? <>
-      <OpenOrder kind={kind} next={nav.next} />
+      <OpenOrder order={standing} next={nav.next} />
       <EmptyState art="wallet" title={c("Nothing to withdraw")} line={c("Withdrawals start at $1. Your balance is {amount}.", { amount: formatUsdcAvailable(available) })}>
         <WalletButton full={false} onClick={addMoney}>{c("Add money")}</WalletButton>
       </EmptyState>
     </> : list ? <div ref={body} className={`${kit.shortBody} ${css.list}`}>
-      <OpenOrder kind={kind} next={nav.next} />
+      <OpenOrder order={standing} next={nav.next} />
       <RampCurrencies kind={kind} value={null} onChange={nav.choose} onList={nav.toList} />
       <p className={`${css.note} ${css.listNote}`}>{c(HONEST[kind])}</p>
       <Doodle />
     </div> : <>
       <RampCurrencies kind={kind} value={currency} onChange={nav.choose} onList={nav.toList} />
       <div ref={body} className={css.step}>
-        <OpenOrder kind={kind} next={nav.next} />
-        <Amount key={currency} kind={kind} currency={currency} next={nav.next} path={nav.at(currency)} balance={balance} lost={lost} onLost={setLost} onUsdc={() => nav.choose("USDC")} />
+        <Amount key={currency} kind={kind} currency={currency} next={nav.next} need={need} standing={standing} path={nav.at(currency)} balance={balance} lost={lost} onLost={setLost} onUsdc={() => nav.choose("USDC")} />
       </div>
     </>}
   </div>;
@@ -82,17 +83,23 @@ type Balance = { available: bigint | null; checking: boolean; retry: () => void 
 /** A message in the sheet takes the focus from the button that asked. */
 const takeFocus = (node: HTMLElement | null) => node?.focus();
 
-function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: { kind: RampKind; currency: RampCurrency; next?: string; path: string; balance: Balance; lost: string | null; onLost: (id: string | null) => void; onUsdc: () => void }) {
+function Amount({ kind, currency, next, need, standing, path, balance, lost, onLost, onUsdc }: { kind: RampKind; currency: RampCurrency; next?: string; need?: string; standing: RampOrder | null; path: string; balance: Balance; lost: string | null; onLost: (id: string | null) => void; onUsdc: () => void }) {
   const router = useRouter(), { locale } = useT(), c = rampCopy(locale), { prices, loading } = useMarketPrices();
   const withdraw = kind === "withdraw", local = rampLocal(currency), quick = RAMP_PRESETS[currency];
   // Add money is typed in the money the person pays with; a withdrawal in dollars, like the balance it comes from.
   const typed = useLocalAmount(!withdraw && !!local, withdraw ? undefined : local ? { typed: `${local}-${quick[1].text}` } : { amount: quick[1].text }, local ?? undefined);
+  // Short of an amount elsewhere: it starts on the first quick amount that brings it, once a rate can tell which.
+  const needed = usdTextToUsdcUnits(need), [fitting, setFitting] = useState(needed !== null);
+  const fit = fitting && needed !== null ? rampPresetFor(currency, needed, prices) : null;
+  if (fit !== null) { setFitting(false); typed.edit(fit); }
   const [method, setMethod] = useState(RAMP_METHODS[kind][currency][0]);
   const [review, setReview] = useState(false);
   const [prepared, setPrepared] = useState<RampOrder | null>(null);
   const [busy, setBusy] = useState(false), [looking, setLooking] = useState(false);
   /** `n`: said again after another try, so it is read out again. */
   const [problem, setProblem] = useState<{ problem: RampProblem; order?: RampOrder; n: number } | null>(lost ? { problem: "unknown", n: 0 } : null);
+  // The open order's own card stands above already: it says so and takes the focus, in place of a second note.
+  const stands = problem?.problem === "open_order" && standing !== null && !review;
   const box = useRef<HTMLDivElement>(null), here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /** The number of the order asked for (lib/ramp.ts): the same question keeps it until an answer arrived. */
@@ -186,14 +193,16 @@ function Amount({ kind, currency, next, path, balance, lost, onLost, onUsdc }: {
   const gets = withdraw ? rampFigure(estimate.getUnits, currency, prices) : null, still = busy || !!lost;
 
   return <>
-    <AmountCard id="ramp-amount" text={typed.text} onChange={text => { typed.edit(text); setProblem(null); }} presets={presets} presetsLabel={c("Quick amounts")}
+    <OpenOrder order={standing} next={next} refused={stands} ref={box} />
+    <AmountCard id="ramp-amount" text={typed.text} onChange={text => { setFitting(false); typed.edit(text); setProblem(null); }} presets={presets} presetsLabel={c("Quick amounts")}
       regionLabel={c(withdraw ? "Amount you withdraw" : "Amount you pay")} symbol={typed.symbol} local={typed.local} still={still} accept={text => typed.accepts(text, isAmountDraft)} invalid={!!wrong}
       label={!withdraw ? c("Amount you pay") : available !== null ? <MoneyLine line={c("Withdraw from {amount}", { amount: MONEY_SLOT })} value={dollars(available)} checking={checking} /> : c("Amount you withdraw")}
-      sub={wrong ? <span className={css.error} role="alert">{wrong}</span>
-        : !withdraw && typed.needsRate ? <TypeInRow typed={typed} units={units} onFlip={typed.flip} />
+      sub={<>{wrong ? <span className={css.error} role="alert">{wrong}</span>
+        : !withdraw && typed.needsRate ? <TypeInRow typed={typed} units={units} onFlip={() => { setFitting(false); typed.flip(); }} />
           : withdraw && available === null ? <span role="status">{c(checking ? "Checking your balance…" : "We could not read your balance.")}{checking ? null : <> <button type="button" className={css.act} onClick={balance.retry}>{c("Try again")}</button></>}</span>
-            : <Line text={c("You get about {amount}", { amount: MONEY_SLOT })} value={withdraw ? gets ? `${gets.replace("≈ ", "")} ${currency}` : loading ? "…" : `${rampExact(estimate.getUnits)} USD` : `${rampExact(estimate.getUnits)} USDC`} />} />
-    {problem && !review ? <Problem key={problem.n} ref={box} problem={problem.problem} order={problem.order} path={path} next={next} onUsdc={onUsdc}
+            : <Line text={c("You get about {amount}", { amount: MONEY_SLOT })} value={withdraw ? gets ? `${gets.replace("≈ ", "")} ${currency}` : loading ? "…" : `${rampExact(estimate.getUnits)} USD` : `${rampExact(estimate.getUnits)} USDC`} />}
+        {needed !== null ? <span className={kit.block} data-ramp-need="">{c("You need about {amount} more.", { amount: dollars(needed) })}</span> : null}</>} />
+    {problem && !review && !stands ? <Problem key={problem.n} ref={box} problem={problem.problem} order={problem.order} path={path} next={next} onUsdc={onUsdc}
       onLook={() => { if (busy || !lost) return; setBusy(true); void find(lost); }} /> : null}
     <Ways kind={kind} currency={currency} value={method} onChange={setMethod} still={still} />
     <p className={css.note} role={looking && !review ? "status" : undefined}>{c(looking && !review ? SLOW : "Testnet simulation: no real bank or e-wallet takes part.")}</p>

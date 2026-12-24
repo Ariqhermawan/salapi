@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { canGoBackInApp, safeAppFallback } from "./app-navigation";
 import { comeBackPath, topUpHref } from "../come-back-path";
+import { usdCentsToText } from "../usdc-money";
 
 export { comeBackPath, topUpHref };
 
@@ -17,7 +18,10 @@ export { comeBackPath, topUpHref };
  * Other screens link here with `/topup?next=<their path>` (`topUpHref`). What a form held when the person
  * left it (who, how much) is kept in memory only, never in web storage, and is handed back once, to the
  * same path, so the form comes back as it was left. A reload drops it, as the prototype's store did.
+ * The web's Donate popup is a frame with a memory of its own that closes with it: it tells the page around it
+ * (KEPT_FORM), which opens Add money in its place and keeps the form (components/web/WebQuickDonate).
  */
+export const KEPT_FORM = "salapi:kept-form";
 
 type Mark = { path: string; at: number };
 const MARK_TTL_MS = 30 * 60_000;
@@ -45,8 +49,14 @@ export function comeBack(router: { back(): void; replace(href: string): void }, 
   else router.replace(target);
 }
 
-/** "Add money" from the middle of another flow: Top up comes back to this screen with the form as it was. */
-export function useAddMoney(keep?: () => Record<string, string>) {
+/** Keeps what the form at `pathname` holds, for `takeKept` once the person is back. */
+export function keepForm(pathname: string, values: Record<string, string>) {
+  kept.set(pathname, { values, at: Date.now() });
+}
+
+/** "Add money" from the middle of another flow: Top up comes back to this screen with the form as it was. `missing`: the
+ *  USDC units this amount is short of, which Add money names and starts on (rounded up to a cent). */
+export function useAddMoney(keep?: () => Record<string, string>, missing?: bigint | null) {
   const router = useRouter();
   const pathname = usePathname() ?? "/";
   return () => {
@@ -54,8 +64,12 @@ export function useAddMoney(keep?: () => Record<string, string>) {
     const search = typeof window === "undefined" ? "" : window.location.search;
     const path = `${pathname}${search}`;
     markReturn("topup", path);
-    if (keep) kept.set(pathname, { values: keep(), at: Date.now() });
-    router.push(topUpHref(path));
+    if (keep) {
+      const values = keep();
+      keepForm(pathname, values);
+      if (window.parent !== window) window.parent.postMessage({ type: KEPT_FORM, values }, window.location.origin);
+    }
+    router.push(topUpHref(path, missing && missing > 0n ? { need: usdCentsToText((missing + 99_999n) / 100_000n) } : undefined));
   };
 }
 

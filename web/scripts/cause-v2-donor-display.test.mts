@@ -214,7 +214,7 @@ function review({ locale = "en" as Locale, handle = null as string | null | Prom
     "@/lib/usdc-spend-check": { isUsdcShortfall: () => false, usdcSpendCheck: () => ({ ok: true }) },
     "@/lib/ui/useGoBack": { useGoBack: () => () => {} },
     "@/lib/ui/useExitFlow": { useExitFlow: () => () => {} },
-    "@/lib/ui/come-back": { useAddMoney: () => () => {} },
+    "@/lib/ui/come-back": { takeKept: () => undefined, useAddMoney: () => () => {} },
     "@/lib/cause-v2-route": { causeV2DonatePath: (id: string, step = "amount") => `/donate/${id}/${step}` },
     "@/lib/cause-gift-poster": { drawGiftPoster: async (input: Record<string, unknown>) => { posters.push(input); return null; } },
     "@/lib/ui/session-owner": { sessionOwnerId: async () => owner },

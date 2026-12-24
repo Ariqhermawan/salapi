@@ -17,11 +17,13 @@ export const DONATE_MIN_CENTS = 100;
 export const donateAmountCents = (text: string) => AMOUNT.test(text) ? Math.round(Number(text) * 100) : null;
 
 /** `amount` is always exact dollars. `typed` (lib/local-amount.ts typedTag) says beside it what was typed in a local
- *  currency, so Donate comes back as it was left; without it, or where it cannot be used, the dollars are the amount. */
-export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount", query: { amount?: string; typed?: string; tx?: string } = {}) {
+ *  currency, so Donate comes back as it was left; without it, or where it cannot be used, the dollars are the amount.
+ *  `anonymous` keeps a ticked "Donate anonymously" through a reload or Sign in: a link can only make a gift more private. */
+export function causeV2DonatePath(id: string, step: CauseV2DonateStep = "amount", query: { amount?: string; typed?: string; tx?: string; anonymous?: boolean } = {}) {
   const params = new URLSearchParams();
   if (step !== "success" && query.amount && AMOUNT.test(query.amount)) params.set("amount", query.amount);
   if (step !== "success" && causeV2DonateTyped(query.typed)) params.set("typed", query.typed!);
+  if (step !== "success" && query.anonymous) params.set("anon", "1");
   if (step === "success" && query.tx && HASH.test(query.tx)) params.set("tx", query.tx);
   const base = `/donate/${causeV2LinkId(id)}${step === "amount" ? "" : `/${step}`}`;
   const search = params.toString();

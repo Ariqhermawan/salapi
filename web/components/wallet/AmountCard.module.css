@@ -13,6 +13,14 @@
 .roll { position: absolute; inset: 0; pointer-events: none; text-align: left; white-space: nowrap; color: var(--sl-ink); font: 500 56px/64px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.01em; }
 .roll[data-empty] { color: var(--sl-soft); }
 .sub { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.006em; font-variant-numeric: tabular-nums; }
+/* Over the balance: Add money under what is wrong. In a short window it stands beside it, and what is wrong names the
+   balance, so the line that did gives its room. */
+.sub > [data-add-money] { display: block; margin-top: 4px; }
+@media (max-height: 760px) {
+  .sub > :is([data-shortfall], [data-add-money]) { display: inline; margin: 0; }
+  .sub > [data-add-money] { margin-inline-start: 8px; }
+  .sub:has(> [data-shortfall="balance"]) > [data-available] { display: none; }
+}
 .presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .preset { height: 36px; min-width: 0; border: 0; border-radius: 8px; background: var(--sl-primary-10); color: var(--sl-primary-ink); font: 500 16px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; transition-property: scale, border-color, background-color; transition-duration: 150ms; transition-timing-function: ease-out; }
 .preset[aria-pressed='true'] { background: var(--sl-tint); box-shadow: inset 0 0 0 1px var(--sl-primary); }

@@ -3,6 +3,7 @@ import { test, expect, type FrameLocator, type Page } from "@playwright/test";
 import { LOCALE_COOKIE, type Locale } from "../lib/i18n/config";
 import { causeOrganizerCopy } from "../lib/i18n/cause-organizer";
 import { createCta, signedInCreate, UNFINISHED } from "./helpers/create-session";
+import { OWN_KEY_ONLY } from "../lib/passkey-wallet";
 import { REFERRAL_HIDDEN } from "../lib/referral";
 import { readyDonate } from "./helpers";
 
@@ -392,6 +393,31 @@ for (const { locale, size } of GIFT_CASES) {
   });
 }
 
+// Send says it under its amount as well, with Add money, and scrolled a 360 x 640 phone and a short computer window (25 Dec 2026).
+for (const web of [false, true]) test.describe(web ? "on a computer" : "on a phone", () => {
+  if (web) test.use({ isMobile: false, hasTouch: false });
+  test("Send does not scroll over the balance", async ({ page, baseURL }) => {
+    const sizes = web ? [{ width: 1280, height: 720 }, { width: 1280, height: 800 }] : [SHORT, { width: 360, height: 664 }, { width: 375, height: 667 }, { width: 390, height: 844 }];
+    for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      await answerGift(page, baseURL!, locale, { myHandle: "rina_p", unresolvedSendReceipt: { ok: true, receipt: null } });
+      await page.context().addCookies([["salapi_e2e_phase", "default"], ["salapi_e2e_usdc", "15000000"], ["salapi_view", web ? "web" : "phone"]].map(([name, value]) => ({ name, value, url: baseURL! })));
+      await page.setViewportSize(sizes[0]);
+      await page.goto("/send", { waitUntil: "domcontentloaded", timeout: 45_000 });
+      const shortfall = page.locator('#app-content [data-shortfall="balance"]');
+      await expect(async () => {
+        await page.locator("#send-amount").fill("5");
+        await expect(shortfall).toContainText("$1.50", { timeout: 1_000 });
+      }).toPass({ timeout: 30_000 });
+      await expect(page.locator('#app-content [data-shortfall="balance"] + span button')).toBeVisible();
+      for (const size of sizes) {
+        await page.setViewportSize(size);
+        await expect.poll(() => page.locator("#app-content").evaluate(main => main.scrollHeight - main.clientHeight), { message: `${locale} ${size.width}x${size.height}`, timeout: 10_000 }).toBe(0);
+      }
+    }
+  });
+});
+
 // An amount that does not fit says so under the figure, and that line, "Add money" under it and all, is part of the page:
 // "over your balance" takes two lines from $100.00 up, and scrolled a 360 x 640 phone (22 Dec 2026). A tall phone draws the
 // roomier sizes and scrolled as well, most at the first height that does (360 x 788, 390 x 764). No username is the longer text.
@@ -481,5 +507,21 @@ test.describe("a gift in the web version's two sides", () => {
       await expect(side).toHaveCount(0);
       expect((await page.locator(".sl-app-frame").boundingBox())!.width, "Thank you is the phone column").toBe(480);
     });
+  }
+});
+
+test("Create tells a wallet that cannot run a cause so, and leads to the causes instead of trying again", async ({ page, baseURL }) => {
+  await page.setViewportSize(SHORT);
+  await page.route(url => url.pathname === "/create", route => route.request().method() === "POST" && route.request().headers()["next-action"]
+    ? route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify({ session: { ok: false, error: OWN_KEY_ONLY }, latest: null, created: null, unfinished: null })}\n` })
+    : route.continue());
+  for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+    const c = causeOrganizerCopy(locale);
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await page.goto("/create", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await expect(page.locator("#app-content").getByText(c(OWN_KEY_ONLY))).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("#app-content").getByRole("button", { name: c("Try again") })).toHaveCount(0);
+    await page.locator("#app-content").getByRole("button", { name: c("Browse causes") }).click();
+    await expect(page).toHaveURL(/\/causes$/);
   }
 });

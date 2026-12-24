@@ -426,6 +426,99 @@ test("local money on: an open order above four ways to pay still leaves the form
   }
 });
 
+const SHORT_PHONES = [[360, 640], [375, 667], [390, 664]] as const;
+/** Nothing scrolls and no label is cut, measured until the screen has settled. */
+const wholePage = (page: Page) => page.locator("#app-content").evaluate(scroller => ({ over: scroller.scrollHeight - scroller.clientHeight,
+  cut: [...scroller.querySelectorAll<HTMLElement>("[role=radio], [role=radio] *")].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent) }));
+
+test("local money on: Add money opened from a gift that is short names what is missing and starts on an amount that brings it", async ({ page, baseURL }) => {
+  await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  await page.goto("/topup?need=4.50&next=%2Fdonate%2Fv2-90001");
+  await page.getByRole("radio", { name: /IDR · Indonesian rupiah/ }).click();
+  await expect(page).toHaveURL(/\/topup\?cur=idr&next=.*&need=4\.50$/);
+  // Rp 100k is $5.61, of which the partner keeps $0.56: the first of the four that brings $4.50.
+  await expect(page.locator("#ramp-amount")).toHaveValue("100.000");
+  await expect(page.locator("[data-ramp-need]")).toHaveText("You need about $4.50 more.");
+  // What the person types stays theirs.
+  await page.getByRole("button", { name: "Rp 50k" }).click();
+  await expect(page.locator("#ramp-amount")).toHaveValue("50.000");
+  for (const [width, height] of [[360, 640], [375, 812], [390, 844]]) for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.setViewportSize({ width, height });
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await page.goto("/topup?cur=php&need=4.50");
+    await expect(page.locator("[data-ramp-need]")).toBeVisible();
+    await expect.poll(() => wholePage(page), `${width}x${height} ${locale}`).toEqual({ over: 0, cut: [] });
+  }
+  // An address that says something else says nothing here.
+  await page.goto("/topup?cur=php&need=%3Cb%3E9");
+  await expect(page.locator("#ramp-amount")).toBeVisible();
+  await expect(page.locator("[data-ramp-need]")).toHaveCount(0);
+});
+
+test("local money on: with an open order or after a refusal, a short phone still shows the whole form", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  let problem: "partner" | "trustline" | "open_order" = "partner";
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem, ...(problem === "open_order" ? { order: server.order! } : {}) }));
+  const card = page.locator("[data-ramp-open]");
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    for (const [width, height] of SHORT_PHONES) for (const state of ["an open order", "partner", "trustline", "open_order"] as const) {
+      await page.setViewportSize({ width, height });
+      server.order = state === "an open order" || state === "open_order" ? order("deposit", "processing") : null;
+      await page.goto("/topup?cur=php");
+      if (server.order) await expect(card).toBeVisible();
+      if (state !== "an open order") {
+        problem = state;
+        await page.locator("[data-wallet-cta] button").last().click();
+        await readySheet(page).locator("button").last().click();
+        // The message has the focus, not the button under it. An order that is open already says so on its own card, once.
+        await expect(state === "open_order" ? card : page.locator(`[data-ramp-problem=${state}]`)).toBeFocused();
+        await expect(page.locator("[data-ramp-problem]")).toHaveCount(state === "open_order" ? 0 : 1);
+      }
+      await expect.poll(() => wholePage(page), `${width}x${height} ${locale} ${state}`).toEqual({ over: 0, cut: [] });
+    }
+  }
+});
+
+test.describe("local money on, on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  test("Add money stays on one page in a 1280 x 800 window, also when short of an amount or refused", async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await openRamp(page, baseURL!, () => ({ ok: false, problem: "trustline" }));
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    for (const locale of ["en", "tl", "id", "vi"]) {
+      await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+      for (const path of ["/topup?cur=php", "/topup?cur=php&need=4.50"]) {
+        await page.goto(path);
+        await expect(page.locator("#ramp-amount")).toBeVisible();
+        await expect.poll(() => wholePage(page), `${locale} ${path}`).toEqual({ over: 0, cut: [] });
+      }
+      await page.locator("[data-wallet-cta] button").last().click();
+      await readySheet(page).locator("button").last().click();
+      await expect(page.locator("[data-ramp-problem=trustline]")).toBeFocused();
+      await expect.poll(() => wholePage(page), `${locale} refused`).toEqual({ over: 0, cut: [] });
+    }
+  });
+});
+
+test("local money on: while an order runs and after it ended, a short phone shows the order number without scrolling", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  const number = page.locator("[data-ramp-order] section button");
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null]] as const) {
+      await page.setViewportSize({ width, height });
+      server.order = order(kind, stage, { transactionHash });
+      await page.goto(`/${kind === "deposit" ? "topup" : "withdraw"}/order/${id}`);
+      await expect(number).toBeVisible();
+      await expect.poll(async () => ({ ...await wholePage(page), above: (await number.boundingBox())!.y + (await number.boundingBox())!.height <= (await page.locator("[data-wallet-cta]").boundingBox())!.y }),
+        `${width}x${height} ${locale} ${kind} ${stage}`).toEqual({ over: 0, cut: [], above: true });
+    }
+  }
+});
+
 test("local money on: a payout that failed after the USDC left is written to Salapi, not started again", async ({ page, baseURL }) => {
   const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
   server.order = order("withdraw", "failed", { transactionHash: hash });

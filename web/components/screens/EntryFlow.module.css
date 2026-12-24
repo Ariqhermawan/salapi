@@ -76,7 +76,7 @@
 .atField > .input { padding-left: 30px; }
 .hint { display: flex; gap: 6px; margin-top: 6px !important; color: var(--text-sub-600); font: 400 14px/20px var(--font); }
 .hint > svg { flex: none; margin-top: 2px; color: var(--text-soft-400); }
-.hint[data-tone="error"] { color: var(--warning-base); }
+.hint[data-tone="error"] { color: var(--sl-warning); }
 .hint[data-tone="ok"] { color: var(--success-base); }
 .hint[data-tone="error"] > svg, .hint[data-tone="ok"] > svg { color: currentColor; }
 

@@ -29,6 +29,9 @@ export function passkeyWalletsConfigured(organizationId = process.env.NEXT_PUBLI
 /** What a passkey wallet hears where Salapi would have to sign for it, and where its own signature is still missing.
  *  Translated in lib/i18n/sponsor-refusals.ts, whose keys these are. */
 export const PASSKEY_WALLET_ONLY = "This isn't available for passkey wallets yet. Nothing was sent or changed.";
+/** A wallet whose key is not its only signer cannot run a Cause v5 cause, whose withdrawals Salapi signs with that key
+ *  alone. Create tells it (translated in lib/i18n/cause-organizer.ts), and trying again changes nothing. */
+export const OWN_KEY_ONLY = "This wallet signs with a passkey or another key, so it can't run a cause yet.";
 export const PASSKEY_SIGNATURE_NEEDED = "Approve this with your passkey first. No transaction was submitted.";
 export type PasskeyRefusalCode = "passkey_wallet" | "passkey_signature_needed";
 export const passkeyRefusal = (code: PasskeyRefusalCode) =>

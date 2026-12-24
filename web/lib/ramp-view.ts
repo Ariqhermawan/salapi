@@ -2,10 +2,10 @@
 // scripts/provider-demo-flow.test.mts holds it. Money is bigint units; the local figures are estimates, always "≈".
 import type { Locale } from "./i18n/config";
 import type { RampText } from "./i18n/ramp.ts";
-import { minorText, QUICK_LOCAL, type LocalCurrency } from "./local-amount.ts";
+import { localTextToUsd, minorText, QUICK_LOCAL, type LocalCurrency } from "./local-amount.ts";
 import type { MarketPriceResult } from "./market-prices.ts";
-import { RAMP_CURRENCIES, RAMP_FEE_PERCENT, RAMP_OPEN_STAGES, type RampCurrency, type RampKind, type RampOrder, type RampStage } from "./ramp.ts";
-import { formatLocalText, formatUsdcExact, usdcUnitsToLocalText } from "./usdc-money.ts";
+import { RAMP_CURRENCIES, RAMP_FEE_PERCENT, RAMP_MAX_CENTS, RAMP_OPEN_STAGES, type RampCurrency, type RampKind, type RampOrder, type RampStage } from "./ramp.ts";
+import { formatLocalText, formatUsdcExact, usdcUnitsToLocalText, usdTextToCents } from "./usdc-money.ts";
 
 const LOCAL: Record<RampCurrency, LocalCurrency | null> = { IDR: "id", PHP: "tl", VND: "vi", USD: null, EUR: "eur", SGD: "sgd" };
 /** What the app's money helpers call this currency; null for US dollars, which need no rate. */
@@ -37,6 +37,17 @@ const CENT = 100_000n;
 export function rampEstimate(cents: bigint): { feeUnits: bigint; getUnits: bigint } {
   const fee = cents * RAMP_FEE_PERCENT / 100n;
   return { feeUnits: fee * CENT, getUnits: (cents - fee) * CENT };
+}
+
+/** The first quick amount that brings these USDC units once the fee is off, or the largest when none does. Null while no
+ *  rate says what a local amount brings. */
+export function rampPresetFor(currency: RampCurrency, units: bigint, prices: MarketPriceResult, now = Date.now()): string | null {
+  const local = LOCAL[currency];
+  const amounts = RAMP_PRESETS[currency].flatMap(({ text }) => {
+    const cents = usdTextToCents(local ? localTextToUsd(text, prices, local, now) : text);
+    return cents !== null && cents <= RAMP_MAX_CENTS ? [{ text, get: rampEstimate(cents).getUnits }] : [];
+  });
+  return (amounts.find(({ get }) => get >= units) ?? amounts.at(-1))?.text ?? null;
 }
 
 /** An order keeps dollars to the cent, and a cent is Rp 178: an estimate is rounded to a step above that, in the smallest

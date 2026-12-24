@@ -8,7 +8,7 @@ import { localLimit, localMinimum, localTextToUsd } from "../lib/local-amount.ts
 import { localTextToUsdcCents } from "../lib/usdc-money.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { RAMP_CURRENCIES, RAMP_MAX_CENTS, RAMP_METHODS, RAMP_MIN_CENTS, type RampCurrency, type RampStage } from "../lib/ramp.ts";
-import { RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresets, rampView } from "../lib/ramp-view.ts";
+import { RAMP_PRESETS, rampCurrencyOrder, rampEstimate, rampFigure, rampLocal, rampOrderFrom, rampPollMs, rampPresetFor, rampPresets, rampView } from "../lib/ramp-view.ts";
 
 type Element = { type: string; props: Record<string, unknown> };
 type Component = { default(props: Record<string, unknown>): Element | null };
@@ -133,6 +133,22 @@ test("the estimate takes the partner's 10% rounded down to the cent, and adds up
     const { feeUnits, getUnits } = rampEstimate(cents);
     assert.equal(feeUnits + getUnits, cents * 100_000n);
   }
+});
+
+test("someone short of an amount starts on the first quick amount that brings it, or on the largest", () => {
+  // $3.50 is Rp 62k, and Rp 100k is the first to bring it once the partner's 10% is off.
+  assert.equal(rampPresetFor("IDR", 35_000_000n, rates(), NOW), "100000");
+  assert.equal(rampPresetFor("USD", 1n, rates(), NOW), RAMP_PRESETS.USD[0].text);
+  for (const currency of RAMP_CURRENCIES) {
+    const largest = RAMP_PRESETS[currency].at(-1)!.text, local = rampLocal(currency);
+    const brings = (text: string) => rampEstimate(local ? localTextToUsdcCents(text, rates(), local, NOW)! : BigInt(text) * 100n).getUnits;
+    assert.equal(rampPresetFor(currency, 900_000_000n, rates(), NOW), largest, `${currency}: more than an order can bring`);
+    for (const { text } of RAMP_PRESETS[currency]) {
+      const picked = rampPresetFor(currency, brings(text), rates(), NOW)!;
+      assert.ok(brings(picked) >= brings(text), `${currency} ${picked} brings what ${text} does`);
+    }
+  }
+  assert.equal(rampPresetFor("IDR", 35_000_000n, { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" }, NOW), null, "no rate says nothing yet");
 });
 
 test("a person's own currency comes first, and every method has a name in every language", () => {

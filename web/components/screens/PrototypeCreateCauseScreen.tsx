@@ -17,6 +17,7 @@ import {
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { causeCreateOpen, type CauseCreateUnfinished } from "@/app/cause-create-open-actions";
 import { causeV1DetailPath, causeV1DraftPath } from "@/lib/cause-v1-route";
+import { OWN_KEY_ONLY } from "@/lib/passkey-wallet";
 import { causeV1CancelPublish, causeV1ConfirmPublish, causeV1CreateUploadTickets, causeV1FinalizeMedia,
   causeV1PreparePublish, causeV1ReconcilePublish, causeV1SaveDraft,
   causeV2CancelPublish, causeV2ConfirmPublish, causeV2CreateUploadTickets, causeV2FinalizeMedia,
@@ -1203,8 +1204,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
     {signInRequired && liveError !== GUEST_SESSION_ERROR && <section className={styles.sessionNotice} role="alert">
       <p>{liveError ? causeOrganizerText(locale, liveError) : c("Create cause is unavailable")}</p>
       <button type="button" onClick={() => liveError === NO_WALLET_ERROR
-        ? router.push(`/wallet/setup?${new URLSearchParams({ next: "/create" })}`) : window.location.reload()}>
-        {liveError === NO_WALLET_ERROR ? c("Set up your wallet") : c("Try again")}
+        ? router.push(`/wallet/setup?${new URLSearchParams({ next: "/create" })}`)
+        : liveError === OWN_KEY_ONLY ? router.push("/causes") : window.location.reload()}>
+        {liveError === NO_WALLET_ERROR ? c("Set up your wallet") : liveError === OWN_KEY_ONLY ? c("Browse causes") : c("Try again")}
       </button>
     </section>}
     <>

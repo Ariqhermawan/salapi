@@ -26,11 +26,19 @@
 .note { margin: 12px 4px 0; color: var(--sl-sub); font-size: 14px; line-height: 20px; text-wrap: pretty; }
 .error { color: var(--sl-warning); }
 /* They take the focus to be read out, not to be used. */
-.problem, .error { outline: none; }
+.problem, .error, .open { outline: none; }
 /* The amount and all under it: a grid like the screen's own, so nothing in it moves. */
 .step { display: grid; grid-template-columns: minmax(0, 1fr); }
-/* A short phone: an open order above the form still leaves it on one page. */
-@media (max-height: 760px) { .step:has(> .open) .ways { gap: 6px; } .step:has(> .open) .pick { min-height: 48px; padding-block: 5px; } .step:has(> .open) .lead { margin-top: 12px; } }
+/* A short phone or laptop window: with an open order, a message or what is missing above them, the ways to pay are one row of
+   names, so the form stays on one page. */
+@media (max-height: 760px), (min-width: 1024px) and (max-height: 820px) {
+  .step:has(> .open, > .problem, [data-ramp-need]) .lead { margin: 12px 4px 6px; }
+  .step:has(> .open, > .problem, [data-ramp-need]) .ways { display: flex; gap: 6px; }
+  .step:has(> .open, > .problem, [data-ramp-need]) .pick { flex: 1 1 auto; justify-content: center; width: auto; min-width: 0; min-height: 44px; padding: 4px 6px; text-align: center; }
+  .step:has(> .open, > .problem, [data-ramp-need]) .pick > span { flex: 0 1 auto; }
+  .step:has(> .open, > .problem, [data-ramp-need]) .pick > span > span { justify-content: center; font-size: 14px; line-height: 18px; text-wrap: balance; }
+  .step:has(> .open, > .problem, [data-ramp-need]) .pick > [aria-hidden] { display: none; }
+}
 /* An open order, on top of the screens that start one. */
 .open { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 16px; background: linear-gradient(var(--sl-away-tint) 0 0), var(--sl-surface); box-shadow: inset 0 0 0 1px var(--sl-line); font-size: 14px; line-height: 20px; }
 .open > svg { flex: none; color: var(--sl-away); }
@@ -98,6 +106,8 @@
 .mail { text-decoration: none; }
 .more { margin-top: 12px; }
 .more > section > * { min-height: 40px; padding: 8px 0; }
+/* A short phone, while it runs and after it ended: the rows with something to tap stay, the order number first. */
+@media (max-height: 760px) { .more[data-short] > section > :not(:has(button, a)) { display: none; } }
 .line { display: flex; justify-content: space-between; gap: 16px; padding: 12px 4px 0; font-size: 16px; line-height: 24px; }
 .line span { color: var(--sl-sub); }
 .line b { font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }

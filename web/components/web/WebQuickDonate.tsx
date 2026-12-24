@@ -18,6 +18,7 @@ import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
 import { forwardFrameEscape, frameSending, quickDonateStep, type QuickDonateStep } from "@/lib/web-view";
 import { hasAuthCookie } from "@/lib/supabase/client";
+import { KEPT_FORM, keepForm } from "@/lib/ui/come-back";
 import { refreshMoneyReads } from "@/lib/ui/private-cache";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import type { AmountCarried } from "@/lib/ui/useLocalAmount";
@@ -200,7 +201,9 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     if (guest) return;
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || !frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null } | null;
+      const data = event.data as { type?: unknown; handle?: unknown; initial?: unknown; typed?: unknown; photoUrl?: unknown; words?: { split?: unknown; whereItGoes?: unknown } | null; values?: Record<string, string> } | null;
+      // Add money opens in this page and comes back to this donation in it, so the form's tip and anonymity are kept here.
+      if (data?.type === KEPT_FORM && data.values) { keepForm(donatePath, data.values); return; }
       if (!data || data.type !== DONATE_TIP_OPEN || typeof data.handle !== "string" || !data.handle || typeof data.initial !== "string") return;
       const { split, whereItGoes } = data.words ?? {};
       setTipAsk({ handle: data.handle, initial: data.initial, typed: typeof data.typed === "string" ? data.typed : "", photoUrl: typeof data.photoUrl === "string" ? data.photoUrl : null,
@@ -208,7 +211,7 @@ export default function WebQuickDonate({ cause: given, story: startStory = false
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [guest]);
+  }, [donatePath, guest]);
   const answerTip = (tip: AmountCarried | null) => {
     if (tip) frame.current?.contentWindow?.postMessage({ type: DONATE_TIP_RESULT, usd: tip.amount, typed: tip.typed }, window.location.origin);
     setTipAsk(null);
