@@ -302,8 +302,10 @@ test("a record of the app that cannot be read stops the run instead of writing a
 test("without the sponsor's address its rows stay, and the ledger does not claim to be complete", async () => {
   const w = world(); await w.loadFeeLedger();
   const env = world({ env: { NETWORK_FEE_SPONSOR_PUBLIC: "" } }); env.rows.push(...w.rows);
+  // Past the 1,000 rows the database gives in one answer.
+  for (let n = 1; n <= 1_500; n++) env.rows.push({ ...w.rows.find(row => row.kind === "network_fee")!, account: OTHER, event_id: String(n) });
   const ledger = await env.loadFeeLedger();
-  assert.equal(ledger.caughtUp, false); assert.equal(ledger.accounts.length, 3); assert.equal(ledger.rows.length, 753);
+  assert.equal(ledger.caughtUp, false); assert.equal(ledger.accounts.length, 3); assert.equal(ledger.rows.length, 753 + 1_500);
 });
 
 // ── Transactions the history has not had yet ──
@@ -319,8 +321,8 @@ test("a withdrawal pays 0.25 USDC in its second operation: the fee, who paid it 
 
 test("one operation with two transfers to the same wallet is two rows, and only the fee among them is a fee", async () => {
   const w = world();
-  // The former wallet's owner gives to a cause and tips: 5 + 1 USDC out, 1% of the tip back in.
-  w.chain.lists.get(FORMER)!.push(contractOp(1, FORMER, [addr(V5), sym("donate"), u64("4"), addr(FORMER), i128("50000000"), i128("10000000")],
+  // The former wallet's owner gives to a cause and tips, sent by somebody else: 5 + 1 USDC out, 1% of the tip back in.
+  w.chain.lists.get(FORMER)!.push(contractOp(1, OTHER, [addr(V5), sym("donate"), u64("4"), addr(FORMER), i128("50000000"), i128("10000000")],
     [move(FORMER, V5, 50_000_000n), move(FORMER, V5, 9_800_000n), move(V5, SECOND, 100_000n), move(V5, FORMER, 100_000n), move(FORMER, FORMER, 7n)]));
   // Sent a USDC and an equal one in one path payment, and paid out of another asset once.
   const path = (n: number, from: string, to: string, extra: Json): Json => ({ ...contractOp(n, from, [], []), type: "path_payment_strict_receive", from, to, ...extra });
@@ -328,13 +330,13 @@ test("one operation with two transfers to the same wallet is two rows, and only 
     path(3, FORMER, OTHER, { asset_type: "native", amount: "8.0000000", source_asset_type: "credit_alphanum4", source_asset_code: "USDC", source_asset_issuer: ISSUER, source_amount: "1.5000000" }));
   w.chain.usdc.set(FORMER, 1_156_099_998n - 50_000_000n - 9_800_000n + 100_000n + 20_000_000n - 15_000_000n);
   const ledger = await w.loadFeeLedger();
-  assert.deepEqual(at(ledger, hashOf(1)).map(row => [row.leg, row.kind, row.units, row.tipUnits]), [[0, "other", -50_000_000n, null], [1, "other", -9_800_000n, null], [2, "gift_tip", 100_000n, 10_000_000n]]);
+  assert.deepEqual(at(ledger, hashOf(1)).map(row => [row.leg, row.kind, row.units, row.tipUnits, row.payerWallet]), [[0, "other", -50_000_000n, null, FORMER], [1, "other", -9_800_000n, null, FORMER], [2, "gift_tip", 100_000n, 10_000_000n, FORMER]]);
   assert.deepEqual([2, 3].map(n => at(ledger, hashOf(n)).map(row => [row.kind, row.units])), [[["other", 20_000_000n]], [["other", -15_000_000n]]]);
   assert.deepEqual(gaps(ledger), PROVEN);
 });
 
 test("a release and a refund: the amount comes from the chain or from gifts that prove it, or it stays empty", async () => {
-  const w = world(), release = (n: number, contract: string, campaign: string, fee: bigint, net: bigint, fn = "release_testnet") => w.chain.lists.get(FORMER)!.push(contractOp(n, fn === "refund" ? DONOR : ORGANIZER, [addr(contract), sym(fn), u64(campaign), ...(fn === "refund" ? [addr(DONOR)] : [])],
+  const w = world(), release = (n: number, contract: string, campaign: string, fee: bigint, net: bigint, fn = "release_testnet") => w.chain.lists.get(FORMER)!.push(contractOp(n, fn === "refund" ? OTHER : ORGANIZER, [addr(contract), sym(fn), u64(campaign), ...(fn === "refund" ? [addr(DONOR)] : [])],
     [move(contract, OTHER, fee), move(contract, FORMER, fee), move(contract, fn === "refund" ? DONOR : ORGANIZER, net)]));
   const gift = (n: number, campaign: string, amount: string, extra: Json = {}): Json => ({ operation_id: String(n), contract_id: V3, campaign_id: campaign, action: "donate", status: "confirmed", amount_stroops: amount, ...extra });
   // Cause v3 keeps the organizer's fee back. Rounded a gift at a time, 1% of these two is 150 + 151, not 1% of their sum.

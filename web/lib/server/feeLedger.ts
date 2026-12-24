@@ -103,9 +103,9 @@ async function feeAct(operation: Json, fee: FeeArrival): Promise<Partial<Stored>
   }
   const [contract, call, ...args] = (operation.parameters as { value: string }[]).map(parameter => scValToNative(xdr.ScVal.fromXDR(parameter.value, "base64")));
   if (fee.source === "tip") return { kind: "tip", contract_id: contract, payer_wallet: text(args[0]), to_wallet: text(args[1]), amount_units: positive(args[2]) };
-  // Every one of these calls needs the signature of whoever it is for: the organizer who withdrew, or the donor refunded.
-  const cause = { contract_id: contract, campaign_id: String(args[0]), payer_wallet: text(operation.source_account) };
-  if (call === "donate") return { ...cause, kind: "gift_tip", payer_wallet: text(args[1]), amount_units: positive(args[2]), tip_units: positive(args[3]) };
+  // A gift and a refund name their donor. A withdrawal needs the organizer's own signature: they sent it.
+  const cause = { contract_id: contract, campaign_id: String(args[0]), payer_wallet: text(call === "donate" || call === "refund" ? args[1] : operation.source_account) };
+  if (call === "donate") return { ...cause, kind: "gift_tip", amount_units: positive(args[2]), tip_units: positive(args[3]) };
   if (call === "withdraw") return { ...cause, kind: "cause_withdrawal", amount_units: positive(args[1]) };
   const gross = contract === CONTRACTS.causeCampaignV4Usdc ? await releasedGross(contract, cause.campaign_id, fee.units)
     : (operation.asset_balance_changes as Json[]).filter(change => isUsdc(change) && change.from === contract).reduce((sum, change) => sum + (usdcToUnitsExact(change.amount) ?? 0n), 0n);
