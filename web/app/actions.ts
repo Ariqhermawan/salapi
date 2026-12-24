@@ -35,6 +35,7 @@ import { authenticatedArisanWallet } from "@/lib/server/arisanAuthorization";
 import type { ArisanReviewedInvitation } from "@/lib/arisan-invitation";
 import { disasterContribute as contributeToDisaster } from "./disaster-actions";
 import { arisanNewRoomsOpen, isLocalPreview, PREVIEW_RECIPIENT, PREVIEW_WALLET } from "@/lib/local-preview";
+import { isPasskeyRefusal, PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
@@ -803,10 +804,12 @@ async function authenticatedSavingsSigner(expectedAddress: string) {
   const wallet = await getConfirmationWallet();
   if (!StrKey.isValidEd25519PublicKey(expectedAddress) || wallet.address !== expectedAddress)
     throw new Error("Your account wallet changed. Reload savings and review the action again.");
+  // Answered, not thrown: a thrown sentence never reaches the browser in Production.
+  if (wallet.passkey) return { ok: false as const, error: PASSKEY_WALLET_ONLY };
   const signer = await getAuthenticatedSigner(wallet.ownerId);
   if (signer.demo || signer.publicKey !== wallet.address)
     throw new Error("Your personal wallet changed. Review the savings action again.");
-  return signer;
+  return { ok: true as const, ...signer };
 }
 
 export async function smartSavingsOpen(
@@ -822,6 +825,7 @@ export async function smartSavingsOpen(
   if (target == null)
     return { ok: false as const, error: "Enter a target amount" };
   const s = await authenticatedSavingsSigner(expectedAddress);
+  if (!s.ok) return s;
   // Disciplined → far-future unlock (contract releases only at target).
   // Flexible → unlock already passed (contract permits withdraw anytime).
   const r = await invokeAs(s.secret, id, "open_goal", [
@@ -842,6 +846,7 @@ export async function smartSavingsDeposit(input: MoneyInput, expectedAddress: st
   if (amount == null)
     return { ok: false as const, error: "Enter a valid amount" };
   const s = await authenticatedSavingsSigner(expectedAddress);
+  if (!s.ok) return s;
   const r = await invokeAs(s.secret, id, "deposit", [
     sc.addr(s.publicKey),
     sc.i128(amount),
@@ -856,6 +861,7 @@ export async function smartSavingsWithdraw(expectedAddress: string) {
   const id = smartSavingsId();
   if (!id) return { ok: false as const, error: "Vault not set up" };
   const s = await authenticatedSavingsSigner(expectedAddress);
+  if (!s.ok) return s;
   const r = await invokeAs(s.secret, id, "withdraw", [sc.addr(s.publicKey)]);
   return r.ok
     ? { ok: true as const, link: txLink(r.hash) }
@@ -1061,8 +1067,8 @@ async function arisanSavedSigner(expectedViewer?: string) {
     if (signer.demo !== false || signer.publicKey !== owner.publicKey)
       return { ok: false as const, error: "Your wallet changed. No transaction was submitted." };
     return { ok: true as const, signer };
-  } catch {
-    return { ok: false as const, error: "Your saved wallet is unavailable. No transaction was submitted." };
+  } catch (error) {
+    return { ok: false as const, error: isPasskeyRefusal(error) ? PASSKEY_WALLET_ONLY : "Your saved wallet is unavailable. No transaction was submitted." };
   }
 }
 

@@ -36,6 +36,7 @@ import { CAUSES_CATALOG_PATH, d4CampaignStatusPresentation } from "@/lib/campaig
 import { d4CampaignDisplayTitle } from "@/lib/d4-campaign-title";
 import { legacyXlmClosedCopy } from "@/lib/i18n/legacy-xlm-donations";
 import { accountCopy } from "@/lib/i18n/revamp-account";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { campaignDonorBadge } from "@/lib/ui/testnet-donor";
 import { circlesCopy } from "@/lib/i18n/revamp-circles";
@@ -711,7 +712,7 @@ export default function CampaignScreen({ id, initialCreate = false, initialRepor
     }
     setBusy(true);
     void prepareCampaignConfirmation(request).then(result => {
-      if (!result.ok) { setError(result.error); return; }
+      if (!result.ok) { setError(balanceMessage(locale, result.error)); return; }
       setConfirm({ label: result.summary, action, intentId: result.intentId, actionKind: result.action, request, donation,
         feeStroops: result.feeStroops, created, preview });
     }).catch(() => setError("Cause confirmation could not be prepared. No transaction was submitted."))

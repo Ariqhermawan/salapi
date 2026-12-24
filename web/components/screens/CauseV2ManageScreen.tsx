@@ -42,6 +42,7 @@ import { CauseChip, CauseScreenHeader, CauseSheet, CauseStageList, CauseStageRow
 import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV2EditScreen";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./CauseV2ManageScreen.module.css";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { readPastWarmCopies } from "@/lib/catalog-fresh";
 
@@ -108,6 +109,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   kycReady?: boolean;
 }) {
   const router = useRouter();
+  usePasskeyCustody(section === "refund");
   const { locale } = useT();
   const usdcViewer = useXlmDollarsOnly();
   const dollarsOnly = usdcViewer && asset !== "USDC";
@@ -414,7 +416,11 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
 
   async function confirm() {
     if (!review) return;
+    // A donor's passkey wallet approves its refund first, in a window opened by this tap (lib/passkey-approval.ts).
+    const approval = review.kind === "refund" ? startPasskeyApproval(review.value.intentId) : null;
     setLoading(true); setError(null);
+    const outcome = approval ? await approval.wait() : "signed";
+    if (outcome !== "signed") { setLoading(false); setError(passkeyApprovalMessage(outcome)); return; }
     const result = await (review.kind === "proof" ? causeV2ConfirmProof(review.value.intentId)
       : review.kind === "release" ? causeV2ConfirmRelease(review.value.intentId)
         : review.kind === "fee" ? causeV2ConfirmClaimFee(review.value.intentId)

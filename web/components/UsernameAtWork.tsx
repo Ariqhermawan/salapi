@@ -44,9 +44,9 @@ export default function UsernameAtWork(claim: UsernameClaim) {
   useLayoutEffect(() => { height.current = box()?.offsetHeight ?? 0; });
 
   const words = status === "available" ? t("Available") : status === "checking" ? t("Checking…") : status === "taken" ? t("Taken. Try another.")
-    : status === "failed" ? usernameOnboardingCopy(locale).failed
+    : status === "failed" || status === "passkey" ? usernameOnboardingCopy(locale)[status]
     : entryCopy(locale, status === "invalid" ? "Use 3–32 letters, numbers or underscores." : "3 to 32 letters, numbers or underscores.");
-  const tone = status === "available" ? "ok" : status === "taken" || status === "invalid" || status === "failed" ? "error" : undefined;
+  const tone = status === "available" ? "ok" : status === "taken" || status === "invalid" || status === "failed" || status === "passkey" ? "error" : undefined;
   const spot = (at: number, heading: AtWorkPhrase, why: AtWorkPhrase, line: ReactNode) =>
     <li className={styles.spot} style={{ "--i": at } as CSSProperties}>
       <span className={styles.node} aria-hidden="true"><RiCheckLine size={15} /></span>

@@ -131,6 +131,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
       : problem === "expired" ? r("Nothing was sent: the amount changed, or this took too long. Review it again.")
         : problem === "network_fee" ? v("Salapi can't cover the network fee right now. Nothing was sent. Try again later.")
           : problem === "too_many_reviews" ? v("You've already reviewed many transactions this hour. Nothing was sent. Try again later.")
+          : problem === "passkey_signature_needed" ? v("Approve this with your passkey first. No transaction was submitted.")
           : problem === "no_wallet" ? v("Your wallet could not be opened, and nothing was sent.")
           : problem === "return_busy" ? b("Your part of the stopped withdrawal is not sent yet. Try again in a minute.")
             : v("That didn't work, and nothing was sent. Try again in a moment.");

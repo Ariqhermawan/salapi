@@ -7,6 +7,7 @@ import { d4CampaignDisplayTitle } from "../lib/d4-campaign-title.ts";
 import { campaignDiscoveryView, d4CampaignStatus, d4CampaignStatusFilterLabel, d4CampaignStatusPresentation, filterD4Campaigns, isInternalD4Campaign } from "../lib/campaign-discovery.ts";
 import * as discoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
 import * as circlesCopy from "../lib/i18n/revamp-circles.ts";
+import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import * as money from "../lib/campaign-money.ts";
 import * as currency from "../lib/ui/currency.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
@@ -392,6 +393,7 @@ function campaignCard(campaign: Campaign, preview: boolean, locale: Locale = "en
       if (name === "@/components/ui/SubmissionStatusPanel" || name === "@/components/ui/SuccessMotion") return { default: "Stub" };
       if (name === "@/components/screens/CampaignReviews" || name === "@/components/screens/CampaignReportSheet") return { default: name.split("/").at(-1) };
       if (name.endsWith(".module.css")) return { default: {} };
+      if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
       throw Error(`Unexpected actual campaign dependency: ${name}`);
     },
   });

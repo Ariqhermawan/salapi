@@ -18,6 +18,8 @@ import { causeV1IsFinished, causeV1ProgressPercent, causeV1RatingAverage, causeV
   causeV1StatusLabel } from "@/lib/cause-v1-detail";
 import { causeV1CancelRating, causeV1CheckRating, causeV1ConfirmRating, causeV1PendingDonation,
   causeV1PendingRating, causeV1PrepareRating, causeV1SignedInState, causeV1ViewerState } from "@/app/cause-v1-actions";
+import { useT } from "@/components/I18nProvider";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -296,6 +298,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   const [ratingPreview, setRatingPreview] = useState<RatingPreview | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingError, setRatingError] = useState("");
+  const { locale } = useT();
   const [pendingRatingHash, setPendingRatingHash] = useState("");
   const [ratingReceipt, setRatingReceipt] = useState<Record<string, unknown> | null>(null);
   const handledInitialRate = useRef(false);
@@ -508,7 +511,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
     setRatingBusy(true); setRatingError("");
     const result = await causeV1PrepareRating(campaign.id, ratingStars, ratingComment);
     setRatingBusy(false);
-    if (!result.ok) { setRatingError(result.error); return; }
+    if (!result.ok) { setRatingError(balanceMessage(locale, result.error)); return; }
     setRatingIntent(result.intentId); setRatingPreview(result);
   }
 

@@ -16,6 +16,7 @@ import { formatXlmDisplay } from "@/lib/format-stroops-display";
 import { parseArisanZonedDateTime } from "@/lib/arisan-schedule";
 import { validArisanMapsUrl } from "@/lib/arisan-gatherings";
 import { arisanCopy } from "@/lib/i18n/arisan-parity";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { useUnresolvedSubmission } from "@/lib/ui/useUnresolvedSubmission";
@@ -225,7 +226,7 @@ export default function ArisanCreateScreen() {
           router.replace(`/arisan/${result.id}${query.size ? `?${query.toString()}` : ""}`);
         } else {
           setBusy(false);
-          setError(result.error || copy("Room creation could not be confirmed. Check your rooms before retrying."));
+          setError(balanceMessage(locale, result.error) || copy("Room creation could not be confirmed. Check your rooms before retrying."));
         }
       } catch {
         setBusy(false);

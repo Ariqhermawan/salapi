@@ -8,6 +8,7 @@ import * as feePolicy from "../lib/arisan-funding-fees.ts";
 import * as scheduleDomain from "../lib/arisan-schedule.ts";
 import { arisanAvailability } from "../lib/arisan-availability.ts";
 import * as xlmDollars from "../lib/xlm-dollars.ts";
+import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import type { MarketPriceResult } from "../lib/market-prices.ts";
 import { instantTapStub } from "./instant-taps-stubs.mts";
 
@@ -148,6 +149,7 @@ function setup({ lockedHash, storageRemovalDenied = false, scheduled = false, ro
     "@/components/XlmDisplayProvider": { useXlmDollarsOnly: () => dollarsOnly },
     "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) },
     "@/lib/xlm-dollars": xlmDollars,
+    "@/lib/i18n/insufficient-balance": balanceCopy,
     "next/link": { default: (props: Record<string, unknown>) => jsx("a", props) },
     "next/navigation": { useRouter: () => ({ push: (path: string) => { calls.paths.push(path); } }) },
     "@/components/ui/kit": { AppBar: (props: Record<string, unknown>) => jsx("header", props), Btn: (props: Record<string, unknown>) => jsx("button", props),

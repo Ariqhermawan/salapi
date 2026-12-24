@@ -343,6 +343,7 @@ test("published route renders the actual detail screen with the selected proof t
     "next/image": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
     "@/components/ui/MediaImage": { default: ({ src }: { src: string }) => React.createElement("span", { "data-image": src }) },
     "next/navigation": { useRouter: () => ({}) },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en" }) },
     "@phosphor-icons/react": new Proxy({}, { get: () => () => null }),
     "@/components/ui/FloatingCauseHeader": { default: () => null, CausePageTitle: ({ title }: { title: string }) => React.createElement("h1", null, title) },
     "@/components/ui/CauseOrganizerRow": { default: () => null },

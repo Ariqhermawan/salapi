@@ -18,6 +18,7 @@ import { formatIllustrativeUsd, pesosToStroopsExact } from "@/lib/money";
 import { formatArisanScheduleTime } from "@/lib/arisan-schedule";
 import { useOwnedAccountRead } from "@/lib/ui/useOwnedAccountRead";
 import { arisanCopy } from "@/lib/i18n/arisan-parity";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 import { FieldHint, PinnedBar, ScreenHeaderBar, ShortDoodle, TwoLine, VaultSheet } from "@/components/VaultParts";
 import type { AvailableBalance } from "@/lib/available-balance";
 import parity from "./ArisanParity.module.css";
@@ -162,7 +163,7 @@ export default function ArisanJoinScreen() {
             reviewedRef.current = null;
             announceSuccessMotion("Arisan contribution confirmed on Testnet."); router.replace(`/arisan/${r.id}${r.contractId ? `?contract=${encodeURIComponent(r.contractId)}` : ""}`);
           } else {
-            setError(r.error || t("arisan.somethingWrong"));
+            setError(balanceMessage(locale, r.error) || t("arisan.somethingWrong"));
           }
         } catch { if (mounted.current) setError("Joining was interrupted. Check whether you joined before retrying."); }
       } finally {

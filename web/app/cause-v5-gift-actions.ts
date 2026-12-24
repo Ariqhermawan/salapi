@@ -35,7 +35,7 @@ function giftFailure(error: unknown): CauseV5GiftFailure {
   if (error instanceof GiftRefusal) return { ok: false, code: error.code };
   const { code } = causeV5Failure(error);
   if (code === "not_owner") return { ok: false, code: "no_wallet" };
-  return { ok: false, code: code === "signed_out" || code === "network_fee" || code === "too_many_reviews" || code === "expired" || code === "not_found" ? code : "unavailable" };
+  return { ok: false, code: code === "signed_out" || code === "network_fee" || code === "too_many_reviews" || code === "expired" || code === "not_found" || code === "passkey_signature_needed" ? code : "unavailable" };
 }
 
 /** Typed dollars to USDC units; `min` cents or a refusal. Empty text is zero, which only a tip may be. */

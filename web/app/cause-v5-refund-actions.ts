@@ -42,7 +42,7 @@ function refundFailure(error: unknown): CauseV5RefundFailure {
   if (error instanceof RefundRefusal) return { ok: false, code: error.code };
   const { code } = causeV5Failure(error);
   if (code === "not_owner") return { ok: false, code: "no_wallet" };
-  return { ok: false, code: code === "signed_out" || code === "network_fee" || code === "too_many_reviews" || code === "expired" ? code : "unavailable" };
+  return { ok: false, code: code === "signed_out" || code === "network_fee" || code === "too_many_reviews" || code === "expired" || code === "passkey_signature_needed" ? code : "unavailable" };
 }
 
 function routeOf(value: unknown): bigint {

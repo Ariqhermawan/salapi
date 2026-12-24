@@ -7,6 +7,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
+import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import { arisanDrawRecovery, arisanRoomCopy, arisanViewerIdentity, arisanViewerRole } from "../lib/arisan-room-guidance.ts";
 import { PREVIEW_WALLET } from "../lib/local-preview.ts";
 import * as arisanSchedule from "../lib/arisan-schedule.ts";
@@ -98,6 +99,7 @@ function setup(display: { dollarsOnly?: boolean; prices?: MarketPriceResult } = 
       if (name === "@/components/XlmDisplayProvider") return { useXlmDollarsOnly: () => display.dollarsOnly === true };
       if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: display.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
       if (name === "@/lib/xlm-dollars") return xlmDollars;
+      if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
       throw Error(`Unexpected room dependency ${name}`);
     },
   });

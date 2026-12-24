@@ -98,9 +98,6 @@ export default async function RootLayout({
   // prerendered page would ship those scripts with no nonce, and the CSP would
   // block them (blank screen). See proxy.ts.
   await connection();
-  // wallet.salapi.app (lib/passkey-wallet.ts): its two pages alone, without the app around them.
-  const walletHost = isPasskeyWalletHost(hostHeaderName((await headers()).get("host")));
-  if (walletHost) return <html lang="en" data-theme="light"><body className="min-h-dvh bg-white text-slate-900">{children}</body></html>;
   // The theme from the cookie, so the server's HTML is already in it; the boot script below settles Device (and a
   // choice kept only in localStorage) before the first paint. It runs under the request's CSP nonce (proxy.ts).
   const jar = await cookies();
@@ -109,6 +106,10 @@ export default async function RootLayout({
   // (components/SessionCookieHint.tsx), so a page load does not move when the browser finds the same.
   // The viewer's language and currency from their cookies (components/I18nProvider.tsx), so this HTML is already in them.
   const i18nPreferences = preferencesFromCookies(jar.get(LOCALE_COOKIE)?.value, jar.get(CURRENCY_COOKIE)?.value);
+  // wallet.salapi.app (lib/passkey-wallet.ts): its two pages alone, without the app around them, in the language and look
+  // of the Salapi screen that opened them (proxy.ts puts both in these cookies).
+  if (isPasskeyWalletHost(hostHeaderName((await headers()).get("host"))))
+    return <html lang={i18nPreferences.split(":")[0]} data-theme={theme}><body className="min-h-dvh antialiased">{children}</body></html>;
   const signedIn = hasAuthCookie(jar.getAll().map(({ name, value }) => `${name}=${value}`).join("; "));
   const noSessionCookie = supabaseConfigured() && !signedIn;
   const requestHeaders = await headers();

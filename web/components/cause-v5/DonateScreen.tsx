@@ -321,6 +321,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       case "expired": return v("That took too long, and nothing was sent. Tap Donate again.");
       case "network_fee": return v("Salapi can't cover the network fee right now. Nothing was sent. Try again later.");
       case "too_many_reviews": return v("You've already reviewed many transactions this hour. Nothing was sent. Try again later.");
+      case "passkey_signature_needed": return v("Approve this with your passkey first. No transaction was submitted.");
       default: return v("That didn't work, and nothing was sent. Try again in a moment.");
     }
   };

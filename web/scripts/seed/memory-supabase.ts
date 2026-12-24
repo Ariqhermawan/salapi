@@ -4,10 +4,11 @@
 import { randomUUID } from "node:crypto";
 
 type Row = Record<string, unknown>;
-type Filter = { kind: "eq" | "in" | "gte"; key: string; value: unknown };
-type Result = { data: unknown; error: { message: string } | null; count?: number };
+type Filter = { kind: "eq" | "in" | "gte" | "gt"; key: string; value: unknown };
+type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number };
 
 const TABLE_DEFAULTS: Record<string, () => Row> = {
+  wallet_confirmation_intents: () => ({ id: randomUUID(), consumed_at: null, user_signature: null, user_signer: null }),
   cause_campaign_v2_drafts: () => ({
     draft_id: randomUUID(), status: "draft", beneficiary_wallet: null, campaign_id: null, public_media: [],
     beneficiary_proofs: [], metadata_json: null, metadata_hash: null, transaction_hash: null, public_acknowledged: false,
@@ -25,7 +26,7 @@ export function createMemorySupabase() {
   const table = (name: string) => { if (!tables.has(name)) tables.set(name, []); return tables.get(name)!; };
 
   function query(name: string) {
-    let operation: "select" | "insert" | "update" = "select";
+    let operation: "select" | "insert" | "update" | "delete" = "select";
     let payload: Row = {};
     let columns: string | null = null;
     const filters: Filter[] = [];
@@ -36,6 +37,7 @@ export function createMemorySupabase() {
     const project = (row: Row) => !columns || columns === "*" ? { ...row }
       : Object.fromEntries(columns.split(",").map(column => column.trim()).map(column => [column, row[column] ?? null]));
     const matches = (row: Row) => filters.every(filter => filter.kind === "eq" ? row[filter.key] === filter.value
+      : filter.kind === "gt" ? String(row[filter.key]) > String(filter.value)
       : filter.kind === "gte" ? String(row[filter.key]) >= String(filter.value)
       : Array.isArray(filter.value) && filter.value.includes(row[filter.key]));
     function run(): Row[] {
@@ -47,6 +49,7 @@ export function createMemorySupabase() {
         return [row];
       }
       let selected = rows.filter(matches);
+      if (operation === "delete") { tables.set(name, rows.filter(row => !selected.includes(row))); if (selected.length) writes.push(`delete ${name}`); }
       if (operation === "update") {
         for (const row of selected) Object.assign(row, structuredClone(payload));
         if (selected.length) writes.push(`update ${name}`);
@@ -70,7 +73,10 @@ export function createMemorySupabase() {
       select(value = "*", options?: { count?: "exact"; head?: boolean }) { columns = value; counting = options?.head === true; return builder; },
       insert(value: Row) { operation = "insert"; payload = value; return builder; },
       update(value: Row) { operation = "update"; payload = value; return builder; },
+      delete() { operation = "delete"; return builder; },
       eq(key: string, value: unknown) { filters.push({ kind: "eq", key, value }); return builder; },
+      is(key: string, value: null) { filters.push({ kind: "eq", key, value }); return builder; },
+      gt(key: string, value: unknown) { filters.push({ kind: "gt", key, value }); return builder; },
       gte(key: string, value: unknown) { filters.push({ kind: "gte", key, value }); return builder; },
       in(key: string, value: unknown[]) { filters.push({ kind: "in", key, value }); return builder; },
       order(key: string, options?: { ascending?: boolean }) { order ??= { key, ascending: options?.ascending !== false }; return builder; },

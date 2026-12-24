@@ -402,7 +402,9 @@ export async function causeV2PrepareRating(routeIdValue: unknown, starsValue: un
 export async function causeV2ConfirmRating(intentId: string) {
   try {
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_rate");
-    const signer = await getAuthenticatedSigner(intent.ownerId);
+    // Signed as a donation is (causeV2ConfirmDonation): Salapi's key, or the passkey's signature over this review.
+    const confirm = await getConfirmSigning(intent);
+    const signer = { publicKey: confirm.publicKey, demo: false };
     const p = record(intent.payload) ? intent.payload : null;
     const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_rate"
@@ -413,11 +415,11 @@ export async function causeV2ConfirmRating(intentId: string) {
       throw new Error("Payout stage changed. Refresh and review your rating again.");
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey), sc.u32(Number(p.stars)), xdr.ScVal.scvVoid()];
     const expected = { source: signer.publicKey, contractId, method: "rate", args, feeStroops: intent.feeStroops };
-    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
+    const hash = preparedContractCallHashAs(confirm.signing, intent.transactionXdr, expected);
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "rate", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       payload: p });
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
+    const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("rating.confirm", result.error);
@@ -1034,7 +1036,9 @@ export async function causeV2PrepareRefund(routeIdValue: unknown) {
 export async function causeV2ConfirmRefund(intentId: string) {
   try {
     const intent = await consumeConfirmationIntent(intentId, "cause_v2_refund");
-    const signer = await getAuthenticatedSigner(intent.ownerId);
+    // Signed as a donation is (causeV2ConfirmDonation): Salapi's key, or the passkey's signature over this review.
+    const confirm = await getConfirmSigning(intent);
+    const signer = { publicKey: confirm.publicKey, demo: false };
     const p = record(intent.payload) ? intent.payload : null;
     const deployment = causeV2DeploymentByContract(p?.contractId);
     if (signer.demo || signer.publicKey !== intent.walletAddress || p?.kind !== "cause_v2_refund"
@@ -1053,11 +1057,11 @@ export async function causeV2ConfirmRefund(intentId: string) {
     if (lines) return lines;
     const args = [sc.u64(BigInt(campaign.id)), sc.addr(signer.publicKey)];
     const expected = { source: signer.publicKey, contractId, method: "refund", args, feeStroops: intent.feeStroops };
-    const hash = preparedContractCallHashAs(signer.secret, intent.transactionXdr, expected);
+    const hash = preparedContractCallHashAs(confirm.signing, intent.transactionXdr, expected);
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "refund", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: amount.toString(), payload: p });
-    const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
+    const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
       await updateOperation(intent.ownerId, signer.publicKey, contractId, hash, result.pending ? "pending" : "failed");
       if (!result.pending) noteActionFailure("refund.confirm", result.error);

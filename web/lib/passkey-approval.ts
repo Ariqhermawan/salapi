@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { passkeyWalletOrigins, passkeyWalletsConfigured } from "@/lib/passkey-wallet";
+import { isLocale } from "@/lib/i18n/config";
+import { passkeyAppCopy } from "@/lib/i18n/passkey-app";
+import { passkeyWalletsConfigured, passkeyWalletUrl } from "@/lib/passkey-wallet";
 
 // Confirm for a passkey wallet (custody 'turnkey', lib/server/passkeyWallet.ts): before the screen's own Confirm call,
 // the owner approves the reviewed transaction with their passkey on wallet.salapi.app, in a window opened by the same
@@ -13,20 +15,45 @@ export type PasskeyApproval = { wait(): Promise<PasskeyApprovalOutcome> };
 
 let custody: "server" | "turnkey" | "unknown" = "unknown";
 let loading: Promise<void> | null = null;
+/** This account may move its wallet, or has begun to. Everyone else's Confirm asks nothing more. */
+let mayMove = false;
+let watching = false;
 
-/** Reads once per page whether the signed-in wallet signs with a passkey. Until it is known, Confirm runs as before. */
-export function primePasskeyCustody(): Promise<void> {
+/** Reads whether the signed-in wallet signs with a passkey. Until it is known, Confirm runs as before. The answer is
+ *  kept, but "server" gets old: the wallet can move in another tab (never back), so `again` reads that one anew. */
+export function primePasskeyCustody(again = false): Promise<void> {
   if (!passkeyWalletsConfigured()) { custody = "server"; return Promise.resolve(); }
+  if (!watching) {
+    watching = true;
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (mayMove || custody === "unknown")) void primePasskeyCustody(true); });
+  }
+  if (again && custody === "server") loading = null;
   loading ??= fetch("/api/passkey-wallet?step=status", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(8_000) })
-    .then(response => response.ok ? response.json() as Promise<{ ok?: boolean; custody?: string }> : null)
-    .then(body => { custody = body?.ok && body.custody === "turnkey" ? "turnkey" : "server"; })
+    .then(async response => {
+      // Signed out: no wallet of theirs signs here. Any other failure is not an answer, and is asked again.
+      if (response.status === 401) { custody = "server"; return; }
+      const body = await response.json() as { ok?: boolean; custody?: string; allowed?: boolean; stage?: string };
+      if (!response.ok || !body.ok) throw new Error("unread");
+      mayMove = body.allowed === true || body.stage !== "none";
+      // Two reads can answer out of order: a wallet that has moved stays moved.
+      if (custody !== "turnkey") custody = body.custody === "turnkey" ? "turnkey" : "server";
+    })
     .catch(() => { loading = null; });
   return loading;
 }
 
-/** For a screen with a Confirm: learns the custody as the screen opens, so the tap already knows. */
-export function usePasskeyCustody(): void {
-  useEffect(() => { void primePasskeyCustody(); }, []);
+/** Whether this tap needs the passkey. Not known yet (the read failed), or a wallet that may have moved in another
+ *  window: asked again for the next tap. Meanwhile the server refuses a passkey wallet's Confirm without its signature
+ *  and sends nothing (lib/server/confirmationIntent.ts); the screen then prepares a new review. */
+function signsWithPasskey(): boolean {
+  if (custody === "unknown" || (custody === "server" && mayMove)) void primePasskeyCustody(true);
+  return custody === "turnkey";
+}
+
+/** For a screen with a Confirm: learns the custody as the screen opens, so the tap already knows. `when`: only once the
+ *  screen shows that Confirm, for a page most people only read. */
+export function usePasskeyCustody(when = true): void {
+  useEffect(() => { if (when) void primePasskeyCustody(); }, [when]);
 }
 
 const reviewSigned = async (intentId: string): Promise<"signed" | "open" | "gone"> => {
@@ -38,11 +65,16 @@ const reviewSigned = async (intentId: string): Promise<"signed" | "open" | "gone
   } catch { return "open"; }
 };
 
-const signTarget = (intentId: string) => `${passkeyWalletOrigins().wallet}/sign#${encodeURIComponent(intentId)}`;
+/** A page of the wallet origin in this screen's language and look (I18nProvider and the theme keep both on <html>). */
+export function passkeyPageHref(path: "/" | "/sign"): string {
+  const { lang, dataset } = document.documentElement;
+  return passkeyWalletUrl(path, { lang, theme: dataset.theme });
+}
+const signTarget = (intentId: string) => `${passkeyPageHref("/sign")}#${encodeURIComponent(intentId)}`;
 
 /** Call inside the tap, before any await. Null for a wallet that does not sign with a passkey. */
 export function startPasskeyApproval(intentId: string): PasskeyApproval | null {
-  if (custody !== "turnkey") return null;
+  if (!signsWithPasskey()) return null;
   const target = signTarget(intentId);
   const opened = window.open(target, "salapi-passkey", "popup=yes,width=440,height=760");
   return watchApproval(opened, intentId);
@@ -55,7 +87,7 @@ export type PasskeyWindow = { approve(intentId: string): PasskeyApproval; close(
 /** Call inside the tap, before any await: the window opens blank and is pointed at the review once it exists. Null for a
  *  wallet that does not sign with a passkey. */
 export function openPasskeyApproval(): PasskeyWindow | null {
-  if (custody !== "turnkey") return null;
+  if (!signsWithPasskey()) return null;
   const opened = window.open("about:blank", "salapi-passkey", "popup=yes,width=440,height=760");
   return {
     approve(intentId) {
@@ -83,11 +115,8 @@ function watchApproval(opened: Window | null, intentId: string): PasskeyApproval
   };
 }
 
-/** The sentence for an approval that did not happen. Nothing was sent in any of these cases. */
+/** The sentence for an approval that did not happen, in the screen's language. Nothing was sent in any of these cases. */
 export function passkeyApprovalMessage(outcome: Exclude<PasskeyApprovalOutcome, "signed">): string {
-  switch (outcome) {
-    case "blocked": return "Allow pop-ups for salapi.app to approve with your passkey. Nothing was sent.";
-    case "expired": return "This review expired before your passkey approved it. Nothing was sent. Review it again.";
-    default: return "The passkey window closed before you approved. Nothing was sent.";
-  }
+  const lang = document.documentElement.lang;
+  return passkeyAppCopy(isLocale(lang) ? lang : "en")(outcome === "blocked" ? "blocked" : outcome === "expired" ? "approvalExpired" : "approvalClosed");
 }

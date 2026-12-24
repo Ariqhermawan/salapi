@@ -32,6 +32,7 @@ import {
   CAUSE_V2_REVIEW_ERRORS, CAUSE_V2_REVIEW_MAX, CAUSE_V2_REVIEWS_UNAVAILABLE, causeV2ReviewFinal, causeV2ReviewProblem, causeV2ReviewText,
   parseCauseV2ReviewsRead, type CauseV2ReviewProblem, type CauseV2ReviewsRead,
 } from "@/lib/cause-v2-reviews";
+import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody } from "@/lib/passkey-approval";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import CauseActivityFeed from "@/components/cause/CauseActivityFeed";
 import CauseProofOfDelivery from "@/components/cause/CauseProofOfDelivery";
@@ -209,6 +210,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
   const [more, setMore] = useState(false);
   const [canRate, setCanRate] = useState(false);
   const [rating, setRating] = useState(false);
+  usePasskeyCustody(rating);
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingError, setRatingError] = useState("");
@@ -433,10 +435,18 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
     if (ratingBusy) return;
     const comment = checkedComment();
     if ("error" in comment) { setRatingError(comment.error); return; }
+    // A passkey wallet approves in a window opened by this tap, pointed at the rating once it is prepared.
+    const passkey = openPasskeyApproval();
     setRatingBusy(true); setRatingError("");
+    let approving = false;
     try {
       const prepared = await causeV2PrepareRating(routeId, ratingStars);
       if (!prepared.ok) { setRatingError(prepared.error); return; }
+      if (passkey) {
+        approving = true;
+        const outcome = await passkey.approve(prepared.intentId).wait();
+        if (outcome !== "signed") { setRatingError(passkeyApprovalMessage(outcome)); return; }
+      }
       const result = await causeV2ConfirmRating(prepared.intentId);
       if (!result.ok) {
         const pending = "pending" in result && result.pending && typeof result.hash === "string";
@@ -445,7 +455,7 @@ export default function CauseV2DetailScreen({ routeId: routeIdProp, contractId, 
         return;
       }
       await finishRating(result.hash);
-    } finally { setRatingBusy(false); }
+    } finally { if (!approving) passkey?.close(); setRatingBusy(false); }
   }
 
   async function checkRating() {

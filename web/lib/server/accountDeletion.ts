@@ -6,14 +6,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DiditKycRow } from "@/lib/server/diditKyc";
 
-export type AccountDeletionCode = "signed_out" | "organizer" | "sweep_failed" | "unavailable";
+export type AccountDeletionCode = "signed_out" | "organizer" | "sweep_failed" | "passkey" | "unavailable";
 export type AccountDeletionResult = { ok: true } | { ok: false; code: AccountDeletionCode };
 
 export type AccountDeletionDeps = {
   /** Causes this account submitted or published. Their public metadata lives in rows that cascade with the account. */
   launchedCauseCount(userId: string): Promise<number>;
-  /** The stored wallet: null when there is none, "invalid" when its key cannot be read. */
-  wallet(userId: string): Promise<{ publicKey: string; secret: string } | null | "invalid">;
+  /** The stored wallet: null when there is none, "invalid" when its key cannot be read, "passkey" when its owner has it. */
+  wallet(userId: string): Promise<{ publicKey: string; secret: string } | null | "invalid" | "passkey">;
   /** The wallet's Testnet USDC in 7-decimal units (0n without a trustline or account); throws when unknown. */
   usdcUnits(publicKey: string): Promise<bigint>;
   /** Sends that balance to the treasury; true only once the network confirmed it. */
@@ -62,6 +62,7 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   const checks = await deps.identityChecks(userId);
   const wallet = await deps.wallet(userId);
   if (wallet === "invalid") return { ok: false, code: "unavailable" };
+  if (wallet === "passkey") return { ok: false, code: "passkey" };
   // USDC in the wallet or on its way to it (a sign-up grant, a part of a stopped cause, a Send) would be stranded once the
   // key is gone.
   const unsettled = async () => {

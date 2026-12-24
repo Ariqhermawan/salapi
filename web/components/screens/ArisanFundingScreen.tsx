@@ -24,6 +24,7 @@ import { ARISAN_SCHEDULE_TIME_ZONES, arisanIntervalDays, arisanScheduleCountdown
 import ArisanGatheringPanel from "./ArisanGatheringPanel";
 import ArisanInboxLink from "@/components/ArisanInboxLink";
 import { arisanHref } from "@/lib/arisan-availability";
+import { balanceMessage } from "@/lib/i18n/insufficient-balance";
 
 type Mutation = { ok: true; id?: number; hash?: string; link?: string } | { ok: false; error: string; pending?: boolean; hash?: string; link?: string };
 const xlm = (value: string) => `${formatFundingXlm(value)} XLM`;
@@ -173,7 +174,7 @@ export default function ArisanFundingScreen({ roomId, scheduled = false }: { roo
       try {
         const result = isLocalPreview ? await action() : await guard.run(async () => action());
         if (!mounted.current || !result) return;
-        if (!result.ok) { setError(result.error); return; }
+        if (!result.ok) { setError(balanceMessage(locale, result.error)); return; }
         if (!isLocalPreview && guard === createSubmission && result.id && result.hash && !createSubmission.clearVerified(result.hash)) {
           setError("The room was created, but its retry safeguard could not be cleared. Open the original room; do not create again.");
           router.push(`${basePath}/${result.id}`); return;

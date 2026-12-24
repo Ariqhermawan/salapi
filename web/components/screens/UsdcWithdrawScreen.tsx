@@ -13,6 +13,7 @@ import { cancelWalletUsdcWithdrawal, confirmWalletUsdcWithdrawal, enableWalletUs
 import { STELLAR_TESTNET_USDC, usdcToUnitsExact, usdcUnitsToAmount } from "@/lib/usdc";
 import { useT } from "@/components/I18nProvider";
 import { walletCopy, walletMessage } from "@/lib/i18n/wallet-parity";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useAddMoney } from "@/lib/ui/come-back";
 import AmountCard from "@/components/wallet/AmountCard";
@@ -151,9 +152,14 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet }: {
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
     finally { setBusy(null); }
   };
+  usePasskeyCustody(currency === "USDC");
   const confirm = async () => {
     if (!prepared || checking) return;
+    // A passkey wallet approves on wallet.salapi.app first, in the window this tap opens (lib/passkey-approval.ts).
+    const approval = startPasskeyApproval(prepared.intentId);
     setBusy("confirm"); setError("");
+    const outcome = approval ? await approval.wait() : "signed";
+    if (outcome !== "signed") { setError(passkeyApprovalMessage(outcome)); setBusy(null); setPrepared(null); return; }
     setSentTo(prepared.recipient);
     setSentMemo(memoValue);
     try {

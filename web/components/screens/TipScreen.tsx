@@ -35,6 +35,7 @@ import { moneyMessage } from "@/lib/i18n/revamp-money";
 import { validateMarketPrices, type AvailableMarketPrices } from "@/lib/market-prices";
 import { marketUsdToStroops } from "@/lib/money";
 import { rememberOrganizerTip, tipRouterSplit, unresolvedTipKey } from "@/lib/organizer-tip";
+import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
 import { isSendAssetChanged, usdcSendDraft, USDC_SEND_MAX_UNITS, USDC_SEND_MIN_UNITS, type SendAsset } from "@/lib/send-asset";
 import { isBalanceUnavailable, isInsufficientBalance, limitAmount, NETWORK_FEE_ESTIMATE_STROOPS, spendLimit, spendShortfall } from "@/lib/spend-check";
 import { readAccountPhotoClient } from "@/lib/ui/account-photo-read";
@@ -95,6 +96,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   harnessUsdc?: UsdcSpendingBalance | null;
 }) {
   const { locale } = useT();
+  usePasskeyCustody();
   const c = useMemo(() => organizerTipCopy(locale), [locale]);
   // Review's shared words read exactly as on Donate's Review (lib/i18n/cause-v42.ts).
   const cc = useMemo(() => causeCopy(locale), [locale]);
@@ -326,13 +328,21 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       void refresh(true);
       return;
     }
+    // A passkey wallet approves on wallet.salapi.app first: its window opens in this tap (lib/passkey-approval.ts).
+    const approval = startPasskeyApproval(reviewed.intentId);
     busy.current = true;
     setPhase("send");
     // As Send: a marker is kept before the server call, so a reload or a lost answer can never quietly become a second
-    // tip. Only a confirmed outcome clears it.
-    keepUnresolved({ intentId: reviewed.intentId, hash: null });
+    // tip. Only a confirmed outcome clears it. Nothing is sent before the passkey approves, so that tip's marker waits.
+    if (!approval) keepUnresolved({ intentId: reviewed.intentId, hash: null });
     start(async () => {
       try {
+        if (approval) {
+          setError("");
+          const outcome = await approval.wait();
+          if (outcome !== "signed") { setError(passkeyApprovalMessage(outcome)); return; }
+          keepUnresolved({ intentId: reviewed.intentId, hash: null });
+        }
         const result = await confirmOrganizerTip(reviewed.intentId, reviewed.asset, address, reviewed.showUsername).finally(invalidateMoneyReads);
         setReview(null);
         if (!("pending" in result && result.pending === true)) clearUnresolved();

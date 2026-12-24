@@ -7,7 +7,7 @@ export type ActionErrorRow = { message: string; context: { action: string; sourc
 const MAX_REASON = 300;
 /** Sentences that answer the person's own input, session or timing ("Enter $1 or more.", "… changed. Review again."). */
 const EXPECTED = new RegExp([
-  "^(?:Sign in|Local preview|Enter |Choose |Add a |Only |Invalid |Review |Claim this |There is no |Three donor ratings are required |Donations can only |Donor refunds are not open|Proof photos must |Search visibility )",
+  "^(?:Sign in|Local preview|Approve this with your passkey|This isn't available for passkey wallets|Enter |Choose |Add a |Only |Invalid |Review |Claim this |There is no |Three donor ratings are required |Donations can only |Donor refunds are not open|Proof photos must |Search visibility )",
   "\\b(?:changed|expired|already|still being confirmed|still syncing|not open|are open for this stage|opens 24 hours|no longer|closed|is archived|has no|confirmation is invalid|cause setting is unavailable|cannot manage|not ready|not available for the current|today's limit|rate your own)\\b",
   "read failed: (?:guest|wallet-changed)$",
 ].join("|"), "i");

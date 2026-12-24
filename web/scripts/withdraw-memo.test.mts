@@ -8,6 +8,7 @@ import * as sdk from "@stellar/stellar-sdk";
 import { Keypair, Memo, Networks, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { WALLET_PARITY_COPY } from "../lib/i18n/wallet-parity.ts";
+import { createMemorySupabase } from "./seed/memory-supabase.ts";
 
 const user = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 91));
 const exchange = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 92));
@@ -98,4 +99,71 @@ test("a prepared withdrawal whose text memo changed is still refused before sign
   assert.equal(result.ok, false);
   assert.match(result.error ?? "", /memo changed/);
   assert.equal(sent.length, before, "nothing is sent");
+});
+
+// The whole way of a passkey wallet (docs/noncustodial-wallet/DESIGN.md): Prepare, its owner's approval, Confirm, over
+// the real review rows and the real signing. A Keypair stands in for the passkey's key.
+test("a passkey wallet withdraws only with its owner's signature over that review; a server wallet as before", async () => {
+  const owner = "00000000-0000-4000-8000-000000000001", passkey = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 94));
+  const line = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, balance: "50.0000000",
+    selling_liabilities: "0.0000000", buying_liabilities: "0.0000000", limit: "922337203685.4775807", is_authorized: true };
+  const world = (custody: "server" | "turnkey") => {
+    const db = createMemorySupabase();
+    db.memory.rows("wallets").push({ user_id: owner, public_key: user.publicKey(), custody, secret_cipher: user.secret(),
+      ...(custody === "turnkey" ? { signer_public_key: passkey.publicKey(), turnkey_sub_org_id: "org" } : {}) });
+    const load = appRequire({ stubs: {
+      "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
+      "@/lib/server/walletReadiness": { getTestnetNativeBalance: async () => 0n },
+      "@/lib/server/walletCrypto": { decryptSecret: (cipher: string) => { assert.equal(custody, "server", "a passkey wallet's old key is never opened"); return cipher; } },
+      "@/lib/server/walletActivityWithdrawal": { recordWalletWithdrawalLabel: async () => true },
+      "@/lib/supabase/env": { supabaseConfigured: () => true, supabaseAdminConfigured: () => true },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
+      "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { getUser: async () => ({ data: { user: { id: owner, is_anonymous: false } }, error: null }) } }) },
+    }, globals: { process: { env: { STELLAR_RPC_URL: "https://isolated.invalid" } }, setTimeout: (fn: () => void) => { fn(); return 1; }, clearTimeout() {},
+      fetch: async (url: string) => {
+        const address = decodeURIComponent(url.split("/accounts/")[1] ?? "");
+        return Response.json(address ? { account_id: address, sequence: "1", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0,
+          balances: [{ asset_type: "native", balance: "100.0000000" }, line] }
+          : url.includes("/ledgers") ? { _embedded: { records: [{ base_reserve_in_stroops: 5_000_000, base_fee_in_stroops: 100 }] } }
+          : { network_passphrase: Networks.TESTNET });
+      } } });
+    const actions = load<{ prepareWalletUsdcWithdrawal(input: unknown): Promise<Result & { intentId?: string }>; confirmWalletUsdcWithdrawal(id: string): Promise<Result> }>("@/app/usdc-wallet-actions");
+    const { attachPasskeySignature } = load<typeof import("../lib/server/confirmationIntent.ts")>("@/lib/server/confirmationIntent");
+    const { verifiesPreparedTransaction } = load<typeof import("../lib/server/stellar.ts")>("@/lib/server/stellar");
+    const reviews = () => db.memory.rows("wallet_confirmation_intents");
+    const { USDC_WITHDRAWAL_FEE_WALLET: feeTo } = load<typeof import("../lib/usdc.ts")>("@/lib/usdc");
+    return { actions, reviews, feeTo, async review() {
+      const prepared = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc: "5", memoType: "text", memo: "104729" });
+      assert.equal(prepared.ok, true, prepared.error);
+      return prepared.intentId!;
+    }, approve: (id: string, key: Keypair) => attachPasskeySignature(id, Buffer.from(key.sign((TransactionBuilder.fromXDR(
+      reviews().find(row => row.id === id)!.transaction_xdr as string, Networks.TESTNET) as Transaction).hash())).toString("base64"), verifiesPreparedTransaction) };
+  };
+  const { actions, reviews, feeTo, review, approve } = world("turnkey");
+  const id = await review(), before = sent.length;
+  const early = await actions.confirmWalletUsdcWithdrawal(id);
+  assert.deepEqual([early.ok, early.error], [false, "Approve this with your passkey first. No transaction was submitted."]);
+  assert.ok(Object.hasOwn(WALLET_PARITY_COPY, early.error!), "said in the user's language");
+  assert.equal(reviews()[0].consumed_at, null, "the review stays open for the passkey");
+  assert.equal(await approve(id, exchange), false, "another key's signature is not saved");
+  assert.equal(await approve(id, passkey), true);
+  assert.equal(sent.length, before, "nothing has left before Confirm");
+  const done = await actions.confirmWalletUsdcWithdrawal(id);
+  assert.equal(done.ok, true, done.error); assert.equal(sent.length, before + 1);
+  const transaction = sent.at(-1)!;
+  assert.equal(transaction.source, user.publicKey()); assert.equal(transaction.signatures.length, 1);
+  assert.ok(passkey.verify(transaction.hash(), transaction.signatures[0].signature as unknown as Buffer));
+  assert.deepEqual(transaction.operations.map(operation => operation.type === "payment" && [operation.destination, operation.amount]),
+    [[exchange.publicKey(), "4.7500000"], [feeTo, "0.2500000"]]);
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(id)).ok, false); assert.equal(sent.length, before + 1, "a review is used once");
+
+  // A saved signature that is not over this transaction moves nothing, whatever the row says.
+  const second = await review();
+  Object.assign(reviews().find(row => row.id === second)!, { user_signature: Buffer.from(passkey.sign(Buffer.alloc(32, 7))).toString("base64"), user_signer: passkey.publicKey() });
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(second)).ok, false); assert.equal(sent.length, before + 1);
+
+  const server = world("server"), plain = await server.review();
+  assert.equal(await server.approve(plain, passkey), false, "no passkey signs for a server wallet");
+  assert.equal((await server.actions.confirmWalletUsdcWithdrawal(plain)).ok, true); assert.equal(sent.length, before + 2);
+  assert.ok(user.verify(sent.at(-1)!.hash(), sent.at(-1)!.signatures[0].signature as unknown as Buffer));
 });

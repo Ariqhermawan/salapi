@@ -8,6 +8,7 @@ import { getAuthenticatedSigner, type Signer } from "@/lib/server/userWallet";
 import { createArisanCommitment, deriveArisanSecret } from "@/lib/server/arisanCommitment";
 import { readArisanFundingReceipt, verifyArisanFundingCreateReceipt } from "@/lib/server/arisanFundingReceipt";
 import { arisanNewRoomsOpen, isLocalPreview } from "@/lib/local-preview";
+import { isPasskeyRefusal, PASSKEY_WALLET_ONLY } from "@/lib/passkey-wallet";
 import { arisanRoomPage } from "@/lib/arisan-list";
 import { FUNDING_FEE_LIMIT_ERROR, FUNDING_INVOKE_OPTIONS } from "@/lib/arisan-funding-fees";
 import {
@@ -172,7 +173,7 @@ async function savedSigner(expectedViewer: string): Promise<{ ok: true; signer: 
     const signer = await getAuthenticatedSigner();
     if (signer.demo !== false || signer.publicKey !== owner.publicKey) return failure(REVIEW_CHANGED);
     return { ok: true, signer };
-  } catch { return failure("Your saved wallet is unavailable. No transaction was submitted."); }
+  } catch (error) { return failure(isPasskeyRefusal(error) ? PASSKEY_WALLET_ONLY : "Your saved wallet is unavailable. No transaction was submitted."); }
 }
 
 async function roomDto(core: Core, viewer: string | null, info: ContractInfo, showInvite = false): Promise<FundingRoom> {

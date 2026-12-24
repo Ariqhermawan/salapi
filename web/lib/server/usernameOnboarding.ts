@@ -5,6 +5,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseConfigured, supabaseAdminConfigured } from "@/lib/supabase/env";
 import { isLocalPreview } from "@/lib/local-preview";
+import { isPasskeyRefusal } from "@/lib/passkey-wallet";
 import { CONTRACTS, readContract, invokeAs, sc } from "@/lib/server/stellar";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { cacheVerifiedWalletUsername } from "@/lib/server/walletUsernameCache";
@@ -73,7 +74,7 @@ export async function saveOnboardingUsername(expectedOwner: unknown, input: unkn
   if (before.status !== "required") return { ok: false, code: before.status === "wallet_missing" ? "wallet_missing" : before.status === "account_changed" ? "account_changed" : "unavailable" };
   let signer: Awaited<ReturnType<typeof getAuthenticatedSigner>>;
   try { signer = await getAuthenticatedSigner(); }
-  catch { return { ok: false, code: "unavailable" }; }
+  catch (error) { return { ok: false, code: isPasskeyRefusal(error) ? "passkey" : "unavailable" }; }
   if (signer.demo || signer.publicKey !== before.address) return { ok: false, code: "account_changed" };
   try {
     const result = await invokeAs(signer.secret, CONTRACTS.usernameRegistry, "register", [sc.addr(signer.publicKey), sc.str(name)]);

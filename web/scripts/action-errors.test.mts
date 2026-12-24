@@ -23,7 +23,8 @@ test("a person's own input, session, balance or stale review is not a failure to
     "You've reached today's limit of transactions with the network fee paid by Salapi. Nothing was sent. Try again tomorrow.", "Wallet balance read failed: guest", "tx_insufficient_balance", "op_underfunded",
     "This confirmation is invalid. Review the transaction again.", "This cause setting is unavailable.", "There is no cause with this number.",
     "Three donor ratings are required before claim.", "A payout opens 24 hours after the third rating.", "Refunds are open for this stage.",
-    "You've already reviewed many transactions this hour. Nothing was sent. Try again later."])
+    "You've already reviewed many transactions this hour. Nothing was sent. Try again later.",
+    "This isn't available for passkey wallets yet. Nothing was sent or changed.", "Approve this with your passkey first. No transaction was submitted."])
     assert.equal(actionErrorRow("x", new Error(text), "b"), null, text);
   for (const text of ["Cause v2 payout attestation is not configured.", "The confirmation service is unavailable. No transaction was submitted.", "fetch failed",
     // The Tip outage of 15 and 16 December 2026: a contract's own storage had expired.

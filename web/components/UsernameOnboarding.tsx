@@ -51,7 +51,7 @@ export type UsernameClaim = {
   text: string;
   onText: (text: string) => void;
   /** What is known about the name in the field; `typing`: nothing to say yet. */
-  status: "typing" | "checking" | "available" | "taken" | "invalid" | "failed" | "unknown";
+  status: "typing" | "checking" | "available" | "taken" | "invalid" | "failed" | "passkey" | "unknown";
   busy: boolean;
   canClaim: boolean;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -90,7 +90,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
   const [availability, setAvailability] = useState<Availability>("idle");
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [error, setError] = useState<"invalid" | "taken" | "failed" | null>(null);
+  const [error, setError] = useState<"invalid" | "taken" | "failed" | "passkey" | null>(null);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const owner = useRef<string | null>(null);
   const version = useRef(0);
@@ -231,7 +231,7 @@ export default function UsernameOnboarding({ sheet }: { sheet?: UsernameClaimShe
       if (!alive.current || request !== version.current || owner.current !== expected) return;
       if (result.ok && result.ownerId === expected && normalizedUsername(result.handle)) { track("sign_up", { method: "username" }); finish(result.handle, result.hash); }
       else if (!result.ok && result.code === "pending") { pendingHash.current = result.hash ?? null; setUncertain(true); }
-      else if (!result.ok && (result.code === "invalid" || result.code === "taken" || result.code === "failed")) {
+      else if (!result.ok && (result.code === "invalid" || result.code === "taken" || result.code === "failed" || result.code === "passkey")) {
         setError(result.code);
         if (result.code === "taken") setAvailability("taken");
       } else setState("unavailable");

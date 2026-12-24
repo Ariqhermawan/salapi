@@ -18,6 +18,7 @@ import * as legacyXlmCopy from "../lib/i18n/legacy-xlm-donations.ts";
 import * as discoveryCopy from "../lib/i18n/revamp-campaign-discovery.ts";
 import * as accountCopy from "../lib/i18n/revamp-account.ts";
 import * as circlesCopy from "../lib/i18n/revamp-circles.ts";
+import * as balanceCopy from "../lib/i18n/insufficient-balance.ts";
 import * as contentCopy from "../lib/i18n/circles-content.ts";
 import { RECURRING_CAMPAIGN_TEXT } from "../lib/i18n/recurring-campaign.ts";
 import { LOCALES, type Locale } from "../lib/i18n/config.ts";
@@ -470,6 +471,7 @@ function campaignScreenRequire(state: ReturnType<typeof hooks>, locale: Locale, 
       if (name === "@/lib/i18n/revamp-campaign-discovery") return discoveryCopy;
       if (name === "@/lib/i18n/revamp-account") return accountCopy;
       if (name === "@/lib/i18n/revamp-circles") return circlesCopy;
+      if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
       if (name === "@/lib/i18n/circles-content") return contentCopy;
       if (name === "@/lib/circles/seed") return { SEED_CIRCLES: [] };
       if (name === "@/lib/ui/testnet-donor") return { campaignDonorBadge };
@@ -645,6 +647,7 @@ function d5Screen(campaign: RecurringCampaign, options: { donationsClosed: boole
     if (name === "@/lib/local-preview") return { isLocalPreview: false };
     if (name === "@/lib/i18n/recurring-campaign") return { RECURRING_CAMPAIGN_TEXT };
     if (name === "@/lib/i18n/legacy-xlm-donations") return legacyXlmCopy;
+    if (name === "@/lib/i18n/insufficient-balance") return balanceCopy;
     if (name === "@/lib/campaign-discovery") return { CAUSES_CATALOG_PATH: "/causes" };
     if (name === "@/lib/recurring-campaign-preview") return { RECURRING_CAMPAIGN_PREVIEW_NOW: 1_800_000_000n,
       recurringCampaignFixture: forbidden("fixture"), recurringCampaignFixtureName: () => "funding" };

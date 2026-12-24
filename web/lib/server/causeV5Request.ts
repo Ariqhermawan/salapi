@@ -3,6 +3,7 @@ import "server-only";
 import type { ConfirmationIntentAction } from "@/lib/confirmation-intent";
 import type { CauseV5Failure } from "@/lib/cause-v5-view";
 import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
+import { isPasskeyRefusal } from "@/lib/passkey-wallet";
 import { consumeConfirmationIntent, readConsumedConfirmationIntent, TOO_MANY_REVIEWS, type StoredConfirmationIntent } from "@/lib/server/confirmationIntent";
 import { NETWORK_FEE_SPONSOR_DAILY_LIMIT, NETWORK_FEE_SPONSOR_FEE_CAP, NETWORK_FEE_SPONSOR_UNAVAILABLE } from "@/lib/server/stellar";
 
@@ -22,6 +23,7 @@ export function causeV5Failure(error: unknown): CauseV5Failure {
   const code = record(error) ? error.code : null;
   if (code === "guest") return { ok: false, code: "signed_out" };
   if (code === "no_wallet") return { ok: false, code: "not_owner" };
+  if (isPasskeyRefusal(error)) return { ok: false, code: error.code };
   const message = error instanceof Error ? error.message : "";
   if (networkFeeRefused(message)) return { ok: false, code: "network_fee" };
   if (message === TOO_MANY_REVIEWS) return { ok: false, code: "too_many_reviews" };
@@ -39,7 +41,7 @@ const LANDING_GRACE_MS = 30_000;
 export async function consumedReview(intentId: string, action: ConfirmationIntentAction): Promise<StoredConfirmationIntent & { used: boolean; running: boolean }> {
   try { return { ...await consumeConfirmationIntent(intentId, action), used: false, running: false }; }
   catch (error) {
-    if (record(error) && error.code === "guest") throw error;
+    if ((record(error) && error.code === "guest") || isPasskeyRefusal(error)) throw error;
     const earlier = await readConsumedConfirmationIntent(intentId, action);
     if (!earlier) throw new CauseV5Refusal("expired");
     return { ...earlier, used: true, running: Date.parse(earlier.expiresAt) + LANDING_GRACE_MS > Date.now() };

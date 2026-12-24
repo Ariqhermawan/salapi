@@ -99,7 +99,7 @@ export async function deleteMyAccount(): Promise<AccountDeletionResult> {
       wallet: async id => {
         const stored = await loadCustodialSigner(id);
         if (stored.ok) return { publicKey: stored.signer.publicKey, secret: stored.signer.secret };
-        return stored.reason === "no_wallet" ? null : "invalid";
+        return stored.reason === "no_wallet" ? null : stored.reason;
       },
       usdcUnits,
       grantInFlight: id => grantInFlight(admin, id),

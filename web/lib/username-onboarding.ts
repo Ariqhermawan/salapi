@@ -8,7 +8,8 @@ export type UsernameStatus =
 export type UsernameSaveResult =
   /** `hash`: the confirmed transaction of this very claim. Left out when the account already had its name. */
   | { ok: true; ownerId: string; handle: string; hash?: string }
-  | { ok: false; code: "invalid" | "taken" | "unavailable" | "account_changed" | "wallet_missing" | "failed" }
+  | { ok: false; code: "invalid" | "taken" | "unavailable" | "account_changed" | "wallet_missing" | "failed"
+      /** Their wallet signs with a passkey, which can't claim a name yet. */ | "passkey" }
   | { ok: false; code: "pending"; hash?: string };
 
 /** The username registry on Testnet (lib/server/stellar.ts `CONTRACTS.usernameRegistry`, which is server only). */

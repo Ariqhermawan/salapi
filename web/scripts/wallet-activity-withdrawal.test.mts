@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { StrKey } from "@stellar/stellar-sdk";
+import * as passkeyWallet from "../lib/passkey-wallet.ts";
 import type { WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 7));
@@ -111,7 +112,8 @@ test("USDC withdrawal action saves a label for confirmed or pending hashes, but 
         if (name === "@/lib/server/stellar") return {
           async submitPreparedUsdcPaymentAs(...args: unknown[]) { calls.push(["submit", ...args]); return submission; }, txLink: (value: string) => `https://stellar.expert/explorer/testnet/tx/${value}`,
         };
-        if (name === "@/lib/server/userWallet") return { async getAuthenticatedSigner(id: string) { calls.push(["signer", id]); return { demo: false, publicKey: address, secret: "test-secret" }; } };
+        if (name === "@/lib/passkey-wallet") return passkeyWallet;
+        if (name === "@/lib/server/userWallet") return { async getConfirmSigning(review: { ownerId: string }) { calls.push(["signer", review.ownerId]); return { publicKey: address, signing: "test-secret" }; } };
         if (name === "@/lib/server/confirmationIntent") return { async consumeConfirmationIntent(id: string, action: string) { calls.push(["consume", id, action]); return intent; }, createConfirmationIntent() { throw Error("unexpected create"); }, cancelConfirmationIntent() { throw Error("unexpected cancel"); }, getConfirmationWallet() { throw Error("unexpected wallet"); } };
         if (name === "@/lib/server/walletActivityWithdrawal") return { async recordWalletWithdrawalLabel(input: unknown) { calls.push(["label", input]); return true; } };
         // Reads the confirm step never reaches.
