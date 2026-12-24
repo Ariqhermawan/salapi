@@ -110,9 +110,11 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
     'routedSplit ? "98%" : "100%"', '<strong>Salapi</strong><small>{cc("Platform fee")}</small>', 'formatUsdcExact(routedSplit.vault + routedSplit.salapi)}<small>2%</small>', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
     '<CtaBar approves={`${review.asset} ${review.units} ${review.routed} ${feeInfo}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
     assert.ok(screen.includes(phrase), phrase);
-  // Its i opens Donate's platform story in a tip's own words: the tip contract sends half of the 2% to the aid fund.
-  assert.match(screen, /<DonorFeeInfo open=\{feeInfo \? "platform" : null\} onClose=\{\(\) => setFeeInfo\(false\)\} tip \/>/);
-  assert.match(read("../components/cause/DonorFeeInfo.tsx"), /: tip \? f\("Half pays the team who build Salapi[^"]+On a tip, the other half goes to Salapi's disaster aid fund\./);
+  // Its i opens Donate's platform story: all of a new tip's 2% is Salapi's. Only the receipt of a tip before 25 Dec 2026
+  // says that half of it went to the aid fund.
+  assert.match(screen, /<DonorFeeInfo open=\{feeInfo \? "platform" : null\} onClose=\{\(\) => setFeeInfo\(false\)\} tip="new" \/>/);
+  assert.match(read("../components/cause/DonorFeeInfo.tsx"), /: tip === "new" \? f\("It pays the developers[^"]+"\)\s+: tip \? f\("Half pays the team who build Salapi[^"]+On this earlier tip, the other half goes to Salapi's disaster aid fund\./);
+  assert.match(read("../components/screens/TransferActivityDetail.tsx"), /tip=\{tipParts \? receipt\.tip\?\.vaultUnits === "0" \? "new" : "old" : undefined\}/);
   // The box is the opposite of the saved review's showUsername; without a username it is disabled, with the
   // claim-username hint back to this tip.
   assert.match(screen, /checked=\{mine \? !review\.showUsername : anonymous\} disabled=\{!mine \|\| pending\}/);

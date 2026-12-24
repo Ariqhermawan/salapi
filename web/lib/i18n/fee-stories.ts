@@ -21,26 +21,26 @@ export const FEE_STORY_COPY = {
     "Butuh inisiatif untuk memulai galang dana ini. Lalu ada waktu di jalan, malam yang panjang, bensin, kuota, dan tenaga yang sebenarnya bisa mereka berikan untuk keluarganya sendiri. Penggalang dana menetapkan bagiannya untuk semua itu, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan.",
     "Cần có sự chủ động để khởi động mục đích này. Rồi còn những giờ trên đường, những đêm thức khuya, tiền xăng, tiền mạng và sức lực lẽ ra họ dành cho gia đình mình. Người tổ chức đã đặt phần của mình cho tất cả những điều đó, tối đa 5%, trước khi mục đích này mở, và con số này không bao giờ tăng."],
   "Want to thank them more?": ["Gusto mo pa silang pasalamatan?", "Ingin berterima kasih lebih?", "Muốn cảm ơn họ nhiều hơn?"],
-  "An extra tip is your own thank-you, on top of your donation. It's optional and sent as its own payment: they receive 98% and Salapi's fee is 2%, half of it for Salapi's disaster aid fund.": [
-    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at hiwalay na ipinapadala: 98% ang matatanggap nila at 2% ang fee ng Salapi, kung saan kalahati ay para sa pondo ng Salapi sa tulong sa sakuna.",
-    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan dikirim sebagai pembayaran terpisah: mereka menerima 98% dan biaya Salapi 2%, separuhnya masuk ke dana bantuan bencana Salapi.",
-    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và được gửi thành một khoản riêng: họ nhận 98%, còn 2% là phí của Salapi, một nửa trong đó vào quỹ cứu trợ thiên tai của Salapi."],
+  "An extra tip is your own thank-you, on top of your donation. It's optional and sent as its own payment: they receive 98% and Salapi's fee is 2%.": [
+    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at hiwalay na ipinapadala: 98% ang matatanggap nila at 2% ang fee ng Salapi.",
+    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan dikirim sebagai pembayaran terpisah: mereka menerima 98% dan biaya Salapi 2%.",
+    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và được gửi thành một khoản riêng: họ nhận 98%, còn 2% là phí của Salapi."],
   "One organizer inspires the next": ["Isang organizer, inspirasyon ng susunod", "Satu penggalang dana menginspirasi yang lain", "Một người tổ chức truyền cảm hứng cho người tiếp theo"],
   "A fair share turns helping into work people can live on. When others see that, they start causes too, and every new organizer on Salapi means more families get help.": [
     "Sa patas na share, nagiging trabahong nakabubuhay ang pagtulong. Kapag nakita ito ng iba, nagsisimula rin sila ng fundraiser, at bawat bagong organizer sa Salapi ay mas maraming pamilyang natutulungan.",
     "Bagian yang adil membuat membantu bisa jadi pekerjaan yang menghidupi. Saat orang lain melihatnya, mereka ikut membuka galang dana, dan setiap penggalang dana baru di Salapi berarti semakin banyak keluarga yang terbantu.",
     "Một phần công bằng biến việc giúp đỡ thành công việc có thể nuôi sống người làm. Khi người khác thấy điều đó, họ cũng mở mục đích của mình, và mỗi người tổ chức mới trên Salapi là thêm nhiều gia đình được giúp."],
 
-  // Platform fee: on an earlier cause and on a tip, half of it goes to the Disaster Vault contract
+  // Platform fee: on an earlier cause and on a tip before 25 Dec 2026, half of it goes to the Disaster Vault contract
   "Where the 2% goes": ["Saan napupunta ang 2%", "Ke mana 2% ini disalurkan", "2% này đi đâu"],
   "Half pays the team who build Salapi and the servers that keep every cause online. On this earlier cause, the other half goes to Salapi's disaster aid fund. Its contract fixed that, so it can't be changed.": [
     "Kalahati ang bayad sa team na bumubuo ng Salapi at sa mga server na nagpapanatiling online sa bawat fundraiser. Sa mas naunang fundraiser na ito, napupunta ang kalahati sa pondo ng Salapi para sa tulong sa sakuna. Nakatakda iyon sa contract nito, kaya hindi na mababago.",
     "Separuhnya untuk tim yang membangun Salapi dan server supaya setiap galang dana tetap online. Di galang dana versi lama ini, separuhnya lagi masuk ke dana bantuan bencana Salapi. Itu sudah ditetapkan di kontraknya, jadi tidak bisa diubah.",
     "Một nửa trả cho đội ngũ xây dựng Salapi và máy chủ giúp mọi mục đích luôn trực tuyến. Với mục đích mở từ trước này, nửa còn lại vào quỹ cứu trợ thiên tai của Salapi. Hợp đồng của mục đích đã cố định điều đó nên không thể thay đổi."],
-  "Half pays the team who build Salapi and the servers that keep every cause online. On a tip, the other half goes to Salapi's disaster aid fund. The tip contract fixed that, so it can't be changed.": [
-    "Kalahati ang bayad sa team na bumubuo ng Salapi at sa mga server na nagpapanatiling online sa bawat fundraiser. Sa tip, napupunta ang kalahati sa pondo ng Salapi para sa tulong sa sakuna. Nakatakda iyon sa contract ng tip, kaya hindi na mababago.",
-    "Separuhnya untuk tim yang membangun Salapi dan server supaya setiap galang dana tetap online. Untuk tip, separuhnya lagi masuk ke dana bantuan bencana Salapi. Itu sudah ditetapkan di kontrak tip, jadi tidak bisa diubah.",
-    "Một nửa trả cho đội ngũ xây dựng Salapi và máy chủ giúp mọi mục đích luôn trực tuyến. Với tip, nửa còn lại vào quỹ cứu trợ thiên tai của Salapi. Hợp đồng tip đã cố định điều đó nên không thể thay đổi."],
+  "Half pays the team who build Salapi and the servers that keep every cause online. On this earlier tip, the other half goes to Salapi's disaster aid fund. The tip contract fixed that, so it can't be changed.": [
+    "Kalahati ang bayad sa team na bumubuo ng Salapi at sa mga server na nagpapanatiling online sa bawat fundraiser. Sa mas naunang tip na ito, napupunta ang kalahati sa pondo ng Salapi para sa tulong sa sakuna. Nakatakda iyon sa contract ng tip, kaya hindi na mababago.",
+    "Separuhnya untuk tim yang membangun Salapi dan server supaya setiap galang dana tetap online. Untuk tip lama ini, separuhnya lagi masuk ke dana bantuan bencana Salapi. Itu sudah ditetapkan di kontrak tip, jadi tidak bisa diubah.",
+    "Một nửa trả cho đội ngũ xây dựng Salapi và máy chủ giúp mọi mục đích luôn trực tuyến. Với khoản tip trước đây này, nửa còn lại vào quỹ cứu trợ thiên tai của Salapi. Hợp đồng tip đã cố định điều đó nên không thể thay đổi."],
   "It pays the developers and the team who build Salapi, so they can look after their own families too, and keeps the servers running so every cause stays online.": [
     "Pambayad ito sa mga developer at team na bumubuo ng Salapi, para maalagaan din nila ang sarili nilang pamilya, at pang-maintain ng mga server para laging online ang bawat fundraiser.",
     "Bagian ini membayar gaji developer dan tim yang membangun Salapi, supaya mereka juga bisa menghidupi keluarganya, dan merawat server supaya setiap galang dana tetap online.",

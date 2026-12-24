@@ -437,7 +437,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           <span className={donate.slot} />
         </div></section>
         {/* A USDC tip goes through the tip router, whose two parts of 1% are one Salapi fee here (Ariq, 25 Dec 2026): added in
-            units, and the i says where each half goes. An XLM tip goes whole. */}
+            units, and the i says what it pays for. An XLM tip goes whole. */}
         <section className={donate.breakdown}>
           <div className={donate.row} data-tip-row="platform"><span className={`${donate.rowIcon} ${donate.platformIcon}`} aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark, as on Donate */}
@@ -466,7 +466,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
       </div>
       {/* Where Review tip was. */}
       <CtaBar approves={`${review.asset} ${review.units} ${review.routed} ${feeInfo}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>
-      <DonorFeeInfo open={feeInfo ? "platform" : null} onClose={() => setFeeInfo(false)} tip />
+      <DonorFeeInfo open={feeInfo ? "platform" : null} onClose={() => setFeeInfo(false)} tip="new" />
     </>;
   }
 

@@ -44,7 +44,7 @@ test("every story phrase is in Tagalog, Indonesian and Vietnamese, and the facts
 });
 
 // Ariq, 25 Dec 2026: "the disaster vault is still there, it should be gone, because Salapi's fee is 2%". The older causes'
-// contracts and the tip router still send half of the 2% to the disaster aid fund, so only the platform story names it.
+// contracts and the first tip router send half of the 2% to the disaster aid fund, so only the platform story names it.
 test("no donor or tipper screen says \"Disaster relief\": one Salapi fee of 2%, whose story says where each half goes", () => {
   // Left on purpose: the closed v1 and D4 screens, and the organizer's Manage, which another change owns.
   const left = ["CampaignScreen.tsx", "CauseV1DonationScreen.tsx", "CauseV2ManageScreen.tsx"];

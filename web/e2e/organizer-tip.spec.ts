@@ -236,11 +236,11 @@ for (const locale of ["en", "id"] as const) {
     }
     await expect(review).toContainText(causeCopy(locale)("You send {usdc} USDC on Stellar Testnet.", { usdc: "5.00" }));
     await expect(review.locator("[data-tip-row]")).toHaveCount(2);
-    // Its i tells where each half of the 2% goes, in a tip's own words, and nothing about a donation.
+    // Its i tells what the 2% pays for: all of it is Salapi's (Ariq, 25 Dec 2026), and nothing about a donation.
     const f = feeStoryCopy(locale);
     await review.locator('[data-tip-row="platform"] button').click();
     const sheet = page.getByRole("dialog", { name: f("Why a platform fee?") });
-    await expect(sheet).toContainText(f("Half pays the team who build Salapi and the servers that keep every cause online. On a tip, the other half goes to Salapi's disaster aid fund. The tip contract fixed that, so it can't be changed."));
+    await expect(sheet).toContainText(f("It pays the developers and the team who build Salapi, so they can look after their own families too, and keeps the servers running so every cause stays online."));
     await expect(sheet).not.toContainText(f("Nothing hidden"));
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);

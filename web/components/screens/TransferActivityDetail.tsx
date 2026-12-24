@@ -380,7 +380,7 @@ export default function TransferActivityDetail({ receipt, address, identities, u
         destination: t("giftTo", { title: peer }),
         details: split ? [t("giftFee", { amount: posterAmount(giftFee) })] : [],
       }, "story")} /> : null}
-    {gift && split || tipParts ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} tip={!!tipParts} /> : null}
+    {gift && split || tipParts ? <DonorFeeInfo open={info} onClose={() => setInfo(null)} tip={tipParts ? receipt.tip?.vaultUnits === "0" ? "new" : "old" : undefined} /> : null}
     {plainTransfer ? <TransferShareSheet open={sharing === "transfer"} onClose={() => setSharing(null)} direction={incoming ? "received" : "sent"}
       amount={transferShareAmount(receipt, marketAmount, noValue)} name={other?.handle ? `@${other.handle}` : null} photoUrl={pictures.other}
       at={receipt.createdAt} tip={!incoming && Boolean(receipt.tip)} /> : null}
