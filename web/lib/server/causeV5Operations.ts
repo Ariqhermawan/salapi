@@ -74,7 +74,7 @@ export async function settleOrganizerStep(step: OrganizerStep): Promise<Organize
 /** Records how a step ended. "failed" without asking Stellar is only for one that was certainly never sent. `paid` is what
  *  the contract said it paid for a claim. Every setting that landed passes here, also one only found later. */
 export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed" | "failed", paid?: unknown): Promise<void> {
-  if (status === "confirmed" && isSetting(step.action)) dropCatalogSnapshots();
+  if (status === "confirmed") dropCatalogSnapshots(step.action);
   const now = new Date().toISOString();
   const { error } = await createSupabaseAdmin().from(TABLE).update({ status, updated_at: now, confirmed_at: now,
     ...(step.action === "claim_fee" && typeof paid === "bigint" ? { amount_stroops: paid.toString() } : {}) })

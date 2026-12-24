@@ -114,6 +114,41 @@ test("pause setting is confirmed once and stored for pending recovery", async ()
   assert.deepEqual(calls, ["prepare:set_paused:7,true", "save", "submit:set_paused", "status:confirmed"]);
 });
 
+test("a landed setting of an earlier cause drops the warm public lists, also one only found later; a gift or a failed one does not", async () => {
+  const hash = "c".repeat(64), dropped: string[] = [];
+  /** The saved operation, over the real modules that record how it ended. */
+  const load = (path: string, action: string, value: boolean | null, stellar: Record<string, unknown> = {}) => {
+    dropped.length = 0;
+    const row = { operation_id: "op-1", owner_id: ownerId, wallet_address: walletAddress, contract_id: contractId, campaign_id: "7", action, status: "pending",
+      transaction_hash: hash, transaction_xdr: "xdr", fee_stroops: "100", amount_stroops: null, payload: { action: ({ set_paused: "pause", set_unlisted: "unlist" } as Record<string, string>)[action] ?? action, value }, receipt: null };
+    const query: Record<string, unknown> = { maybeSingle: async () => ({ data: row, error: null }) };
+    for (const step of ["select", "eq", "in", "update"]) query[step] = () => query;
+    return appRequire({ stubs: {
+      "next/cache": { revalidateTag: (tag: string, profile: unknown) => { dropped.push(`${tag} ${JSON.stringify(profile)}`); } },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) }, "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+      "@/lib/server/landingStats": { refreshLandingStatsAfter() {} },
+      "@/lib/server/confirmationIntent": { getConfirmationWallet: async () => ({ ownerId, address: walletAddress }) },
+      "@/lib/server/causeDeployments": { pinnedCauseV2ContractIds: () => [contractId], causeV2DeploymentByContract: () => ({ key: "v3", contractId }) },
+      "@/lib/server/causeCampaignV2": { verifiedCauseDeployment: async () => contractId,
+        readCauseV2Campaign: async () => ({ contractId, campaign: { paused: value, unlisted: value, state: "Ended" } }) },
+      "@/lib/server/stellar": { causeCampaignV1Id: () => contractId, txLink: (of: string) => of, submittedTransactionStatus: async () => ({ ok: true, hash, value: null }), ...stellar },
+    }, globals: { process: { env: {} } } })<Record<string, (...args: unknown[]) => Promise<TestActionResult>>>(path);
+  };
+  const v1 = "@/app/cause-v1-actions", v2 = "@/app/cause-v2-actions";
+  for (const [action, value] of [["set_paused", true], ["set_unlisted", true], ["set_unlisted", false], ["end", null]] as const) {
+    for (const [path, name] of [[v1, "causeV1CheckManageAction"], [v2, "causeV2CheckManageAction"]]) {
+      const result = await load(path, action, value)[name](hash);
+      assert.equal(result.ok, true, `${name} ${action}: ${result.error}`);
+      assert.deepEqual(dropped, ['public-cause-catalog {"expire":1}'], `${name} ${action}`);
+      await load(path, action, value, { submittedTransactionStatus: async () => ({ ok: false, pending: false, error: "failed" }) })[name](hash);
+      assert.deepEqual(dropped, [], `${name} ${action}: it did not land`);
+    }
+  }
+  const { setCauseV1OperationStatus } = load("@/lib/server/causeV1Operations", "donate", null) as unknown as typeof import("../lib/server/causeV1Operations.ts");
+  await setCauseV1OperationStatus(ownerId, hash, "confirmed", { action: "donate" });
+  assert.deepEqual(dropped, [], "a gift shows by itself (lib/catalog-fresh.ts)");
+});
+
 // ── Your causes: one list over every contract (lib/owned-causes.ts) ──────────────────────────────────────────────────
 
 type Reads = Parameters<typeof import("../lib/owned-causes.ts").addOwnedCauses>[1];

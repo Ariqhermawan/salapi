@@ -28,6 +28,7 @@ import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2Dep
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { usdcForUser } from "@/lib/server/usdcRollout";
 import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
+import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { readContract, sc, prepareContractCallAs, prewarmSubmission,
   preparedContractCallHashAs, submitPreparedContractCallAs, submittedTransactionStatus, txLink } from "@/lib/server/stellar";
 
@@ -136,6 +137,7 @@ async function saveOperation(input: { ownerId: string; walletAddress: string; co
 
 async function updateOperation(ownerId: string, walletAddress: string, contractId: string, hash: string,
   status: "pending" | "confirmed" | "failed", receipt?: Record<string, unknown>) {
+  if (status === "confirmed") dropCatalogSnapshots(receipt?.action);
   const { data, error } = await createSupabaseAdmin().from(OP_TABLE).update({ status,
     ...(receipt ? { receipt } : {}), updated_at: new Date().toISOString(),
     ...(status === "confirmed" || status === "failed" ? { confirmed_at: new Date().toISOString() } : {}),

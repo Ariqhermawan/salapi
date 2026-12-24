@@ -19,10 +19,15 @@ export const CATALOG_SNAPSHOT_SECONDS = 60;
 export const CATALOG_EDGE_CACHE = "max-age=60, stale-while-revalidate=86400";
 const TAG = "public-cause-catalog";
 
-/** A cause changed what the lists say of it (hidden, ended): every snapshot is read again. The edge keeps its own copy,
- *  which no tag reaches: for up to 60 s, and then for the one visit that makes it ask again. Never throws, since the change
- *  itself is already on Stellar. */
-export function dropCatalogSnapshots(): void {
+/** The settings an organizer has on every kind of cause, by the contract's own names. */
+const SETTINGS: readonly unknown[] = ["set_paused", "set_unlisted", "end"];
+
+/** `action` landed on Stellar. If it is a setting, the lists now say something else of that cause (hidden, ended), so every
+ *  snapshot is read again; a gift shows by itself (lib/catalog-fresh.ts). Two copies stay out of reach. The edge's: for up
+ *  to 60 s, and then for the one visit that makes it ask again. And the public organizer profile's own (30 s in
+ *  lib/server/causeOrganizer.ts, then at most 30 s at the edge). Never throws: the change itself is already made. */
+export function dropCatalogSnapshots(action: unknown): void {
+  if (!SETTINGS.includes(action)) return;
   // Not 0: that would also draw the page of whoever made the change once more, from a node that may be a ledger behind.
   try { revalidateTag(TAG, { expire: 1 }); }
   catch (error) { console.error("[public-catalog]", error instanceof Error ? error.message : "unknown error"); }

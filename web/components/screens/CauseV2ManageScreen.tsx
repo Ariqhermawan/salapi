@@ -43,6 +43,7 @@ import { CauseV2EditTabs, causeV2EditStatus, useCauseV2EditLeft } from "./CauseV
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./CauseV2ManageScreen.module.css";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
+import { readPastWarmCopies } from "@/lib/catalog-fresh";
 
 export type Section = "hub" | "payout" | "proof" | "claim" | "refund" | "settings";
 type ManageAction = "pause" | "unlist" | "end";
@@ -288,7 +289,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       }
       if (result.ok || "failed" in result && result.failed) {
         setPendingHash(""); setPendingLink(""); setPendingError("");
-        if (!result.ok) setError(result.error);
+        if (!result.ok) setError(result.error); else readPastWarmCopies();
         await refreshView();
         return;
       }
@@ -374,6 +375,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       if (!prepared.ok) { setError(prepared.error); return; }
       const submitted = await causeV2ConfirmManageAction(prepared.intentId, action).finally(invalidateMoneyReads);
       if (submitted.ok) {
+        readPastWarmCopies();
         toast(action === "pause" ? value ? c("Donations are off") : c("Donations are on")
           : action === "unlist" ? value ? c("Hidden from search") : c("Showing in search") : c("Cause ended"));
         await refreshView(); router.refresh(); return;
