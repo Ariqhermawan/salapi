@@ -85,6 +85,19 @@ test("nothing saved for the review, or a review never confirmed, keeps the refus
   }
 });
 
+test("a review used moments ago with nothing saved yet may still be sending: unresolved until its time is up, then the refusal", async () => {
+  const until = (seconds: number) => ({ rows: [], consumed: { ...review, expiresAt: new Date(Date.now() + seconds * 1000).toISOString() } }) as Setup;
+  for (const [action, confirm] of [["donate", "causeV2ConfirmDonation"], ...CONFIRMS] as const) {
+    const open = load({ action, ...until(60) }), answer = plain(await open.api[confirm](intentId));
+    assert.deepEqual([answer.ok, answer.pending, answer.hash], [false, true, null], action);
+    assert.equal(open.calls.signing + open.calls.submits + open.calls.saves, 0, action);
+    // What the screens read after a lost answer: Donate waits for a status it can read, it is not offered again.
+    assert.equal((await open.api.causeV2CheckReview(intentId, action)).ok, false, action);
+    assert.equal((await load({ action, ...until(-1) }).api[confirm](intentId)).error, "This confirmation expired or was already used. Review the action again.", action);
+  }
+  assert.equal((await load(until(60)).api.causeV2CheckDonation(intentId)).ok, false);
+});
+
 test("an operation that cannot be read is unresolved, with no hash, so the screen holds Donate instead of offering it", async () => {
   const { api, calls } = load({ rows: "unavailable" });
   assert.deepEqual(plain(await api.causeV2ConfirmDonation(intentId)), { ok: false, pending: true, hash: null, link: null,
@@ -137,7 +150,7 @@ function world() {
   const campaign = { id: "5", title: "Water", config: { creator: wallet, beneficiary: wallet, token: IDS.usdcSac, organizerFeeBps: 500, fundingDeadline: "4102444800", recurring: false },
     state: "Funding", paused: false, unlisted: false, currentStage: 0, stages: [stage], feeClaims: [null] as (string | null)[] };
   /** `landed`: the money moved. `behind`: the node asked next has not seen that ledger yet. */
-  const net = { landed: false, behind: false, sent: 0, sequence: 0, now, rpc: "NOT_FOUND", horizon: { status: 404, body: {} as object, closed: now } };
+  const net = { during: async () => {}, signedIn: true, landed: false, behind: false, sent: 0, sequence: 0, now, rpc: "NOT_FOUND", horizon: { status: 404, body: { type: "https://stellar.org/horizon-errors/not_found" } as object, closed: now } };
   const seen = () => net.landed && !net.behind;
   const db = createMemorySupabase();
   class Server {
@@ -149,8 +162,10 @@ function world() {
   const load = appRequire({ stubs: {
     "@stellar/stellar-sdk": { ...sdk, rpc: { ...sdk.rpc, Server } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => db },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: true, ownerId: owner, address: wallet, passkey: false }) },
-    "@/lib/server/userWallet": { getConfirmSigning: async () => ({ publicKey: wallet, signing: key.secret() }), getAuthenticatedSigner: async () => ({ publicKey: wallet, secret: key.secret(), demo: false }) },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => net.signedIn ? { ok: true, ownerId: owner, address: wallet, passkey: false } : { ok: false, code: "guest" } },
+    // The review is used up and its operation not saved yet: `during` is what else arrives at that moment.
+    "@/lib/server/userWallet": { getConfirmSigning: async () => { await net.during(); return { publicKey: wallet, signing: key.secret() }; },
+      getAuthenticatedSigner: async () => { await net.during(); return { publicKey: wallet, secret: key.secret(), demo: false }; } },
     "@/lib/server/accountSpending": { readAccountBalances: async () => ({ ok: true, ownerId: owner, usdc: { trustline: true, authorized: true, availableUnits: "500000000" },
       balance: { availableStroops: "1000000000", nativeStroops: "1000000000", reserveStroops: "0", liabilitiesStroops: "0", checkedAt: new Date().toISOString() } }) },
     "@/lib/server/causeUsdcLines": { causeRefundLineRefusal: async () => null, causeReleaseLineRefusal: async () => null, causeClaimFeeLineRefusal: async () => null },
@@ -177,8 +192,16 @@ test("a claim or a refund that went through while its receipt could not be read 
     campaign.state = state; stage.released = state === "Released";
     const review = await api[`causeV2Prepare${name}`](route, ...args);
     assert.equal(review.ok, true, review.error);
-    net.behind = true;
+    // Signed out before Confirm: said as it is, and the review stays open for after signing in.
+    net.signedIn = false;
+    const guest = await api[`causeV2Confirm${name}`](review.intentId);
+    assert.deepEqual([guest.pending, guest.error, net.sent], [undefined, "Sign in with your Salapi account before confirming this transaction.", 0], name);
+    net.signedIn = true; net.behind = true;
+    // The same request once more, before the first one saved what it sends.
+    let twin: typeof guest | undefined;
+    net.during = async () => { net.during = async () => {}; twin = await api[`causeV2Confirm${name}`](review.intentId); };
     const first = await api[`causeV2Confirm${name}`](review.intentId);
+    assert.deepEqual([twin!.ok, twin!.pending, twin!.hash], [false, true, null], name);
     assert.deepEqual([first.ok, first.pending, first.hash], [false, true, operations()[0].transaction_hash], name); assert.ok(first.link!.endsWith(first.hash!));
     const again = await api[`causeV2Confirm${name}`](review.intentId);
     assert.deepEqual([again.ok, again.pending, again.hash, net.sent], [false, true, first.hash, 1], name);
@@ -202,8 +225,8 @@ test("an operation that can no longer land settles as failed and frees the next 
     const w = world(), xdr = w.build(), hash = w.hashOf(xdr);
     w.operations().push({ operation_id: "op", owner_id: w.owner, wallet_address: w.wallet, contract_id: IDS.v3, campaign_id: "5", action: "donate", status: "pending", transaction_hash: hash,
       transaction_xdr: xdr, payload: { amountStroops: "100000000", organizerFeeBps: 500, amountUsd: "10.00", asset: "USDC" }, receipt: null, created_at: new Date().toISOString() });
-    // A ledger from after its last valid second (120 s), and a little more for Horizon.
-    w.net.now += 121; w.net.horizon.closed += 200;
+    // A ledger from after its last valid second (120 s), and five minutes more for Horizon.
+    w.net.now += 121; w.net.horizon.closed += 425;
     return { ...w, hash, check: () => w.api.causeV2CheckOperation(hash), status: () => w.operations()[0].status };
   };
   const never = pendingGift();
@@ -226,7 +249,7 @@ test("an operation that can no longer land settles as failed and frees the next 
   const refused = pendingGift(); Object.assign(refused.net.horizon, { status: 200, body: { successful: false } });
   assert.equal(!!(await refused.check()).pending, false); assert.equal(refused.status(), "failed");
   // Nobody can say so yet: still pending, never guessed.
-  for (const [why, change] of [["it may still land", w => { w.net.now -= 1; }], ["Horizon is behind", w => { w.net.horizon.closed -= 60; }], ["Horizon can't be asked", w => { w.net.horizon.status = 0; }],
+  for (const [why, change] of [["it may still land", w => { w.net.now -= 1; }], ["Horizon is behind", w => { w.net.horizon.closed -= 60; }], ["the 404 is not Horizon's", w => { w.net.horizon.body = { error: "no such route" }; }], ["Horizon can't be asked", w => { w.net.horizon.status = 0; }],
     ["Horizon is down", w => { w.net.horizon.status = 503; }]] as Array<[string, (w: ReturnType<typeof pendingGift>) => void]>) {
     const w = pendingGift(); change(w);
     assert.equal((await w.check()).pending, true, why); assert.equal(w.status(), "pending", why);

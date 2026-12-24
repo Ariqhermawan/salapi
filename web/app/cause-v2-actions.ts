@@ -688,7 +688,12 @@ async function earlierOperation(intentId: unknown, action: ReviewedAction) {
     .eq("action", action).eq("transaction_xdr", intent.transactionXdr).limit(1);
   if (error || !Array.isArray(data)) throw new Error(unverified(action));
   const row = data[0] as Record<string, unknown> | undefined;
-  if (!row) return null;
+  if (!row) {
+    // Used, with nothing saved yet: the Confirm that used it may still be on its way to saving and sending. Its transaction
+    // is valid no longer than the review, so only then is "it sent nothing" known.
+    if (Date.now() < Date.parse(intent.expiresAt)) throw new Error(unverified(action));
+    return null;
+  }
   const hash = row.transaction_hash;
   if (typeof hash !== "string" || !TX_HASH.test(hash)) throw new Error("The saved transaction is invalid.");
   const link = txLink(hash);
@@ -707,6 +712,8 @@ const unverified = (action: ReviewedAction) => action === "donate"
 async function takeReview(intentId: unknown, action: ReviewedAction) {
   try { return { intent: await consumeConfirmationIntent(intentId, `cause_v2_${action}`) }; }
   catch (error) {
+    // Nobody is signed in any more: the review was not touched, and signing in again is what helps.
+    if (["guest", "no_wallet"].includes(String((error as { code?: unknown } | null)?.code))) throw error;
     let earlier: Awaited<ReturnType<typeof earlierOperation>>;
     try { earlier = await earlierOperation(intentId, action); }
     catch { return { earlier: { ok: false as const, pending: true as const, hash: null, link: null, error: unverified(action) } }; }

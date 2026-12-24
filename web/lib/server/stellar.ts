@@ -655,8 +655,8 @@ export async function readTransactionForReceipt(hash: string): Promise<rpc.Api.G
   catch { return null; }
 }
 
-/** Leeway between two Horizon answers that may come from different nodes. */
-const EXPIRY_MARGIN_SECONDS = 30;
+/** Leeway between two Horizon answers that may come from different nodes, one of them minutes behind. */
+const EXPIRY_MARGIN_SECONDS = 300;
 
 /**
  * How a transaction ended that RPC does not know and that is past its last valid second. Horizon keeps every Testnet
@@ -670,8 +670,10 @@ async function expiredTransaction(hash: string, maxTime: number): Promise<TxResu
   const newest = root.ok ? Date.parse(String((await root.json() as { history_latest_ledger_closed_at?: unknown }).history_latest_ledger_closed_at)) / 1000 : NaN;
   if (!(newest > maxTime + EXPIRY_MARGIN_SECONDS)) return null;
   const response = await read(`/transactions/${hash}`);
-  if (response.status === 404) return { ok: false, hash, error: "This transaction expired before it reached Testnet. Nothing was sent." };
-  const found = await response.json() as { successful?: unknown; fee_bump_transaction?: { hash?: unknown } };
+  const found = await response.json() as { type?: unknown; successful?: unknown; fee_bump_transaction?: { hash?: unknown } };
+  // Horizon's own "not found": a 404 from anything in front of it says nothing about the transaction.
+  if (response.status === 404 && String(found.type).endsWith("/not_found"))
+    return { ok: false, hash, error: "This transaction expired before it reached Testnet. Nothing was sent." };
   const outer = found.fee_bump_transaction?.hash;
   const own = typeof outer === "string" && /^[a-f0-9]{64}$/.test(outer) ? outer : hash;
   if (found.successful === true) return { ok: true, hash: own, value: null, ...(own === hash ? {} : { innerHash: hash }) };
@@ -687,8 +689,10 @@ export async function submittedTransactionStatus(hash: string, maxTime?: number 
     return { ok: false, error: "Invalid transaction hash" };
   try {
     const result = await server().getTransaction(hash);
-    if (result.status === "NOT_FOUND" && maxTime && Number(result.latestLedgerCloseTime) > maxTime)
-      return await expiredTransaction(hash, maxTime) ?? unconfirmedTransaction(hash);
+    if (result.status === "NOT_FOUND" && maxTime && Number(result.latestLedgerCloseTime) > maxTime) {
+      const ended = await expiredTransaction(hash, maxTime).catch(() => null);
+      if (ended) return ended;
+    }
     // While fees are sponsored, a saved hash may be the user-signed inner transaction of a fee-bump, which RPC indexes
     // by the fee-bump's own hash only. Horizon maps one to the other; nothing is ever resubmitted from here.
     if (result.status === "NOT_FOUND" && networkFeeSponsor().state !== "off") {

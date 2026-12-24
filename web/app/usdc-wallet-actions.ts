@@ -303,7 +303,12 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
   try {
     let intent: Awaited<ReturnType<typeof consumeConfirmationIntent>>;
     try { intent = await consumeConfirmationIntent(intentId, "wallet_usdc_withdrawal"); }
-    catch (error) { const earlier = await earlierWithdrawal(intentId); if (earlier) return earlier; throw error; }
+    catch (error) {
+      // Nobody is signed in any more: this Confirm used no review and sent nothing.
+      const earlier = ["guest", "no_wallet"].includes(String((error as { code?: unknown } | null)?.code)) ? null : await earlierWithdrawal(intentId);
+      if (earlier) return earlier;
+      throw error;
+    }
     const payload = parseUsdcWithdrawalPayload(intent.payload);
     if (!payload || payload.sender !== intent.walletAddress)
       return { ok: false as const, error: "The saved withdrawal details are invalid. Review it again." };

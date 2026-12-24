@@ -133,6 +133,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
   // Proof sent, a stage claimed or a refund confirmed: back to Payout, which opened the step (source `back()`).
   const exitFlow = useExitFlow();
   const fileRef = useRef<HTMLInputElement>(null);
+  /** The review whose Confirm was sent and not answered yet. */
+  const unanswered = useRef("");
   const [view, setView] = useState<PayoutView | null>(null);
   const [viewLoaded, setViewLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -425,20 +427,26 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
 
   async function confirm() {
     if (!review) return;
-    // A donor's passkey wallet approves its refund first, in a window opened by this tap (lib/passkey-approval.ts).
-    const approval = review.kind === "refund" ? startPasskeyApproval(review.value.intentId) : null;
+    // A donor's passkey wallet approves its refund first, in a window opened by this tap (lib/passkey-approval.ts). One whose
+    // Confirm got no answer is approved already: asked again, the server says what it did or sends it for the first time.
+    const approval = review.kind === "refund" && unanswered.current !== review.value.intentId ? startPasskeyApproval(review.value.intentId) : null;
     const { kind, value: { intentId } } = review;
     setLoading(true); setError(null);
     try {
       const outcome = approval ? await approval.wait() : "signed";
       if (outcome !== "signed") { setError(passkeyApprovalMessage(outcome)); return; }
+      unanswered.current = intentId;
       const result = await (kind === "proof" ? causeV2ConfirmProof(intentId) : kind === "release" ? causeV2ConfirmRelease(intentId)
         : kind === "fee" ? causeV2ConfirmClaimFee(intentId) : causeV2ConfirmRefund(intentId)).catch(async () => {
         // The answer was lost on the way: what this review did is read back, and nothing is sent again.
         const read = await causeV2CheckReview(intentId, REVIEW_ACTION[kind]);
         return read.ok ? read.operation : null;
       }).finally(invalidateMoneyReads);
-      if (!result || (!result.ok && "pending" in result && result.pending && !result.hash)) { setError(c(LOST_ANSWER)); return; }
+      // After a refusal the review is used up, and asking again never gets a new answer.
+      if (!result || (!result.ok && "pending" in result && result.pending && !result.hash)) {
+        setError(c(receipt ? "This confirmation expired or was already used. Review the action again." : LOST_ANSWER)); return;
+      }
+      unanswered.current = "";
       settle(kind, result);
     } catch { setError(c(LOST_ANSWER)); }
     finally { setLoading(false); }

@@ -42,7 +42,7 @@ type Api = {
   submitSignedPayment(signed: Transaction): Promise<Result>;
   signedPaymentHash(signed: Transaction): string;
   createSponsoredAccountAs(secret: string): Promise<string>;
-  submittedTransactionStatus(hash: string): Promise<Result>;
+  submittedTransactionStatus(hash: string, maxTime?: number): Promise<Result>;
   invokeAs(secret: string, contractId: string, method: string, args: xdr.ScVal[], options?: unknown, fee?: { sourcePays: true }): Promise<Result>;
   prewarmSubmission(): void;
   NETWORK_FEE_SPONSOR_UNAVAILABLE: string; NETWORK_FEE_SPONSOR_DAILY_LIMIT: string; NETWORK_FEE_SPONSOR_FEE_CAP: string;
@@ -67,7 +67,7 @@ function setup(env: Record<string, string> = {}, options: { policy?: Policy; aut
     async getTransaction(hash: string) {
       statusReads.push(hash);
       const status = options.status?.[hash] ?? (sent.some(tx => hex(tx) === hash) ? "SUCCESS" : "NOT_FOUND");
-      return { status, returnValue: null };
+      return { status, returnValue: null, latestLedgerCloseTime: 1_800_000_000 };
     }
   }
   const policyModule = {
@@ -304,6 +304,9 @@ test("reconcile: an inner hash is found through its fee-bump; nothing is ever re
   const found = await on.api.submittedTransactionStatus(inner);
   assert.equal(found.ok, true); assert.equal(found.hash, outer); assert.equal(found.innerHash, inner);
   assert.deepEqual(on.statusReads, [inner, outer]); assert.equal(on.sent.length, 0);
+  // Past its last valid second while Horizon cannot settle it (its requests fail here): still found through its fee-bump.
+  const late = await on.api.submittedTransactionStatus(inner, 1_799_999_999);
+  assert.deepEqual([late.ok, late.hash, late.innerHash], [true, outer, inner]);
   const unknown = setup(ON, { status: { [inner]: "NOT_FOUND" } });
   const pending = await unknown.api.submittedTransactionStatus(inner);
   assert.equal(pending.ok, false); assert.equal(pending.pending, true); assert.equal(pending.hash, inner, "still unknown: never a second submission");
