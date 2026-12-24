@@ -80,14 +80,16 @@ test("only the recipient leg of a tagged USDC withdrawal is classified as a wall
   const token = base({ id: "100:usdc", hash: usdcHash, asset: { code: "USDC", issuer: "issuer", contractId: "sac", decimals: 7, network: "testnet" } });
   const fee = base({ id: "101:usdc-fee", hash: usdcHash, counterparty: feeWallet, amountStroops: "2500000", asset: token.asset });
   const olderFee = { ...fee, id: "102:usdc-fee", counterparty: usdcExports.SALAPI_FORMER_FEE_WALLET! };
+  const toFormer = { ...olderFee, id: "103:usdc", amountStroops: "10000000" };
   const alreadyContextual = base({ id: "101:donation", context: { type: "campaign-donation", contractId: "contract", referenceId: "7", title: null } });
-  const tagged = await fixture.api.attachConfirmedWalletWithdrawals(ownerId, address, [sent, received, token, fee, alreadyContextual, olderFee]);
+  const tagged = await fixture.api.attachConfirmedWalletWithdrawals(ownerId, address, [sent, received, token, fee, alreadyContextual, olderFee, toFormer]);
   assert.deepEqual(plain(tagged[0].context), { type: "wallet-withdrawal", referenceId: null, title: null });
   assert.equal(tagged[1].context, undefined);
   assert.deepEqual(plain(tagged[2].context), { type: "wallet-withdrawal", referenceId: null, title: null });
   assert.equal(tagged[3].context, undefined);
   assert.deepEqual(tagged[4].context, alreadyContextual.context);
   assert.equal(tagged[5].context, undefined, "a fee paid before 25 Dec 2026 went to the former fee wallet");
+  assert.equal(tagged[6].context?.type, "wallet-withdrawal", "a withdrawal to that wallet itself is one");
   assert.deepEqual(plain(fixture.calls.filters), [
     ["eq", "owner_id", ownerId], ["eq", "wallet_address", address], ["in", "transaction_hash", [hash, usdcHash]],
   ]);

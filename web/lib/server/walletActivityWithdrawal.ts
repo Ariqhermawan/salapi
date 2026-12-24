@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { isWithdrawalFeeWallet } from "../usdc";
+import { isWithdrawalFee } from "../usdc";
 import type { WalletActivityItem } from "../wallet-activity";
 
 const publicAddress = (value: unknown): value is string => typeof value === "string" && /^G[A-Z2-7]{55}$/.test(value);
@@ -26,7 +26,7 @@ export async function attachConfirmedWalletWithdrawals(ownerId: string, walletAd
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerId)
     || !publicAddress(walletAddress) || !items.length) return items;
   const isWithdrawalTransfer = (item: WalletActivityItem) => item.direction === "sent" && item.kind === "payment"
-    && (item.asset.code === "XLM" || item.asset.code === "USDC" && !isWithdrawalFeeWallet(item.counterparty));
+    && (item.asset.code === "XLM" || item.asset.code === "USDC" && !isWithdrawalFee(item.counterparty, item.amountStroops));
   const eligible = items.filter(item => isWithdrawalTransfer(item) && transactionHash(item.hash));
   const hashes = [...new Set(eligible.map(item => item.hash.toLowerCase()))].slice(0, 30);
   if (!hashes.length) return items;

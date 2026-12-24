@@ -17,9 +17,10 @@ export const USDC_WITHDRAWAL_FEE_WALLET = "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP
 /** The main fee wallet until 25 Dec 2026, a person's own wallet (Ariq replaced it). Withdrawals and tips before that day
  *  paid it, and Cause v2 to v5 still do: their contracts cannot be changed. */
 export const SALAPI_FORMER_FEE_WALLET = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
-/** A payment to one of these beside a USDC withdrawal is its fee, today's or an older one's. */
-export const isWithdrawalFeeWallet = (address: string | null | undefined) =>
-  address === USDC_WITHDRAWAL_FEE_WALLET || address === SALAPI_FORMER_FEE_WALLET;
+/** Whether a USDC payment beside a withdrawal is its fee, today's or an older one's. A person may withdraw to the former
+ *  wallet, so there only the fee's own 0.25 USDC counts. */
+export const isWithdrawalFee = (to: string | null | undefined, units: string) =>
+  to === USDC_WITHDRAWAL_FEE_WALLET || to === SALAPI_FORMER_FEE_WALLET && units === "2500000";
 /** Salapi's second fee wallet: Cause v5 and the tip router split Salapi's 2% over two wallets, which must differ. */
 export const SALAPI_SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 

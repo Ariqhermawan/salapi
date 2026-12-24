@@ -15,8 +15,8 @@ Organizers choose a fee of 0% to 5% for each cause. For a $10 donation to a new 
 | **The cause gets** | **$9.30** | **$9.80** |
 
 A tip given with the donation goes to the organizer, less 2% to Salapi. A tip on
-an organizer's profile runs through a separate contract: 1% goes to Salapi and 1%
-to a shared fund for disasters.
+an organizer's profile runs through a separate contract and pays the same 2% to
+Salapi.
 
 ## Withdrawals, proof and refunds
 
