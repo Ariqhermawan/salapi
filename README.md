@@ -181,7 +181,7 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 | Older causes: payouts after proof and three donor ratings, refunds when deadlines are missed | Live on Testnet |
 | Send USDC by `@username`, receive it, withdraw it to another Stellar wallet | Live on Testnet |
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
-| Add money and withdraw in a local currency through the [Stellar test anchor](https://testanchor.stellar.org) (SEP-24). The USDC moves on Testnet, the bank side is simulated | Built, behind a switch that opens it in steps |
+| Add money and withdraw in a local currency through the [Stellar test anchor](https://testanchor.stellar.org) (SEP-24). The USDC moves on Testnet, the bank side is simulated | Live on Testnet |
 | Add money and cash out with real GCash, QRIS, bank or card payments | Not connected yet |
 | [Non-custodial wallets](#who-holds-the-keys) | Built for sending and donating, not switched on yet |
 | Mainnet | Planned |

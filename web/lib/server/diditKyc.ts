@@ -353,26 +353,6 @@ export async function readIdentityNotices(wallet: { ownerId: string; address: st
   });
 }
 
-/** What Didit holds about an account, read before the account goes: these rows go with it. */
-export const readDiditRecords = (ownerId: string): Promise<DiditKycRow[]> => createSupabaseDiditKycRepository().readForOwner(ownerId);
-
-/** Asks Didit to erase those records, three times at most. Returns the ones Didit did not confirm, each with its own ids. */
-export async function eraseDiditRecords(rows: readonly DiditKycRow[], input: Dependencies & { wait?: (ms: number) => Promise<unknown> } = {}): Promise<DiditKycRow[]> {
-  const left: DiditKycRow[] = [];
-  for (const row of rows) {
-    // Each environment has its own key: a Sandbox check is erased with the Sandbox one.
-    const config = readDiditConfig({ ...(input.env ?? process.env), NEXT_PUBLIC_DIDIT_ENVIRONMENT: row.environment });
-    const client = input.client ?? (config ? createDiditClient(config) : null);
-    let erased = false;
-    for (let attempt = 0; client && attempt < 3 && !erased; attempt++) {
-      if (attempt) await (input.wait ?? (ms => new Promise(done => setTimeout(done, ms))))(attempt * 2_000);
-      erased = await client.erase({ kind: row.applicantType, vendorData: row.vendorData, sessionId: row.sessionId }).then(() => true, () => false);
-    }
-    if (!erased) left.push(row);
-  }
-  return left;
-}
-
 export async function readApprovedDiditPassForWallet(walletAddress: string, input: Dependencies = {}):
   Promise<{ walletAddress: string; verifiedAt: string } | null> {
   const { config, repository } = deps(input);

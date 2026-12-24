@@ -74,18 +74,6 @@ export function identityCreditAlert(at: Date): string {
   ].join("\n");
 }
 
-/** An account is gone and Didit did not confirm it erased the checks: their ids, as Salapi no longer has them. Never a name. */
-export function identityEraseAlert(checks: readonly { sessionId: string | null; vendorData: string }[], at: Date): string {
-  return [
-    "<b>🪪 DATA CEK IDENTITAS BELUM TERHAPUS DI DIDIT</b>",
-    "",
-    "Sebuah akun sudah dihapus, tetapi Didit belum mengonfirmasi penghapusan data ceknya. Hapus manual di konsol Didit:",
-    ...checks.map(check => `• <code>${escapeTelegram(check.sessionId ?? check.vendorData)}</code>`),
-    "",
-    `🕒 ${wibTime(at)}`,
-  ].join("\n");
-}
-
 export type CauseReportAlert = {
   reportId: string;
   causeId: string;

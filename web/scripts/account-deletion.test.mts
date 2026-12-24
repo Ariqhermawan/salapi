@@ -11,8 +11,6 @@ function deps(overrides: Partial<AccountDeletionDeps> = {}) {
     usdcUnits: async () => (calls.includes("sweep 1000000000") ? 0n : 1_000_000_000n),
     grantInFlight: async () => false,
     returnInFlight: async () => false,
-    identityChecks: async () => [],
-    eraseIdentityChecks: checks => { calls.push(`erase ${checks.map(check => check.sessionId).join(" ")}`); },
     orderInFlight: async () => false,
     sweepToTreasury: async (_secret, units) => { calls.push(`sweep ${units}`); return true; },
     removeFiles: async () => { calls.push("files"); },
@@ -116,15 +114,7 @@ test("Delete account removes unlaunched drafts with their verified files, and no
     },
     async remove(paths: string[]) { for (const file of paths) files.delete(`${bucket}/${file}`); return { error: null }; },
   }) };
-  let answered: Array<() => Promise<void>> = [];
-  const told: string[] = [];
   const { deleteMyAccount } = loadModule<{ deleteMyAccount(): Promise<unknown> }>("../app/account-delete-actions.ts", {
-    "next/server": { after: (work: () => Promise<void>) => { answered.push(work); } },
-    "@/lib/ops-messages": { identityEraseAlert: (left: { sessionId: string }[]) => `left at Didit: ${left.map(check => check.sessionId).join(" ")}` },
-    "@/lib/server/actionErrors": { noteActionFailure: (action: string) => { told.push(action); } },
-    "@/lib/server/telegram": { alertTeam: async (build: () => Promise<string>) => { told.push(await build()); } },
-    "@/lib/server/diditKyc": { readDiditRecords: async (id: string) => (id === "u1" ? IDENTITY : []),
-      eraseDiditRecords: async (checks: unknown[]) => { calls.push(`erase ${checks.length}`); return checks.slice(1); } },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage, auth: { admin: { deleteUser: async () => { calls.push("delete user"); return { error: deleteError }; } } } }) },
     "@/lib/supabase/server": { createSupabaseServer: async () => ({ auth: { signOut: async () => undefined } }) },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/local-preview": { isLocalPreview: false },
@@ -143,32 +133,15 @@ test("Delete account removes unlaunched drafts with their verified files, and no
   assert.deepEqual(calls, ["mark u1"], "the account stays when its grant row could not be marked");
   marked = true; calls.length = 0;
   assert.deepEqual(await deleteMyAccount(), { ok: true });
-  assert.deepEqual(calls, ["mark u1", "delete user"], "the answer never waits for Didit");
-  assert.equal(answered.length, 1, "nothing was erased by the deletions that stopped");
-  const said = console.error, logged: unknown[][] = [];
-  console.error = (...args) => { logged.push(args); };
-  try { await answered[0](); await Promise.resolve(); } finally { console.error = said; answered = []; }
-  assert.deepEqual(calls.slice(2), ["erase 2"]);
-  assert.deepEqual(told, ["eraseIdentityChecks", "left at Didit: s2"], "what Didit did not confirm is named to the team");
-  assert.deepEqual(logged, [["[account deletion] Didit did not confirm erasing", "s2"]]);
+  assert.deepEqual(calls, ["mark u1", "delete user"]);
   assert.deepEqual([...files], [`${media}/public/other/f.jpg`, `${proof}/normalized/other/g.jpg`]);
 });
 
-const IDENTITY = [{ sessionId: "s1" }, { sessionId: "s2" }] as unknown as Awaited<ReturnType<AccountDeletionDeps["identityChecks"]>>;
-
-test("Didit is asked to erase the identity checks once the account is gone, and only then", async () => {
-  const { calls, deps: d } = deps({ identityChecks: async id => (id === "u1" ? IDENTITY : []) });
-  assert.deepEqual(await deleteAccount("u1", d), { ok: true });
-  assert.deepEqual(calls, ["sweep 1000000000", "files", "delete", "erase s1 s2"]);
-  for (const stop of [{ deleteUser: async () => false }, { sweepToTreasury: async () => false }, { launchedCauseCount: async () => 1 }]) {
-    const kept = deps({ identityChecks: async () => IDENTITY, ...stop });
-    assert.equal((await deleteAccount("u1", kept.deps)).ok, false);
-    assert.ok(!kept.calls.some(call => call.startsWith("erase")), "an account that stays keeps its check");
-  }
-  // Their ids go with the account, so a list that cannot be read stops it before any money moves.
-  const unread = deps({ identityChecks: async () => { throw new Error("Database down"); } });
-  await assert.rejects(deleteAccount("u1", unread.deps));
-  assert.deepEqual(unread.calls, []);
+test("deleting an account leaves its identity check at Didit (owner, 25 Dec 2026: a person who comes back can be recognised)", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["../app/account-delete-actions.ts", "../lib/server/accountDeletion.ts"])
+    assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /import[^;]*didit/i, file);
+  assert.doesNotMatch(readFileSync(new URL("../lib/server/didit.ts", import.meta.url), "utf8"), /\/delete\//, "the client can delete nothing there");
 });
 
 test("an unreadable wallet key stops before anything is removed", async () => {

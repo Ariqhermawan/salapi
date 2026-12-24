@@ -11,13 +11,33 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 236,
+    date: "2026-12-25",
+    items: {
+      en: ["Add money and Withdraw now open in rupiah, pesos, dong, US dollars, euros and Singapore dollars. It is a Testnet simulation: the USDC really moves on Stellar, and no bank, card or e-wallet is charged or paid.", "Before you withdraw, you see the exact fee and what you get. Nothing leaves your balance until you approve it.", "Each order has its own page that shows where your money is. You can close it and come back later."],
+      tl: ["Nagagamit na ang rupiah, peso, dong, US dollar, euro at Singapore dollar sa Mag-top up at Mag-withdraw. Testnet simulation ito: totoong lumilipat ang USDC sa Stellar, at walang bangko, card o e-wallet na sinisingil o binabayaran.", "Bago ka mag-withdraw, makikita mo ang eksaktong fee at ang matatanggap mo. Walang aalis sa balance mo hangga't hindi mo ina-approve.", "May sariling page ang bawat order na nagpapakita kung nasaan na ang pera mo. Puwede mo itong isara at balikan mamaya."],
+      id: ["Isi saldo dan Tarik dana kini bisa memakai rupiah, peso, dong, dolar AS, euro, dan dolar Singapura. Ini simulasi Testnet: USDC-nya benar-benar berpindah di Stellar, tapi tidak ada bank, kartu, atau e-wallet yang ditagih atau dibayar.", "Sebelum menarik dana, kamu melihat biaya pasti dan jumlah yang kamu terima. Tidak ada yang keluar dari saldomu sebelum kamu setujui.", "Setiap pesanan punya halaman sendiri yang menunjukkan uangmu sudah sampai mana. Boleh ditutup, lalu dibuka lagi nanti."],
+      vi: ["Nạp tiền và Rút tiền nay dùng được rupiah, peso, đồng, đô la Mỹ, euro và đô la Singapore. Đây là mô phỏng trên Testnet: USDC chuyển thật trên Stellar, còn ngân hàng, thẻ hay ví điện tử không bị trừ hay nhận tiền.", "Trước khi rút, bạn thấy đúng mức phí và số tiền nhận được. Không có gì rời khỏi số dư cho đến khi bạn đồng ý.", "Mỗi lệnh có trang riêng cho biết tiền của bạn đang ở đâu. Bạn có thể đóng lại và quay lại sau."],
+    },
+  },
+  {
+    id: 235,
+    date: "2026-12-25",
+    items: {
+      en: ["If you delete your account, your identity check now stays at Didit, the company that runs it, and is no longer erased. This helps prevent fraud: someone who comes back with a new account can be recognised. Privacy says what is kept."],
+      tl: ["Kapag dinelete mo ang account mo, mananatili na sa Didit, ang kumpanyang nagpapatakbo nito, ang identity check mo at hindi na ito buburahin. Nakakatulong ito laban sa panloloko: puwedeng makilala ang taong bumalik gamit ang bagong account. Nasa Privacy kung ano ang itinatago."],
+      id: ["Kalau kamu menghapus akun, pemeriksaan identitasmu kini tetap tersimpan di Didit, perusahaan yang menjalankannya, dan tidak lagi dihapus. Ini membantu mencegah penipuan: orang yang datang lagi dengan akun baru bisa dikenali. Yang disimpan tertulis di Privasi."],
+      vi: ["Khi bạn xóa tài khoản, lần kiểm tra danh tính của bạn nay vẫn được giữ tại Didit, công ty thực hiện việc kiểm tra, và không còn bị xóa. Việc này giúp ngăn gian lận: có thể nhận ra người quay lại bằng tài khoản mới. Trang Quyền riêng tư ghi rõ những gì được giữ."],
+    },
+  },
+  {
     id: 234,
     date: "2026-12-24",
     items: {
-      en: ["The identity check now opens in every Salapi language. Verify your identity shows your last result right away and updates by itself, and tapping again takes you back to the check you already started.", "Before you start, you see what you need: your ID card, a selfie and about 2 minutes. When the result is in, you get a notification, and one button takes you back to your cause.", "When you delete your account, Salapi also asks Didit, the company that runs the check, to erase the data from your identity check."],
-      tl: ["Nabubuksan na ang identity check anumang wika ang gamit mo sa Salapi. Makikita mo agad ang huling resulta at kusa itong nag-a-update. Kapag nag-tap ka ulit, babalik ka sa check na nasimulan mo na.", "Bago magsimula, makikita mo ang kailangan: ID card, selfie at mga 2 minuto. Kapag may resulta na, may notification ka, at isang button lang ang pabalik sa fundraiser mo.", "Kapag dinelete mo ang account mo, hihilingin din ng Salapi sa Didit, ang kumpanyang nagpapatakbo ng check, na burahin ang data mula sa identity check mo."],
-      id: ["Pemeriksaan identitas kini bisa dibuka di semua bahasa Salapi. Hasil terakhirmu langsung terlihat dan berubah sendiri tanpa tombol segarkan. Kalau diketuk lagi, kamu kembali ke pemeriksaan yang sudah kamu mulai.", "Sebelum mulai, kamu tahu apa yang perlu disiapkan: KTP, selfie, dan sekitar 2 menit. Begitu hasilnya keluar, kamu dapat notifikasi, dan satu tombol membawamu kembali ke galang danamu.", "Saat kamu menghapus akun, Salapi juga meminta Didit, perusahaan yang menjalankan pemeriksaan, menghapus data dari pemeriksaan identitasmu."],
-      vi: ["Phần kiểm tra danh tính nay mở được ở mọi ngôn ngữ của Salapi. Kết quả gần nhất hiện ngay và tự cập nhật. Chạm lần nữa, bạn sẽ quay lại đúng lần kiểm tra đã bắt đầu.", "Trước khi bắt đầu, bạn thấy cần chuẩn bị gì: giấy tờ tùy thân, ảnh selfie và khoảng 2 phút. Khi có kết quả, bạn nhận thông báo, và một nút đưa bạn về lại mục đích của mình.", "Khi bạn xóa tài khoản, Salapi cũng yêu cầu Didit, công ty thực hiện phần kiểm tra, xóa dữ liệu từ lần kiểm tra danh tính của bạn."],
+      en: ["The identity check now opens in every Salapi language. Verify your identity shows your last result right away and updates by itself, and tapping again takes you back to the check you already started.", "Before you start, you see what you need: your ID card, a selfie and about 2 minutes. When the result is in, you get a notification, and one button takes you back to your cause."],
+      tl: ["Nabubuksan na ang identity check anumang wika ang gamit mo sa Salapi. Makikita mo agad ang huling resulta at kusa itong nag-a-update. Kapag nag-tap ka ulit, babalik ka sa check na nasimulan mo na.", "Bago magsimula, makikita mo ang kailangan: ID card, selfie at mga 2 minuto. Kapag may resulta na, may notification ka, at isang button lang ang pabalik sa fundraiser mo."],
+      id: ["Pemeriksaan identitas kini bisa dibuka di semua bahasa Salapi. Hasil terakhirmu langsung terlihat dan berubah sendiri tanpa tombol segarkan. Kalau diketuk lagi, kamu kembali ke pemeriksaan yang sudah kamu mulai.", "Sebelum mulai, kamu tahu apa yang perlu disiapkan: KTP, selfie, dan sekitar 2 menit. Begitu hasilnya keluar, kamu dapat notifikasi, dan satu tombol membawamu kembali ke galang danamu."],
+      vi: ["Phần kiểm tra danh tính nay mở được ở mọi ngôn ngữ của Salapi. Kết quả gần nhất hiện ngay và tự cập nhật. Chạm lần nữa, bạn sẽ quay lại đúng lần kiểm tra đã bắt đầu.", "Trước khi bắt đầu, bạn thấy cần chuẩn bị gì: giấy tờ tùy thân, ảnh selfie và khoảng 2 phút. Khi có kết quả, bạn nhận thông báo, và một nút đưa bạn về lại mục đích của mình."],
     },
   },
   {
