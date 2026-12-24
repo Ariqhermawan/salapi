@@ -98,7 +98,7 @@ export function donatedCauseV2Ids(items: readonly Pick<WalletActivityItem, "dire
 /** The notice line a confirmed wallet movement writes (source `state/store.ts`, `record`): what happened, in the
  *  movement's own words. Only verified contract context changes the words; anything else is a plain send or
  *  receipt. `amount` is the exact on-chain amount, already formatted; `handle` is the other side's username. */
-export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context" | "tip" | "grant" | "topup">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
+export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind" | "context" | "tip" | "grant" | "topup" | "cashout">, amount: string, locale: string, handle: string | null, room: string | null): { title: string; kind: InboxKind } {
   const line = (phrase: InboxPhrase, kind: InboxKind, vars: Record<string, string> = {}) => ({ title: inboxCopy(locale, phrase, { amount, ...vars }), kind });
   const type = item.context?.type;
   // Salapi's USDC sign-up grant names Salapi, never a wallet.
@@ -112,6 +112,7 @@ export function walletNotice(item: Pick<WalletActivityItem, "direction" | "kind"
     if (type === "campaign-donation") return line("Your {amount} donation was confirmed", "donated");
     if (type === "disaster-contribution") return line("Your {amount} for disaster relief was confirmed", "vault");
     if ((type === "arisan-funding" || type === "paluwagan-funding") && room) return line("Your {amount} deposit is locked in {room}", "room", { room });
+    if (item.cashout) return line("{amount} was sent to the payment partner", "withdraw");
     if (type === "wallet-withdrawal") return line("Your withdrawal of {amount} was confirmed", "withdraw");
     return handle ? line("@{name} received your {amount}", "sent", { name: handle }) : line("You sent {amount}", "sent");
   }

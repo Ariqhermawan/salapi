@@ -688,13 +688,29 @@ test("Activity: only this owner's finished deposit, from the partner's own accou
   const item = (change: Partial<WalletActivityItem> = {}): WalletActivityItem => ({ id: "1:sac:0", hash, createdAt: "2026-12-24T08:00:00Z", direction: "received", amountStroops: "22500000",
     asset: USDC_ACTIVITY_ASSET, fee: { status: "unavailable" }, counterparty: PARTNER_OUT, kind: "soroban-transfer", ...change });
   const others = [item({ hash: "b".repeat(64) }), item({ counterparty: OTHER.publicKey() }), item({ direction: "sent" }), item({ tip: { anonymous: false } })];
-  const deposits = await topups.readRampDeposits(OWNER, ACCOUNT, [item(), ...others]);
-  assert.deepEqual([...deposits], [[hash, PARTNER_OUT]]);
-  const marked = topups.markRampDeposits([item(), ...others], deposits);
+  const deposits = await topups.readRampOrders(OWNER, ACCOUNT, [item(), ...others]);
+  assert.deepEqual([...deposits], [[`received ${hash}`, PARTNER_OUT]]);
+  const marked = topups.markRampOrders([item(), ...others], deposits);
   assert.deepEqual(marked.map(row => row.topup), [true, undefined, undefined, undefined, undefined]);
-  assert.equal((await topups.readRampDeposits(STRANGER, ACCOUNT, [item()])).size, 0); w.db.down = true; assert.equal((await topups.readRampDeposits(OWNER, ACCOUNT, [item()])).size, 0);
+  assert.equal((await topups.readRampOrders(STRANGER, ACCOUNT, [item()])).size, 0); w.db.down = true; assert.equal((await topups.readRampOrders(OWNER, ACCOUNT, [item()])).size, 0);
   assert.deepEqual([filterWalletActivity(marked, "topup"), filterWalletActivity(marked, "received")], [[marked[0]], [marked[1], marked[2], marked[4]]]);
   const { receiptKind, purposeName } = w.load<typeof import("../lib/activity-receipt.ts")>("@/lib/activity-receipt"), { walletNotice } = w.load<typeof import("../lib/inbox.ts")>("@/lib/inbox");
   assert.deepEqual([receiptKind(marked[0]), purposeName(marked[0], "id"), receiptKind(item())], ["topup", "Stellar test anchor", "transfer"]);
   assert.deepEqual([walletNotice(marked[0], "$2.25", "en", null, null).kind, walletNotice(item(), "$2.25", "en", null, null).kind], ["topup", "received"]);
+});
+
+test("Activity: a withdrawal to a bank names the partner it was paid to, never a wallet of the user's", async () => {
+  const w = world(), order = ok(await w.prepare()), paid = ok(await w.confirm(order)), topups = w.load<typeof import("../lib/server/walletActivityTopup.ts")>("@/lib/server/walletActivityTopup");
+  const context = { type: "wallet-withdrawal", referenceId: null, title: null } as const;
+  const item = (change: Partial<WalletActivityItem> = {}): WalletActivityItem => ({ id: "2:payment", hash: paid.transactionHash!, createdAt: "2026-12-24T08:00:00Z", direction: "sent", amountStroops: "25000000",
+    asset: USDC_ACTIVITY_ASSET, fee: { status: "unavailable" }, counterparty: PARTNER_IN, kind: "payment", context, ...change });
+  // The second lost its own "withdrawal" record; the rest are other payments.
+  const rows = [item(), item({ context: undefined }), item({ hash: "b".repeat(64) }), item({ counterparty: OTHER.publicKey() }), item({ direction: "received", context: undefined })];
+  const marked = topups.markRampOrders(rows, await topups.readRampOrders(OWNER, PERSON.publicKey(), rows));
+  assert.deepEqual(marked.map(row => [row.cashout, row.topup]), [[true, undefined], [true, undefined], [undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  const { purposeName, receiptKind } = w.load<typeof import("../lib/activity-receipt.ts")>("@/lib/activity-receipt");
+  assert.deepEqual(marked.slice(0, 3).map(row => [receiptKind(row), purposeName(row, "id")]), [["withdrawal", "Stellar test anchor"], ["withdrawal", "Stellar test anchor"], ["withdrawal", null]]);
+  assert.equal(filterWalletActivity(marked, "withdraw").length, 4);
+  const { walletNotice } = w.load<typeof import("../lib/inbox.ts")>("@/lib/inbox");
+  assert.deepEqual([marked[0], marked[2]].map(row => walletNotice(row, "$2.50", "en", null, null)), [{ title: "$2.50 was sent to the payment partner", kind: "withdraw" }, { title: "Your withdrawal of $2.50 was confirmed", kind: "withdraw" }]);
 });

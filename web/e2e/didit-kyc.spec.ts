@@ -54,6 +54,8 @@ test("from a cause draft to Didit and back: the result comes by itself and leads
   await toHandoff(page);
   await expect(main.getByRole("link", { name: "Didit's privacy notice" })).toHaveAttribute("href", "https://didit.me/terms/verification-privacy-notice");
   await expect(main.getByRole("link", { name: "Didit's terms for users" })).toHaveAttribute("href", "https://didit.me/terms/identity-verification");
+  // Said before anything is sent: the check outlives the account (owner, 25 Dec 2026).
+  await expect(main.getByText(/Didit keeps the check even if you delete your account/)).toBeVisible();
   // Back is one step back, not out of the check.
   await main.getByRole("button", { name: "Back", exact: true }).last().click();
   await expect(main.getByText("Step 1 / 3", { exact: true })).toBeVisible();
