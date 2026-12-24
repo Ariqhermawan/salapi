@@ -6,6 +6,8 @@ export const CAUSE_HISTORY_COPY = {
   "Try again": ["Subukan ulit", "Coba lagi", "Thử lại"],
   "{amount} withdrawn": ["{amount} na-withdraw", "{amount} ditarik", "Đã rút {amount}"],
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
+  "Salapi stopped it before it reached the organizer": ["Itinigil ito ng Salapi bago umabot sa organizer", "Dihentikan Salapi sebelum sampai ke penggalang dana", "Salapi đã dừng lại trước khi đến tay người tổ chức"],
   "Has not arrived yet": ["Hindi pa dumarating", "Belum sampai", "Chưa đến nơi"],
   "{amount} moved to Personal": ["{amount} nailipat sa Personal", "{amount} dipindahkan ke Personal", "Đã chuyển {amount} sang Personal"],
   "{amount} sent to your exchange": ["{amount} naipadala sa exchange mo", "{amount} dikirim ke exchange kamu", "Đã gửi {amount} đến sàn của bạn"],

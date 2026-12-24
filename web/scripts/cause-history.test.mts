@@ -57,6 +57,10 @@ test("money that left the cause and has not arrived is the organizer's to read, 
   assert.deepEqual((await publicRead(w)).body, { ok: true, history: [] });
   const own = await ownRead(w);
   assert.deepEqual([kinds(own), own[0].underway], [[["out", T0, "150000000"]], true]);
+  // Once Salapi stops the cause it is no longer on its way to anyone: its donors take it back.
+  Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now }); w.chain.now += 60n;
+  const [stopped] = await ownRead(w);
+  assert.deepEqual([stopped.underway, stopped.returned, (await publicRead(w)).body], [undefined, true, { ok: true, history: [] }]);
 });
 
 test("the organizer also reads what of their fee and tips moved to Personal, as much as the contract says", async () => {
@@ -193,6 +197,7 @@ test("each row says what happened, and only what has a public transaction has a 
   ]);
   assert.match(words, /^\|\$5\.45 moved to Personal\|Photos added\|Stage 2 · Forty kits\|Photos added\|These photos can't be shown right now\.\|\$15\.00 on its way\|Has not arrived yet · First small withdrawal[^|]*\|Receipt\|/);
   assert.equal(html.match(/<img/g)?.length, 2);
+  assert.equal(drawn([{ id: "out:0", kind: "out", at: T0, units: "150000000", returned: true }]).words, "|$15.00 goes back to donors|Salapi stopped it before it reached the organizer|");
   // Four show, then the rest on a tap.
   assert.equal(html.match(/<li/g)?.length, 4);
   assert.match(words, /\|Show all 6\|$/);

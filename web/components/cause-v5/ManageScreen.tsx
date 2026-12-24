@@ -16,6 +16,7 @@ import { donationsOpen } from "@/lib/cause-v5-settings";
 import type { CauseV5BlockReason, CauseV5OrganizerActions, CauseV5OrganizerView, CauseV5StepState, CauseV5ViewResult, CauseV5Withdrawal } from "@/lib/cause-v5-view";
 import { FIRST_WITHDRAWAL_NOTE } from "@/lib/cause-v5-withdrawal";
 import { exchangeName } from "@/lib/i18n/cause-v5";
+import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
 import { formatUsdcFees, formatUsdcList } from "@/lib/usdc-money";
 import { droppingMoneyReads, invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -40,7 +41,8 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   /** This is the withdraw address (`/manage/v5-1/withdraw`): the sheet is open, on the camera when `scan`. */
   withdraw?: { scan: boolean };
 }) {
-  const { t, moment, clock, day } = useCauseV5();
+  const { t, moment, clock, day, locale } = useCauseV5();
+  const b = causeV5ReturnsCopy(locale);
   // Home keeps what each cause still holds: here and in the sheets below, a write drops it.
   const actions = useMemo(() => droppingMoneyReads(given, QUIET), [given]);
   const router = useRouter();
@@ -129,9 +131,13 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
   const standing = checking ? <Standing tone="wait" icon={<RiTimeLine size={20} aria-hidden />} title={t("Checking with Stellar")}>
       <p role="status">{unanswered ? t("We lost the connection. Salapi is checking what happened. Don't send it again.") : t("This can take up to 5 minutes. Nothing is sent twice.")}</p>
     </Standing>
-    : last?.state === "not_sent" && (frozen || stop === "under_review") ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
+    : last?.state === "not_sent" && frozen ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={b("{amount} goes back to donors", { amount: amountOf(last) })}>
+      <p>{b("Salapi stopped this cause before this money reached {ex}. It is still in this cause's own wallet, and each donor takes back their part.", { ex })}</p>
+      <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
+    </Standing>
+    : last?.state === "not_sent" && stop === "under_review" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("{amount} is on hold", { amount: amountOf(last) })}>
       <p>{t("It is not lost. It is still in this cause's own wallet.")}</p>
-      <p>{frozen ? t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex }) : t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
+      <p>{t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })}</p>
       <Link className={cx(kit.btn, kit.btnFull, kit.btnSecondary, styles.linkButton)} data-kind="secondary" href="/you/feedback">{t("Ask Salapi for help")}</Link>
     </Standing>
     : last?.state === "not_sent" ? <Standing tone="warning" icon={<RiErrorWarningLine size={20} aria-hidden />} title={t("Not sent to {ex} yet", { ex })}>
@@ -235,7 +241,7 @@ export default function ManageScreen({ view: served, actions: given, withdraw }:
 
   const history = view.withdrawals.length ? <ul className={styles.history}>{view.withdrawals.map(row => <li key={row.id}>
       <span className={styles.text}><b>{amountOf(row)} · {moment(row.at)}</b><small>{row.note === FIRST_WITHDRAWAL_NOTE ? t("First withdrawal, to check the address") : row.note}</small></span>
-      {row.state === "arrived" || row.state === "sent" ? receipt(row) : <span className={styles.small}>{row.state === "checking" ? t("Checking with Stellar") : row.state === "not_sent" ? t("Not yet") : null}</span>}
+      {row.state === "arrived" || row.state === "sent" ? receipt(row) : <span className={styles.small}>{row.state === "checking" ? t("Checking with Stellar") : row.state === "not_sent" ? frozen ? b("Goes back to donors") : t("Not yet") : null}</span>}
     </li>)}</ul> : <p className={styles.small}>{t("No withdrawals yet")}</p>;
 
   async function moveShare() {

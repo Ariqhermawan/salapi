@@ -63,7 +63,7 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
   const handle = cause.organizer.handle;
   const headline = item.kind === "update" ? item.title
     : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
-      : item.cause.asset === "USDC" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
+      : item.cause.asset === "USDC" ? c(item.returned ? "{amount} goes back to donors" : item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
   return <article className={styles.card} data-news-kind={item.kind}>
     <Link className={styles.banner} href={causeHref(cause.route)} prefetch={false}>
       <Thumb cause={cause} />

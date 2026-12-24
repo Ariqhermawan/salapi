@@ -33,6 +33,7 @@ import { causeDaysLeft, causeV2StoryText } from "@/lib/cause-v2-view";
 import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
+import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
 import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
@@ -89,8 +90,10 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
   const daysLeft = days === 1 ? t("1 day left") : t("{n} days left", { n: days });
-  const left = view.poolUnits !== "0";
-  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: left
+  const left = view.poolUnits !== "0", returning = !!view.withdrawals?.some(out => out.stopped);
+  const standing = state === "Frozen" ? { chip: v("Stopped"), tone: "warning", line: returning
+      ? causeV5ReturnsCopy(locale)("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of the money that never reached the organizer.")
+      : left
       ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
       : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
     : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: left && state === "Refunding"
@@ -232,7 +235,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           </div>}
           {barInCard && ctaBar}
         </section>
-        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left} status={refund.status} actions={refund.actions} onToast={toast.show} />}
+        {refund && <RefundCard routeId={routeId} stopped={state === "Frozen"} quiet={isOwner || !left && !returning} status={refund.status} actions={refund.actions} onToast={toast.show} />}
         {!web && !moved && storyBlock}
         <WebColumn className={styles.webFeed}>
           <div ref={tabsRef} className={`${styles.segmented} ${styles.causeTabs}`} role="tablist" aria-label={t("Cause details")}>

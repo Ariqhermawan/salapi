@@ -37,6 +37,8 @@ export const INBOX_COPY = {
   // never "withdrawn" for money that is not with the organizer yet. The amount leads: a long title is cut on a phone.
   "{amount} withdrawn from {title}": ["Na-withdraw ang {amount} mula sa {title}", "{amount} ditarik dari {title}", "Đã rút {amount} từ {title}"],
   "{amount} on its way to the organizer of {title}": ["Papunta na ang {amount} sa organizer ng {title}", "{amount} dalam perjalanan ke penggalang {title}", "{amount} đang chuyển tới người tổ chức {title}"],
+  "{amount} goes back to the donors of {title}": ["Ibabalik ang {amount} sa mga donor ng {title}", "{amount} kembali ke donatur {title}", "{amount} được trả lại cho người quyên góp của {title}"],
+  "Salapi stopped it before it reached the organizer": ["Itinigil ito ng Salapi bago umabot sa organizer", "Dihentikan Salapi sebelum sampai ke penggalang dana", "Salapi đã dừng lại trước khi đến tay người tổ chức"],
   "New photos of what {title} bought": ["Bagong photos ng nabili ng {title}", "Foto baru hasil belanja {title}", "Ảnh mới về những gì {title} đã mua"],
   "Post photos of what the money bought": ["I-post ang photos ng nabili ng pera", "Unggah foto barang yang dibeli", "Đăng ảnh những gì đã mua bằng tiền này"],
   "Refund open: you can take back {amount}": ["Bukas na ang refund mong {amount}", "Refund dibuka: ambil kembali {amount}", "Đã mở hoàn tiền: bạn có thể nhận lại {amount}"],

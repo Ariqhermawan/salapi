@@ -8,6 +8,7 @@ import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { record } from "@/lib/server/causeV5Request";
+import { donorPart } from "@/lib/server/causeV5Returns";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 
 /*
@@ -34,15 +35,18 @@ export async function refundQuote(contractId: string, campaign: { id: bigint; ti
   return { routeId: `v5-${campaign.id}`, title: campaign.title, ...quoteOf(await readContract(contractId, "refund_quote", [sc.u64(campaign.id), sc.addr(donor)])) };
 }
 
-/** Every refund this wallet can take now, in the figures its refund card shows. `complete`: false when a read failed, so a
- *  refund may be missing here. */
+/** Every refund this wallet can take now, in the figures its refund card shows: the contract's and, from a stopped cause, their
+ *  part of the withdrawal that never left its wallet. `complete`: false when a read failed, so one may be missing here. */
 export async function openRefunds(donor: GiftOwner, given = givenCauses(donor)): Promise<{ refunds: { campaignId: string; title: string; payoutUnits: string; openedAt: bigint }[]; complete: boolean }> {
   const { causes, complete } = await given;
+  let whole = true;
   const read = await settledInTurn(causes.filter(({ campaign }) => withdrawalsOver(campaign)), async ({ contractId, campaign }) => {
-    const { title, payoutUnits } = await refundQuote(contractId, campaign, donor.address);
-    return payoutUnits === "0" ? [] : [{ campaignId: campaign.id.toString(), title, payoutUnits, openedAt: withdrawClosesAt(campaign) }];
+    const [{ title, payoutUnits }, part] = await Promise.all([refundQuote(contractId, campaign, donor.address),
+      donorPart({ contractId, campaign }, donor.address).catch(() => { whole = false; return null; })]);
+    const units = BigInt(payoutUnits) + (part?.status === "waiting" ? part.units : 0n);
+    return units === 0n ? [] : [{ campaignId: campaign.id.toString(), title, payoutUnits: units.toString(), openedAt: withdrawClosesAt(campaign) }];
   });
-  return { refunds: read.values.flat(), complete: complete && read.complete };
+  return { refunds: read.values.flat(), complete: complete && whole && read.complete };
 }
 
 /** What this donor already took back from this cause, before fees: their part of it, and of the held tips and fee. */

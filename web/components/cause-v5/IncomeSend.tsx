@@ -43,7 +43,7 @@ export function IncomeStatus({ view, actions, busy, act, problem, open, setOpen 
   const { t } = useCauseV5();
   const { last, sentUnits } = view.income, ex = exchangeName(t, last?.exchange ?? "other", view.network === "testnet"), amount = money(last?.amountUnits ?? "0");
   const reason = !last || last.again.allowed ? null : last.again.reason;
-  const why = reason === "frozen" ? t("Salapi stopped this cause and is checking it. For now, nothing can be sent to {ex}.", { ex })
+  const why = reason === "frozen" ? t("Salapi stopped this cause, so it can't send this to {ex}. It stays in your Personal wallet.", { ex })
     : reason === "under_review" ? t("Salapi is checking a report on this cause. Nothing can be sent to {ex} until this is done.", { ex })
       : reason === "address_not_confirmed" ? t("You withdraw to a different address now, so Salapi won't send this to the old one.")
         : reason === "passkey_wallet" ? t("Your wallet uses a passkey now, so Salapi can't send this for you.")
@@ -106,7 +106,8 @@ export default function IncomeSend({ view, actions, busy, act, problem, open, se
       : can.reason === "address_not_confirmed" ? <p className={styles.small}>{t("To send this to {ex}, first confirm in step 1 that your last withdrawal arrived.", { ex })}</p>
         // An earlier send that is still open is told by its own card.
         : can.reason === "withdrawal_in_flight" && !/^(checking|not_sent)$/.test(view.income.last?.state ?? "") ? <p className={styles.small}>{t("You can send this to {ex} once your last withdrawal has arrived.", { ex })}</p>
-        : can.reason === "frozen" || can.reason === "under_review" ? <p className={styles.small}>{t("Salapi is checking this cause. For now this can only move to your Personal wallet.")}</p> : null}
+        : can.reason === "frozen" ? <p className={styles.small}>{t("Salapi stopped this cause, so this can only move to your Personal wallet.")}</p>
+        : can.reason === "under_review" ? <p className={styles.small}>{t("Salapi is checking this cause. For now this can only move to your Personal wallet.")}</p> : null}
     {to ? <WalletSheet open={open} title={t("Send fee and tips to {ex}", { ex })} labelledBy="v5-income" closeLabel={t("Close")} closeDisabled={busy === "income"} onClose={() => setOpen(false)}
       footer={<WalletButton busy={busy === "income"} disabled={!can.allowed} onClick={() => void send()}>{busy === "income" ? t("Sending…") : t("Send {amount} to {ex}", { amount, ex })}</WalletButton>}>
       <div className={styles.sheet}>

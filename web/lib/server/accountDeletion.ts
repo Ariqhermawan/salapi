@@ -19,6 +19,8 @@ export type AccountDeletionDeps = {
   sweepToTreasury(secret: string, units: bigint): Promise<boolean>;
   /** True while a sign-up grant to this account is being paid: it would land after the key is gone. */
   grantInFlight(userId: string): Promise<boolean>;
+  /** True while money of a cause Salapi stopped is being paid back to this wallet: it would land after the key is gone. */
+  returnInFlight(publicKey: string): Promise<boolean>;
   /** Best effort: files kept under the account's own storage folder. */
   removeFiles(userId: string): Promise<void>;
   /** Deletes the Auth user; every row keyed to it cascades, including the encrypted wallet key. */
@@ -28,7 +30,7 @@ export type AccountDeletionDeps = {
 // "prepared" too: its launch may already be on the network while the row waits for the receipt.
 const LAUNCHED = ["prepared", "submitted", "published"];
 /** PostgREST and Postgres for "this table does not exist": the Cause v5 migrations may not be applied yet. */
-const NO_TABLE = new Set(["PGRST205", "42P01"]);
+export const NO_TABLE = new Set(["PGRST205", "42P01"]);
 
 /**
  * Launched causes, plus any Cause v5 cause wallet, even of a draft whose launch failed: that wallet's row blocks the
@@ -53,10 +55,12 @@ export async function deleteAccount(userId: string, deps: AccountDeletionDeps): 
   if (await deps.launchedCauseCount(userId) > 0) return { ok: false, code: "organizer" };
   const wallet = await deps.wallet(userId);
   if (wallet === "invalid") return { ok: false, code: "unavailable" };
-  // USDC in the wallet or on its way to it (a sign-up grant, a Send) would be stranded once the key is gone.
+  // USDC in the wallet or on its way to it (a sign-up grant, a part of a stopped cause, a Send) would be stranded once the
+  // key is gone.
   const unsettled = async () => {
     if (!wallet) return false;
-    try { return await deps.grantInFlight(userId) || await deps.usdcUnits(wallet.publicKey) > 0n; } catch { return true; }
+    try { return await deps.grantInFlight(userId) || await deps.returnInFlight(wallet.publicKey) || await deps.usdcUnits(wallet.publicKey) > 0n; }
+    catch { return true; }
   };
   if (wallet) {
     let units: bigint;

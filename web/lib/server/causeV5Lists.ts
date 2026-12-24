@@ -51,11 +51,12 @@ export async function ownedCampaignsV5(ownerId: string, wallet: string): Promise
   return [first, ...await Promise.all(older)].flatMap(page => page.campaigns).flatMap(campaign => campaign.creator === wallet ? [{ contractId, campaign }] : []);
 }
 
-/** `rows` is newest first. A cause has one open withdrawal at a time, and the next one waits for "Yes, I see it". */
-function unsettled(rows: CauseV5WithdrawalRow[] | null, id: bigint): CauseV5HomeRow["unsettled"] {
+/** `rows` is newest first. A cause has one open withdrawal at a time, and the next one waits for "Yes, I see it". One that
+ *  goes back to the donors asks nothing more of the organizer. */
+function unsettled(rows: CauseV5WithdrawalRow[] | null, { id, frozenAt }: Pick<CauseV5Campaign, "id" | "frozenAt">): CauseV5HomeRow["unsettled"] {
   if (!rows) return { state: "unread", units: "0" };
   const last = rows.find(row => row.campaignId === id);
-  if (!last) return null;
+  if (!last || last.status === "returning" || (frozenAt !== null && last.status === "held")) return null;
   const state = withdrawalState(last);
   return state === "arrived" || state === "failed" ? null : { state, units: last.arrive.toString() };
 }
@@ -71,7 +72,7 @@ export async function ownedCausesV5(ownerId: string, wallet: string): Promise<Ca
     donorCount: campaign.donorCount, unlisted: campaign.unlisted, donatedUnits: campaign.donated.toString(), goalUnits: campaign.goal.toString(),
     withdrawableUnits: (withdrawalsOver(campaign) ? 0n : campaign.pool).toString(), withdrawnUnits: campaign.withdrawn.toString(),
     poolUnits: campaign.pool.toString(), onProfile: everyone && listed(campaign, true) && !!pages.get(campaign.id)?.photos.length,
-    unsettled: unsettled(rows, campaign.id), money: homeMoney(campaign) }));
+    unsettled: unsettled(rows, campaign), money: homeMoney(campaign) }));
 }
 
 const open = (campaign: CauseV5Campaign) => campaign.state === "Open" || campaign.state === "Paused";

@@ -2,14 +2,16 @@
 
 import { causeV5RouteId } from "@/lib/cause-deployment";
 import { refundClosesAt, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
-import type { CauseV5Refund, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundResult, CauseV5RefundReview, CauseV5RefundStatus } from "@/lib/cause-v5-view";
+import type { CauseV5Refund, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundFigures, CauseV5RefundResult, CauseV5RefundReview, CauseV5RefundStatus, CauseV5ReturnResult } from "@/lib/cause-v5-view";
 import { withdrawalsOver } from "@/lib/cause-v5-view-model";
 import { ledgerMs } from "@/lib/ledger-time";
 import { causeV5FeeWalletsReady, readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { closeRefund, earlierRefund, readRefund, refundedSoFar, refundQuote, saveRefund, settleRefund } from "@/lib/server/causeV5Refunds";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
+import { anotherIsPaid, donorPart, readPart, returnView, settlePart } from "@/lib/server/causeV5Returns";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { sendCauseReturn } from "@/lib/server/causeWallet";
 import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, sc, submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
@@ -18,12 +20,19 @@ import { getConfirmSigning } from "@/lib/server/userWallet";
  * Take a donor's money back from a Cause v5 cause (contract `refund`): from 60 days after its deadline, or at once when
  * Salapi stopped it. The donor names no amount; the contract pays each part once. As a gift, a refund is saved with its
  * hash before it is submitted, and an outcome nobody saw is only ever looked up.
+ *
+ * A stopped cause may also hold a withdrawal that never reached the exchange. That money is not in the contract any more:
+ * causeV5TakeReturn pays the donor their part of it from the cause's own wallet (lib/server/causeV5Returns.ts).
  */
 
 const KIND = "cause_v5_refund";
 // ponytail: the database's list of review actions has no "cause_v5_refund", and adding it is a Production migration. The
 // older refund's name is used with this file's own `kind`, which each refund checks; rename it with the next migration.
 const ACTION = "cause_v2_refund";
+
+/** How often a payment out of the cause wallet is asked about again, and the pause in between: a few seconds in all. */
+const TRIES = 4;
+const pause = () => new Promise(resolve => setTimeout(resolve, 1_000));
 
 class RefundRefusal extends Error {
   constructor(readonly code: CauseV5RefundCode) { super(`Cause v5 refund: ${code}`); }
@@ -50,11 +59,15 @@ async function refundingCause(id: bigint): Promise<{ contractId: string; campaig
   return cause;
 }
 
+async function refuseLine(donor: string): Promise<void> {
+  const line = await usdcLineState(donor);
+  if (line !== "ok") throw new RefundRefusal(line === "unauthorized" ? "unauthorized" : "no_trustline");
+}
+
 /** A transfer to an account that cannot hold USDC fails the whole refund, with a code the contract also uses for something
  *  else, so every receiver is asked first: the donor and both Salapi fee wallets. */
 async function refuseLines(figures: CauseV5RefundFigures, donor: string): Promise<void> {
-  const [mine, feesReady] = await Promise.all([usdcLineState(donor), figures.salapiUnits === "0" || causeV5FeeWalletsReady()]);
-  if (mine !== "ok") throw new RefundRefusal(mine === "unauthorized" ? "unauthorized" : "no_trustline");
+  const [, feesReady] = await Promise.all([refuseLine(donor), figures.salapiUnits === "0" || causeV5FeeWalletsReady()]);
   if (!feesReady) throw new RefundRefusal("unavailable");
 }
 
@@ -64,15 +77,17 @@ const refundArgs = (id: bigint, donor: string) => [sc.u64(id), sc.addr(donor)];
 export async function causeV5RefundStatus(routeId: string): Promise<CauseV5RefundStatus | CauseV5RefundFailure> {
   try {
     const id = routeOf(routeId), wallet = await getConfirmationWallet();
-    const { contractId, campaign } = await refundingCause(id);
+    const cause = await refundingCause(id), { contractId, campaign } = cause;
+    // What the contract owes them never waits for the other part, which has its own records.
+    const part = donorPart(cause, wallet.address).then(mine => mine && returnView(mine), (error): "unavailable" => { causeV5Failure(error); return "unavailable"; });
     const [figures, saved] = await Promise.all([refundQuote(contractId, campaign, wallet.address), readRefund(wallet, { campaignId: id })]);
     const last = saved && await settleRefund(saved);
-    const closesAt = ledgerMs(refundClosesAt(campaign));
+    const closesAt = ledgerMs(refundClosesAt(campaign)), back = await part;
     // While one is on its way its money is still in the quote, so nothing is offered until its outcome is known. One this
     // very read saw land was still in the quote too: read again.
-    if (last?.state === "checking") return { ok: true, offer: null, last, closesAt };
+    if (last?.state === "checking") return { ok: true, offer: null, last, closesAt, back };
     const offer = saved && saved.status !== "confirmed" ? await refundQuote(contractId, campaign, wallet.address) : figures;
-    return { ok: true, offer: offer.payoutUnits === "0" ? null : offer, last: last?.state === "failed" ? null : last, closesAt };
+    return { ok: true, offer: offer.payoutUnits === "0" ? null : offer, last: last?.state === "failed" ? null : last, closesAt, back };
   } catch (error) { return refundFailure(error); }
 }
 
@@ -147,6 +162,35 @@ export async function causeV5CheckRefund(hash: string): Promise<CauseV5RefundRes
     const refund = await readRefund(await getConfirmationWallet(), { hash });
     if (!refund) throw new RefundRefusal("not_found");
     return { ok: true, refund: await settleRefund(refund) };
+  } catch (error) { return refundFailure(error); }
+}
+
+/** Pays this donor their part of a withdrawal Salapi stopped, from the cause's own wallet to theirs. The saved part is the
+ *  whole request: who gets it, how much, and that it is paid once. Asked again, it answers with what became of it. */
+export async function causeV5TakeReturn(routeId: string): Promise<CauseV5ReturnResult> {
+  try {
+    const id = routeOf(routeId), wallet = await getConfirmationWallet();
+    const cause = await refundingCause(id), { causeWallet } = cause.campaign;
+    const part = await donorPart(cause, wallet.address);
+    if (!part) throw new RefundRefusal("nothing_to_refund");
+    if (part.status !== "waiting") return { ok: true, back: returnView(part) };
+    await refuseLine(wallet.address);
+    for (let tries = TRIES; await anotherIsPaid(part, causeWallet); tries--) {
+      if (tries <= 1) throw new RefundRefusal("return_busy");
+      await pause();
+    }
+    let failed = false;
+    const landed = await sendCauseReturn({ returnId: part.id }).catch(error => { causeV5Failure(error); failed = true; return false; });
+    // From here the money may have moved, so only the saved part says what became of it.
+    let now = await readPart(part.id).catch(() => null);
+    for (let tries = landed ? TRIES : 1; now?.status === "paying" && tries > 0; tries--) {
+      const paying = now;
+      now = await settlePart(paying, causeWallet).catch(() => paying);
+      if (now.status === "paying" && tries > 1) await pause();
+    }
+    if (!now) return { ok: true, back: { ...returnView(part), state: "checking" } };
+    if (now.status === "waiting") throw new RefundRefusal(failed || now.attempts > part.attempts ? "unavailable" : "return_busy");
+    return { ok: true, back: returnView(now) };
   } catch (error) { return refundFailure(error); }
 }
 

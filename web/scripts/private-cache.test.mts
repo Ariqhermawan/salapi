@@ -592,7 +592,7 @@ test("every money confirm drops the kept balances, whatever its outcome", () => 
     "../components/screens/ReceiveScreen.tsx": [/await enableWalletUsdc\(\)\.finally\(invalidateMoneyReads\)/],
     "../components/screens/PrototypeReferralsScreen.tsx": [/\(action === "trustline" \? setupReferralTrustlineAction\(\) : claimReferralRewardAction\(\)\)\.finally\(invalidateMoneyReads\)/],
     "../components/cause-v5/DonateScreen.tsx": [/actions\.confirmGift\(review\.intentId, as\)\.finally\(invalidateMoneyReads\)/],
-    "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(review\.intentId\)\.finally\(invalidateMoneyReads\)/],
+    "../components/cause-v5/RefundCard.tsx": [/actions\.confirmRefund\(refund\.intentId\)\.finally\(invalidateMoneyReads\)/, /actions\.takeReturn\(routeId\)\.catch\([^\n]*\)\.finally\(invalidateMoneyReads\);/],
     // Every write on an organizer's Cause v5 page (the next test); and once a payment nobody knew the end of (a withdrawal, or
     // fee and tips on their way to the exchange) is settled, or the page is left before it is.
     "../components/cause-v5/ManageScreen.tsx": [/actions: given, withdraw \}/, /const actions = useMemo\(\(\) => droppingMoneyReads\(given, /,

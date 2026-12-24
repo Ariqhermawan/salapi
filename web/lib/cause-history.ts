@@ -5,7 +5,7 @@
  */
 import type { CauseV2Campaign } from "./cause-campaign-v2.ts";
 import { causeApiNamespace, type CauseV2RouteKey } from "./cause-deployment.ts";
-import type { CauseV5PublicProof, CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
+import { withdrawalStands, type CauseV5PublicProof, type CauseV5PublicWithdrawal } from "./cause-v5-view.ts";
 import { organizerActivityItems } from "./organizer-activity.ts";
 
 export type CauseHistoryItem = {
@@ -19,6 +19,8 @@ export type CauseHistoryItem = {
   note?: string;
   /** The money left the cause and has not arrived yet. */
   underway?: true;
+  /** Salapi stopped the cause before it arrived: its donors take it back. */
+  returned?: true;
   /** The fee and tips went on from the Personal wallet to the organizer's exchange. */
   exchange?: true;
   /** Empty when Salapi can't show them now. */
@@ -33,7 +35,7 @@ export function causeV5History({ withdrawals, proofs }: { withdrawals: readonly 
   return newestFirst([
     ...proofs.map(({ index, at, photos }) => ({ id: `proof:${index}`, kind: "proof" as const, at, photos })),
     ...withdrawals.map(out => ({ id: `out:${out.index}`, kind: "out" as const, at: out.at, units: out.arriveUnits, hash: out.hash,
-      ...(out.note ? { note: out.note } : {}), ...(out.forwarded ? {} : { underway: true as const }) })),
+      ...(out.note ? { note: out.note } : {}), ...withdrawalStands(out) })),
   ]);
 }
 
@@ -41,7 +43,7 @@ export function causeV5History({ withdrawals, proofs }: { withdrawals: readonly 
 export const newestFirst = (items: CauseHistoryItem[]) => [...items].sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 
 /** What anyone may read: only money that arrived, and photos. */
-export const publicCauseHistory = (items: readonly CauseHistoryItem[]) => items.filter(item => item.kind !== "moved" && !item.underway);
+export const publicCauseHistory = (items: readonly CauseHistoryItem[]) => items.filter(item => item.kind !== "moved" && !item.underway && !item.returned);
 
 /**
  * A Cause v2 to v4: the contract says which stages were paid and proven, so a row is never missing. Our records only add

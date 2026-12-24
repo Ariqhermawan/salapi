@@ -58,6 +58,7 @@ export const YOU_COPY = {
   // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
   "Posted proof": ["Nag-post ng patunay", "Mengunggah bukti", "Đã đăng bằng chứng"],
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
   "Withdrawal": ["Pag-withdraw", "Penarikan", "Lần rút"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Payout for stage {n}": ["Payout para sa yugto {n}", "Pencairan tahap {n}", "Khoản rút giai đoạn {n}"],

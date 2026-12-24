@@ -69,6 +69,12 @@ test("money that left the cause and is not with the organizer yet is said to be 
   await w.actions.causeV5ConfirmWithdraw((await review(w)).intentId);
   const [notice, ...more] = (await readers(w).given()).notices;
   assert.deepEqual([notice.kind === "withdrawal" && notice.underway, more], [true, []]);
+  // Once Salapi stops the cause that money is the donors' again, in the Inbox and in the feeds.
+  Object.assign(w.chain, { state: "Frozen", frozenAt: w.chain.now });
+  const [stopped] = (await readers(w).given()).notices;
+  assert.deepEqual(stopped.kind === "withdrawal" && [stopped.underway, stopped.returned], [false, true]);
+  const [item] = await readers(w).feed(await w.load<typeof import("../lib/server/causeCampaignV5.ts")>("lib/server/causeCampaignV5.ts").readCauseV5(7n));
+  assert.deepEqual([item.underway, item.returned], [undefined, true]);
 });
 
 test("the organizer hears that each cause is live, and to post photos only while a withdrawal has none", async () => {

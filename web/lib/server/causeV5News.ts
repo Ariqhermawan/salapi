@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { withdrawalStands } from "@/lib/cause-v5-view";
 import { takesProofs } from "@/lib/cause-v5-view-model";
 import type { CauseNotice } from "@/lib/inbox";
 import { ledgerMs } from "@/lib/ledger-time";
@@ -45,7 +46,7 @@ export async function givenCauseNotices(donor: string, given: Promise<{ causes: 
     const named = about(cause.campaign);
     return gave === 0n ? [] : [
       ...withdrawals.filter(out => out.at >= cause.since).map(out => ({ kind: "withdrawal" as const, ...named, at: iso(out.at), index: out.index,
-        amountUnits: out.arriveUnits, note: out.note, underway: !out.forwarded })),
+        amountUnits: out.arriveUnits, note: out.note, underway: false, ...withdrawalStands(out) })),
       ...proofs.filter(proof => proof.at >= cause.since).map(proof => ({ kind: "proved" as const, ...named, at: iso(proof.at), index: proof.index })),
     ];
   });

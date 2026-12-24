@@ -7,8 +7,10 @@ import type { CauseV5ActionCode, CauseV5Exchange, CauseV5WithdrawalState } from 
 //   withdrawing -> held | not_withdrawn        the contract's withdraw
 //   held -> forwarding -> forwarded | held     the exchange payment; `held` again only when it provably did not land
 //   held -> held                               another address, named by the organizer; everything else stays
+//   held -> returning                          Salapi stopped the cause: the money is the donors' again, for good
+//                                              (lib/cause-v5-returns.ts), and nothing can go to an exchange any more
 
-export type CauseV5WithdrawalStatus = "withdrawing" | "not_withdrawn" | "held" | "forwarding" | "forwarded";
+export type CauseV5WithdrawalStatus = "withdrawing" | "not_withdrawn" | "held" | "forwarding" | "forwarded" | "returning";
 
 export type CauseV5WithdrawalRow = {
   id: string;
@@ -79,9 +81,9 @@ export function withdrawOutcome(answer: ChainAnswer, row: Pick<CauseV5Withdrawal
 }
 
 /**
- * The exchange payment. `after` is read AFTER `answer`: the cause wallet's sequence number, and what Horizon says of the
- * saved hash (`landed`: true, false for a failed one, null when unknown). `held` answers the sequence number a rebuilt
- * payment must use, so an old and a new envelope can never both land:
+ * A payment out of the cause wallet: to the exchange, or back to a donor. `after` is read AFTER `answer`: the cause wallet's
+ * sequence number, and what Horizon says of the saved hash (`landed`: true, false for a failed one, null when unknown).
+ * `held` answers the sequence number a rebuilt payment must use, so an old and a new envelope can never both land:
  * - failed on chain: its number is used up, so the one after it. A node that has not seen the failure yet still answers
  *   the used one, and a payment built on that could never land;
  * - expired with the number unused: that SAME number;
@@ -106,7 +108,7 @@ export function withdrawalInFlight(row: Pick<CauseV5WithdrawalRow, "status">): b
 
 export function withdrawalState(row: Pick<CauseV5WithdrawalRow, "status" | "first" | "seen">): CauseV5WithdrawalState {
   if (row.status === "not_withdrawn") return "failed";
-  if (row.status === "held") return "not_sent";
+  if (row.status === "held" || row.status === "returning") return "not_sent";
   if (row.status !== "forwarded") return "checking";
   return row.first && !row.seen ? "sent" : "arrived";
 }

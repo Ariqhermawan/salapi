@@ -144,6 +144,7 @@ export const ORGANIZER_PROFILE_COPY = {
   // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
   "Posted proof": ["Nag-post ng proof", "Mengunggah bukti", "Đã đăng bằng chứng"],
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Started a cause": ["Nagsimula ng fundraiser", "Memulai galang dana", "Đã bắt đầu một mục đích"],
   "Update · {cause}": ["Update · {cause}", "Kabar · {cause}", "Cập nhật · {cause}"],

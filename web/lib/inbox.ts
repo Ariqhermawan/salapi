@@ -18,7 +18,7 @@ export type CauseNotice =
   | { kind: "rate"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; stages: number }
   | { kind: "proof"; deployment: CauseV2RouteKey; campaignId: string; title: string; at: string; stage: number; due: string }
   | { kind: "proof"; deployment: "v5"; campaignId: string; title: string; at: string; stage: number; due: null }
-  | { kind: "withdrawal"; deployment: "v5"; campaignId: string; title: string; at: string; index: number; amountUnits: string; note: string; /** Out of the cause, not with the organizer yet. */ underway: boolean }
+  | { kind: "withdrawal"; deployment: "v5"; campaignId: string; title: string; at: string; index: number; amountUnits: string; note: string; /** Out of the cause, not with the organizer yet. */ underway: boolean; /** Salapi stopped it before that: its donors take it back. */ returned?: true }
   | { kind: "proved"; deployment: "v5"; campaignId: string; title: string; at: string; index: number }
   | { kind: "refund"; deployment: CauseV2RouteKey | "v5"; campaignId: string; title: string; at: string; amountUnits: string | null };
 
@@ -32,6 +32,10 @@ export function causeNoticeRow(notice: CauseNotice, locale: string): { title: st
     subtitle: notice.stages > 1 ? inboxCopy(locale, "Stage {stage} of {stages} · You gave to this stage", { stage: String(notice.stage), stages: String(notice.stages) })
       : inboxCopy(locale, "You gave to this cause"),
     href: `/cause/${routeId}/feedback`, kind: "rate",
+  };
+  if (notice.kind === "withdrawal" && notice.returned) return {
+    title: inboxCopy(locale, "{amount} goes back to the donors of {title}", { title, amount: formatUsdcList(notice.amountUnits) }),
+    subtitle: inboxCopy(locale, "Salapi stopped it before it reached the organizer"), href: `/cause/${routeId}`, kind: "refund",
   };
   if (notice.kind === "withdrawal") return {
     title: inboxCopy(locale, notice.underway ? "{amount} on its way to the organizer of {title}" : "{amount} withdrawn from {title}", { title, amount: formatUsdcList(notice.amountUnits) }),

@@ -314,6 +314,8 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.deepEqual(await unsettled(), [null, { state: "not_sent", units: "80000000" }], "the newest one speaks for the cause");
   w.tables.cause_v5_withdrawals[1].status = "forwarding";
   assert.equal((await unsettled())[1]?.state, "checking");
+  w.tables.cause_v5_withdrawals[1].status = "returning";
+  assert.deepEqual(await unsettled(), [null, null], "it goes back to donors, so the organizer has nothing left to do");
   Object.assign(w.tables.cause_v5_withdrawals[1], { status: "forwarded", first_to_address: false });
   assert.deepEqual(await unsettled(), [null, null], "arrived");
   w.chain.broken.add("cause_v5_withdrawals:read");
