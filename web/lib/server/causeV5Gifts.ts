@@ -10,6 +10,7 @@ import { record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
 import { publicCauseV2Donations } from "@/lib/server/causeV2Activity";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { readContract, sc, txLink } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { formatUsdcExact } from "@/lib/usdc-money";
@@ -145,7 +146,10 @@ export async function settleGift(gift: SavedGift, tell?: "tell"): Promise<CauseV
   if (gift.status === "confirmed" || gift.status === "failed") return outcome(gift, tell);
   const now = await paymentOutcome(gift, "donate", async () => await donorTotal(gift.contractId, gift.campaignId, gift.wallet) > gift.mark);
   if (!now || now.landed && tell) return outcome(now ? { ...gift, status: "confirmed", at: now.at } : gift);
-  return closeGift(gift, now.landed ? "confirmed" : "failed", now.at, tell);
+  const became = await closeGift(gift, now.landed ? "confirmed" : "failed", now.at, tell);
+  // Found only now: the landing and the live screens count again. No amount is added, a count since then may hold it.
+  if (now.landed) refreshLandingStatsAfter();
+  return became;
 }
 
 /** `landed`: also the ones known to have landed, not only those still open. */

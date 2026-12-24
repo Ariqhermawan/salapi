@@ -311,7 +311,8 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     const min = formatUsdcAvailable(MIN_WITHDRAW);
     const sent = view.withdrawals.find(row => row.first && row.state === "arrived" && row.address === address);
     const parts = plan.gross === null ? null : withdrawSplit(plan.gross, view.organizerFeeBps);
-    const [vault, salapi, fee] = parts ? formatUsdcFees(parts.toCause, [parts.vault, parts.salapi, parts.organizer]) : [];
+    // Salapi's 2% is the contract's two parts of 1%, added before a cent is made of them.
+    const [salapi, fee] = parts ? formatUsdcFees(parts.toCause, [parts.vault + parts.salapi, parts.organizer]) : [];
     const percent = view.organizerFeeBps / 100;
     const ready = plan.gross !== null && note.trim() !== "";
     body = <>
@@ -350,8 +351,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <button type="button" aria-expanded={split} onClick={() => setSplit(!split)}><span>{t("{ex} receives", { ex })} <b>{formatUsdcList(plan.arrive)}</b></span><span className={styles.linkText}>{split ? t("Hide breakdown") : t("See breakdown")}</span></button>
         {split ? <dl>
           <div><dt>{t("Taken from donations")}</dt><dd>{formatUsdcList(plan.gross)}</dd></div>
-          <div><dt>{t("1% to the Disaster Vault")}</dt><dd>{vault}</dd></div>
-          <div><dt>{t("1% to Salapi")}</dt><dd>{salapi}</dd></div>
+          <div><dt>{t("Salapi (2%)")}</dt><dd>{salapi}</dd></div>
           {percent > 0 ? <div><dt>{t("Your {percent}% fee, held until you add photos", { percent })}</dt><dd>{fee}</dd></div> : null}
         </dl> : null}
       </div> : null}
@@ -363,8 +363,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
     // What was prepared, never what the fields hold now.
     const { address, memo } = review;
     const arrive = formatUsdcList(review.arriveUnits);
-    const [vault, salapi, fee] = formatUsdcFees(review.arriveUnits, [review.vaultUnits, review.salapiUnits, review.organizerUnits]);
-    const fees = { vault, salapi, fee };
+    const [salapi, fee] = formatUsdcFees(review.arriveUnits, [BigInt(review.vaultUnits) + BigInt(review.salapiUnits), review.organizerUnits]);
     const detail = (label: string, hint: string) => <span className={styles.rowLabel}>{label}<small>{hint}</small></span>;
     body = <>
       {held ? <section className={styles.notice} data-tone="warning"><RiErrorWarningLine size={20} aria-hidden /><div>
@@ -383,7 +382,7 @@ function Sheet({ view, actions, start, open, onClose, onSent }: SheetProps & { o
         <div className={kit.row}>{detail(t("Memo"), t("Must match {ex}", { ex }))}<b className={cx(styles.code, memo.length < 13 && styles.memo)}>{memo || t("No memo")}</b></div>
         {held || review.first ? null : <ListRow label={t("You will buy")} value={review.note} />}
         <div className={kit.row}><span className={cx(styles.rowLabel, styles.total)}>{t("{ex} receives", { ex })}</span><b className={cx(styles.code, styles.total)}>{arrive}</b></div>
-        {held ? null : <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Vault {vault}, Salapi {salapi}, your fee {fee} (held)", fees) : t("Vault {vault}, Salapi {salapi}", fees))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>}
+        {held ? null : <div className={kit.row}>{detail(t("Taken from donations"), BigInt(review.organizerUnits) > 0n ? t("Salapi (2%) {salapi}, your fee {fee} (held)", { salapi, fee }) : t("Salapi (2%) {salapi}", { salapi }))}<b className={styles.code}>{formatUsdcList(review.grossUnits)}</b></div>}
       </Rows>
       <p className={styles.small}>{t("A withdrawal can't be reversed. Compare the address and memo with {ex}.", { ex })} {t("The address and memo are visible on Stellar.")}</p>
       {problem ? <Problem tone="warning">{problemText(t, problem, ex, address)}</Problem> : null}

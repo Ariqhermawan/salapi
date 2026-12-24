@@ -8,9 +8,10 @@ import { SPONSOR_REFUSAL_COPY } from "./sponsor-refusals.ts";
 // cause-v5-refund.ts, for a cause whose refunds are open.
 export const CAUSE_V5_GIVE_COPY = {
   // Donate
-  "Gets 1% at withdrawal": ["1% kapag na-withdraw", "Dapat 1% saat ditarik", "Nhận 1% khi rút tiền"],
+  "Gets 2% at withdrawal": ["2% kapag na-withdraw", "Dapat 2% saat ditarik", "Nhận 2% khi rút tiền"],
   "Cause receives": ["Para sa tulong", "Untuk bantuan", "Mục đích nhận"],
   "Fees come off at withdrawal.": ["Bawas na ang fees.", "Biaya dipotong saat ditarik.", "Trừ phí khi rút tiền."],
+  "98% goes to the organizer, 2% to Salapi.": ["98% sa organizer, 2% sa Salapi.", "98% untuk penggalang dana, 2% untuk Salapi.", "98% cho người tổ chức, 2% cho Salapi."],
   "Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.": [
     "Kasama ang tip mo sa iisang bayad ng donation. Makukuha ito ng organizer pagka-post nila ng photos ng nabili ng pera.",
     "Tipmu ikut dalam pembayaran yang sama dengan donasimu. Penggalang dana menerimanya setelah mengunggah foto hasil belanjanya.",
@@ -20,6 +21,7 @@ export const CAUSE_V5_GIVE_COPY = {
   "Salapi can't cover the network fee right now. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["Salapi can't cover the network fee right now. Nothing was sent. Try again later."],
   "You've already reviewed many transactions this hour. Nothing was sent. Try again later.": SPONSOR_REFUSAL_COPY["You've already reviewed many transactions this hour. Nothing was sent. Try again later."],
   "That didn't work, and nothing was sent. Try again in a moment.": ["Hindi iyon gumana, at walang naipadala. Subukan ulit mamaya.", "Tidak berhasil, dan tidak ada yang dikirim. Coba lagi sebentar.", "Không thành công và chưa gửi gì cả. Hãy thử lại sau giây lát."],
+  "The tip can't be sent right now, and nothing was sent. You can still donate without it.": ["Hindi maipadala ang tip ngayon, kaya walang naipadala. Puwede ka pa ring mag-donate nang walang tip.", "Tipnya sedang tidak bisa dikirim, jadi belum ada uang yang keluar. Kamu tetap bisa berdonasi tanpa tip.", "Hiện không gửi được tip và chưa gửi gì cả. Bạn vẫn có thể quyên góp mà không kèm tip."],
   "Your wallet could not be opened, and nothing was sent.": ["Hindi mabuksan ang wallet mo, at walang naipadala.", "Wallet-mu tidak bisa dibuka, dan tidak ada yang dikirim.", "Không mở được ví của bạn và chưa gửi gì cả."],
   "This wallet belongs to the cause, so it can't donate to it.": ["Sa fundraiser ang wallet na ito, kaya hindi ito puwedeng mag-donate rito.", "Wallet ini milik galang dana ini, jadi tidak bisa berdonasi ke sini.", "Ví này thuộc về mục đích này nên không thể quyên góp cho chính nó."],
 
@@ -36,14 +38,23 @@ export const CAUSE_V5_GIVE_COPY = {
   "@{name} gets it after posting photos of what the money bought.": ["Makukuha ito ni @{name} pagka-post ng photos ng nabili ng pera.", "@{name} menerimanya setelah mengunggah foto hasil belanjanya.", "@{name} nhận được sau khi đăng ảnh những gì đã mua."],
 
   // The fee stories (components/cause/DonorFeeInfo.tsx)
-  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 1% goes to the Disaster Vault, 1% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [
-    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at kasama sa iisang bayad: 1% sa Disaster Vault, 1% para tumakbo ang Salapi, at makukuha ng organizer ang natitirang 98% pagka-post ng photos ng nabili ng pera.",
-    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan ikut dalam pembayaran yang sama: 1% ke Disaster Vault, 1% untuk menjalankan Salapi, dan penggalang dana menerima 98% sisanya setelah mengunggah foto hasil belanjanya.",
-    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và đi cùng một lần thanh toán: 1% vào Disaster Vault, 1% để Salapi hoạt động, và người tổ chức nhận 98% còn lại sau khi đăng ảnh những gì đã mua."],
+  "An extra tip is your own thank-you, on top of your donation. It's optional and goes in the same payment: 2% keeps Salapi running, and the organizer gets the other 98% after posting photos of what the money bought.": [
+    "Ang extra tip ay sarili mong pasasalamat, dagdag sa donation mo. Opsyonal ito at kasama sa iisang bayad: 2% para tumakbo ang Salapi, at makukuha ng organizer ang natitirang 98% pagka-post ng photos ng nabili ng pera.",
+    "Tip tambahan adalah ucapan terima kasihmu sendiri, di luar donasi. Sifatnya pilihan dan ikut dalam pembayaran yang sama: 2% untuk menjalankan Salapi, dan penggalang dana menerima 98% sisanya setelah mengunggah foto hasil belanjanya.",
+    "Tip thêm là lời cảm ơn riêng của bạn, ngoài khoản quyên góp. Tip không bắt buộc và đi cùng một lần thanh toán: 2% để Salapi hoạt động, và người tổ chức nhận 98% còn lại sau khi đăng ảnh những gì đã mua."],
   "The organizer set their share, at most 5%, before this cause opened, and it can never go up. It stays locked until they post photos of what the money bought.": [
     "Itinakda ng organizer ang share nila, hanggang 5%, bago nagbukas ang fundraiser na ito, at hindi na ito tataas. Naka-lock ito hanggang mag-post sila ng photos ng nabili ng pera.",
     "Penggalang dana menetapkan bagiannya, maksimal 5%, sebelum galang dana ini dibuka, dan angkanya tidak bisa dinaikkan. Bagian itu terkunci sampai mereka mengunggah foto hasil belanjanya.",
     "Người tổ chức đặt phần của mình, tối đa 5%, trước khi mục đích này mở, và không bao giờ tăng được. Phần đó bị khóa đến khi họ đăng ảnh những gì đã mua."],
+  "2% keeps Salapi going": ["2% para tuloy-tuloy ang Salapi", "2% untuk menjalankan Salapi", "2% để duy trì Salapi"],
+  "2% is all Salapi takes from your donation, and you see it before you donate. Every amount is public on Stellar.": [
+    "2% lang ang kinukuha ng Salapi sa donation mo, at nakikita mo ito bago ka mag-donate. Public sa Stellar ang bawat halaga.",
+    "2% adalah satu-satunya bagian Salapi dari donasimu, dan kamu melihatnya sebelum berdonasi. Setiap nominal tercatat terbuka di Stellar.",
+    "Salapi chỉ lấy 2% từ khoản quyên góp của bạn, và bạn thấy rõ trước khi quyên góp. Mọi số tiền đều công khai trên Stellar."],
+  "After the organizer's share and 2% for Salapi, the rest of your donation is for this cause. It's recorded on Stellar, where anyone can check it.": [
+    "Pagkatapos ng share ng organizer at 2% para sa Salapi, para sa fundraiser na ito ang natitira sa donation mo. Nakatala ito sa Stellar, kung saan puwedeng i-check ng kahit sino.",
+    "Setelah bagian penggalang dana dan 2% untuk Salapi, sisa donasimu untuk galang dana ini. Semuanya tercatat di Stellar, dan siapa pun bisa mengeceknya.",
+    "Sau phần của người tổ chức và 2% cho Salapi, phần còn lại của khoản quyên góp dành cho mục đích này. Mọi thứ được ghi trên Stellar, ai cũng có thể kiểm tra."],
   "Every withdrawal is public": ["Public ang bawat withdrawal", "Setiap penarikan terbuka", "Mọi lần rút đều công khai"],
   "Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.": [
     "Naghihintay ang donation mo sa fundraiser hanggang i-withdraw ito ng organizer. Nasa Stellar ang bawat withdrawal, may note kung para saan ito.",

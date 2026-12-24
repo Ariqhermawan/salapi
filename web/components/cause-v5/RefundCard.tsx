@@ -116,15 +116,16 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
   if (!offer) return paid ? card(r("Refund confirmed"), paid)
     : quiet ? null : <p className={cx(styles.small, styles.refund)}>{r("This account has nothing to take back here.")}</p>;
 
-  const [before, after] = r("Take it by {date}. After that, it goes to the Disaster Vault.").split("{date}");
-  const shown = review ?? offer, minus = (units: string) => `-${formatUsdcExact(units)}`;
+  const [before, after] = r("Take it by {date}. After that, it goes to Salapi.").split("{date}");
+  // Salapi's 2%: the two parts of 1% the contract pays, each rounded down, so never 2% worked out again here.
+  const shown = review ?? offer, salapi = BigInt(shown.vaultUnits) + BigInt(shown.salapiUnits);
   return <>
     {card(r("You can take money back"), <>
       {paid}
       <p className={styles.figure}><b>{formatUsdcList(offer.payoutUnits)}</b></p>
       <p className={styles.small}>{offer.shareUnits === "0" ? r("Your tips and the organizer's fee that were still held. No fee is taken, because Salapi stopped this cause.")
         : stopped ? r("Your part of what was never withdrawn. No fee is taken, because Salapi stopped this cause.")
-          : r("Your part of what was never withdrawn, after 1% to the Disaster Vault and 1% to Salapi.")}</p>
+          : r("Your part of what was never withdrawn, after 2% to Salapi.")}</p>
       <p className={styles.small}>{before}<LocalDate seconds={Math.floor(status.closesAt / 1000)} locale={locale} />{after}</p>
       {!review && trouble}
       <WalletButton busy={busy === "reading"} onClick={() => void open()}>{r("Review refund")}</WalletButton>
@@ -133,8 +134,7 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
       <div className={styles.sheet}>
         <Rows label={r("Review your refund")}>
           {shown.shareUnits !== "0" && <ListRow label={r("Your part")} value={formatUsdcExact(shown.shareUnits)} />}
-          {shown.vaultUnits !== "0" && <ListRow label={r("Disaster Vault (1%)")} value={minus(shown.vaultUnits)} />}
-          {shown.salapiUnits !== "0" && <ListRow label={r("Salapi (1%)")} value={minus(shown.salapiUnits)} />}
+          {salapi > 0n && <ListRow label={r("Salapi (2%)")} value={`-${formatUsdcExact(String(salapi))}`} />}
           {shown.incomeUnits !== "0" && <ListRow label={r("Tips and organizer fee")} value={formatUsdcExact(shown.incomeUnits)} />}
           <ListRow total label={r("You get")} value={formatUsdcExact(shown.payoutUnits)} />
         </Rows>

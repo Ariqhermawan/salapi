@@ -52,13 +52,14 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, redeployed 23 Dec 2026, app screens in preview)
+## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, redeployed 23 and 24 Dec 2026, app screens in preview)
 
 - **Status:** deployed as
-  `CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2`. The app
+  `CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL`. The app
   screens are in preview: only selected accounts can create a v5 cause, and none
-  existed when this contract was deployed on 23 Dec 2026. The first deployment
-  (`CBQENVQP…L7OK`) holds no cause and is no longer used.
+  existed when this contract was deployed on 24 Dec 2026. The two earlier
+  deployments are no longer used: `CBQENVQP…L7OK` holds no cause, and
+  `CBGICGUA…JJR2` one test cause and no money.
 - `contracts/cause-campaign-v5` lets the creator take out money at any time.
   Every take-out needs two signatures: the creator's, and a fresh attestor
   permit. The permit is valid for 5 minutes, works once, and is bound to the
@@ -75,11 +76,12 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
 - The attestor key is fixed per deployment and cannot be rotated. A leaked key
   stays valid until the causes move to a new deployment. A lost key stops all
   take-outs; donors still get refunds from deadline + 60 days.
-- **Authority (Ariq, 20 and 23 Dec 2026): as Cause v3 and K14, with its own
-  attestor.** Token: the
-  USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. Vault:
-  `CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75`. Salapi receiver:
-  `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`. Attestor:
+- **Authority (Ariq, 20, 23 and 24 Dec 2026): as Cause v3 and K14, with its own
+  attestor and no Disaster Vault.** Token: the
+  USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`. The
+  constructor's `vault`, "the Vault" in this section, is Salapi's second fee
+  wallet: `GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA`.
+  Salapi receiver: `GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT`. Attestor:
   `GDUBGYHO…JLJO`, a key only v5 uses; the app signs with it as
   `CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET`.
 - **Blast radius of the attestor keys.** The v5 key signs only v5 create and
@@ -91,12 +93,13 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   where the tokens have no value. **Not acceptable on Mainnet:** there the
   attestor must be a separate key, held apart from the app server and the
   managed-wallet service.
-- **Fees go straight to the Salapi G account.** Every take-out, tip and
-  refund (except from a frozen cause) pays 1% to it. If its USDC trustline
-  is removed or deauthorized, those transfers trap, so refunds, withdraws and tips fail until the line is back.
-  The app must pre-check that trustline (and each `G…` recipient's: the cause
-  wallet, the donor) before it prepares a withdraw or refund, as it does for
-  v3 in `web/lib/server/causeUsdcLines.ts`.
+- **Fees go straight to two Salapi G accounts.** Every take-out, tip and
+  refund (except from a frozen cause) pays 1% to each. If the USDC trustline
+  of either is removed or deauthorized, those transfers trap, so refunds, withdraws and tips fail until the line is back.
+  The app checks both trustlines (`causeV5FeeWalletsReady` in
+  `web/lib/server/causeCampaignV5.ts`), and each `G…` recipient's (the
+  exchange, the donor), before it prepares a withdraw or refund, and again
+  before it sends a withdraw. For a tip it checks both before it sends.
 - **`post_proof` accepts any non-zero 32-byte hash.** The contract cannot tell
   a real receipt from noise; the app decides which proof is posted, and one
   proof unlocks all held income. While a report on the cause is open the app

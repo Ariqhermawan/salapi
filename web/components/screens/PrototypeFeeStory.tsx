@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Btn } from "@/components/ui/kit";
 import { useT } from "@/components/I18nProvider";
-import { causeOrganizerCopy, type CauseOrganizerCopy } from "@/lib/i18n/cause-organizer";
+import { causeOrganizerCopy, type CauseOrganizerCopy, type CauseOrganizerPhrase } from "@/lib/i18n/cause-organizer";
 import styles from "./PrototypeFeeStory.module.css";
 
 export type FeeStorySlide = { title: string; body: string; art: string };
@@ -25,10 +25,20 @@ const ORGANIZER_SLIDES = [
 export const organizerStoryStart = { story: 0, cause: 1, organizer: 2, platform: 4 } as const;
 const ORGANIZER_STORY: FeeStorySlide[] = ORGANIZER_SLIDES.map(slide => ({ title: slide.title, body: slide.body, art: art(slide.art) }));
 
-/** The organizer story in the reader's language. On Cause v5 the fee opens with proof photos, not with a donor rating. */
+/** Cause v5's own terms: one Salapi fee of 2% and no share for disaster relief (Ariq, 24 Dec 2026), and the organizer's fee
+ *  opens with proof photos, not with a donor rating. The slide left out comes after every start above. */
+const V5_WORDS: Partial<Record<(typeof ORGANIZER_SLIDES)[number]["art"], { art?: string; title?: CauseOrganizerPhrase; body?: CauseOrganizerPhrase }>> = {
+  split: { art: "split-v5", body: "At least 93% goes to the people you help. Up to 5% is your share, and 2% keeps Salapi going." },
+  share: { body: "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and it opens after you add photos of what the money bought." },
+  salapi: { title: "2% keeps Salapi going" },
+};
+
+/** The organizer story in the reader's language. */
 export function organizerFeeStory(c: CauseOrganizerCopy, v5 = false): FeeStorySlide[] {
-  return ORGANIZER_SLIDES.map(slide => ({ title: c(slide.title), art: art(slide.art), body: c(v5 && slide.art === "share"
-    ? "Set up to 5% for fuel, phone data and your days of work. Donors see it before they give, and it opens after you add photos of what the money bought." : slide.body) }));
+  return ORGANIZER_SLIDES.filter(slide => !v5 || slide.art !== "vault").map(slide => {
+    const { title, body, ...drawing } = { ...slide, ...(v5 ? V5_WORDS[slide.art] : null) };
+    return { title: c(title), art: art(drawing.art), body: c(body) };
+  });
 }
 
 const DONOR_START = { organizer: 0, platform: 3, cause: 5 } as const;

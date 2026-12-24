@@ -186,7 +186,7 @@ export const YOU_COPY = {
   "What was still locked goes back to donors.": ["Babalik sa mga donor ang naka-lock pa.", "Yang masih terkunci kembali ke donatur.", "Phần còn khóa sẽ trả lại người ủng hộ."],
   "Another {amount} opens after your next photos.": ["May {amount} pang magbubukas pagkatapos ng susunod mong photos.", "{amount} lagi terbuka setelah foto berikutnya.", "Thêm {amount} mở sau lần thêm ảnh tiếp theo."],
   "Move to Personal": ["Ilipat sa Personal", "Pindahkan ke Personal", "Chuyển sang Personal"],
-  "Moved to your Personal wallet.": ["Nailipat na sa Personal wallet mo.", "Sudah dipindahkan ke wallet Personal.", "Đã chuyển sang ví Personal của bạn."],
+  "Already moved out of this cause.": ["Nailabas na sa cause na ito.", "Sudah dipindahkan dari galang dana ini.", "Đã chuyển khỏi mục này."],
   "No withdrawals yet.": ["Wala pang withdrawal.", "Belum ada penarikan.", "Chưa có lần rút nào."],
   "On your profile, donors see each withdrawal that arrived and your photos, never your exchange address.": ["Sa profile mo, nakikita ng donors ang bawat withdrawal na dumating at ang photos mo, hindi kailanman ang exchange address mo.", "Di profilmu, donatur melihat setiap penarikan yang sudah sampai dan foto yang kamu unggah, tidak pernah alamat exchange kamu.", "Trên hồ sơ của bạn, người ủng hộ thấy mỗi lần rút đã đến nơi và ảnh bạn đăng, không bao giờ thấy địa chỉ sàn của bạn."],
   "All on profile": ["Lahat sa profile", "Semua di profil", "Hiện tất cả"],

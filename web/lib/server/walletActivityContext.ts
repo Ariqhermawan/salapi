@@ -136,7 +136,7 @@ function giftArgs(args: xdr.ScVal[]): { gift: bigint; tip: bigint } {
 }
 
 /**
- * A Cause v5 gift with a tip is one row: the whole payment, once the tip's 1% Disaster Vault and 1% Salapi transfers of
+ * A Cause v5 gift with a tip is one row: the whole payment, once the tip's two 1% transfers to Salapi of
  * that same operation are on the page with exactly those amounts. The contract makes no other transfer from the donor.
  */
 function foldGiftTips(items: WalletActivityItem[], byId: Map<string, Record<string, unknown>>): WalletActivityItem[] {

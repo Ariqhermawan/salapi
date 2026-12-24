@@ -9,7 +9,9 @@ import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { publicCauseV1Catalog } from "@/lib/server/causeCampaignV1";
 import { publicCauseV2Catalog } from "@/lib/server/causeCampaignV2";
 import { readPublishedCausesByCampaign } from "@/lib/server/causeV1Drafts";
-import { causeDeploymentListed, causeV2DeploymentByContract, pinnedCauseDeployments } from "@/lib/server/causeDeployments";
+import { causeDeploymentByContract, causeDeploymentListed, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { publicCauseV5Catalog } from "@/lib/server/causeV5Lists";
+import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { RPC_URL } from "@/lib/server/stellar";
 import { publicVaultKey, vaultDeployment } from "@/lib/server/vaultDeployments";
 import { usdcListedPublicly } from "@/lib/server/usdcRollout";
@@ -35,11 +37,15 @@ const NONE: LandingStats = { organizers: null, causes: null, raisedStroops: null
 
 let cached: { expires: number; value: Promise<LandingStatsAt> } | null = null;
 
-/** The Cause v2-WASM catalogs the landing counts: pinned and publicly listed (phase only, [C8]). The USDC catalog is
- *  listed only in `default`; its units are counted apart (`asset`), never added to an XLM figure. */
-function landingCauseV2Deployments() {
-  const deployments = pinnedCauseDeployments().filter(deployment => deployment.wasm === 2 && causeDeploymentListed(deployment));
-  if (!deployments.length) throw new Error("Cause v2 catalog unavailable.");
+/** Whether public lists show this deployment's causes, by phase only [C8]: Cause v5 by its own switch, the others by the
+ *  USDC rollout. The full count and an amount added at once both ask it, so neither ever holds what the other does not. */
+const counted = (deployment: CauseDeployment) => deployment.key === "v5" ? causeV5Phase() === "default" : causeDeploymentListed(deployment);
+
+/** The catalogs the landing counts after Cause v1's: pinned and publicly listed. A USDC catalog's units are counted apart
+ *  (`asset`), never added to an XLM figure. */
+function landingCauseDeployments() {
+  const deployments = pinnedCauseDeployments().filter(deployment => deployment.wasm !== 1 && counted(deployment));
+  if (!deployments.length) throw new Error("The cause catalogs are unavailable.");
   return deployments;
 }
 
@@ -57,18 +63,18 @@ async function readPublicCauses(): Promise<LandingStatsCause[]> {
     if (result.page.nextBefore === null) break;
     before = result.page.nextBefore;
   }
-  for (const deployment of landingCauseV2Deployments()) {
+  for (const deployment of landingCauseDeployments()) {
     let offset = 0;
     for (let page = 0; ; page += 1) {
-      if (page >= MAX_PAGES) throw new Error("Cause v2 catalog is too long to count.");
-      const result = await publicCauseV2Catalog(offset, true, deployment);
-      if (!result.ok) throw new Error("Cause v2 catalog unavailable.");
+      if (page >= MAX_PAGES) throw new Error(`Cause ${deployment.key} catalog is too long to count.`);
+      const result = await (deployment.key === "v5" ? publicCauseV5Catalog(offset, true) : publicCauseV2Catalog(offset, true, deployment));
+      if (!result.ok) throw new Error(`Cause ${deployment.key} catalog unavailable.`);
       for (const cause of result.page.causes) causes.push({ contractId: result.page.contractId, id: cause.id,
         creatorWallet: cause.creatorWallet, total: cause.total, donorCount: cause.donorCount,
         ...(deployment.asset === "USDC" ? { asset: "USDC" as const } : {}) });
       if (result.page.nextOffset === null) break;
       const next = Number(result.page.nextOffset);
-      if (!Number.isSafeInteger(next) || next <= offset) throw new Error("Cause v2 catalog cursor did not advance.");
+      if (!Number.isSafeInteger(next) || next <= offset) throw new Error(`Cause ${deployment.key} catalog cursor did not advance.`);
       offset = next;
     }
   }
@@ -262,8 +268,8 @@ function volumeField(add: LandingVolumeAdd): "raisedUsdcUnits" | "vaultUsdcUnits
     const vault = vaultDeployment(publicVaultKey());
     return vault?.asset === "USDC" && vault.contractId === add.contractId ? "vaultUsdcUnits" : null;
   }
-  const deployment = causeV2DeploymentByContract(add.contractId);
-  return deployment?.asset === "USDC" && causeDeploymentListed(deployment) && !add.unlisted ? "raisedUsdcUnits" : null;
+  const deployment = causeDeploymentByContract(add.contractId);
+  return deployment?.asset === "USDC" && counted(deployment) && !add.unlisted ? "raisedUsdcUnits" : null;
 }
 
 /** Adds a confirmed amount to the figure open landings show, about a second after the Thank you screen; the full count

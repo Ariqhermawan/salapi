@@ -33,6 +33,11 @@ export function withdrawalMark(view: Pick<CauseV5OrganizerView, "withdrawals">):
   return row ? `${row.id}:${row.state}` : "";
 }
 
+/** Something on this page is not known yet, so it is read again until it is. Records that could not be read count too: a
+ *  payment on its way may be among them. */
+export const unknownYet = ({ withdrawals, income }: Pick<CauseV5OrganizerView, "withdrawals" | "income">): boolean =>
+  withdrawals[0]?.state === "checking" || income.last?.state === "checking" || !income.recordsAvailable;
+
 /** A photo or share confirm whose answer was lost: read the cause once. News of it is the answer; anything else stays
  *  `checking`, never "nothing was sent". */
 export async function readBack(actions: Pick<CauseV5OrganizerActions, "reconcile">, routeId: string, landed: (view: CauseV5OrganizerView) => boolean): Promise<CauseV5ViewResult> {
@@ -95,7 +100,8 @@ export function problemText(t: CauseV5Copy, code: ScreenProblem, ex: string, add
     case "too_many_reviews": return t("You've already reviewed many transactions this hour. Nothing was sent. Try again later.");
     case "invalid_photos": return t("These photos could not be used. Choose other ones.");
     case "withdrawal_in_flight": case "checking": return t("A withdrawal is still being checked. Wait until it is done.");
-    case "arrival_not_confirmed": return t("First confirm that the last withdrawal arrived.");
+    case "arrival_not_confirmed": case "address_not_confirmed": return t("First confirm that the last withdrawal arrived.");
+    case "not_in_personal": return t("Your Personal wallet holds less than this now. Add money there first, or keep it in Personal.");
     case "nothing_to_withdraw": return t("There is nothing to withdraw right now.");
     case "not_owner": return t("Only this cause's organizer can do this.");
     case "passkey_wallet": return t("This is for wallets that sign in with Google or email for now.");

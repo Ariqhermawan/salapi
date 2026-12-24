@@ -68,6 +68,18 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
     if (node && !node.open) node.showModal();
   }, []);
 
+  const onClosed = () => {
+    // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
+    if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
+    closeRef.current();
+  };
+  // Gone at once, not on the dialog's `close` event, which a page transition can swallow (WebQuickDonate's shut).
+  const shut = () => { dialog.current?.close(); onClosed(); };
+  // X, Esc and a click outside: closed unless a contribution is on its way.
+  const shutIfIdle = () => { if (!locked()) shut(); };
+  // The page behind changed (Back, a link): the popup goes with it, as Quick donate's does.
+  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       let at: Location | undefined;
@@ -89,22 +101,11 @@ export default function WebContribute({ title, onClose }: { title: string; onClo
       }
       window.clearInterval(timer);
       leaving.current = true;
-      dialog.current?.close();
+      shut();
       if (path !== "/vault") router.push(`${path}${at?.search ?? ""}`);
     }, FOLLOW_MS);
     return () => window.clearInterval(timer);
   }, [router]);
-
-  const shut = () => dialog.current?.close();
-  // X, Esc and a click outside: closed unless a contribution is on its way.
-  const shutIfIdle = () => { if (!locked()) shut(); };
-  // The page behind changed (Back, a link): the popup goes with it, as Quick donate's does.
-  useClosesOnPageChange(() => { leaving.current = true; shut(); }, locked);
-  const onClosed = () => {
-    // Chrome may close a modal on a second Esc without a cancel event: while a gift is on its way it opens again at once.
-    if (locked() && !leaving.current) { dialog.current?.showModal(); return; }
-    closeRef.current();
-  };
 
   return <dialog ref={dialog} className={styles.sheet} aria-label={title} data-testid="web-contribute"
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={onClosed}
