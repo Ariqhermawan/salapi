@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { RiSettings3Line } from "@remixicon/react";
 import look from "@/components/screens/CauseV2ManageScreen.module.css";
 import { Chip, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { readPastWarmCopies } from "@/lib/catalog-fresh";
 import { problemText, type ScreenProblem } from "@/lib/cause-v5-form";
 import { settingHolds, type CauseV5SettingChange } from "@/lib/cause-v5-settings";
 import type { CauseV5OrganizerActions, CauseV5OrganizerView } from "@/lib/cause-v5-view";
@@ -41,6 +42,8 @@ export default function CauseSettings({ view, actions, onView }: {
       reviewed = review.ok;
       const answer = review.ok ? await actions.confirmSetting(review.intentId) : review;
       if (answer.view) onView(answer.view);
+      // This tab's own lists then show the change at once, as after a gift.
+      if (answer.ok) readPastWarmCopies();
       // Confirmed, and read from a node a few seconds behind: it shows on the next look.
       if (answer.ok ? !holds(answer.view, to) : answer.code === "checking") lookUp();
       else setTold(answer.ok ? { done: to } : { problem: answer.code });
@@ -60,6 +63,7 @@ export default function CauseSettings({ view, actions, onView }: {
         if (!active || !result.ok) return;
         const landed = holds(result.view, lost.change);
         if (!landed && asked <= lost.until) return;
+        if (landed) readPastWarmCopies();
         onView(result.view); setLost(null); setTold(landed ? { done: lost.change } : { problem: "undone" });
       }).catch(() => { /* Read again on the next turn. */ });
     }, CHECK_MS);

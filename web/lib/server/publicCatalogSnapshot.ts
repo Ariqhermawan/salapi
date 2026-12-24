@@ -1,6 +1,6 @@
 import "server-only";
 
-import { unstable_cache } from "next/cache";
+import { revalidateTag, unstable_cache } from "next/cache";
 
 /*
  * Public catalog pages (guest data only: no cookie, session or viewer is read to build them) kept warm on two layers,
@@ -17,6 +17,16 @@ import { unstable_cache } from "next/cache";
 
 export const CATALOG_SNAPSHOT_SECONDS = 60;
 export const CATALOG_EDGE_CACHE = "max-age=60, stale-while-revalidate=86400";
+const TAG = "public-cause-catalog";
+
+/** A cause changed what the lists say of it (hidden, ended): every snapshot is read again. The edge keeps its own copy,
+ *  which no tag reaches: for up to 60 s, and then for the one visit that makes it ask again. Never throws, since the change
+ *  itself is already on Stellar. */
+export function dropCatalogSnapshots(): void {
+  // Not 0: that would also draw the page of whoever made the change once more, from a node that may be a ledger behind.
+  try { revalidateTag(TAG, { expire: 1 }); }
+  catch (error) { console.error("[public-catalog]", error instanceof Error ? error.message : "unknown error"); }
+}
 
 class UnsavedAnswer<R> extends Error {
   constructor(readonly answer: R) { super("A failed public catalog read is not kept."); }
@@ -34,7 +44,7 @@ export function publicCatalogSnapshot<A extends Arg[], R extends { ok: boolean }
     const answer = await read(...args);
     if (!answer.ok) throw new UnsavedAnswer(answer);
     return answer;
-  }, ["public-catalog-snapshot", ...keyParts], { revalidate: CATALOG_SNAPSHOT_SECONDS, tags: ["public-cause-catalog"] });
+  }, ["public-catalog-snapshot", ...keyParts], { revalidate: CATALOG_SNAPSHOT_SECONDS, tags: [TAG] });
   return async (...args: A) => {
     try { return await cached(...args); }
     catch (error) {
