@@ -46,7 +46,8 @@ export type HomeCause = {
 };
 export type HomeCauseOrganizer = { wallet: string; handle: string | null; place: string };
 
-export type HomeCauseCatalog = { causes: HomeCause[]; now: string };
+/** `partial`: the server could not read one of the causes on Stellar, so the list is short (lib/cause-v2-catalog.ts). */
+export type HomeCauseCatalog = { causes: HomeCause[]; now: string; partial?: true };
 /** One namespace's catalog as read, with its phase-only listing [C8]: Home keeps only listed `current` namespaces. */
 type HomeNamespaceCatalog = HomeCauseCatalog & { listing: CauseCatalogListing };
 /** Whether the Causes catalog ("See all") lists any cause at all, open or not: true or false once known, null when
@@ -212,7 +213,7 @@ export async function readPublicHomeCauses(abort: AbortSignal) {
   // are not read at all. Otherwise (the rollout off, or v3 failing) every namespace is read exactly as before.
   const v3 = await readHomeUsdcPages(signal).catch((error: unknown) => ({ error }));
   if (!("error" in v3) && v3.listing.listed && v3.listing.role === "current")
-    return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now };
+    return { causes: [...v3.causes].sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))), now: v3.now, ...shortOf([v3]) };
   const v1 = readHomeCausePages(async before => {
     const response = await fetch(`/api/public/cause-campaign-v1/catalog?before=${before}`, {
       credentials: "same-origin", cache: "no-store", redirect: "error", signal, headers: { Accept: "application/json" },
@@ -227,6 +228,7 @@ export async function readPublicHomeCauses(abort: AbortSignal) {
     return {
       causes: current.flatMap(catalog => catalog.causes).sort((a, b) => descending(BigInt(a.createdAt), BigInt(b.createdAt))),
       now: listed.reduce((latest, catalog) => BigInt(catalog.now) > BigInt(latest) ? catalog.now : latest, "0"),
+      ...shortOf(current),
     };
   });
 }
@@ -301,10 +303,14 @@ async function readCatalogPageListing(url: string, signal: AbortSignal, key: Cau
   if (!response.ok) throw new Error("Cause catalog unavailable");
   const result: unknown = await response.json();
   const page = record(result) && result.ok === true && record(result.page) ? result.page : null;
-  if (!page || !Array.isArray(page.causes)) throw new Error("Cause catalog unavailable");
+  // A page with nothing on it because a cause could not be read never says there is none.
+  if (!page || !Array.isArray(page.causes) || !page.causes.length && record(result) && result.partial === true)
+    throw new Error("Cause catalog unavailable");
   return { page, listing: causeCatalogListing(result, key) };
 }
 
+/** `partial` when any of these lists is. */
+const shortOf = (lists: readonly { partial?: true }[]): { partial?: true } => lists.some(list => list.partial) ? { partial: true } : {};
 const latestNow = (pages: readonly { now: string }[]) => pages.reduce((latest, page) => BigInt(page.now) > BigInt(latest) ? page.now : latest, "0");
 
 /** The USDC causes as one namespace: v3 and v4 (K14) share the phase's listing rule, so v3's page speaks for both. v5 has
@@ -312,7 +318,7 @@ const latestNow = (pages: readonly { now: string }[]) => pages.reduce((latest, p
  *  share an id. Any one failing fails them all, so a cause never drops out without a word. */
 async function readHomeUsdcPages(signal: AbortSignal): Promise<HomeNamespaceCatalog> {
   const pages = await Promise.all((["v3", "v4", "v5"] as const).map(key => readHomeCauseV2Pages(signal, key)));
-  return { causes: pages.flatMap(page => page.causes), now: latestNow(pages), listing: pages[0].listing };
+  return { causes: pages.flatMap(page => page.causes), now: latestNow(pages), listing: pages[0].listing, ...shortOf(pages) };
 }
 
 /** One catalog page's open causes, as Home draws them; a page with a malformed row is refused whole. */
@@ -338,6 +344,7 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | 
   let contractId = "";
   let now = "0";
   let offset = 0;
+  let partial = false;
   let listing: CauseCatalogListing | null = null;
   for (let pageNumber = 0; pageNumber < V2_MAX_PAGES; pageNumber += 1) {
     // The browse scope, the very URL the Causes page asks, so both screens share one edge copy; Home keeps the open
@@ -360,7 +367,8 @@ async function readHomeCauseV2Pages(signal: AbortSignal, key: CauseV2RouteKey | 
     now = page.now;
     // The pages are kept apart and may be of different ages: a cause launched between them puts one cause on both.
     for (const cause of homePageCauses(page.causes, now, key)) if (!causes.has(cause.id)) causes.set(cause.id, cause);
-    if (page.nextOffset === null) return { causes: [...causes.values()], now, listing };
+    partial ||= record(result) && result.partial === true;
+    if (page.nextOffset === null) return { causes: [...causes.values()], now, listing, ...(partial ? { partial } : {}) };
     const nextOffset = Number(page.nextOffset);
     if (!Number.isSafeInteger(nextOffset) || nextOffset <= offset || nextOffset % V2_PAGE_SIZE !== 0)
       throw new Error("Cause v2 catalog cursor did not advance");

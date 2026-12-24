@@ -658,13 +658,44 @@ export async function readTransactionForReceipt(hash: string): Promise<rpc.Api.G
   catch { return null; }
 }
 
-/** Reconcile one known envelope. This never signs, prepares, or resubmits. */
-export async function submittedTransactionStatus(hash: string): Promise<TxResult> {
+/** Leeway between two Horizon answers that may come from different nodes, one of them minutes behind. */
+const EXPIRY_MARGIN_SECONDS = 300;
+
+/**
+ * How a transaction ended that RPC does not know and that is past its last valid second. Horizon keeps every Testnet
+ * transaction, by its own hash and by the one inside a fee bump, so once it has a ledger from after that second, a hash
+ * it does not know was never included and never can be. Null while Horizon cannot say so.
+ */
+async function expiredTransaction(hash: string, maxTime: number): Promise<TxResult | null> {
+  const read = (path: string) => fetch(`${HORIZON}${path}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(4_000) });
+  const root = await read("/");
+  // Read before the hash, so the answer about the hash covers at least this ledger.
+  const newest = root.ok ? Date.parse(String((await root.json() as { history_latest_ledger_closed_at?: unknown }).history_latest_ledger_closed_at)) / 1000 : NaN;
+  if (!(newest > maxTime + EXPIRY_MARGIN_SECONDS)) return null;
+  const response = await read(`/transactions/${hash}`);
+  const found = await response.json() as { type?: unknown; successful?: unknown; fee_bump_transaction?: { hash?: unknown } };
+  // Horizon's own "not found": a 404 from anything in front of it says nothing about the transaction.
+  if (response.status === 404 && String(found.type).endsWith("/not_found"))
+    return { ok: false, hash, error: "This transaction expired before it reached Testnet. Nothing was sent." };
+  const outer = found.fee_bump_transaction?.hash;
+  const own = typeof outer === "string" && /^[a-f0-9]{64}$/.test(outer) ? outer : hash;
+  if (found.successful === true) return { ok: true, hash: own, value: null, ...(own === hash ? {} : { innerHash: hash }) };
+  return found.successful === false ? { ok: false, hash: own, error: `Transaction failed on Testnet (unknown). hash=${own}` } : null;
+}
+
+/** Reconcile one known envelope. This never signs, prepares, or resubmits. With `maxTime`, the envelope's last valid
+ *  second (preparedMaxTime in lib/transaction-receipt.ts), one that can no longer land is told as expired, not as pending
+ *  for ever. */
+export async function submittedTransactionStatus(hash: string, maxTime?: number | null): Promise<TxResult> {
   if (isLocalPreview) return { ok: false, error: "Local preview cannot query submitted transactions." };
   if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))
     return { ok: false, error: "Invalid transaction hash" };
   try {
     const result = await server().getTransaction(hash);
+    if (result.status === "NOT_FOUND" && maxTime && Number(result.latestLedgerCloseTime) > maxTime) {
+      const ended = await expiredTransaction(hash, maxTime).catch(() => null);
+      if (ended) return ended;
+    }
     // While fees are sponsored, a saved hash may be the user-signed inner transaction of a fee-bump, which RPC indexes
     // by the fee-bump's own hash only. Horizon maps one to the other; nothing is ever resubmitted from here.
     if (result.status === "NOT_FOUND" && networkFeeSponsor().state !== "off") {

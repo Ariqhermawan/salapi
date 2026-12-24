@@ -508,9 +508,9 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       } else if (quiet) return;
       else if ("pending" in result) {
         // The status check answered: still settling, or a terminal failure on Stellar.
-        setReceiptState(result.pending ? "pending" : "failed"); setReceiptError(result.error);
-      } else if ("hash" in result && result.hash) { setReceiptState("failed"); setReceiptError(result.error); }
-      else { setReceiptState("unavailable"); setReceiptError(result.error); }
+        setReceiptState(result.pending ? "pending" : "failed"); setReceiptError(t.text(result.error));
+      } else if ("hash" in result && result.hash) { setReceiptState("failed"); setReceiptError(t.text(result.error)); }
+      else { setReceiptState("unavailable"); setReceiptError(t.text(result.error)); }
     } catch (error) {
       if (quiet) return;
       setReceiptState("unavailable");

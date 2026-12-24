@@ -9,7 +9,7 @@ import { useState } from "react";
 import { RiCheckboxCircleFill, RiTimeLine } from "@remixicon/react";
 import { CauseSheet, LocalDate } from "@/components/cause/CauseParts";
 import { useCauseCopy, useCauseLocale } from "@/components/cause/useCauseCopy";
-import { ListRow, Rows, WalletButton } from "@/components/wallet/WalletKit";
+import { Guarded, ListRow, Rows, WalletButton } from "@/components/wallet/WalletKit";
 import source from "@/components/cause/CauseSource.module.css";
 import { CAUSE_USDC_LINE_MESSAGES, CAUSE_USDC_NOTES, causeUsdcLineText, ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
 import type { CauseV5RefundActions, CauseV5RefundCode, CauseV5RefundFailure, CauseV5RefundReview, CauseV5RefundStatus, CauseV5ReturnResult } from "@/lib/cause-v5-view";
@@ -203,8 +203,8 @@ export default function RefundCard({ routeId, stopped, quiet, status: initial, a
         </Rows>
         {returning > 0n && <p className={styles.small}>{b("Salapi's 2% was already taken from the stopped withdrawal.")}</p>}
         <p className={styles.small}>{shown && returning > 0n ? b("It arrives in your Salapi wallet in USDC, in two payments.") : r("It arrives in your Salapi wallet in USDC, in one payment.")}</p>
-        <WalletButton busy={busy === "sending"} onClick={() => void confirm()}>{busy === "sending" ? t("Sending…")
-          : r("Take back {amount}", { amount: formatUsdcList(total) })}</WalletButton>
+        <Guarded step={review?.refund?.intentId}><WalletButton busy={busy === "sending"} onClick={() => void confirm()}>{busy === "sending" ? t("Sending…")
+          : r("Take back {amount}", { amount: formatUsdcList(total) })}</WalletButton></Guarded>
       </div>
     </CauseSheet>
   </>;

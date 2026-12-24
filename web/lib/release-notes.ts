@@ -11,6 +11,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 238,
+    date: "2026-12-25",
+    items: {
+      en: ["If the connection drops while you withdraw, claim or take a refund, Salapi now checks on Stellar what happened and tells you, and never sends it a second time.", "If your sign-in ended before you confirm, you are asked to sign in again instead of seeing an unclear status. A payment that expired before it reached the network no longer blocks a new try."],
+      tl: ["Kapag naputol ang koneksyon habang nagwi-withdraw, nagke-claim o kumukuha ng refund, tinitingnan na ng Salapi sa Stellar kung ano ang nangyari at sinasabi sa iyo, at hindi ito ipinapadala ulit.", "Kapag natapos ang sign-in mo bago ka mag-confirm, papapasukin ka ulit sa halip na malabong status ang makita. Hindi na hadlang sa bagong subok ang bayad na nag-expire bago umabot sa network."],
+      id: ["Kalau koneksi putus saat kamu menarik uang, klaim, atau mengambil refund, Salapi kini mengecek di Stellar apa yang terjadi, memberitahumu, dan tidak pernah mengirimnya dua kali.", "Kalau sesi masukmu habis sebelum konfirmasi, kamu diminta masuk lagi, bukan melihat status yang tidak jelas. Pembayaran yang kedaluwarsa sebelum sampai ke jaringan tidak lagi menghalangi percobaan baru."],
+      vi: ["Nếu mất kết nối khi bạn rút tiền, nhận tiền hoặc nhận hoàn tiền, Salapi nay kiểm tra trên Stellar xem chuyện gì đã xảy ra, báo cho bạn và không bao giờ gửi lần thứ hai.", "Nếu phiên đăng nhập kết thúc trước khi bạn xác nhận, bạn được mời đăng nhập lại thay vì thấy trạng thái không rõ ràng. Khoản thanh toán hết hạn trước khi đến mạng không còn chặn bạn thử lại."],
+    },
+  },
+  {
+    id: 237,
+    date: "2026-12-25",
+    items: {
+      en: ["If you run a cause, \"Withdrawn\" on Home now shows what reached you after fees, and the tip total stays complete for organizers with more than 1,000 tips.", "On a cause with many gifts, the list says it shows the latest 50 donations, and the comment you left on an older gift can still be opened.", "\"This month\" on public profiles now follows Jakarta time, and totals no longer drop when one cause cannot be read for a moment."],
+      tl: ["Kung ikaw ang nagpapatakbo ng fundraiser, ang \"Na-withdraw na\" sa Home ay ang halagang nakarating sa iyo pagkatapos ng fees, at buo pa rin ang kabuuan ng tip kahit lampas 1,000 ang tip.", "Sa fundraiser na maraming donation, nakasulat na ang pinakabagong 50 lang ang nasa listahan, at mabubuksan mo pa rin ang comment mo sa mas lumang donation.", "Ang \"Ngayong buwan\" sa public profile ay sumusunod na sa oras ng Jakarta, at hindi na bumababa ang mga kabuuan kapag may isang fundraiser na sandaling hindi mabasa."],
+      id: ["Kalau kamu mengelola galang dana, \"Sudah ditarik\" di Beranda kini menunjukkan uang yang sampai ke kamu setelah biaya, dan total tip tetap lengkap walau tipnya lebih dari 1.000.", "Di galang dana dengan banyak donasi, daftarnya kini menyebut bahwa yang tampil 50 donasi terbaru, dan komentarmu di donasi yang lebih lama tetap bisa dibuka.", "\"Bulan ini\" di profil publik kini mengikuti waktu Jakarta, dan total tidak lagi turun saat satu galang dana sedang tidak bisa dibaca."],
+      vi: ["Nếu bạn quản lý một mục đích, \"Đã rút\" ở Trang chủ nay là số tiền đến tay bạn sau phí, và tổng tip vẫn đầy đủ khi có hơn 1.000 lượt tip.", "Ở mục đích có nhiều khoản quyên góp, danh sách ghi rõ đang hiện 50 khoản mới nhất, và bạn vẫn mở được bình luận ở khoản cũ hơn của mình.", "\"Tháng này\" trên hồ sơ công khai nay theo giờ Jakarta, và các tổng số không còn giảm khi có một mục đích tạm thời không đọc được."],
+    },
+  },
+  {
     id: 236,
     date: "2026-12-25",
     items: {
@@ -88,216 +108,6 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
       tl: ["Activity sa computer: hindi na natatakpan ng photo ang title ng fundraiser.", "Sa Mga cause mo: i-tap ang Kasaysayan ng kahit aling fundraiser, pati ang mga nauna, para makita ang pera at photos nito. Iisa na ang photo ng bawat fundraiser saanman.", "Kapag itinago o tinapos ng organizer ang isang fundraiser, susunod ang mga listahan sa loob ng ilang saglit."],
       id: ["Aktivitas di komputer: judul galang dana tidak lagi tertutup fotonya.", "Di Galang danamu: ketuk Riwayat pada galang dana mana pun, termasuk yang lama, untuk melihat uang dan fotonya. Foto tiap galang dana kini sama di semua layar.", "Saat penggalang menyembunyikan atau mengakhiri galang dana, daftarnya ikut berubah dalam waktu singkat."],
       vi: ["Hoạt động trên máy tính: tên mục đích gây quỹ không còn bị ảnh che.", "Trong các mục của bạn: chạm Lịch sử ở bất kỳ mục nào, kể cả mục cũ, để xem tiền và ảnh. Mỗi mục đích nay hiện cùng một ảnh ở mọi nơi.", "Khi người tổ chức ẩn hoặc kết thúc một mục đích, các danh sách sẽ cập nhật trong giây lát."],
-    },
-  },
-  {
-    id: 228,
-    date: "2026-12-24",
-    items: {
-      en: ["All your causes in one place: Profile now opens on Your causes, with the money raised and the next step for each one.", "See where each cause's money went. Open an organizer's profile, tap Trust, and pick a cause to see every withdrawal and photo. Your own causes have the same history.", "On a computer, a cause's full name now shows on its manage page, beside the menu."],
-      tl: ["Nasa iisang lugar na ang lahat ng cause mo: sa Profile, makikita mo agad ang nalikom at ang susunod na hakbang ng bawat isa.", "Tingnan kung saan napunta ang pera ng bawat fundraiser. Buksan ang profile ng organizer, i-tap ang Tiwala, at pumili ng fundraiser para makita ang bawat withdrawal at photos. May ganito ring kasaysayan ang sarili mong fundraisers.", "Sa computer, buo nang makikita ang pangalan ng fundraiser sa manage page nito, sa tabi ng menu."],
-      id: ["Semua galang danamu di satu tempat: Profil kini menampilkan dana terkumpul dan langkah berikutnya untuk tiap galang dana.", "Lihat ke mana uang tiap galang dana dipakai. Buka profil penggalang dana, ketuk Kepercayaan, lalu pilih galang dana untuk melihat setiap penarikan dan fotonya. Galang danamu sendiri punya riwayat yang sama.", "Di komputer, nama lengkap galang dana kini terlihat di halaman kelolanya, di samping menu."],
-      vi: ["Mọi mục của bạn ở một nơi: Hồ sơ nay hiển thị số tiền đã góp và bước tiếp theo của từng mục.", "Xem tiền của từng mục đích đã đi đâu. Mở hồ sơ người tổ chức, chạm Độ tin cậy và chọn một mục đích để xem từng lần rút tiền và ảnh. Các mục đích của bạn cũng có lịch sử như vậy.", "Trên máy tính, tên đầy đủ của mục đích gây quỹ nay hiện trên trang quản lý, bên cạnh menu."],
-    },
-  },
-  {
-    id: 227,
-    date: "2026-12-24",
-    items: {
-      en: ["On a computer, a cause always opens its Donate popup again after you visit the organizer's profile."],
-      tl: ["Sa computer, laging nabubuksan ulit ang Donate popup pagkatapos mong tingnan ang profile ng organizer."],
-      id: ["Di komputer, popup Donasi selalu bisa dibuka lagi setelah kamu melihat profil penggalang dana."],
-      vi: ["Trên máy tính, cửa sổ Quyên góp luôn mở lại được sau khi bạn xem trang của người tổ chức."],
-    },
-  },
-  {
-    id: 226,
-    date: "2026-12-24",
-    items: {
-      en: ["Salapi's front page opens much faster, and the web version opens without a phone picture first.", "Activity shows this month's totals right away when you come back, and Home shows the money for your causes sooner.", "Direct gifts to the disaster relief fund are closed for now. Your past receipts stay in Activity."],
-      tl: ["Mas mabilis nang bumukas ang front page ng Salapi, at bumubukas ang web version nang walang larawan ng telepono sa simula.", "Agad nang ipinapakita ng Aktibidad ang kabuuan ngayong buwan pagbalik mo, at mas mabilis lumabas sa Home ang pera ng fundraiser mo.", "Sarado muna ang direktang ambag sa pondo para sa sakuna. Nasa Aktibidad pa rin ang mga resibo mo."],
-      id: ["Halaman depan Salapi terbuka jauh lebih cepat, dan versi web terbuka tanpa gambar HP lebih dulu.", "Aktivitas langsung menampilkan total bulan ini saat kamu kembali, dan Beranda lebih cepat menampilkan uang galang danamu.", "Sumbangan langsung ke dana bantuan bencana ditutup dulu. Bukti lamamu tetap ada di Aktivitas."],
-      vi: ["Trang đầu của Salapi mở nhanh hơn nhiều, và bản web mở ra mà không hiện hình điện thoại trước.", "Hoạt động hiện ngay tổng số của tháng này khi bạn quay lại, và Trang chủ hiện tiền cho mục đích của bạn nhanh hơn.", "Tạm đóng nhận đóng góp trực tiếp vào quỹ cứu trợ thiên tai. Biên lai cũ của bạn vẫn ở mục Hoạt động."],
-    },
-  },
-  {
-    id: 225,
-    date: "2026-12-23",
-    items: {
-      en: ["On a computer, the menu now sits at the top of every page. Home opens with one cause in big photos, this week's causes beside it, and more to see as you scroll."],
-      tl: ["Sa computer, nasa itaas na ng bawat page ang menu. Bubukas ang Home sa isang cause na may malalaking larawan, katabi ang mga cause ngayong linggo, at may iba pa kapag nag-scroll ka."],
-      id: ["Di komputer, menu kini ada di bagian atas setiap halaman. Beranda dibuka dengan satu galang dana berfoto besar, galang dana minggu ini di sampingnya, dan yang lain saat kamu menggulir ke bawah."],
-      vi: ["Trên máy tính, menu giờ nằm ở đầu mỗi trang. Trang chủ mở ra với một chiến dịch có ảnh lớn, các chiến dịch trong tuần ở bên cạnh, và nhiều chiến dịch khác khi bạn cuộn xuống."],
-    },
-  },
-  {
-    id: 224,
-    date: "2026-12-23",
-    items: {
-      en: ["Sign in is simpler: one sentence and one button to continue with Google. On your phone it shows photos of the causes open right now; on a computer it tells their stories next to the button."],
-      tl: ["Mas simple na ang pag-sign in: isang pangungusap at isang button para tumuloy gamit ang Google. Sa phone mo, may mga larawan ng mga cause na bukas ngayon; sa computer, nasa tabi ng button ang kuwento nila."],
-      id: ["Halaman masuk kini lebih sederhana: satu kalimat dan satu tombol untuk lanjut dengan Google. Di HP, ada foto galang dana yang sedang dibuka; di komputer, ceritanya tampil di samping tombol itu."],
-      vi: ["Trang đăng nhập giờ đơn giản hơn: một câu ngắn và một nút để tiếp tục với Google. Trên điện thoại có ảnh các chiến dịch đang mở; trên máy tính, câu chuyện của họ hiện ngay cạnh nút đó."],
-    },
-  },
-  {
-    id: 223,
-    date: "2026-12-23",
-    items: {
-      en: ["Choosing your username on Home now shows where it will appear as you type. Once it's yours, you see what the name does, with a link to check it on Stellar Expert."],
-      tl: ["Sa pagpili ng username sa Home, makikita mo na kung saan ito lalabas habang nagta-type ka. Kapag sa iyo na ito, makikita mo kung para saan ang name, kasama ang link para i-check ito sa Stellar Expert."],
-      id: ["Saat memilih username di Beranda, kamu kini langsung melihat di mana nama itu akan muncul. Begitu jadi milikmu, ada penjelasan gunanya dan tautan untuk mengeceknya di Stellar Expert."],
-      vi: ["Khi chọn tên người dùng ở Trang chủ, bạn thấy ngay tên sẽ xuất hiện ở đâu trong lúc gõ. Khi tên đã là của bạn, bạn thấy tên dùng để làm gì, kèm liên kết để kiểm tra trên Stellar Expert."],
-    },
-  },
-  {
-    id: 222,
-    date: "2026-12-23",
-    items: {
-      en: ["Home and Donate on your phone show causes as big photo cards you swipe through, with the organizer's face and what each cause still needs.", "Activity on your phone is now a diary by day: every gift with its cause's photo, and every send or receive with the other person's photo."],
-      tl: ["Sa phone mo, malalaking photo card na ang mga cause sa Home at Donate na puwede mong i-swipe, kasama ang mukha ng organizer at kung magkano pa ang kulang.", "Talaarawan na ayon sa araw ang Activity sa phone mo: bawat bigay ay may larawan ng cause, at bawat padala o tanggap ay may larawan ng kausap mo."],
-      id: ["Di HP, galang dana di Beranda dan Donasi kini tampil sebagai kartu foto besar yang bisa digeser, lengkap dengan wajah penggalangnya dan berapa lagi yang dibutuhkan.", "Aktivitas di HP kini seperti buku harian per hari: tiap donasi dengan foto galang dananya, tiap kirim atau terima dengan foto orangnya."],
-      vi: ["Trên điện thoại, các chiến dịch ở Trang chủ và Quyên góp giờ là những thẻ ảnh lớn để bạn vuốt xem, có khuôn mặt người tổ chức và số tiền còn thiếu.", "Hoạt động trên điện thoại giờ là nhật ký theo ngày: mỗi lần quyên góp kèm ảnh chiến dịch, mỗi lần gửi hoặc nhận kèm ảnh của người kia."],
-    },
-  },
-  {
-    id: 221,
-    date: "2026-12-23",
-    items: {
-      en: ["salapi.app has a new first page: a short comic follows one coin from Romeo to the village it helps, and the questions people ask most are answered under it."],
-      tl: ["May bagong unang pahina ang salapi.app: isang maikling komiks na sumusunod sa isang coin mula kay Romeo hanggang sa baryong natulungan nito, at nasa ibaba ang sagot sa mga madalas itanong."],
-      id: ["salapi.app punya halaman depan baru: komik pendek yang mengikuti satu koin dari Romeo sampai ke desa yang dibantunya, dan di bawahnya ada jawaban untuk pertanyaan yang paling sering muncul."],
-      vi: ["salapi.app có trang đầu mới: một truyện tranh ngắn theo chân một đồng coin từ Romeo đến ngôi làng được giúp đỡ, và bên dưới là câu trả lời cho những câu hỏi thường gặp nhất."],
-    },
-  },
-  {
-    id: 220,
-    date: "2026-12-23",
-    items: {
-      en: ["A withdrawal's receipt now shows how much was sent, where it went and the memo, not only its transaction code.", "Donation and withdrawal figures now add up to the cent, and an extra tip opens in the currency you chose for the donation."],
-      tl: ["Makikita na sa resibo ng withdrawal kung magkano ang ipinadala, saan ito napunta, at ang memo, hindi lang ang transaction code.", "Tugma na hanggang sentimo ang mga halaga ng donasyon at withdrawal, at bubukas ang dagdag na tip sa currency na pinili mo para sa donasyon."],
-      id: ["Struk penarikan kini menampilkan jumlah yang dikirim, tujuannya, dan memonya, bukan hanya kode transaksi.", "Angka donasi dan penarikan kini pas sampai ke sen, dan tip tambahan terbuka dalam mata uang yang kamu pilih untuk donasinya."],
-      vi: ["Biên nhận rút tiền giờ cho thấy số tiền đã gửi, nơi nhận và memo, không chỉ mã giao dịch.", "Các con số quyên góp và rút tiền giờ khớp đến từng xu, và tip thêm mở theo loại tiền bạn đã chọn cho khoản quyên góp."],
-    },
-  },
-  {
-    id: 219,
-    date: "2026-12-23",
-    items: {
-      en: ["Salapi's version is now a number you can read, and it goes up with every change listed here. Find yours in Settings, under Check for updates."],
-      tl: ["Madali nang basahin ang version ng Salapi, at tumataas ito sa bawat pagbabagong nakalista rito. Makikita mo ang version mo sa Settings, sa ilalim ng I-check kung may update."],
-      id: ["Versi Salapi kini berupa angka yang mudah dibaca, dan naik setiap ada perubahan yang tercatat di sini. Lihat versimu di Pengaturan, di bawah Cek pembaruan."],
-      vi: ["Phiên bản Salapi giờ là một con số dễ đọc, tăng lên với mỗi thay đổi được ghi ở đây. Xem phiên bản của bạn trong Cài đặt, bên dưới Kiểm tra cập nhật."],
-    },
-  },
-  {
-    id: 218,
-    date: "2026-12-23",
-    items: {
-      en: ["What's new now goes back 30 days: scroll through it by date, or pick a day on the calendar to jump straight there."],
-      tl: ["Nasa Ano'ng bago na ang mga update sa huling 30 araw: mag-scroll ayon sa petsa, o pumili ng araw sa kalendaryo para dumiretso roon."],
-      id: ["Yang baru kini memuat 30 hari terakhir: gulir per tanggal, atau pilih hari di kalender untuk langsung ke sana."],
-      vi: ["Có gì mới giờ có đủ 30 ngày qua: cuộn theo ngày, hoặc chọn một ngày trên lịch để đến thẳng ngày đó."],
-    },
-  },
-  {
-    id: 217,
-    date: "2026-12-23",
-    items: {
-      en: ["One currency everywhere: pick rupiah, pesos or dong on your Home balance and Settings, Send, Donate, tips and the Disaster Vault follow at once, and the other way round."],
-      tl: ["Iisang currency sa lahat: piliin ang piso, rupiah o dong sa balanse mo sa Home at susunod agad ang Settings, Send, Donate, tip at Disaster Vault, at pabalik din."],
-      id: ["Satu mata uang di semua tempat: pilih rupiah, peso, atau dong di saldo Beranda, dan Pengaturan, Kirim, Donasi, tip, serta Disaster Vault langsung ikut. Begitu juga sebaliknya."],
-      vi: ["Một loại tiền ở mọi nơi: chọn rupiah, peso hoặc đồng ở số dư Trang chủ, Cài đặt, Gửi tiền, Quyên góp, tip và Disaster Vault đổi theo ngay, và ngược lại."],
-    },
-  },
-  {
-    id: 216,
-    date: "2026-12-23",
-    items: {
-      en: ["No username yet? Home now asks you to choose one, so people can send you money by name. Tap Not now to close it. It asks at most once a day."],
-      tl: ["Wala ka pang username? Tatanungin ka na ng Home na pumili, para mapadalhan ka ng pera gamit ang username mo. Pindutin ang Hindi muna para isara. Isang beses lang sa isang araw ito magtatanong."],
-      id: ["Belum punya username? Beranda kini mengajakmu memilihnya, supaya orang lain bisa kirim uang lewat namamu. Ketuk Nanti saja untuk menutup. Ajakan ini muncul paling banyak sekali sehari."],
-      vi: ["Bạn chưa có tên người dùng? Trang chủ nay mời bạn chọn một tên, để mọi người gửi tiền cho bạn bằng tên đó. Nhấn Để sau để đóng, và lời mời chỉ hiện nhiều nhất một lần mỗi ngày."],
-    },
-  },
-  {
-    id: 215,
-    date: "2026-12-22",
-    items: {
-      en: ["Donate, tip and give to the Disaster Vault in your own currency: type rupiah, pesos or dong, and see the exact USDC before you pay."],
-      tl: ["Mag-donate, mag-tip at magbigay sa Disaster Vault gamit ang sarili mong pera: mag-type sa piso, rupiah o dong, at makikita mo ang eksaktong USDC bago ka magbayad."],
-      id: ["Donasi, tip, dan kontribusi Disaster Vault kini bisa diketik dalam mata uangmu: rupiah, peso, atau dong, dan jumlah USDC yang pas terlihat sebelum kamu bayar."],
-      vi: ["Quyên góp, tặng tip và góp vào Disaster Vault bằng tiền của bạn: nhập rupiah, peso hoặc đồng, và thấy đúng số USDC trước khi trả."],
-    },
-  },
-  {
-    id: 214,
-    date: "2026-12-22",
-    items: {
-      en: ["Inviting friends is hidden for now, because its reward isn't ready yet. Old invite links still open Salapi."],
-      tl: ["Nakatago muna ang pag-imbita ng mga kaibigan dahil hindi pa handa ang reward nito. Bumubukas pa rin ang Salapi sa mga lumang invite link."],
-      id: ["Ajak teman disembunyikan dulu karena hadiahnya belum siap. Tautan undangan lama tetap membuka Salapi."],
-      vi: ["Tính năng mời bạn bè tạm thời được ẩn vì phần thưởng chưa sẵn sàng. Liên kết mời cũ vẫn mở Salapi."],
-    },
-  },
-  {
-    id: 213,
-    date: "2026-12-22",
-    items: {
-      en: ["Donating and starting a cause work again while the Testnet network fee is high: Salapi now covers more of it."],
-      tl: ["Gumagana na ulit ang pag-donate at pagsisimula ng fundraiser kahit mataas ang network fee sa Testnet: mas malaki na ang sagot ng Salapi."],
-      id: ["Donasi dan membuat galang dana bisa lagi saat biaya jaringan Testnet sedang tinggi: Salapi kini menanggung lebih banyak."],
-      vi: ["Bạn lại có thể quyên góp và tạo mục đích gây quỹ khi phí mạng Testnet đang cao: Salapi nay trả nhiều phí hơn."],
-    },
-  },
-  {
-    id: 212,
-    date: "2026-12-22",
-    items: {
-      en: ["Take your time on Review: Send and Tip no longer send you back to the start after 2 minutes."],
-      tl: ["Huwag magmadali sa Review: hindi ka na ibabalik sa simula ng Send at Tip pagkalipas ng 2 minuto."],
-      id: ["Santai saja saat mengecek ringkasan: Kirim dan Tip tidak lagi mengembalikanmu ke awal setelah 2 menit."],
-      vi: ["Cứ thong thả xem lại: Gửi tiền và Tip không còn đưa bạn về lại từ đầu sau 2 phút."],
-    },
-  },
-  {
-    id: 211,
-    date: "2026-12-22",
-    items: {
-      en: ["Salapi opens sooner on a slow connection: your phone downloads less before Home and Donate are ready."],
-      tl: ["Mas mabilis nang bumukas ang Salapi kapag mabagal ang internet: mas kaunti na ang dina-download ng phone mo bago maging handa ang Home at Donate."],
-      id: ["Salapi kini lebih cepat terbuka di internet lambat: HP kamu mengunduh lebih sedikit sebelum Beranda dan Donasi siap."],
-      vi: ["Salapi nay mở nhanh hơn khi mạng chậm: điện thoại tải ít hơn trước khi Trang chủ và Quyên góp sẵn sàng."],
-    },
-  },
-  {
-    id: 210,
-    date: "2026-12-22",
-    items: {
-      en: ["Settings has Contact support, and on Donate the causes still taking gifts come first."],
-      tl: ["Puwede nang i-contact ang support mula sa Settings, at sa Donate, nauuna na ang mga fundraiser na tumatanggap pa ng donasyon."],
-      id: ["Pengaturan kini punya Hubungi support, dan di Donasi, galang dana yang masih menerima donasi tampil lebih dulu."],
-      vi: ["Cài đặt nay có Liên hệ hỗ trợ, và trong Quyên góp, các mục đích còn nhận quyên góp hiện trước."],
-    },
-  },
-  {
-    id: 209,
-    date: "2026-12-22",
-    items: {
-      en: ["Home now shows its causes sooner when you open Salapi before signing in, most of all on a slow connection."],
-      tl: ["Mas mabilis nang lumalabas ang mga fundraiser sa Home kapag binuksan mo ang Salapi bago mag-sign in, lalo na kapag mabagal ang internet."],
-      id: ["Beranda kini lebih cepat menampilkan galang dana saat kamu membuka Salapi sebelum masuk, terutama di internet lambat."],
-      vi: ["Trang chủ nay hiện các mục đích gây quỹ sớm hơn khi bạn mở Salapi trước khi đăng nhập, nhất là khi mạng chậm."],
-    },
-  },
-  {
-    id: 208,
-    date: "2026-12-22",
-    items: {
-      en: ["Back on a cause returns you to the exact spot you left, below the comments too. The Disaster Vault now fits one screen on shorter phones in every language."],
-      tl: ["Ibinabalik ka na ng Back sa mismong iniwan mong puwesto sa fundraiser, kahit lampas na sa mga komento. Kasya na rin sa isang screen ang Disaster Vault sa mas maiikling phone sa lahat ng wika."],
-      id: ["Tombol Kembali di halaman galang dana kini membawamu tepat ke tempat terakhir, juga di bawah komentar. Disaster Vault kini muat satu layar di HP yang lebih pendek dalam semua bahasa."],
-      vi: ["Nút Quay lại ở trang mục đích nay đưa bạn về đúng chỗ vừa xem, kể cả bên dưới phần bình luận. Disaster Vault nay vừa một màn hình trên điện thoại ngắn hơn ở mọi ngôn ngữ."],
     },
   },
 ];

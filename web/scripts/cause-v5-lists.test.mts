@@ -158,7 +158,7 @@ function landing(setting: string | undefined, v5: Record<string, unknown>[]) {
     wallet_confirmation_intents: [ORGANIZER, GIVER].map(wallet_address => ({ wallet_address, action: "username_send", "payload->>asset": "USDC", consumed_at: "2026-12-24" })) };
   const from = (table: string) => {
     let rows = tables[table];
-    const query = { select: () => query, limit: () => query, not: () => query, abortSignal: () => query, maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+    const query = { select: () => query, limit: () => query, not: () => query, order: () => query, range: () => query, abortSignal: () => query, maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
       eq: (name: string, value: unknown) => { rows = rows.filter(item => item[name] === value); return query; },
       then: (resolve: (answer: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve) };
     return query;
@@ -185,7 +185,7 @@ function landing(setting: string | undefined, v5: Record<string, unknown>[]) {
     "@/lib/server/causeV5Pages": strict("causeV5Pages", { causeV5PageOf: () => ({ location: "Manila", photos: ["https://media.example.test/a.jpg"] }) }),
     "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCausesByCampaign: async (_contract: string, ids: string[]) => ids.map(campaignId => ({ campaignId, media: [] })) }),
     "@/lib/server/causeV2Trending": strict("causeV2Trending", { readCauseV2Trending: async () => null }),
-    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: sdk.StrKey.encodeContract(Buffer.alloc(32, 9)) }, sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
       async readContract(contractId: string, method: string, args: [bigint, number]) {
         if (method === "username_of") return null;
         assert.equal(contractId, IDS.v5);

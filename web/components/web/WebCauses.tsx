@@ -37,8 +37,10 @@ const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: 
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
-export default function WebCauses({ causes, loading, error, onRetry, archiveLinks, forYou, giftAt = "" }: {
+export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "" }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
+  /** A cause could not be read, so the list is short: its totals are left out, as a figure that was not read is. */
+  partial?: boolean;
   /** A signed-in donor's For you picks (lib/for-you.ts), with each card's reason. */
   forYou?: readonly ForYouPick[] | null;
   /** The latest confirmed gift (useLiveGiftAt), so the numbers panel reads its figures again. */
@@ -64,7 +66,8 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
   // the next kind leads and is left out of the chapters.
   const [lead, ...kindChapters] = slots;
   const markOf = (cause: PrototypeCause): CauseMark | undefined => trending.has(cause.id) ? "trending" : almost.has(cause.id) ? "almost" : undefined;
-  const count = (n: number) => webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
+  // A short list gives no count, as it gives no total.
+  const count = (n: number) => partial ? null : webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
 
   // The rail's knob slides to the view picked (Galeri v2.6), measured from the button it sits under.
   const railRef = useRef<HTMLDivElement>(null);
@@ -172,7 +175,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     return <>
       <section className={styles.catHero} style={{ "--tone": copy?.tone ?? FOR_YOU_TONE } as CSSProperties} aria-labelledby="web-causes-cat">
         <div className={styles.catKicker}>
-          <span className={styles.catArt}>{art}</span><b>{label}</b><span>· {count(list.length)}</span>
+          <span className={styles.catArt}>{art}</span><b>{label}</b>{!partial && <span>· {count(list.length)}</span>}
           {!mine && <Link href="/create" className={`${styles.btn} ${styles.btnSoft}`} prefetch={false}><RiAddLine size={16} aria-hidden="true" />{causesCopy(locale, "Start a cause")}</Link>}
         </div>
         <div className={styles.catTop}>
@@ -182,17 +185,17 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
               <span key={index} style={{ "--word": index } as CSSProperties}>{word}</span>])}</h2>
             {copy ? <p>{webCausesCopy(locale, copy.line)}</p> : null}
           </div>
-          <dl className={styles.catStats}>
+          {!partial && <dl className={styles.catStats}>
             {raised ? <div><dt>{webCausesCopy(locale, "Raised so far")}</dt><dd><MoneyFlow value={raised} /></dd></div> : null}
             <div><dt>{webCausesCopy(locale, "Funding now")}</dt><dd>{open.length.toLocaleString("en-US")}</dd></div>
-          </dl>
+          </dl>}
         </div>
         {spot.length > 0 && <WebHighlight key={name} kind="spot" causes={spot} big markOf={markOf}
           head={<><span className={styles.spot}><span className={styles.catArt}>{art}</span>{webCausesCopy(locale, "Spotlight")}</span>
             <span className={styles.sub}>{spot.length > 1 ? webCausesCopy(locale, "Trending first, then closest to goal")
               : webCausesCopy(locale, "The one {name} cause still taking gifts", { name: label })}</span></>} />}
       </section>
-      <h2 className={styles.browse}>{mine ? webCausesCopy(locale, "Your picks") : kind ? `${label} · ${count(list.length)}`
+      <h2 className={styles.browse}>{mine ? webCausesCopy(locale, "Your picks") : kind ? [label, count(list.length)].filter(Boolean).join(" · ")
         : webCausesCopy(locale, "Browse {name} causes", { name: label })}</h2>
       {listed.length ? grid(listed, mine || kind ? null : name) : <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>}
     </>;
@@ -219,7 +222,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     </div>
     : <div key={view} className={styles.view}>{view === ALL ? allView : categoryView(view)}</div>;
 
-  const total = raisedSum(causes);
+  const total = partial ? null : raisedSum(causes);
   // A landing figure still on its way keeps its cell shimmering, so the panel's cells never slide when it comes (they did
   // when the causes came first); one the read did not give is left out.
   const figure = (label: WebCausesPhrase, value: number | null | undefined, icon: string) => value === null ? null
@@ -262,7 +265,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       <dl>
         {total ? <div className={styles.statHero}><dt>{webCausesCopy(locale, "Raised for causes")}</dt>
           <dd><MoneyFlow value={total} /><span className={styles.usdc}><Image src="/home-money/usdc.svg" alt="" width={22} height={22} />USDC</span></dd></div> : null}
-        <div><dt>{causesCopy(locale, "Causes")}</dt><dd><Image src="/landing/assets/icon-causes.webp" alt="" width={58} height={58} />{causes.length.toLocaleString("en-US")}</dd></div>
+        {!partial && <div><dt>{causesCopy(locale, "Causes")}</dt><dd><Image src="/landing/assets/icon-causes.webp" alt="" width={58} height={58} />{causes.length.toLocaleString("en-US")}</dd></div>}
         {figure("Donors", figures ? figures.donors : undefined, "/landing/assets/icon-donors.webp")}
         {figure("Registered organizers", figures ? figures.organizers : undefined, "/landing/assets/icon-organizers.webp")}
       </dl>
@@ -278,7 +281,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
           <span className={styles.knob} style={knob} aria-hidden="true" />
           <ol>{railItems.map((item, index) => <li key={item.key} data-gap={(index === firstKind || index === firstCategory) && index > 0 || undefined}>
             <button type="button" aria-current={view === item.key ? "true" : undefined} onClick={() => choose(item.key)}>
-              <span className={styles.railArt}>{item.art}</span><span>{item.label}</span><b>{item.n}</b>
+              <span className={styles.railArt}>{item.art}</span><span>{item.label}</span>{!partial && <b>{item.n}</b>}
             </button>
           </li>)}</ol>
         </div>
