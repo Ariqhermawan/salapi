@@ -44,7 +44,7 @@ const server = moduleFrom<{
 }, { AbortController, setTimeout, clearTimeout, BigInt, URLSearchParams });
 
 const address = StrKey.encodeEd25519PublicKey(Buffer.alloc(32, 17));
-const feeWallet = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const feeWallet = "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F";
 const account = (overrides: Record<string, unknown> = {}) => ({
   account_id: address,
   sequence: "1",

@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 239,
+    date: "2026-12-25",
+    items: {
+      en: ["On a computer, a cause's popup now shows its four newest gifts with their donors' comments. Its title and a clear Full page button open the cause's page.", "Salapi's fee now shows as one line of 2% on Donate, tips and receipts. For new tips, all of it goes to Salapi and the organizer still gets 98%."],
+      tl: ["Sa computer, ipinapakita na ng popup ng fundraiser ang apat na pinakabagong donasyon at ang mga komento ng donors. Ang pamagat nito at ang malinaw na button para sa buong page ang magbubukas sa page ng fundraiser.", "Iisang linya na lang na 2% ang fee ng Salapi sa Donate, tips at mga resibo. Sa mga bagong tip, sa Salapi napupunta ang buong 2% at 98% pa rin ang sa organizer."],
+      id: ["Di komputer, popup galang dana kini menampilkan empat donasi terbaru beserta komentar donaturnya. Judulnya dan tombol Halaman lengkap yang jelas membuka halaman galang dana itu.", "Biaya Salapi kini tampil sebagai satu baris 2% di Donasi, tip, dan struk. Untuk tip baru, seluruhnya masuk ke Salapi dan penggalang dana tetap menerima 98%."],
+      vi: ["Trên máy tính, cửa sổ của mục đích nay hiện bốn khoản quyên góp mới nhất cùng lời nhắn của người quyên góp. Tiêu đề và nút Trang đầy đủ dễ thấy sẽ mở trang của mục đích đó.", "Phí của Salapi nay hiện thành một dòng 2% ở phần Quyên góp, tip và biên lai. Với tip mới, toàn bộ 2% thuộc về Salapi và người tổ chức vẫn nhận 98%."],
+    },
+  },
+  {
     id: 238,
     date: "2026-12-25",
     items: {

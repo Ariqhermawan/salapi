@@ -2,10 +2,7 @@
 
 // Thank you after a tip (owner pick, POV 7 board G4, 13 Dec 2026): the donation's Thank you template (badge, gift card,
 // Stellar link, doodle, Share and Done), worded for a tip. A USDC tip goes through the tip router (owner decision, 13 Dec
-// 2026): the organizer's 98% and the Disaster Vault's column, as on the donation's card. An XLM tip went whole.
-
-/** The Disaster Vault's piggy bank, as on the donation's Thank you (CauseV2DonationScreen). */
-const VAULT_PIG = "/prototype-ui/disaster-vault-funded-288.webp";
+// 2026): the organizer's 98% and Salapi's 2%, as on the donation's card. An XLM tip went whole.
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RiShareLine } from "@remixicon/react";
@@ -55,9 +52,8 @@ export default function TipThanks({ c, handle, mine, myPhoto, organizerPhoto, am
           <div className={styles.giftFoot}>
             <div><small>{organizerGets ? c("Organizer · 98%") : c("Organizer · 100%")}</small><span><AccountAvatar name={handle} photoUrl={organizerPhoto} size={28} alt="" />
               <b>{organizerGets ? c("Gets {amount}", { amount: organizerGets }) : amount ? c("Gets {amount}", { amount }) : `@${handle}`}</b></span></div>
-            {organizerGets && <div><small>{c("Disaster relief")}</small><span><i aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element -- the vault's own drawing, as on Home */}
-              <img src={VAULT_PIG} alt="" width={42} height={28} /></i><b>{c("Gets 1% of this tip")}</b></span></div>}
+            {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
+            {organizerGets && <div><small>Salapi</small><span><img src="/salapi-mark-prototype.svg" alt="" width={28} height={28} /><b>{c("Gets 2% of this tip")}</b></span></div>}
           </div>
         </figcaption>
       </figure>

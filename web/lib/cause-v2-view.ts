@@ -261,6 +261,14 @@ export function causeDonationShares(split: { gross: bigint | string; vault: bigi
   return { organizer: label(organizer), vault: label(vault), salapi: label(salapi), cause: label(10_000 - organizer - vault - salapi) };
 }
 
+/**
+ * Salapi's one fee (Ariq, 24 and 25 Dec 2026: "Salapi's fee is 2%"). Every cause contract and the tip router take it as two
+ * parts of 1%, `vault` and `salapi`: added in units before a cent or a percent is made of it, so the row says what the two
+ * really pay, never two roundings and never 2% worked out again. Pass the result to causeDonationCents and causeDonationShares.
+ */
+export const oneSalapiFee = <Split extends { vault: bigint | string; salapi: bigint | string }>(split: Split | null) =>
+  split && { ...split, vault: "0", salapi: String(BigInt(split.vault) + BigInt(split.salapi)) };
+
 /** The contract's cap on a cause summary, in UTF-8 bytes; Create fills it with the start of the story. */
 const CAUSE_SUMMARY_MAX_BYTES = 280;
 // The cut drops a split character (up to 3 bytes) and trailing space, so a cut summary lands just under the cap.

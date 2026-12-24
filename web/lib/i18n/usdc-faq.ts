@@ -29,7 +29,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Are there fees?", body: [
         "Salapi pays the network fee for your transactions, up to 100 XLM per transaction, and up to 50 transactions or 200 XLM per wallet every 24 hours. Above that limit, or when Salapi can't cover the fee, the transaction is refused and nothing is sent.",
-        "Sending to an @username has no Salapi fee. Withdraw to a Stellar wallet has a $0.25 Salapi fee. Where Add money or Withdraw offers a local currency, Salapi takes no fee and the test partner keeps about 10%. Donations include 1% for disaster relief, 1% for Salapi and the organizer fee of 0–5%. Tips include 1% for disaster relief and 1% for Salapi.",
+        "Sending to an @username has no Salapi fee. Withdraw to a Stellar wallet has a $0.25 Salapi fee. Where Add money or Withdraw offers a local currency, Salapi takes no fee and the test partner keeps about 10%. Donations to older causes include 1% for disaster relief, 1% for Salapi and the organizer fee of 0–5%. A tip on an organizer's profile pays 2% to Salapi.",
       ] },
       { title: "What are the risks?", body: [], bullets: [
         "Circle, the issuer of USDC, can freeze the USDC at a given address.",
@@ -65,7 +65,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "May bayad ba?", body: [
         "Binabayaran ng Salapi ang network fee ng mga transaksyon mo, hanggang 100 XLM bawat transaksyon, at hanggang 50 transaksyon o 200 XLM bawat wallet kada 24 oras. Lampas sa limit na iyon, o kapag hindi kayang bayaran ng Salapi ang fee, tatanggihan ang transaksyon at walang maipapadala.",
-        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw sa Stellar wallet. Kapag lokal na currency ang nasa Mag-top up o Mag-withdraw, walang fee ng Salapi at mga 10% ang kinukuha ng test partner. Kasama sa donation ang 1% para sa tulong sa sakuna, 1% para sa Salapi at ang 0–5% na organizer fee. Kasama sa tip ang 1% para sa tulong sa sakuna at 1% para sa Salapi.",
+        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw sa Stellar wallet. Kapag lokal na currency ang nasa Mag-top up o Mag-withdraw, walang fee ng Salapi at mga 10% ang kinukuha ng test partner. Kasama sa donation sa mga mas lumang cause ang 1% para sa tulong sa sakuna, 1% para sa Salapi at ang 0–5% na organizer fee. Sa tip sa profile ng organizer, 2% ang para sa Salapi.",
       ] },
       { title: "Ano ang mga panganib?", body: [], bullets: [
         "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address.",
@@ -101,7 +101,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Apakah ada biayanya?", body: [
         "Salapi membayar biaya jaringan transaksimu, sampai 100 XLM per transaksi, dan sampai 50 transaksi atau 200 XLM per wallet per 24 jam. Di atas batas itu, atau saat Salapi tidak bisa menanggung biayanya, transaksi ditolak tanpa terkirim.",
-        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana ke wallet Stellar dipotong biaya Salapi $0.25. Kalau Isi saldo atau Tarik dana menawarkan mata uang lokal, Salapi tidak memotong biaya dan mitra uji mengambil sekitar 10%. Donasi dipotong 1% untuk bantuan bencana, 1% untuk Salapi, dan bagian penggalang dana 0–5%. Tip dipotong 1% untuk bantuan bencana dan 1% untuk Salapi.",
+        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana ke wallet Stellar dipotong biaya Salapi $0.25. Kalau Isi saldo atau Tarik dana menawarkan mata uang lokal, Salapi tidak memotong biaya dan mitra uji mengambil sekitar 10%. Donasi ke galang dana lama dipotong 1% untuk bantuan bencana, 1% untuk Salapi, dan bagian penggalang dana 0–5%. Tip di profil penggalang dana dipotong 2% untuk Salapi.",
       ] },
       { title: "Apa risikonya?", body: [], bullets: [
         "Circle, penerbit USDC, bisa membekukan USDC di alamat tertentu.",
@@ -137,7 +137,7 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
       ] },
       { title: "Có mất phí không?", body: [
         "Salapi trả phí mạng cho các giao dịch của bạn, tối đa 100 XLM mỗi giao dịch, và tối đa 50 giao dịch hoặc 200 XLM mỗi ví trong 24 giờ. Vượt quá giới hạn đó, hoặc khi Salapi không thể trả phí, giao dịch bị từ chối và không có gì được gửi.",
-        "Gửi đến @username không mất phí Salapi. Rút tiền đến ví Stellar mất phí Salapi $0,25. Khi Nạp tiền hoặc Rút tiền có loại tiền địa phương, Salapi không thu phí và đối tác thử nghiệm giữ khoảng 10%. Mỗi khoản quyên góp gồm 1% cho cứu trợ thiên tai, 1% cho Salapi và phí người tổ chức 0–5%. Mỗi khoản tip gồm 1% cho cứu trợ thiên tai và 1% cho Salapi.",
+        "Gửi đến @username không mất phí Salapi. Rút tiền đến ví Stellar mất phí Salapi $0,25. Khi Nạp tiền hoặc Rút tiền có loại tiền địa phương, Salapi không thu phí và đối tác thử nghiệm giữ khoảng 10%. Mỗi khoản quyên góp cho các mục đích gây quỹ cũ gồm 1% cho cứu trợ thiên tai, 1% cho Salapi và phí người tổ chức 0–5%. Tip trên trang của người tổ chức trả 2% cho Salapi.",
       ] },
       { title: "Có những rủi ro gì?", body: [], bullets: [
         "Circle, đơn vị phát hành USDC, có thể đóng băng USDC tại một địa chỉ nhất định.",

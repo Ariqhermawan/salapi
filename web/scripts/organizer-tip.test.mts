@@ -67,9 +67,9 @@ test("the tip screen fits a phone: a header and a Done that name no one, and a c
   assert.match(thanks, /data-testid="tip-done" onClick=\{onDone\}>\{c\("Done"\)\}/);
   assert.match(thanks, /\{amount && <p className=\{styles\.giftAmount\}>/);
   // Owner decision (13 Dec 2026): a USDC tip goes through the tip router, so its card says the organizer's 98% and draws
-  // the disaster relief column, as the donation's does; an XLM tip (sent whole) keeps "Organizer · 100%" and no column.
+  // Salapi's column with its one fee of 2%, as the donation's does; an XLM tip (sent whole) keeps "Organizer · 100%" and no column.
   assert.match(thanks, /organizerGets \? c\("Organizer · 98%"\) : c\("Organizer · 100%"\)/);
-  assert.match(thanks, /\{organizerGets && <div><small>\{c\("Disaster relief"\)\}<\/small>/);
+  assert.match(thanks, /\{organizerGets && <div><small>Salapi<\/small>.*\{c\("Gets 2% of this tip"\)\}/);
   assert.match(screen, /const organizerGets = shown && done\.routed \? formatUsdcList\(tipRouterSplit\(BigInt\(done\.units\)\)\.organizer\) : null;/);
 });
 
@@ -101,18 +101,20 @@ test("the tip screen uses Send's amount card and presets, binds the display choi
   assert.match(screen, /prepareOrganizerTip\(handle, [^\n]+, address, show\)/);
   assert.match(screen, /<strong>\{c\("Tip anonymously"\)\}<\/strong>/);
   // Review is a page on Donate's Review template (owner check, 13 Dec 2026: the same split as Donate, on one screen): You
-  // pay, From the Salapi balance, To @organizer with their photo and what they receive, the vault's and the platform's 1%
+  // pay, From the Salapi balance, To @organizer with their photo and what they receive, Salapi's one fee of 2%
   // (an XLM tip: a free platform fee), and Donate's send line; Confirm sits in the pinned bar.
   assert.doesNotMatch(screen, /WalletSheet/);
   assert.match(screen, /import donate from "\.\/PrototypeDonationScreen\.module\.css";/);
   assert.match(screen, /<div className=\{`\$\{donate\.screen\} \$\{donate\.review\} \$\{styles\.webTip\}`\} data-testid="tip-review" data-tip-screen="review" data-one-page="" \{\.\.\.webAttrs\(web\)\}>/);
   for (const phrase of ['cc("You pay")', 'c("From")', 'cc("Salapi balance")', 'c("To")', "photoUrl={organizerPhoto}", "donate.causeReceives", 'cc("Arrives instantly.")',
-    'routedSplit ? "98%" : "100%"', 'c("Disaster relief")', 'cc("Platform fee")', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
-    '<CtaBar approves={`${review.asset} ${review.units} ${review.routed} ${vaultInfo}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
+    'routedSplit ? "98%" : "100%"', '<strong>Salapi</strong><small>{cc("Platform fee")}</small>', 'formatUsdcExact(routedSplit.vault + routedSplit.salapi)}<small>2%</small>', 'c("Free")', 'cc("You send {usdc} USDC on Stellar Testnet. Network fee · Paid by Salapi."',
+    '<CtaBar approves={`${review.asset} ${review.units} ${review.routed} ${feeInfo}`}><WalletButton busy={pending} disabled={pending || !mineChecked || balanceChecking} onClick={confirmTip}>{c("Confirm tip")}</WalletButton></CtaBar>'])
     assert.ok(screen.includes(phrase), phrase);
-  // The disaster relief i opens Donate's sheet about it with this tip's part, without the cause escrow's line.
-  assert.match(screen, /vaultLabel=\{c\("From this tip"\)\} escrow=\{false\} \/>/);
-  assert.match(read("../components/cause/DonorFeeInfo.tsx"), /\{escrow && <>\{" "\}\{t\("It stays in this cause's escrow/);
+  // Its i opens Donate's platform story: all of a new tip's 2% is Salapi's. Only the receipt of a tip before 25 Dec 2026
+  // says that half of it went to the aid fund.
+  assert.match(screen, /<DonorFeeInfo open=\{feeInfo \? "platform" : null\} onClose=\{\(\) => setFeeInfo\(false\)\} tip="new" \/>/);
+  assert.match(read("../components/cause/DonorFeeInfo.tsx"), /: tip === "new" \? f\("It pays the developers[^"]+"\)\s+: tip \? f\("Half pays the team who build Salapi[^"]+On this earlier tip, the other half goes to Salapi's disaster aid fund\./);
+  assert.match(read("../components/screens/TransferActivityDetail.tsx"), /tip=\{tipParts \? receipt\.tip\?\.vaultUnits === "0" \? "new" : "old" : undefined\}/);
   // The box is the opposite of the saved review's showUsername; without a username it is disabled, with the
   // claim-username hint back to this tip.
   assert.match(screen, /checked=\{mine \? !review\.showUsername : anonymous\} disabled=\{!mine \|\| pending\}/);
@@ -272,11 +274,14 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────
 
 type Row = Record<string, unknown>;
-/** The tip router's fee receivers (its immutable config): the USDC Disaster Vault and Salapi's fee wallet. */
+/** The tip routers' fee receivers (their immutable configs): Salapi's two fee wallets; for the first router (13 to 25 Dec
+ *  2026) the USDC Disaster Vault and Salapi's former fee wallet. */
+const TIP_MAIN = "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F";
+const TIP_SECOND = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 const TIP_VAULT = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
-const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
+const TIP_ROUTER = "CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; /** A tip recorded once the first page of totals is read. */ arriving?: Row; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
   intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
@@ -813,7 +818,7 @@ test("the router's split matches the contract: 1% each, rounded half up, and the
     assert.equal(tip.tipOrganizerUnits(asset, units, router), null, JSON.stringify([asset, units, router]));
 });
 
-test("the tipper's routed tip is one Activity row: the whole tip, with its 1% Vault and 1% Salapi parts; the organizer sees their 98%", async () => {
+test("the tipper's routed tip is one Activity row: the whole tip, with its fee parts, Salapi's alone since 25 Dec 2026; the organizer sees their 98%", async () => {
   const routedTx = preparedFrom(tipper, "11");
   const usdc = (overrides: Partial<WalletActivityItem>) => item({ hash: routedTx.hash, asset: USDC_ACTIVITY_ASSET, ...overrides });
   const toOrganizer = usdc({ id: "9:sac-2", amountStroops: "49000000" });
@@ -827,6 +832,15 @@ test("the tipper's routed tip is one Activity row: the whole tip, with its 1% Va
     ["9:sac-2", "50000000", { anonymous: false, vaultUnits: "500000", salapiUnits: "500000" }],
     ["8:sac-0", "50000000", null],
   ]);
+  // The same tip through today's router: both parts are Salapi's and the Vault got nothing.
+  const toSecond = usdc({ id: "9:sac-0", amountStroops: "500000", counterparty: TIP_SECOND });
+  const toMain = usdc({ id: "9:sac-1", amountStroops: "500000", counterparty: TIP_MAIN });
+  const now = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toMain, toOrganizer, other], owner);
+  assert.deepEqual(plain(now.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),
+    [["9:sac-2", "50000000", { anonymous: false, vaultUnits: "0", salapiUnits: "1000000" }], ["8:sac-0", "50000000", null]]);
+  // Receivers of two different routers are not one tip's fees.
+  const mixed = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toSalapi, toOrganizer], owner);
+  assert.equal(mixed.items.length, 3);
   // A fee transfer missing from the page (or of another amount): no fold, the organizer's part stays a plain tip row.
   const split = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toVault, toOrganizer], owner);
   assert.deepEqual(plain(split.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),

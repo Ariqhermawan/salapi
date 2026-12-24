@@ -10,7 +10,10 @@ import { publicAccountPhotoPath } from "./public-account-photo.ts";
  * - every donor reads Anonymous unless that donation has an opt-in row from the same owner ("Show my @username") AND
  *   the username registry still gives the donating wallet that @username (owner decision, 2 Dec 2026);
  * - no wallet address, owner id or transaction hash leaves the server: a donation's `id` is its place in its cause's
- *   list ("1", "2"), and its time is the confirmed time in Unix seconds, never later than the ledger clock;
+ *   list ("1", "2"), and its time is the confirmed time in Unix seconds, never later than the ledger clock. Only the web
+ *   popup, which asks for more rows of one cause, gets each row under its transaction hash, an Anonymous donor's too: its
+ *   donor's comment is found by it (lib/cause-donor-comments.ts). The cause page's own data already holds that hash, but
+ *   Activity shows it only for a donor shown by @username (CauseActivityFeed.tsx), and the popup shows it for nobody;
  * - at most two donations per cause, at most eight causes, in the order the caller gave (Home's order);
  * - a donor shown by @username also carries their public profile photo, addressed by @username (never by wallet);
  *   an Anonymous donor never gets a photo (lib/public-account-photo.ts).
@@ -77,16 +80,16 @@ export function causeV2TickerOpen(campaign: CauseV2TickerCampaign | null, id: st
 
 /** The public rows for the causes given, from rows already read. Pure. */
 export function causeV2TickerCauses(ids: readonly string[], operations: ReadonlyMap<string, unknown[]>, displays: unknown,
-  wallets: unknown, registered: ReadonlyMap<string, string | null>, now: bigint): CauseV2TickerCause[] {
+  wallets: unknown, registered: ReadonlyMap<string, string | null>, now: bigint, perCause = HOME_TICKER_PER_CAUSE): CauseV2TickerCause[] {
   const causes: CauseV2TickerCause[] = [];
   for (const id of ids.slice(0, HOME_TICKER_CAUSES)) {
     const rows = causeV2DonationRows(id, operations.get(id) ?? [], displays, wallets, wallet => registered.get(wallet) ?? null)
-      .slice(0, HOME_TICKER_PER_CAUSE);
+      .slice(0, perCause);
     if (!rows.length) continue;
     causes.push({ id, recentDonors: rows.map((row, index): CauseV2TickerDonation => {
       const seconds = BigInt(Math.floor(Date.parse(row.confirmedAt) / 1000));
       return {
-        id: String(index + 1), amountStroops: row.grossStroops, createdAt: (seconds < now ? seconds : now).toString(),
+        id: perCause > HOME_TICKER_PER_CAUSE ? row.transactionHash : String(index + 1), amountStroops: row.grossStroops, createdAt: (seconds < now ? seconds : now).toString(),
         display: row.donor ? { kind: "public_handle", handle: row.donor.slice(1) } : { kind: "anonymous" },
       };
     }) });
@@ -118,14 +121,16 @@ function namedCandidates(rows: unknown[], displays: unknown[], wallets: unknown[
 /**
  * The strip's page for the requested causes. Causes that are not open are left out. A failed Stellar or donation read
  * throws (the route answers 503 and Home leaves the strip out); a failed opt-in, wallet or registry read only leaves
- * those donors Anonymous, the safe default. `key`: the namespace the causes are in.
+ * those donors Anonymous, the safe default. `key`: the namespace the causes are in. `perCause`: more rows, for one
+ * cause's popup.
  */
-export async function readCauseV2TickerPage(ids: readonly string[], reads: CauseV2TickerReads, key: CauseRouteKey = "v2"): Promise<CauseV2TickerPage> {
+export async function readCauseV2TickerPage(ids: readonly string[], reads: CauseV2TickerReads, key: CauseRouteKey = "v2",
+  perCause = HOME_TICKER_PER_CAUSE): Promise<CauseV2TickerPage> {
   const wanted = ids.slice(0, HOME_TICKER_CAUSES);
   const { now, campaigns } = await reads.campaigns(wanted);
   if (typeof now !== "bigint" || now <= 0n) throw new Error("Cause v2 clock is unavailable.");
   const open = wanted.filter((id, index) => causeV2TickerOpen(campaigns[index] ?? null, id, now, key));
-  const lists = await Promise.all(open.map(id => reads.operations(id, HOME_TICKER_ROWS_READ)));
+  const lists = await Promise.all(open.map(id => reads.operations(id, HOME_TICKER_ROWS_READ - HOME_TICKER_PER_CAUSE + perCause)));
   const operations = new Map(open.map((id, index) => [id, Array.isArray(lists[index]) ? lists[index] : []]));
   const rows = [...operations.values()].flat();
   const hashes = [...new Set(rows.flatMap(row => record(row) && typeof row.transaction_hash === "string" ? [row.transaction_hash] : []))];
@@ -148,7 +153,7 @@ export async function readCauseV2TickerPage(ids: readonly string[], reads: Cause
       registered.set(wallet, typeof username === "string" && USERNAME.test(username) ? username : null);
     }));
   }
-  const causes = causeV2TickerCauses(open, operations, displays, wallets, registered, now);
+  const causes = causeV2TickerCauses(open, operations, displays, wallets, registered, now, perCause);
   // Photos only for donors shown by @username: each handle maps back to the wallet the registry verified above, and the
   // URL names the @username, never the wallet.
   const photos = await versions;

@@ -22,6 +22,9 @@ import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderGasFeePanel } from "@/lib/admin-gas-fee";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
+import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, renderFeeWalletsPanel, type FeeMoveProblem } from "@/lib/admin-fee-wallets";
+import { loadFeeWallets } from "@/lib/server/adminFeeWallets";
+import { confirmFeeWalletMove, prepareFeeWalletMove, readFeeWalletMove } from "@/lib/server/feeWalletMoves";
 import { renderRampPanel } from "@/lib/admin-ramp";
 import { loadAdminRamp } from "@/lib/server/adminRamp";
 import { adminFeedbackFilter, adminFeedbackUrl, renderFeedbackInbox } from "@/lib/admin-feedback-view";
@@ -69,6 +72,16 @@ export async function GET(request: Request): Promise<Response> {
       const offset = offsetText && /^\d{1,4}$/.test(offsetText) ? Number(offsetText) : 0;
       const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
       return new Response(renderAdminDocument("Gas fee · Salapi Admin", renderGasFeePanel(viewer, await loadGasFeeData(offset))), { headers: HEADERS });
+    }
+    if (params.get("section") === "fee-wallets") {
+      // Salapi's fee wallets: what they collected and hold (lib/server/adminFeeWallets.ts), and one move with ?move=<id>.
+      const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+      const asked = params.get("notice"), problem = isFeeMoveProblem(asked) ? asked : undefined, moveId = params.get("move");
+      if (moveId !== null) {
+        const move = await readFeeWalletMove(moveId);
+        return new Response(renderAdminDocument("Pemindahan · Salapi Admin", renderFeeMove(viewer, move, new Date(), problem)), { status: move ? 200 : 404, headers: HEADERS });
+      }
+      return new Response(renderAdminDocument("Wallet fee · Salapi Admin", renderFeeWalletsPanel(viewer, await loadFeeWallets(), { problem })), { headers: HEADERS });
     }
     if (params.get("section") === "ramp") {
       // Orders of Add money and Withdraw in a local currency, read-only (lib/server/adminRamp.ts).
@@ -246,7 +259,7 @@ export async function POST(request: Request): Promise<Response> {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const length = Number(request.headers.get("content-length") ?? 0);
   const section = requestUrl.searchParams.get("section");
-  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments")
+  if (origin !== requestUrl.origin || (section !== "cause-reports" && section !== "cause-reviews" && section !== "feedback" && section !== "cause-comments" && section !== "fee-wallets")
     || contentType !== "application/x-www-form-urlencoded" || !Number.isSafeInteger(length) || length > 4096)
     return new Response("Bad Request", { status: 400, headers: HEADERS });
 
@@ -256,6 +269,23 @@ export async function POST(request: Request): Promise<Response> {
     if (!body) return new Response("Bad Request", { status: 400, headers: HEADERS });
     fields = new URLSearchParams(new TextDecoder("utf-8", { fatal: true }).decode(body));
   } catch { return new Response("Bad Request", { status: 400, headers: HEADERS }); }
+  if (section === "fee-wallets") {
+    // Two steps: Prepare saves a move for review, Confirm sends that one, once (lib/server/feeWalletMoves.ts).
+    const go = (move?: string, problem?: FeeMoveProblem) => new Response(null, { status: 303, headers: { ...HEADERS,
+      Location: new URL(adminFeeWalletsUrl(move, problem), requestUrl).href } });
+    const one = (name: string) => fields.get(name) ?? "", step = one("step");
+    const known = step === "confirm" ? ["step", "move"] : ["step", "wallet", "destination", "memo", "amount", "all"];
+    if (step !== "prepare" && step !== "confirm" || [...fields.keys()].some(key => !known.includes(key) || fields.getAll(key).length !== 1))
+      return new Response("Bad Request", { status: 400, headers: HEADERS });
+    if (step === "confirm") return go(one("move"), await confirmFeeWalletMove(access.userId, one("move")) ?? undefined);
+    const form = { wallet: one("wallet"), destination: one("destination"), memo: one("memo"), amount: one("amount"), all: one("all") === "1" };
+    const prepared = await prepareFeeWalletMove(access.userId, form);
+    if (prepared.ok) return go(prepared.id);
+    // Shown at once instead of after a redirect, so nothing typed is lost.
+    const viewer = { viewerId: access.userId, viewerEmail: access.email, appUrl: APP_URL };
+    return new Response(renderAdminDocument("Wallet fee · Salapi Admin", renderFeeWalletsPanel(viewer, await loadFeeWallets(), { problem: prepared.problem, form })),
+      { status: 422, headers: HEADERS });
+  }
   if (section === "feedback") {
     const back = (notice: "updated" | "unavailable") => new Response(null, { status: 303, headers: { ...HEADERS,
       Location: new URL(adminFeedbackUrl(adminFeedbackFilter(requestUrl.searchParams), notice), requestUrl).href } });

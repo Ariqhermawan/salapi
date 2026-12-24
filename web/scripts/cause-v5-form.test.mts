@@ -214,10 +214,11 @@ test("nothing on a Cause v5's screens names the Vault, disaster relief or a 1% p
     assert.deepEqual([slides.length, slides[story.organizerStoryStart.platform].title], [older.length - 1, c("2% keeps Salapi going")], locale);
     const { story: first, cause, organizer } = story.organizerStoryStart;
     assert.deepEqual([first, organizer].map(start => slides[start].art), [first, organizer].map(start => older[start].art), locale);
-    // The older drawing has a coin on its way to the disaster fund's safe.
+    // The first drawing had a coin on its way to the disaster fund's safe.
     assert.match(slides[cause].art, /story-split-v5\.png$/, locale);
-    // Every other cause still pays 1% and 1%.
-    assert.match(JSON.stringify(older), /1%.*1%/, locale);
+    // Every other cause pays the same 2%, and its story still says where the other half of it goes.
+    assert.ok(older.some(slide => slide.title === c("The other half is for disaster aid")), locale);
+    assert.doesNotMatch(JSON.stringify(older), /(?<![\d.])1\s?%/, locale);
     // What nobody takes in the year refunds are open is Salapi's, and the card, Learn and Terms say so.
     assert.match(causeV5RefundCopy(locale)("Take it by {date}. After that, it goes to Salapi."), /\{date\}.*Salapi\.$/, locale);
     for (const last of [guides[2].body[1], terms.paragraphs[2]]) assert.match(last, /Salapi\.$/, locale);

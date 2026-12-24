@@ -56,7 +56,7 @@ const copy = {
   // A gift's parts, as on donate Review: the share of the gift is printed under each amount.
   organizerFee: ["Organizer fee", "Organizer fee", "Bagian penggalang dana", "Phí người tổ chức"],
   platformFee: ["Platform fee", "Platform fee", "Biaya platform", "Phí nền tảng"],
-  // A tip through the tip router (13 Dec 2026): the organizer's 98%, then the 1% Vault and 1% platform rows.
+  // A tip through the tip router (13 Dec 2026): the organizer's 98%, then Salapi's one fee of 2%.
   organizerGets: ["Organizer gets", "Matatanggap ng organizer", "Diterima penggalang dana", "Người tổ chức nhận"],
   feeHeld: ["Fee shares stay in the cause's escrow until a stage is paid out.", "Nasa escrow muna ng cause ang mga fee hanggang ma-pay out ang isang stage.", "Bagian biaya ditahan di escrow galang dana sampai satu tahap dicairkan.", "Phần phí được giữ trong escrow của mục đích cho đến khi một giai đoạn được chi trả."],
   amount: ["Amount", "Halaga", "Jumlah", "Số tiền"],
@@ -116,7 +116,7 @@ const copy = {
   close: ["Close", "Isara", "Tutup", "Đóng"],
   giftAmount: ["I gave {amount}", "Nagbigay ako ng {amount}", "Aku donasi {amount}", "Tôi đã góp {amount}"],
   giftTo: ["to {title}", "sa {title}", "untuk {title}", "cho {title}"],
-  giftVault: ["Includes {amount} for disaster relief", "Kasama ang {amount} para sa tulong sa sakuna", "Termasuk {amount} untuk bantuan bencana", "Gồm {amount} cho cứu trợ thiên tai"],
+  giftFee: ["Includes {amount} for Salapi’s fee", "Kasama ang {amount} na fee ng Salapi", "Termasuk {amount} untuk biaya Salapi", "Gồm {amount} phí của Salapi"],
   // An XLM receipt's dollars at its transaction time (PR-13, DESIGN.md §1.4), never today's price. CoinGecko is a name.
   valueOnDate: ["Value on {date} · CoinGecko", "Halaga noong {date} · CoinGecko", "Nilai pada {date} · CoinGecko", "Giá trị ngày {date} · CoinGecko"],
   // A USDC viewer's earlier XLM movement with no dollar price from its time: never its XLM in place of the dollars

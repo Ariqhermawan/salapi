@@ -5,6 +5,7 @@ import { GIVE_NOW, giveView } from "../lib/cause-v5-give-preview.ts";
 import { DISASTER_SHOWCASES } from "../lib/disaster-showcase.ts";
 import { localizeSeedCampaign, SEED_CAUSE_CONTENT } from "../lib/i18n/cause-seed-content.ts";
 import { localizeQuickStory, quickStoryFeeBps, quickStoryFrom, readQuickStory, storyParagraphs } from "../lib/web-quick-story.ts";
+import { CAUSE_POPUP_ROWS } from "../lib/home-campaigns.ts";
 import { readWebCauseV5, readWebCauseV5Gifts } from "../lib/web-cause-v5.ts";
 
 // Quick donate's story mode (Galeri v2.6): the story and recipient come from the metadata a cause committed on Stellar.
@@ -94,9 +95,11 @@ test("the popup reads a Cause v5 by its id: the open cause, its newest gifts and
   const cause = await readWebCauseV5("v5-1");
   assert.deepEqual([cause?.id, cause?.goal, cause?.netTotal, cause?.organizer?.handle, cause?.donorCount], ["v5-1", "3000000000", "1200000000", "miraluz", 9]);
   assert.equal(cause?.morePhotos?.length, 2);
-  // Two gifts at most, newest first; a donor who did not choose to be named is Anonymous.
+  // Two gifts at most, newest first; a donor who did not choose to be named is Anonymous. The web popup asks for four and
+  // gets the three there are, each under the hash its donor's comment names.
   const gifts = await readWebCauseV5Gifts("v5-1");
   assert.deepEqual(gifts.map(gift => [gift.display.kind === "public_handle" ? gift.display.handle : null, gift.amountStroops]), [["anaruiz", "200000000"], [null, "500000000"]]);
+  assert.deepEqual((await readWebCauseV5Gifts("v5-1", "", CAUSE_POPUP_ROWS)).map(gift => gift.id), (giveView("open").gifts ?? []).map(gift => gift.hash));
   const story = await readQuickStory("v5-1");
   assert.deepEqual([story?.title, story?.organizerFeeBps, story?.beneficiary], ["Solar lamps for Sitio Malinis", 500, null]);
   assert.equal(asked, 1);

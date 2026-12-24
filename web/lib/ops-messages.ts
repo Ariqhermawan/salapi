@@ -104,6 +104,35 @@ export function causeReportAlert(input: CauseReportAlert): string {
   ].join("\n");
 }
 
+export type FeeWalletMoveAlert = {
+  id: string;
+  wallet: string;
+  /** Exact USDC, as text. */
+  amount: string;
+  destination: string;
+  username: string | null;
+  actorId: string;
+  status: string;
+  hash: string | null;
+  at: Date;
+};
+
+/** A move out of a Salapi fee wallet that left the admin panel: landed, not landed, or nobody can say yet. */
+export function feeWalletMoveAlert(input: FeeWalletMoveAlert): string {
+  return [
+    `<b>${input.status === "done" ? "💸 WALLET FEE DIPINDAHKAN" : input.status === "failed" ? "⚠️ PEMINDAHAN WALLET FEE GAGAL" : "❓ PEMINDAHAN WALLET FEE BELUM JELAS"}</b>`,
+    "",
+    `Jumlah: ${escapeTelegram(input.amount)} USDC`,
+    `Dari: ${escapeTelegram(input.wallet)}`,
+    `Ke: ${input.username ? `@${escapeTelegram(input.username)} · ` : ""}<code>${escapeTelegram(input.destination)}</code>`,
+    `Admin: <code>${escapeTelegram(input.actorId)}</code>`,
+    ...(input.status === "failed" ? ["Uang tidak berpindah."] : input.status === "done" ? [] : ["Statusnya diperiksa lagi dari hash yang sama. Jangan kirim pengganti."]),
+    ...(input.hash ? ["", `https://stellar.expert/explorer/testnet/tx/${escapeTelegram(input.hash)}`] : []),
+    "",
+    `🕒 ${wibTime(input.at)} · https://admin.salapi.app/?section=fee-wallets&amp;move=${escapeTelegram(input.id)}`,
+  ].join("\n");
+}
+
 /** A cause whose money an open report holds, and the days left until day 23. Null days: that cause could not be read; below
  *  zero: past day 23, so nothing is held although the report is still open. The rest is only set on a Cause v5 cause, where a
  *  report holds the proof that unlocks the fee and tips. `stopped`: the team's review also stops its withdrawals, on no day

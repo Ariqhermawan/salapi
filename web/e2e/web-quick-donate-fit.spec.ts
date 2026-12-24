@@ -292,3 +292,237 @@ for (const [width, height, locale] of [...SHORT, [1366, 580, "tl"], [1280, 560, 
     await check("Sign-in gate");
   });
 }
+
+// Ariq, 25 Dec 2026: the popup's Recent donations show the four newest gifts, not the strip's two, each with its donor's
+// comment; a long name gives way to the amount and the date; the title and Full page are links in both modes. With the
+// longest title (90) and usernames (32) and in every language, nothing on the photo side overlaps or is cut: a low window
+// shows fewer rows. Opened from the welcome, as a guest has it.
+const LONG_TITLE = "Rebuild the reading corner and the leaking roof of our barangay school in Catbalogan Samar";
+const gift = (n: number) => String(n).repeat(64);
+const COMMENT = "Our family gave what we could this month, and we hope the children have their new reading corner before the rain comes back. ".repeat(2).trim();
+const comment = (n: number, text: string, now: number) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, transactionHash: gift(n), by: null, photoUrl: null, text,
+  createdAt: new Date((now - n * 3600) * 1000).toISOString() });
+/** Four gifts of cause `id` as its popup asks for them, with three comments, one on an older gift; `held` until released. */
+async function gifts(page: Page, baseURL: string, theme: string, locale: string, id: string, comments = true) {
+  const now = Math.floor(Date.now() / 1000), asked: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>(done => { release = done; });
+  await harness(page, baseURL, theme, locale, { causeDonorComments: { ok: true, more: false,
+    comments: comments ? [comment(1, COMMENT, now), comment(3, "For my lola.", now), comment(9, "An older gift's comment.", now)] : [] } });
+  await page.route("**/api/public/cause-campaign-v3/recent-donations*", async route => {
+    const url = new URL(route.request().url());
+    // Home's and the welcome's strips ask without `rows`, and keep their two.
+    if (!url.searchParams.has("rows")) return route.fulfill({ json: { ok: true, page: { now: String(now), causes: [] } } });
+    asked.push(url.searchParams.toString().replace(/&at=\d+/, ""));
+    await held;
+    await route.fulfill({ json: { ok: true, page: { now: String(now), causes: [{ id, recentDonors: [1, 2, 3, 4].map(n => ({ id: gift(n),
+      amountStroops: n === 1 ? "12345670000000" : "100000000", createdAt: String(now - n * 3600 * 9),
+      display: n === 2 ? { kind: "anonymous" } : { kind: "public_handle", handle: `a_very_long_username_for_a_donor`.slice(0, 31) + n } })) }] } } }).catch(() => {});
+  });
+  return { asked, release };
+}
+
+/** The popup as a guest opens it from the welcome, over a cause with the longest title and three photos; its gifts wait. */
+async function popupFromWelcome(page: Page, baseURL: string, theme: string, locale: string) {
+  const { asked, release } = await gifts(page, baseURL, theme, locale, "14");
+  await page.context().addCookies([{ name: "salapi_e2e_welcome", value: "1", url: baseURL }]);
+  const now = Math.floor(Date.now() / 1000), photos = ["barangay-library", "bohol-clinic-day", "arisan-banjir-jakarta"].map(name => `/circles/generated/${name}.png`);
+  await page.route("**/api/public/cause-campaign-v3/catalog*", route => route.fulfill({ json: { ok: true, role: "current", listed: true, page: {
+    contractId: "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD", now: String(now), nextOffset: null, causes: [{ id: "14", title: LONG_TITLE, category: "Community",
+      summary: "Books.", creatorWallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", creatorUsername: "adityapratama", location: "Catbalogan, Samar, Philippines",
+      coverSrc: photos[0], media: photos.map((url, index) => ({ url, type: "image", sha256: String(index).repeat(64), cover: index === 0 })),
+      createdAt: String(now - 86_400), fundingDeadline: String(now + 19 * 86_400), goal: "14500000000", goalUsdCents: 145_000, total: "7026600000", netTotal: "7026600000", donorCount: 44,
+      recentDonorCount: 5, ratings: { count: 0, sum: 0 }, state: "Funding", paused: false, recurring: false }] } } }));
+  await page.goto("/app");
+  const popup = page.getByTestId("web-quick-donate");
+  await expect(page.getByTestId("welcome-cause-title")).toBeVisible({ timeout: 15_000 });
+  expect(asked, "nothing is read before the popup is open").toEqual([]);
+  await expect(async () => {
+    if (!await popup.isVisible()) await page.getByTestId("welcome-cause-title").click({ timeout: 2_000 });
+    await expect(popup).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  return { asked, release, popup };
+}
+
+const POPUP_SIZES = [[1024, 768], [1280, 720], [1440, 900], [1920, 1080], [1366, 600]] as const;
+for (const [index, [width, height]] of POPUP_SIZES.entries()) {
+  test(`the photo side keeps its title, four gifts, their comments and both buttons whole at ${width} × ${height}`, async ({ page, baseURL }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const [step, locale] of ["en", "id", "tl", "vi"].entries()) {
+      const theme = (step + index) % 2 ? "dark" : "light";
+      await page.context().clearCookies();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const { asked, release, popup } = await popupFromWelcome(page, baseURL!, theme, locale);
+      const title = popup.getByTestId("web-quick-title"), at = () => title.evaluate(link => { const h2 = link.parentElement!;
+        return [h2.offsetTop + h2.parentElement!.offsetTop, h2.offsetHeight]; });
+      await expect.poll(() => asked).toEqual(["ids=14&rows=4"]);
+      // The arriving box rises over the title: the title and what is under it hold still.
+      const foot = () => title.evaluate(link => Math.round(link.closest("section")!.getBoundingClientRect().bottom - link.getBoundingClientRect().bottom));
+      const before = [await foot(), (await at())[1]];
+      release();
+      const box = popup.getByTestId("web-quick-recent").first();
+      await expect(box).toBeVisible();
+      expect([await foot(), (await at())[1]], `${locale}: the title moved`).toEqual(before);
+      const look = await box.evaluate(node => {
+        const side = node.closest("section[data-mode]")!, rect = (element: Element) => element.getBoundingClientRect();
+        const copy = node.parentElement!, chips = copy.previousElementSibling!;
+        return { chips: rect(chips).bottom, copy: [rect(copy).top, rect(copy).bottom], side: [rect(side).top, rect(side).bottom, rect(side).right],
+          parts: [...copy.children].map(part => [rect(part).top, rect(part).bottom, rect(part).right]),
+          rows: [...node.querySelectorAll("li")].filter(row => !row.hidden).map(row => { const [name, sum, time] = ["b", "em", "time"].map(tag => rect(row.querySelector(tag)!));
+            const said = row.querySelector("button");
+            return { edge: rect(node).right, name: name.width, sum: [sum.left, sum.right], line: rect(row.children[1]).right, time: [time.left, time.right], said: said ? rect(said).height : 0 }; }) };
+      });
+      const where = `${locale}, ${theme}`;
+      expect(look.copy[0], `${where}: the words run into the category`).toBeGreaterThanOrEqual(look.chips - 1);
+      expect(look.copy[1], `${where}: the words run past the photo`).toBeLessThanOrEqual(look.side[1] + 1);
+      look.parts.forEach(([top, , right], part) => {
+        if (part) expect(top, `${where}: part ${part} covers the one above it`).toBeGreaterThanOrEqual(look.parts[part - 1][1] - 1);
+        expect(right, `${where}: part ${part} is cut`).toBeLessThanOrEqual(look.side[2]);
+      });
+      expect(look.rows.length, `${where}: rows`).toBeGreaterThanOrEqual(height > 780 ? 4 : height > 700 ? 3 : 1);
+      for (const row of look.rows) {
+        expect(row.name, `${where}: the name is gone`).toBeGreaterThan(24);
+        expect(row.sum[1], `${where}: the amount is cut`).toBeLessThanOrEqual(row.line + 1);
+        expect(row.time[0], `${where}: the date covers the amount`).toBeGreaterThanOrEqual(row.line);
+        expect(row.time[1], `${where}: the date is cut`).toBeLessThanOrEqual(row.edge);
+        expect(row.said, `${where}: a comment takes one line`).toBeLessThanOrEqual(26);
+      }
+    }
+  });
+}
+
+test("a tap on the gifts turns no photo; a swipe, from them too, and the arrow keys do", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { release, popup } = await popupFromWelcome(page, baseURL!, "light", "en");
+  release();
+  const box = popup.getByTestId("web-quick-recent").first(), photo = (n: number) => popup.getByRole("region", { name: `Photo ${n} of 3` });
+  await expect(box).toBeVisible();
+  for (const n of [0, 1, 3]) await box.locator("li").nth(n).click({ position: { x: 240, y: 12 } });
+  await box.locator("header").click();
+  await expect(photo(1)).toBeVisible();
+  // Beside the box a tap still steps on.
+  const side = (await photo(1).boundingBox())!;
+  await page.mouse.click(side.x + side.width - 40, side.y + 150);
+  await expect(photo(2)).toBeVisible();
+  const from = (await box.boundingBox())!;
+  await page.mouse.move(from.x + 300, from.y + 52);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 60, from.y + 52, { steps: 6 });
+  await page.mouse.up();
+  await expect(photo(3)).toBeVisible();
+  await expect(popup).toBeVisible();
+  await photo(3).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(photo(2)).toBeVisible();
+});
+
+test("a comment opens the story at its gift, Comments at the comments, and See all comments closes the popup", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const { asked, release } = await gifts(page, baseURL!, "light", "en", "90001");
+  release();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openQuickDonate(page);
+  const popup = page.getByTestId("web-quick-donate"), story = popup.getByTestId("web-quick-story"), side = popup.locator("section[data-mode]");
+  const box = popup.getByTestId("web-quick-recent").first();
+  expect(new Set(asked)).toEqual(new Set(["ids=90001&rows=4"]));
+  await expect(box.locator("li:visible")).toHaveCount(4);
+  await expect(box.getByTestId("web-quick-comments")).toHaveText("Comments (3)");
+
+  // Its gift, whole: the comment that had one line over the photos.
+  const line = box.getByRole("button", { name: COMMENT });
+  await expect(line).toHaveAttribute("title", COMMENT);
+  await line.click();
+  await expect(side).toHaveAttribute("data-mode", "story");
+  const gave = story.locator(`li[data-gift="${gift(1)}"]`);
+  await expect(gave).toBeFocused();
+  await expect(gave.getByText(COMMENT)).toBeInViewport({ ratio: 1 });
+
+  await popup.getByRole("button", { name: "Photos", exact: true }).click();
+  await box.getByTestId("web-quick-comments").click();
+  const all = story.getByRole("link", { name: "See all comments" });
+  await expect(all).toBeInViewport({ ratio: 1 });
+  await expect(story.getByText("An older gift's comment.")).toBeInViewport({ ratio: 1 });
+  // Only the story scrolls, never the side it is in (its words, still on their way back, moved it by 2 px).
+  expect(await side.evaluate(node => node.scrollTop)).toBe(0);
+
+  // Read full story still opens at the top.
+  await popup.getByRole("button", { name: "Photos", exact: true }).click();
+  await popup.getByTestId("web-quick-read-story").click();
+  await expect.poll(() => story.evaluate(node => node.scrollTop)).toBe(0);
+  await story.getByRole("button", { name: "Comments (3)" }).click();
+  await all.click();
+  await expect(page).toHaveURL(/\/cause\/v3-90001\?tab=activity$/);
+  await expect(popup).toHaveCount(0);
+
+  // On that page itself only the query could change, so the popup has to close by itself.
+  await expect(async () => {
+    await page.locator("a[data-quick-donate]:visible").first().click();
+    await expect(popup).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await popup.getByTestId("web-quick-comments").first().click();
+  await all.click();
+  await expect(popup).toHaveCount(0);
+  await expect(page).toHaveURL(/\/cause\/v3-90001\?tab=activity$/);
+});
+
+// 25 Dec 2026: X, Esc and a click outside wait while a gift is on its way, but the popup's links opened their page and took
+// the donation frame with them. Nothing is sent here: the frame only carries the mark its screen has while it sends.
+test("while a gift is being sent the title, Full page and View profile leave the popup and its frame alone", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await harness(page, baseURL!, "light");
+  // The CI build has no Supabase, so every popup is a guest's: name a project and hold its session cookie.
+  await page.context().addCookies([{ name: "sb-e2e-harness-auth-token", value: "held", url: baseURL! }]);
+  await page.addInitScript(() => {
+    const Native = URL;
+    window.URL = class extends Native { constructor(url: string | URL, base?: string | URL) { super(url === "" && base === undefined ? "https://e2e-harness.supabase.co" : url, base); } };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app");
+  const popup = page.getByTestId("web-quick-donate"), frame = popup.locator('iframe[data-web-popup="donate"]');
+  await expect(async () => {
+    if (!await popup.isVisible()) await page.getByTestId("web-lead-donate").first().click({ timeout: 2_000 });
+    await expect(frame).toBeAttached({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(popup.frameLocator('iframe[data-web-popup="donate"]').getByTestId("cause-v2-donation-amount")).toBeVisible({ timeout: 30_000 });
+  const mark = (on: boolean) => frame.evaluate((node, sending) => {
+    const { body } = (node as HTMLIFrameElement).contentDocument!;
+    if (!sending) return body.querySelector("[data-e2e-sending]")!.remove();
+    const sign = body.ownerDocument.createElement("i");
+    sign.dataset.testid = "cause-v2-donate-sending";
+    sign.dataset.e2eSending = "";
+    body.append(sign);
+  }, on);
+  await mark(true);
+  await expect(popup.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
+  for (const id of ["web-quick-title", "web-quick-full-page", "web-quick-organizer"]) await popup.getByTestId(id).click({ timeout: 5_000 });
+  // A new tab takes nothing with it.
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), popup.getByTestId("web-quick-title").click({ modifiers: ["ControlOrMeta"] })]);
+  await tab.close();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(popup).toBeVisible();
+  // Still the same frame, never loaded again.
+  await expect(popup.frameLocator('iframe[data-web-popup="donate"]').locator("[data-e2e-sending]")).toBeAttached();
+  // The gift is through: the title opens the page again.
+  await mark(false);
+  await popup.getByTestId("web-quick-title").click();
+  await expect(page).toHaveURL(/\/cause\/v3-90001$/);
+  await expect(popup).toHaveCount(0);
+});
+
+test("a cause with no comments shows none, and says nothing about them", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  const { release } = await gifts(page, baseURL!, "dark", "en", "90001", false);
+  release();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openQuickDonate(page);
+  const popup = page.getByTestId("web-quick-donate");
+  await expect(popup.getByTestId("web-quick-recent").first().locator("li:visible")).toHaveCount(4);
+  await expect(popup.getByTestId("web-quick-comments")).toHaveCount(0);
+  await popup.getByTestId("web-quick-read-story").click();
+  await expect(popup.getByTestId("web-quick-recent").last().locator("li")).toHaveCount(4);
+  await expect(popup.getByText("See all comments")).toHaveCount(0);
+});
