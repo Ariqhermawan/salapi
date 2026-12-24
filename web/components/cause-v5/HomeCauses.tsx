@@ -7,6 +7,7 @@ import { RiHeart3Line } from "@remixicon/react";
 import MediaImage from "@/components/ui/MediaImage";
 import { withdrawSplit } from "@/lib/cause-v5-money";
 import type { CauseV5HomeRow } from "@/lib/cause-v5-view";
+import { causeV5Held } from "@/lib/owned-cause-step";
 import { formatUsdcList } from "@/lib/usdc-money";
 import { useCauseV5 } from "./parts";
 import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
@@ -16,15 +17,19 @@ import styles from "./HomeCauses.module.css";
 const SHOWN = 3;
 
 /** `rows` is null while they are read: its places shimmer and no $0.00 is drawn. `total` counts every cause of this
- *  organizer, the earlier kinds too, so "See all" shows whenever Your causes holds more than this list. */
-export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | null; total: number }) {
+ *  organizer, the earlier kinds too, so "See all" shows whenever Your causes holds more than this list, and while `total`
+ *  is not known (null): no number is made up. */
+export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | null; total: number | null }) {
   const { t } = useCauseV5();
   const has = (row: CauseV5HomeRow) => BigInt(row.withdrawableUnits) > 0n;
+  const toWithdraw = (row: CauseV5HomeRow) => formatUsdcList(has(row) ? withdrawSplit(BigInt(row.withdrawableUnits), row.organizerFeeBps).toCause : 0n);
+  // The team is reviewing a report on it: its page says so, and the server refuses the withdrawal.
+  const onHold = (row: CauseV5HomeRow) => has(row) && causeV5Held(row).withdraw;
   const shown = rows && [...rows.filter(has), ...rows.filter(row => !has(row))].slice(0, SHOWN);
   return <section className={styles.causes} aria-labelledby="home-your-causes" aria-busy={rows === null || undefined} data-testid="home-your-causes">
     <div className={styles.heading}>
       <h2 id="home-your-causes">{t("Money for your causes")}</h2>
-      {shown && total > shown.length ? <Link prefetch={false} href={YOUR_CAUSES_PATH}>{t("See all")}</Link>
+      {shown && (total === null || total > shown.length) ? <Link prefetch={false} href={YOUR_CAUSES_PATH}>{t("See all")}</Link>
         : shown ? <span>{total === 1 ? t("1 cause") : t("{count} causes", { count: String(total) })}</span> : null}
     </div>
     {shown ? <ul>
@@ -33,7 +38,8 @@ export default function HomeCauses({ rows, total }: { rows: CauseV5HomeRow[] | n
         <span className={styles.words}>
           <b>{row.title}</b>
           <span className={styles.money}>
-            <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{formatUsdcList(has(row) ? withdrawSplit(BigInt(row.withdrawableUnits), row.organizerFeeBps).toCause : 0n)}</strong></span>
+            {onHold(row) ? <span>{t("{amount} is on hold", { amount: toWithdraw(row) })}</span>
+              : <span>{t("To withdraw")} <strong data-zero={has(row) ? undefined : ""}>{toWithdraw(row)}</strong></span>}
             <span className={styles.withdrawn}>{t("Withdrawn")} <strong data-zero={BigInt(row.withdrawnUnits) > 0n ? undefined : ""}>{formatUsdcList(row.withdrawnUnits)}</strong></span>
           </span>
         </span>

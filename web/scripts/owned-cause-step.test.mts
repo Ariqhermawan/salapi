@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement, useState, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { homeMoney } from "../lib/cause-v5-money.ts";
 import type { CauseV5HomeRow } from "../lib/cause-v5-view.ts";
 import { YOU_COPY } from "../lib/i18n/you-profile.ts";
 import { causeV5PhotosOver, causeV5Step, earlierCauseStep, type OwnedCauseStep } from "../lib/owned-cause-step.ts";
+import { appRequire } from "./app-require.ts";
 
 // The one next step of a cause on Your causes, for every contract and every state (canvas option A, 24 Dec 2026).
 // USDC and XLM amounts are 7-decimal digit strings: "1000000000" is 100.00.
@@ -41,6 +44,46 @@ test("Cause v5: what is ready to withdraw is named after fees, and only a first 
   // $15.00 or less goes out whole the first time too: there is no second withdrawal to speak of.
   assert.equal(v5({ ...row, money: { toWithdrawUnits: "90000000", firstUnits: "90000000" } }, true).why, "{amount} is ready to withdraw.");
   for (const state of ["Paused", "Ended"] as const) assert.equal(v5({ ...row, state }).action?.kind, "withdraw", state);
+});
+
+test("Cause v5: a report under review holds the withdrawals, an open one only the photos, and an unread one promises nothing", () => {
+  const money = { toWithdrawUnits: "950000000", firstUnits: "150000000" }, ready = { poolUnits: "1000000000", money };
+  const out = { ...ready, withdrawnUnits: "1000000000", money: { ...money, reachedUnits: "950000000", unprovenUnits: "950000000", lockedUnits: "60000000" } };
+  const REVIEW = [null, "Salapi is checking a report. Withdrawals wait until this is done.", "wait"];
+  const PHOTOS = [null, "Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest.", "wait"];
+  assert.deepEqual(told(v5({ ...ready, held: { withdraw: true, proof: false } })), REVIEW);
+  assert.deepEqual(told(v5({ ...out, held: { withdraw: true, proof: true } })), REVIEW);
+  assert.equal(v5({ ...out, held: { withdraw: true, proof: false } }).action?.kind, "photos", "after 23 days the photos open again, whatever the review");
+  assert.deepEqual(told(v5({ ...out, held: { withdraw: false, proof: true } })), ["Withdraw > /manage/v5-3/withdraw", "{amount} is ready to withdraw.", "need"]);
+  assert.deepEqual(told(v5({ ...out, poolUnits: "0", money: { ...out.money, toWithdrawUnits: "0" }, held: { withdraw: false, proof: true } })), PHOTOS);
+  for (const first of [true, false]) assert.deepEqual(told(v5({ ...ready, held: "unread" }, first)), ["Withdraw > /manage/v5-3/withdraw", "{amount} is still in this cause.", "need"]);
+});
+
+test("Your causes and Home offer no withdrawal the server refuses while a report is under review", () => {
+  const row = (held?: CauseV5HomeRow["held"]): CauseV5HomeRow => ({ routeId: "v5-3", title: "Rain barrels", photoUrl: null, state: "Open", organizerFeeBps: 300, category: "Community", createdAt: 1_800_000_000_000,
+    donorCount: 4, unlisted: false, donatedUnits: "2000000000", goalUnits: "5000000000", withdrawableUnits: "1000000000", withdrawnUnits: "1000000000", poolUnits: "1000000000", onProfile: true, unsettled: null, held,
+    money: { ...ZERO, toWithdrawUnits: "950000000", firstUnits: "150000000", reachedUnits: "950000000" } });
+  const none = { ok: true as const, causes: [], nextBefore: null };
+  // Every null state is this cause, so its "Money and history" sheet is open from the start.
+  const load = appRequire({ stubs: { react: { useState: (first: unknown) => useState(first === null ? "v5-3" : first) }, "@/lib/local-preview": { isLocalPreview: false }, "@/components/WebView": { useWebLayoutShown: () => false },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en" }) }, "@/components/screens/AccountKit": { BottomSheet: ({ children }: { children: ReactNode }) => children }, "@/app/owned-causes-actions": {} } });
+  const { YourCauses } = load<typeof import("../components/YourCauses.tsx")>("@/components/YourCauses"), { default: HomeCauses } = load<typeof import("../components/cause-v5/HomeCauses.tsx")>("@/components/cause-v5/HomeCauses");
+  const { addOwnedCauses } = load<typeof import("../lib/owned-causes.ts")>("@/lib/owned-causes"), { youCopy } = load<typeof import("../lib/i18n/you-profile.ts")>("@/lib/i18n/you-profile");
+  const list = (held?: CauseV5HomeRow["held"]) => {
+    const owned = addOwnedCauses(null, { v1: none, v2: none, v3: none, v4: none, v5: { ok: true, rows: [row(held)] }, photos: {}, reported: [] });
+    return renderToStaticMarkup(createElement(YourCauses, { owned, rows: owned.causes, half: "ongoing", count: 1, launched: 1, head: null, none: null, onOwned() {}, toast() {}, locale: "en", c: (phrase, vars) => youCopy("en", phrase, vars) }));
+  };
+  const home = (total: number | null, held?: CauseV5HomeRow["held"]) => renderToStaticMarkup(createElement(HomeCauses, { rows: [row(held)], total })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const withdraws = (html: string) => html.split("/manage/v5-3/withdraw").length - 1, SENTENCE = "Salapi is checking a report. Withdrawals wait until this is done.";
+  assert.deepEqual([withdraws(list()), list().includes(SENTENCE)], [2, false], "on the card, and in its sheet");
+  const reviewed = list({ withdraw: true, proof: false });
+  assert.deepEqual([withdraws(reviewed), reviewed.split(SENTENCE).length - 1], [0, 2]);
+  assert.ok(reviewed.includes('href="/manage/v5-3"'), "its page is still one tap away");
+  assert.match(home(1), /1 cause .*To withdraw \$95\.00/);
+  assert.match(home(1, { withdraw: true, proof: false }), /\$95\.00 is on hold/);
+  assert.doesNotMatch(home(1, { withdraw: true, proof: false }), /To withdraw/);
+  // Their earlier causes count too; a count nobody could read is "See all" with no number.
+  for (const total of [4, null]) { assert.match(home(total), /See all/); assert.doesNotMatch(home(total), /\d causes?\b/); }
 });
 
 test("Cause v5: an open fee can be moved, and it waits for nobody", () => {

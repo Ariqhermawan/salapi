@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
-import { ATTESTOR, ORGANIZER, OWNER, STRANGER, TOO_MANY_REVIEWS, USD, key, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { ATTESTOR, ORGANIZER, OWNER, STRANGER, TOO_MANY_REVIEWS, USD, key, report, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { appRequire } from "./app-require.ts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
 const NEW = "55555555-5555-4555-8555-555555555555";
@@ -322,6 +323,23 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.deepEqual((await unsettled()).map(row => row?.state), ["unread", "unread"], "the causes are still listed, and nothing says that the money arrived");
   w.chain.broken.clear();
 
+  // A report holds back what the server would refuse, by the same rules: under review the withdrawals, open the photos.
+  const held = async () => { const read = await w.actions.causeV5OwnedCauses(); assert.ok(read.ok); return read.rows.map(row => row.held); };
+  assert.deepEqual(await held(), [undefined, { withdraw: false, proof: false }], "v5-8 holds nothing: its reports are not even read");
+  report(w, "under_review", "v5-7", BigInt(mine.rows[1].createdAt / 1000) - 1n);
+  assert.deepEqual((await held())[1], { withdraw: false, proof: false }, "from before its launch: about another cause of that number");
+  const open = report(w);
+  assert.deepEqual((await held())[1], { withdraw: false, proof: false }, "nothing was withdrawn, so no photos wait");
+  Object.assign(w.chain, { withdrawn: 10n * USD, count: 1 });
+  assert.deepEqual((await held())[1], { withdraw: false, proof: true });
+  open.status = "under_review";
+  assert.deepEqual((await held())[1], { withdraw: true, proof: true });
+  open.created_at = new Date(Number(w.chain.now - 23n * 86_400n) * 1000).toISOString();
+  assert.deepEqual((await held())[1], { withdraw: true, proof: false }, "a report holds photos back for 23 days, and withdrawals until it is closed");
+  w.chain.broken.add("cause_reports:read");
+  assert.deepEqual(await held(), [undefined, "unread"], "the causes are still listed, and nothing says that their money is ready");
+  w.chain.broken.clear();
+
   // More causes than one page of the contract, from other people: still both of this organizer's, each once.
   const [own] = w.chain.launched;
   for (let id = 9n; id <= 53n; id++) w.chain.launched.push({ ...own, id, config: { ...own.config as Row, creator: key(90).publicKey() } });
@@ -342,6 +360,27 @@ test("an organizer's own list has every cause of theirs with its money, and cost
   assert.deepEqual([await off.actions.causeV5OwnedCauses(), off.calls], [{ ok: true, rows: [] }, []], "off: nothing at all is read");
 });
 
+test("a launch whose page cannot be read yet goes to Manage, which can try again, and never back to an empty form", async () => {
+  const live = async (cause: { creator: string } | null, wallet: { ok: boolean; address?: string }) => {
+    const { default: Page } = appRequire({ stubs: {
+      "next/navigation": { redirect: (to: string) => { throw new Error(`to ${to}`); } }, "@/lib/local-preview": { isLocalPreview: false },
+      "@/components/screens/CauseCreateLiveScreen": { default: "Live" }, "@/lib/server/causeCampaignV2": {}, "@/lib/server/causeDeployments": {},
+      "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => wallet }, "@/lib/server/causeV5Views": { publicCauseV5: async () => cause },
+    } })<{ default(props: { params: Promise<{ id: string }> }): Promise<{ type(props: unknown): Promise<{ type: unknown }>; props: unknown }> }>("@/app/create/live/[id]/page");
+    const { type, props } = await Page({ params: Promise.resolve({ id: "v5-8" }) });
+    return type(props).then(screen => screen.type, (error: Error) => error.message);
+  };
+  const mine = { ok: true, address: ORGANIZER.publicKey() }, cause = { creator: mine.address, goalUnits: "5000000000", deadlineAt: 1_800_000_000_000, page: null };
+  assert.deepEqual([await live(cause, mine), await live(null, mine), await live(cause, { ok: false }), await live(cause, { ok: true, address: key(90).publicKey() })],
+    ["Live", "to /manage/v5-8", "to /manage/v5-8", "to /create"]);
+  // And Manage, with Stellar still not answering: its own "try again" screen, never a redirect back.
+  const w = wizard();
+  assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
+  w.chain.rpcDown = true;
+  const manage = await w.manage("v5-8");
+  assert.equal(typeof manage === "string" ? manage : manage.screen, "Unreadable");
+});
+
 test("the public catalog answers by the switch only: unlisted while off and in preview, the cards once it is default", async () => {
   const w = wizard({ phase: "default" });
   assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
@@ -353,10 +392,10 @@ test("the public catalog answers by the switch only: unlisted while off and in p
   assert.deepEqual(page.body.page?.causes.map(({ id, title, creatorUsername, location, state, paused, goal, total, netTotal, donorCount, recurring }) =>
     ({ id, title, creatorUsername, location, state, paused, goal, total, netTotal, donorCount, recurring })),
     [{ id: "8", title: FORM.title, creatorUsername: "books_for_malaya", location: "Quezon City", state: "Funding", paused: false, goal: "5000000000", total: "250000000", netTotal: "250000000", donorCount: 2, recurring: false }]);
-  const shown = async (change: Row, query?: string) => { Object.assign(own, { state: ["Open"], unlisted: false, frozen_at: null, donated: 25n * USD }, change); return (await catalog(w, query)).body.page?.causes.map(cause => cause.state); };
-  assert.deepEqual([await shown({ unlisted: true }), await shown({ state: ["Frozen"], frozen_at: 1n }), await shown({ state: ["Ended"], donated: 0n }), await shown({ state: ["Refunding"] }), await shown({ state: ["Paused"] })],
-    [[], [], [], ["Closed"], ["Funding"]]);
-  assert.deepEqual([await shown({ state: ["Paused"] }, "?offset=0"), await shown({ state: ["Ended"] }, "?offset=0"), await shown({}, "?offset=0")], [[], [], ["Funding"]], "Home lists only what takes gifts now");
+  const shown = async (change: Row, query?: string) => { Object.assign(own, { state: ["Open"], unlisted: false, frozen_at: null, donated: 25n * USD, refunded: 0n }, change); return (await catalog(w, query)).body.page?.causes.map(cause => cause.state); };
+  assert.deepEqual([await shown({ unlisted: true }), await shown({ state: ["Frozen"], frozen_at: 1n }), await shown({ state: ["Ended"], donated: 0n }), await shown({ state: ["Refunding"] }), await shown({ state: ["Refunding"], refunded: 25n * USD }), await shown({ state: ["Paused"] })],
+    [[], [], [], ["Refundable"], ["Closed"], ["Funding"]], "refunds are open until donors took back what was left");
+  assert.deepEqual([await shown({ state: ["Paused"] }, "?offset=0"), await shown({ state: ["Ended"] }, "?offset=0"), await shown({ state: ["Refunding"] }, "?offset=0"), await shown({}, "?offset=0")], [[], [], [], ["Funding"]], "Home lists only what takes gifts now");
 
   // Pages follow the contract's ids, twenty at a time, with nothing twice and nothing skipped.
   for (let id = 9n; id <= 47n; id++) w.chain.launched.push({ ...own, id });
