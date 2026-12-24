@@ -141,20 +141,34 @@
 @keyframes quick-in { from { opacity:0; transform:translateY(12px) scale(.98); } }
 .quickBox { display:grid; grid-template-columns:minmax(0,1fr) 440px; height:100%; }
 .quickCause { position:relative; isolation:isolate; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden; background:#0e121b; color:#fff; }
-.quickShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 24%, rgb(14 18 27 / 0) 40%, rgb(14 18 27 / .85) 100%); }
+/* The words' shade is measured from the foot, where they stand: a three-line title is as readable on a white photo in a low
+   window as a short one in a tall one. */
+.quickShade { position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg, rgb(14 18 27 / .45) 0%, rgb(14 18 27 / 0) 24%), linear-gradient(0deg, rgb(14 18 27 / .88) 0, rgb(14 18 27 / .62) 200px, rgb(14 18 27 / .5) 280px, rgb(14 18 27 / 0) 460px); }
 /* The cause's photos as a story (WebStory.tsx, shared with Home's hero): focus ring and room under the bars. */
 .quickCause[data-story]:focus-visible { outline:2px solid var(--sl-primary, #3155dc); outline-offset:-4px; }
 .quickCause[data-story] .quickChips { padding-top:28px; }
 .quickFund { display:flex; align-items:center; gap:10px; }
-.quickFund .bar { flex:1; }
+.quickFund .bar { flex:1; margin-top:0; }
 .quickFund b { font-size:14px; font-weight:600; white-space:nowrap; }
 .quickChips { display:flex; gap:6px; padding:20px; }
 .quickChips span { height:26px; padding:0 10px; border-radius:999px; background:#ffd57b; color:#0e121b; font-size:13px; font-weight:600; line-height:26px; }
 .quickCopy { display:grid; gap:10px; padding:28px; }
 .quickCopy h2 { margin:0; font-size:30px; font-weight:650; line-height:1.15; letter-spacing:-.015em; text-wrap:balance; }
 .quickCopy p { margin:0; color:rgb(255 255 255 / .86); font-size:15px; }
-.quickCopy .ghost { justify-self:start; height:40px; padding:0 16px; font-size:15px; }
-.quickCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+.quickActions { display:flex; flex-wrap:wrap; gap:8px; }
+.quickActions > * { height:40px; padding:0 16px; font-size:15px; }
+.quickActions svg, .storyFull svg { flex:none; }
+/* Full page (Ariq, 25 Dec 2026: it went unnoticed): white over the photo in Light and Dark, in both modes; Donate stays the
+   one blue button. */
+.quickFull, .quickStory .storyFull { display:inline-flex; align-items:center; justify-content:center; gap:8px; border-radius:999px; background:#fff; color:#0e121b; font-weight:600; white-space:nowrap; transition:transform .15s, background-color .15s; }
+.quickFull:hover, .quickStory .storyFull:hover { background:#e6e9f0; }
+.quickFull:active { transform:scale(.98); }
+.quickFull:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+/* The title opens the cause's page, over the photos and in the story. */
+.quickCopy h2 a, .quickStory h2 a { border-radius:6px; color:inherit; text-decoration:none; text-underline-offset:.14em; text-decoration-thickness:2px; }
+.quickCopy h2 a:hover, .quickStory h2 a:hover { text-decoration-line:underline; }
+.quickCopy h2 a:focus-visible, .quickStory h2 a:focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+.quickCopy .feed { justify-self:start; width:min(100%, 440px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
 .quickCopy .feed p { color:var(--sl-sub); font-size:14px; }
 .quickFlow { display:flex; min-height:0; flex-direction:column; gap:12px; padding:16px 16px 0; background:var(--sl-canvas); }
 .quickHead { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -215,7 +229,6 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
    left side, beside the donation flow. The photos hold still while it is read. */
 .quickStage { position:absolute; inset:0; z-index:-1; isolation:isolate; transition:opacity .4s; }
 .quickChips, .quickCopy { transition:opacity .45s cubic-bezier(.32,.72,0,1), transform .6s cubic-bezier(.32,.72,0,1); }
-.quickCopy .ghost svg { flex:none; }
 .quickCause[data-mode="story"] .quickStage { opacity:0; transition:opacity .5s .3s; }
 .quickCause[data-mode="story"] .quickChips { opacity:0; }
 .quickCause[data-mode="story"] .quickCopy { opacity:0; transform:translateY(30px); pointer-events:none; }
@@ -234,6 +247,7 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 .storyBack, .storyFull { position:absolute; top:22px; z-index:4; display:inline-flex; align-items:center; gap:2px; height:34px; padding:0 13px; border:0; border-radius:999px; background:rgb(14 18 27 / .45); color:#fff; font:inherit; font-size:14px; font-weight:600; -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); cursor:pointer; transition:background-color .15s; }
 .storyBack { left:12px; padding-left:8px; }
 .storyFull { right:12px; }
+.quickStory .storyFull { top:20px; height:38px; padding:0 16px; font-size:15px; }
 .storyBack:hover, .storyFull:hover { background:rgb(14 18 27 / .7); }
 .storyBack:focus-visible, .storyFull:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 /* Raised by → Goes to: both labels on one line, organizer, arrow and recipient centred on the next, then the recipient. */
@@ -279,12 +293,24 @@ a.org:hover { box-shadow:0 0 0 1px var(--sl-primary), var(--sl-card-shadow); }
 /* One column no wider than the card: a long line (Tagalog "Nagbigay si Isang donor ng $30.00 · 1 minuto ang nakaraan")
    ends in an ellipsis instead of pushing the time and Live past the card's edge. */
 .feed ol { display:grid; grid-template-columns:minmax(0, 1fr); margin:0; padding:0; list-style:none; }
-.feed li { display:flex; align-items:center; gap:10px; min-height:40px; font-size:14px; }
+.feed li { display:grid; grid-template:minmax(40px, auto) / 28px minmax(0, 1fr) auto; align-items:center; column-gap:10px; font-size:14px; }
 .feed li + li { border-top:1px solid var(--sl-line); }
-.feed li > span:nth-child(2) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.feed li b { font-weight:600; }
-.feed li em { color:var(--sl-success); font-style:normal; font-weight:600; }
-.feed li time { margin-left:auto; color:var(--sl-sub); font-size:13px; white-space:nowrap; }
+.feed li:focus { outline:none; }
+/* Only the name gives way to the room there is: the amount and the date are always whole (Ariq, 25 Dec 2026). */
+.feedLine { display:flex; min-width:0; white-space:pre; }
+.feedLine b { flex:0 1 auto; min-width:0; overflow:hidden; font-weight:600; text-overflow:ellipsis; }
+.feedLine em { flex:none; color:var(--sl-success); font-style:normal; font-weight:600; }
+.feed li time { color:var(--sl-sub); font-size:13px; white-space:nowrap; }
+/* The donor's comment under their gift: one line over the photos, all of it in the story. */
+.feed .feedSaid { grid-column:2 / -1; display:flex; align-items:flex-start; gap:6px; min-width:0; margin:-5px 0 9px; padding:0; border:0; background:none; color:var(--sl-sub); font:inherit; font-size:13px; line-height:18px; text-align:left; }
+.feedSaid svg { flex:none; margin-top:2px; }
+.feedSaid span { min-width:0; overflow-wrap:anywhere; }
+.feed button.feedSaid { margin:-8px 0 6px; padding:3px 0; cursor:pointer; }
+button.feedSaid span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+button.feedSaid:hover { color:var(--sl-ink); }
+.feedMore { display:inline-flex; align-items:center; justify-self:start; gap:2px; height:32px; padding:0; border:0; background:none; color:var(--sl-primary-ink, var(--sl-primary)); font:inherit; font-size:14px; font-weight:600; cursor:pointer; }
+.feedMore:hover { text-decoration:underline; text-underline-offset:3px; }
+:is(button.feedSaid, .feedMore):focus-visible { border-radius:6px; outline:2px solid var(--sl-focus); outline-offset:2px; }
 .feed li[data-new] { animation:feed-in .7s cubic-bezier(.34,1.3,.64,1); }
 @keyframes feed-in { from { opacity:0; transform:translateY(-8px); background:var(--sl-success-tint); } }
 .feedFace { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:50%; background:var(--sl-primary-10); color:var(--sl-primary); }

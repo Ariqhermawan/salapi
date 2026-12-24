@@ -29,8 +29,8 @@ function routes(setting: string | undefined, v5: (offset: number) => Page | Prom
     "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { publicCauseV2Catalog: async (_offset: number, _browse: boolean, deployment: { key: string }) => {
       reads.push(deployment.key); return page([row(deployment.key === "v3" ? "3" : "4")]); } }),
     "@/lib/server/causeV5Lists": strict("causeV5Lists", { publicCauseV5Catalog: async (offset: number, browse: boolean) => { reads.push(`v5:${offset}:${browse}`); return v5(offset); } }),
-    "@/lib/server/causeV2Ticker": strict("causeV2Ticker", { publicCauseV2TickerPage: async (ids: string[], deployment: { key: string }) => {
-      reads.push(`strip:${deployment.key}:${ids}`); return { ok: true, page: { now: String(NOW), causes: [] } }; } }),
+    "@/lib/server/causeV2Ticker": strict("causeV2Ticker", { publicCauseV2TickerPage: async (ids: string[], deployment: { key: string }, perCause?: number) => {
+      reads.push(`strip:${deployment.key}:${ids}${perCause ? `:${perCause}` : ""}`); return { ok: true, page: { now: String(NOW), causes: [] } }; } }),
     "@/lib/server/e2eHarness": strict("harness", { harnessRolloutPhase: async () => harness, harnessDrawsFirstList: async () => true,
       causeV2HarnessCatalogPage: (key: string) => harness ? { contractId: IDS.v3, now: String(NOW), nextOffset: null, causes: [row(key === "v3" ? "3" : "4")] } : null }),
   } });
@@ -67,7 +67,11 @@ test("once it is `default`, the first lists hold it beside v3 and v4, whole", as
   assert.equal((await catalog()).body.listed, true);
   assert.deepEqual((await strip("?ids=9,7")).body, { ok: true, page: { deployment: "v5", now: String(NOW), causes: [] } });
   assert.ok(reads.includes("strip:v5:9,7"));
-  for (const bad of ["", "?ids=", "?ids=v5-1", "?ids=1,1", "?ids=1&viewer=me", "?ids=1&at=x"]) assert.equal((await strip(bad)).status, 400, bad);
+  for (const bad of ["", "?ids=", "?ids=v5-1", "?ids=1,1", "?ids=1&viewer=me", "?ids=1&at=x", "?ids=1,2&rows=4", "?ids=1&rows=50", "?ids=1&rows=4&rows=4"])
+    assert.equal((await strip(bad)).status, 400, bad);
+  // Four rows are for one cause's popup only; Home's strip, two causes or more, never gets them.
+  assert.equal((await strip("?ids=9&at=1797059132000&rows=4")).status, 200);
+  assert.ok(reads.includes("strip:v5:9:4"));
 
   // Past twenty causes the rest is read too: one long namespace must not leave every list without its first draw. Pages
   // are kept apart, so a cause launched between two of them can be on both; it is drawn once.

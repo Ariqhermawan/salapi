@@ -134,7 +134,7 @@ export const WEB_CAUSES_COPY = {
   ],
   // Quick donate's story mode (WebQuickStory, Galeri v2.6).
   "Photos": ["Mga larawan", "Foto", "Ảnh"],
-  "Full page": ["Buong page", "Lihat lengkap", "Xem đầy đủ"],
+  "Full page": ["Buong page", "Halaman lengkap", "Trang đầy đủ"],
   "Raised by": ["Nilikom ni", "Digalang oleh", "Gây quỹ bởi"],
   "Goes to": ["Mapupunta kay", "Untuk", "Dành cho"],
   "Recipient": ["Tatanggap", "Penerima", "Người nhận"],

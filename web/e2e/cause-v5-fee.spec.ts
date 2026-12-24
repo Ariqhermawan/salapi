@@ -202,7 +202,7 @@ const popup = screenModules(["components/web/WebQuickDonate"], {
   "components/I18nProvider": "{ useT: () => ({ locale: window.locale, t: key => key }) }",
   "components/MarketPricesProvider": "{ useMarketPrices: () => ({ prices: { status: 'unavailable', source: 'CoinGecko', reason: 'preview' }, loading: false, refresh(){} }) }",
   "components/ui/MoneyFlow": "{ __esModule: true, default: ({ value }) => value, MONEY_SLOT: {}, MoneyLine: ({ value }) => value }",
-  "components/web/WebQuickStory": "{ QuickOrganizer: () => null, QuickRecent: () => null, QuickStoryArticle: () => null, useQuickRecent: () => null }",
+  "components/web/WebQuickStory": "{ QuickOrganizer: () => null, QuickRecent: () => null, QuickStoryArticle: () => null, useQuickGifts: () => ({ recent: null }) }",
   "components/web/GuestDonate": "{ __esModule: true, default: () => null }",
   "components/useGoogleDirect": "{ useGoogleDirect: () => ({ start: () => false }) }",
   "lib/ui/useLiveGiftAt": "{ useLiveGiftAt: () => '' }",

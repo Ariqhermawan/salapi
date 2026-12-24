@@ -392,6 +392,12 @@ test.describe("computer", () => {
     await page.keyboard.press("Escape");
     await expect(quick).toBeHidden();
     await expect(welcome).toBeVisible();
+    // The cause's title is its page's link there too: the popup and the welcome give way to it (Ariq, 25 Dec 2026).
+    await page.getByTestId("welcome-cause-title").click();
+    await quick.getByTestId("web-quick-title").click();
+    await expect(page).toHaveURL(/\/cause\/v3-14$/);
+    await expect(quick).toHaveCount(0);
+    await expect(welcome).toHaveCount(0);
   });
 
   test("the next photos peek from behind the story, never inside it, and Quick donate opens on the photo shown", async ({ page, baseURL }) => {
