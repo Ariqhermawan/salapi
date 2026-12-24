@@ -112,19 +112,24 @@ test("the Ongoing and Done switch keeps the keyboard's focus, and Show more hand
   await expect(cards.nth(4)).toBeFocused();
 });
 
-test("Money and history does not move its buttons when the history arrives", async ({ page, baseURL }) => {
+/** Answers the organizer's own history of a cause (readOwnedCauseHistory), which needs their account. */
+async function answerHistory(page: Page, rows: (routeId: string) => unknown[] | Promise<unknown[]>) {
   const manifest = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(existsSync)!;
   const names = new Map(Object.entries(JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>).map(([id, value]) => [id, value.exportedName]));
+  await page.route("**/*", async route => {
+    if (names.get(route.request().headers()["next-action"] ?? "") !== "readOwnedCauseHistory") return route.fallback();
+    const items = await rows(/v5-\d+/.exec(route.request().postData() ?? "")?.[0] ?? "");
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(items)}\n` });
+  });
+}
+
+test("Money and history does not move its buttons when the history arrives", async ({ page, baseURL }) => {
   const history = Array.from({ length: 6 }, (_, index) => ({ id: `out:${index}`, kind: "out", at: Date.UTC(2026, 11, 20 - index, 8), units: "150000000", note: "Tents and rope for 30 families", hash: "a".repeat(64) }));
   for (const web of [false, true]) {
     if (web) await webOn(page, baseURL!);
     let answer = () => {};
     const asked = new Promise<void>(resolve => { answer = resolve; });
-    await page.route("**/*", async route => {
-      if (names.get(route.request().headers()["next-action"] ?? "") !== "readOwnedCauseHistory") return route.fallback();
-      await asked;
-      return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(history)}\n` });
-    });
+    await answerHistory(page, async () => { await asked; return history; });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize(web ? { width: 1440, height: 900 } : { width: 390, height: 844 });
     await page.goto("/qa-your-causes?causes=act");
@@ -142,6 +147,8 @@ test("Money and history does not move its buttons when the history arrives", asy
 
 test("Your causes on a computer: rows with the balances beside them, their sheet, and a profile card the menu never covers", async ({ page, baseURL }) => {
   await webOn(page, baseURL!);
+  const hash = "a".repeat(64), at = Date.UTC(2026, 11, 20, 8);
+  await answerHistory(page, routeId => routeId === "v5-4" ? [{ id: "moved:a", kind: "moved", at, units: "1481000000", hash }] : [{ id: "out:1", kind: "out", at, units: "1900000000", note: "Tents and rope", hash }]);
   await page.setViewportSize({ width: 1440, height: 700 });
   await page.goto("/qa-your-causes?causes=many");
   const rows = page.getByTestId("you-tabs").locator("[data-cause]");
