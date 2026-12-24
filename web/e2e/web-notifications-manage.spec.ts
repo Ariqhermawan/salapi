@@ -241,7 +241,7 @@ const manageModules = screenModules(["components/screens/CauseV2ManageScreen"], 
   "components/XlmDisplayProvider": "{ useXlmDollarsOnly: () => false }",
   "components/WebView": "{ useWebView: () => false, useWebLayoutShown: () => false }",
   "components/screens/CauseV2EditScreen": "{ CauseV2EditTabs: () => null, causeV2EditStatus: () => '', useCauseV2EditLeft: () => ({ left: null }) }",
-  "lib/passkey-approval": "{ usePasskeyCustody(){}, startPasskeyApproval: () => null, passkeyApprovalMessage: () => '' }",
+  "lib/passkey-approval": "{ usePasskeyCustody(){}, startPasskeyApproval: () => window.approve?.() ?? null, passkeyApprovalMessage: outcome => 'approval ' + outcome }",
   "lib/ui/private-cache": "{ invalidateMoneyReads(){} }",
   "lib/ui/useGoBack": "{ useGoBack: () => () => {} }",
   "lib/ui/useExitFlow": "{ useExitFlow: () => () => {} }",
@@ -322,6 +322,30 @@ test("a lost answer is read back from what the review did: confirmed, still conf
   await approve();
   await expect(sheet.getByRole("alert")).toHaveText("The answer didn't arrive. Try again, it won't be sent twice.");
   await expect(sheet.getByRole("button", { name: CONFIRM })).toBeEnabled();
+});
+
+test("a passkey approves a refund once: asked again after a lost answer, the server says what it did", async ({ page }) => {
+  // The window approves the review the first time; opened for one already used, it could only say "expired".
+  await openManage(page, "refund", `causeV2CheckReview: lost, causeV2ConfirmRefund: () => window.asked.filter(name => name === "causeV2ConfirmRefund").length === 1 ? lost() : { ok: true, hash, link },`);
+  await page.evaluate(() => { let approvals = 0; Object.assign(window, { approve: () => ({ wait: async () => approvals++ ? "expired" : "signed" }) }); });
+  await page.getByRole("button", { name: "Review refund" }).click();
+  const sheet = page.getByRole("dialog"), confirm = readyBar(page).getByRole("button", { name: CONFIRM });
+  await confirm.click();
+  await expect(sheet.getByRole("alert")).toHaveText("The answer didn't arrive. Try again, it won't be sent twice.");
+  await confirm.click();
+  await expect(sheet).toHaveCount(0);
+  expect(await page.evaluate(() => Object.values(sessionStorage))).toEqual(["Refund confirmed"]);
+});
+
+test("a refused review that is confirmed again asks for a new one, not to try again", async ({ page }) => {
+  await openManage(page, "refund", `causeV2ConfirmRefund: async () => window.asked.filter(name => name === "causeV2ConfirmRefund").length === 1
+    ? { ok: false, error: "The refund changed." } : { ok: false, pending: true, hash: null, link: null, error: "x" },`);
+  await page.getByRole("button", { name: "Review refund" }).click();
+  const sheet = page.getByRole("dialog"), confirm = readyBar(page).getByRole("button", { name: CONFIRM });
+  await confirm.click();
+  await expect(sheet).toContainText("The refund changed.");
+  await confirm.click();
+  await expect(sheet.getByRole("alert")).toHaveText("This confirmation expired or was already used. Review the action again.");
 });
 
 test("Review whose answer is lost frees its button and says so", async ({ page }) => {
