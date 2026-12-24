@@ -120,6 +120,48 @@ test("a contract that refuses for good, or figures that can't be read again, ope
   }
 });
 
+for (const locale of LOCALES) test(`while one of the two payments is confirming, the other one can be taken (${locale})`, async ({ page }) => {
+  const r = causeV5RefundCopy(locale), wait = causeV5ReturnsCopy(locale)("Another payment to you here is still confirming. It can take a minute, and it is never paid twice.");
+  const take = (amount: string) => page.getByRole("dialog").getByRole("button", { name: r("Take back {amount}", { amount }) });
+  // The contract's refund is on its way: their part of the stopped withdrawal is offered alone.
+  await open(page, locale, "frozen-backrefund");
+  await expect(card(page).getByRole("status")).toHaveText(wait);
+  await expect(card(page)).toContainText("$5.83");
+  await expect(card(page).getByRole("button")).toHaveCount(2);
+  await card(page).getByRole("button").first().click();
+  await expect(page.getByRole("dialog")).not.toContainText("$12.3456789");
+  await take("$5.83").click();
+  await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$5.8333334" }));
+  // What is left is only waited for, beside what landed.
+  await expect(card(page)).toContainText(r("Your refund is confirming"));
+  expect((await asked(page)).filter(call => !/^activity/.test(call))).toEqual(["takeReturn", "refundStatus", "toast"]);
+  await page.unrouteAll();
+  // And the other way round.
+  await open(page, locale, "frozen-backsent");
+  await expect(card(page).getByRole("status")).toHaveText(wait);
+  await expect(card(page)).toContainText("$14.30");
+  await card(page).getByRole("button").first().click();
+  await expect(page.getByRole("dialog")).not.toContainText("$5.8333334");
+  await take("$14.30").click();
+  await expect(card(page)).toContainText(r("{amount} is back in your wallet", { amount: "$14.3056789" }));
+  await expect(card(page)).toContainText(r("Your refund is confirming"));
+  expect(await asked(page)).not.toContain("takeReturn");
+  await card(page).getByRole("button").click();
+  await expect.poll(async () => (await asked(page)).filter(call => call === "refundStatus").length).toBe(2);
+});
+
+test("a refund that turns out to be on its way when they ask is never offered again, and does not hold their part back", async ({ page }) => {
+  const sent = "refundStatus: async () => sample.refundStatus('frozen-backrefund'),";
+  for (const code of ["refund_checking", "unavailable"]) {
+    await open(page, "en", "frozen-back", `${sent} prepareRefund: async () => ({ ok: false, code: '${code}' }),`);
+    await card(page).getByRole("button").click();
+    if (code === "refund_checking") { await expect(card(page).getByRole("status")).toBeVisible(); await card(page).getByRole("button").first().click(); }
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Take back $5.83" })).toBeVisible();
+    await expect(page.getByRole("dialog")).not.toContainText("$12.3456789");
+    await page.unrouteAll();
+  }
+});
+
 test("while it is on its way, or can't be read, nothing is offered as if it were known", async ({ page }) => {
   await open(page, "en", "frozen-backwait");
   await expect(card(page)).toContainText("Your refund is confirming");

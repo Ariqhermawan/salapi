@@ -37,6 +37,11 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Baru sebagian refund-mu yang terkirim. Sisanya masih ada di sini untukmu. Coba lagi nanti.",
     "Mới chỉ gửi được một phần tiền hoàn của bạn. Phần còn lại vẫn ở đây cho bạn. Hãy thử lại sau."],
 
+  "Another payment to you here is still confirming. It can take a minute, and it is never paid twice.": [
+    "May isa pang bayad sa iyo rito na kino-confirm pa. Puwedeng abutin ito ng isang minuto, at hindi ito mababayaran nang dalawang beses.",
+    "Ada pembayaran lain untukmu di sini yang masih dikonfirmasi. Ini bisa makan waktu satu menit, dan dananya tidak akan dibayar dua kali.",
+    "Một khoản khác trả cho bạn ở đây vẫn đang được xác nhận. Có thể mất một phút, và tiền không bao giờ được trả hai lần."],
+
   // The review
   "Stopped withdrawal": ["Itinigil na withdrawal", "Penarikan dihentikan", "Khoản rút đã dừng"],
   "Salapi's 2% was already taken from the stopped withdrawal.": [
