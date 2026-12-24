@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the tip router (contracts/tip-router) on Stellar Testnet: a tip pays Salapi's 2% fee and the rest to the
 # organizer in one call. The contract pays 1% to each of two addresses that must differ; since 25 Dec 2026 (Ariq) both
-# are Salapi's own fee wallets, the same two as Cause v5, so its `vault` argument is the second wallet, not the Vault.
+# are Salapi's own fee wallets, so its `vault` argument is the second wallet, not the Vault.
 #
 # Deploy ONLY with the addresses Ariq named (CLAUDE.md §0). The constructor runs at deploy and the contract has no
 # admin, setter or upgrade, so a wrong argument is permanent: deploy a fresh instance instead.
@@ -17,7 +17,7 @@ set -euo pipefail
 
 TOKEN="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" # Circle Testnet USDC SAC
 USDC_ISSUER="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" # its issuer
-SALAPI="GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT"
+SALAPI="GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F" # Ariq, 25 Dec 2026: replaces GBNLHGO5…7SAT, a personal wallet
 SALAPI_SECOND="GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"
 WASM_HASH="e22f349f8f5da8f81b48400f94668580b489eb58d53ba63a1d8d67d6af3b606b"
 RPC_URL="https://soroban-testnet.stellar.org"

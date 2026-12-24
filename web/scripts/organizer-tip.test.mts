@@ -272,13 +272,14 @@ test("a pending tip is recorded by the read-only reconcile only when Stellar con
 // ── The server module: records, the public history and Activity ────────────────────────────────────────────────────
 
 type Row = Record<string, unknown>;
-/** The tip routers' fee receivers (their immutable configs): Salapi's fee wallet, and its second one, or the USDC Disaster
- *  Vault for the first router (13 to 25 Dec 2026). */
+/** The tip routers' fee receivers (their immutable configs): Salapi's two fee wallets; for the first router (13 to 25 Dec
+ *  2026) the USDC Disaster Vault and Salapi's former fee wallet. */
+const TIP_MAIN = "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F";
 const TIP_SECOND = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 const TIP_VAULT = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
 const CAUSE_V5 = `C${"B".repeat(55)}`;
-const TIP_ROUTER = "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4";
+const TIP_ROUTER = "CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
   intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
@@ -814,9 +815,13 @@ test("the tipper's routed tip is one Activity row: the whole tip, with its fee p
   ]);
   // The same tip through today's router: both parts are Salapi's and the Vault got nothing.
   const toSecond = usdc({ id: "9:sac-0", amountStroops: "500000", counterparty: TIP_SECOND });
-  const now = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toSalapi, toOrganizer, other], owner);
+  const toMain = usdc({ id: "9:sac-1", amountStroops: "500000", counterparty: TIP_MAIN });
+  const now = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toMain, toOrganizer, other], owner);
   assert.deepEqual(plain(now.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),
     [["9:sac-2", "50000000", { anonymous: false, vaultUnits: "0", salapiUnits: "1000000" }], ["8:sac-0", "50000000", null]]);
+  // Receivers of two different routers are not one tip's fees.
+  const mixed = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toSecond, toSalapi, toOrganizer], owner);
+  assert.equal(mixed.items.length, 3);
   // A fee transfer missing from the page (or of another amount): no fold, the organizer's part stays a plain tip row.
   const split = await tipServer({ rows: [row] }).api.attachOrganizerTips(tipper, [toVault, toOrganizer], owner);
   assert.deepEqual(plain(split.items.map(entry => [entry.id, entry.amountStroops, entry.tip ?? null])),

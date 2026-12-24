@@ -24,6 +24,6 @@ test("both vault pins (PR-10): CB76 honours DISASTER_V4_CONTRACT as before; the 
   assert.match(registry, /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", splitCauseKey: "v4", tipRouter: CONTRACTS\.tipRouterUsdcV1 \}/);
   // The first tip router (13 to 25 Dec 2026) paid this vault 1% of every USDC tip; tips now pay Salapi alone.
   assert.match(stellar, /tipRouterUsdcV1: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW"/);
-  assert.match(stellar, /tipRouterUsdc: "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4"/);
+  assert.match(stellar, /tipRouterUsdc: "CDOLKWJ47OHWXOBBIPKIOOKRBNHZMS4WWFBD7R67W4JIZRWBNGD2UOF2"/);
   assert.doesNotMatch(registry, /process\.env/, "no environment value ever names the USDC vault");
 });
