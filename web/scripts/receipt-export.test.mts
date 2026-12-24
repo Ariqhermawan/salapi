@@ -36,7 +36,7 @@ test("the owner's CSV has no account column; the admin's names the account; labe
   const all = receiptsCsv(rows, { environment: "preview", team, admin: true }).split("\r\n");
   assert.match(all[0], /"account_id"$/);
   assert.match(all[2], /"team",.*"00000000-0000-4000-8000-0000000000aa"$/);
-  assert.equal(receiptLabel(owner, team), "participant");
+  assert.deepEqual([receiptLabel(row(), team), receiptLabel(row({ account: "team" }), team), receiptLabel(row({ account: "test" }), team)], ["participant", "team", "test"], "the panel's rules count like the server's list");
   // A row's own fields can never set the label, the network or the environment.
   const forged = receiptsCsv([row({ action: "=1+1", recipient: "@evil" })], { environment: "production", team, admin: false });
   assert.match(forged, /"'=1\+1"/); assert.match(forged, /"'@evil"/); assert.match(forged, /"testnet","production","participant"/);
@@ -65,11 +65,11 @@ test("fees are what the chain charged and who it charged, never the reviewed cei
 
 test("the summary counts wallets and accounts, never people", () => {
   const team = new Set([teammate]);
-  const summary = receiptSummary([row(), row({ status: "pending" }), row({ ownerId: teammate, wallet: "G" + "C".repeat(55), source: "settlement" })],
+  const summary = receiptSummary([row(), row({ status: "pending" }), row({ ownerId: teammate, wallet: "G" + "C".repeat(55), source: "settlement" }), ...[1, 2].map(() => row({ ownerId: "a tester", account: "test" }))],
     { environment: "production", team });
   assert.deepEqual({ ...summary, byStatus: { ...summary.byStatus }, bySource: { ...summary.bySource } }, {
-    network: "testnet", environment: "production", receipts: 3, byStatus: { confirmed: 2, pending: 1 }, bySource: { send: 2, settlement: 1 },
-    wallets: 2, accounts: 2, teamAccounts: 1, note: "Wallet and account counts are technical validation, not counts of distinct people.",
+    network: "testnet", environment: "production", receipts: 5, byStatus: { confirmed: 4, pending: 1 }, bySource: { send: 4, settlement: 1 },
+    wallets: 2, accounts: 3, teamAccounts: 1, testAccounts: 1, note: "Wallet and account counts are technical validation, not counts of distinct people.",
   });
   assert.doesNotMatch(JSON.stringify(summary), /people"|humans|users":/);
 });
@@ -136,11 +136,29 @@ test("a report holds every receipt, newest first, though the database answers at
       then: (done: (answer: unknown) => unknown) => Promise.resolve(sendsDown && table === "wallet_send_receipts" ? { data: null, error: { message: "down" } } : { data: rows.slice(0, 1000), error: null }).then(done) };
     return query;
   };
-  const { readReceiptRows } = appRequire({ stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } })<typeof import("../lib/server/receiptExport.ts")>("@/lib/server/receiptExport");
+  let accountsDown = false, person: Record<string, unknown> = {};
+  const marked = (as: string) => ({ app_metadata: { salapi_segment: { as, by: teammate, at: "2026-12-25T00:00:00Z" } } });
+  const { readReceiptRows } = appRequire({ stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
+    "@/lib/server/adminDirectory": { async loadAdminDirectory() {
+      if (accountsDown) throw Error("down");
+      return { users: [{ id: owner, created_at: "", ...person }], walletCount: null };
+    } } } })<typeof import("../lib/server/receiptExport.ts")>("@/lib/server/receiptExport");
+  // Every kind of account that is not a real person's, as the admin panel tells them apart.
+  for (const [as, over] of [["team", marked("team")], ["test", marked("qa")], ["test", { app_metadata: { synthetic: true } }], ["test", { user_metadata: { is_load_test_user: true } }], ["test", { email: "a@b.invalid" }], [undefined, {}]] as const) {
+    person = over;
+    assert.equal((await readReceiptRows("all"))?.[0].account, as, JSON.stringify(over));
+  }
+  person = marked("team");
   for (const scope of ["all", { ownerId: owner, wallet }] as const) {
     const rows = await readReceiptRows(scope);
     assert.deepEqual([rows?.length, rows?.[0].receiptId, rows?.at(-1)?.receiptId], [1201, "send-1200", "send-0"]);
+    // The panel's mark is in the admin's report only; an owner is never told.
+    assert.equal(rows?.filter(item => item.account).length, scope === "all" ? 1201 : 0);
   }
+  accountsDown = true;
+  assert.equal(await readReceiptRows("all"), null, "a report that would call the team participants is not given");
+  assert.equal((await readReceiptRows({ ownerId: owner, wallet }))?.length, 1201, "an owner's own report does not need the accounts");
+  accountsDown = false;
   sendsDown = true;
   assert.equal(await readReceiptRows("all"), null, "a report that cannot be read in full is not given");
 });

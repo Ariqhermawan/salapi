@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { teamIds } from "@/lib/server/accountSegments";
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { readLandingStats } from "@/lib/server/landingStats";
@@ -13,7 +14,7 @@ import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDe
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { countVerifications } from "@/lib/server/adminIdentity";
 import { rampAttention } from "@/lib/server/adminRamp";
-import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
+import { accountSegment, markTeam, type AdminAuthUser } from "@/lib/admin-users";
 import { causeReportCampaignId, causeReportDeployment, isCauseV2ReportId } from "@/lib/cause-reports";
 import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manage";
 import { proofBlock, takesProofs } from "@/lib/cause-v5-view-model";
@@ -47,9 +48,7 @@ const settle = <T>(read: () => Promise<T>): Promise<T | null> => read().then(val
 
 /** Every auth account, team marked, read once for the sign-ups and the donation split. */
 async function accounts(): Promise<AdminAuthUser[]> {
-  const { users } = await loadAdminDirectory();
-  const team = new Set([...parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS), ...parseAdminIds(process.env.SALAPI_TEAM_USER_IDS)]);
-  return markTeam(users, team);
+  return markTeam((await loadAdminDirectory({ wallets: false })).users, teamIds());
 }
 
 async function signups(window: Window, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["signups"]> {
@@ -98,11 +97,11 @@ async function grantsPaid({ since, until }: Window): Promise<number> {
 }
 
 async function gas(window: Window): Promise<DigestStats["gas"]> {
-  const data = await loadGasFeeData(0);
+  const data = await loadGasFeeData();
   if (data.mode === "off") return "off";
   if (data.account === "missing") return "missing";
   if (!data.account || !data.history) return null;
-  const paid = data.history.txs.filter(tx => within(window, tx.at));
+  const paid = data.history.filter(tx => within(window, tx.at));
   return {
     availableStroops: data.account.availableStroops.toString(),
     paidStroops: paid.reduce((sum, tx) => sum + tx.feeStroops, 0n).toString(),

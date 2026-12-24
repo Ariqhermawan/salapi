@@ -123,8 +123,11 @@ test("sign-ups are the accounts the admin panel counts as real or team, and only
   assert.equal(countSignups(users, new Set([TEAM, TEAM.replace(/1$/, "2")])), 3);
   assert.equal(countSignups(users, new Set()), 3);
   assert.equal(countSignups([], new Set()), 0);
+  // An account an admin marked as team in the panel stays counted, one marked as a test account does not.
+  const marked = (as: string) => user("a", { app_metadata: { salapi_segment: { as, by: TEAM, at: "2026-12-25T00:00:00Z" } } });
+  assert.deepEqual([countSignups([marked("team")], new Set()), countSignups([marked("qa")], new Set())], [1, 0]);
   const server = readFileSync(new URL("../lib/server/landingStats.ts", import.meta.url), "utf8");
-  assert.match(server, /const \{ users \} = await loadAdminDirectory\(\);\n\s+return countSignups\(users, new Set\(\[\.\.\.parseAdminIds\(process\.env\.SALAPI_ADMIN_USER_IDS\), \.\.\.parseAdminIds\(process\.env\.SALAPI_TEAM_USER_IDS\)\]\)\);/);
+  assert.match(server, /const \{ users \} = await loadAdminDirectory\(\{ wallets: false \}\);\n\s+return countSignups\(users, teamIds\(\)\);/);
   // A failed read is null for sign-ups alone, and a catalog that cannot be read leaves sign-ups standing.
   assert.match(server, /async function readSignups\(\): Promise<number \| null> \{[^]*?\} catch \{ return null; \}\n\}/);
   assert.match(server, /if \(!causes\) return \{ \.\.\.NONE, signups \};/);

@@ -60,7 +60,7 @@ Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR
 
 ## Wallet fee Salapi
 
-Bagian "Wallet fee" di `admin.salapi.app/?section=fee-wallets` menampilkan fee yang terkumpul dan bisa memindahkan USDC Testnet dari wallet fee Salapi. Fee jaringannya dibayar sponsor fee di atas; saat sponsor mati, tidak ada yang dikirim dan XLM wallet itu tidak dipakai.
+Halaman Fee masuk di `admin.salapi.app/?section=fee-wallets` menampilkan fee yang terkumpul dan bisa memindahkan USDC Testnet dari wallet fee Salapi. Fee jaringannya dibayar sponsor fee di atas; saat sponsor mati, tidak ada yang dikirim dan XLM wallet itu tidak dipakai.
 
 | Setelan | Wallet | Arti |
 |---|---|---|
@@ -71,3 +71,12 @@ Bagian "Wallet fee" di `admin.salapi.app/?section=fee-wallets` menampilkan fee y
 - Wallet lama (`SALAPI_FORMER_FEE_WALLET`) milik anggota tim, jadi hanya bisa dilihat dan tidak punya setelan kunci.
 - Tabel `fee_wallet_moves` (migrasi `20261225100000_fee_wallet_moves.sql`) harus ada dulu. Tanpa tabel itu saldo dan fee tetap tampil, tetapi tidak ada yang bisa dipindahkan.
 - Pemindahan yang tetap "Belum jelas" diperiksa lagi dari hash yang sama setiap kali panel dibuka. Cara menutupnya dengan tangan ada di komentar migrasi itu.
+
+### Catatan fee di panel admin
+
+Ringkasan, Fee masuk, dan Gas fee membaca tabel `fee_ledger`: salinan setiap perubahan isi tiga wallet fee dan wallet gas dari Stellar Testnet.
+
+- Terapkan migrasi `20261225110000_fee_ledger.sql` sebelum kode yang memakainya di-deploy. Tanpa tabel itu ketiga halaman menjawab 503, menyebut migrasinya, dan tidak menampilkan angka. Halaman admin lain tetap terbuka.
+- Cron `/api/cron/fee-ledger` menyalin yang baru setiap jam, menit ke-10, dan butuh `CRON_SECRET`. Halamannya juga menyalin yang baru saat dibuka. Alamat wallet gas dibaca dari kunci sponsor, atau dari `NETWORK_FEE_SPONSOR_PUBLIC` saat kuncinya tidak bisa dipakai.
+- Cron menjawab 503 dan menulis alasannya di log kalau salinannya belum lengkap, tidak cocok dengan saldo di Stellar, atau tersimpan dengan aturan jenis fee yang lama. Untuk yang terakhir, pemilik menjalankan `truncate public.fee_ledger;` dan cron berikutnya mengisi ulang semuanya.
+- Yang dihitung orang asli: bukan akun admin (`SALAPI_ADMIN_USER_IDS`), bukan akun tim (`SALAPI_TEAM_USER_IDS`), bukan akun simulasi, load test, atau tes. Akun lain ditandai tim atau tes dari halaman akunnya di panel, tanpa mengubah setelan dan tanpa redeploy.

@@ -1,6 +1,6 @@
 import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { loadAccountRows, loadAdminDirectory } from "@/lib/server/adminDirectory";
+import { loadAdminDirectory, readAccountRows } from "@/lib/server/adminDirectory";
 import { wibDay, type AccountSnapshot, type SnapshotState } from "@/lib/admin-users";
 
 const TABLE = "admin_account_snapshots";
@@ -8,13 +8,17 @@ const DAY_MS = 86_400_000;
 const PAGE = 1000; // PostgREST's default row cap per request
 const WEEK_DAYS = 7;
 
-export interface SnapshotRun { ok: true; day: string; written: number; skipped: number; recent?: true }
+/** `ok: false`: too many accounts could not be read, so nothing was stored and the last whole snapshot stays the newest. */
+export interface SnapshotRun { ok: boolean; day: string; written: number; skipped: number; recent?: true }
+/** The most accounts a snapshot may miss, in percent. */
+const MAX_SKIPPED_PERCENT = 10;
 /** A second run within this window does nothing (bounds Horizon/RPC load if the trigger is abused). */
 const COOLDOWN_MS = 60 * 60 * 1000;
 
 /**
  * Today's (WIB) username + sent-tx snapshot for every account. An account with
- * any failed read is skipped rather than recorded as "none" or 0.
+ * any failed read is skipped rather than recorded as "none" or 0, and a run that missed more than
+ * MAX_SKIPPED_PERCENT stores nothing: the panel would show the accounts it did read as everyone.
  * ponytail: all on-chain reads in one invocation (6 at a time) fit the cron's
  * maxDuration up to roughly 600 accounts; past that, spread users across runs.
  */
@@ -24,7 +28,7 @@ export async function writeAccountSnapshot(now = new Date()): Promise<SnapshotRu
   if (last.error) throw new Error("Snapshot read failed.");
   if (last.data && now.getTime() - Date.parse(String(last.data.captured_at)) < COOLDOWN_MS) return { ok: true, day, written: 0, skipped: 0, recent: true };
   const { users } = await loadAdminDirectory();
-  const rows = await loadAccountRows(users);
+  const rows = await readAccountRows(users);
   const records = rows
     .filter(row => row.wallet.status !== "error" && row.username.status !== "error" && row.sentTx.status !== "error")
     .map(row => ({
@@ -35,12 +39,14 @@ export async function writeAccountSnapshot(now = new Date()): Promise<SnapshotRu
       tx_sent: row.sentTx.status === "ok" ? row.sentTx.value : 0,
       captured_at: now.toISOString(),
     }));
+  const skipped = rows.length - records.length;
+  if (skipped * 100 > rows.length * MAX_SKIPPED_PERCENT) return { ok: false, day, written: 0, skipped };
   const db = createSupabaseAdmin();
   for (let i = 0; i < records.length; i += PAGE) {
     const { error } = await db.from(TABLE).upsert(records.slice(i, i + PAGE), { onConflict: "day,user_id" });
     if (error) throw new Error("Snapshot write failed.");
   }
-  return { ok: true, day, written: records.length, skipped: rows.length - records.length };
+  return { ok: true, day, written: records.length, skipped };
 }
 
 /** Latest snapshot plus the newest one at least a week older, or null before the first run. */
@@ -51,11 +57,11 @@ export async function readSnapshotState(): Promise<SnapshotState | null> {
   if (!latest.data) return null;
   const day = String(latest.data.day);
   const cutoff = new Date(Date.parse(`${day}T00:00:00Z`) - WEEK_DAYS * DAY_MS).toISOString().slice(0, 10);
-  const prior = await db.from(TABLE).select("day").lte("day", cutoff).order("day", { ascending: false }).limit(1).maybeSingle();
+  const prior = await db.from(TABLE).select("day, captured_at").lte("day", cutoff).order("day", { ascending: false }).limit(1).maybeSingle();
   if (prior.error) throw new Error("Snapshot read failed.");
   const weekAgoDay = prior.data ? String(prior.data.day) : null;
   const [current, weekAgo] = await Promise.all([readDay(day), weekAgoDay ? readDay(weekAgoDay) : Promise.resolve(null)]);
-  return { day, capturedAt: String(latest.data.captured_at), latest: current, weekAgoDay, weekAgo };
+  return { day, capturedAt: String(latest.data.captured_at), latest: current, weekAgoDay, weekAgoAt: prior.data ? String(prior.data.captured_at) : null, weekAgo };
 }
 
 async function readDay(day: string): Promise<ReadonlyMap<string, AccountSnapshot>> {

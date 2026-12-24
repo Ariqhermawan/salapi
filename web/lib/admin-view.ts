@@ -3,11 +3,10 @@
 import { html, SafeHtml } from "./admin-html.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
 import { CHECK_LABEL, CHECK_PILL, CHECK_TONE, SETUP_STAGES, STAGE_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
-import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, wibDay, wibMonth, withCheck, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type SnapshotState } from "./admin-users.ts";
+import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, onlyReal, signupMonths, wibDay, wibMonth, withCheck, type ActivationFunnel, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegment, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type RealUser, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData {
   users: readonly AdminAuthUser[];
-  walletCount: number | null;
   rows: readonly AdminAccountRow[];
   query: AdminQuery;
   page: number;
@@ -37,6 +36,7 @@ const DAY_SHORT = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "sho
 const SORT_LABEL: Record<AdminSort, string> = { daftar: "Daftar terbaru", masuk: "Terakhir masuk", tx: "Tx terbanyak", lama: "Daftar terlama" };
 const CHECK_FILTER_LABEL: Record<CheckFilter, string> = { ...CHECK_LABEL, none: "Belum pernah mulai" };
 const number = (value: number) => value.toLocaleString("id-ID");
+const stamp = (iso: string) => `${DAY.format(new Date(iso))}, ${TIME.format(new Date(iso))} WIB`;
 const valid = (iso: string | null | undefined): iso is string => typeof iso === "string" && Number.isFinite(Date.parse(iso));
 
 /**
@@ -106,50 +106,64 @@ export function renderAdminGate(gate: AdminGate, appUrl: string): SafeHtml {
     <a class="button" href="/">Coba lagi</a>`);
 }
 
+/** Pengguna. Every figure and chart above the directory is of real people; the directory's tabs hold everyone else. */
 export function renderAdminPanel(data: AdminPanelData): SafeHtml {
-  const segments = new Map<AdminSegmentFilter, number>(SEGMENT_FILTERS.map(segment => [segment, 0]));
-  for (const user of data.users) {
-    const segment = accountSegment(user);
-    segments.set(segment, (segments.get(segment) ?? 0) + 1);
-  }
-  segments.set("all", data.users.length);
-  const months = monthlySignups(data.users, data.now);
-  const days = dailySignups(data.users, data.now);
-  const thisMonth = months.at(-1) ?? { month: "", total: 0, real: 0 };
-  const total = data.users.length;
-  const count = (segment: AdminSegmentFilter) => number(segments.get(segment) ?? 0);
-  return renderShell(data, "", html`
+  const real = onlyReal(data.users, accountSegment), wallets = real.every(user => user.wallet !== undefined) ? real.filter(user => user.wallet) : null;
+  const months = monthlySignups(real, data.now), thisMonth = months.at(-1);
+  const funnel = activationFunnel(real, data.snapshot ?? null, data.now);
+  const share = (value: number) => `${Math.round(value / Math.max(1, real.length) * 100)}% dari pengguna asli`;
+  const left = SEGMENT_FILTERS.map(segment => ({ segment, count: data.users.filter(user => accountSegment(user) === segment).length })).filter(({ segment, count }) => segment !== "real" && count);
+  return renderShell(data, "users", html`
     <header class="head" id="overview" tabindex="-1">
-      <div><h1>Ringkasan admin</h1><p>${LONG.format(data.now)} · ${TIME.format(data.now)} WIB · Stellar Testnet</p>
+      <div><h1>Pengguna</h1><p>${LONG.format(data.now)} · ${TIME.format(data.now)} WIB · Stellar Testnet</p>
         <p class="viewer-line">Masuk sebagai <b>${data.viewerEmail ?? data.viewerId}</b> · Admin</p></div>
       <a class="button" href="${adminHref(data.query, data.page)}">↻ Perbarui data</a>
     </header>
     <section class="ribbon" aria-label="Angka utama">
-      ${stat("Pengguna asli", count("real"), html`dari <a href="${view({ segment: "all" })}">${number(total)} akun terdaftar</a>`, "blue", view({ segment: "real" }))}
-      ${stat("Daftar bulan ini", number(thisMonth.total), thisMonth.month
-        ? html`<a href="${view({ segment: "real", month: thisMonth.month })}">${number(thisMonth.real)} asli</a> · ${monthLabel(thisMonth.month)}`
-        : html`Belum ada`, "green", view({ segment: "all", month: thisMonth.month }))}
-      ${stat("Total akun", number(total), html`<a href="${view({ segment: "team" })}">${count("team")} tim</a> · <a href="${view({ segment: "simulation" })}">${count("simulation")} simulasi</a> · <a href="${view({ segment: "load_test" })}">${count("load_test")} load test</a> · <a href="${view({ segment: "qa" })}">${count("qa")} QA</a>`, "", view({ segment: "all" }))}
-      ${stat("Punya wallet", data.walletCount === null ? "Gagal dimuat" : number(data.walletCount), data.walletCount === null || !total ? html`Wallet custodial Testnet` : html`${Math.round(data.walletCount / total * 100)}% dari semua akun`, "violet", view({ segment: "all" }))}
+      ${stat("Pengguna asli", number(real.length), html`Total akun orang asli`, "blue", view({ segment: "real" }))}
+      ${stat("Daftar bulan ini", number(thisMonth?.count ?? 0), html`${thisMonth ? monthLabel(thisMonth.month) : "Belum ada"}`, "green", view({ segment: "real", month: thisMonth?.month ?? "" }))}
+      ${stat("Pernah bertransaksi", data.snapshot ? number(funnel.transacted) : data.snapshot === null ? "Belum ada" : "Gagal dimuat", html`${data.snapshot ? share(funnel.transacted) : "Dari snapshot harian"}`, "", view({ segment: "real", sort: "tx" }))}
+      ${stat("Punya wallet", wallets ? number(wallets.length) : "Gagal dimuat", html`${wallets ? share(wallets.length) : "Wallet Stellar Testnet"}`, "violet", view({ segment: "real" }))}
     </section>
-    ${renderMonths(months, days)}
-    ${renderActivation(data)}
-    ${data.identity ? renderWallets(data.walletCount, data.identity) : ""}
+    <p class="quiet">Semua angka dan grafik di halaman ini hanya orang asli.${left.length ? html` Tidak ikut: ${left.map(({ segment, count }, i) => html`${i ? ", " : ""}<a href="${view({ segment })}">${number(count)} ${LEFT_OUT[segment]}</a>`)}.` : ""}</p>
+    ${renderMonths(months, dailySignups(real, data.now))}
+    ${renderActivation(data, funnel)}
+    ${data.identity ? renderWallets(wallets, data.identity) : ""}
     ${renderUsers(data)}
-    <footer class="foot">Salapi Admin · Waktu dalam WIB · Data akun dari Supabase, username dan transaksi dari Stellar Testnet</footer>`);
+    <footer class="foot">Salapi Admin · Waktu dalam WIB · Data akun dan username dari Supabase, transaksi dari snapshot harian Stellar Testnet</footer>`);
+}
+
+/** What no headline or chart counts, in words. */
+const LEFT_OUT: Record<AdminSegmentFilter, string> = { all: "", real: "", team: "akun tim", simulation: "akun simulasi", load_test: "akun load test", qa: "akun QA" };
+
+/** The quiet line of a page whose list holds everyone but whose figures don't. `segments`: whose each `what` is, null for an
+ *  account that is gone. */
+export function leftOutLine(segments: readonly (AdminSegment | null)[], what: string): SafeHtml {
+  const left = [...SEGMENT_FILTERS, null].flatMap(segment => { const count = segments.filter(own => own === segment).length; return segment === "real" || !count ? [] : [`${number(count)} ${what} dari ${segment ? LEFT_OUT[segment] : "akun yang sudah dihapus"}`]; });
+  return html`<p class="quiet">Angka ringkasan hanya orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semuanya.` : ""}</p>`;
 }
 
 export interface AdminViewer { viewerId: string; viewerEmail: string | null; appUrl: string }
 
-/** Sidebar + main column shared by the overview and the account detail page. `base` prefixes the section anchors ("/" off the overview). */
-export function renderShell(viewer: AdminViewer, base: "" | "/", main: SafeHtml): SafeHtml {
-  return html`<div class="shell">
+/** A menu entry by its `section` ("" = Ringkasan). */
+export type AdminMenu = "" | "fee-wallets" | "gas-fee" | "users" | "verifications" | "ramp" | "receipts" | "cause-reports" | "cause-reviews" | "cause-comments" | "feedback";
+const MONEY_MENU = html`<a href="/">Ringkasan</a><a href="/?section=fee-wallets">Fee masuk</a><a href="/?section=gas-fee">Gas fee</a>`;
+const MORE_MENU = html`<a href="/?section=users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=receipts&amp;state=attention">Receipts</a><a href="/?section=cause-reports">Laporan cause</a><a href="/?section=cause-reviews">Ulasan cause</a><a href="/?section=cause-comments">Komentar cause</a><a href="/?section=feedback&amp;state=open">Feedback</a>`;
+/** The menu with this page's own entry marked. */
+const markMenu = (menu: SafeHtml, current: AdminMenu) => new SafeHtml(menu.value.replace(new RegExp(`<a (?=href="/${current ? `\\?section=${current}["&]` : `"`})`), `<a aria-current="page" `));
+
+/** Sidebar + main column of every page. `current` is the page's own menu entry. */
+export function renderShell(viewer: AdminViewer, current: AdminMenu, main: SafeHtml): SafeHtml {
+  const more = markMenu(MORE_MENU, current);
+  return html`<a class="skip" href="#isi">Lewati menu</a><div class="shell">
   <aside class="side">
-    <a class="brand" href="${base}#overview"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
-    <nav aria-label="Menu admin"><p class="group">Pantau</p><a href="${base}#overview">Ringkasan</a><a href="${base}#users">Pengguna</a><a href="/?section=verifications">Verifikasi</a><a href="/?section=cause-reports">Cause reports</a><a href="/?section=cause-reviews">Cause reviews</a><a href="/?section=cause-comments">Cause comments</a><a href="/?section=feedback&amp;state=open">Feedback</a><a href="/?section=ramp">Isi saldo &amp; Tarik dana</a><a href="/?section=fee-wallets">Wallet fee</a><a href="/?section=gas-fee">Gas fee</a><a href="/?section=receipts&amp;state=attention">Receipts</a></nav>
+    <a class="brand" href="/"><img src="/icon.svg" alt="" width="30" height="30"><span>Salapi <b>Admin</b></span><em>Testnet</em></a>
+    <nav class="main-nav" aria-label="Menu uang">${markMenu(MONEY_MENU, current)}</nav>
+    <nav class="more-nav" aria-label="Menu lainnya"><p>Lainnya</p>${more}</nav>
+    <details class="phone-nav"><summary>Menu</summary><nav aria-label="Menu lainnya">${more}</nav></details>
     <div class="side-foot"><span>Admin</span><strong class="viewer">${viewer.viewerEmail ?? "Tanpa email"}</strong><code title="${viewer.viewerId}">${viewer.viewerId.slice(0, 8)}</code><a href="${viewer.appUrl}" target="_blank" rel="noopener noreferrer">Buka Salapi ↗</a></div>
   </aside>
-  <main>${main}</main>
+  <main id="isi" tabindex="-1">${main}</main>
 </div>`;
 }
 
@@ -167,42 +181,37 @@ function monthLabel(month: string): string {
   return MONTH.format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/** Signups, with "this month" up front: a hero card, monthly columns, the last 30 days, and a foldable table. */
-function renderMonths(months: readonly { month: string; total: number; real: number }[], days: readonly DailySignups[]): SafeHtml {
-  if (!months.length) return html`<section class="panel" aria-labelledby="months-title"><div class="panel-title"><div><span class="eyebrow">AKUISISI</span><h2 id="months-title">Pendaftaran</h2></div></div><p class="muted">Belum ada pendaftaran.</p></section>`;
-  const max = Math.max(1, ...months.map(month => month.total));
+/** Real sign-ups, with "this month" up front: a hero card, monthly columns, the last 30 days, and a foldable table. */
+function renderMonths(months: readonly MonthlySignups[], days: readonly DailySignups[]): SafeHtml {
+  if (!months.length) return html`<section class="panel" aria-labelledby="months-title"><div class="panel-title"><div><span class="eyebrow">AKUISISI</span><h2 id="months-title">Pendaftaran</h2></div></div><p class="muted">Belum ada orang asli yang mendaftar.</p></section>`;
+  const max = Math.max(1, ...months.map(month => month.count));
   const current = months[months.length - 1], previous = months.length > 1 ? months[months.length - 2] : null;
-  const diff = previous ? current.real - previous.real : 0;
+  const diff = previous ? current.count - previous.count : 0;
   const delta = !previous ? html`<span class="delta flat">Bulan pertama</span>`
     : diff > 0 ? html`<span class="delta up">▲ ${number(diff)} dari ${monthLabel(previous.month)}</span>`
     : diff < 0 ? html`<span class="delta down">▼ ${number(-diff)} dari ${monthLabel(previous.month)}</span>`
     : html`<span class="delta flat">Sama seperti ${monthLabel(previous.month)}</span>`;
-  const share = current.total ? Math.round(current.real / current.total * 100) : 0;
   return html`<section class="panel acq" aria-labelledby="months-title">
-    <div class="panel-title"><div><span class="eyebrow">AKUISISI</span><h2 id="months-title">Pendaftaran</h2></div>
-      <div class="legend"><span class="key muted"></span>Tim &amp; tes<span class="key blue"></span>Asli</div></div>
+    <div class="panel-title"><div><span class="eyebrow">AKUISISI</span><h2 id="months-title">Pendaftaran</h2></div></div>
     <div class="acq-grid">
       <a class="acq-hero" href="${view({ segment: "real", month: current.month })}">
         <span class="eyebrow">Bulan ini · ${monthLabel(current.month)}</span>
-        <strong>${number(current.real)}</strong>
+        <strong>${number(current.count)}</strong>
         <span class="acq-sub">pengguna asli baru</span>
         ${delta}
-        <span class="share" aria-hidden="true"><i style="width:${share}%"></i></span>
-        <small>${number(current.real)} asli dari ${number(current.total)} pendaftaran (${share}%)</small>
         <span class="acq-cta">Lihat akunnya <span aria-hidden="true">→</span></span>
       </a>
       <div class="acq-chart" role="list" aria-label="Pendaftaran per bulan">
-        ${months.map(month => html`<a class="mcol${month.month === current.month ? " now" : ""}" role="listitem" href="${view({ segment: "all", month: month.month })}" aria-label="${monthLabel(month.month)}: ${number(month.total)} pendaftaran, ${number(month.real)} asli">
-          <span class="mbars" aria-hidden="true"><i class="other" style="height:${((month.total - month.real) / max * 100).toFixed(2)}%" data-v="${number(month.total - month.real)}"></i><i class="real" style="height:${(month.real / max * 100).toFixed(2)}%" data-v="${number(month.real)}"></i></span>
+        ${months.map(month => html`<a class="mcol${month.month === current.month ? " now" : ""}" role="listitem" href="${view({ segment: "real", month: month.month })}" aria-label="${monthLabel(month.month)}: ${number(month.count)} orang asli">
+          <span class="mbars" aria-hidden="true"><i style="height:${(month.count / max * 100).toFixed(2)}%" data-v="${number(month.count)}"></i></span>
           <span class="mlabel" aria-hidden="true">${monthLabel(month.month)}</span>
-          <span class="mtotal" aria-hidden="true">${number(month.total)} total</span>
         </a>`)}
       </div>
     </div>
     ${renderDaily(days)}
     <details class="acq-table"><summary>Rincian per bulan</summary>
-      <table class="mini"><thead><tr><th>Bulan</th><th>Total daftar</th><th>Asli</th><th>Tim &amp; tes</th></tr></thead><tbody>
-        ${[...months].reverse().map(month => html`<tr><td><a href="${view({ segment: "all", month: month.month })}">${monthLabel(month.month)}</a></td><td><a href="${view({ segment: "all", month: month.month })}">${number(month.total)}</a></td><td><a href="${view({ segment: "real", month: month.month })}">${number(month.real)}</a></td><td>${number(month.total - month.real)}</td></tr>`)}
+      <table class="mini"><thead><tr><th>Bulan</th><th>Orang asli</th></tr></thead><tbody>
+        ${[...months].reverse().map(month => html`<tr><td><a href="${view({ segment: "real", month: month.month })}">${monthLabel(month.month)}</a></td><td>${number(month.count)}</td></tr>`)}
       </tbody></table>
     </details>
   </section>`;
@@ -212,13 +221,11 @@ function renderMonths(months: readonly { month: string; total: number; real: num
  * Real accounts from sign-up to repeat use, folded by default (native
  * <details>, no script): the summary line carries the headline numbers.
  */
-function renderActivation(data: AdminPanelData): SafeHtml {
-  const { snapshot } = data;
-  const funnel = activationFunnel(data.users.filter(user => accountSegment(user) === "real"), snapshot ?? null, data.now);
+function renderActivation({ snapshot }: AdminPanelData, funnel: ActivationFunnel): SafeHtml {
   const base = Math.max(1, funnel.registered);
   const pct = (value: number, of = base) => `${Math.round(value / Math.max(1, of) * 100)}%`;
   const status = snapshot === undefined ? "Snapshot gagal dimuat" : snapshot === null ? "Belum ada snapshot"
-    : `Snapshot ${DAY.format(new Date(snapshot.capturedAt))}, ${TIME.format(new Date(snapshot.capturedAt))} WIB`;
+    : `Snapshot ${stamp(snapshot.capturedAt)}`;
   const steps: { label: string; hint: string; value: number | null }[] = [
     { label: "Terdaftar", hint: "Akun asli", value: funnel.registered },
     { label: "Punya username", hint: "Sudah klaim @username", value: snapshot ? funnel.username : null },
@@ -246,23 +253,24 @@ function renderActivation(data: AdminPanelData): SafeHtml {
         </li>`;
       })}</ol>
       <div class="active-grid">
-        <div><strong>${number(funnel.signedIn7)}</strong><span>Masuk 7 hari terakhir</span></div>
-        <div><strong>${number(funnel.signedIn30)}</strong><span>Masuk 30 hari terakhir</span></div>
-        <div><strong>${funnel.transacting7 === null ? "Belum ada" : number(funnel.transacting7)}</strong><span>${funnel.transacting7 === null ? "Bertransaksi 7 hari (butuh 7 hari riwayat snapshot)" : "Bertransaksi 7 hari terakhir"}</span></div>
+        <div><strong>${number(funnel.signedIn7)}</strong><span>Login 7 hari</span></div>
+        <div><strong>${number(funnel.signedIn30)}</strong><span>Login 30 hari</span></div>
+        <div><strong>${funnel.transacting7 === null ? "Belum ada" : number(funnel.transacting7)}</strong><span>${funnel.transacting7 === null || !snapshot?.weekAgoAt ? "Bertransaksi 7 hari (butuh 7 hari riwayat snapshot)" : `Bertransaksi 7 hari, antara snapshot ${stamp(snapshot.weekAgoAt)} dan ${stamp(snapshot.capturedAt)}`}</span></div>
       </div>
       ${snapshot && funnel.covered < funnel.registered ? html`<p class="note">${number(funnel.registered - funnel.covered)} akun asli belum ada di snapshot (daftar setelahnya atau gagal dibaca) dan akan ikut di snapshot berikutnya.</p>` : ""}
-      <p class="note">Langkah on-chain diambil dari snapshot harian pukul 00.15 WIB. Klaim username juga dihitung satu transaksi, jadi "bertransaksi" hanya menghitung transaksi di luar itu. Angka ini perkiraan karena percobaan yang gagal di ledger ikut terhitung. Data masuk diambil langsung dari Supabase Auth.</p>
+      <p class="note">Langkah on-chain diambil dari snapshot harian terakhir. Klaim username juga dihitung satu transaksi, jadi "bertransaksi" hanya menghitung transaksi di luar itu. Angka ini perkiraan karena percobaan yang gagal di ledger ikut terhitung. Login adalah kali terakhir akun itu masuk, dari Supabase Auth, dan masuk pertama saat mendaftar ikut dihitung; membuka aplikasi tanpa masuk lagi tidak tercatat.</p>
     </div>
   </details>`;
 }
 
-/** Who holds the key of each wallet, and how far each move to a passkey got. Folded by default, like the activation steps. */
-function renderWallets(total: number | null, { passkeys, setups, allowlist }: DirectoryIdentity): SafeHtml {
+/** Who holds the key of each real person's wallet, and how far each move to a passkey got. Folded by default, like the activation steps. */
+function renderWallets(wallets: readonly RealUser[] | null, { passkeys, setups, allowlist }: DirectoryIdentity): SafeHtml {
   const failed = html`<span class="warn">Gagal dimuat</span>`;
-  const passkey = passkeys ? number(passkeys.size) : failed, salapi = passkeys && total !== null ? number(total - passkeys.size) : failed;
+  const own = wallets && passkeys ? wallets.filter(user => passkeys.has(user.id.toLowerCase())).length : null;
+  const passkey = own === null ? failed : number(own), salapi = own === null ? failed : number(wallets!.length - own);
   return html`<details class="panel fold" id="wallets">
     <summary>
-      <div><span class="eyebrow">WALLET · SEMUA AKUN</span><h2>Siapa yang memegang kunci</h2></div>
+      <div><span class="eyebrow">WALLET · PENGGUNA ASLI</span><h2>Siapa yang memegang kunci</h2></div>
       <div class="fold-kpis"><span><b>${salapi}</b> Salapi</span><span><b>${passkey}</b> passkey</span></div>
       <span class="chev" aria-hidden="true"></span>
     </summary>
@@ -272,23 +280,23 @@ function renderWallets(total: number | null, { passkeys, setups, allowlist }: Di
         <div><strong>${passkey}</strong><span>Kunci dipegang pemiliknya lewat passkey</span></div>
         <div><strong>${allowlist ? "Aktif" : "Mati"}</strong><span>${allowlist ? "Daftar izin passkey: hanya akun di daftar yang bisa pindah" : "Daftar izin passkey: belum ada akun yang bisa pindah"}</span></div>
       </div>
-      <p class="note"><b>Tahap pindah ke passkey</b> ${setups ? SETUP_STAGES.map((stage, i) => html`${i ? " · " : ""}${STAGE_LABEL[stage]} <b>${number(setups[stage])}</b>`) : failed}</p>
+      <p class="note"><b>Tahap pindah ke passkey, semua akun</b> ${setups ? SETUP_STAGES.map((stage, i) => html`${i ? " · " : ""}${STAGE_LABEL[stage]} <b>${number(setups[stage])}</b>`) : failed}</p>
     </div>
   </details>`;
 }
 
-/** The last 30 WIB days: real and test bars side by side, a dot for quiet days, the busiest day called out. */
+/** The last 30 WIB days: a bar a day, a dot for quiet days, the busiest day called out. */
 function renderDaily(days: readonly DailySignups[]): SafeHtml {
   if (!days.length) return html``;
-  const max = Math.max(1, ...days.map(day => day.total));
-  const total = days.reduce((sum, day) => sum + day.total, 0), real = days.reduce((sum, day) => sum + day.real, 0);
-  const busiest = days.reduce((top, day) => (day.total > top.total ? day : top), days[0]);
+  const max = Math.max(1, ...days.map(day => day.count));
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const busiest = days.reduce((top, day) => (day.count > top.count ? day : top), days[0]);
   const label = (day: string) => DAY_SHORT.format(new Date(`${day}T00:00:00Z`));
   return html`<div class="daily">
     <div class="daily-head"><span class="eyebrow">30 hari terakhir</span>
-      <span class="chips"><span class="chip-stat"><b>${number(total)}</b> daftar</span><span class="chip-stat real"><b>${number(real)}</b> asli</span>${busiest.total ? html`<span class="chip-stat">Tersibuk <b>${label(busiest.day)}</b> (${number(busiest.total)})</span>` : ""}</span></div>
-    <div class="day-bars" role="img" aria-label="Pendaftaran harian 30 hari terakhir: ${number(total)} daftar, ${number(real)} asli">
-      ${days.map((day, i) => html`<span class="day${day.total ? "" : " quiet"}${i === days.length - 1 ? " today" : ""}" title="${label(day.day)}: ${number(day.total)} daftar, ${number(day.real)} asli"><i class="day-other" style="height:${((day.total - day.real) / max * 100).toFixed(2)}%"></i><i class="day-real" style="height:${(day.real / max * 100).toFixed(2)}%"></i></span>`)}
+      <span class="chips"><span class="chip-stat real"><b>${number(total)}</b> orang asli</span>${busiest.count ? html`<span class="chip-stat">Tersibuk <b>${label(busiest.day)}</b> (${number(busiest.count)})</span>` : ""}</span></div>
+    <div class="day-bars" role="img" aria-label="Pendaftaran harian 30 hari terakhir: ${number(total)} orang asli">
+      ${days.map((day, i) => html`<span class="day${day.count ? "" : " quiet"}${i === days.length - 1 ? " today" : ""}" title="${label(day.day)}: ${number(day.count)} orang asli"><i class="day-real" style="height:${(day.count / max * 100).toFixed(2)}%"></i></span>`)}
     </div>
     <div class="day-axis" aria-hidden="true"><span>${label(days[0].day)}</span><span>${label(days[Math.floor(days.length / 2)].day)}</span><span>Hari ini</span></div></div>`;
 }
@@ -297,7 +305,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
   const { query, page, pages, matches } = data;
   // Tab counts follow the period and identity check filters, so each tab says what clicking it shows.
   const scoped = withCheck(inPeriod(data.users, query), query.check);
-  const months = monthlySignups(data.users, data.now).map(month => month.month).reverse();
+  const months = signupMonths(data.users, data.now).reverse();
   const today = wibDay(data.now.toISOString());
   const filtered = Boolean(query.month || query.from || query.to);
   const dayLabel = (day: string) => DAY.format(new Date(`${day}T12:00:00+07:00`));
@@ -344,7 +352,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       <nav class="tabs" aria-label="Periode daftar"><a href="${adminHref({ ...query, month: "", from: "", to: "" }, 1)}"${anyPeriod ? html` aria-current="page"` : ""}>Semua waktu</a><a href="${adminHref({ ...query, month: thisMonth, from: "", to: "" }, 1)}"${onThisMonth ? html` aria-current="page"` : ""}>Bulan ini · ${monthLabel(thisMonth)} <span>${number(thisMonthCount)}</span></a></nav>
     </div>
     <form class="filters${data.identity?.checks ? " wide" : ""}" method="get" action="/#users" novalidate autocomplete="off" role="search" aria-label="Filter pengguna">
-      <input type="hidden" name="segment" value="${query.segment}">${query.sort !== "daftar" ? html`<input type="hidden" name="sort" value="${query.sort}">` : ""}
+      <input type="hidden" name="section" value="users"><input type="hidden" name="segment" value="${query.segment}">${query.sort !== "daftar" ? html`<input type="hidden" name="sort" value="${query.sort}">` : ""}
       <label class="field grow"><span>Cari</span><input type="search" name="q" value="${query.q}" maxlength="100" placeholder="Email atau User ID" autocomplete="off"></label>
       <label class="field"><span>Bulan daftar</span><select name="month"><option value="">Semua bulan</option>${months.map(month => html`<option value="${month}"${month === query.month ? html` selected` : ""}>${monthLabel(month)}${month === months[0] ? " · bulan ini" : ""}</option>`)}</select></label>
       <label class="field"><span>Dari tanggal</span><input type="date" name="from" value="${query.from ?? ""}" max="${today}"></label>
@@ -360,9 +368,8 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       ${query.check ? html`<a class="chip" href="${adminHref({ ...query, check: undefined }, 1)}" aria-label="Hapus filter verifikasi">Verifikasi: ${CHECK_FILTER_LABEL[query.check]} <span aria-hidden="true">✕</span></a>` : ""}
     </div>` : ""}
     ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
-    ${data.devices === undefined ? "" : renderDeviceReport(data.devices, filterUsers(data.users, { ...query, sort: "daftar" }), [
-      query.segment === "all" ? "Semua akun" : `Akun ${query.segment === "qa" ? "QA" : SEGMENT_LABEL[query.segment].toLowerCase()}`,
-      query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.check ? `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}` : "", query.q ? `cari "${query.q}"` : "",
+    ${data.devices === undefined ? "" : renderDeviceReport(data.devices, onlyReal(filterUsers(data.users, { ...query, segment: "real", sort: "daftar" }), accountSegment), [
+      "Akun asli", query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.check ? `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}` : "", query.q ? `cari "${query.q}"` : "",
     ].filter(Boolean).join(" · "))}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
@@ -372,7 +379,7 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       <div class="pager"><span>Menampilkan ${number(first)} sampai ${number(first + data.rows.length - 1)} dari ${number(matches)}</span>
         <span>${page > 1 ? html`<a href="${adminHref(query, page - 1)}">← Sebelumnya</a>` : ""}<b>Halaman ${number(page)} dari ${number(pages)}</b>${page < pages ? html`<a href="${adminHref(query, page + 1)}">Berikutnya →</a>` : ""}</span></div>`
       : html`<p class="empty">${empty}</p>`}
-    <p class="note"><b>Tx terkirim</b> dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Export akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total tx. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, load test, dan akun QA (.invalid atau .test).</p>
+    <p class="note"><b>Tx terkirim</b> diambil dari snapshot harian terakhir${data.snapshot ? ` (${stamp(data.snapshot.capturedAt)})` : ""}, dihitung dari sequence number wallet di Stellar Testnet: jumlah transaksi yang dikirim dari wallet itu, termasuk yang gagal di ledger, tanpa dana masuk. Riwayat lengkap ada di tautan Stellar Expert. <b>Export akun asli (Excel)</b> berisi semua akun asli yang cocok dengan filter bulan dan tanggal (bukan hanya halaman ini), dengan kolom terpisah dan sheet Ringkasan berisi total tx. Filter tanggal memakai hari WIB, termasuk tanggal awal dan akhir. <b>Asli</b> berarti di luar akun tim (admin dan akun internal), simulasi, load test, akun QA (.invalid atau .test), dan akun yang ditandai tim atau tes di halaman akunnya.</p>
   </section>`;
 }
 
@@ -380,7 +387,8 @@ function renderUsers(data: AdminPanelData): SafeHtml {
  * The device report for the accounts in the current filter, like an app store's device breakdown: device type, OS
  * and browser of each account's first recorded device, plus distinct devices and anything that reads as automation.
  */
-function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> | null, users: readonly AdminAuthUser[], scope: string): SafeHtml {
+/** Real people's devices, whichever segment the list below shows. */
+function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> | null, users: readonly RealUser[], scope: string): SafeHtml {
   const head = html`<div class="devices-head"><div><span class="eyebrow">PERANGKAT · ${scope}</span><h3 id="devices-title">Perangkat pengguna</h3></div>`;
   if (!devices) return html`<section class="devices" aria-labelledby="devices-title">${head}</div>
     <p class="notice warn" role="status">Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca. Setelah migrasi <code>user_devices</code> diterapkan, bagian ini terisi sendiri.</p></section>`;
@@ -393,7 +401,7 @@ function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> 
   return html`<section class="devices" aria-labelledby="devices-title">${head}
       <span class="chips"><span class="chip-stat real"><b>${number(summary.recorded)}</b> dari ${number(summary.accounts)} akun terekam</span><span class="chip-stat"><b>${number(summary.devices)}</b> perangkat unik</span><span class="chip-stat"><b>${number(summary.multiDevice)}</b> akun &gt;1 perangkat</span><span class="chip-stat${summary.bots ? " bot" : ""}"><b>${number(summary.bots)}</b> bot / otomasi</span></span></div>
     ${summary.recorded ? html`<div class="dev-grid">${breakdown("Jenis perangkat", summary.byKind)}${breakdown("Sistem operasi", summary.byOs)}${breakdown("Browser", summary.byBrowser)}</div>`
-      : html`<p class="muted">Belum ada perangkat terekam untuk akun di filter ini.</p>`}
+      : html`<p class="muted">Belum ada perangkat terekam untuk akun asli di filter ini.</p>`}
     <p class="note">Satu akun dihitung sekali, dari perangkat pertamanya. Perangkat dibaca dari User-Agent browser saat masuk dengan Google, atau dari sesi Supabase Auth yang masih aktif; alamat IP tidak disimpan. Chrome di Android menyembunyikan versi Android dan model ponsel, jadi versinya kadang tidak diketahui. <b>Perangkat unik</b> menghitung browser yang berbeda per akun.</p>
   </section>`;
 }
@@ -429,13 +437,13 @@ function renderRow({ user, wallet, username, sentTx }: AdminAccountRow, adminIds
     ${devices === undefined ? "" : renderDeviceCell(devices?.get(user.id.toLowerCase()), devices)}
     <td data-label="Username">${username.status === "ok" ? html`<span class="handle">@${username.value}</span>` : username.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
     <td data-label="Wallet">${wallet.status === "ok" ? html`<a class="addr" href="https://stellar.expert/explorer/testnet/account/${wallet.value}" target="_blank" rel="noopener noreferrer">${wallet.value}</a>${user.passkey ? html`<small><span class="pill admin">Passkey</span></small>` : ""}` : wallet.status === "none" ? html`<span class="muted">Belum dibuat</span>` : failed}</td>
-    <td class="num" data-label="Tx terkirim">${sentTx.status === "ok" ? html`<span class="count">${number(sentTx.value)}</span>` : sentTx.status === "none" ? html`<span class="muted">Belum aktif</span>` : failed}</td>
+    <td class="num" data-label="Tx terkirim">${sentTx.status === "ok" ? html`<span class="count">${number(sentTx.value)}</span>` : sentTx.status === "none" ? html`<span class="muted">Belum aktif</span>` : sentTx.status === "later" ? html`<span class="muted">Ikut snapshot berikutnya</span>` : failed}</td>
   </tr>`;
 }
 
 /** Excel export of real accounts within the active month/date filters (search and segment don't apply). */
 export function adminExportHref(query: AdminQuery): string {
-  const params = new URLSearchParams({ format: "xlsx" });
+  const params = new URLSearchParams({ section: "users", format: "xlsx" });
   if (query.month) params.set("month", query.month);
   if (query.from) params.set("from", query.from);
   if (query.to) params.set("to", query.to);
@@ -444,7 +452,7 @@ export function adminExportHref(query: AdminQuery): string {
 
 /** Admin-host link that keeps the active filters. */
 export function adminHref(query: AdminQuery, page: number): string {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ section: "users" });
   if (query.segment !== DEFAULT_SEGMENT) params.set("segment", query.segment);
   if (query.month) params.set("month", query.month);
   if (query.from) params.set("from", query.from);
@@ -453,27 +461,27 @@ export function adminHref(query: AdminQuery, page: number): string {
   if (query.check) params.set("check", query.check);
   if (query.sort !== "daftar") params.set("sort", query.sort);
   if (page > 1) params.set("page", String(page));
-  const search = params.toString();
-  return `/${search ? `?${search}` : ""}#users`;
+  return `/?${params}#users`;
 }
 
 const STYLES = `
-:root{--bg:#0a1224;--panel:#101b33;--panel2:#15223f;--line:rgba(150,172,214,.14);--ink:#eef3fb;--ink2:#a9b6cc;--ink3:#7586a3;--blue:#7aa2ff;--action:#2563eb;--green:#34d399;--violet:#b9a6ff;--amber:#f5b454;--mono:'Geist Mono',ui-monospace,monospace}
+:root{--bg:#0a1224;--panel:#101b33;--panel2:#15223f;--line:rgba(150,172,214,.14);--ink:#eef3fb;--ink2:#a9b6cc;--ink3:#8596b4;--blue:#7aa2ff;--action:#2563eb;--green:#34d399;--violet:#b9a6ff;--amber:#f5b454;--mono:'Geist Mono',ui-monospace,monospace}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 'Geist',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
 h1,h2{margin:0;letter-spacing:-.02em}code{font-family:var(--mono)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .eyebrow{font:500 11px/1 var(--mono);letter-spacing:.12em;color:var(--ink3);text-transform:uppercase}
-.muted{color:var(--ink3)}.warn{color:var(--amber)}
+.muted{color:var(--ink3)}.warn{color:var(--amber)}.quiet{margin:0;color:var(--ink3);font-size:13px;max-width:92ch}.quiet a{color:var(--ink2)}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;padding:8px 12px;background:var(--panel2)}
 .button{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:10px;padding:9px 14px;background:var(--action);color:#fff;font:600 13px 'Geist',sans-serif;text-decoration:none;cursor:pointer;transition:background .15s,transform .15s}
 .button:hover{background:#1d4ed8}.button:active{transform:translateY(1px)}.button.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
 .shell{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:28px;padding:22px 16px;border-right:1px solid var(--line);background:linear-gradient(180deg,#0d1730,#0a1224)}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:22px;padding:22px 14px;border-right:1px solid var(--line);background:linear-gradient(180deg,#0d1730,#0a1224);overflow-y:auto}
 .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}.brand span{white-space:nowrap}.brand b{color:var(--blue);font-weight:600}
 .brand em{margin-left:auto;font:500 10px var(--mono);font-style:normal;letter-spacing:.08em;color:var(--green);border:1px solid rgba(52,211,153,.35);padding:2px 6px;border-radius:999px}
-.side nav{display:flex;flex-direction:column;gap:2px}.group{margin:0 0 6px 10px;font:500 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}
-.side nav a{padding:8px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:500}.side nav a:hover{background:var(--panel2);color:var(--ink)}
+.side nav{display:grid;gap:2px}.side nav a{padding:7px 10px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:500}.side nav a:hover,.side nav a[aria-current]{background:var(--panel2);color:var(--ink)}
+.main-nav a{font-size:15px}.side nav a[aria-current]{font-weight:600}.more-nav p{margin:0;padding:0 10px 4px;color:var(--ink3);font-size:12px}.side .more-nav a{padding-block:5px;font-size:13px}.phone-nav{display:none}
 .side-foot{margin-top:auto;display:grid;gap:4px;font-size:12px;color:var(--ink3)}.side-foot code{color:var(--ink2)}.side-foot a{margin-top:6px;text-decoration:none}
-main{padding:28px clamp(16px,3vw,40px) 48px;display:grid;gap:20px;align-content:start;min-width:0}
+main{padding:28px clamp(16px,3vw,40px) 48px;display:grid;gap:20px;align-content:start;min-width:0}main:focus{outline:none}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}.head h1{font-size:30px;font-weight:650}.head p{margin:4px 0 0;color:var(--ink3)}.head .viewer-line{margin-top:2px;font-size:13px}.viewer-line b{color:var(--ink2);font-weight:600}
 .viewer{color:var(--ink);font-weight:600;word-break:break-all}
 .ribbon{display:grid;grid-template-columns:1.35fr repeat(3,1fr);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--panel)}
@@ -488,7 +496,9 @@ main{padding:28px clamp(16px,3vw,40px) 48px;display:grid;gap:20px;align-content:
 .panel-title{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px;flex-wrap:wrap}.panel-title h2{font-size:18px;margin-top:6px;font-weight:600}
 .tag{font:500 12px var(--mono);color:var(--ink2);background:var(--panel2);padding:5px 10px;border-radius:999px}
 .title-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.button.small{padding:7px 12px;font-size:12px}
-.legend{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink3)}.key{width:10px;height:10px;border-radius:3px;margin-left:8px}.key.blue{background:var(--action)}.key.muted{background:#3a4867}
+.mark summary{cursor:pointer;color:var(--ink2)}.mark summary b{color:var(--ink);font-weight:600}.mark summary span{color:var(--blue);text-decoration:underline;margin-left:4px}
+.mark form{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:10px;padding:14px 16px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}.mark fieldset{display:flex;flex-wrap:wrap;gap:4px 18px;border:0;padding:0;margin:0}.mark legend{padding:0;color:var(--ink3);font-size:12px}
+.mark label{display:flex;align-items:center;gap:7px;min-height:32px}.mark input{accent-color:var(--action);width:17px;height:17px;margin:0}.mark p{flex-basis:100%;margin:0;color:var(--ink3);font-size:13px;max-width:92ch}
 table{width:100%;border-collapse:collapse}th{text-align:left;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:hover td{background:rgba(122,162,255,.05)}
 .mini{margin-top:14px;font-variant-numeric:tabular-nums}.mini th{white-space:normal}.mini td{padding:8px 12px;color:var(--ink2)}.mini td:first-child{color:var(--ink)}.mini td a{color:inherit;text-decoration:none}.mini td a:hover{color:var(--blue);text-decoration:underline}.mini tbody tr:hover td{background:rgba(122,162,255,.05)}
@@ -542,15 +552,13 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .acq-hero:hover{transform:translateY(-2px);box-shadow:inset 0 0 0 1px rgba(122,162,255,.5),0 12px 30px rgba(5,10,25,.45)}
 .acq-hero strong{font:600 64px/1 var(--mono);letter-spacing:-.04em;margin-top:6px;color:#e4ecff}.acq-sub{color:var(--ink2);font-size:13px}
 .delta{align-self:flex-start;margin-top:4px;padding:3px 9px;border-radius:999px;font:500 12px var(--mono)}.delta.up{background:rgba(52,211,153,.14);color:var(--green)}.delta.down{background:rgba(245,180,84,.14);color:var(--amber)}.delta.flat{background:var(--panel2);color:var(--ink2)}
-.share{display:block;height:6px;margin-top:auto;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden}.share i{display:block;height:100%;background:linear-gradient(90deg,#5b8cff,var(--green));border-radius:999px}
-.acq-hero small{color:var(--ink3);font-size:12px}.acq-cta{font-size:13px;font-weight:600;color:var(--blue)}.acq-hero:hover .acq-cta span{display:inline-block;transform:translateX(3px)}
+.acq-cta{margin-top:auto;font-size:13px;font-weight:600;color:var(--blue)}.acq-hero:hover .acq-cta span{display:inline-block;transform:translateX(3px)}
 .acq-chart{display:flex;align-items:stretch;gap:16px;min-height:250px;padding:14px 12px 10px;border-radius:16px;background:repeating-linear-gradient(to top,rgba(150,172,214,.07) 0 1px,transparent 1px 25%) 0 14px/100% calc(100% - 64px) no-repeat,var(--bg);box-shadow:inset 0 0 0 1px var(--line);overflow-x:auto}
 .mcol{flex:0 0 108px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 4px;border-radius:12px;text-decoration:none;color:inherit;transition:background .15s}
 .mcol:hover{background:rgba(122,162,255,.08)}.mcol.now{background:rgba(37,99,235,.1);box-shadow:inset 0 0 0 1px rgba(122,162,255,.25)}
 .mbars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:6px;padding-top:22px}
-.mbars i{position:relative;display:block;width:28px;min-height:3px;border-radius:7px 7px 3px 3px}.mbars i::before{content:attr(data-v);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:5px;font:600 13px var(--mono);white-space:nowrap}
-.mbars .real{background:linear-gradient(180deg,#7aa2ff,var(--action));box-shadow:0 0 18px rgba(37,99,235,.35)}.mbars .real::before{color:#cfdcff}.mbars .other{background:linear-gradient(180deg,#56658a,#33405f)}.mbars .other::before{color:var(--ink2)}
-.mlabel{font:500 11px var(--mono);color:var(--ink2);white-space:nowrap}.mtotal{font-size:11px;color:var(--ink3)}.mcol.now .mlabel{color:var(--ink)}
+.mbars i{position:relative;display:block;width:44px;min-height:3px;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,#7aa2ff,var(--action));box-shadow:0 0 18px rgba(37,99,235,.35)}.mbars i::before{content:attr(data-v);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:5px;font:600 13px var(--mono);white-space:nowrap;color:#cfdcff}
+.mlabel{font:500 11px var(--mono);color:var(--ink2);white-space:nowrap}.mcol.now .mlabel{color:var(--ink)}
 .daily{margin-top:18px;padding:16px;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.daily-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .devices{margin:0 0 16px;padding:16px;border-radius:16px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}.devices-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:14px}.devices h3{margin:6px 0 0;font-size:15px;letter-spacing:-.01em}.devices .notice{margin-top:4px}.devices .note{margin-top:12px}
 .dev-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.dev-card{padding:14px;border-radius:12px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);min-width:0}
@@ -561,7 +569,7 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chip-stat{padding:4px 10px;border-radius:999px;background:var(--panel2);color:var(--ink2);font-size:12px}.chip-stat b{color:var(--ink);font-weight:600}.chip-stat.real b{color:var(--blue)}
 .day-bars{display:flex;align-items:flex-end;gap:4px;height:84px;padding-bottom:2px;background:repeating-linear-gradient(to top,rgba(150,172,214,.07) 0 1px,transparent 1px 33.3%)}
 .day{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px;border-radius:4px;transition:background .15s}.day:hover{background:rgba(122,162,255,.12)}
-.day-real,.day-other{display:block;flex:1;max-width:13px;border-radius:3px 3px 1px 1px}.day-real{background:linear-gradient(180deg,#7aa2ff,var(--action))}.day-other{background:#4a5878}.day.quiet i{display:none}
+.day-real{display:block;flex:1;max-width:13px;border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,#7aa2ff,var(--action))}.day.quiet i{display:none}
 .day.quiet::after{content:"";display:block;width:4px;height:4px;margin:0 auto;border-radius:50%;background:rgba(150,172,214,.25)}.day.today{box-shadow:inset 0 -2px 0 var(--green)}
 .day-axis{display:flex;justify-content:space-between;margin-top:8px;font:500 11px var(--mono);color:var(--ink3)}
 .acq-table{margin-top:14px}.acq-table summary,.fold summary{cursor:pointer;list-style:none}.acq-table summary::-webkit-details-marker,.fold summary::-webkit-details-marker{display:none}
@@ -578,12 +586,13 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}tbody tr:
 .fpct{font:500 11px var(--mono);color:var(--ink3)}.fpct em{font-style:normal;color:var(--green)}
 @media (max-width:1100px){.fsteps{grid-template-columns:repeat(2,minmax(0,1fr))}.fstep:nth-child(2)::after{display:none}}
 @media (max-width:760px){.acq-grid{grid-template-columns:1fr}.acq-hero strong{font-size:52px}.fold summary{flex-wrap:wrap}.fold-kpis{justify-content:flex-start;order:3;width:100%}}
-@media (max-width:520px){.acq-chart{gap:10px}.mcol{flex-basis:84px}.mbars{gap:4px}.mbars i{width:22px}.day-bars{gap:2px}.day{gap:1px}}
+@media (max-width:520px){.acq-chart{gap:10px}.mcol{flex-basis:84px}.mbars i{width:32px}.day-bars{gap:2px}.day{gap:1px}}
 @media (max-width:520px){.fsteps{grid-template-columns:1fr}.fstep::after{display:none}}
 @media (max-width:520px){.report-facts{grid-template-columns:1fr}.report-photos{grid-template-columns:1fr 1fr}.report-photos img{height:160px}}
 @media (max-width:1100px){.ribbon{grid-template-columns:1fr 1fr}.stat:nth-child(3){border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}}
-@media (max-width:860px){.shell{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}
-.brand em{margin-left:8px}.side nav{flex-direction:row;flex-wrap:wrap;margin-left:auto}.group,.side-foot{display:none}main{padding:20px 16px 40px}.head h1{font-size:24px}}
+@media (max-width:860px){.shell{grid-template-columns:minmax(0,1fr);align-content:start}.side{position:static;height:auto;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:12px 16px 0;border-right:0;border-bottom:1px solid var(--line);overflow:visible}
+.brand em{margin-left:8px}.more-nav,.side-foot{display:none!important}.side .main-nav{grid-column:1/-1;grid-row:2;display:flex;gap:18px}.side .main-nav a{padding:8px 0 10px;border-radius:0;font-size:14px;border-bottom:2px solid transparent;background:none}.side .main-nav a[aria-current]{border-color:var(--blue)}
+.phone-nav{display:block;position:relative}.phone-nav summary{cursor:pointer;padding:6px 10px;color:var(--ink2);border-radius:8px;box-shadow:inset 0 0 0 1px var(--line)}.phone-nav nav{position:absolute;right:0;top:38px;z-index:5;width:220px;padding:6px;border-radius:12px;background:var(--panel2);box-shadow:0 14px 40px rgba(3,7,18,.6)}.phone-nav nav a[aria-current]{background:var(--panel)}main{padding:20px 16px 40px}.head h1{font-size:24px}}
 @media (max-width:520px){.ribbon{grid-template-columns:1fr}.stat{border-left:0;border-top:1px solid var(--line)}.stat:first-child{border-top:0}.search{width:100%}.search input[type=search]{flex:1;width:auto}}
 @media (max-width:640px){.table-wrap{border:0;overflow:visible}.users{min-width:0}.users thead{display:none}.users,.users tbody,.users tr,.users td{display:block;width:100%}
 .users tr{border:1px solid var(--line);border-radius:12px;padding:6px 0;margin-bottom:10px;background:var(--panel2)}.users td{border:0;padding:6px 14px}.users td::before{content:attr(data-label);display:block;font:500 10px/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
