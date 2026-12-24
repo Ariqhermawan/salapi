@@ -1040,8 +1040,7 @@ test("the sponsor's limits: the balance from Stellar, and the recorded transacti
     return appRequire({ globals: { process: { env: { NETWORK_FEE_SPONSOR_PUBLIC: o.sponsor ?? SPONSOR } }, async fetch(url: string) {
       return Response.json(/ledgers/.test(url) ? { _embedded: { records: [{ sequence: 9, base_reserve_in_stroops: 5_000_000, protocol_version: 23 }] } }
         : /transactions/.test(url) ? { _embedded: { records: [paid, { ...paid, hash: hash(9), fee_account: "GSOMEONE" }] } } : {});
-    } }, stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) },
-      "@/lib/server/stellar": { HORIZON: "https://horizon.test", networkFeeSponsor: () => ({ state: "off" }) }, "@/lib/server/networkFeeSponsor": { NEW_ACCOUNT_MIN_XLM: 1_000n, sponsorPolicy: () => ({ dailyLimit: 200, minXlmStroops: 1_000_000_000n }) } },
+    } }, stubs: { "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from: () => query }) }, "@/lib/server/networkFeeSponsor": { NEW_ACCOUNT_MIN_XLM: 1_000n, sponsorPolicy: () => ({ dailyLimit: 200, minXlmStroops: 1_000_000_000n }) } },
     })<typeof import("../lib/server/adminGasFee.ts")>("@/lib/server/adminGasFee");
   };
   const ledger = (over = {}) => Promise.resolve({ rows: [{ hash: hash(1) }], accounts: [], caughtUp: true, readAt: now.toISOString(), ...over } as never);

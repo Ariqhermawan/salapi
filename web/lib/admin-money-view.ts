@@ -592,7 +592,7 @@ function moneyPage(D: Desk, key: FlowKey, q: Query): SafeHtml {
       <p class="quiet">Gambar dan grafik hanya orang asli.</p>
     </section>
     ${contents(D, key)}
-    ${!gas && html`<p class="quiet how">Salapi mengambil 2%. Pada tip dan cause lama, 1% masuk ke wallet Salapi dan 1% ke Disaster Vault, jadi di sini yang dihitung hanya 1% itu.${!D.partial.fees && known.every(row => row.kind !== "withdrawal_fee") && " Biaya tarik 0,25 USDC belum pernah masuk."} Di luar tiga wallet ini ada satu fee lama, 0,003 XLM pada 1 Des 2026, di wallet arsip GCVW…MAA4.</p>`}`}
+    ${!gas && html`<p class="quiet how">Salapi mengambil 2%, dibagi rata ke dua wallet. Pada tip sebelum 25 Des 2026 dan cause lama, separuhnya masuk ke Disaster Vault, jadi di sini yang dihitung hanya 1%.${!D.partial.fees && known.every(row => row.kind !== "withdrawal_fee") && " Biaya tarik 0,25 USDC belum pernah masuk."} Di luar tiga wallet ini ada satu fee lama, 0,003 XLM pada 1 Des 2026, di wallet arsip GCVW…MAA4.</p>`}`}
     ${history(D, key, q, set)}${after}`;
 }
 

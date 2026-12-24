@@ -108,7 +108,7 @@ function server(o: { users?: AdminAuthUser[]; tables?: Record<string, Row[] | "d
       "next/server": { after: (task: () => unknown) => after.push(task) }, "@/lib/local-preview": { isLocalPreview: false },
       "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
       "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, auth: { admin }, async rpc(name: string) { reads.database.push(`rpc ${name}`); return { data: 0, error: null }; } }) },
-      "@/lib/server/stellar": { HORIZON: "https://horizon.test", networkFeeSponsor: () => ({ state: "off" }), async readContract(_contract: string, method: string) { reads.chain.push(method); return "user_1"; } },
+      "@/lib/server/stellar": { async readContract(_contract: string, method: string) { reads.chain.push(method); return "user_1"; } },
       "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: ADMIN, email: null, adminIds: new Set([ADMIN]) }) }, ...o.stubs,
     },
   });
