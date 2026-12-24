@@ -2,12 +2,14 @@
 // local currency (lib/ramp.ts), read-only. Pure: data in, HTML out. lib/server/adminRamp.ts loads the data.
 import { html, type SafeHtml } from "./admin-html.ts";
 import { sevenDecimals } from "./admin-receipts-view.ts";
-import { renderShell, type AdminViewer } from "./admin-view.ts";
+import { onlyReal, SEGMENT_LABEL, type AdminSegment } from "./admin-users.ts";
+import { leftOutLine, renderShell, type AdminViewer } from "./admin-view.ts";
 import { rampMethodName } from "./i18n/ramp.ts";
 import { RAMP_OPEN_STAGES, RAMP_PARTNER_NAME, type RampKind, type RampOrder, type RampStage } from "./ramp.ts";
 
-/** `stage` is the stored one: an approval that ran out still reads as waiting until the scheduled look closes it. */
-export type AdminRampRow = RampOrder & { ownerId: string; username: string | null; wallet: string; sentAt: string | null };
+/** `stage` is the stored one: an approval that ran out still reads as waiting until the scheduled look closes it. `segment`: null
+ *  when the account is gone. */
+export type AdminRampRow = RampOrder & { ownerId: string; username: string | null; segment: AdminSegment | null; wallet: string; sentAt: string | null };
 /** "missing": the database has no such table yet. "unavailable": it could not be read. */
 export type AdminRampData = { rows: readonly AdminRampRow[]; error?: undefined } | { error: "missing" | "unavailable" };
 
@@ -42,7 +44,8 @@ function amount(row: AdminRampRow): string {
   return `${sevenDecimals(row.payUnits)} ${pays} → ${row.getUnits === null ? "belum ada" : `${sevenDecimals(row.getUnits)} ${gets}`}`;
 }
 
-/** Totals of all time and every order, the stuck ones first, 50 a page. */
+/** Totals of all time, of real people only, and every order, the stuck ones first, 50 a page. What needs someone (stuck, or
+ *  failed after the USDC left) counts everybody's: it is work to do, not a result. */
 export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: Date, wanted = 0): SafeHtml {
   const head = (action: SafeHtml | string) => html`<header class="head"><div><span class="eyebrow">${RAMP_PARTNER_NAME.toUpperCase()}</span><h1>Isi saldo &amp; Tarik dana</h1>
       <p>Pesanan dengan mata uang lokal di Testnet: USDC benar-benar berpindah, sisi bank hanya simulasi · hanya baca</p></div>${action}</header>`;
@@ -50,9 +53,10 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
     <section class="panel"><p class="empty" role="status">${data.error === "missing" ? "Tabel pesanan belum ada di database ini. Tidak ada yang diubah." : "Pesanan tidak bisa dibaca. Muat ulang dan coba lagi."}</p></section>`);
 
   const stuck = data.rows.filter(row => rampStuck(row, now)), rows = [...stuck, ...data.rows.filter(row => !rampStuck(row, now))];
-  const failed = rows.filter(row => row.stage === "failed").length, lost = rows.filter(paidOut).length, open = rows.filter(row => RAMP_OPEN_STAGES.includes(row.stage)).length;
+  const failed = rows.filter(row => row.stage === "failed").length, lost = rows.filter(paidOut).length;
+  const real = onlyReal(rows, row => row.segment ?? ""), open = real.filter(row => RAMP_OPEN_STAGES.includes(row.stage)).length;
   const finished = (kind: RampKind) => {
-    const done = rows.filter(row => row.kind === kind && row.stage === "done");
+    const done = real.filter(row => row.kind === kind && row.stage === "done");
     // The USDC side of a finished order: what Stellar credited, or what the person sent.
     const units = done.reduce((sum, row) => sum + BigInt((kind === "deposit" ? row.getUnits : row.payUnits) ?? "0"), 0n);
     return html`<strong>${sevenDecimals(units.toString())}</strong><small>USDC dari ${number(done.length)} pesanan selesai</small>`;
@@ -64,18 +68,19 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
     ${stuck.length ? html`<p class="notice warn" role="status">${number(stuck.length)} pesanan masih terbuka lebih dari 30 menit. Cek status mitra dan cron transaction-receipts.</p>` : ""}
     ${lost ? html`<p class="notice warn" role="status">${number(lost)} penarikan gagal sesudah USDC-nya sampai di mitra. Cocokkan nomor pesanan mitra dan transaksi Stellar sebelum menghubungi pengguna.</p>` : ""}
     <section class="ribbon" aria-label="Angka utama Isi saldo dan Tarik dana">
-      <div class="stat blue"><span class="eyebrow">Semua pesanan</span><strong>${number(rows.length)}</strong><small>${number(new Set(rows.map(row => row.ownerId)).size)} akun · ${number(open)} masih terbuka</small></div>
+      <div class="stat blue"><span class="eyebrow">Semua pesanan</span><strong>${number(real.length)}</strong><small>${number(new Set(real.map(row => row.ownerId)).size)} orang asli · ${number(open)} masih terbuka</small></div>
       <div class="stat green"><span class="eyebrow">Isi saldo</span>${finished("deposit")}</div>
       <div class="stat violet"><span class="eyebrow">Tarik dana</span>${finished("withdraw")}</div>
-      <div class="stat"><span class="eyebrow">Macet</span><strong>${number(stuck.length)}</strong><small>Terbuka lebih dari 30 menit · ${number(failed)} gagal sepanjang waktu</small></div>
+      <div class="stat"><span class="eyebrow">Macet</span><strong>${number(stuck.length)}</strong><small>Semua akun, lebih dari 30 menit · ${number(failed)} gagal sepanjang waktu</small></div>
     </section>
+    ${leftOutLine(rows.map(row => row.segment), "pesanan")}
     <section class="panel" aria-labelledby="ramp-title">
       <div class="panel-title"><div><span class="eyebrow">PESANAN</span><h2 id="ramp-title">Yang macet dulu, lalu yang terbaru</h2></div><span class="tag">${number(rows.length)} pesanan</span></div>
       ${page.length ? html`<div class="table-wrap"><table class="users">
         <thead><tr><th>Dibuat</th><th>Akun</th><th>Pesanan</th><th>Jumlah</th><th>Status</th><th>Stellar</th></tr></thead>
         <tbody>${page.map(row => html`<tr>
           <td data-label="Dibuat">${when(row.createdAt)}<small>${row.partnerOrderId ? html`Nomor di mitra <code>${row.partnerOrderId}</code>` : "Belum ada nomor dari mitra"}</small></td>
-          <td data-label="Akun"><a href="/?user=${encodeURIComponent(row.ownerId)}">${row.username ? `@${row.username}` : short(row.wallet)}</a><small>${short(row.wallet)}</small></td>
+          <td data-label="Akun"><a href="/?user=${encodeURIComponent(row.ownerId)}">${row.username ? `@${row.username}` : short(row.wallet)}</a><small>${row.segment && row.segment !== "real" ? html`<span class="pill ${row.segment}">${SEGMENT_LABEL[row.segment]}</span>` : ""}${short(row.wallet)}</small></td>
           <td data-label="Pesanan"><strong>${KIND[row.kind]}</strong><small>${row.currency} · ${rampMethodName("id", row.kind, row.method)}</small></td>
           <td data-label="Jumlah">${amount(row)}<small>${row.feeUnits === null ? "Biaya mitra belum ada" : `Biaya mitra ${sevenDecimals(row.feeUnits)}`}</small></td>
           <td data-label="Status">${rampStuck(row, now) ? html`<span class="pill fail">Macet</span>` : ""}<span class="pill ${row.stage === "done" ? "ok" : row.stage === "failed" ? "fail" : ""}">${paidOut(row) ? "Gagal sesudah USDC keluar" : STAGE[row.stage]}</span>

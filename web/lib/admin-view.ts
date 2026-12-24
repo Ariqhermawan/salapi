@@ -3,7 +3,7 @@
 import { html, SafeHtml } from "./admin-html.ts";
 import { DEVICE_KIND_LABEL, browserLabel, osLabel, parseUserAgent, summarizeDevices, type DeviceShare, type UserDevice } from "./admin-devices.ts";
 import { CHECK_LABEL, CHECK_PILL, CHECK_TONE, SETUP_STAGES, STAGE_LABEL, type DirectoryIdentity } from "./admin-identity.ts";
-import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, onlyReal, signupMonths, wibDay, wibMonth, withCheck, type ActivationFunnel, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type RealUser, type SnapshotState } from "./admin-users.ts";
+import { ADMIN_PAGE_SIZE, CHECK_FILTERS, DEFAULT_SEGMENT, SEGMENT_FILTERS, SEGMENT_LABEL, SORTS, accountSegment, activationFunnel, dailySignups, providerLabel, filterUsers, inMonth, inPeriod, monthlySignups, onlyReal, signupMonths, wibDay, wibMonth, withCheck, type ActivationFunnel, type AdminAccountRow, type AdminAuthUser, type AdminQuery, type AdminSegment, type AdminSegmentFilter, type AdminSort, type CheckFilter, type DailySignups, type MonthlySignups, type RealUser, type SnapshotState } from "./admin-users.ts";
 
 export interface AdminPanelData {
   users: readonly AdminAuthUser[];
@@ -138,6 +138,13 @@ export function renderAdminPanel(data: AdminPanelData): SafeHtml {
 /** What no headline or chart counts, in words. */
 const LEFT_OUT: Record<AdminSegmentFilter, string> = { all: "", real: "", team: "akun tim", simulation: "akun simulasi", load_test: "akun load test", qa: "akun QA" };
 
+/** The quiet line of a page whose list holds everyone but whose figures don't. `segments`: whose each `what` is, null for an
+ *  account that is gone. */
+export function leftOutLine(segments: readonly (AdminSegment | null)[], what: string): SafeHtml {
+  const left = [...SEGMENT_FILTERS, null].flatMap(segment => { const count = segments.filter(own => own === segment).length; return segment === "real" || !count ? [] : [`${number(count)} ${what} dari ${segment ? LEFT_OUT[segment] : "akun yang sudah dihapus"}`]; });
+  return html`<p class="quiet">Angka ringkasan hanya orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semuanya.` : ""}</p>`;
+}
+
 export interface AdminViewer { viewerId: string; viewerEmail: string | null; appUrl: string }
 
 /** A menu entry by its `section` ("" = Ringkasan), or "/" for a page that names none. */
@@ -249,12 +256,12 @@ function renderActivation({ snapshot }: AdminPanelData, funnel: ActivationFunnel
         </li>`;
       })}</ol>
       <div class="active-grid">
-        <div><strong>${number(funnel.signedIn7)}</strong><span>Login ulang 7 hari</span></div>
-        <div><strong>${number(funnel.signedIn30)}</strong><span>Login ulang 30 hari</span></div>
+        <div><strong>${number(funnel.signedIn7)}</strong><span>Login 7 hari</span></div>
+        <div><strong>${number(funnel.signedIn30)}</strong><span>Login 30 hari</span></div>
         <div><strong>${funnel.transacting7 === null ? "Belum ada" : number(funnel.transacting7)}</strong><span>${funnel.transacting7 === null || !snapshot?.weekAgoAt ? "Bertransaksi 7 hari (butuh 7 hari riwayat snapshot)" : `Bertransaksi 7 hari, antara snapshot ${stamp(snapshot.weekAgoAt)} dan ${stamp(snapshot.capturedAt)}`}</span></div>
       </div>
       ${snapshot && funnel.covered < funnel.registered ? html`<p class="note">${number(funnel.registered - funnel.covered)} akun asli belum ada di snapshot (daftar setelahnya atau gagal dibaca) dan akan ikut di snapshot berikutnya.</p>` : ""}
-      <p class="note">Langkah on-chain diambil dari snapshot harian terakhir. Klaim username juga dihitung satu transaksi, jadi "bertransaksi" hanya menghitung transaksi di luar itu. Angka ini perkiraan karena percobaan yang gagal di ledger ikut terhitung. Login ulang adalah kali terakhir akun itu masuk lagi, langsung dari Supabase Auth; membuka aplikasi tanpa masuk ulang tidak tercatat.</p>
+      <p class="note">Langkah on-chain diambil dari snapshot harian terakhir. Klaim username juga dihitung satu transaksi, jadi "bertransaksi" hanya menghitung transaksi di luar itu. Angka ini perkiraan karena percobaan yang gagal di ledger ikut terhitung. Login adalah kali terakhir akun itu masuk, dari Supabase Auth, dan masuk pertama saat mendaftar ikut dihitung; membuka aplikasi tanpa masuk lagi tidak tercatat.</p>
     </div>
   </details>`;
 }
@@ -364,9 +371,8 @@ function renderUsers(data: AdminPanelData): SafeHtml {
       ${query.check ? html`<a class="chip" href="${adminHref({ ...query, check: undefined }, 1)}" aria-label="Hapus filter verifikasi">Verifikasi: ${CHECK_FILTER_LABEL[query.check]} <span aria-hidden="true">✕</span></a>` : ""}
     </div>` : ""}
     ${after.length ? html`<p class="notice warn users-notice" role="status">${number(after.length)} akun${segmentName} yang daftar setelah periode ini tidak tampil, terbaru ${signedAt(after[0])}. <a href="${allTime}">Tampilkan semua waktu</a></p>` : ""}
-    ${data.devices === undefined ? "" : renderDeviceReport(data.devices, filterUsers(data.users, { ...query, sort: "daftar" }), [
-      query.segment === "all" ? "Semua akun" : `Akun ${query.segment === "qa" ? "QA" : SEGMENT_LABEL[query.segment].toLowerCase()}`,
-      query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.check ? `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}` : "", query.q ? `cari "${query.q}"` : "",
+    ${data.devices === undefined ? "" : renderDeviceReport(data.devices, onlyReal(filterUsers(data.users, { ...query, segment: "real", sort: "daftar" }), accountSegment), [
+      "Akun asli", query.month ? monthLabel(query.month) : "", range, !filtered ? "semua waktu" : "", query.check ? `verifikasi: ${CHECK_FILTER_LABEL[query.check].toLowerCase()}` : "", query.q ? `cari "${query.q}"` : "",
     ].filter(Boolean).join(" · "))}
     <nav class="sorts" aria-label="Urutan"><span class="muted">Urutkan</span>${SORTS.filter(sort => sort !== "tx" || data.snapshot).map(sort => html`<a href="${adminHref({ ...query, sort }, 1)}"${sort === query.sort ? html` aria-current="page"` : ""}>${SORT_LABEL[sort]}</a>`)}</nav>
     ${data.rows.length ? html`<div class="table-wrap"><table class="users">
@@ -384,7 +390,8 @@ function renderUsers(data: AdminPanelData): SafeHtml {
  * The device report for the accounts in the current filter, like an app store's device breakdown: device type, OS
  * and browser of each account's first recorded device, plus distinct devices and anything that reads as automation.
  */
-function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> | null, users: readonly AdminAuthUser[], scope: string): SafeHtml {
+/** Real people's devices, whichever segment the list below shows. */
+function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> | null, users: readonly RealUser[], scope: string): SafeHtml {
   const head = html`<div class="devices-head"><div><span class="eyebrow">PERANGKAT · ${scope}</span><h3 id="devices-title">Perangkat pengguna</h3></div>`;
   if (!devices) return html`<section class="devices" aria-labelledby="devices-title">${head}</div>
     <p class="notice warn" role="status">Data perangkat belum tersedia: tabel perangkat belum ada di database atau gagal dibaca. Setelah migrasi <code>user_devices</code> diterapkan, bagian ini terisi sendiri.</p></section>`;
@@ -397,7 +404,7 @@ function renderDeviceReport(devices: ReadonlyMap<string, readonly UserDevice[]> 
   return html`<section class="devices" aria-labelledby="devices-title">${head}
       <span class="chips"><span class="chip-stat real"><b>${number(summary.recorded)}</b> dari ${number(summary.accounts)} akun terekam</span><span class="chip-stat"><b>${number(summary.devices)}</b> perangkat unik</span><span class="chip-stat"><b>${number(summary.multiDevice)}</b> akun &gt;1 perangkat</span><span class="chip-stat${summary.bots ? " bot" : ""}"><b>${number(summary.bots)}</b> bot / otomasi</span></span></div>
     ${summary.recorded ? html`<div class="dev-grid">${breakdown("Jenis perangkat", summary.byKind)}${breakdown("Sistem operasi", summary.byOs)}${breakdown("Browser", summary.byBrowser)}</div>`
-      : html`<p class="muted">Belum ada perangkat terekam untuk akun di filter ini.</p>`}
+      : html`<p class="muted">Belum ada perangkat terekam untuk akun asli di filter ini.</p>`}
     <p class="note">Satu akun dihitung sekali, dari perangkat pertamanya. Perangkat dibaca dari User-Agent browser saat masuk dengan Google, atau dari sesi Supabase Auth yang masih aktif; alamat IP tidak disimpan. Chrome di Android menyembunyikan versi Android dan model ponsel, jadi versinya kadang tidak diketahui. <b>Perangkat unik</b> menghitung browser yang berbeda per akun.</p>
   </section>`;
 }

@@ -29,7 +29,9 @@ const real = (users: AdminAuthUser[]) => onlyReal(users, accountSegment);
 test("segments keep simulation, load test and QA accounts out of real users", () => {
   assert.equal(accountSegment(user()), "real");
   assert.equal(accountSegment(user({ app_metadata: { synthetic: true } })), "simulation");
-  assert.equal(accountSegment(user({ email: "x@salapi.app", user_metadata: { is_load_test_user: true } })), "load_test");
+  assert.equal(accountSegment(user({ email: "x@salapi.app", app_metadata: { provider: "email" }, user_metadata: { is_load_test_user: true } })), "load_test");
+  // Anybody can write their own user_metadata. The load test signed in by email, so the flag says nothing about a Google account.
+  assert.equal(accountSegment(user({ user_metadata: { is_load_test_user: true } })), "real");
   assert.equal(accountSegment(user({ email: "qa@salapi.invalid" })), "qa");
   assert.equal(accountSegment(user({ email: "qa@salapi.TEST" })), "qa");
   // Only exact boolean flags count; editable metadata can never promote an account to "real".
@@ -408,13 +410,15 @@ test("rows from what is stored: an account newer than the snapshot is not counte
   const known = user({ id: adminId, wallet: { address, username: "owner_1" } }), fresh = user({ wallet: { address, username: "sari" } });
   const state: SnapshotState = { day: "2026-11-20", capturedAt: "2026-11-19T18:03:00Z", weekAgoDay: null, weekAgoAt: null, weekAgo: null, latest: new Map([[adminId, { wallet: address, username: null, txSent: 24 }]]) };
   const rows = storedRows([known, fresh, user({ wallet: null }), user()], state);
+  // The account got another wallet since: what the old one sent is not what this one sent.
+  assert.equal(storedRows([user({ id: adminId, wallet: { address: RECIPIENT, username: "owner_1" } })], state)[0].sentTx.status, "later");
   assert.deepEqual(rows.map(row => [row.username.status, row.sentTx.status]), [["ok", "ok"], ["ok", "later"], ["none", "none"], ["error", "error"]]);
   assert.deepEqual([storedRows([known], null)[0].sentTx.status, storedRows([known], undefined)[0].sentTx.status], ["later", "error"], "no snapshot yet is not a failed read");
   const parts = unzip(adminUsersXlsx(rows, new Set(), new Date("2026-11-20T05:00:00Z")));
   assert.match(parts.get("xl/worksheets/sheet1.xml")!, /<c r="F3" t="inlineStr"><is><t xml:space="preserve">belum dihitung<\/t>/);
   const summary = parts.get("xl/worksheets/sheet2.xml")!;
   assert.match(summary, /Tx dari snapshot \(WIB\)<\/t><\/is><\/c><c r="B\d+" s="2"><v>46346\.04/); // 20 Nov 2026, 01.03 WIB
-  assert.match(summary, /Akun daftar setelah snapshot<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
+  assert.match(summary, /Akun belum ada di snapshot<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
 });
 
 test("the panel offers the real-accounts Excel export", () => {
@@ -526,7 +530,7 @@ test("the activation panel reports snapshot state honestly, and tx sort needs a 
   assert.match(ready, /<span class="tag">Snapshot 20 Nov 2026, 00\.15 WIB<\/span>/);
   assert.match(ready, /<b>1<\/b>\s*<span class="fname">Punya username<\/span>/);
   assert.match(ready, /<span class="eyebrow">Pernah bertransaksi<\/span><strong>1<\/strong><span class="cue" aria-hidden="true">↗<\/span><\/a><small>50% dari pengguna asli<\/small>/);
-  assert.match(ready, /Login ulang 7 hari/); assert.match(ready, /Login ulang 30 hari/); assert.doesNotMatch(ready, /Masuk 7 hari|Masuk 30 hari|pukul 00\.15/);
+  assert.match(ready, /Login 7 hari/); assert.match(ready, /Login 30 hari/); assert.match(ready, /masuk pertama saat mendaftar ikut dihitung/); assert.doesNotMatch(ready, /Login ulang|Masuk 7 hari|Masuk 30 hari|pukul 00\.15/);
   assert.match(ready, /Bertransaksi 7 hari \(butuh 7 hari riwayat snapshot\)/);
   // With a week of history the figure names its two snapshots, each by the time it was taken.
   assert.match(render({ day: "2026-11-20", capturedAt: "2026-11-19T18:03:00Z", latest: snap({ a: ["a_1", 4] }), weekAgoDay: "2026-11-13", weekAgoAt: "2026-11-12T17:41:00Z", weekAgo: snap({ a: ["a_1", 2] }) }),
@@ -1251,8 +1255,8 @@ test("the device summary counts each account once by its first device, plus dist
   assert.deepEqual(summarizeDevices([], new Map()), { accounts: 0, recorded: 0, devices: 0, multiDevice: 0, bots: 0, byKind: [], byOs: [], byBrowser: [] });
 });
 
-const devicePanel = (devices: ReadonlyMap<string, readonly UserDevice[]> | null | undefined, query: Partial<AdminQuery> = {}) => {
-  const users = [user({ id: adminId, email: "first@gmail.com", created_at: "2026-12-02T03:00:00Z" }), user({ email: "second@gmail.com", created_at: "2026-12-03T03:00:00Z" })];
+const devicePanel = (devices: ReadonlyMap<string, readonly UserDevice[]> | null | undefined, query: Partial<AdminQuery> = {}, people?: AdminAuthUser[]) => {
+  const users = people ?? [user({ id: adminId, email: "first@gmail.com", created_at: "2026-12-02T03:00:00Z" }), user({ email: "second@gmail.com", created_at: "2026-12-03T03:00:00Z" })];
   return renderAdminDocument("Admin", renderAdminPanel({
     users, walletCount: 2, rows: users.map(u => ({ user: u, wallet: { status: "none" }, username: { status: "none" }, sentTx: { status: "none" } }) as AdminAccountRow),
     query: { segment: "real", q: "", page: 1, month: "2026-12", sort: "daftar", ...query }, page: 1, pages: 1, matches: 2,
@@ -1280,9 +1284,17 @@ test("the Users section shows each account's first device and the filter's devic
   assert.match(page, /<span class="dev-label">iOS 18<\/span>.*?<b>1<\/b><small>50%<\/small>/);
   assert.match(page, /alamat IP tidak disimpan/);
   // A search narrows the breakdown to what is listed.
-  assert.match(devicePanel(new Map(), { q: "second", month: "" }), /PERANGKAT · Akun asli · semua waktu · cari &quot;second&quot;<\/span>[\s\S]*<b>0<\/b> dari 1 akun terekam[\s\S]*Belum ada perangkat terekam untuk akun di filter ini/);
+  assert.match(devicePanel(new Map(), { q: "second", month: "" }), /PERANGKAT · Akun asli · semua waktu · cari &quot;second&quot;<\/span>[\s\S]*<b>0<\/b> dari 1 akun terekam[\s\S]*Belum ada perangkat terekam untuk akun asli di filter ini/);
   assert.match(devicePanel(new Map(), { month: "" }), /PERANGKAT · Akun asli · semua waktu/);
   assert.match(devicePanel(new Map()), /<td data-label="Perangkat"><span class="muted">Belum terekam<\/span><\/td>/);
+});
+
+test("the device breakdown is of real people, whichever segment is open", () => {
+  const people = [user({ id: adminId }), user({ email: "bot@salapi.invalid" })], devices = devicesByUser([device(adminId, UA.iphoneSafari, "2026-12-02T03:01:00Z"), device(otherId, UA.windowsChrome, "2026-12-02T03:01:00Z")]);
+  for (const segment of ["real", "all", "qa"] as const) {
+    const page = devicePanel(devices, { segment, month: "" }, people), report = page.slice(page.indexOf('class="devices"'), page.indexOf("</section>", page.indexOf('class="devices"')));
+    assert.match(report, /PERANGKAT · Akun asli · semua waktu/, segment); assert.match(report, /<b>1<\/b> dari 1 akun terekam/); assert.match(report, /iOS 18/); assert.doesNotMatch(report, /Windows/);
+  }
 });
 
 test("without the device table the panel says so and still renders; without device data it shows no device UI", () => {
@@ -1729,7 +1741,7 @@ const checkRow = (over: Record<string, unknown> = {}) => ({
   session_url: "https://verify.didit.me/session/LINK-SECRET", status: "approved", didit_status: "Approved", environment: "live",
   approved_at: hoursAgo(2), last_event_at: hoursAgo(2), last_event_id: "EVENT-SECRET", created_at: hoursAgo(5), updated_at: hoursAgo(1), ...over,
 });
-function identityPanel(o: { tables?: Record<string, Record<string, unknown>[] | "down">; users?: AdminAuthUser[]; env?: Record<string, string>; access?: string } = {}) {
+function identityPanel(o: { tables?: Record<string, Record<string, unknown>[] | "down">; users?: AdminAuthUser[] | "down"; env?: Record<string, string>; access?: string } = {}) {
   const tables: Record<string, Record<string, unknown>[] | "down"> = {
     didit_kyc_sessions: [], passkey_wallet_setups: [], app_error_logs: [], cause_campaign_v1_drafts: [], cause_campaign_v2_drafts: [],
     wallets: [{ user_id: otherId, public_key: address, username: "sari", custody: "server" }], ...o.tables,
@@ -1761,7 +1773,7 @@ function identityPanel(o: { tables?: Record<string, Record<string, unknown>[] | 
   const load = appRequire({ globals: { process: { env: o.env ?? LIVE_DIDIT }, fetch: async () => ({ status: 404, ok: false }) }, stubs: {
     "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: o.access ?? "admin", userId: adminId, email: null, adminIds: new Set([adminId]) }) },
     "@/lib/server/adminDirectory": {
-      async loadAdminDirectory() { return { users, walletCount: 5 }; },
+      async loadAdminDirectory() { if (users === "down") throw new Error("RAW DATABASE ERROR"); return { users, walletCount: 5 }; },
       async loadAccountRows(list: AdminAuthUser[]) { return list.map(item => ({ user: item, wallet: { status: "ok", value: address }, username: { status: "none" }, sentTx: { status: "ok", value: 1 } })); },
     },
     "@/lib/server/adminSnapshot": { readSnapshotState: async () => undefined }, "@/lib/server/userDevices": { loadUserDevices: async () => [] },
@@ -1782,7 +1794,7 @@ const total = (page: string, card: string, label: string) => new RegExp(`${card}
 
 test("verifications: every check past 1,000 rows is counted, newest first, 50 a page, and never with its link", async () => {
   const many = Array.from({ length: 1_203 }, (_, i) => checkRow({ owner_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, last_event_at: hoursAgo(i + 1) }));
-  const { open, read } = identityPanel({ tables: { didit_kyc_sessions: [...many.toReversed(), checkRow({ applicant_type: "company", status: "retry", didit_status: "Resubmitted", last_event_at: hoursAgo(0.5) })] } });
+  const { open, read } = identityPanel({ users: [user(), ...many.map(row => user({ id: String(row.owner_id) }))], tables: { didit_kyc_sessions: [...many.toReversed(), checkRow({ applicant_type: "company", status: "retry", didit_status: "Resubmitted", last_event_at: hoursAgo(0.5) })] } });
   const { status, page } = await open("/?section=verifications");
   assert.equal(status, 200);
   assert.equal(total(page, "Orang", "Terverifikasi"), "1.203");
@@ -1850,6 +1862,18 @@ test("verifications: names what Didit still needs without its value, counts refu
   assert.match(down.page, /Data verifikasi gagal dimuat/);
   assert.match(down.page, /Log error aplikasi gagal dimuat/);
   assert.doesNotMatch(down.page, /Belum ada cek|0 cek/);
+});
+
+test("verifications: the figures are of real people, and one line says whose checks are only in the list", async () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000000f${n}`, qa = user({ id: id(1), email: "a@load.invalid" }), team = user({ id: id(2), app_metadata: { provider: "google", salapi_segment: { as: "team", by: adminId, at: hoursAgo(9) } } });
+  const rows = [checkRow(), checkRow({ owner_id: id(1) }), checkRow({ owner_id: id(2) }), checkRow({ owner_id: id(2), applicant_type: "company" }), checkRow({ owner_id: id(3) })];
+  const { page } = await identityPanel({ users: [user(), qa, team], tables: { didit_kyc_sessions: rows } }).open("/?section=verifications");
+  assert.equal(total(page, "Orang", "Terverifikasi"), "1"); assert.match(page, /Perusahaan · 0</); assert.match(page, /<h2 id="totals-title">Hasil cek orang asli<\/h2><\/div><span class="tag">1 cek</);
+  assert.match(page, /Tidak dihitung: 2 cek dari akun tim, 1 cek dari akun QA, 1 cek dari akun yang sudah dihapus\. Daftar di bawah memuat semuanya\./);
+  assert.equal(listed(page), 5); assert.match(page, /<span class="pill team">Tim<\/span>/); assert.match(page, /<span class="pill qa">QA<\/span>/);
+  // Without the accounts nobody knows whose they are: no figure, instead of a 0.
+  const lost = (await identityPanel({ users: "down", tables: { didit_kyc_sessions: rows } }).open("/?section=verifications")).page;
+  assert.match(lost, /Data akun gagal dimuat, jadi cek orang asli tidak bisa dipisahkan/); assert.doesNotMatch(lost, /Orang · \d|Tidak dihitung/); assert.equal(listed(lost), 5);
 });
 
 test("verifications: organizers are real accounts with a published cause, each counted once", async () => {
@@ -1946,7 +1970,7 @@ const RAMP_NOW = new Date("2026-12-24T03:00:00Z");
 const rampRow = (over: Partial<AdminRampRow> = {}): AdminRampRow => ({
   id: "00000000-0000-4000-8000-000000000001", kind: "deposit", stage: "done", currency: "IDR", method: "qris", payUnits: "50000000", feeUnits: "5000000", getUnits: "45000000",
   partnerOrderId: "partner-1", transactionHash: "a".repeat(64), createdAt: "2026-12-24T01:00:00Z", completedAt: "2026-12-24T01:01:00Z", payBy: null,
-  ownerId: otherId, username: "farrel", wallet: address, sentAt: null, ...over,
+  ownerId: otherId, username: "farrel", segment: "real" as const, wallet: address, sentAt: null, ...over,
 });
 const rampViewer = { viewerId: adminId, viewerEmail: "admin@example.com", appUrl: "https://salapi.app" };
 
@@ -1970,6 +1994,15 @@ test("ramp view: totals from finished orders only, a stuck order first and marke
   assert.doesNotMatch(page, /<script>|<b>x/); assert.doesNotMatch(page, /<form|method="post"/i, "read-only");
 });
 
+test("ramp view: the totals are real people's; a team or test order is in the list with its label, and still counts as work when it is stuck", () => {
+  const page = renderRampPanel(rampViewer, { rows: [rampRow(), rampRow({ ownerId: adminId, segment: "team", getUnits: "900000000" }), rampRow({ ownerId: adminId, segment: "team", stage: "processing", createdAt: "2026-12-24T02:00:00Z", completedAt: null }),
+    rampRow({ kind: "withdraw", segment: "qa", payUnits: "900000000" }), rampRow({ kind: "withdraw", segment: null, payUnits: "900000000" })] }, RAMP_NOW).value;
+  assert.match(page, /Semua pesanan<\/span><strong>1<\/strong><small>1 orang asli · 0 masih terbuka/); assert.match(page, /<strong>4,50<\/strong><small>USDC dari 1 pesanan selesai/); assert.match(page, /<strong>0,00<\/strong><small>USDC dari 0 pesanan selesai/);
+  assert.match(page, /Tidak dihitung: 2 pesanan dari akun tim, 1 pesanan dari akun QA, 1 pesanan dari akun yang sudah dihapus\./);
+  assert.match(page, /1 pesanan masih terbuka lebih dari 30 menit/); assert.equal(page.match(/data-label="Akun"/g)?.length, 5); assert.equal(page.match(/<span class="pill team">Tim<\/span>/g)?.length, 2);
+  assert.doesNotMatch(renderRampPanel(rampViewer, { rows: [rampRow()] }, RAMP_NOW).value, /Tidak dihitung/);
+});
+
 test("ramp view: pages of 50, a stale offset shows the last page, and a missing table or a failed read never reads as no orders", () => {
   const rows = Array.from({ length: 60 }, (_, i) => rampRow({ partnerOrderId: `order-${i}` }));
   const second = renderRampPanel(rampViewer, { rows }, RAMP_NOW, 9_999).value;
@@ -1984,23 +2017,24 @@ test("ramp loader and wiring: reads only, every page, usernames by account, behi
   const saved = (i: number, over: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, owner_id: otherId, wallet_address: address, kind: "withdraw", partner_order_id: "p", currency: "IDR", method: "bank",
     pay_units: "20000000", fee_units: "2000000", get_units: "18000000", status: "review", memo: "1", partner_account: RECIPIENT, pay_by: "2026-12-24T00:00:00Z", transaction_hash: "b".repeat(64), payment_inner_hash: "c".repeat(64), payment_sequence: "2", payment_max_time: "3",
     payment_attempts: 1, sent_at: null, completed_at: null, created_at: "2026-12-24T00:00:00Z", ...over });
-  const load = (orders: Record<string, unknown>[] | { code: string }) => {
+  const load = (orders: Record<string, unknown>[] | { code: string }, accounts: AdminAuthUser[] | null = [user({ wallet: { address, username: "farrel" }, app_metadata: { salapi_segment: { as: "team", by: adminId, at: "2026-12-25T00:00:00Z" } } })]) => {
     const used: string[] = [];
     const from = (table: string) => {
       let range: [number, number] = [0, 999];
       const query = new Proxy({} as Record<string, unknown>, { get: (_, name: string) => name === "then"
-        ? (resolve: (value: unknown) => unknown) => resolve(table === "wallets" ? { data: [{ user_id: otherId, username: "farrel" }].slice(...range), error: null }
-          : Array.isArray(orders) ? { data: orders.slice(range[0], range[1] + 1), error: null } : { data: null, error: orders })
+        ? (resolve: (value: unknown) => unknown) => resolve(table === "cause_wallets" ? { data: [], error: null } : Array.isArray(orders) ? { data: orders.slice(range[0], range[1] + 1), error: null } : { data: null, error: orders })
         : (...args: unknown[]) => { used.push(name); if (name === "range") range = args as [number, number]; return query; } });
       return query;
     };
     const api = appRequire({ stubs: { "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
-      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } })<typeof import("../lib/server/adminRamp.ts")>("@/lib/server/adminRamp");
+      "@/lib/server/adminDirectory": { async loadAdminDirectory() { if (!accounts) throw Error("down"); return { users: accounts, walletCount: 1 }; } }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } })<typeof import("../lib/server/adminRamp.ts")>("@/lib/server/adminRamp");
     return { api, used };
   };
   const many = load(Array.from({ length: 501 }, (_, i) => saved(i)));
   const read = plain(await many.api.loadAdminRamp()) as { rows: AdminRampRow[] };
-  assert.equal(read.rows.length, 501); assert.equal(read.rows[0].username, "farrel");
+  assert.equal(read.rows.length, 501); assert.equal(read.rows[0].username, "farrel"); assert.equal(read.rows[0].segment, "team");
+  assert.equal((await load([saved(1)], []).api.loadAdminRamp() as { rows: AdminRampRow[] }).rows[0].segment, null, "the account is gone");
+  assert.deepEqual(plain(await load([saved(1)], null).api.loadAdminRamp()), { error: "unavailable" }, "nobody can say whose orders they are");
   assert.equal(read.rows[0].stage, "review", "what is stored, though its time ran out"); assert.equal(read.rows[0].transactionHash, null, "a payment that never landed shows no transaction");
   assert.deepEqual([...new Set(many.used)].filter(name => ["insert", "update", "upsert", "delete", "rpc"].includes(name)), []);
   assert.deepEqual(plain(await load({ code: "PGRST205" }).api.loadAdminRamp()), { error: "missing" }); assert.deepEqual(plain(await load({ code: "57014" }).api.loadAdminRamp()), { error: "unavailable" });

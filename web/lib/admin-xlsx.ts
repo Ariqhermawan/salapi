@@ -105,7 +105,7 @@ export function adminUsersXlsx(rows: readonly AdminAccountRow[], adminIds: Reado
     [text("Total akun asli", LABEL), num(rows.length, INTEGER)],
     [text("Total tx terkirim", LABEL), num(totalTx, INTEGER)],
     ...(snapshotAt ? [[text("Tx dari snapshot (WIB)", LABEL), num(excelWib(snapshotAt), DATETIME)]] : []),
-    ...(later ? [[text("Akun daftar setelah snapshot", LABEL), num(later, INTEGER)]] : []),
+    ...(later ? [[text("Akun belum ada di snapshot", LABEL), num(later, INTEGER)]] : []),
     ...(failedTx ? [[text("Akun dengan tx gagal dimuat", LABEL), num(failedTx, INTEGER)]] : []),
     ...(identity ? [[text("Akun terverifikasi", LABEL), identity.checks ? num(rows.filter(row => row.user.check === "approved").length, INTEGER) : failed],
       [text("Wallet passkey", LABEL), identity.passkeys ? num(rows.filter(row => row.user.passkey).length, INTEGER) : failed]] : []),

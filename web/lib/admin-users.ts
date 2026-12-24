@@ -103,7 +103,8 @@ export const DEFAULT_SEGMENT: AdminSegmentFilter = "real";
  * - simulation: app_metadata.synthetic, set only by the service role (the
  *   closed 50-account Testnet simulation).
  * - load_test: user_metadata.is_load_test_user. Users can edit their own
- *   user_metadata, so this can only move an account OUT of "real", never in.
+ *   user_metadata, so this can only move an account OUT of "real", never in,
+ *   and it means nothing on a Google account: the load test signed in by email.
  * - qa: reserved non-deliverable TLDs (.invalid, .test) can't belong to a person.
  * - team: admins and listed team accounts (server-side env, see markTeam).
  * - the mark an admin gave it in the panel comes last, so it can only take an account OUT of "real", never bring one in.
@@ -115,7 +116,7 @@ export function accountSegment(user: AdminAuthUser): AdminSegment {
 /** The segment the account's own data or the server's settings decide. Null: the panel's mark decides (real without one). */
 export function ruleSegment(user: AdminAuthUser): AdminSegment | null {
   if (user.app_metadata?.synthetic === true) return "simulation";
-  if (user.user_metadata?.is_load_test_user === true) return "load_test";
+  if (user.user_metadata?.is_load_test_user === true && user.app_metadata?.provider !== "google") return "load_test";
   if (/\.(invalid|test)$/i.test(user.email ?? "")) return "qa";
   return user.team === true ? "team" : null;
 }
@@ -312,11 +313,11 @@ export function activationFunnel(users: readonly RealUser[], snapshot: SnapshotS
 }
 
 /** Directory rows from what is stored: the saved wallet and username, and the last snapshot's sent count (null = no
- *  snapshot yet, undefined = it could not be read). */
+ *  snapshot yet, undefined = it could not be read). A count of another wallet, replaced since, is not this wallet's. */
 export function storedRows(users: readonly AdminAuthUser[], snapshot: SnapshotState | null | undefined): AdminAccountRow[] {
   const none = { status: "none" } as const, error = { status: "error" } as const;
   return users.map(user => {
-    const { wallet } = user, sent = snapshot?.latest.get(user.id);
+    const { wallet } = user, saved = snapshot?.latest.get(user.id), sent = saved?.wallet === wallet?.address ? saved : undefined;
     if (wallet === undefined) return { user, wallet: error, username: error, sentTx: error };
     if (!wallet) return { user, wallet: none, username: none, sentTx: none };
     return {
