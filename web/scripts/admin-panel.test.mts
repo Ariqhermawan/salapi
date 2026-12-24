@@ -1561,7 +1561,7 @@ test("receipts wiring: a GET section behind the admin gate, in the Pantau menu, 
 
 test("a report on a Cause v5 says what Under review stops, before and while it does", () => {
   const submittedAt = "2026-12-20T03:00:00Z", launched = Date.parse(submittedAt);
-  const page = (causeId: string, status: AdminCauseReport["status"], causeLaunchedAt: number | null = launched) => renderCauseReportsInbox({ viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app" }, { causeLaunchedAt, report: {
+  const page = (causeId: string, status: AdminCauseReport["status"], launchedAt: number | null = launched, stoppedAt: number | null = null) => renderCauseReportsInbox({ viewerId: adminId, viewerEmail: null, appUrl: "https://salapi.app" }, { cause: { contractId: "C", chain: launchedAt === null ? null : { launchedAt, stoppedAt } }, report: {
     id: "00000000-0000-4000-8000-000000000003", reporterId: otherId, causeId, subjectType: "cause", subjectId: causeId, reason: "fraud", details: "The photos are not theirs.", status,
     submittedAt, statusUpdatedAt: submittedAt, closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }).value;
   const note = (text: string) => /<p class="note" id="report-holds">([^<]+)<\/p>/.exec(text)?.[1];
@@ -1582,6 +1582,8 @@ test("a report on a Cause v5 says what Under review stops, before and while it d
     assert.match(unread, /^This cause could not be read just now\. If this report is from before its launch, it holds no money\. If not: /);
     assert.ok(unread.includes(held));
   }
+  // Once the contract stopped the cause, closing the report gives nothing back.
+  assert.match(note(page("v5-7", "under_review", launched, launched + 1))!, /^This cause is stopped for good, so nothing can be withdrawn, proven or sent to an exchange, whatever the status of this report\./);
   // An older cause holds a payout by its own rule, and a closed report holds nothing.
   for (const other of [page("v4-7", "received"), page("vault", "received"), page("7", "under_review"), page("v5-7", "resolved")]) {
     assert.equal(note(other), undefined);
@@ -1603,9 +1605,57 @@ test("the admin page of a Cause v5 report asks the contract when that cause was 
     assert.equal(response.status, 200);
     return /id="report-holds">([^<]+)</.exec(await response.text())?.[1];
   };
-  const at = (createdAt: bigint) => async (asked?: unknown) => { assert.equal(asked, 7n); return { contractId: "C", campaign: { id: 7n, createdAt } }; };
+  const at = (createdAt: bigint) => async (asked?: unknown) => { assert.equal(asked, 7n); return { contractId: "C", campaign: { id: 7n, createdAt, frozenAt: null } }; };
   assert.match((await open(causeId, at(launched)))!, /^Under review stops every withdrawal/);
   assert.match((await open(causeId, at(launched + 1n)))!, /^This report is from before the cause/);
   for (const unread of [async () => null, async () => { throw new Error("RPC down"); }]) assert.match((await open(causeId, unread))!, /^This cause could not be read just now/);
   assert.equal(await open("v4-7", async () => assert.fail("an older cause is not looked up")), undefined);
+});
+
+test("the page of a Cause v5 report says whether the cause is stopped, and writes the owner's two commands out", async () => {
+  const id = "00000000-0000-4000-8000-000000000003", submittedAt = "2026-12-24T03:00:00Z", launched = BigInt(Date.parse(submittedAt)) / 1000n;
+  const pinned = /causeCampaignV5Usdc: "(C[A-Z2-7]{55})"/.exec(readFileSync(new URL("../lib/server/stellar.ts", import.meta.url), "utf8"))![1];
+  /** The part's text and its commands, as the admin reads and copies them; null when the page has no such part. */
+  const open = async (causeId: string, read: () => Promise<unknown>, status = "under_review") => {
+    const load = appRequire({ stubs: {
+      "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: "admin", userId: adminId, email: null }) },
+      "@/lib/server/causeReports": { signedCauseReportEvidence: async () => ({ ok: true, files: [] }), getCauseReportForModerators: async () => ({ ok: true, report: {
+        id, reporterId: otherId, causeId, subjectType: "cause", subjectId: causeId, reason: "fraud", details: "x", status, submittedAt, statusUpdatedAt: submittedAt, closedAt: null, evidenceCount: 0, evidencePurgeAfter: null } }) },
+      "@/lib/server/causeCampaignV5": { readCauseV5: read },
+    } });
+    const { GET } = load<typeof import("../app/admin/route.ts")>("@/app/admin/route");
+    const text = await (await GET(new Request(`https://admin.salapi.app/?section=cause-reports&report=${id}`, { headers: { host: "admin.salapi.app" } }))).text();
+    assert.doesNotMatch(text, /<script|onclick/i, "the page copies without a script");
+    const part = /<h3>Stop this cause for good<\/h3>([\s\S]*?)(?:<div class="report-actions">|<p class="note">This report is closed)/.exec(text)?.[1];
+    if (part === undefined) { assert.doesNotMatch(text, /stellar contract invoke/); return null; }
+    return { text: part.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim(), commands: [...part.matchAll(/<code class="id">([^<]+)<\/code>/g)].map(match => match[1]) };
+  };
+  const cause = (over: object = {}) => async () => ({ contractId: pinned, campaign: { id: 7n, createdAt: launched, frozenAt: null, ...over } });
+  const invoke = `stellar contract invoke --network testnet --id ${pinned} --source salapi-cause-v5-admin-20261220`;
+  const commands = [`${invoke} --send=no -- campaign --id 7`, `${invoke} -- freeze --id 7`];
+
+  const running = (await open("v5-7", cause()))!;
+  assert.match(running.text, /^The contract shows this cause as not stopped\. .*It can't be undone\. Close this report only after it/);
+  assert.deepEqual(running.commands, commands);
+  assert.doesNotMatch((await open("v5-7", cause(), "resolved"))!.text, /Close this report/, "a closed report is not told to wait");
+
+  const stopped = (await open("v5-7", cause({ frozenAt: BigInt(Date.parse("2026-12-24T04:05:00Z")) / 1000n })))!;
+  assert.match(stopped.text, /^The contract shows this cause as stopped since 24 Dec 2026, 11:05 WIB\./);
+  assert.deepEqual(stopped.commands, [], "nothing is left to freeze");
+
+  // Nobody knows: the page says so, and how to tell this cause from an earlier one with its number.
+  for (const unread of [async () => null, async () => { throw new Error("RPC down"); }]) {
+    const page = (await open("v5-7", unread))!;
+    assert.match(page.text, /^The contract could not be read just now, so this page can't say whether the cause is already stopped\./);
+    assert.ok(page.text.includes(`created_at is not above ${launched}:`));
+    assert.deepEqual(page.commands, commands);
+  }
+  // Another cause had this number when the report came in: no command may name the one that has it now.
+  assert.deepEqual((await open("v5-7", cause({ createdAt: launched + 1n })))!.commands, []);
+  // Older contracts have no freeze, and only a checked number may reach a command.
+  for (const other of ["v4-7", "7", "vault", "v5-0", "v5-7; rm -rf ~", "v5-7\n8", "v5-18446744073709551616"]) assert.equal(await open(other, cause()), null, other);
+
+  // The runbook keeps the same commands for a cause nobody reported.
+  const doc = readFileSync(new URL("../../docs/operations/cause-v5-money-rules.md", import.meta.url), "utf8");
+  for (const command of [`C=${pinned}`, ...commands.map(line => line.replace(pinned, "$C").replace(/7$/, "<N>"))]) assert.ok(doc.includes(`\n${command}\n`), command);
 });

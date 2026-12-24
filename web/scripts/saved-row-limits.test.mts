@@ -135,7 +135,7 @@ test("the digest counts page errors and money failures together, and names the m
     const query: unknown = new Proxy({}, { get: (_, method: string) => method === "then"
       ? (resolve: (value: unknown) => void) => resolve(name === "app_error_logs" && rows ? { data: rows, error: null } : { data: name === "monitoring_digests" ? [] : null, error: name === "monitoring_digests" ? null : { code: "unread" } })
       : (...args: unknown[]) => {
-        if (method === "not" || method === "like") { assert.equal(args.at(-1), "[server] %"); rows = answers[method]; }
+        if (name === "app_error_logs" && (method === "not" || method === "like")) { assert.equal(args.at(-1), "[server] %"); rows = answers[method]; }
         return query;
       } });
     return query;

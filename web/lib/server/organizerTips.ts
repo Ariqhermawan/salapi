@@ -8,7 +8,7 @@ import { CONTRACTS, networkFeeSponsored } from "@/lib/server/stellar";
 import { USDC_WITHDRAWAL_FEE_WALLET } from "@/lib/usdc";
 import {
   ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash,
-  tipOrganizerUnits, tipRouterSplit, tipWallet, type OrganizerTipsPage, type TipAsset,
+  tipOrder, tipOrganizerUnits, tipRouterSplit, tipWallet, type OrganizerTipsPage, type TipAsset,
 } from "@/lib/organizer-tip";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
 
@@ -124,7 +124,9 @@ export async function recordOrganizerTip(input: OrganizerTipRecord): Promise<{ i
   } catch { return null; }
 }
 
-/** One page of an organizer's public tip history, newest first, with the totals. No wallet or hash for Anonymous tips. */
+/** One page of an organizer's public tip history, newest first, with the totals. No wallet or hash for Anonymous tips. The
+ *  tips given with a donation to a Cause v5 are in it by the same rules, each with its cause; money the organizer later
+ *  gets for them is a payout in their own Activity, never a tip again. */
 export async function readOrganizerTipsPage(walletValue: unknown, before: string | null = null): Promise<OrganizerTipsPage> {
   if (!tipWallet(walletValue)) return { ok: false, code: "invalid" };
   const cursor = before === null || before === "" ? null : splitTipCursor(before);
@@ -138,15 +140,20 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
     // Values are checked (timestamp and uuid patterns) and double-quoted for PostgREST, so "+" and ":" stay literal.
     if (cursor) query = query.or(`confirmed_at.lt."${cursor.confirmedAt}",and(confirmed_at.eq."${cursor.confirmedAt}",id.lt.${cursor.id})`);
     // The saved reviews are read too: while they cannot be, no tip can be told apart, so no history is shown.
-    const [page, all, intents] = await Promise.all([
+    const [page, all, intents, given] = await Promise.all([
       query.order("confirmed_at", { ascending: false }).order("id", { ascending: false })
         .limit(ORGANIZER_TIPS_PAGE_SIZE + 1).abortSignal(timeout()),
       admin.from(TABLE).select("asset, amount_units").eq("organizer_wallet", walletValue)
         .limit(ORGANIZER_TIPS_TOTAL_ROWS + 1).abortSignal(timeout()),
       admin.from(INTENTS).select("id", { head: true, count: "exact" }).eq("id", "00000000-0000-4000-8000-000000000000").abortSignal(timeout()),
+      // Loaded here: this file is part of every Activity read, which has no use for the profile's causes.
+      import("@/lib/server/causeV5Tips").then(({ readCauseV5Tips }) => readCauseV5Tips(walletValue)),
     ]);
     if (page.error || all.error || intents.error || !Array.isArray(page.data) || !Array.isArray(all.data)) return { ok: false, code: "unavailable" };
-    const rows = page.data.slice(0, ORGANIZER_TIPS_PAGE_SIZE) as Record<string, unknown>[];
+    const place = (row: Record<string, unknown>) => ({ at: row.confirmed_at, id: row.id }), after = cursor && { at: cursor.confirmedAt, id: cursor.id };
+    const straight = page.data as Record<string, unknown>[], withGifts = given.rows.filter(row => !after || tipOrder(place(row), after) > 0);
+    const found = withGifts.length ? [...straight, ...withGifts].sort((a, b) => tipOrder(place(a), place(b))) : straight;
+    const rows = found.slice(0, ORGANIZER_TIPS_PAGE_SIZE);
     // A name is looked up only for a tipper who chose to be shown; the registry is asked for nobody else.
     const named = [...new Set(rows.filter(row => row.show_username === true && row.tipper_owner_id !== null && tipWallet(row.tipper_wallet))
       .map(row => row.tipper_wallet as string))];
@@ -154,10 +161,10 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
       : new Map<string, string>();
     const tips = rows.flatMap(row => publicTipRow(row, handles) ?? []);
     const last = rows.at(-1);
-    const nextCursor = page.data.length > ORGANIZER_TIPS_PAGE_SIZE && last && typeof last.confirmed_at === "string" && typeof last.id === "string"
+    const nextCursor = found.length > ORGANIZER_TIPS_PAGE_SIZE && last && typeof last.confirmed_at === "string" && typeof last.id === "string"
       ? `${last.confirmed_at}_${last.id}` : null;
-    const totalRows = all.data.slice(0, ORGANIZER_TIPS_TOTAL_ROWS);
-    return { ok: true, tips, totals: organizerTipTotals(totalRows, all.data.length > ORGANIZER_TIPS_TOTAL_ROWS), nextCursor };
+    const totalRows = [...all.data.slice(0, ORGANIZER_TIPS_TOTAL_ROWS), ...given.rows];
+    return { ok: true, tips, totals: organizerTipTotals(totalRows, all.data.length > ORGANIZER_TIPS_TOTAL_ROWS), nextCursor, ...(given.complete ? {} : { incomplete: true as const }) };
   } catch { return { ok: false, code: "unavailable" }; }
 }
 

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
 import { causeDeploymentsStub } from "./cause-deployments-stub.mts";
 import { ORGANIZER_ACTIVITY_LIMIT, causeV5ActivityItems, organizerActivityItems, type OrganizerActivityItem } from "../lib/organizer-activity.ts";
@@ -128,4 +130,36 @@ test("the organizer's feed puts Cause v5 beside the earlier causes, and one that
   assert.deepEqual((await readOrganizerActivity(wallet, [v5, causes[0]]))?.map(item => item.id), ["release:v5-7:0", "started:v5-7", "started:v2-5"]);
   answer = async () => { throw new Error("Stellar did not answer"); };
   assert.equal(await readOrganizerActivity(wallet, [v5, causes[0]]), null);
+});
+
+test("a cause with open refunds is a finished one on its organizer's profile, whichever contract it is on", () => {
+  const nowSeconds = "1800000000", handle = "readers_club";
+  const base = { category: "Education", location: "Jakarta, ID", coverSrc: "/cover.jpg", createdAt: "1799991000", paused: false, goal: "100000000",
+    goalUsdCents: 2_500, netTotal: "30000000", fundingDeadline: "1799992000", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 } };
+  const refunding = ["v1", "v2", "v3", "v4", "v5"].map((version, index) => ({ ...base, id: String(index + 1), version, title: `Refunding ${version}`, state: "Refundable" }));
+  const causes = [...refunding, { ...base, id: "9", version: "v5", title: "Still open", state: "Funding", fundingDeadline: "1800086400" },
+    { ...base, id: "8", version: "v4", title: "Waits for proof", state: "AwaitingProof" }];
+  let tab = "";
+  const screen = appRequire({ stubs: {
+    "next/navigation": { useRouter: () => ({ push() {}, replace() {} }), usePathname: () => `/organizer/${handle}`, useSearchParams: () => new URLSearchParams(tab ? { tab } : {}) },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en", t: (key: string) => key }) },
+    "@/components/MarketPricesProvider": { useMarketPrices: () => ({ prices: null }) },
+    "@/lib/ui/usePublicCauseOrganizer": { usePublicCauseOrganizer: () => ({ handle, rating: null, photoUrl: null, profile: { partial: false, now: nowSeconds, causes, reviews: [], activity: [] } }) },
+  } })<typeof import("../components/screens/OrganizerProfileScreen.tsx")>("@/components/screens/OrganizerProfileScreen");
+  const html = () => renderToStaticMarkup(createElement(screen.default, { handle, address: "G" + "A".repeat(55) }));
+  const running = html();
+  tab = "completed";
+  const completed = html();
+  assert.deepEqual(running.match(/(?:Running|Completed) · \d+(?=")/g), ["Running · 2", "Completed · 5"]);
+  for (const { title } of refunding) {
+    assert.ok(completed.includes(title), `${title} is under Completed`);
+    assert.ok(!running.includes(title), `${title} is not work being supported now`);
+  }
+  for (const title of ["Still open", "Waits for proof"]) assert.ok(running.includes(title) && !completed.includes(title), title);
+  // The oldest contract has no state of its own for it: the review time is over without two approvals.
+  const oldest = { id: "3", title: "Oldest", state: "Funding", total: "20000000", escrow: "20000000", proofHash: null, proofUrl: "", approvals: [],
+    config: { creator: "G", beneficiary: "G", token: "C", creator_cut_bps: 0, funding_deadline: "1799990000", review_deadline: "1799995000", approvers: [] } };
+  const card = (campaign: typeof oldest) => { const { card: { status }, finished } = screen.legacyCard(campaign as never, handle, nowSeconds, null); return [status, finished]; };
+  assert.deepEqual(card(oldest), ["Refunds open", true]);
+  assert.deepEqual(card({ ...oldest, config: { ...oldest.config, review_deadline: "1800086400" } }), ["Awaiting proof", false]);
 });

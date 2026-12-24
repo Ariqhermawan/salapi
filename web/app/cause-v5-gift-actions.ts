@@ -54,11 +54,13 @@ function routeOf(value: unknown): { routeId: string; id: bigint } {
   return { routeId: `v5-${route.id}`, id: route.id };
 }
 
-/** Whether the cause takes this donor's gift now. The contract checks the same again. */
-function refuseClosed(campaign: CauseV5Campaign, donor: string): void {
+/** Whether the cause takes this donor's gift now. The contract checks the same again, except the tip: an organizer may give to
+ *  their own cause, but a tip to themselves would count as someone's thanks on their public profile. */
+function refuseGift(campaign: CauseV5Campaign, donor: string, tip: bigint): void {
   if (campaign.causeWallet === donor) throw new GiftRefusal("own_wallet");
   if (campaign.state === "Paused") throw new GiftRefusal("paused");
   if (campaign.state !== "Open" || nowSeconds() >= campaign.deadline) throw new GiftRefusal("closed");
+  if (tip > 0n && campaign.creator === donor) throw new GiftRefusal("invalid_tip");
 }
 
 const giftArgs = (id: bigint, donor: string, amount: bigint, tip: bigint) => [sc.u64(id), sc.addr(donor), sc.i128(amount), sc.i128(tip)];
@@ -89,7 +91,7 @@ export async function causeV5PrepareGift(input: CauseV5GiftInput): Promise<Cause
     for (const read of [causeRead, openRead, balancesRead, preparing]) read.catch(() => {});
     const cause = await causeRead;
     if (!cause) throw new GiftRefusal("unavailable");
-    refuseClosed(cause.campaign, wallet.address);
+    refuseGift(cause.campaign, wallet.address, tip);
     // Also when it landed after all: the donor has not heard of it yet, and a new review would ask someone who wanted to give
     // once for a second gift. The screen then shows it (`causeV5PendingGift`).
     const open = await openRead;
@@ -140,7 +142,7 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
     if (earlier && earlier.state !== "failed") return { ok: false, code: "gift_checking", gift: earlier };
     if (!cause) throw new GiftRefusal("unavailable");
     const { campaign, contractId } = cause;
-    refuseClosed(campaign, publicKey);
+    refuseGift(campaign, publicKey, tip);
     if (publicKey !== intent.walletAddress || review.donor !== publicKey || review.contractId !== contractId || review.token !== campaign.token
       || review.organizerFeeBps !== campaign.organizerFeeBps) throw new GiftRefusal("expired");
     if (!tipTaken) throw new GiftRefusal("invalid_tip");

@@ -42,8 +42,10 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf
 test("Create step 4: optional, and once a line is filled Continue and launch wait for it to equal the goal", () => {
   const screen = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(screen, /const validBudget = !budgetHalf && \(!budgetLines\.length \|\| budgetTotal === targetCents\);/);
-  assert.match(screen, /: validGoal && validBudget && \(!recurring \|\| stagesComplete && !stageTooLong\);/);
-  assert.match(screen, /photoCount >= MEDIA_MIN && validGoal && validBudget && \(!recurring \|\| stagesComplete\);/);
+  // One list of what is still needed holds the budget back at Continue, at Save and at the launch.
+  assert.match(screen, /\[!validGoal && "cause-goal", !validBudget && "cause-budget-lines",/);
+  assert.match(screen, /if \(needs\[step - 1\]\.length\) \{ showNeeds\(step\); return; \}/);
+  assert.match(screen, /const unfinishedStep = needs\.findIndex\(fields => fields\.length\) \+ 1;\n    if \(unfinishedStep\) \{ showNeeds\(unfinishedStep\); return; \}/);
   // Saved with the draft as finished lines only; a reload shows them again as typed text, cents never through a float.
   assert.match(screen, /organizerFeeBps: Math\.round\(fee \* 100\), recurring, budget: budgetLines,/);
   assert.match(screen, /budget: \(parseCauseBudget\(form\.budget\) \?\? \[\]\)\.map/);

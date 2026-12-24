@@ -96,9 +96,10 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
       : left
       ? r("Salapi stopped this cause. It takes no donations, the organizer can't withdraw, and donors can take back their part of what was never withdrawn.")
       : v("Salapi stopped this cause. It takes no donations, and the organizer can't withdraw.") }
-    : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: left && state === "Refunding"
-      ? r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") : v("Donations and withdrawals are closed.") }
-      : state !== "Paused" && !taking ? { chip: t("Closed"), tone: "faded", line: v("Donations are closed. The organizer can still withdraw what was raised.") } : null;
+    : state === "Refunding" && left ? { chip: t("Refunds open"), tone: "warning", line: r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.") }
+      : state === "Refunding" || state === "Closed" ? { chip: t("Closed"), tone: "faded", line: v("Donations and withdrawals are closed.") }
+        : state !== "Paused" && !taking ? { chip: t("Closed"), tone: "faded", line: left ? v("Donations are closed. The organizer can still withdraw what was raised.")
+          : v("Donations are closed, and nothing is left to withdraw.") } : null;
 
   const path = `/cause/${routeId}`;
   const drawPoster = useCallback(() => drawCausePoster({
@@ -225,8 +226,8 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
           {goal > 0n && <div className={styles.progress} role="img" aria-label={t("{n}% of goal", { n: progress })}><span style={{ translate: `${(progress - 100).toFixed(2)}% 0` }} /></div>}
           <p className={styles.reach}>
             {lastDay !== null ? <LastDayClock seconds={lastDay} label={(hours, minutes, left) => ({ text: t("{clock} left", { clock: left }), aria: t("{hours} hours {minutes} minutes left", { hours, minutes }) })} />
-              : standing?.tone !== "warning" && <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
-            {standing?.tone !== "warning" && <span aria-hidden="true">·</span>}<span>{donors}</span>
+              : state !== "Frozen" && <span>{view.deadlineAt > now ? daysLeft : <>{t("Closed")} <LocalDate seconds={deadline} locale={locale} withYear={false} /></>}</span>}
+            {state !== "Frozen" && <span aria-hidden="true">·</span>}<span>{donors}</span>
           </p>
           {taking && goal > 0n && donated >= goal && <p className={styles.reach}>{v("The goal is reached, and you can still give.")}</p>}
           {standing && <div className={styles.standing} role="status">

@@ -163,6 +163,6 @@ test("Create and Edit measure a title as Stellar does, in bytes", () => {
   for (const screen of ["PrototypeCreateCauseScreen", "CauseV2EditScreen"])
     assert.match(readFileSync(new URL(`../components/screens/${screen}.tsx`, import.meta.url), "utf8"), /import \{ textBytes \} from "@\/lib\/text-bytes"/, screen);
   const create = readFileSync(new URL("../components/screens/PrototypeCreateCauseScreen.tsx", import.meta.url), "utf8");
-  assert.match(create, /step === 1 \? validTitle && !titleTooLong/);
-  assert.match(create, /stagesComplete && !stageTooLong/);
+  assert.match(create, /\(!validTitle \|\| titleTooLong\) && "create-title"/);
+  assert.match(create, /tooLong = textBytes\(title\) > STAGE_TITLE_MAX/);
 });

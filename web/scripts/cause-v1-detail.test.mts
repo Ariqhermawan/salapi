@@ -24,6 +24,7 @@ test("Cause v1 closed states expose Reviews and preserve the actual status", () 
   assert.equal(causeV1IsFinished(campaign), true);
   assert.equal(causeV1StatusLabel(campaign), "Released");
   assert.equal(causeV1StatusLabel({ ...emptyCampaign(), paused: true }), "Paused");
+  assert.equal(causeV1StatusLabel(emptyCampaign("Refundable")), "Refunds open");
 });
 
 test("Cause v1 route keeps rate and report return intents with the canonical detail URL", () => {

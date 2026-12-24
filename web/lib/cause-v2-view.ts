@@ -23,7 +23,7 @@ export function causeV2StatusWord(campaign: Pick<CauseV2Campaign, "state" | "pau
 /** Prototype `STATUS_TONE`, with the two v2-only words placed beside their nearest source tone. */
 export const CAUSE_STATUS_TONE: Record<CauseStatusWord, ChipTone> = {
   Funding: "info", Paused: "faded", Scheduled: "info", "Awaiting proof": "warning", "In review": "info",
-  "Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",
+  "Proof approved": "success", "Refunds open": "warning", Released: "success", Closed: "faded",
 };
 
 /** The cause still takes donations: funding is open, the deadline has not passed and the organizer has not paused it. */
@@ -135,7 +135,7 @@ export function causeV2StatusLine(campaign: CauseV2Campaign, now: string, amount
       return staged ? { key: "Donors rated the proof for stage {stage}. The organizer can release it no earlier than 24 hours after the third rating.", stage }
         : { key: "Donors rated the proof. The organizer can release the funds no earlier than 24 hours after the third rating." };
     case "Released": return { key: "{amount} was released to the payout wallet after donors rated the proof.", amount: amounts.released };
-    case "Refund available": return { key: "Refunds are open. Donors can claim what is still held, including fees." };
+    case "Refunds open": return { key: "Refunds are open. Donors can claim what is still held, including fees." };
     case "Scheduled": return { key: "Funding closed {date}. The next payout stage is scheduled.", date };
     case "Closed": return { key: "This cause has ended." };
     default: return null;
@@ -175,19 +175,19 @@ export function causeV2PayoutSteps(campaign: CauseV2Campaign, now: string): Payo
 }
 
 export type StageView = { index: number; title: string; amount: string; dueDate: string; current: boolean; ratings: number;
-  state: "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Refund available" | "Waiting"; tone: ChipTone };
+  state: "Paid" | "Proof approved" | "In review" | "Awaiting proof" | "Refunds open" | "Waiting"; tone: ChipTone };
 
 /** Each payout stage of a recurring cause with where it stands (prototype `stageViews` and `StageRow`). */
 export function causeV2StageViews(campaign: CauseV2Campaign): StageView[] {
   return campaign.stages.map((stage, index) => {
     const current = campaign.currentStage === index && !stage.released;
     const state: StageView["state"] = stage.released ? "Paid"
-      : current && campaign.state === "Refundable" ? "Refund available"
+      : current && campaign.state === "Refundable" ? "Refunds open"
         : current && (stage.approved || campaign.state === "Approved" || campaign.state === "TestnetWaived") ? "Proof approved"
           : current && stage.proofHash ? "In review"
             : current && campaign.state === "AwaitingProof" ? "Awaiting proof" : "Waiting";
     const tone: ChipTone = state === "Paid" || state === "Proof approved" ? "success"
-      : state === "In review" ? "info" : state === "Awaiting proof" || state === "Refund available" ? "warning" : "faded";
+      : state === "In review" ? "info" : state === "Awaiting proof" || state === "Refunds open" ? "warning" : "faded";
     return { index, title: stage.title, amount: stage.amount, dueDate: stage.dueDate, current, ratings: stage.ratingsCount, state, tone };
   });
 }

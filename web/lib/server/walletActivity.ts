@@ -9,6 +9,7 @@ import { readActivityIdentities } from "./walletActivityIdentity";
 import { attachActivityContexts, markArchivedVaultRows, resolveActivityContextTitles } from "./walletActivityContext";
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { markSalapiGrants, readSalapiGrantTransactions } from "./walletActivityGrant";
+import { markCauseReturns, readCauseReturns } from "./walletActivityReturn";
 import { attachOrganizerTips } from "./organizerTips";
 import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
 import { usdcForUser } from "./usdcRollout";
@@ -211,7 +212,11 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
     // beside the rest; an unreadable table leaves the row as a plain "Received".
     const lookups = Promise.all([
       readActivityIdentities(page.address, page.items).catch(() => []),
-      resolveActivityContextTitles(page.items, page.address).catch(() => (rows: WalletActivityItem[]) => rows),
+      // A refund a stopped cause's own wallet paid gets its cause first, so its title is read with the others.
+      readCauseReturns(page.address, page.items).then(async returns => {
+        const titles = await resolveActivityContextTitles(markCauseReturns(page.items, returns), page.address);
+        return (rows: WalletActivityItem[]) => titles(markCauseReturns(rows, returns));
+      }).catch(() => (rows: WalletActivityItem[]) => rows),
       phaseRead.then(phase => activityValuesAtTime(userId, page.address, page.items, usdcForUser(userId, phase))).catch(() => null),
       readSalapiGrantTransactions(userId, page.address, page.items).catch(() => new Map<string, string>()),
     ]);

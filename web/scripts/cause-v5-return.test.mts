@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MAX_SHARES_PER_UNIT, OUTSIDE, outsideBefore, returnParts, sharesBeforeLast, splitExactly, type CauseGift, type CauseTakenOut } from "../lib/cause-v5-returns.ts";
 import type { CauseV5Return } from "../lib/cause-v5-view.ts";
+import { activityContextHref, USDC_ACTIVITY_ASSET, type WalletActivityItem } from "../lib/wallet-activity.ts";
 import { IDS } from "./usdc-registry-fixture.mts";
 import { DAYS_LATER, DONORS, FIRST_GROSS, GIVER, key, ORGANIZER, OWNER, USD, world, type Outcome, type Setup, type World } from "./cause-v5-world.mts";
 
@@ -337,6 +338,30 @@ test("the contract's refund and this part are two payments, and neither waits fo
   assert.deepEqual((await w.openRefunds(me)).refunds.map(refund => refund.payoutUnits), ["285000000"]);
   await taken(w, A);
   assert.deepEqual([(await w.openRefunds(me)).refunds, w.chain.refunds.length, paid(w)], [[], 1, [[A, "28.5000000"]]]);
+});
+
+test("in Activity the money back names its cause, by either hash of its payment, and only the donor's own", async () => {
+  const w = await stopped();
+  const back = await taken(w, A), [row] = w.tables.cause_v5_returns.filter(part => part.wallet_address === A);
+  const labels = w.load<typeof import("../lib/server/walletActivityReturn.ts")>("lib/server/walletActivityReturn.ts");
+  const received = (hash: unknown, change: Partial<WalletActivityItem> = {}): WalletActivityItem => ({ id: "1:payment", hash: String(hash), createdAt: "2026-12-24T08:00:00Z", direction: "received",
+    amountStroops: back.units, counterparty: B, kind: "payment", asset: USDC_ACTIVITY_ASSET, fee: { status: "unavailable" }, ...change });
+  const contextOf = async (wallet: string, item: WalletActivityItem) => labels.markCauseReturns([item], await labels.readCauseReturns(wallet, [item]))[0].context;
+  row.payment_inner_hash = "e".repeat(64); // A sponsored payment has two.
+  for (const hash of [back.hash, row.payment_inner_hash]) {
+    const context = await contextOf(A, received(hash));
+    assert.deepEqual({ ...context }, { type: "campaign-refund", contractId: IDS.v5, referenceId: "7", title: null, causeVersion: 5 });
+    assert.equal(activityContextHref(context), "/cause/v5-7");
+  }
+  // Another wallet's payment, another payment, money that went out, or a row that already says what it is.
+  assert.equal(await contextOf(B, received(back.hash)), undefined);
+  assert.equal(await contextOf(A, received("d".repeat(64))), undefined);
+  assert.equal(await contextOf(A, received(back.hash, { direction: "sent" })), undefined);
+  for (const broken of ["cause_v5_returns:read", "cause_v5_withdrawals:read"]) {
+    w.chain.broken.add(broken);
+    assert.equal(await contextOf(A, received(back.hash)), undefined, broken);
+    w.chain.broken.clear();
+  }
 });
 
 test("while a part can't be worked out nothing is saved, the card says so, and the contract's refund still works", async () => {

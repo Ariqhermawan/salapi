@@ -93,14 +93,16 @@ test("Organizer shows verified public history in the prototype layout", async ({
     campaigns: [{ id: "12", title: "Older Testnet cause", state: "Closed", total: "20000000", approvals: [], proofHash: null,
       config: { creator, funding_deadline: "0", review_deadline: "0" } }],
   } }));
-  // The public tip history (organizer_tips): one named tip and one Anonymous tip, which carries no wallet or hash.
+  // The public tip history: one named tip, one Anonymous tip, which carries no wallet or hash, and one given with a donation.
   await page.route(`**/api/public/organizer-tips/${creator}`, route => route.fulfill({ json: { ok: true, nextCursor: null,
-    totals: { count: 2, xlmStroops: "200000000", usdcUnits: "50000000", partial: false },
+    totals: { count: 3, xlmStroops: "200000000", usdcUnits: "75000000", partial: false },
     tips: [
       { id: "44444444-4444-4444-8444-444444444441", tipper: { username: "reader", wallet: "GBTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPERTIPPER" },
         asset: "USDC", amountUnits: "50000000", confirmedAt: new Date(Date.now() - 5 * 60_000).toISOString(), transactionHash: "a".repeat(64) },
       { id: "44444444-4444-4444-8444-444444444442", tipper: null, asset: "XLM", amountUnits: "200000000",
         confirmedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), transactionHash: null },
+      { id: "44444444-4444-4444-8444-444444444443", tipper: null, asset: "USDC", amountUnits: "25000000", organizerUnits: null,
+        confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), transactionHash: null, cause: { routeId: "v5-7", title: "Books for Barangay Malaya" } },
     ],
   } }));
   await harness(page, "?surface=organizer");
@@ -144,10 +146,10 @@ test("Organizer shows verified public history in the prototype layout", async ({
   // The transparent tip history, in the cause page's Activity template: totals per asset, newest first, @username or Anonymous.
   const tips = page.getByRole("region", { name: "Tips" });
   await expect(panels.getByRole("button", { name: "Tips", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(tips.getByRole("heading", { name: "Tips · 2" })).toBeVisible();
-  await expect(tips.getByTestId("organizer-tips-total")).toHaveText("2 records shown · Total $5.00 + 20 XLM");
+  await expect(tips.getByRole("heading", { name: "Tips · 3" })).toBeVisible();
+  await expect(tips.getByTestId("organizer-tips-total")).toHaveText("3 records shown · Total $7.50 + 20 XLM");
   const rows = tips.getByRole("article");
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("@reader");
   await expect(rows.nth(0)).toContainText("$5.00");
   await expect(rows.nth(1)).toContainText("Anonymous");
@@ -159,6 +161,26 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(tipSheet.getByRole("link", { name: "aaaaaa…aaaa" })).toHaveAttribute("href", `https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`);
   await page.keyboard.press("Escape");
   await expect(tipSheet).toHaveCount(0);
+  // One given with a donation names its cause and says when the organizer gets it: the contract still holds it.
+  const given = "gets 98% once photos of what the money bought are posted, and 2% goes to Salapi.";
+  await expect(rows.nth(1)).not.toContainText("Books for Barangay Malaya");
+  await expect(rows.nth(2)).toContainText("Books for Barangay Malaya");
+  await expect(tips).toContainText(given);
+  await expect(tips).toContainText("1% to disaster relief");
+  await rows.nth(2).getByRole("button", { name: "Details" }).click();
+  await expect(tipSheet).toContainText(given);
+  await expect(tipSheet).not.toContainText("Organizer received");
+  await expect(tipSheet.getByRole("link", { name: "Books for Barangay Malaya" })).toHaveAttribute("href", "/cause/v5-7");
+  await page.keyboard.press("Escape");
+  await expect(tipSheet).toHaveCount(0);
+  // With no tip sent straight to the organizer, nothing is said about one.
+  await page.route(`**/api/public/organizer-tips/${creator}`, route => route.fulfill({ json: { ok: true, nextCursor: null, totals: { count: 1, xlmStroops: "0", usdcUnits: "25000000", partial: false },
+    tips: [{ id: "44444444-4444-4444-8444-444444444443", tipper: null, asset: "USDC", amountUnits: "25000000", organizerUnits: null, confirmedAt: new Date().toISOString(), transactionHash: null,
+      cause: { routeId: "v5-7", title: "Books for Barangay Malaya" } }] } }));
+  await tips.getByRole("button", { name: "Refresh activity" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(tips).toContainText(given);
+  await expect(tips).not.toContainText("disaster relief");
 
   // Activity · Organizer: what the organizer did, a green check only where Stellar confirms it.
   await panels.getByRole("button", { name: "Organizer", exact: true }).click();

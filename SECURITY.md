@@ -148,13 +148,12 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
     `salapi-cause-v5-admin-20261220` (created and Friendbot-funded 20 Dec 2026
     with Ariq's approval), public address
     `GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI`, the v5
-    constructor's `admin` argument. The secret never enters the repo, a log or chat:
-    Ariq exports it himself (`stellar keys show salapi-cause-v5-admin-20261220`
-    inside WSL) into Vercel Production as `CAUSE_V5_ADMIN_SECRET`, never a
-    Preview deployment. That is the same Vercel Production env that holds the
-    attestor secret and the custodial wallet keys: a separate key in the same
-    store, so a breach of that env leaks all of them together. A freeze
-    button in admin.salapi.app comes later.
+    constructor's `admin` argument. The secret never enters the repo, a log or chat.
+    Ariq keeps it only in his own Stellar CLI, on his computer, and deliberately
+    did not put it on the server. No server code reads or uses it, so
+    admin.salapi.app has no freeze button: Ariq freezes a cause himself, with the
+    commands its report page writes out
+    (`docs/operations/cause-v5-money-rules.md`, "Stopping a cause for good").
   - **How the split works (Ariq, 21 Dec 2026).** A split of all held income
     by lifetime gifts (the first version, 20 Dec) let anyone give a large gift
     just before a freeze: a frozen refund has no cut, so the gift came back

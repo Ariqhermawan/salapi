@@ -123,11 +123,9 @@ function catalogCause(campaign: CauseV5Campaign, row: Awaited<ReturnType<typeof 
     donorCount: campaign.donorCount, recentDonorCount: null, recurring: false };
 }
 
-/** One cause's card wherever its organizer is shown in public: null for one the Causes list leaves out. The profile sorts its
- *  causes into running and finished, and only a closed one is finished there: one that pays donors back is not running. */
+/** One cause's card wherever its organizer is shown in public: null for one the Causes list leaves out. */
 export function publicCauseV5Card(campaign: CauseV5Campaign, row: Parameters<typeof catalogCause>[1]): CauseV2CatalogCause | null {
-  const card = listed(campaign, true) ? catalogCause(campaign, row) : null;
-  return card?.state === "Refundable" ? { ...card, state: "Closed" } : card;
+  return listed(campaign, true) ? catalogCause(campaign, row) : null;
 }
 
 /** One page of the public catalog, in the shape of the v3 and v4 ones. `offset` counts causes from the newest. */

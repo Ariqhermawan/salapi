@@ -1,3 +1,4 @@
+import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 
 /**
@@ -305,7 +306,7 @@ export const CAUSE_V42_COPY = {
   "Awaiting proof": ["Hinihintay ang proof", "Menunggu bukti", "Chờ bằng chứng"],
   "In review": ["Nire-review", "Sedang ditinjau", "Đang xét duyệt"],
   "Proof approved": ["Approved na ang proof", "Bukti disetujui", "Bằng chứng đã được duyệt"],
-  "Refund available": ["Puwedeng i-refund", "Bisa di-refund", "Có thể hoàn tiền"],
+  "Refunds open": CAUSE_STATUS_COPY["Refunds open"],
   "Released": ["Na-release na", "Sudah dicairkan", "Đã giải ngân"],
   "Ongoing": ["Tuloy-tuloy", "Berjalan", "Đang diễn ra"],
   "Activity": ["Activity", "Aktivitas", "Hoạt động"],

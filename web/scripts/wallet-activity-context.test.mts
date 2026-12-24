@@ -501,7 +501,8 @@ test("a Cause v5 gift is one row with its tip inside it, and says nothing about 
   const claim = moved("claim_income", [sc(7n, "u64")], "received", [[causeV5, "3.0000000"]]);
   assert.equal(h.attachActivityContexts(claim.items, [claim.record], wallet)[0].context?.type, "campaign-payout");
   const refund = moved("refund", [sc(7n, "u64"), addr()], "received", [[causeV5, "25.0000000"]]);
-  assert.equal(h.attachActivityContexts(refund.items, [refund.record], wallet)[0].context?.type, "campaign-refund");
+  const [returned] = await h.readActivityContextTitles(h.attachActivityContexts(refund.items, [refund.record], wallet), wallet);
+  assert.deepEqual([returned.context?.type, returned.context?.title], ["campaign-refund", "Clean water for Barangay 7"]);
   // Off, a v5 movement is what it was: a plain transfer, every row as Horizon has it.
   const off = harness().attachActivityContexts(tipped.items, [tipped.record], wallet);
   assert.deepEqual([off.length, off[0].context], [3, undefined]);

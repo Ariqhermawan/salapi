@@ -8,6 +8,7 @@ import { sendTelegram } from "@/lib/server/telegram";
 import { readCauseV2Campaign } from "@/lib/server/causeCampaignV2";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { nowSeconds, readCauseV5Reports } from "@/lib/server/causeV5Views";
+import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { causeDeployment, causeDeploymentByContract } from "@/lib/server/causeDeployments";
 import { countOpenFeedback } from "@/lib/server/adminFeedback";
 import { accountSegment, markTeam, parseAdminIds, type AdminAuthUser } from "@/lib/admin-users";
@@ -16,11 +17,17 @@ import { causeV2ReportHoldDays, REPORT_HOLD_SECONDS } from "@/lib/cause-v2-manag
 import { proofBlock, takesProofs } from "@/lib/cause-v5-view-model";
 import { formatDigest, type DigestStats, type HeldPayout } from "@/lib/ops-messages";
 
-// The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with the last 24 hours, read
-// once by Vercel Cron (web/vercel.json) through /api/cron/daily-digest. Each part is read on its own; a part that
-// fails is "belum tersedia" in the message, never 0, and never fails the rest. The figures are stored with the message.
+// The daily digest (Catatu's digest guide, adapted): one Telegram message at 08.00 WIB with what happened since the one
+// before it, read once by Vercel Cron (web/vercel.json) through /api/cron/daily-digest. Each part is read on its own; a
+// part that fails is "belum tersedia" in the message, never 0, and never fails the rest. The figures are stored with the message.
 
+/** The first digest's window; every later one starts where the one before it stopped. */
 const WINDOW_HOURS = 24;
+/** The most `monitoring_digests.window_hours` takes. */
+const MAX_WINDOW_HOURS = 168;
+/** A server stamps a payment just before its row is saved, so a digest stops a minute before it runs and the next one starts
+ *  right there. */
+const SETTLE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const ERROR_RETENTION_DAYS = 90;
 const ROWS = 1000;
@@ -28,6 +35,11 @@ const ROWS = 1000;
 const COOLDOWN_MS = HOUR_MS;
 const UNITS = /^\d{1,30}$/;
 const DONATION_TABLES = ["cause_campaign_v1_operations", "cause_campaign_v2_operations"] as const;
+
+/** What one digest counts: from `since` up to, and without, `until`. */
+type Window = { since: string; until: string };
+const within = ({ since, until }: Window, iso: string | null | undefined) =>
+  Boolean(iso) && Date.parse(iso!) >= Date.parse(since) && Date.parse(iso!) < Date.parse(until);
 
 const settle = <T>(read: () => Promise<T>): Promise<T | null> => read().then(value => value, () => null);
 
@@ -38,50 +50,57 @@ async function accounts(): Promise<AdminAuthUser[]> {
   return markTeam(users, team);
 }
 
-async function signups(since: number, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["signups"]> {
-  const marked = await directory;
-  const recent = (iso: string | null | undefined, from: number) => Boolean(iso) && Date.parse(iso!) >= from;
+async function signups(window: Window, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["signups"]> {
+  const marked = await directory, twoDaysAgo = Date.parse(window.until) - 2 * WINDOW_HOURS * HOUR_MS;
   const real = marked.filter(user => accountSegment(user) === "real");
   return {
-    real: real.filter(user => recent(user.created_at, since)).length,
-    team: marked.filter(user => accountSegment(user) === "team" && recent(user.created_at, since)).length,
+    real: real.filter(user => within(window, user.created_at)).length,
+    team: marked.filter(user => accountSegment(user) === "team" && within(window, user.created_at)).length,
     totalReal: real.length,
-    signedIn48h: real.filter(user => recent(user.last_sign_in_at, since - WINDOW_HOURS * HOUR_MS)).length,
+    signedIn48h: real.filter(user => Date.parse(user.last_sign_in_at ?? "") >= twoDaysAgo).length,
   };
 }
 
 /** Confirmed Cause gifts in the window, from the donate records Salapi's Confirm writes (v1 table: v1; v2 table: v2
- *  to v5), dated by confirmation. The asset comes from the pinned deployment of each row's contract; a row that cannot be
- *  read, or a full page, fails the whole figure rather than undercount it. */
-async function donations(since: string, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["donations"]> {
+ *  to v5), dated by `updated_at`: when Salapi recorded the gift as confirmed, which nothing changes after that.
+ *  `confirmed_at` is Stellar's own time on a Cause v5 gift, so one recorded late would fall in a window that was already
+ *  counted. The asset comes from the pinned deployment of each row's contract. A row without one, or without a whole amount,
+ *  is told apart in `unread`: failing the figure for it would keep every later digest from telling the others. */
+async function donations({ since, until }: Window, directory: Promise<AdminAuthUser[]>): Promise<DigestStats["donations"]> {
   const db = createSupabaseAdmin();
-  const tables = await Promise.all(DONATION_TABLES.map(table => db.from(table).select("owner_id, contract_id, amount_stroops")
-    .eq("action", "donate").eq("status", "confirmed").gte("confirmed_at", since).limit(ROWS)));
-  let usdc = 0n, xlm = 0n;
+  const rows = (await Promise.all(DONATION_TABLES.map(table => everyRow((from, to) => db.from(table).select("owner_id, contract_id, amount_stroops")
+    .eq("action", "donate").eq("status", "confirmed").gte("updated_at", since).lt("updated_at", until).order("operation_id").range(from, to))))).flat();
+  let usdc = 0n, xlm = 0n, unread = 0;
   const owners: string[] = [];
-  for (const { data, error } of tables) {
-    if (error || !data || data.length >= ROWS) throw new Error("Donations unreadable.");
-    for (const row of data) {
-      const asset = causeDeploymentByContract(row.contract_id)?.asset;
-      if (!asset || typeof row.amount_stroops !== "string" || !UNITS.test(row.amount_stroops)) throw new Error("Donation row unreadable.");
-      if (asset === "USDC") usdc += BigInt(row.amount_stroops); else xlm += BigInt(row.amount_stroops);
-      owners.push(String(row.owner_id));
-    }
+  for (const row of rows as Record<"owner_id" | "contract_id" | "amount_stroops", unknown>[]) {
+    const asset = causeDeploymentByContract(row.contract_id)?.asset;
+    if (!asset || typeof row.amount_stroops !== "string" || !UNITS.test(row.amount_stroops)) { unread++; continue; }
+    if (asset === "USDC") usdc += BigInt(row.amount_stroops); else xlm += BigInt(row.amount_stroops);
+    owners.push(String(row.owner_id));
   }
   const users = await directory.catch(() => null);
   const segments = users && new Map(users.map(user => [user.id, accountSegment(user)]));
   const of = (segment: string) => owners.filter(owner => segments?.get(owner) === segment).length;
   const real = of("real"), team = of("team");
-  return { count: owners.length, donors: new Set(owners).size, usdcUnits: usdc.toString(), xlmStroops: xlm.toString(),
+  return { count: owners.length, donors: new Set(owners).size, usdcUnits: usdc.toString(), xlmStroops: xlm.toString(), unread,
     split: segments ? { real, team, other: owners.length - real - team } : null };
 }
 
-async function gas(since: number): Promise<DigestStats["gas"]> {
+/** USDC grants recorded as paid in the window. `updated_at` for the same reason: `submitted_at` is when the payment was
+ *  sent, and a paid row never changes again. */
+async function grantsPaid({ since, until }: Window): Promise<number> {
+  const { count, error } = await createSupabaseAdmin().from("usdc_grants").select("user_id", { count: "exact", head: true })
+    .eq("status", "paid").gte("updated_at", since).lt("updated_at", until);
+  if (error || typeof count !== "number") throw new Error("Paid grants unreadable.");
+  return count;
+}
+
+async function gas(window: Window): Promise<DigestStats["gas"]> {
   const data = await loadGasFeeData(0);
   if (data.mode === "off") return "off";
   if (data.account === "missing") return "missing";
   if (!data.account || !data.history) return null;
-  const paid = data.history.txs.filter(tx => Date.parse(tx.at) >= since);
+  const paid = data.history.txs.filter(tx => within(window, tx.at));
   return {
     availableStroops: data.account.availableStroops.toString(),
     paidStroops: paid.reduce((sum, tx) => sum + tx.feeStroops, 0n).toString(),
@@ -90,9 +109,9 @@ async function gas(since: number): Promise<DigestStats["gas"]> {
   };
 }
 
-async function errors(since: string): Promise<DigestStats["errors"]> {
+async function errors({ since, until }: Window): Promise<DigestStats["errors"]> {
   // Pages and money actions ("[server]", lib/action-errors.ts) are read apart, so many of one never crowd out the other.
-  const rows = () => createSupabaseAdmin().from("app_error_logs").select("message, user_id, user_agent").gte("created_at", since);
+  const rows = () => createSupabaseAdmin().from("app_error_logs").select("message, user_id, user_agent").gte("created_at", since).lt("created_at", until);
   const [pages, actions] = await Promise.all([rows().not("message", "like", "[server] %"), rows().like("message", "[server] %")]
     .map(query => query.order("created_at", { ascending: false }).limit(ROWS)));
   if (pages.error || actions.error || !pages.data || !actions.data) return null;
@@ -106,8 +125,8 @@ async function errors(since: string): Promise<DigestStats["errors"]> {
   return { ...figures(data), identities: new Set(data.map(row => row.user_id ?? row.user_agent ?? "?")).size, money: figures(actions.data) };
 }
 
-async function feedback(since: string): Promise<DigestStats["feedback"]> {
-  const { data, error } = await createSupabaseAdmin().from("app_feedback").select("kind, category").gte("created_at", since).limit(ROWS);
+async function feedback({ since, until }: Window): Promise<DigestStats["feedback"]> {
+  const { data, error } = await createSupabaseAdmin().from("app_feedback").select("kind, category").gte("created_at", since).lt("created_at", until).limit(ROWS);
   if (error || !data) return null;
   const byKind: Record<string, number> = {};
   for (const row of data) {
@@ -152,10 +171,10 @@ async function heldPayouts(): Promise<HeldPayout[]> {
     .filter(held => held !== null);
 }
 
-async function reports(since: string): Promise<DigestStats["reports"]> {
+async function reports({ since, until }: Window): Promise<DigestStats["reports"]> {
   const db = createSupabaseAdmin();
   const [received, open, held] = await Promise.all([
-    db.from("cause_reports").select("id", { count: "exact", head: true }).gte("created_at", since),
+    db.from("cause_reports").select("id", { count: "exact", head: true }).gte("created_at", since).lt("created_at", until),
     db.from("cause_reports").select("id", { count: "exact", head: true }).in("status", ["received", "under_review"]),
     settle(heldPayouts),
   ]);
@@ -163,25 +182,42 @@ async function reports(since: string): Promise<DigestStats["reports"]> {
   return { received: received.count, open: open.count, held };
 }
 
-async function previousVolume(): Promise<{ at: number; units: string | null } | null> {
-  const { data, error } = await createSupabaseAdmin().from("monitoring_digests").select("created_at, stats")
-    .order("created_at", { ascending: false }).limit(1).maybeSingle();
-  if (error) throw new Error("Digest history unreadable.");
-  if (!data) return null;
-  const units = (data.stats as { volume?: { totalUnits?: unknown } } | null)?.volume?.totalUnits;
-  return { at: Date.parse(String(data.created_at)), units: typeof units === "string" && UNITS.test(units) ? units : null };
+/** The last three digests, the newest first. `received`: Telegram took it. */
+async function earlierDigests(): Promise<{ at: number; received: boolean; units: string | null }[]> {
+  const { data, error } = await createSupabaseAdmin().from("monitoring_digests").select("created_at, telegram_ok, stats")
+    .order("created_at", { ascending: false }).limit(3);
+  if (error || !data) throw new Error("Digest history unreadable.");
+  return data.map(row => {
+    const units = (row.stats as { volume?: { totalUnits?: unknown } } | null)?.volume?.totalUnits;
+    return { at: Date.parse(String(row.created_at)), received: row.telegram_ok === true, units: typeof units === "string" && UNITS.test(units) ? units : null };
+  });
+}
+
+/** When the last digest that told the team its payments ran, however many failed since: Telegram took it and it could read
+ *  them. `->>`, because an unread figure is saved as a JSON null, which `->` would call a value. */
+async function lastTold(): Promise<number | null> {
+  const { data, error } = await createSupabaseAdmin().from("monitoring_digests").select("created_at")
+    .eq("telegram_ok", true).not("stats->>donations", "is", null).order("created_at", { ascending: false }).limit(1);
+  if (error || !data) throw new Error("Digest history unreadable.");
+  return data.length ? Date.parse(String(data[0].created_at)) : null;
 }
 
 export type DigestRun = { ok: true; sent: boolean; telegram: "sent" | "failed" | "not configured" | "skipped"; recent?: true; stats?: DigestStats };
 
 export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
-  const last = await previousVolume();
-  if (last && now.getTime() - last.at < COOLDOWN_MS) return { ok: true, sent: false, telegram: "skipped", recent: true };
-  const sinceMs = now.getTime() - WINDOW_HOURS * HOUR_MS, since = new Date(sinceMs).toISOString();
+  const [earlier, told] = await Promise.all([earlierDigests(), lastTold()]);
+  if (earlier[0] && now.getTime() - earlier[0].at < COOLDOWN_MS) return { ok: true, sent: false, telegram: "skipped", recent: true };
+  // A digest starts where the last one that told the team its payments stopped, so a late run or one by hand neither skips nor
+  // repeats a payment, and any number that never arrived or could not read them leave them to the next.
+  const untilMs = now.getTime() - SETTLE_MS, sinceMs = told !== null ? told - SETTLE_MS : untilMs - WINDOW_HOURS * HOUR_MS;
+  const window: Window = { since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() };
+  const windowHours = Math.round((untilMs - sinceMs) / HOUR_MS);
   const directory = accounts();
-  const [users, gifts, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart] = await Promise.all([
-    settle(() => signups(sinceMs, directory)), settle(() => donations(since, directory)), settle(() => readLandingStats()), settle(() => gas(sinceMs)),
-    settle(() => readUsdcGrantHealth()), settle(() => errors(since)), settle(() => feedback(since)), settle(() => countOpenFeedback()), settle(() => reports(since)),
+  const [users, payments, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart] = await Promise.all([
+    // Gifts and grants are read together or not at all: the next digest then counts both again, never one of them twice.
+    settle(() => signups(window, directory)), settle(() => Promise.all([donations(window, directory), grantsPaid(window)])),
+    settle(() => readLandingStats()), settle(() => gas(window)), settle(() => readUsdcGrantHealth()), settle(() => errors(window)),
+    settle(() => feedback(window)), settle(() => countOpenFeedback()), settle(() => reports(window)),
   ]);
   // The landing's own rule: donations, Sends and vault contributions, each read in full, or no total at all.
   const parts = [landing?.raisedUsdcUnits, landing?.sentUsdcUnits, landing?.vaultUsdcUnits];
@@ -189,14 +225,15 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
     ? parts.reduce((sum, part) => sum + BigInt(part as string), 0n).toString() : null;
   const treasury = health?.treasury;
   const stats: DigestStats = {
-    windowHours: WINDOW_HOURS,
+    windowHours,
     signups: users,
-    volume: total === null ? null : { totalUnits: total, previousUnits: last?.units ?? null },
+    volume: total === null ? null : { totalUnits: total, previousUnits: earlier.find(digest => digest.received)?.units ?? null },
     causes: landing?.causes ?? null,
     donors: landing?.donors ?? null,
-    donations: gifts,
+    donations: payments?.[0] ?? null,
     gas: gasPart,
-    grants: health?.grants.ok ? { paid24h: health.grants.paid24h, open: health.grants.open, failed: health.grants.failed } : null,
+    grantsPaid: payments?.[1] ?? null,
+    grants: health?.grants.ok ? { open: health.grants.open, failed: health.grants.failed } : null,
     treasury: !treasury ? null : !treasury.configured ? "not configured" : treasury.ok ? "readable" : "unreadable",
     errors: errorPart,
     feedback: feedbackPart,
@@ -206,7 +243,10 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
   const message = formatDigest(stats, now);
   const result = await sendTelegram(message);
   const db = createSupabaseAdmin();
-  await db.from("monitoring_digests").insert({ window_hours: WINDOW_HOURS, stats, message, telegram_ok: result.ok });
+  // `created_at` is this run's own time, not the moment it is saved: the next digest starts from it.
+  const saved = await db.from("monitoring_digests").insert({ created_at: now.toISOString(),
+    window_hours: Math.min(windowHours, MAX_WINDOW_HOURS), stats, message, telegram_ok: result.ok });
+  if (saved.error) console.error("[daily-digest] not saved, so the next digest counts this window again");
   // Retention: error rows older than 90 days go (the digest is the one daily job that reads them).
   await db.from("app_error_logs").delete().lt("created_at", new Date(now.getTime() - ERROR_RETENTION_DAYS * 24 * HOUR_MS).toISOString());
   return { ok: true, sent: result.ok, telegram: !result.configured ? "not configured" : result.ok ? "sent" : "failed", stats };

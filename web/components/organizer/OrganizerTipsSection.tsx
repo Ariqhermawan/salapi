@@ -3,9 +3,11 @@
 // The organizer profile's transparent tip history (owner request, 5 Dec 2026; lib/organizer-tip.ts), in the Activity tab's
 // Tips view since the owner's pick of 13 Dec 2026 (POV 7 board G7): the cause page's Activity template, so each tip is a
 // donor-style row grouped by day. @username with their photo, or "Anonymous" with no name, photo or wallet; the amount in
-// its own asset (USDC to the cent, rounded down; XLM as Activity writes it). Until the organizer_tips table exists the
-// public read answers "unavailable" and nothing is drawn.
+// its own asset (USDC to the cent, rounded down; XLM as Activity writes it). A tip given with a donation to a Cause v5 names
+// its cause and says when the organizer gets it: the contract holds it until then. Until the organizer_tips table exists
+// the public read answers "unavailable" and nothing is drawn.
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { RiArrowRightSLine, RiCheckboxCircleFill, RiRefreshLine, RiUser3Line } from "@remixicon/react";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useT } from "@/components/I18nProvider";
@@ -13,6 +15,7 @@ import { CauseSheet, useClientReady } from "@/components/cause/CauseParts";
 import { SkeletonRows } from "@/components/ui/LoadingSkeleton";
 import { formatCauseDate } from "@/lib/cause-date";
 import { causeV2ActivityDays } from "@/lib/cause-v2-activity";
+import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import { organizerProfileCopy } from "@/lib/i18n/organizer-profile";
 import { parseOrganizerTipsPage, takeOrganizerTip, tipAmountText, tipTotalText, withJustTipped, type OrganizerTipRow, type OrganizerTipsPage } from "@/lib/organizer-tip";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
@@ -57,6 +60,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
   const totalText = (totals: Loaded["totals"]) => !xlm.dollarsOnly || totals.xlmStroops === "0" ? tipTotalText(totals)
     : [totals.usdcUnits !== "0" ? tipTotalText({ ...totals, xlmStroops: "0" }) : null, xlm.now(totals.xlmStroops)].filter(Boolean).join(" + ");
   const amountText = (tip: OrganizerTipRow) => xlm.dollarsOnly && tip.asset === "XLM" ? dollarsOrUnavailable(atTime.figure(tip.id), locale) : tipAmountText(tip);
+  const causeTitle = (cause: NonNullable<OrganizerTipRow["cause"]>) => seedCauseTitle({ routeId: cause.routeId }, cause.title, locale);
   const time = (iso: string) => new Date(iso).toLocaleTimeString(locale === "en" ? "en-GB" : locale === "tl" ? "fil-PH" : locale === "id" ? "id-ID" : "vi-VN",
     { hour: "2-digit", minute: "2-digit" });
 
@@ -82,12 +86,18 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
     try {
       const next = await readTips(wallet, page.nextCursor);
       if (!next.ok) { setMoreError(true); return; }
-      setPage(current => current && current !== "hidden" ? { ...current, nextCursor: next.nextCursor,
+      setPage(current => current && current !== "hidden" ? { ...current, nextCursor: next.nextCursor, ...(next.incomplete ? { incomplete: true } : {}),
         tips: [...current.tips, ...next.tips.filter(tip => !current.tips.some(seen => seen.id === tip.id))] } : current);
     } catch { setMoreError(true); }
     finally { setLoadingMore(false); }
   }, [page, wallet, loadingMore]);
 
+  // Each rule is said only beside a tip it is true for, and stays true after the photos: the list can't tell when they were posted.
+  const given = c("A tip that names a cause came with a donation: @{handle} gets 98% once photos of what the money bought are posted, and 2% goes to Salapi.", { handle });
+  const rules = !page || page === "hidden" ? [] : [
+    ...(page.tips.some(tip => !tip.cause) ? [c("A tip sent straight to @{handle} goes to their own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })] : []),
+    ...(page.tips.some(tip => tip.cause) ? [given] : []),
+  ];
   if (hidden) return null;
   if (page === "hidden") return <section aria-label={c("Tips")} data-testid="organizer-tips"><div className={styles.feed}><div className={styles.empty}>
     <h3>{c("Tips couldn't be loaded right now.")}</h3>
@@ -109,7 +119,8 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
             disabled={refreshing} onClick={() => { setRefreshing(true); setAttempt(value => value + 1); }}><RiRefreshLine size={20} aria-hidden="true" /></button>
         </header>
         {page.totals.partial ? <p className={`${styles.paraXs} ${styles.sub}`}>{c("Totals cover the latest {count} tips.", { count: count.toLocaleString("en-US") })}</p> : null}
-        {page.tips.length === 0 && <div className={styles.empty}>
+        {page.incomplete ? <p className={`${styles.paraXs} ${styles.sub}`} role="status">{c("Some tips couldn't be loaded right now.")}</p> : null}
+        {page.tips.length === 0 && !page.incomplete && <div className={styles.empty}>
           <h3>{c("No tips yet")}</h3><p>{c("Be the first to thank @{handle} with a tip.", { handle })}</p>
         </div>}
         {days.map(({ day, rows }) => <section key={day}>
@@ -122,6 +133,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
                 <p className={styles.labelSm}>{tip.tipper ? `@${tip.tipper.username}` : c("Anonymous")}
                   <span className={`${styles.paraXs} ${styles.sub}`}>{" · "}<time dateTime={tip.confirmedAt}>{time(tip.confirmedAt)}</time></span></p>
                 <p className={`${styles.paraSm} ${styles.tabular}`}>{c("Tipped")} <b className={styles.caAmount}>{amountText(tip)}</b></p>
+                {tip.cause ? <p className={`${styles.caBubble} ${styles.paraSm}`}>{causeTitle(tip.cause)}</p> : null}
                 <p className={styles.caMeta}>
                   <span className={styles.caOk}><RiCheckboxCircleFill size={16} aria-hidden="true" />{c("Confirmed Testnet")}</span>
                   <button type="button" className={`${styles.link} ${styles.caMore}`} aria-haspopup="dialog" onClick={() => setDetail(tip)}>
@@ -136,12 +148,13 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         {moreError ? <p className={`${styles.paraXs} ${styles.sub}`} role="status">{c("Older tips could not be loaded.")}</p> : null}
       </>}
     </div>
-    <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{c("Tips go to @{handle}’s own wallet, not to a cause: 98% to them, 1% to disaster relief and 1% to Salapi. Every tip is on Stellar Testnet.", { handle })}</p>
+    {rules.length ? <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "0 4px 12px" }}>{rules.join(" ")}</p> : null}
 
     <CauseSheet open={detail !== null} onClose={() => setDetail(null)} title={c("Tip")} closeLabel={c("Close")}>
       {detail && <dl className={styles.caRows}>
         <div><dt>{c("From")}</dt><dd>{detail.tipper ? `@${detail.tipper.username}` : c("Anonymous")}</dd></div>
         <div><dt>{c("Amount")}</dt><dd>{amountText(detail)}</dd></div>
+        {detail.cause && <div><dt>{c("Cause")}</dt><dd><Link href={`/cause/${detail.cause.routeId}`}>{causeTitle(detail.cause)}</Link></dd></div>}
         {/* A tip-router tip: the 98% that reached the organizer (1% Disaster Vault, 1% Salapi). Older tips went whole. */}
         {detail.organizerUnits && <div><dt>{c("Organizer received")}</dt><dd>{tipAmountText({ asset: detail.asset, amountUnits: detail.organizerUnits })}</dd></div>}
         <div><dt>{c("When")}</dt><dd>{formatCauseDate(seconds(detail.confirmedAt), locale)}, {time(detail.confirmedAt)}</dd></div>
@@ -151,6 +164,7 @@ export default function OrganizerTipsSection({ wallet, handle, onAvailability, h
         {detail.tipper && detail.transactionHash && <div><dt>{c("Transaction")}</dt><dd><a href={`https://stellar.expert/explorer/testnet/tx/${detail.transactionHash}`} target="_blank" rel="noreferrer">
           {`${detail.transactionHash.slice(0, 6)}…${detail.transactionHash.slice(-4)}`}</a></dd></div>}
       </dl>}
+      {detail?.cause ? <p className={`${styles.paraXs} ${styles.sub}`} style={{ margin: "12px 4px 0" }}>{given}</p> : null}
     </CauseSheet>
   </section>;
 }

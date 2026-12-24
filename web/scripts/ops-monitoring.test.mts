@@ -40,9 +40,9 @@ const FULL: DigestStats = {
   signups: { real: 3, team: 1, totalReal: 33, signedIn48h: 12 },
   volume: { totalUnits: "1802300000", previousUnits: "1522300000" },
   causes: 13, donors: 7,
-  donations: { count: 4, donors: 3, usdcUnits: "125000000", xlmStroops: "0", split: { real: 3, team: 1, other: 0 } },
+  donations: { count: 4, donors: 3, usdcUnits: "125000000", xlmStroops: "0", unread: 0, split: { real: 3, team: 1, other: 0 } },
   gas: { availableStroops: "1234500000", paidStroops: "123000", paidTx: 15, unlanded: 0 },
-  grants: { paid24h: 2, open: 0, failed: 0 },
+  grantsPaid: 2, grants: { open: 0, failed: 0 },
   treasury: "readable",
   errors: { total: 5, identities: 3, top: "TypeError: <x> is undefined", topCount: 3, money: { total: 2, top: "[server] refund.confirm: fetch failed <x>", topCount: 2 } },
   feedback: { total: 2, byKind: { bug: 1, suggestion: 1 } },
@@ -72,13 +72,13 @@ test("the digest states each figure, the change in volume since the last digest,
 });
 
 test("data that could not be read is 'belum tersedia', never 0; problems lead the message", () => {
-  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grants: null,
+  const none: DigestStats = { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grantsPaid: null, grants: null,
     treasury: null, errors: null, feedback: null, openFeedback: null, reports: null };
   const message = formatDigest(none, AT);
-  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Donasi 24 jam: belum tersedia", "Grant: belum tersedia",
+  for (const line of ["Log error aplikasi belum tersedia", "Pendaftar: belum tersedia", "Total: belum tersedia", "Donasi 24 jam: belum tersedia", "Dibayar 24 jam: belum tersedia · antrean: belum tersedia",
     "Treasury: belum tersedia", "Feedback: belum tersedia", "Belum ditangani: belum tersedia", "Laporan cause: belum tersedia"]) assert.ok(message.includes(line), line);
   assert.doesNotMatch(message, /: 0\b/);
-  const bad = formatDigest({ ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
+  const bad = formatDigest({ ...FULL, gas: "missing", grantsPaid: 0, grants: { open: 1, failed: 2 }, treasury: "unreadable",
     volume: { totalUnits: "100000000", previousUnits: "150000000" } }, AT);
   assert.match(bad, /^🔴 Akun sponsor gas tidak ada/);
   assert.match(bad, /🔴 2 grant USDC gagal/);
@@ -94,14 +94,16 @@ test("24-hour Cause gifts: USDC only, with XLM kept apart, none, and an unreadab
   assert.match(usdc, /Donasi 24 jam: 4 donasi · \$12,50 USDC · 3 donatur\n   Dari akun: 3 asli · 1 tim\n/);
   assert.doesNotMatch(usdc, /Donasi 24 jam:[^\n]*XLM|lain/);
   assert.match(usdc, /hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk/);
-  const mixed = formatDigest({ ...FULL, donations: { count: 6, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000",
+  const mixed = formatDigest({ ...FULL, donations: { count: 6, donors: 4, usdcUnits: "125000000", xlmStroops: "35000000", unread: 0,
     split: { real: 4, team: 1, other: 1 } } }, AT);
   assert.match(mixed, /Donasi 24 jam: 6 donasi · \$12,50 USDC · 3,50 XLM · 4 donatur/, "XLM on its own, never converted or added");
   assert.match(mixed, /Dari akun: 4 asli · 1 tim · 1 lain/);
-  const zero = formatDigest({ ...FULL, donations: { count: 0, donors: 0, usdcUnits: "0", xlmStroops: "0", split: { real: 0, team: 0, other: 0 } } }, AT);
+  const zero = formatDigest({ ...FULL, donations: { count: 0, donors: 0, usdcUnits: "0", xlmStroops: "0", unread: 0, split: { real: 0, team: 0, other: 0 } } }, AT);
   assert.match(zero, /Donasi 24 jam: 0 donasi · \$0,00 USDC · 0 donatur\n/, "a read that found none is 0");
   assert.doesNotMatch(zero, /Dari akun/);
   assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, split: null } }, AT), /Dari akun: belum tersedia/);
+  assert.match(formatDigest({ ...FULL, donations: { ...FULL.donations!, unread: 2 } }, AT), /4 donasi · \$12,50 USDC · 3 donatur\n[^\n]*\n   2 donasi tidak terbaca, tidak masuk hitungan di atas\.\n/);
+  assert.doesNotMatch(usdc, /tidak terbaca/);
   assert.match(formatDigest({ ...FULL, donations: null }, AT), /Donasi 24 jam: belum tersedia/);
 });
 
@@ -132,23 +134,27 @@ const PROOF_DUE = { state: "Open", withdrawn: 100n, feeBase: 100n, incomeHeld: 5
 type Row = Record<string, unknown>;
 const NOW = Date.parse("2026-12-24T01:00:00Z"), DAY = 86_400_000;
 const daysAgo = (days: number) => new Date(NOW - days * DAY).toISOString();
-async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}) {
+async function runDigest(given: Record<string, Row[]>, campaigns: Record<string, Partial<CauseV5Campaign>> = {}, { at = NOW, telegram = true, volume = null as string | null } = {}) {
   const tables: Record<string, Row[]> = { monitoring_digests: [], ...given }, selected: string[] = [];
   const from = (table: string) => {
     const keep: ((row: Row) => boolean)[] = [];
-    let head = false, most = Infinity, by = "";
+    let head = false, first = 0, most = Infinity, by = "", sign = 1;
     const answer = () => {
-      const rows = (tables[table] ?? []).filter(row => keep.every(passes => passes(row))).toSorted((a, b) => String(a[by]).localeCompare(String(b[by])));
-      return { data: head ? null : rows.slice(0, most), count: rows.length, error: tables[table] ? null : { message: "down" } };
+      const rows = (tables[table] ?? []).filter(row => keep.every(passes => passes(row))).toSorted((a, b) => sign * String(a[by]).localeCompare(String(b[by])));
+      return { data: head ? null : rows.slice(first, first + most), count: rows.length, error: tables[table] ? null : { message: "down" } };
     };
     const query = {
       select(columns: string, options?: { head?: boolean }) { selected.push(`${table}: ${columns}`); head = !!options?.head; return query; },
       eq(column: string, value: unknown) { keep.push(row => row[column] === value); return query; },
       in(column: string, values: unknown[]) { keep.push(row => values.includes(row[column])); return query; },
+      // As Postgres: `->>` makes a JSON null no value, `->` leaves it one.
+      not(path: string) { const [column, text, key] = path.split(/(->>?)/); keep.push(row => { const value = key ? (row[column] as Row)[key] : row[column]; return value !== undefined && (value !== null || text === "->"); }); return query; },
+      range(from: number, to: number) { first = from; most = to - from + 1; return query; },
       gte(column: string, value: string) { keep.push(row => String(row[column]) >= value); return query; },
-      order(column: string) { by = column; return query; }, limit(count: number) { most = count; return query; },
-      lt: () => query, delete: () => query, abortSignal: () => query,
-      async insert() { return { error: null }; },
+      lt(column: string, value: string) { keep.push(row => String(row[column]) < value); return query; },
+      order(column: string, { ascending = true } = {}) { by = column; sign = ascending ? 1 : -1; return query; }, limit(count: number) { most = count; return query; },
+      delete: () => query, abortSignal: () => query,
+      async insert(row: Row) { tables[table].push(row); return { error: null }; },
       async maybeSingle() { return { data: answer().data?.[0] ?? null, error: null }; },
       then: (resolve: (value: unknown) => unknown) => resolve(answer()),
     };
@@ -156,8 +162,8 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
   };
   let message = "";
   class Clock extends Date {
-    constructor(...args: unknown[]) { if (args.length) super(...args as [number]); else super(NOW); }
-    static now() { return NOW; }
+    constructor(...args: unknown[]) { if (args.length) super(...args as [number]); else super(at); }
+    static now() { return at; }
   }
   const load = appRequire({ globals: { process: { env: {} }, Date: Clock }, stubs: {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) },
@@ -166,14 +172,14 @@ async function runDigest(given: Record<string, Row[]>, campaigns: Record<string,
       return { contractId: "C", campaign: { id, createdAt: BigInt(NOW - 60 * DAY) / 1000n, ...PROOF_DUE, ...campaigns[`v5-${id}`] } };
     } },
     "@/lib/server/causeCampaignV2": { async readCauseV2Campaign() { throw new Error("RPC down"); } },
-    "@/lib/server/landingStats": { readLandingStats: async () => null }, "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null },
-    "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
+    "@/lib/server/landingStats": { readLandingStats: async () => volume && { raisedUsdcUnits: volume, sentUsdcUnits: "0", vaultUsdcUnits: "0" } },
+    "@/lib/server/usdcGrants": { readUsdcGrantHealth: async () => null }, "@/lib/server/adminFeedback": { countOpenFeedback: async () => null }, "@/lib/server/adminGasFee": { loadGasFeeData: async () => null },
     "@/lib/server/adminDirectory": { loadAdminDirectory: async () => { throw new Error("down"); } },
-    "@/lib/server/telegram": { async sendTelegram(text: string) { message = text; return { ok: true, configured: true }; } },
+    "@/lib/server/telegram": { async sendTelegram(text: string) { message = text; return { ok: telegram, configured: true }; } },
   } });
-  const run = await load<typeof import("../lib/server/dailyDigest.ts")>("@/lib/server/dailyDigest").runDailyDigest(new Date(NOW));
+  const run = await load<typeof import("../lib/server/dailyDigest.ts")>("@/lib/server/dailyDigest").runDailyDigest(new Date(at));
   assert.equal(run.ok, true);
-  return { message, selected };
+  return { message, selected, run };
 }
 
 test("the digest names each reported Cause v5 cause with the days its fee and tips stay held, and never what a report says", async () => {
@@ -215,9 +221,77 @@ test("the digest never calls money held that the organizer can claim, or that is
 });
 
 test("a gift to a Cause v5 counts in the digest's 24 hours, in USDC", async () => {
-  const gift = (confirmed_at: string): Row => ({ action: "donate", status: "confirmed", owner_id: "a", contract_id: pinnedUsdcIds().v5, amount_stroops: "50000000", confirmed_at });
-  const { message } = await runDigest({ cause_campaign_v1_operations: [], cause_campaign_v2_operations: [gift(daysAgo(0.5)), gift(daysAgo(2))] });
+  const { message } = await runDigest({ cause_campaign_v1_operations: [], usdc_grants: [], cause_campaign_v2_operations: [gift(daysAgo(0.5)), gift(daysAgo(2))] });
   assert.match(message, /Donasi 24 jam: 1 donasi · \$5,00 USDC · 1 donatur/);
+});
+
+/** A confirmed v5 gift of $5: when Salapi recorded it, and when Stellar took it. */
+const gift = (updated_at: string, confirmed_at = updated_at): Row => ({ action: "donate", status: "confirmed", owner_id: "a", contract_id: pinnedUsdcIds().v5,
+  amount_stroops: "50000000", confirmed_at, updated_at });
+const grant = (updated_at: string, submitted_at = updated_at): Row => ({ user_id: "a", status: "paid", submitted_at, updated_at });
+/** Hours after the first of these digests, 08.00 WIB. */
+const hour = (hours: number) => NOW + hours * 3_600_000, time = (hours: number) => new Date(hour(hours)).toISOString();
+
+test("every confirmed gift and grant is in exactly one digest: recorded late, a late run, one by hand", async () => {
+  const tables = {
+    monitoring_digests: [] as Row[],
+    cause_campaign_v1_operations: [{ ...gift(time(3)), contract_id: pinnedUsdcIds().v3 }],
+    cause_campaign_v2_operations: [
+      gift(time(-5)),
+      // On Stellar just before the first digest, or days before, and only found once the donor came back.
+      gift(time(2), time(-0.1)), gift(time(4), time(-50)),
+      // Recorded while a digest ran, between a day's 08.00 and the late run, and on either side of the one by hand.
+      gift(time(0)), gift(time(24.05)), gift(time(29.9)), gift(time(30.1)),
+      // Never confirmed.
+      { ...gift(time(5)), status: "submitting" }, { ...gift(time(5)), status: "failed" },
+    ],
+    usdc_grants: [grant(time(-5)), grant(time(1), time(-0.1)), grant(time(26), time(23)), { ...grant(time(25)), status: "submitted" }],
+  };
+  const told: unknown[] = [];
+  // 08.00, the next day 12 minutes late, by hand at 14.00, and the day after at 08.00.
+  for (const at of [0, 24.2, 30, 48]) {
+    const { run } = await runDigest(tables, {}, { at: hour(at) });
+    told.push([run.stats!.windowHours, run.stats!.donations?.count, run.stats!.grantsPaid]);
+  }
+  assert.deepEqual(told, [[24, 1, 1], [24, 5, 1], [6, 1, 1], [18, 1, 0]]);
+  // A second run within the hour sends nothing and moves nothing.
+  assert.equal((await runDigest(tables, {}, { at: hour(48.5) })).run.telegram, "skipped");
+  assert.deepEqual(tables.monitoring_digests.map(row => row.created_at), [0, 24.2, 30, 48].map(time));
+});
+
+test("a digest that never arrived, or could not read the payments, leaves them to the next one", async () => {
+  const monitoring_digests: Row[] = [];
+  const down = { monitoring_digests, cause_campaign_v1_operations: [], cause_campaign_v2_operations: [gift(time(-5)), gift(time(3)), gift(time(30))] };
+  const all = { ...down, usdc_grants: [grant(time(3))] };
+  const figures = async (at: number, tables: Record<string, Row[]>, more: { telegram?: boolean; volume?: string }) => {
+    const { run: { stats }, message } = await runDigest(tables, {}, { at: hour(at), ...more });
+    return { hours: stats!.windowHours, gifts: stats!.donations?.count ?? null, grants: stats!.grantsPaid, since: /([+-]\$\S+) sejak digest sebelumnya/.exec(message)?.[1] ?? null };
+  };
+  assert.deepEqual(await figures(0, all, { volume: "50000000" }), { hours: 24, gifts: 1, grants: 0, since: null });
+  // Telegram refuses it; run again by hand, the same day is told in full.
+  assert.deepEqual(await figures(24, all, { telegram: false, volume: "100000000" }), { hours: 24, gifts: 1, grants: 1, since: "+$5,00" });
+  assert.deepEqual(await figures(26, all, { volume: "100000000" }), { hours: 26, gifts: 1, grants: 1, since: "+$5,00" });
+  // The grants are down: neither payment is told, and the next digest tells both.
+  assert.deepEqual(await figures(48, down, {}), { hours: 22, gifts: null, grants: null, since: null });
+  assert.deepEqual(await figures(72, all, {}), { hours: 46, gifts: 1, grants: 0, since: null });
+  // Off for longer than the column takes: the window is whole, and the row still fits.
+  assert.equal((await figures(72 + 240, all, {})).hours, 240);
+  assert.deepEqual(monitoring_digests.map(row => row.window_hours), [24, 24, 26, 22, 46, 168]);
+});
+
+test("no payment is left out after any number of failed digests, and one unreadable gift holds up nothing but itself", async () => {
+  // A gift on a contract the app no longer knows, one without an amount, and 501 more than one read of the database answers.
+  const tables = { monitoring_digests: [] as Row[], cause_campaign_v1_operations: [], usdc_grants: [grant(time(3)), grant(time(80))],
+    cause_campaign_v2_operations: [{ ...gift(time(2)), contract_id: "C".repeat(56) }, { ...gift(time(80)), amount_stroops: null }, gift(time(3)), gift(time(27)), gift(time(51)), ...Array.from({ length: 501 }, () => gift(time(90)))] };
+  const figures = async (at: number, telegram = true) => {
+    const { stats } = (await runDigest(tables, {}, { at: hour(at), telegram })).run;
+    return [stats!.windowHours, stats!.donations?.count, stats!.donations?.unread, stats!.donations?.usdcUnits, stats!.grantsPaid];
+  };
+  assert.deepEqual(await figures(0), [24, 0, 0, "0", 0]);
+  for (const at of [24, 25.1, 26.2, 48, 49.5]) await figures(at, false);
+  assert.deepEqual(await figures(72), [72, 3, 1, "150000000", 1], "five in a row that Telegram refused");
+  assert.deepEqual(await figures(96), [24, 501, 1, "25050000000", 1]);
+  assert.deepEqual(await figures(120), [24, 0, 0, "0", 0]);
 });
 
 test("amounts are exact seven-decimal integers, never floats", () => {
@@ -289,10 +363,9 @@ test("wiring: the digest runs daily at 08:00 WIB behind the cron secret and the 
   assert.match(digest, /accountSegment\(user\) === "real"/, "team, simulation, load test and QA accounts are not counted as real");
   assert.match(digest, /from\("monitoring_digests"\)\.insert/);
   assert.doesNotMatch(digest, /select\([^)]*email/);
-  // 24-hour gifts: confirmed donate records only, dated by confirmation, all-or-nothing, BigInt sums.
-  assert.match(digest, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)\.gte\("confirmed_at", since\)/);
+  // The window's gifts: confirmed donate records only, dated by when that was recorded, every page of them, BigInt sums.
+  assert.match(digest, /\.eq\("action", "donate"\)\.eq\("status", "confirmed"\)\.gte\("updated_at", since\)\.lt\("updated_at", until\)/);
   assert.match(digest, /DONATION_TABLES = \["cause_campaign_v1_operations", "cause_campaign_v2_operations"\]/);
-  assert.match(digest, /data\.length >= ROWS\) throw/);
   assert.match(digest, /causeDeploymentByContract\(row\.contract_id\)\?\.asset/);
   assert.doesNotMatch(digest, /Number\(row\.amount_stroops|parseFloat/);
 });
@@ -429,10 +502,10 @@ test("every Telegram template is valid Telegram HTML, whatever users and data pu
   const hostile = `<b>x</b> & <a href="y">z</a> &amp "q" 5 > 4 &#xZZ;`;
   const digests: [string, DigestStats][] = [
     ["full", FULL],
-    ["none", { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grants: null,
+    ["none", { windowHours: 24, signups: null, volume: null, causes: null, donors: null, donations: null, gas: null, grantsPaid: null, grants: null,
       treasury: null, errors: null, feedback: null, openFeedback: null, reports: null }],
-    ["problems", { ...FULL, gas: "missing", grants: { paid24h: 0, open: 1, failed: 2 }, treasury: "unreadable",
-      volume: { totalUnits: "100000000", previousUnits: "150000000" }, donations: { count: 2, donors: 2, usdcUnits: "1", xlmStroops: "35000000", split: null } }],
+    ["problems", { ...FULL, gas: "missing", grantsPaid: 0, grants: { open: 1, failed: 2 }, treasury: "unreadable",
+      volume: { totalUnits: "100000000", previousUnits: "150000000" }, donations: { count: 2, donors: 2, usdcUnits: "1", xlmStroops: "35000000", unread: 3, split: null } }],
     ["hostile", { ...FULL, errors: { total: 1, identities: 1, top: hostile, topCount: 1, money: { total: 1, top: hostile, topCount: 1 } }, feedback: { total: 1, byKind: { [hostile]: 1 } } }],
   ];
   for (const [label, stats] of digests) assertTelegramHtml(formatDigest(stats, AT), `digest ${label}`);

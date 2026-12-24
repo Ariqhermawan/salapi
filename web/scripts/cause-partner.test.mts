@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { appRequire } from "./app-require.ts";
 import { causePartnerHost, causePartnerLogoOk, parseCausePartner } from "../lib/cause-partner.ts";
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -46,7 +49,7 @@ test("K7: the cause page shows the card under the organizer only when a partner 
 test("K7: Create keeps the partner with the draft and launch publishes it only when named", async () => {
   const create = read("../components/screens/PrototypeCreateCauseScreen.tsx");
   assert.match(create, /recurring, budget: budgetLines, partner: partnerValue \?\? null,/);
-  assert.match(create, /const validBeneficiary = validKind && validName && validPlace && validLink && validPartner && /);
+  assert.match(create, /!validPartner && \(partnerNameMissing \|\| !partnerLinkBad\) && "partner-name"/);
   assert.match(create, /await shrinkPhoto\(file, \{ maxEdge: 512, maxBytes: 256 \* 1024 \}\)/);
   assert.match(read("../app/cause-v1-actions.ts"), /\.\.\.\(draft\.formData\.partner \? \{ partner: draft\.formData\.partner \} : \{\}\),/);
   const { CAUSE_V42_COPY } = await import("../lib/i18n/cause-v42.ts");
@@ -61,5 +64,29 @@ test("K7: Create keeps the partner with the draft and launch publishes it only w
   for (const locale of ["tl", "id", "vi"] as const) {
     const c = causeOrganizerCopy(locale) as (key: string) => string;
     for (const key of keys) assert.notEqual(c(key), undefined, `${locale}: ${key}`);
+  }
+});
+
+// 24 Dec 2026: Links looked required, and a gray Continue never said which field it waited for.
+test("Create step 2 marks what may stay empty, and an unfinished step keeps Continue open to name the field", () => {
+  const load = appRequire({ stubs: {
+    "next/navigation": { useRouter: () => ({ push() {}, replace() {} }), usePathname: () => "/create",
+      useSearchParams: () => new URLSearchParams("step=2&version=v5") },
+    "@/components/I18nProvider": { useT: () => ({ locale: "en", t: (key: string) => key }) },
+    "@/components/WebView": { useWebLayoutShown: () => true },
+  } });
+  const { default: Create } = load<typeof import("../components/screens/PrototypeCreateCauseScreen.tsx")>("@/components/screens/PrototypeCreateCauseScreen");
+  const html = renderToStaticMarkup(createElement(Create));
+  for (const label of ["About them", "Links", "Partner NGO", "Proof · 0 of 5"])
+    assert.match(html, new RegExp(">" + label + "</(?:label|p)><span>Optional</span>"), label);
+  // Nobody is picked yet, so the step is unfinished: no error is shown before Continue is pressed, and it can be pressed.
+  assert.doesNotMatch(html, /aria-checked="true"/);
+  assert.doesNotMatch(html, /data-tone="error"|aria-invalid/);
+  const next = html.match(/<button[^>]*>(?:(?!<\/button>).)*Continue(?:(?!<\/button>).)*<\/button>/)?.[0] ?? "";
+  assert.ok(next, "Continue is drawn");
+  assert.doesNotMatch(next.slice(0, next.indexOf(">")), /\sdisabled/);
+  // Every field that can be named has its line, and the line is the field's description.
+  for (const id of ["beneficiary-kinds", "beneficiary-name", "beneficiary-location", "beneficiary-links", "partner-website"]) {
+    assert.ok(html.includes('aria-describedby="' + id + '-hint"') && html.includes('id="' + id + '-hint"'), id);
   }
 });

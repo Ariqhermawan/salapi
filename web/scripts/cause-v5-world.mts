@@ -81,7 +81,7 @@ export const TOO_MANY_REVIEWS = /TOO_MANY_REVIEWS = "([^"]+)"/.exec(readFileSync
 export function world(setup: Setup = {}) {
   const calls: string[] = [];
   const chain = {
-    now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
+    creator: ORGANIZER.publicKey(), now: 1_800_000_000n, sequence: 41n, donated: setup.donated ?? 100n * USD, withdrawn: 0n, count: 0, state: "Open", frozenAt: null as bigint | null,
     unlisted: false, deadline: 1_900_000_000n,
     transactions: new Map<string, { status: "SUCCESS" | "FAILED"; at: number; value?: sdk.xdr.ScVal; order?: number }>(), exchangePayments: [] as Array<{ amount: string; memo: string; sequence: string; to: string }>,
     /** The organizer's fee and the tips: held until a proof, then claimable. `proven`: withdrawn when it was posted. */
@@ -300,7 +300,7 @@ export function world(setup: Setup = {}) {
 
   // ── Stellar ──────────────────────────────────────────────────────────────────────────────────────────────────────
   const campaign = () => ({
-    id: 7n, config: { creator: ORGANIZER.publicKey(), cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: chain.deadline },
+    id: 7n, config: { creator: chain.creator, cause_wallet: CAUSE_WALLET.publicKey(), token: IDS.usdcSac, organizer_fee_bps: 300, goal: 500n * USD, deadline: chain.deadline },
     title: "Books for Barangay Malaya", category: "Education", summary: "New school books for sixty children in Barangay Malaya.",
     metadata_uri: "https://salapi.app/x", metadata_hash: new Uint8Array(32).fill(9), photo_count: 1, created_at: LAUNCHED, kyc_waived: true,
     state: [chain.state], donated: chain.donated, donor_count: 4, tips: 0n, withdrawn: chain.withdrawn, withdrawal_count: chain.count, refunded: 0n, forfeited: 0n,

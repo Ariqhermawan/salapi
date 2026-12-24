@@ -101,15 +101,18 @@ export type OrganizerTipRow = {
   /** What the tipper gave. */
   amountUnits: string;
   /** What reached the organizer when the tip router took 1% for the Disaster Vault and 1% for Salapi; null for a tip
-   *  sent whole. */
+   *  sent whole, and for one given with a donation. */
   organizerUnits: string | null;
   confirmedAt: string;
   transactionHash: string | null;
+  /** The Cause v5 this tip was given with a donation to. The contract holds it until the organizer posts photos, so it is
+   *  never said to be in their wallet (lib/server/causeV5Tips.ts). Absent for a tip sent straight to the organizer. */
+  cause?: { routeId: string; title: string };
 };
 /** Totals per asset (each in its own seven-decimal units: stroops or USDC units) and the number of tips. */
 export type OrganizerTipTotals = { count: number; xlmStroops: string; usdcUnits: string; partial: boolean };
 export type OrganizerTipsPage =
-  | { ok: true; tips: OrganizerTipRow[]; totals: OrganizerTipTotals; nextCursor: string | null }
+  | { ok: true; tips: OrganizerTipRow[]; totals: OrganizerTipTotals; nextCursor: string | null; /** Some tips could not be read. */ incomplete?: true }
   | { ok: false; code: "invalid" | "unavailable" };
 
 export const tipCursor = (value: unknown): value is string => {
@@ -122,6 +125,17 @@ export function splitTipCursor(value: string): { confirmedAt: string; id: string
   const at = value.lastIndexOf("_");
   return { confirmedAt: value.slice(0, at), id: value.slice(at + 1) };
 }
+
+/** Microseconds: a Postgres timestamp has three digits more than Date.parse reads. */
+const instant = (value: string) => Date.parse(value) * 1000 + Number((/\.\d{3}(\d{1,3})/.exec(value)?.[1] ?? "").padEnd(3, "0"));
+/** The history's order, as its database query has it: newest first, then by id. Above 0: `row` comes after `other`. */
+export function tipOrder(row: { at: unknown; id: unknown }, other: { at: unknown; id: unknown }): number {
+  const later = instant(String(other.at)) - instant(String(row.at)), [id, otherId] = [String(row.id).toLowerCase(), String(other.id).toLowerCase()];
+  return later || (id < otherId ? 1 : id > otherId ? -1 : 0);
+}
+
+const tipCause = (value: unknown): value is { routeId: string; title: string } => record(value) && typeof value.routeId === "string" && /^v5-[1-9]\d{0,19}$/.test(value.routeId)
+  && typeof value.title === "string" && value.title.length > 0 && value.title.length <= 200;
 
 /** A row the server stored, as the public sees it. A named tip needs a verified @username for its wallet. */
 export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>): OrganizerTipRow | null {
@@ -139,6 +153,7 @@ export function publicTipRow(row: unknown, handles: ReadonlyMap<string, string>)
     id: row.id, asset: row.asset, amountUnits: row.amount_units, organizerUnits, confirmedAt: new Date(row.confirmed_at).toISOString(),
     tipper: named ? { username: handle, wallet: row.tipper_wallet } : null,
     transactionHash: named ? row.transaction_hash : null,
+    ...(tipCause(row.cause) ? { cause: { routeId: row.cause.routeId, title: row.cause.title } } : {}),
   };
 }
 
@@ -179,11 +194,12 @@ export function parseOrganizerTipsPage(value: unknown): OrganizerTipsPage {
     }
     // An Anonymous tip never carries a hash; a named one may.
     if (!(tip.transactionHash === null || (tipper && tipHash(tip.transactionHash)))) return unavailable;
+    if (tip.cause !== undefined && !tipCause(tip.cause)) return unavailable;
     tips.push({ id: tip.id, tipper, asset: tip.asset, amountUnits: tip.amountUnits, organizerUnits, confirmedAt: tip.confirmedAt,
-      transactionHash: tip.transactionHash as string | null });
+      transactionHash: tip.transactionHash as string | null, ...(tip.cause ? { cause: { routeId: tip.cause.routeId, title: tip.cause.title } } : {}) });
   }
   return { ok: true, tips, totals: { count: totals.count, xlmStroops: totals.xlmStroops, usdcUnits: totals.usdcUnits, partial: totals.partial },
-    nextCursor: value.nextCursor as string | null };
+    nextCursor: value.nextCursor as string | null, ...(value.incomplete === true ? { incomplete: true as const } : {}) };
 }
 
 // ── The tip this tab just made ─────────────────────────────────────────────────────────────────────────────────────

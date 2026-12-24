@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { causeCopy } from "../lib/i18n/cause-v42";
 import { causeV5GiveCopy } from "../lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund";
 import { screenModules } from "./screen-modules";
@@ -138,6 +139,27 @@ test("the cause page opened after a gift lists it at once, one time, also from a
   await expect(rows).toContainText("@rina_p");
   await expect(rows).toContainText("$25");
   expect(await page.evaluate(() => [(window as unknown as { reads: number }).reads, sessionStorage.getItem("salapi.cause-v2-just-donated.v1")])).toEqual([1, null]);
+});
+
+// Once it is over, the page says what is still possible: a chip for open refunds (the word of the cards and Your causes),
+// and no promise of a withdrawal from a cause with nothing left.
+for (const locale of LOCALES) test(`an ended cause says what can still be done with its money (${locale})`, async ({ page }) => {
+  await page.route("http://cause-v5.test/**", route => route.fulfill({ contentType: "text/html", body: "<div class='sl-app-frame'><div id='root'></div><div id='phone-layer'></div></div>" }));
+  const v = causeV5GiveCopy(locale), r = causeV5RefundCopy(locale), withdraw = v("Donations are closed. The organizer can still withdraw what was raised.");
+  const over = v("Donations and withdrawals are closed.");
+  for (const [state, pool, chip, line] of [["Ended", "1", "Closed", withdraw], ["Ended", "0", "Closed", v("Donations are closed, and nothing is left to withdraw.")],
+    ["Refunding", "1", "Refunds open", r("Donations and withdrawals are closed. Donors can take back their part of what was never withdrawn.")],
+    ["Refunding", "0", "Closed", over], ["Closed", "0", "Closed", over]] as const) {
+    await page.goto("http://cause-v5.test/cause/v5-1");
+    await page.addScriptTag({ content: `window.locale = ${JSON.stringify(locale)}; window.reads = 0;
+      ${causePage}
+      const view = { ...require('@/lib/cause-v5-give-preview').giveView('ended'), state: '${state}', poolUnits: '${pool}' };
+      require('react-dom/client').createRoot(document.getElementById('root')).render(require('react').createElement(require('@/components/cause-v5/DonorScreen').default, { view, isOwner: false, now: Date.now(), refund: null }));` });
+    const standing = page.locator(".standing");
+    await expect(standing.locator(".chip"), `${state} with ${pool} left`).toHaveText(causeCopy(locale)(chip));
+    await expect(standing.locator("p")).toHaveText(line);
+    await expect(page.locator(".reach").first(), "the closing date stays").toContainText(causeCopy(locale)("Closed"));
+  }
 });
 
 // The stories behind the i's (components/cause/DonorFeeInfo.tsx), which every cause version shares.

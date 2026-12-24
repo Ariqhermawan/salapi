@@ -275,27 +275,31 @@ type Row = Record<string, unknown>;
 /** The tip router's fee receivers (its immutable config): the USDC Disaster Vault and Salapi's fee wallet. */
 const TIP_VAULT = "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75";
 const TIP_SALAPI = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const CAUSE_V5 = `C${"B".repeat(55)}`;
 const TIP_ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
 type ServerOptions = { rows?: Row[]; totals?: Row[]; error?: boolean; tipsError?: boolean; intentsError?: boolean; upsertError?: boolean;
   intents?: Row[]; existing?: Row | null; handles?: Map<string, string>; configured?: boolean;
   /** NETWORK_FEE_SPONSOR_MODE on, and network_fee_sponsorships (outer_hash → inner_hash) rows or a failed read of them. */
-  sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean };
+  sponsored?: boolean; sponsorships?: Row[]; sponsorshipsError?: boolean;
+  /** Cause v5: the causes the profile lists, their saved gifts and the donors who chose to be named; a table that can't be read. */
+  v5?: { phase?: string; profile?: unknown; gifts?: Row[]; shown?: Row[]; broken?: "cause_campaign_v2_operations" | "cause_v2_donor_display" } };
 /** The value of a PostgREST column path ("wallet_address", "payload->>recipient", "payload->context->>kind") in a row. */
 function column(row: Row, path: string): unknown {
   return path.split(/->>?/).reduce<unknown>((value, key) => value && typeof value === "object" ? (value as Row)[key] : undefined, row);
 }
 function tipServer(options: ServerOptions = {}) {
-  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[], intentReads: 0, sponsorshipReads: 0 };
+  const calls = { upserts: [] as unknown[][], filters: [] as unknown[][], or: [] as string[], handleReads: [] as string[][], selects: [] as string[], intentReads: 0, sponsorshipReads: 0, profiles: [] as string[] };
   const admin = {
     from(table: string) {
-      assert.ok(table === "organizer_tips" || table === "wallet_confirmation_intents" || table === "network_fee_sponsorships", table);
+      const given = table === "cause_campaign_v2_operations" ? options.v5?.gifts : table === "cause_v2_donor_display" ? options.v5?.shown : undefined;
+      assert.ok(table === "organizer_tips" || table === "wallet_confirmation_intents" || table === "network_fee_sponsorships" || given, table);
       const intents = table === "wallet_confirmation_intents";
       const sponsorships = table === "network_fee_sponsorships";
       const filters: unknown[][] = [];
-      let columns = "";
+      let columns = "", before: { at: string; id: string } | null = null;
       const answer = () => {
         calls.filters.push(filters);
-        const matching = (row: Row) => filters.every(([kind, path, value]) => kind === "eq" ? column(row, path as string) === value
+        const matching = (row: Row) => filters.every(([kind, path, value]) => kind === "neq" ? column(row, path as string) !== value : kind === "eq" ? column(row, path as string) === value
           : kind === "in" ? (value as unknown[]).includes(column(row, path as string)) : kind === "not" ? column(row, path as string) !== null : true);
         if (sponsorships) {
           calls.sponsorshipReads++;
@@ -312,15 +316,19 @@ function tipServer(options: ServerOptions = {}) {
         // Only the selected columns come back, as from PostgREST: a column the server forgot to select reads as missing.
         const selected = columns.split(",").map(name => name.trim());
         const project = (rows: Row[]) => rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => selected.includes(key))));
+        if (given) return options.v5?.broken === table ? { data: null, error: { code: "57014" } } : { data: project(given.filter(matching)), error: null };
         if (columns === "asset, amount_units") return { data: project(options.totals ?? options.rows ?? []), error: null };
-        return { data: project(options.rows ?? []), error: null };
+        const limit = Number(filters.find(([kind]) => kind === "limit")?.[1] ?? Infinity);
+        return { data: project((options.rows ?? []).filter(row => !before || tip.tipOrder({ at: row.confirmed_at, id: row.id }, before) > 0)).slice(0, limit), error: null };
       };
       const chain: Record<string, unknown> = {
         select(value: string) { columns = value; calls.selects.push(value); return chain; },
         eq(path: string, value: unknown) { filters.push(["eq", path, value]); return chain; },
+        neq(path: string, value: unknown) { filters.push(["neq", path, value]); return chain; },
+        range() { return chain; },
         in(path: string, value: unknown) { filters.push(["in", path, value]); return chain; },
         not(path: string) { filters.push(["not", path]); return chain; },
-        or(value: string) { calls.or.push(value); return chain; },
+        or(value: string) { calls.or.push(value); const [, at, id] = /^confirmed_at\.lt\."([^"]+)",.*id\.lt\.([0-9a-f-]+)\)$/.exec(value)!; before = { at, id }; return chain; },
         order() { return chain; },
         limit(value: number) { filters.push(["limit", value]); return chain; },
         abortSignal() { return chain; },
@@ -335,7 +343,9 @@ function tipServer(options: ServerOptions = {}) {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin }, "@/lib/supabase/env": { supabaseAdminConfigured: () => options.configured ?? true },
     "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) { calls.handleReads.push(wallets); return options.handles ?? new Map([[tipper, "reader"]]); } },
     "@/lib/server/stellar": { networkFeeSponsored: () => options.sponsored ?? false },
-  } })<{
+    "@/lib/server/causeOrganizer": { async publicCauseOrganizer(wallet: string) { calls.profiles.push(wallet); return { profile: options.v5?.profile ?? null }; } },
+    "@/lib/server/causeDeployments": { causeDeployment: () => ({ contractId: CAUSE_V5 }) },
+  }, globals: { process: { env: { SALAPI_CAUSE_V5: options.v5 ? options.v5.phase ?? "default" : "off" } } } })<{
     recordOrganizerTip(input: unknown): Promise<{ id: string } | null>;
     readOrganizerTipsPage(wallet: unknown, before?: string | null): Promise<tip.OrganizerTipsPage>;
     organizerTipsReady(): Promise<boolean>;
@@ -380,6 +390,91 @@ test("tips are offered only while both the tips table and the saved reviews can 
   assert.match(profile, /const tipHref = preview \|\| \(!address && !pending\) \|\| ownProfile \|\| tipsReady === false \? null/);
   assert.match(profile, /const tipsReady = address && tipsRead\?\.wallet === address \? tipsRead\.ready : null;/);
   assert.match(read("../app/organizer/[username]/tip/page.tsx"), /if \(!harnessWallet && !await organizerTipsReady\(\)\) return <TipScreen handle=\{handle\} address=\{resolved\} unavailable \/>;/);
+});
+
+// ── Tips given with a donation to a Cause v5 ───────────────────────────────────────────────────────────────────────
+
+/** $25 to cause 7 with a $2.50 tip, by a donor who chose to be named or not. */
+const giftRow = (n: number, change: Row = {}): Row => ({ operation_id: `66666666-6666-4666-8666-${String(n).padStart(12, "0")}`, owner_id: owner, wallet_address: tipper, contract_id: CAUSE_V5, campaign_id: "7",
+  action: "donate", status: "confirmed", transaction_hash: n.toString(16).padStart(64, "0"), amount_stroops: "250000000", payload: { kind: "cause_v5_donate", tipUnits: "25000000" },
+  confirmed_at: "2026-12-05T09:30:00.5+00:00", ...change });
+const named = (gift: Row, change: Row = {}): Row => ({ contract_id: CAUSE_V5, campaign_id: gift.campaign_id, transaction_hash: gift.transaction_hash, owner_id: gift.owner_id, show_username: true, ...change });
+const listedCauses = (change: Row = {}) => ({ degraded: false, causes: [{ version: "v5", id: "7", title: "Books for Malaya" }, { version: "v4", id: "8", title: "An older one" }], ...change });
+
+test("a tip given with a donation is in the history once, with its cause, and never as money the organizer has", async () => {
+  const seen = giftRow(1), quiet = giftRow(2, { wallet_address: shy, confirmed_at: "2026-12-05T11:00:00+00:00" });
+  const { api, calls } = tipServer({ rows: storedRows, handles: new Map([[tipper, "reader"], [shy, "shy_one"]]), v5: { profile: listedCauses(), shown: [named(seen)], gifts: [seen, quiet,
+    giftRow(3, { payload: { tipUnits: "0" } }), giftRow(4, { campaign_id: "8" }), giftRow(5, { status: "submitting" }), giftRow(6, { contract_id: "C".repeat(56) }), giftRow(7, { action: "refund" }),
+    // The organizer's own gift: nobody tips themselves.
+    giftRow(8, { wallet_address: organizer })] } });
+  const page = await api.readOrganizerTipsPage(organizer);
+  assert.ok(page.ok);
+  const cause = { routeId: "v5-7", title: "Books for Malaya" };
+  assert.deepEqual(plain(page.tips), [
+    { id: quiet.operation_id, asset: "USDC", amountUnits: "25000000", organizerUnits: null, confirmedAt: "2026-12-05T11:00:00.000Z", tipper: null, transactionHash: null, cause },
+    { id: storedRows[0].id, asset: "USDC", amountUnits: "50000000", organizerUnits: null, confirmedAt: "2026-12-05T10:00:00.123Z", tipper: { username: "reader", wallet: tipper }, transactionHash: hash },
+    { id: seen.operation_id, asset: "USDC", amountUnits: "25000000", organizerUnits: null, confirmedAt: "2026-12-05T09:30:00.500Z", tipper: { username: "reader", wallet: tipper }, transactionHash: seen.transaction_hash, cause },
+    { id: storedRows[1].id, asset: "XLM", amountUnits: "123456789", organizerUnits: null, confirmedAt: "2026-12-05T09:00:00.000Z", tipper: null, transactionHash: null },
+  ]);
+  assert.deepEqual(plain(page.totals), { count: 4, xlmStroops: "123456789", usdcUnits: "100000000", partial: false });
+  // Whoever did not choose to be named is nowhere in the answer, and nobody looks their name up.
+  const json = JSON.stringify(page);
+  for (const secret of [shy, "shy_one", String(quiet.transaction_hash)]) assert.ok(!json.includes(secret), secret);
+  assert.deepEqual(plain(calls.handleReads), [[tipper]]);
+  assert.deepEqual(tip.parseOrganizerTipsPage(plain(page)), plain(page));
+  assert.equal(tip.parseOrganizerTipsPage({ ...plain(page), tips: [{ ...plain(page.tips[0]), cause: { routeId: "javascript:1", title: "x" } }] }).ok, false);
+});
+
+test("a donor's choice counts for their own gift only, and a choice that can't be read is Anonymous", async () => {
+  const gift = giftRow(1), read = async (v5: ServerOptions["v5"]) => { const page = await tipServer({ v5: { profile: listedCauses(), gifts: [gift], shown: [named(gift)], ...v5 } }).api.readOrganizerTipsPage(organizer);
+    assert.ok(page.ok); return [page.tips.map(row => row.tipper?.username ?? null), page.incomplete]; };
+  assert.deepEqual(await read({}), [["reader"], undefined]);
+  assert.deepEqual(await read({ shown: [] }), [[null], undefined]);
+  assert.deepEqual(await read({ shown: [named(gift, { owner_id: intentId })] }), [[null], undefined], "someone else's row");
+  assert.deepEqual(await read({ shown: [named(giftRow(9))] }), [[null], undefined], "another gift's");
+  assert.deepEqual(await read({ broken: "cause_v2_donor_display" }), [[null], undefined]);
+});
+
+test("tips that can't be read are said to be missing beside the others, and nothing is read before everyone has Cause v5", async () => {
+  for (const v5 of [{ profile: null }, { profile: listedCauses(), broken: "cause_campaign_v2_operations" as const }, { profile: listedCauses({ degraded: true, unread: ["v2", "v5"], causes: [] }) },
+    // Over its cap of causes: every read worked, and an older v5 cause is left out.
+    { profile: listedCauses({ partial: true, unread: [], causes: [] }) }]) {
+    const page = await tipServer({ rows: storedRows, v5: { gifts: [giftRow(1)], shown: [], ...v5 } }).api.readOrganizerTipsPage(organizer);
+    assert.ok(page.ok);
+    assert.deepEqual([page.tips.length, page.totals.count, page.incomplete], [2, 2, true], JSON.stringify(v5));
+    assert.equal((tip.parseOrganizerTipsPage(plain(page)) as { incomplete?: true }).incomplete, true);
+  }
+  // An older contract that can't be read hides no tip of this list, with and without a v5 cause.
+  for (const [causes, tips] of [[listedCauses().causes, 3], [[], 2]] as const) {
+    const page = await tipServer({ rows: storedRows, v5: { gifts: [giftRow(1)], shown: [], profile: listedCauses({ partial: true, degraded: true, unread: ["v2"], causes }) } }).api.readOrganizerTipsPage(organizer);
+    assert.ok(page.ok);
+    assert.deepEqual([page.tips.length, page.incomplete], [tips, undefined]);
+  }
+  for (const phase of ["off", "preview", ""]) {
+    const { api, calls } = tipServer({ rows: storedRows, v5: { phase, profile: listedCauses(), gifts: [giftRow(1)], shown: [] } });
+    const page = await api.readOrganizerTipsPage(organizer);
+    assert.ok(page.ok && page.tips.length === 2 && !page.incomplete && calls.profiles.length === 0, phase);
+  }
+});
+
+test("both kinds of tip share the pages: each is on exactly one, in order, also when they were given in the same instant", async () => {
+  const at = (n: number) => `2026-12-05T10:00:${String(59 - Math.floor(n / 3)).padStart(2, "0")}.${n % 2 ? "5" : "500001"}+00:00`;
+  const straight = Array.from({ length: 29 }, (_, n) => ({ ...storedRows[1], id: `55555555-5555-4555-8555-${String(n).padStart(12, "0")}`, confirmed_at: at(n) }))
+    .sort((a, b) => tip.tipOrder({ at: a.confirmed_at, id: a.id }, { at: b.confirmed_at, id: b.id }));
+  const gifts = Array.from({ length: 23 }, (_, n) => giftRow(n + 1, { confirmed_at: at(n) }));
+  const { api } = tipServer({ rows: straight, v5: { profile: listedCauses(), gifts, shown: [] } });
+  const ids: string[] = [], pages: number[] = [];
+  for (let cursor: string | null = null; ;) {
+    const page = await api.readOrganizerTipsPage(organizer, cursor);
+    assert.ok(page.ok);
+    ids.push(...page.tips.map(row => row.id)); pages.push(page.tips.length);
+    assert.equal(page.totals.count, 52);
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  assert.deepEqual(pages, [20, 20, 12]);
+  const all = [...straight.map(row => ({ at: row.confirmed_at, id: row.id })), ...gifts.map(row => ({ at: row.confirmed_at, id: row.operation_id }))].sort(tip.tipOrder);
+  assert.deepEqual(ids, all.map(row => row.id));
 });
 
 const storedRows: Row[] = [
