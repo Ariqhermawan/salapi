@@ -43,6 +43,7 @@ show the two parts added up, as "Salapi (2%)".
 | 16 | One withdrawal pays the exchange at most once, exactly what its cause wallet received | `an organizer who taps anything…` |
 | 17 | A withdrawal is offered to be sent again only while no payment for it landed, or still can. A payment that never left (the fee sponsor refused it) waits again at once, and the card says why | same, and `a payment the fee sponsor refuses never left…` and `when the withdrawal worked and the payment after it was refused…` in `cause-v5-withdraw.test.mts` |
 | 17a | No withdrawal is reviewed or sent, no refund reviewed and no tip sent while either of Salapi's fee wallets cannot take USDC: the contract pays both in the same call. A stopped cause pays neither, so its refunds go on | examples: `both Salapi wallets a withdrawal pays…` in `cause-v5-withdraw.test.mts`, `a tip that a Salapi wallet cannot take…` in `cause-v5-gift.test.mts`, `a wallet that cannot receive USDC…` in `cause-v5-refund.test.mts` |
+| 17b | An organizer may give to their own cause, but no tip to it is reviewed or sent, and nothing they gave is on their public list of tips. The contract does not check this | examples: `an organizer may give to their own cause, but never tip themselves…` in `cause-v5-gift.test.mts`, `a tip given with a donation is on its organizer's public list…` in `cause-v5-create.test.mts` |
 | 18 | One withdrawal at a time per cause, and never more than the cause holds | same |
 | 19 | An address nobody confirmed gets one payment, and a small one (or all of a cause that holds less). Only money that already waits in the cause wallet goes there whole (24) | same |
 | 20 | Nothing goes to an exchange from the wallet of a frozen cause. What waits there is its donors' (30) | same, and `donors of a stopped cause…` |
@@ -63,12 +64,17 @@ show the two parts added up, as "Salapi (2%)".
 
 ## Stopping a cause for good
 
-There is no button for this yet. While a report is **Under review** in admin.salapi.app nothing leaves the cause, but closing
-the report lets the organizer withdraw again. So when a report proves fraud, freeze the cause first and close the report after.
-Only Ariq runs it, from the WSL Stellar CLI that holds the admin key (`SECURITY.md`). It can't be undone.
+While a report is **Under review** in admin.salapi.app nothing leaves the cause, but closing the report lets the organizer
+withdraw again. So when a report proves fraud, freeze the cause first and close the report after.
 
-`<N>` is the number in the cause's address: 12 for `/cause/v5-12`. Look at the cause first (its title, `creator`, and that
-`frozen_at` is `null`), then freeze it:
+Start on the report's page in admin.salapi.app. Under **Stop this cause for good** it says whether the contract already shows the
+cause as stopped, and since when, and writes out the two commands below with the contract and the cause's number filled in. There
+is no button, because no code on the server reads or uses the admin key: only Ariq runs them, from the Stellar CLI on his own
+computer (WSL), where the key is kept (`SECURITY.md`, "Custody"). It can't be undone. A report from before the cause's launch is about
+another cause, so that page gives no command.
+
+For a cause without a report, or when the panel does not open, fill them in by hand. `<N>` is the number in the cause's address:
+12 for `/cause/v5-12`. Look at the cause first (its title, `creator`, and that `frozen_at` is `null`), then freeze it:
 
 ```bash
 C=CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL

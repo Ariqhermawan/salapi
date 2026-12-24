@@ -25,6 +25,14 @@ Without the two variables nothing is sent and nothing fails: feedback and report
 - Top errors of the last day: `select message, app_build, count(*) from public.app_error_logs where created_at > now() - interval '24 hours' group by 1, 2 order by 3 desc limit 20;`
 - The digest has a one-hour cooldown: a second run within the hour sends nothing (`telegram: skipped`).
 
+## What a digest counts
+
+- **Window:** from where the last digest the team received stopped, to one minute before this one runs. That is 24 hours on a normal day, less for one started by hand and more after a late or missed one. The message says how many hours. `monitoring_digests.created_at` is the time the digest ran, and the next one starts from it, so do not edit or delete the newest rows.
+- **Payments:** a Cause gift or a USDC grant is dated by `updated_at`, when Salapi recorded it as confirmed. Not by `confirmed_at` (on a Cause v5 gift that is Stellar's time) and not by `submitted_at`: a payment confirmed late would then fall in a window that was already counted. Each one is in exactly one digest that Telegram accepted and that was saved. A gift whose contract or amount the app can't read is in it too, on a line of its own ("tidak terbaca") and in no other figure, so it holds up nothing else.
+- **A digest that failed:** when Telegram refused it, or the gifts and grants could not be read ("belum tersedia"), the next one counts that window again, however many failed before it. After an hour the workflow can be run by hand and tells the whole day. The same goes for one that arrived but could not be saved (`[daily-digest] not saved` in the Vercel logs), or that Telegram took without answering in time: its payments are told twice, never left out.
+- **Volume** is a running total, so a late confirmation is simply in the next figure. **Gas fees** are dated by the ledger that took them.
+- **Not counted:** a Cause v5 gift that landed while the donor's screen lost the answer has no confirmed record until that donor opens Donate on that cause again. It is then in the next digest.
+
 ## Rules
 
 - Messages carry the Salapi username, never the email. The digest carries counts, error messages and the ids of causes an open report holds, never what a report says or who sent it.

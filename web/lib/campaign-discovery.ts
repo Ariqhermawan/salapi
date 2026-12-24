@@ -47,7 +47,8 @@ export function d4CampaignStatus(campaign: Omit<Campaign, "contribution">, now: 
  */
 export function d4CardStatus(campaign: Omit<Campaign, "contribution">, now: bigint, options: { donationsClosed?: boolean } = {}): string {
   const text = d4CampaignStatus(campaign, now);
-  return text === "Ended" || text === "Ready to close" || (text === "Funding" && options.donationsClosed) ? "Closed" : text;
+  return text === "Ended" || text === "Ready to close" || (text === "Funding" && options.donationsClosed) ? "Closed"
+    : text === "Refund available" ? "Refunds open" : text;
 }
 
 function deadlineText(seconds: string, locale: Locale): string | undefined {

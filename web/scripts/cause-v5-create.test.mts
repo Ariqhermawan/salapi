@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { parseCauseV5Campaign } from "../lib/cause-campaign-v5.ts";
-import { ATTESTOR, ORGANIZER, OWNER, STRANGER, TOO_MANY_REVIEWS, USD, key, report, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
+import { ATTESTOR, DONOR, GIVER, ORGANIZER, OWNER, STRANGER, TOO_MANY_REVIEWS, USD, key, report, sha256, world, type Row, type Setup, type World } from "./cause-v5-world.mts";
 import { appRequire } from "./app-require.ts";
 import { IDS } from "./usdc-registry-fixture.mts";
 
@@ -414,5 +414,29 @@ test("the public catalog answers by the switch only: unlisted while off and in p
     unlisted.calls.length = 0;
     const { status, body, edge } = await catalog(unlisted);
     assert.deepEqual([status, body.listed, body.page?.causes, edge, unlisted.calls], [200, false, [], "max-age=10, stale-while-revalidate=20", []], phase);
+  }
+});
+
+test("a tip given with a donation is on its organizer's public list, named only when that donor chose it, while the cause is public", async () => {
+  const w = wizard({ phase: "default" });
+  assert.ok((await w.launches.causeV5ConfirmCreate((await review(w)).intentId)).ok);
+  Object.assign(w.viewer, { address: DONOR.publicKey(), ownerId: GIVER });
+  for (const [tipUsd, named] of [["2.50", true], ["1", false], ["0", true]] as const) {
+    const gift = await w.gifts.causeV5PrepareGift({ routeId: "v5-8", amountUsd: "25", tipUsd });
+    assert.ok(gift.ok && (await w.gifts.causeV5ConfirmGift(gift.intentId, named)).ok);
+    w.chain.now += 60n;
+  }
+  // The organizer's own gift with a tip, as the contract would take it: it is nobody's thanks.
+  const [first] = w.tables.cause_campaign_v2_operations.filter(row => row.action === "donate");
+  w.tables.cause_campaign_v2_operations.push({ ...first, operation_id: "77777777-7777-4777-8777-777777777777", transaction_hash: "7".repeat(64), wallet_address: ORGANIZER.publicKey(), owner_id: OWNER });
+  const tips = async (wallet = ORGANIZER.publicKey()) => (await w.load<typeof import("../lib/server/causeV5Tips.ts")>("lib/server/causeV5Tips.ts").readCauseV5Tips(wallet)).rows
+    .map(row => [row.amount_units, row.organizer_units, row.show_username, { ...row.cause as Row }]).sort();
+  const cause = { routeId: "v5-8", title: FORM.title };
+  assert.deepEqual(await tips(), [["10000000", null, false, cause], ["25000000", null, true, cause]]);
+  assert.deepEqual(await tips(DONOR.publicKey()), [], "someone else's page");
+  // Hidden, the cause is on no public page; stopped, its tips go back to the donors.
+  for (const change of [{ unlisted: true }, { unlisted: false, state: ["Frozen"], frozen_at: w.chain.now }]) {
+    Object.assign(w.chain.launched[0], change);
+    assert.deepEqual(await tips(), [], JSON.stringify(Object.keys(change)));
   }
 });

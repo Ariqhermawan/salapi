@@ -134,13 +134,14 @@ async function readProfile(wallet: string) {
     : Promise.reject(new Error("Published causes are unavailable."))));
   const verified = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   if (deployments.length > 0 && verified.length === 0) return null;
-  const degraded = verified.length < deployments.length;
+  const unread = deployments.flatMap((deployment, index) => results[index].status === "rejected" ? [deployment.key] : []);
+  const degraded = unread.length > 0;
   const causes = verified.flatMap(result => result.causes)
     .sort((a, b) => BigInt(a.createdAt) > BigInt(b.createdAt) ? -1 : BigInt(a.createdAt) < BigInt(b.createdAt) ? 1 : 0);
   const now = verified.reduce((latest, result) => result.now > latest ? result.now : latest, 0n);
   // Written reviews are read only for the profile scope (profileReviews), never for the summary a cause page's
   // organizer row or the Home peek asks for.
-  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded };
+  return { causes, now: now.toString(), reviews: [] as OrganizerReview[], partial: overCap || degraded, degraded, unread };
 }
 
 /** The profile's ratings: Cause v1 rows, and every app-confirmed rating of the Cause v2 (XLM) and v3 (USDC) causes with

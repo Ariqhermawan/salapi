@@ -328,15 +328,16 @@ export async function getCauseReportForModerators(reportId: unknown) {
   } catch { return unavailable(); }
 }
 
-/** When the Cause v5 cause a report names was launched, in ms: a report from before that is about another cause
- *  (lib/server/causeV5Views.ts readCauseV5Reports). Null when it names no Cause v5 cause, or that cause cannot be read now. */
-export async function reportedCauseV5LaunchedAt(causeId: string): Promise<number | null> {
+/** The Cause v5 cause a report names: its pinned contract, and when the chain says it was launched and stopped, in ms. A report
+ *  from before the launch is about another cause (lib/server/causeV5Views.ts readCauseV5Reports). `chain` is null when the
+ *  cause cannot be read now; the answer is null when the report names no Cause v5 cause. */
+export async function reportedCauseV5(causeId: string) {
   const id = causeReportDeployment(causeId) === "v5" ? causeReportCampaignId(causeId) : null;
-  if (id === null) return null;
-  try {
-    const read = await readCauseV5(BigInt(id));
-    return read && ledgerMs(read.campaign.createdAt);
-  } catch { return null; }
+  const contractId = causeDeployment("v5")?.contractId;
+  if (id === null || !contractId) return null;
+  const read = await readCauseV5(BigInt(id)).catch(() => null);
+  return { contractId, chain: read && { launchedAt: ledgerMs(read.campaign.createdAt),
+    stoppedAt: read.campaign.frozenAt === null ? null : ledgerMs(read.campaign.frozenAt) } };
 }
 
 export async function transitionCauseReport(input: {

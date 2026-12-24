@@ -5,7 +5,8 @@ const headers = { "Cache-Control": "no-store" };
 
 /**
  * An organizer's public tip history (organizer_tips): newest first, one page of 20 (`?before=<cursor>` for older),
- * with the totals. An Anonymous tip carries its amount and date only: no name, photo, wallet or transaction hash.
+ * with the totals. An Anonymous tip carries its amount and date only (and the cause, for one given with a donation): no
+ * name, photo, wallet or transaction hash.
  * Until the table exists this answers 503 "unavailable" and the profile hides the history.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ wallet: string }> }) {

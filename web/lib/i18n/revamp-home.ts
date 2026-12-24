@@ -1,3 +1,4 @@
+import { CAUSE_STATUS_COPY } from "./cause-status.ts";
 import type { Locale } from "./config";
 
 // Tagalog, Indonesian, Vietnamese. Brands and user-provided cause names stay intact.
@@ -15,7 +16,7 @@ export const HOME_COPY = {
   "Awaiting proof": ["Hinihintay ang proof", "Menunggu bukti", "Chờ bằng chứng"],
   "In review": ["Nire-review", "Sedang ditinjau", "Đang xét duyệt"],
   "Proof approved": ["Approved ang proof", "Bukti disetujui", "Bằng chứng đã duyệt"],
-  "Refund available": ["May refund", "Bisa refund", "Có thể hoàn tiền"],
+  "Refunds open": CAUSE_STATUS_COPY["Refunds open"],
   "Released": ["Na-release na", "Dana dicairkan", "Đã giải ngân"],
   "Closed": ["Sarado", "Ditutup", "Đã đóng"],
   "Filters": ["Mga filter", "Filter", "Bộ lọc"],

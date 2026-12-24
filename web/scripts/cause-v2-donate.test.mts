@@ -189,7 +189,7 @@ test("figures, status words and reach come from the verified campaign and the se
   assert.equal(causeV2StatusWord(late, now), "Awaiting proof");
   assert.equal(causeV2Finished({ ...base, netTotal: base.goal }, now), true);
   assert.equal(causeV2StatusWord({ ...base, state: "Approved" as const }, now), "Proof approved");
-  assert.equal(causeV2StatusWord({ ...base, state: "Refundable" as const }, now), "Refund available");
+  assert.equal(causeV2StatusWord({ ...base, state: "Refundable" as const }, now), "Refunds open");
 });
 
 test("every cause and donate phrase has Tagalog, Indonesian and Vietnamese", () => {

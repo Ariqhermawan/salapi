@@ -23,6 +23,7 @@ export function causeV1StatusLabel(campaign: CauseV1Campaign) {
     case "AwaitingProof": return "Awaiting proof";
     case "InReview": return "In review";
     case "Approved": return "Proof approved";
+    case "Refundable": return "Refunds open";
     default: return campaign.state;
   }
 }

@@ -5,7 +5,7 @@
 // store for the owner-bound draft, upload, KYC route and the Prepare → Confirm → Reconcile publish.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
@@ -275,17 +275,24 @@ function CategoryPicker({ id, value, onChange, label, c }: { id: string; value: 
   </Popover.Root>;
 }
 
-function FieldHint({ children, tone }: { children: ReactNode; tone?: "error" | "ok" }) {
-  return <p className={styles.fieldHint} data-tone={tone} role={tone === "error" ? "alert" : undefined}>
+/** `id`: the field names this line as its description, so it is read out with the field and not again on every keystroke. */
+function FieldHint({ children, tone, id }: { children: ReactNode; tone?: "error" | "ok"; id?: string }) {
+  return <p id={id} className={styles.fieldHint} data-tone={tone} role={tone === "error" && !id ? "alert" : undefined}>
     <RiInformationFill size={16} aria-hidden="true" /><span>{children}</span>
   </p>;
+}
+
+/** A hint and the error that takes its place. Both keep their room, so nothing below moves when they swap, whatever the
+ *  language or the width; only the one shown is read out. */
+function HintOrError({ wrong, hint, error }: { wrong: boolean; hint: string; error: string }) {
+  return <span className={styles.either}><span data-off={wrong || undefined}>{hint}</span><span data-off={!wrong || undefined}>{error}</span></span>;
 }
 
 function isoDay(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function DatePicker({ id, value, min, max, onChange, c, tag }: { id: string; value: string; min: string; max: string; onChange: (value: string) => void; c: CauseOrganizerCopy; tag: string }) {
+function DatePicker({ id, value, min, max, onChange, c, tag, describedBy }: { id: string; describedBy?: string; value: string; min: string; max: string; onChange: (value: string) => void; c: CauseOrganizerCopy; tag: string }) {
   const selected = value ? new Date(`${value}T12:00:00`) : undefined;
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => { const initial = selected ?? new Date(`${min}T12:00:00`); return new Date(initial.getFullYear(), initial.getMonth(), 1); });
@@ -313,7 +320,7 @@ function DatePicker({ id, value, min, max, onChange, c, tag }: { id: string; val
 
   const monthTitle = month.toLocaleDateString(pickerTag, { month: "long", year: "numeric" });
   return <div className={styles.picker} ref={root}>
-    <button id={id} type="button" className={styles.pickerTrigger} aria-haspopup="dialog" aria-expanded={open} onClick={() => { const initial = selected ?? minDate; setMonth(new Date(initial.getFullYear(), initial.getMonth(), 1)); setOpen(value => !value); }}>
+    <button id={id} type="button" className={styles.pickerTrigger} aria-haspopup="dialog" aria-expanded={open} aria-describedby={describedBy} onClick={() => { const initial = selected ?? minDate; setMonth(new Date(initial.getFullYear(), initial.getMonth(), 1)); setOpen(value => !value); }}>
       <span>{selected?.toLocaleDateString(tag, { day: "numeric", month: "short", year: "numeric" }) ?? c("Select date")}</span><CalendarBlank size={18} aria-hidden="true" />
     </button>
     {open && <div className={styles.calendarPopover} role="dialog" aria-label={c("Choose a date")}>
@@ -368,15 +375,15 @@ function TimePicker({ id, value, onChange, c }: { id: string; value: string; onC
 }
 
 /** Source `kyc-row`: the identity check, its note, and Verify / View / Try again, or a check once approved. */
-function KycRow({ kyc, c, busy, onAction, gate }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void;
+function KycRow({ kyc, c, busy, onAction, gate, tone }: { kyc: CauseKycView; c: CauseOrganizerCopy; busy: boolean; onAction: () => void; tone?: "error";
   /** `required`: Continue waits for an approved check. `soon`: Sumsub is not connected yet, so no check can start. */
   gate?: "required" | "soon" }) {
   const soon = !!gate && causeKycSoon(kyc, gate === "required");
   const note = soon ? CAUSE_KYC_SOON_NOTE : gate === "required" && kyc === "none" ? KYC_REQUIRED_NOTE : CAUSE_KYC_NOTE[kyc];
   return <div className={styles.kyc} data-kyc={kyc} data-done={kyc === "approved" || undefined}>
-    <span><strong>{c("Identity check (KYC)")}</strong><small>{c(note)}</small></span>
+    <span><strong>{c("Identity check (KYC)")}</strong><small id="beneficiary-kyc-hint" data-tone={tone}>{c(note)}</small></span>
     {kyc === "approved" ? <RiCheckboxCircleFill size={24} className={styles.kycDone} aria-label={c(CAUSE_KYC_LABEL.approved)} />
-      : <button type="button" disabled={busy || kyc === "loading" || soon} onClick={onAction}>{busy ? c("Saving…") : c(CAUSE_KYC_ACTION[kyc])}</button>}
+      : <button id="beneficiary-kyc" type="button" aria-describedby="beneficiary-kyc-hint" disabled={busy || kyc === "loading" || soon} onClick={onAction}>{busy ? c("Saving…") : c(CAUSE_KYC_ACTION[kyc])}</button>}
   </div>;
 }
 
@@ -472,6 +479,10 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       ? requestedStep : recurringSetup?.step ?? 1;
   });
   const [enter, setEnter] = useState<"forward" | "back" | undefined>(undefined);
+  // The fields that may show an error: left with something in them, or still needed when Continue was pressed. Nothing is
+  // an error before that.
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
+  const checkFields = (ids: string[]) => setChecked(current => ids.every(id => current.has(id)) ? current : new Set([...current, ...ids]));
   // "Edit" on the review opens one step; that step then saves straight back to the review (source `fromReview`).
   const [fromReview, setFromReview] = useState(false);
   const [title, setTitle] = useState(restored?.title ?? (live ? "" : "A library for our barangay"));
@@ -709,8 +720,6 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const validTitle = title.trim().length >= 3;
   // The limits are bytes on Stellar (lib/text-bytes.ts), so a title inside the character count can still be too long.
   const titleTooLong = textBytes(title.trim()) > TITLE_LIMIT;
-  const stageTitleTooLong = (stage: StageDraft) => textBytes(stage.title.trim()) > STAGE_TITLE_MAX;
-  const stageTooLong = recurring && stages.some(stageTitleTooLong);
   const validStory = story.trim().length >= STORY_MIN;
   const targetCents = parseCents(goal) ?? 0;
   const validGoal = targetCents >= 100;
@@ -719,10 +728,20 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const mainPhotoIndex = mainPhotoUrl ? photos.findIndex(photo => photo.url === mainPhotoUrl && photo.kind === "image") : -1;
   const effectiveMainPhotoIndex = mainPhotoIndex >= 0 ? mainPhotoIndex : photos.findIndex(photo => photo.kind === "image");
   const stagesTotal = stages.reduce((sum, stage) => sum + (stage.amountCents ?? 0), 0);
-  const stageFieldsFilled = stages.length >= STAGES_MIN && stages.every((stage, index) => stage.title.trim().length >= 2
-    && stage.amountCents !== null && stage.amountCents >= 100 && !!stage.dueDate && stage.dueDate > dateInDays(0)
-    && (index === 0 || !stages[index - 1].dueDate || stage.dueDate >= stages[index - 1].dueDate));
-  const stagesComplete = stages.length <= STAGES_MAX && stageFieldsFilled && stagesTotal === targetCents;
+  /** What a stage still needs, field by field. `typed`: that field holds something, so its line shows while it is typed. */
+  const stageNeeds = (stage: StageDraft, index: number) => {
+    const title = stage.title.trim(), tooLong = textBytes(title) > STAGE_TITLE_MAX;
+    const needed: Array<{ id: string; typed: boolean; text: string }> = [];
+    if (title.length < 2 || tooLong) needed.push({ id: `stage-title-${index}`, typed: tooLong, text: tooLong
+      ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.") : c("Use at least 2 characters.") });
+    if ((stage.amountCents ?? 0) < 100) needed.push({ id: `stage-amount-${index}`, typed: stage.amountCents !== null, text: c("Enter $1 or more.") });
+    if (!stage.dueDate || stage.dueDate <= dateInDays(0)) needed.push({ id: `stage-due-${index}`, typed: !!stage.dueDate, text: c("Pick a day after today.") });
+    else if (index > 0 && stage.dueDate < stages[index - 1].dueDate) needed.push({ id: `stage-due-${index}`, typed: true,
+      text: c("Stage {n} is due before stage {previous}. Pick a later day.", { n: index + 1, previous: index }) });
+    return needed;
+  };
+  const stagesNeeds = recurring ? stages.map(stageNeeds) : [];
+  const stageFieldsFilled = stages.length >= STAGES_MIN && !stagesNeeds.flat().length;
   const stagesTyped = stages.some(stage => stage.amountCents !== null);
   const stagesAllAmounts = stages.every(stage => stage.amountCents !== null);
   const stageSum: { text: string; tone?: "ok" | "error" } = !validGoal ? { text: c("Enter a goal first. The stages add up to it.") }
@@ -737,6 +756,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const budgetHalf = budgetRows.includes(null);
   // K13 (Ariq, 20 Dec 2026): optional, but once a line is filled the lines add up exactly to the goal before Continue.
   const validBudget = !budgetHalf && (!budgetLines.length || budgetTotal === targetCents);
+  // Whole lines that miss the goal: the last one's price is where the total is put right, so that field is the one marked.
+  const budgetOffLine = validGoal && !budgetHalf && !validBudget ? budgetRows.map(row => row !== "blank").lastIndexOf(true) : -1;
   const updateBudget = (index: number, patch: Partial<BudgetDraft>) => setBudget(current => current.map((row, at) => at === index ? { ...row, ...patch } : row));
   const validKind = beneficiaryKind !== "";
   const validName = beneficiaryName.trim().length >= 2;
@@ -748,16 +769,40 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const partnerNameMissing = partnerTyped && partner.name.trim().length < 2;
   const partnerLinkBad = !!partner.website.trim() && !httpsLink(partner.website.trim());
   const validPartner = partnerValue !== undefined && !partnerNameMissing;
-  const validBeneficiary = validKind && validName && validPlace && validLink && validPartner && (!live || !!payout);
-  const canContinue = step === 1 ? validTitle && !titleTooLong && validStory && !!category
-    : step === 2 ? validBeneficiary && (!kycRequired || kyc === "approved")
-      : step === 3 ? photoCount >= MEDIA_MIN
-        : validGoal && validBudget && (!recurring || stagesComplete && !stageTooLong);
-  const readyToLaunch = validTitle && validStory && validBeneficiary && photoCount >= MEDIA_MIN && validGoal && validBudget && (!recurring || stagesComplete);
+  /** What steps 1 to 4 still need, by the id of each field, first to last. Continue, Save and Launch wait for these and
+   *  nothing else, so none of them can stop without a field to name. A launch asks for the identity check on the server. */
+  const needs = [
+    [(!validTitle || titleTooLong) && "create-title", !validStory && "create-story", !category && "create-category"],
+    [!validKind && "beneficiary-kinds", live && !payout && "beneficiary-account", step === 2 && kycRequired && kyc !== "approved" && "beneficiary-kyc",
+      !validName && "beneficiary-name", !validPlace && "beneficiary-location", !validLink && "beneficiary-links",
+      !validPartner && (partnerNameMissing || !partnerLinkBad) && "partner-name", partnerLinkBad && "partner-website"],
+    [photoCount < MEDIA_MIN && "cause-photo-add"],
+    [!validGoal && "cause-goal", !validBudget && "cause-budget-lines", ...stagesNeeds.flat().map(need => need.id),
+      recurring && stages.length < STAGES_MIN && "stage-add", recurring && stagesTotal !== targetCents && `stage-amount-${stages.length - 1}`],
+  ].map(fields => fields.filter((id): id is string => typeof id === "string"));
+  const wrong = (id: string) => checked.has(id) && needs.some(fields => fields.includes(id));
+  const hintTone = (id: string) => wrong(id) ? "error" as const : undefined;
 
   function go(target: number) {
     setEnter(target > step ? "forward" : "back");
     setStep(target);
+  }
+
+  /** Continue on a step that still needs something: every such field says what, and the first one is opened. */
+  function showNeeds(at: number) {
+    const ids = needs[at - 1];
+    flushSync(() => { checkFields(ids); if (at !== step) editStep(at); });
+    const first = document.getElementById(ids[0]);
+    const field = first?.matches("input,textarea,button") ? first
+      : first?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? first?.querySelector<HTMLElement>("input,button");
+    // In the middle of the form's own scroller (its card on a computer, the page on a phone), clear of the bars over its top
+    // and bottom. scrollIntoView also moved the web layout's clipped window, which has no scrollbar to bring it back.
+    const scroller = actionsInCard ? field?.closest(`.${styles.stepBody}`) : document.getElementById("app-content");
+    if (field && scroller) {
+      const box = field.getBoundingClientRect(), view = scroller.getBoundingClientRect();
+      scroller.scrollTop += box.top + box.height / 2 - view.top - view.height / 2;
+    }
+    field?.focus({ preventScroll: true });
   }
 
   function formForSave() {
@@ -864,6 +909,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
 
   /** Continue, or Save back to the review: the step is saved first, and the photos step uploads its files. */
   async function saveStep(target: number) {
+    if (needs[step - 1].length) { showNeeds(step); return; }
     if (!live) { setFromReview(false); go(target); return; }
     if (saving) return;
     setSaving(true);
@@ -881,11 +927,11 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const editStep = (at: number) => { setFromReview(true); go(at); };
 
   async function prepareLaunch() {
-    // A draft saved before this check opens on the step that says what to shorten, not on a refused launch.
-    if (titleTooLong || stageTooLong) { editStep(titleTooLong ? 1 : 4); return; }
+    // A draft opened on the preview with something missing or too long goes to the step that says so, not to a refused launch.
+    const unfinishedStep = needs.findIndex(fields => fields.length) + 1;
+    if (unfinishedStep) { showNeeds(unfinishedStep); return; }
     if (!live) { setReviewOpen(true); return; }
     if (saving || !ownerId || !draftId) return;
-    if (!payout) { setLiveError(c("Set a Salapi username for your wallet before launching this cause.")); return; }
     setSaving(true);
     setLiveError("");
     const saved = await saveProgress();
@@ -1088,13 +1134,17 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   const connectingLabel = live && !sessionReady ? c("Connecting your Salapi wallet…") : null;
   // The account's started draft is offered while the new form is still empty, so nothing typed here is left behind.
   const offerShown = !!unfinished && step === 1 && !title.trim() && !story.trim();
+  /** A field's label row when the field may stay empty, as Budget and Partner NGO say it. */
+  const optional = (label: ReactNode) => <div className={styles.budgetHead}>{label}<span>{c("Optional")}</span></div>;
   // The step's one action: in the phone's pinned bar, or in the web version's form card beside Back.
   const backInCard = actionsInCard && (step > 1 || fromReview);
+  // It stays open while the step needs something: pressing it is how the organizer hears what (showNeeds).
+  const waiting = live && (!sessionReady || saving || !ownerId);
   const action = step < 5 ? fromReview
-    ? <Btn style={CTA_MOTION} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
-    : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={!canContinue || live && (!sessionReady || saving || !ownerId)} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
+    ? <Btn style={CTA_MOTION} disabled={waiting} onClick={() => void toReview()}>{saving ? c("Saving…") : connectingLabel ?? c("Save")}</Btn>
+    : <Btn style={CTA_MOTION} trailing={connectingLabel ? undefined : Ico.chev({ c: "#fff" })} disabled={waiting} onClick={() => void continueStep()}>{saving ? c("Saving…") : connectingLabel ?? c("Continue")}</Btn>
     : pendingPublish ? <Btn style={CTA_MOTION} disabled={saving} onClick={() => void reconcileLaunch()}>{saving ? c("Checking…") : c("Check launch status")}</Btn>
-      : <Btn style={CTA_MOTION} disabled={!readyToLaunch || live && (!sessionReady || saving || !payout)} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>;
+      : <Btn style={CTA_MOTION} disabled={waiting} onClick={() => void prepareLaunch()}>{saving ? c("Preparing…") : connectingLabel ?? c("Launch cause")}</Btn>;
   // The photos beside the web form: the main banner first, then the other photos (a video is not in the card's story).
   const mainPhoto = photos[effectiveMainPhotoIndex];
   const previewPhotos = !actionsInCard ? [] : [mainPhoto, ...photos.filter(photo => photo !== mainPhoto)]
@@ -1149,24 +1199,27 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         ? c("You have an unfinished cause, “{title}”.", { title: unfinished.title }) : c("You have an unfinished cause.") : "")}</p>
 
       <WebColumn className={styles.webCard}>
-      <div key={step} className={styles.stepBody} data-enter={enter}>
+      <div key={step} className={styles.stepBody} data-enter={enter}
+        onBlur={event => { const { id, value } = event.target as Partial<HTMLInputElement>; if (id && value) checkFields([id]); }}>
       {step === 1 && <section className={styles.card} data-step="1">
         <h1>{c("Tell us what matters.")}</h1>
         <label htmlFor="create-title">{c("Cause title")}</label>
-        <input id="create-title" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => { setTitle(event.target.value); setTyped(true); }} />
-        <FieldHint tone={titleTooLong || title.trim().length > 0 && !validTitle ? "error" : undefined}>{titleTooLong ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")
-          : c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
+        <input id="create-title" aria-invalid={wrong("create-title") || undefined} aria-describedby="create-title-hint" maxLength={TITLE_LIMIT} value={title} placeholder={c("Name your cause")} onChange={event => { setTitle(event.target.value); setTyped(true); }} />
+        <FieldHint id="create-title-hint" tone={hintTone("create-title")}>{titleTooLong ? c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")
+          : wrong("create-title") ? c("Use at least 3 characters.") : c("{count} / {max} characters", { count: title.length, max: TITLE_LIMIT })}</FieldHint>
         <label htmlFor="create-story">{c("The story")}</label>
-        <textarea className={styles.story} id="create-story" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => { setStory(event.target.value); setTyped(true); }} />
-        <FieldHint tone={story.trim().length > 0 && !validStory ? "error" : undefined}>{c("{count} / {max} characters. Use at least {min}.", { count: story.length, max: STORY_LIMIT.toLocaleString("en-US"), min: STORY_MIN })}</FieldHint>
+        <textarea className={styles.story} id="create-story" aria-invalid={wrong("create-story") || undefined} aria-describedby="create-story-hint" maxLength={STORY_LIMIT} value={story} placeholder={c("What is it for, and who does it help?")} onChange={event => { setStory(event.target.value); setTyped(true); }} />
+        <FieldHint id="create-story-hint" tone={hintTone("create-story")}>{c("{count} / {max} characters. Use at least {min}.", { count: story.length, max: STORY_LIMIT.toLocaleString("en-US"), min: STORY_MIN })}</FieldHint>
         <label htmlFor="create-category">{c("Category")}</label>
         <CategoryPicker id="create-category" value={category} onChange={setCategory} label={categoryLabel} c={c} />
       </section>}
 
       {step === 2 && <section className={styles.card} data-step="2">
         <h1 id="beneficiary-kind">{c("Who is it for?")}</h1>
-        <p className={styles.sub}>{c("The one the help goes to. It can be a person, an organization or a community.")}</p>
-        <div className={`${styles.causeTypes} ${styles.beneficiaryKind}`} role="radiogroup" aria-labelledby="beneficiary-kind">
+        <p className={styles.sub} id="beneficiary-kinds-hint" data-tone={hintTone("beneficiary-kinds")}><HintOrError wrong={wrong("beneficiary-kinds")}
+          hint={c("The one the help goes to. It can be a person, an organization or a community.")} error={c("Pick who the help goes to: a person, an organization or a community.")} /></p>
+        <div id="beneficiary-kinds" className={`${styles.causeTypes} ${styles.beneficiaryKind}`} role="radiogroup" aria-labelledby="beneficiary-kind"
+          aria-describedby="beneficiary-kinds-hint" aria-invalid={wrong("beneficiary-kinds") || undefined}>
           {BENEFICIARY_KINDS.map(kind => <button key={kind.value} type="button" role="radio" aria-checked={beneficiaryKind === kind.value}
             className={styles.causeType} onClick={() => setBeneficiaryKind(kind.value)}><span><strong>{c(kind.value)}</strong></span><i /></button>)}
         </div>
@@ -1178,26 +1231,27 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           {payout && <span className={styles.recipientChip}>{kycChip}</span>}
         </div>
         <FieldHint>{v5 ? c("Donations go to your own exchange when you withdraw. Your share goes to this Salapi account.") : c("Released funds go to your own Salapi account.")}</FieldHint>
-        {live && sessionReady && ownerId && !payout && <p className={styles.hint}>{c("Set a Salapi username before launching.")} <button type="button" className={styles.inlineLink} onClick={() => router.push("/you")}>{c("Open your account")}</button></p>}
-        <KycRow kyc={kyc} c={c} busy={live && saving} onAction={() => void verifyIdentity()}
+        {live && sessionReady && ownerId && !payout && <p className={styles.hint} id="beneficiary-account-hint" data-tone={hintTone("beneficiary-account")}>{c("Set a Salapi username before launching.")} <button id="beneficiary-account" aria-describedby="beneficiary-account-hint" type="button" className={styles.inlineLink} onClick={() => router.push("/you")}>{c("Open your account")}</button></p>}
+        <KycRow kyc={kyc} c={c} busy={live && saving} onAction={() => void verifyIdentity()} tone={hintTone("beneficiary-kyc")}
           gate={!live ? undefined : kycRequired ? "required" : "soon"} />
         <label htmlFor="beneficiary-name">{c("Name")}</label>
         <input id="beneficiary-name" maxLength={80} value={beneficiaryName} placeholder={c(nameHint)}
-          aria-invalid={beneficiaryName.trim().length > 0 && !validName || undefined} onChange={event => setBeneficiaryName(event.target.value)} />
-        {beneficiaryName.trim().length > 0 && !validName && <FieldHint tone="error">{c("Use at least 2 characters.")}</FieldHint>}
+          aria-invalid={wrong("beneficiary-name") || undefined} aria-describedby="beneficiary-name-hint" onChange={event => setBeneficiaryName(event.target.value)} />
+        {/* Always there, as step 1's lines are: it only changes colour, so no field below moves. */}
+        <FieldHint id="beneficiary-name-hint" tone={hintTone("beneficiary-name")}>{c("Use at least 2 characters.")}</FieldHint>
         <label htmlFor="beneficiary-location">{c("Location")}</label>
         <input id="beneficiary-location" maxLength={60} value={location} placeholder={c("City and country")}
-          aria-invalid={location.trim().length > 0 && !validPlace || undefined} onChange={event => setLocation(event.target.value)} />
-        {location.trim().length > 0 && !validPlace && <FieldHint tone="error">{c("Use at least 2 characters.")}</FieldHint>}
-        <label htmlFor="beneficiary-about">{c("About them")}</label>
+          aria-invalid={wrong("beneficiary-location") || undefined} aria-describedby="beneficiary-location-hint" onChange={event => setLocation(event.target.value)} />
+        <FieldHint id="beneficiary-location-hint" tone={hintTone("beneficiary-location")}>{c("Use at least 2 characters.")}</FieldHint>
+        {optional(<label htmlFor="beneficiary-about">{c("About them")}</label>)}
         <textarea className={styles.about} id="beneficiary-about" maxLength={400} value={about} placeholder={c("How do you know them, and what do they need?")} onChange={event => setAbout(event.target.value)} />
-        <label htmlFor="beneficiary-links">{c("Links")}</label>
+        {optional(<label htmlFor="beneficiary-links">{c("Links")}</label>)}
         <input id="beneficiary-links" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={240} value={links} placeholder={c("A website, a page or a news story")}
-          aria-invalid={!validLink || undefined} onChange={event => setLinks(event.target.value)} />
-        {!validLink && <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>}
+          aria-invalid={wrong("beneficiary-links") || undefined} aria-describedby="beneficiary-links-hint" onChange={event => setLinks(event.target.value)} />
+        <FieldHint id="beneficiary-links-hint" tone={hintTone("beneficiary-links")}>{c("Use a full link that starts with https://")}</FieldHint>
         {/* K7 (Ariq, 20 Dec 2026): an optional partner NGO; the cause page shows it under the organizer, as named by them.
             No board for this form: the plainest fields, in step 2's own label, input and hint. */}
-        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="partner-ngo">{c("Partner NGO")}</p><small>{c("Optional")}</small></div>
+        {optional(<p className={styles.fieldLabel} id="partner-ngo">{c("Partner NGO")}</p>)}
         <div className={styles.partnerRow} role="group" aria-labelledby="partner-ngo">
           <span className={styles.partnerLogo}>
             {partnerLogoShown ? <>
@@ -1210,22 +1264,22 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           <span className={styles.partnerName}>
             <label htmlFor="partner-name">{c("NGO name")}</label>
             <input id="partner-name" maxLength={CAUSE_PARTNER_NAME_MAX} value={partner.name} autoComplete="organization"
-              aria-invalid={partnerNameMissing || undefined} onChange={event => setPartner(current => ({ ...current, name: event.target.value }))} />
+              aria-invalid={wrong("partner-name") || undefined} aria-describedby={partnerNameMissing ? "partner-name-hint" : undefined} onChange={event => setPartner(current => ({ ...current, name: event.target.value }))} />
           </span>
         </div>
         <input id="partner-logo" className={styles.hiddenInput} type="file" accept="image/jpeg,image/png,image/webp"
           onChange={event => { void pickPartnerLogo(event.target.files?.[0]); event.currentTarget.value = ""; }} />
         {logoError && <p className={styles.error} role="alert">{logoError}</p>}
-        {partnerNameMissing && <FieldHint tone="error">{c("Add the NGO's name, or clear the partner fields.")}</FieldHint>}
+        {partnerNameMissing && <FieldHint id="partner-name-hint" tone={hintTone("partner-name")}>{c("Add the NGO's name, or clear the partner fields.")}</FieldHint>}
         <label htmlFor="partner-line">{c("One line about them")}</label>
         <input id="partner-line" maxLength={CAUSE_PARTNER_LINE_MAX} value={partner.line} placeholder={c("What they do for this cause")}
           onChange={event => setPartner(current => ({ ...current, line: event.target.value }))} />
         <label htmlFor="partner-website">{c("Website")}</label>
         <input id="partner-website" inputMode="url" autoCapitalize="none" spellCheck={false} maxLength={CAUSE_PARTNER_WEBSITE_MAX} value={partner.website}
-          placeholder="https://" aria-invalid={partnerLinkBad || undefined} onChange={event => setPartner(current => ({ ...current, website: event.target.value }))} />
-        {partnerLinkBad ? <FieldHint tone="error">{c("Use a full link that starts with https://")}</FieldHint>
-          : <FieldHint>{c("Donors see it under your name, marked as named by you; Salapi does not check it. A logo is public once you add it.")}</FieldHint>}
-        <p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>
+          placeholder="https://" aria-invalid={wrong("partner-website") || undefined} aria-describedby="partner-website-hint" onChange={event => setPartner(current => ({ ...current, website: event.target.value }))} />
+        <FieldHint id="partner-website-hint" tone={hintTone("partner-website")}>{c("Use a full link that starts with https://")}</FieldHint>
+        <FieldHint>{c("Donors see it under your name, marked as named by you; Salapi does not check it. A logo is public once you add it.")}</FieldHint>
+        {optional(<p className={styles.fieldLabel}>{c("Proof · {count} of 5", { count: proofFiles.length })}</p>)}
         <div className={styles.photoGrid} role="group" aria-label={c("Proof for the beneficiary")}>
           {proofFiles.map((file, index) => <div className={styles.photo} key={`${file.name}-${index}`}>
             {file.kind === "image" ? <MediaImg src={file.url} alt="" sizes="120px" maxWidth={384} /> : <video src={file.url} muted playsInline preload="metadata" aria-label={file.name} />}
@@ -1247,26 +1301,29 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           <button className={styles.removePhoto} type="button" aria-label={c("Remove {name}", { name: photo.name })} onClick={() => removePhoto(index)}>×</button>
           {photo.kind === "image" ? index === effectiveMainPhotoIndex ? <span className={styles.photoMain}>{c("Main banner")}</span> : <button className={styles.photoMain} type="button" onClick={() => setMainPhotoUrl(photo.url)}>{c("Set as main")}</button> : null}
         </div>)}
-        {photos.length < MEDIA_MAX && <button className={styles.photoAdd} type="button" onClick={() => document.getElementById("cause-photos")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
+        {photos.length < MEDIA_MAX && <button id="cause-photo-add" aria-describedby="cause-photo-add-hint" data-tone={hintTone("cause-photo-add")} className={styles.photoAdd} type="button" onClick={() => document.getElementById("cause-photos")?.click()}><RiAddLine size={20} aria-hidden="true" /><small>{c("Photo or video")}</small></button>}
         </div>
         <input id="cause-photos" className={styles.hiddenInput} type="file" accept={MEDIA_ACCEPT} multiple onChange={event => { addCauseFiles(event.target.files); event.currentTarget.value = ""; }} />
         {photoIssue && <p className={styles.error} role="alert">{photoIssue}</p>}
-        <FieldHint tone={photos.length > 0 && photoCount < MEDIA_MIN ? "error" : undefined}>{c("Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.")}</FieldHint>
+        <FieldHint id="cause-photo-add-hint" tone={hintTone("cause-photo-add")}>{c("Add at least 3 photos. A video is optional and does not count toward the 3. 7 files at most, 50 MB a video. The main banner is what donors see first.")}</FieldHint>
       </section>}
 
       {step === 4 && <section className={styles.card} data-step="4">
         <h1>{v5 ? c("Set the goal and your fee.") : c("Set the goal and the payout.")}</h1>
         <label htmlFor="cause-goal">{c("Goal amount · USD")}</label>
         <input id="cause-goal" className={styles.goalInput} inputMode="decimal" autoComplete="off" value={goal}
-          aria-invalid={goal !== "" && !validGoal || undefined} onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
-        <FieldHint tone={goal !== "" && !validGoal ? "error" : undefined}>{goal !== "" && !validGoal ? c("Enter a goal of $1 or more.") : v5 ? c("Donations stay open after the goal is reached.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")}</FieldHint>
+          aria-invalid={wrong("cause-goal") || undefined} aria-describedby="cause-goal-hint" onChange={event => { if (isAmountDraft(event.target.value)) setGoal(event.target.value); }} />
+        <FieldHint id="cause-goal-hint" tone={hintTone("cause-goal")}><HintOrError wrong={goal !== "" && !validGoal || wrong("cause-goal")} error={c("Enter a goal of $1 or more.")}
+          hint={v5 ? c("Donations stay open after the goal is reached.") : recurring ? c("The stages add up to the goal, so it is fixed after launch.") : c("You can change the goal after launch.")} /></FieldHint>
         {/* K13 (Ariq, 20 Dec 2026, board k13-phone-create): an optional budget whose lines add up to the goal. */}
-        <div className={styles.budgetHead}><p className={styles.fieldLabel} id="cause-budget">{c("Budget")}</p><span>{c("Optional")}</span></div>
-        {budget.length > 0 && <div className={styles.budgetTable} role="group" aria-labelledby="cause-budget">
+        {optional(<p className={styles.fieldLabel} id="cause-budget">{c("Budget")}</p>)}
+        {budget.length > 0 && <div className={styles.budgetTable} id="cause-budget-lines" role="group" aria-labelledby="cause-budget"
+          aria-describedby={budgetHalf || budgetLines.length > 0 && validGoal ? "cause-budget-hint" : undefined}>
           <div className={styles.budgetRow} data-head="" aria-hidden="true"><span>{c("Item")}</span><span>{c("Qty")}</span><span>{c("Unit $")}</span><span>{c("Total")}</span></div>
           {budget.map((row, index) => {
             const line = budgetRows[index];
-            const half = line === null;
+            const half = line === null && wrong("cause-budget-lines");
+            const off = index === budgetOffLine && wrong("cause-budget-lines");
             const qty = /^\d{1,5}$/.test(row.qty) ? Number(row.qty) : 0;
             return <div className={styles.budgetRow} key={index}>
               <input aria-label={c("Item {n}", { n: index + 1 })} maxLength={CAUSE_BUDGET_ITEM_MAX} autoComplete="off" value={row.item}
@@ -1275,7 +1332,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                 aria-invalid={half && (qty < 1 || qty > CAUSE_BUDGET_QTY_MAX) || undefined}
                 onChange={event => { if (/^\d{0,5}$/.test(event.target.value)) updateBudget(index, { qty: event.target.value }); }} />
               <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
-                aria-invalid={half && !((parseCents(row.unit) ?? 0) >= 1) || undefined}
+                aria-invalid={off || half && !((parseCents(row.unit) ?? 0) >= 1) || undefined} aria-describedby={off ? "cause-budget-hint" : undefined}
                 onChange={event => { if (isAmountDraft(event.target.value)) updateBudget(index, { unit: event.target.value }); }} />
               <output>{line && line !== "blank" ? money(line.qty * line.unitCents) : ""}</output>
             </div>;
@@ -1284,8 +1341,8 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
         {budget.length < CAUSE_BUDGET_LINES_MAX
           ? <button className={styles.addItem} type="button" onClick={() => setBudget(current => [...current, { item: "", qty: "", unit: "" }])}><RiAddLine size={18} aria-hidden="true" />{c("Add item")}</button>
           : <p className={styles.stagesMax}>{c("{max} items at most.", { max: CAUSE_BUDGET_LINES_MAX })}</p>}
-        {budgetHalf ? <FieldHint tone="error">{c("Fill in each line's item, quantity and unit price, or clear the line.")}</FieldHint>
-          : budgetLines.length > 0 && validGoal ? <p className={styles.budgetSum} data-tone={budgetTotal === targetCents ? "ok" : "error"}>
+        {budgetHalf ? <FieldHint id="cause-budget-hint" tone={hintTone("cause-budget-lines")}>{c("Fill in each line's item, quantity and unit price, or clear the line.")}</FieldHint>
+          : budgetLines.length > 0 && validGoal ? <p className={styles.budgetSum} id="cause-budget-hint" data-tone={budgetTotal === targetCents ? "ok" : hintTone("cause-budget-lines")}>
             <span>{budgetTotal === targetCents ? <><RiCheckLine size={16} aria-hidden="true" />{c("Matches the {goal} goal", { goal: money(targetCents) })}</>
               : budgetTotal > targetCents ? c("{over} over the {goal} goal", { over: money(budgetTotal - targetCents), goal: money(targetCents) })
                 : c("{left} short of the {goal} goal", { left: money(targetCents - budgetTotal), goal: money(targetCents) })}</span>
@@ -1307,31 +1364,27 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
               const tomorrow = dateInDays(1);
               const minDue = previousDue && previousDue > tomorrow ? previousDue : tomorrow;
               const amountText = stage.amountText ?? (stage.amountCents === null ? "" : (stage.amountCents / 100).toFixed(2));
-              const small = stage.amountCents !== null && stage.amountCents < 100;
-              const early = index > 0 && stage.dueDate !== "" && previousDue !== "" && stage.dueDate < previousDue;
-              const past = stage.dueDate !== "" && stage.dueDate < tomorrow;
+              const need = stagesNeeds[index].find(field => field.typed || checked.has(field.id));
+              const hintId = (id: string) => need?.id === id ? `${id}-hint` : undefined;
               return <fieldset className={styles.stageBlock} key={index}>
                 <legend className={styles.srOnly}>{c("Stage {n}", { n: index + 1 })}</legend>
                 <div className={styles.stageHeading}><span className={styles.stageNumber} aria-hidden="true">{c("Stage {n}", { n: index + 1 })}</span>{stages.length > STAGES_MIN && <button type="button" aria-label={c("Remove stage {n}", { n: index + 1 })} onClick={() => setStages(current => current.filter((_, at) => at !== index))}>{c("Remove")}</button>}</div>
                 <label htmlFor={`stage-title-${index}`}>{c("Title")}</label>
-                <input id={`stage-title-${index}`} maxLength={STAGE_TITLE_MAX} value={stage.title} placeholder={c("What this stage pays for")} onChange={event => updateStage(index, { title: event.target.value })} />
+                <input id={`stage-title-${index}`} aria-invalid={wrong(`stage-title-${index}`) || undefined} aria-describedby={hintId(`stage-title-${index}`)} maxLength={STAGE_TITLE_MAX} value={stage.title} placeholder={c("What this stage pays for")} onChange={event => updateStage(index, { title: event.target.value })} />
                 <div className={styles.stageFields}>
-                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" value={amountText} aria-invalid={small || undefined} onChange={event => {
+                  <div><label htmlFor={`stage-amount-${index}`}>{c("Amount · USD")}</label><input id={`stage-amount-${index}`} inputMode="decimal" autoComplete="off" value={amountText} aria-invalid={wrong(`stage-amount-${index}`) || undefined} aria-describedby={hintId(`stage-amount-${index}`)} onChange={event => {
                     const text = event.target.value;
                     if (!isAmountDraft(text)) return;
                     updateStage(index, { amountText: text, amountCents: parseCents(text) });
                   }} /></div>
-                  <div><label htmlFor={`stage-due-${index}`}>{c("Due date")}</label><DatePicker id={`stage-due-${index}`} min={minDue} max={dateInDays(730)} value={stage.dueDate} onChange={dueDate => updateStage(index, { dueDate })} c={c} tag={tag} /></div>
+                  <div><label htmlFor={`stage-due-${index}`}>{c("Due date")}</label><DatePicker id={`stage-due-${index}`} describedBy={hintId(`stage-due-${index}`)} min={minDue} max={dateInDays(730)} value={stage.dueDate} onChange={dueDate => updateStage(index, { dueDate })} c={c} tag={tag} /></div>
                 </div>
-                {stageTitleTooLong(stage) ? <FieldHint tone="error">{c("This is a little too long. Shorten it by a few words. Letters with accents and emoji take more space.")}</FieldHint>
-                  : small ? <FieldHint tone="error">{c("Enter $1 or more.")}</FieldHint>
-                  : early ? <FieldHint tone="error">{c("Stage {n} is due before stage {previous}. Pick a later day.", { n: index + 1, previous: index })}</FieldHint>
-                    : past ? <FieldHint tone="error">{c("Pick a day after today.")}</FieldHint> : null}
+                {need && <FieldHint id={`${need.id}-hint`} tone={hintTone(need.id)}>{need.text}</FieldHint>}
               </fieldset>;
             })}
           </div>
-          {stages.length < STAGES_MAX ? <button className={styles.addStage} type="button" onClick={() => setStages(current => [...current, { title: "", amountCents: null, dueDate: "" }])}><RiAddLine size={18} aria-hidden="true" />{c("Add stage")}</button> : <p className={styles.stagesMax}>{c("{max} stages at most.", { max: STAGES_MAX })}</p>}
-          <FieldHint tone={stageSum.tone}>{stageSum.text}</FieldHint>
+          {stages.length < STAGES_MAX ? <button id="stage-add" className={styles.addStage} type="button" onClick={() => setStages(current => [...current, { title: "", amountCents: null, dueDate: "" }])}><RiAddLine size={18} aria-hidden="true" />{c("Add stage")}</button> : <p className={styles.stagesMax}>{c("{max} stages at most.", { max: STAGES_MAX })}</p>}
+          <FieldHint tone={stageSum.tone === "error" ? hintTone(`stage-amount-${stages.length - 1}`) : stageSum.tone}>{stageSum.text}</FieldHint>
         </div>}
         <div className={styles.dateGrid}><div><label htmlFor="cause-end">{c("Funding ends on")}</label><DatePicker id="cause-end" min={dateInDays(1)} max={dateInDays(365)} value={endDate} onChange={setEndDate} c={c} tag={tag} /></div><div><label htmlFor="cause-time">{c("At")}</label><TimePicker id="cause-time" value={endTime} onChange={setEndTime} c={c} /></div></div>
         {/* Its line is kept while the phone's date is read (a frame after mount), so the fee below does not move. */}

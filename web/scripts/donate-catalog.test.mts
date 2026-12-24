@@ -22,7 +22,7 @@ test("Donate rows include secondary categories and retain catalog order", () => 
 test("A finished cause never leads one still taking gifts, in its row, on its page or as a row of its own", () => {
   const cause = (id: string, category: string, status: string) =>
     ({ ...PROTOTYPE_CAUSES[0], id, category, categories: [category], status, pick: undefined }) as (typeof PROTOTYPE_CAUSES)[number];
-  const causes = [cause("done", "Community", "Released"), cause("refund", "Volunteer action", "Refund available"),
+  const causes = [cause("done", "Community", "Released"), cause("refund", "Volunteer action", "Refunds open"),
     cause("open", "Community", "Funding"), cause("open-2", "Family", "Funding")];
   assert.deepEqual(filterBrowseCauses(causes, "Community", ALL).map(item => item.id), ["open", "done"]);
   assert.deepEqual(browseCauseRows(causes, ["Community", "Volunteer action", "Family"]).map(row => row.category),

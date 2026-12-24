@@ -1,4 +1,4 @@
-import { CAUSE_REPORT_STATUSES, causeReportDeployment, type CauseReportStatus } from "./cause-reports.ts";
+import { CAUSE_REPORT_STATUSES, causeReportCampaignId, causeReportDeployment, type CauseReportStatus } from "./cause-reports.ts";
 import { REPORT_HOLD_SECONDS } from "./cause-v2-manage.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import { renderShell, type AdminViewer } from "./admin-view.ts";
@@ -8,6 +8,9 @@ export type AdminCauseReport = {
   reason: string; details: string; status: CauseReportStatus; submittedAt: string;
   statusUpdatedAt: string; closedAt: string | null; evidenceCount: number; evidencePurgeAfter: string | null;
 };
+/** The Cause v5 cause a report names (lib/server/causeReports.ts reportedCauseV5): the pinned contract, and what the chain shows
+ *  of that cause now, times in ms. `chain` is null when it could not be read. */
+export type ReportedCauseV5 = { contractId: string; chain: { launchedAt: number; stoppedAt: number | null } | null };
 
 const STATUS_LABEL: Record<CauseReportStatus, string> = {
   received: "Received", under_review: "Under review", resolved: "Resolved", no_action: "No action",
@@ -21,7 +24,7 @@ const scopeName = (causeId: string) => causeId === "vault" ? "Disaster Vault NGO
 const DATE = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
-const when = (value: string) => DATE.format(new Date(value)) + " WIB";
+const when = (value: string | number) => DATE.format(new Date(value)) + " WIB";
 const queueUrl = (status?: CauseReportStatus, offset = 0, reportId?: string) => {
   const params = new URLSearchParams({ section: "cause-reports" });
   if (status) params.set("status", status);
@@ -33,14 +36,14 @@ const queueUrl = (status?: CauseReportStatus, offset = 0, reportId?: string) => 
 export function renderCauseReportsInbox(viewer: AdminViewer, input: {
   reports?: readonly AdminCauseReport[]; report?: AdminCauseReport; files?: readonly string[];
   status?: CauseReportStatus; offset?: number; error?: string; notice?: string; more?: boolean;
-  /** When the Cause v5 cause the report names was launched, in ms; null when that cause could not be read. */
-  causeLaunchedAt?: number | null;
+  /** Null when the report names no Cause v5 cause. */
+  cause?: ReportedCauseV5 | null;
 }): SafeHtml {
   const notice: SafeHtml = input.notice === "updated" ? html`<p class="notice" role="status">Report status updated.</p>`
     : input.notice === "conflict" ? html`<p class="notice warn" role="status">The report changed. Reloaded status is shown below.</p>`
       : input.notice === "unavailable" ? html`<p class="notice warn" role="status">The update could not be confirmed. Check the report status before retrying.</p>` : html``;
   const main = input.report
-    ? renderReport(viewer, input.report, input.files ?? [], notice, input.causeLaunchedAt ?? null)
+    ? renderReport(viewer, input.report, input.files ?? [], notice, input.cause ?? null)
     : renderQueue({ ...input, notice });
   return renderShell(viewer, "/", main);
 }
@@ -80,18 +83,49 @@ function renderQueue(input: {
     <footer class="foot">Private moderation queue · evidence links expire after 60 seconds · evidence is purged 90 days after closure</footer>`;
 }
 
+/** Every contract counts its causes from 1 again, so a report from before the launch is about another cause. */
+const beforeLaunch = (report: AdminCauseReport, chain: ReportedCauseV5["chain"]) => chain !== null && Date.parse(report.submittedAt) < chain.launchedAt;
+
 /** What a report's status does to the money of the Cause v5 cause it names. The server leaves out a report from before the
  *  cause's launch (lib/server/causeV5Views.ts readCauseV5Reports): that one is about another cause, so it holds nothing. */
-function holdsNote(report: AdminCauseReport, causeLaunchedAt: number | null): string {
-  if (causeLaunchedAt !== null && Date.parse(report.submittedAt) < causeLaunchedAt)
+function holdsNote(report: AdminCauseReport, chain: ReportedCauseV5["chain"]): string {
+  if (beforeLaunch(report, chain))
     return "This report is from before the cause that has this number now was launched. It holds no money, whatever its status.";
-  return `${causeLaunchedAt === null ? "This cause could not be read just now. If this report is from before its launch, it holds no money. If not: " : ""}${
+  if (chain && chain.stoppedAt !== null)
+    return "This cause is stopped for good, so nothing can be withdrawn, proven or sent to an exchange, whatever the status of this report. Fee and tips a proof already unlocked can still be moved to the organizer's Personal wallet.";
+  return `${chain === null ? "This cause could not be read just now. If this report is from before its launch, it holds no money. If not: " : ""}${
     report.status === "received" ? "Under review stops every withdrawal of this cause at once." : "Withdrawals of this cause are stopped."
   } The stop has no day limit: it ends when every report under review on this cause is closed. While a report is open, the organizer's proof waits too, and with it the fee and tips, for at most ${
     String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report. Fee and tips a proof already unlocked can still be moved to the organizer's Personal wallet, but during a review not to an exchange.`;
 }
 
-function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml, causeLaunchedAt: number | null): SafeHtml {
+/** Only the contract's admin key can stop a Cause v5 cause, and no server code reads or uses it (docs/operations/cause-v5-money-rules.md,
+ *  "Stopping a cause for good"). So this says what the chain shows and writes the two commands out; the owner runs them. */
+function stopPart(report: AdminCauseReport, cause: ReportedCauseV5 | null): SafeHtml | null {
+  const id = causeReportDeployment(report.causeId) === "v5" ? causeReportCampaignId(report.causeId) : null;
+  if (id === null || !cause) return null;
+  const { contractId, chain } = cause, open = report.status === "received" || report.status === "under_review";
+  const title = html`<h3>Stop this cause for good</h3>`;
+  if (beforeLaunch(report, chain)) return html`${title}
+      <p class="muted">This report is from before the cause that has this number now was launched, so it is about another cause. There is nothing to stop here.</p>`;
+  if (chain && chain.stoppedAt !== null) return html`${title}
+      <p class="notice" role="status">The contract shows this cause as stopped since ${when(chain.stoppedAt)}.</p>
+      <p class="muted">Donations, withdrawals and proofs ended then, and every donor can take their part back on the cause's page for one year from that day. It can't be undone${open ? ", so closing this report opens no withdrawal again" : ""}.</p>`;
+  const command = `stellar contract invoke --network testnet --id ${contractId} --source salapi-cause-v5-admin-20261220`;
+  return html`${title}
+      ${chain ? html`<p class="muted">The contract shows this cause as not stopped.</p>`
+        : html`<p class="notice warn" role="status">The contract could not be read just now, so this page can't say whether the cause is already stopped. The first command shows it.</p>`}
+      <p class="muted">Stopping ends donations, withdrawals and proofs at once, and every donor can take their part back on the cause's page for one year. It can't be undone.${
+        open ? " Close this report only after it, because closing it can let the organizer withdraw again." : ""}</p>
+      <p class="muted">There is no button: only the owner can do it, in WSL on the laptop that holds the admin key. Click a command to select all of it, then copy it.</p>
+      <p class="muted">1. Look first. This changes nothing. Check the title, the <b>creator</b>, and that <b>frozen_at</b> is null.${chain ? "" : html` Check too that <b>created_at</b> is not above ${
+        String(Math.floor(Date.parse(report.submittedAt) / 1000))}: if it is, this report is about an earlier cause with the same number, and this one must not be stopped for it.`}</p>
+      <code class="id">${command} --send=no -- campaign --id ${id}</code>
+      <p class="muted">2. Then stop it, for good.</p>
+      <code class="id">${command} -- freeze --id ${id}</code>`;
+}
+
+function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml, cause: ReportedCauseV5 | null): SafeHtml {
   const nextStatuses = report.status === "received" ? ["under_review"] as const
     : report.status === "under_review" ? ["resolved", "no_action"] as const : [];
   // Only on Cause v5 does the status itself stop money (lib/cause-v5-view-model.ts sendBlock and proofBlock).
@@ -113,8 +147,9 @@ function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: read
       <h3>Evidence · ${report.evidenceCount} ${report.evidenceCount === 1 ? "photo" : "photos"}</h3>
       ${files.length ? html`<div class="report-photos">${files.map((url, index) => html`<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="Evidence photo ${index + 1}" loading="lazy"></a>`)}</div>`
         : html`<p class="muted">${report.evidenceCount ? "Evidence could not be loaded." : "Evidence has been purged."}</p>`}
+      ${stopPart(report, cause)}
       ${nextStatuses.length ? html`<div class="report-actions"><h3>Update status</h3><p class="muted">The status can move forward once: Received → Under review → Resolved or No action.</p>
-        ${holds ? html`<p class="note" id="report-holds">${holdsNote(report, causeLaunchedAt)}</p>` : ""}
+        ${holds ? html`<p class="note" id="report-holds">${holdsNote(report, cause?.chain ?? null)}</p>` : ""}
         <div class="report-buttons">${nextStatuses.map(status => html`<form method="post" action="/?section=cause-reports">
           <input type="hidden" name="reportId" value="${report.id}"><input type="hidden" name="expectedStatus" value="${report.status}">
           <button class="button${status === "no_action" ? " ghost" : ""}" name="status" value="${status}"${holds ? html` aria-describedby="report-holds"` : ""}>${STATUS_LABEL[status]}</button>

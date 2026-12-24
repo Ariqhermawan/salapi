@@ -312,6 +312,18 @@ test("a cause that takes no gifts, and the cause's own wallet, are refused at Re
   assert.equal(w.chain.stepSubmits, 0);
 });
 
+test("an organizer may give to their own cause, but never tip themselves, at Review or at Confirm", async () => {
+  const w = giver();
+  // Reviewed while the cause was someone else's: Confirm asks again, like it does for everything else.
+  const early = await review(w);
+  w.chain.creator = DONOR.publicKey();
+  assert.equal(await codeOf(w.gifts.causeV5PrepareGift(GIFT)), "invalid_tip");
+  assert.equal(await codeOf(w.gifts.causeV5ConfirmGift(early.intentId, false)), "invalid_tip");
+  assert.deepEqual([saved(w), w.chain.stepSubmits], [[], 0], "refused before it is saved or sent");
+  const receipt = await receiptOf(w.gifts.causeV5ConfirmGift((await review(w, { tipUsd: "" })).intentId, false));
+  assert.deepEqual([receipt.amountUnits, receipt.tipUnits], ["250000000", "0"]);
+});
+
 test("a gift belongs to its donor alone, and nothing answers while the switch is off", async () => {
   const w = giver();
   const { hash } = await receiptOf(w.gifts.causeV5ConfirmGift((await review(w)).intentId, false)), next = await review(w);

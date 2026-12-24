@@ -42,7 +42,7 @@ export type PrototypeCause = {
   releasedCents?: number;
   stages?: { title: string; amountCents: number; dueDate: string; status: "Waiting" | "In review" | "Paid"; paidCents?: number; paidOn?: string; proofNote?: string }[];
   daysLeft?: number;
-  status: "Funding" | "Paused" | "Scheduled" | "Awaiting proof" | "In review" | "Proof approved" | "Refund available" | "Released" | "Closed";
+  status: "Funding" | "Paused" | "Scheduled" | "Awaiting proof" | "In review" | "Proof approved" | "Refunds open" | "Released" | "Closed";
 };
 
 const asset = (name: string) => `/prototype-causes/${name}`;

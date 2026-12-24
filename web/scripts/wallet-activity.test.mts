@@ -148,12 +148,16 @@ type Options = { preview?: boolean; configured?: boolean; adminConfigured?: bool
    *  phase read that fails. */
   owners?: string; harnessPhase?: "default" | null; phaseThrow?: unknown;
   /** What the tip fold returns for the rows it is given (organizerTips.ts has its own suite); default: the rows as they are. */
-  fold?: (items: WalletActivityItem[]) => WalletActivityItem[] };
+  fold?: (items: WalletActivityItem[]) => WalletActivityItem[];
+  /** The cause each of these transactions gives back, as readCauseReturns answers it (its own suite: cause-v5-return.test.mts). */
+  returns?: Map<string, WalletActivityItem["context"]> };
 const serverCode = code("../lib/server/walletActivity.ts");
 /** The real grant marking (lib/server/walletActivityGrant.ts); its database read is replaced per test in setup. */
 const grantMarking = isolated<{ markSalapiGrants(items: WalletActivityItem[], grants: Map<string, string>): WalletActivityItem[] }>(
   code("../lib/server/walletActivityGrant.ts"), { "server-only": {}, "@/lib/supabase/admin": { createSupabaseAdmin() { throw Error("Forbidden grant read"); } } },
   { Map, RegExp });
+const returnMarking = isolated<{ markCauseReturns(items: WalletActivityItem[], returns: Map<string, WalletActivityItem["context"]>): WalletActivityItem[] }>(
+  code("../lib/server/walletActivityReturn.ts"), { "server-only": {}, "@/lib/supabase/admin": {}, "./causeDeployments": {}, "./causeV5Rollout": {} }, { Map, Set, RegExp });
 /** The real PR-13 valuation module, with its own Supabase admin unconfigured (no price or receipt read is reachable
  *  here; lib/server/marketPriceHistory.ts has its own suite in market-price-history.test.mts). */
 function valuationModule(calls: { valuations: unknown[] }, options: Options) {
@@ -186,7 +190,10 @@ function setup(options: Options = {}) {
   const api = isolated<{ currentWalletActivity(cursor?: unknown, detail?: { hash: string; operationId: string; itemId: string }): Promise<WalletActivityResult>; readWalletActivityPage(address: string, cursor?: string | null): Promise<WalletActivityPageResult> }>(serverCode, {
     "server-only": {}, "@stellar/stellar-sdk": { StrKey }, "@supabase/supabase-js": { isAuthSessionMissingError }, "../wallet-activity": activity,
     "./walletActivityIdentity": { readActivityIdentities: async () => { calls.order.push("identities"); return []; } },
-    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items, resolveActivityContextTitles: async () => (items: unknown) => items,
+    "./walletActivityContext": { attachActivityContexts: (items: unknown) => items, readActivityContextTitles: async (items: unknown) => items,
+      // A title only for a cause it was asked about, as the real one reads them.
+      resolveActivityContextTitles: async (asked: WalletActivityItem[]) => { const known = new Set(asked.flatMap(item => item.context?.referenceId ?? []));
+        return (items: WalletActivityItem[]) => items.map(item => item.context?.referenceId && known.has(item.context.referenceId) ? { ...item, context: { ...item.context, title: `Cause ${item.context.referenceId}` } } : item); },
       // The real marking has its own suite (wallet-activity-context.test.mts); here only which vault it is given, and
       // that the page returns what it returns.
       markArchivedVaultRows: (items: WalletActivityItem[], vault: unknown) => { calls.vaults.push(vault);
@@ -198,6 +205,7 @@ function setup(options: Options = {}) {
     "./walletActivityWithdrawal": { attachConfirmedWalletWithdrawals: async (_owner: string, _wallet: string, items: unknown) => { calls.order.push("withdrawals"); await options.withdrawalGate; calls.order.push("withdrawals-done"); return items; } },
     "./walletActivityGrant": { markSalapiGrants: grantMarking.markSalapiGrants, async readSalapiGrantTransactions(owner: string, wallet: string) {
       calls.grantReads.push([owner, wallet]); if ("grantsThrow" in options) throw options.grantsThrow; return options.grants ?? new Map(); } },
+    "./walletActivityReturn": { markCauseReturns: returnMarking.markCauseReturns, readCauseReturns: async () => options.returns ?? new Map() },
     "./organizerTips": { attachOrganizerTips: async (_wallet: string, items: WalletActivityItem[]) => { calls.tipped.push(items.map(item => item.id));
       return { items: options.fold ? options.fold(items) : items, withheld: new Set<string>() }; } },
     "./marketPriceHistory": valuationModule(calls, options), "./usdcRollout": { usdcForUser: registry.rollout.usdcForUser },
@@ -315,6 +323,15 @@ test("the sign-up grant is named by this owner's usdc_grants hash and treasury; 
     const screen = setup({ phase: "default", records, ...options }); const page = await screen.invoke();
     assert.equal(page.ok, true); if (page.ok) assert.ok(page.items.every(item => item.grant === undefined), JSON.stringify(Object.keys(options)));
   }
+});
+
+test("a refund paid from a stopped cause's own wallet carries its cause and the cause's title", async () => {
+  const hash = "d".repeat(64);
+  const records = [record({ id: "102", paging_token: "102", transaction_hash: hash, asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: activity.USDC_TESTNET_ISSUER, from: other, to: address, amount: "28.5000000" })];
+  const refund = { type: "campaign-refund" as const, contractId: "C".repeat(56), referenceId: "7", title: null, causeVersion: 5 as const };
+  const result = await setup({ phase: "default", records, returns: new Map([[hash, refund]]) }).invoke();
+  assert.ok(result.ok);
+  assert.deepEqual([result.items[0].context?.type, result.items[0].context?.title, result.items[0].amountStroops], ["campaign-refund", "Cause 7", "285000000"]);
 });
 
 test("CB76 vault rows are marked for the archive link only for a viewer whose /vault is the USDC vault; off returns the rows untouched", async () => {

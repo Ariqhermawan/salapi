@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 232,
+    date: "2026-12-24",
+    items: {
+      en: ["Tips given together with a donation now show in the organizer's Tips list, with the cause they came with. A refund from a stopped cause now shows the cause's name in Activity and Notifications.", "Causes that pay donors back now say \"Refunds open\" everywhere, so you can see when to take your part back. An ended cause with no money left says so. Donate also stays on one screen on small phones when the amount is over your balance.", "Creating a cause is easier to follow: fields you can leave empty now say Optional, and if something is missing, Continue takes you to that field and says what it needs."],
+      tl: ["Makikita na sa listahan ng Tips ng organizer ang mga tip na kasama ng donation, pati ang fundraiser na pinagbigyan. Ang refund mula sa itinigil na fundraiser ay may pangalan na ng fundraiser sa Activity at Notifications.", "\"Bukas ang refund\" na ang nakalagay saanman sa fundraiser na nagbabalik ng pera, para alam mo kung kailan kukunin ang parte mo. Sinasabi rin kung wala nang natitira sa natapos na. Kasya na rin sa isang screen ang Donate sa maliit na phone kahit lampas sa balance.", "Mas madaling sundan ang paggawa ng fundraiser: may nakalagay nang Opsyonal sa mga puwedeng iwang blangko, at kung may kulang, dadalhin ka ng Tuloy sa field na iyon at sasabihin kung ano ang kailangan."],
+      id: ["Tip yang diberikan bersama donasi kini muncul di daftar Tip penggalang dana, lengkap dengan nama galang dananya. Refund dari galang dana yang dihentikan kini menampilkan nama galang dananya di Aktivitas dan Notifikasi.", "Galang dana yang mengembalikan uang kini bertanda \"Refund dibuka\" di semua tempat, jadi kamu tahu kapan bisa mengambil bagianmu. Yang sudah berakhir dan kosong juga bilang begitu. Halaman Donasi tetap satu layar di HP kecil saat jumlahnya melebihi saldo.", "Membuat galang dana kini lebih jelas: kolom yang boleh kosong bertanda Opsional, dan kalau ada yang kurang, tombol Lanjut membawamu ke kolom itu dan menyebut apa yang perlu diisi."],
+      vi: ["Tip đi cùng khoản quyên góp nay hiện trong danh sách Tip của người tổ chức, kèm tên mục đích. Khoản hoàn tiền từ mục đích đã dừng nay hiện tên mục đích trong Hoạt động và Thông báo.", "Mục đích đang hoàn tiền nay ghi \"Đang mở hoàn tiền\" ở mọi nơi để bạn biết khi nào lấy lại phần của mình. Mục đích đã kết thúc và hết tiền cũng nói rõ. Trang Quyên góp vẫn gọn trong một màn hình trên điện thoại nhỏ khi số tiền vượt số dư.", "Tạo mục đích gây quỹ nay dễ theo dõi hơn: ô có thể để trống được ghi là Không bắt buộc, và nếu còn thiếu gì, nút Tiếp tục đưa bạn đến đúng ô đó và cho biết cần điền gì."],
+    },
+  },
+  {
     id: 231,
     date: "2026-12-24",
     items: {

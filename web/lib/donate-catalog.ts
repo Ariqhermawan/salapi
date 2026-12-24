@@ -6,8 +6,8 @@ import type { PrototypeCause } from "./prototype-causes.ts";
 export const ALL = "All";
 export const DONATE_PICK_ORDER: HomePickKind[] = ["trending", "almost", "new"];
 // Status filter choices. As in the prototype (`statusFilter`), Paused folds into Funding and Proof approved into
-// In review. Scheduled, Refund available and Closed are live contract states the prototype has no cause in.
-const statuses = ["Funding", "Scheduled", "Awaiting proof", "In review", "Refund available", "Released", "Closed"];
+// In review. Scheduled, Refunds open and Closed are live contract states the prototype has no cause in.
+const statuses = ["Funding", "Scheduled", "Awaiting proof", "In review", "Refunds open", "Released", "Closed"];
 const DAY = 86_400;
 const sampleLiveDays: Record<string, number> = {
   mei: 12, bantayan: 5, "jakarta-kitchen": 11, "bohol-library": 6, "tita-ana": 3,
@@ -33,7 +33,7 @@ export function causeBrowseStatus(cause: Pick<CauseV1CatalogCause, "state" | "fu
     case "AwaitingProof": return "Awaiting proof";
     case "InReview": return "In review";
     case "Approved": return "Proof approved";
-    case "Refundable": return "Refund available";
+    case "Refundable": return "Refunds open";
     default: return cause.state;
   }
 }

@@ -101,6 +101,7 @@ export function causeReportAlert(input: CauseReportAlert): string {
 export type HeldPayout = { causeId: string; days: number | "none" | null; stopped?: boolean; claimable?: boolean };
 
 export type DigestStats = {
+  /** Since the digest before this one: 24 on a normal day, less for one by hand, more after one that failed. */
   windowHours: number;
   signups: { real: number; team: number; totalReal: number; signedIn48h: number } | null;
   /** Landing "Donation & send volume" in USDC units, and the figure the previous digest recorded. */
@@ -108,10 +109,13 @@ export type DigestStats = {
   causes: number | null;
   donors: number | null;
   /** Confirmed Cause gifts (v1 to v5) in the window, from Salapi's own donate records. USDC and XLM apart, never
-   *  converted; `split` is null when the accounts could not be read. */
-  donations: { count: number; donors: number; usdcUnits: string; xlmStroops: string; split: { real: number; team: number; other: number } | null } | null;
+   *  converted; `split` is null when the accounts could not be read. `unread`: gifts whose contract or amount the app
+   *  can't read, in no other figure. */
+  donations: { count: number; donors: number; usdcUnits: string; xlmStroops: string; unread: number; split: { real: number; team: number; other: number } | null } | null;
   gas: { availableStroops: string; paidStroops: string; paidTx: number; unlanded: number | null } | "missing" | "off" | null;
-  grants: { paid24h: number; open: number; failed: number } | null;
+  /** USDC grants recorded as paid in the window; `grants` is what waits now. */
+  grantsPaid: number | null;
+  grants: { open: number; failed: number } | null;
   treasury: "readable" | "unreadable" | "not configured" | null;
   /** `money`: the rows a money action left (lib/action-errors.ts), named apart so page errors never hide them. */
   errors: { total: number; identities: number; top: string | null; topCount: number; money: { total: number; top: string | null; topCount: number } } | null;
@@ -199,6 +203,7 @@ export function formatDigest(stats: DigestStats, at: Date): string {
     d ? `   Donasi ${stats.windowHours} jam: ${num(d.count)} donasi · $${units(d.usdcUnits)} USDC${BigInt(d.xlmStroops) > 0n ? ` · ${units(d.xlmStroops)} XLM` : ""} · ${num(d.donors)} donatur`
       : `   Donasi ${stats.windowHours} jam: ${NA}`,
     d?.count ? `   Dari akun: ${d.split ? `${num(d.split.real)} asli · ${num(d.split.team)} tim${d.split.other ? ` · ${num(d.split.other)} lain` : ""}` : NA}` : null,
+    d?.unread ? `   ${num(d.unread)} donasi tidak terbaca, tidak masuk hitungan di atas.` : null,
     "   Donasi: hanya Cause terkonfirmasi; kontribusi langsung ke Vault tidak termasuk.",
     "",
     "<b>⛽ GAS SPONSOR</b>",
@@ -208,7 +213,7 @@ export function formatDigest(stats: DigestStats, at: Date): string {
       : `   ${NA}`,
     "",
     "<b>🎁 GRANT USDC</b>",
-    stats.grants ? `   Dibayar 24 jam: ${num(stats.grants.paid24h)} · antre: ${num(stats.grants.open)} · gagal: ${num(stats.grants.failed)}` : `   Grant: ${NA}`,
+    `   Dibayar ${stats.windowHours} jam: ${stats.grantsPaid === null ? NA : num(stats.grantsPaid)}${stats.grants ? ` · antre: ${num(stats.grants.open)} · gagal: ${num(stats.grants.failed)}` : ` · antrean: ${NA}`}`,
     `   Treasury: ${stats.treasury === "readable" ? "terbaca" : stats.treasury === "unreadable" ? "tidak terbaca" : stats.treasury === "not configured" ? "belum dikonfigurasi" : NA}`,
     "",
     "<b>⚠ LOG ERROR APLIKASI</b>",

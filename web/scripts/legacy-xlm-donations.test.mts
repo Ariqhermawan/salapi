@@ -789,7 +789,7 @@ test("[C17] organizer profile: a D4 card still in funding reads Closed in `defau
     [d4View({ state: "Released", escrow: "0" }), 3500n], [d4View({ state: "Closed", escrow: "0" }), 3500n]] as const) {
     assert.equal(d4CardStatus(campaign, now, { donationsClosed: true }), d4CardStatus(campaign, now), `${campaign.state}@${now}`);
     const text = d4CampaignStatus(campaign, now);
-    assert.equal(d4CardStatus(campaign, now), text === "Ended" || text === "Ready to close" ? "Closed" : text, "the card mapping it replaces");
+    assert.equal(d4CardStatus(campaign, now), text === "Ended" || text === "Ready to close" ? "Closed" : text === "Refund available" ? "Refunds open" : text, "the card mapping it replaces");
   }
   const load = (settings: Record<string, string>, harness: "default" | null = null, made: boolean | null | "slow" = true, photo = "", registered = true) => {
     const exports = {} as { default(props: unknown): Promise<Element>; generateMetadata(props: unknown): Promise<unknown> };

@@ -120,7 +120,9 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   const raised = BigInt(cause.netTotal);
   // A viewer whose money is USDC reads an XLM cause's card in dollars, never XLM (cause-amounts.ts causeCardDollars).
   const amounts = causeCardAmounts({ ...cause, asset }, prices, dollarsOnly);
-  const finished = status === "Released" || status === "Closed";
+  // Refunds open is over in every version: each contract takes gifts only while Funding, which never comes back, so one chip
+  // is always in one tab.
+  const finished = status === "Released" || status === "Closed" || status === "Refunds open";
   return {
     version: cause.version, asset, href, raised, finished, proofDocumented: cause.proofDocumented,
     reportId: id,
@@ -136,14 +138,14 @@ function publicCard(cause: OrganizerCause, handle: string, now: string, prices: 
   };
 }
 
-function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
+export function legacyCard(cause: LegacyCampaign, handle: string, now: string, prices: MarketPriceResult | null,
   rating?: { figure: string | null; count: number } | null, avatar?: string | null, donationsClosed = false, dollarsOnly = false): ProfileCause {
   // [C17] Once USDC is the default a D4 cause still in funding reads Closed: it takes no new donation.
   const status = d4CardStatus(cause, BigInt(now), { donationsClosed }) as PrototypeCause["status"];
   const href = `/campaigns?id=${encodeURIComponent(cause.id)}`;
   const raised = BigInt(cause.total);
   const amounts = causeCardAmounts({ netTotal: cause.total, goal: "0", goalUsdCents: null }, prices, dollarsOnly);
-  const finished = cause.state === "Closed" || cause.state === "Released";
+  const finished = cause.state === "Closed" || cause.state === "Released" || status === "Refunds open";
   return {
     version: "legacy", asset: "XLM", href, raised, finished,
     proofDocumented: !!cause.proofHash && (cause.approvals.length >= 2 || cause.state === "Released"),

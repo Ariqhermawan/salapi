@@ -29,8 +29,8 @@ export type PublicCauseOrganizer = {
   /** `reviews`: Cause v1 written reviews. `v2Reviews`: one row per app-confirmed Cause v2 or v3 rating, with its optional
    *  comment (lib/cause-v2-reviews.ts); null when they could not be read, absent from an older server. */
   /** `partial`: not every cause is shown (over the cap, or a deployment could not be read), so no overall rating.
-   *  `degraded`: a deployment could not be read [C11]; the screen offers Retry and the answer is never cached. */
-  profile?: { partial: boolean; degraded?: boolean; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null; v2Reviews?: OrganizerReview[] | null;
+   *  `degraded`: a deployment could not be read [C11]; the screen offers Retry and the answer is never cached. `unread`: which. */
+  profile?: { partial: boolean; degraded?: boolean; unread?: OrganizerCause["version"][]; now: string; causes: OrganizerCause[]; reviews: OrganizerReview[] | null; v2Reviews?: OrganizerReview[] | null;
     /** The Activity · Organizer feed (lib/organizer-activity.ts), profile scope only; null when it could not be read. */
     activity?: OrganizerActivityItem[] | null } | null;
   /** The organizer's public profile photo (`/api/public/account-photo/<wallet>?v=…`), or null for initials. */

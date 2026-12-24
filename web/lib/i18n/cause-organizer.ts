@@ -60,6 +60,7 @@ export const CAUSE_ORGANIZER_COPY = {
   // Step 2.
   "Who is it for?": ["Para kanino ito?", "Untuk siapa?", "Dành cho ai?"],
   "The one the help goes to. It can be a person, an organization or a community.": ["Ang makakatanggap ng tulong. Puwedeng tao, organisasyon o komunidad.", "Pihak yang akan menerima bantuan. Bisa perorangan, organisasi, atau komunitas.", "Người nhận hỗ trợ. Có thể là cá nhân, tổ chức hoặc cộng đồng."],
+  "Pick who the help goes to: a person, an organization or a community.": ["Piliin kung sino ang makakatanggap ng tulong: tao, organisasyon o komunidad.", "Pilih siapa yang menerima bantuan: perorangan, organisasi, atau komunitas.", "Chọn bên nhận hỗ trợ: cá nhân, tổ chức hoặc cộng đồng."],
   "Person": ["Tao", "Perorangan", "Cá nhân"],
   "Organization": ["Organisasyon", "Organisasi", "Tổ chức"],
   "Use at least 2 characters.": ["Kailangan ng at least 2 characters.", "Minimal 2 karakter.", "Tối thiểu 2 ký tự."],
@@ -288,7 +289,6 @@ export const CAUSE_ORGANIZER_COPY = {
   "The cause upload details changed. Select the files again.": ["Nagbago ang upload details. Piliin ulit ang mga file.", "Detail unggahan berubah. Pilih ulang file-nya.", "Thông tin tải lên đã thay đổi. Hãy chọn lại tệp."],
   "A cause file could not be uploaded. Try again.": ["Hindi ma-upload ang isang file. Subukan ulit.", "Ada file yang gagal diunggah. Coba lagi.", "Có một tệp không tải lên được. Hãy thử lại."],
   "Cause files could not be uploaded.": ["Hindi ma-upload ang mga file ng fundraiser.", "File galang dana gagal diunggah.", "Không tải lên được tệp của mục đích."],
-  "Set a Salapi username for your wallet before launching this cause.": ["Mag-set ng Salapi username para sa wallet mo bago i-launch ang fundraiser na ito.", "Buat username Salapi untuk wallet-mu dulu sebelum meluncurkan galang dana ini.", "Hãy đặt tên người dùng Salapi cho ví trước khi ra mắt mục đích này."],
 
   // Launched (source CreateLive26e) and the poster sheet.
   "Your cause is live": ["Live na ang fundraiser mo", "Galang danamu sudah LIVE", "Mục đích của bạn đã LIVE"],

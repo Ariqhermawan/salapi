@@ -300,10 +300,16 @@
 .progress span[data-active]::after { transform:scaleX(1); }
 .fieldLabel { display:block; margin:16px 0 6px; color:var(--sl-ink); font-size:16px; font-weight:500; letter-spacing:-.011em; line-height:24px; }
 .card h1 > label { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:inherit; }
-.fieldHint[data-tone="error"] { color:#fa7319; }
+/* An error is the warning ink where it is read (7:1 on the white card) and the orange where it is a border or an icon. */
+.fieldHint[data-tone="error"] { color:var(--sl-warning); }
 .fieldHint[data-tone="ok"] { color:#1fc16b; }
 .fieldHint[data-tone] svg { color:currentColor; }
-.card input[aria-invalid="true"],.stageBlock input[aria-invalid="true"] { border-color:#fa7319; }
+.fieldHint[data-tone="error"] svg { color:#fa7319; }
+.card :is(input,textarea)[aria-invalid="true"],.causeTypes[aria-invalid="true"] > .causeType,.photoAdd[data-tone="error"] { border-color:#fa7319 !important; }
+.card > .sub[data-tone="error"],.card > .hint[data-tone="error"],.card .kyc small[data-tone="error"] { color:var(--sl-warning); }
+.either { display:grid; }
+.either > span { grid-area:1 / 1; }
+.either > [data-off] { visibility:hidden; }
 .card[data-step="2"] > .sub + .beneficiaryKind { margin-top:0; }
 .card[data-step="2"] > .beneficiaryKind + .fieldLabel,.card[data-step="2"] > .fieldHint + .fieldLabel:first-of-type { margin-top:0; }
 
@@ -377,7 +383,8 @@
 .addItem { display:inline-flex; height:40px; align-items:center; gap:6px; margin-top:10px; padding:0 16px; border:0; border-radius:999px; background:var(--sl-tint); color:var(--sl-primary-ink); font:500 15px/20px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
 .addItem:active { scale:.97; }
 .budgetSum { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:12px 0 0; padding:12px 14px; border-radius:12px; background:var(--sl-success-tint); color:var(--sl-success-ink); font-size:14px; font-weight:500; line-height:20px; }
-.budgetSum[data-tone="error"] { background:var(--sl-warning-tint); color:var(--sl-warning-base); }
+.budgetSum:not([data-tone]) { background:var(--sl-surface-alt); color:var(--sl-sub); }
+.budgetSum[data-tone="error"] { background:var(--sl-warning-tint); color:var(--sl-warning); }
 .budgetSum > span { display:inline-flex; min-width:0; align-items:center; gap:6px; }
 .budgetSum strong { flex:none; font-weight:600; font-variant-numeric:tabular-nums; }
 .feeValue { margin-left:auto; color:var(--sl-primary-ink); font-size:18px; font-weight:500; line-height:24px; font-variant-numeric:tabular-nums; }

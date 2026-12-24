@@ -141,6 +141,118 @@ for (const locale of LOCALES) {
   });
 }
 
+// 24 Dec 2026: Continue on an unfinished step names the field instead of staying gray: that field is focused, its own line
+// says what it needs, and nothing on the page moves.
+for (const locale of LOCALES) {
+  test(`Continue on an empty Create step 1 opens the first missing field in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(SHORT);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL! }]);
+    await signedInCreate(page);
+    await open(page, page, ROUTES[0], locale, false);
+    const c = causeOrganizerCopy(locale), title = page.locator("#create-title"), story = page.locator("#create-story");
+    await title.fill("");
+    await story.fill("");
+    const card = page.locator('#app-content section[data-step="1"]');
+    const height = await card.evaluate(box => box.getBoundingClientRect().height);
+    await expect(page.locator('#app-content [aria-invalid="true"]'), "an empty field is no error before Continue").toHaveCount(0);
+
+    await page.locator(createCta).getByRole("button", { name: c("Continue"), exact: true }).click();
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAttribute("aria-invalid", "true");
+    await expect(title).toHaveAccessibleDescription(c("Use at least 3 characters."));
+    await expect(story).toHaveAttribute("aria-invalid", "true");
+    expect(await card.evaluate(box => box.getBoundingClientRect().height), "nothing moves").toBe(height);
+    await expect.poll(() => onePage(page), { message: `${locale} /create with its errors` }).toBe("ok");
+
+    await title.fill("Books for our reading room");
+    await expect(title).not.toHaveAttribute("aria-invalid", "true");
+  });
+}
+
+/** Opens a later step of Create, which is not one page, once its Continue can be pressed and its text is drawn. */
+async function openStep(page: Page, baseURL: string, step: number, locale: Locale) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL }]);
+  await signedInCreate(page);
+  await page.goto(`/create?step=${step}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const next = page.getByRole("button", { name: causeOrganizerCopy(locale)("Continue"), exact: true });
+  await expect(next).toBeEnabled({ timeout: 30_000 });
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  return next;
+}
+
+// The error of step 2 takes a hint's place, and is a line shorter in Tagalog at 360 px: the choices under it jumped 24 px.
+for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+  test(`Continue on an empty Create step 2 moves nothing in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(SHORT);
+    const next = await openStep(page, baseURL!, 2, locale), c = causeOrganizerCopy(locale);
+    const choices = page.locator("#beneficiary-kinds"), first = choices.getByRole("radio").first();
+    const places = () => page.locator('#app-content section[data-step="2"]').evaluate(card =>
+      [...card.querySelectorAll("p, label, input, textarea, button")].map(part => part.getBoundingClientRect().top - card.getBoundingClientRect().top));
+    await expect(choices).toHaveAccessibleDescription(c("The one the help goes to. It can be a person, an organization or a community."));
+    const before = await places();
+    await next.click();
+    await expect(first).toBeFocused();
+    await expect(choices).toHaveAttribute("aria-invalid", "true");
+    await expect(choices).toHaveAccessibleDescription(c("Pick who the help goes to: a person, an organization or a community."));
+    expect(await places(), "nothing moves when the error appears").toEqual(before);
+    await expect(page.locator("#beneficiary-kinds-hint"), "an ink that can be read on the white card, not the orange").toHaveCSS("color", "rgb(146, 64, 14)");
+    await first.click();
+    await expect(choices).not.toHaveAttribute("aria-invalid", "true");
+    expect(await places(), "nor when it goes").toEqual(before);
+  });
+}
+
+// Continue scrolls the form alone. On a computer it also moved the web layout's clipped window 7 px, with no way back.
+for (const [width, height, web] of [[1440, 900, true], [1280, 720, true], [390, 844, false]] as const) {
+  test.describe(`Create at ${width}x${height}`, () => {
+    test.use({ isMobile: !web, hasTouch: !web, viewport: { width, height } });
+    test("Continue opens the wrong link in the middle and moves nothing around the form", async ({ page, baseURL }) => {
+      if (web) await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+      const next = await openStep(page, baseURL!, 2, "en"), link = page.locator("#beneficiary-links"), heading = page.locator("#app-content h1").first();
+      await page.locator("#beneficiary-kinds").getByRole("radio").first().click();
+      await page.locator("#beneficiary-name").fill("Aling Nena");
+      await page.locator("#beneficiary-location").fill("Cebu, PH");
+      await link.fill("example.com");
+      const top = (await heading.boundingBox())!.y;
+      await next.click();
+      await expect(link).toBeFocused();
+      expect((await heading.boundingBox())!.y, "the screen's title stays where it is").toBe(top);
+      const box = (await link.boundingBox())!;
+      expect(box.y, "clear of the bars above").toBeGreaterThan(130);
+      expect(box.y + box.height, "clear of the bar below").toBeLessThan((await next.boundingBox())!.y - 40);
+    });
+  });
+}
+
+test("Create marks a budget that misses its goal at a price, and the photo tile while photos are missing", async ({ page, baseURL }) => {
+  await page.setViewportSize(SHORT);
+  let next = await openStep(page, baseURL!, 4, "en");
+  const cells = page.locator("#cause-budget-lines input");
+  if (!(await cells.count())) await page.getByRole("button", { name: "Add item", exact: true }).click();
+  for (const cell of await cells.all()) await cell.fill("");
+  await page.locator("#cause-goal").fill("300");
+  for (const [index, value] of ["Books", "10", "5"].entries()) await cells.nth(index).fill(value);
+  await next.click();
+  const price = cells.nth(2);
+  await expect(price).toBeFocused();
+  await expect(price).toHaveAttribute("aria-invalid", "true");
+  await expect(price).toHaveAccessibleDescription(/\$250\.00 short of the \$300\.00 goal/);
+  await expect(page.locator('#cause-budget-lines [aria-invalid="true"]'), "the name and the quantity are right").toHaveCount(1);
+  await price.fill("30");
+  await expect(price).not.toHaveAttribute("aria-invalid", "true");
+
+  next = await openStep(page, baseURL!, 3, "en");
+  const tile = page.locator("#cause-photo-add"), remove = page.locator('section[data-step="3"]').getByRole("button", { name: /^Remove / });
+  while (await remove.count()) await remove.first().click();
+  await expect(tile).not.toHaveCSS("border-top-color", "rgb(250, 115, 25)");
+  await next.click();
+  await expect(tile).toBeFocused();
+  await expect(tile).toHaveCSS("border-top-color", "rgb(250, 115, 25)");
+});
+
 // Create's step 1 with a started draft to continue: the offer is a button in the 48 px title row, so it adds no height
 // (owner decision 8, 10 Dec 2026); the title beside it wraps to two whole lines rather than end in an ellipsis or grow
 // the row; a polite status reads the offer out; and it opens the draft's own step 1. A 320 px phone (Indonesian and
@@ -234,7 +346,7 @@ const GIFT_ANSWERS: Record<string, unknown> = {
 };
 
 /** Answers the gift's Server Actions and the price read, in `locale`, with the harness wallet holding 70 USDC. */
-async function answerGift(page: Page, baseURL: string, locale: Locale) {
+async function answerGift(page: Page, baseURL: string, locale: Locale, answers: Record<string, unknown> = GIFT_ANSWERS) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.context().addCookies([{ name: LOCALE_COOKIE, value: locale, url: baseURL },
     { name: "salapi_e2e_balance", value: "1000000000", url: baseURL }, { name: "salapi_e2e_usdc", value: "700000000", url: baseURL }]);
@@ -246,7 +358,7 @@ async function answerGift(page: Page, baseURL: string, locale: Locale) {
     const manifest = process.env.E2E_SERVER_ACTION_MANIFEST
       ?? [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(file => existsSync(file))!;
     const name = (JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>)[request.headers()["next-action"]]?.exportedName ?? "";
-    const result = Object.hasOwn(GIFT_ANSWERS, name) ? GIFT_ANSWERS[name] : { ok: false, error: `Unexpected Server Action ${name}` };
+    const result = Object.hasOwn(answers, name) ? answers[name] : { ok: false, error: `Unexpected Server Action ${name}` };
     return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(result)}\n` });
   });
 }
@@ -276,6 +388,41 @@ for (const { locale, size } of GIFT_CASES) {
     await answerGift(page, baseURL!, locale);
     await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
     await giveOnePage(page, locale);
+  });
+}
+
+// An amount that does not fit says so under the figure, and that line, "Add money" under it and all, is part of the page:
+// "over your balance" takes two lines from $100.00 up, and scrolled a 360 x 640 phone (22 Dec 2026). A tall phone draws the
+// roomier sizes and scrolled as well, most at the first height that does (360 x 788, 390 x 764). No username is the longer text.
+const ROOMY = { width: 360, height: 740 };
+const ERROR_SIZES = [...PHONES, { width: 390, height: 664 }, { width: 360, height: 704 }, { width: 320, height: 712 }, ROOMY, { width: 390, height: 764 }, { width: 360, height: 788 }];
+for (const locale of [...LOCALES, "id", "vi"] as Locale[]) {
+  test(`Donate does not scroll over the balance or under $1 in ${locale}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(SHORT);
+    await answerGift(page, baseURL!, locale, { ...GIFT_ANSWERS, myHandle: null });
+    await page.context().addCookies([{ name: "salapi_e2e_usdc", value: "50000000000", url: baseURL! }]);
+    await page.goto("/donate/v3-90001", { waitUntil: "domcontentloaded", timeout: 45_000 });
+    const amount = page.getByTestId("cause-v2-donation-amount"), shortfall = page.locator('[data-shortfall="balance"]');
+    await expect(async () => {
+      await amount.fill("8250.50");
+      await expect(shortfall).toContainText("$5,000.00", { timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.getByTestId("cause-v2-claim-username")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("cause-v2-tip-pill")).toBeEnabled({ timeout: 30_000 });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const addMoney = page.locator('[data-shortfall="balance"] + button');
+    for (const size of ERROR_SIZES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => onePage(page), { message: `${locale} over the balance at ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
+      expect((await addMoney.boundingBox())!.height, "Add money is a 24 px target").toBeGreaterThanOrEqual(24);
+      await expect(shortfall, "smaller only where it would scroll").toHaveCSS("font-size", size === ROOMY ? "14px" : "13px");
+    }
+    await amount.fill("0.5");
+    await expect(shortfall).toHaveCount(0);
+    for (const size of ERROR_SIZES) {
+      await page.setViewportSize(size);
+      await expect.poll(() => onePage(page), { message: `${locale} under $1 at ${size.width}x${size.height}`, timeout: 10_000 }).toBe("ok");
+    }
   });
 }
 

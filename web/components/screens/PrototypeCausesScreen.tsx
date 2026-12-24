@@ -62,11 +62,11 @@ export function ReasonLine({ reason, organizer }: { reason: ForYouReason; organi
 const money = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const goalDisplay = (cause: PrototypeCause) => cause.targetDisplay ?? (cause.target > 0 ? money(cause.target) : null);
 export const percent = (cause: PrototypeCause) => cause.progressPercentOverride ?? (cause.target ? Math.round((cause.raised / cause.target) * 10_000) / 100 : 0);
-// Prototype `STATUS_TONE_ON_PHOTO` (causeStatus.ts). Scheduled and Refund available are live contract states the
-// prototype has none of: Scheduled reads like Paused (not taking donations yet), Refund available like Awaiting proof.
+// Prototype `STATUS_TONE_ON_PHOTO` (causeStatus.ts). Scheduled and Refunds open are live contract states the
+// prototype has none of: Scheduled reads like Paused (not taking donations yet), Refunds open like Awaiting proof.
 const STATUS_TONES: Record<PrototypeCause["status"], "info" | "warning" | "success" | "faded"> = {
   Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",
-  "Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",
+  "Proof approved": "success", "Refunds open": "warning", Released: "success", Closed: "faded",
 };
 const statusTone = (status: PrototypeCause["status"]) => STATUS_TONES[status] ?? "faded";
 

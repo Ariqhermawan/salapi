@@ -62,13 +62,13 @@ test("Home and Causes hold v5 beside v3 and v4 once it is listed, newest first; 
   assert.deepEqual((await withFetch(catalogs(() => answer(false, [row("7", 10)])), () => readPublicHomeCauses(signal()))).causes.length, 2);
 });
 
-test("a v5 cause that pays its donors back says Refund available, and nothing offers to give to it", async () => {
+test("a v5 cause that pays its donors back says Refunds open, and nothing offers to give to it", async () => {
   const view = giveView("open"), state = (state: typeof view.state, poolUnits: string) => causeV5CatalogCause({ ...view, state, poolUnits })?.state;
   assert.deepEqual([state("Open", "1"), state("Paused", "1"), state("Refunding", "1"), state("Refunding", "0"), state("Ended", "1"), state("Frozen", "1"), state("Closed", "0")],
     ["Funding", "Funding", "Refundable", "Closed", "Closed", "Closed", "Closed"]);
   const listed = catalogs(() => answer(true, [row("7", 10, { state: "Refundable" }), row("8", 5, { fundingDeadline: String(now) })])), causes = causesScreen(listed).screen;
   const cards = causes.catalogCauseViews(await causes.readCausesCatalog(signal(), { archive: false }), null).filter(cause => cause.id.startsWith("v5-"));
-  assert.deepEqual(cards.map(cause => [cause.id, cause.status, causeTakesGifts(cause)]), [["v5-8", "Closed", false], ["v5-7", "Refund available", false]]);
+  assert.deepEqual(cards.map(cause => [cause.id, cause.status, causeTakesGifts(cause)]), [["v5-8", "Closed", false], ["v5-7", "Refunds open", false]]);
   assert.deepEqual(donatePicks(cards), []);
   assert.ok((await withFetch(listed, () => readPublicHomeCauses(signal()))).causes.every(cause => cause.id !== "v5-7"), "Home lists only what takes gifts");
 });

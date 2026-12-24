@@ -216,7 +216,7 @@ test("card chips keep the prototype's fills with readable text", () => {
     assert.ok(css.includes(`.status[data-tone="${tone}"] { ${rule} }`), tone);
   const screen = read("../components/screens/PrototypeCausesScreen.tsx");
   assert.match(screen, /Funding: "info", Paused: "faded", Scheduled: "faded", "Awaiting proof": "warning", "In review": "faded",/);
-  assert.match(screen, /"Proof approved": "success", "Refund available": "warning", Released: "success", Closed: "faded",/);
+  assert.match(screen, /"Proof approved": "success", "Refunds open": "warning", Released: "success", Closed: "faded",/);
   // The rating on a card is the global OrganizerRating: the module must target it with :global to align it.
   assert.match(css, /\.byline > :global\(\.sl-organizer-rating\) \{ margin-left: auto; \}/);
 });

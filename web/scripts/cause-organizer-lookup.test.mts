@@ -191,6 +191,7 @@ test("one deployment failing on Stellar marks the profile degraded, keeps the ot
     release();
     const result = await first;
     assert.equal(result.profile?.degraded, true, failVerify);
+    assert.deepEqual(Array.from(result.profile?.unread ?? []), [failVerify], "and which one it was");
     assert.equal(result.profile?.partial, true, failVerify);
     assert.deepEqual(Array.from(result.profile?.causes ?? [], cause => cause.version).sort(),
       ["v1", "v2", "v3"].filter(version => version !== failVerify), `${failVerify}: the other deployments still render`);
@@ -210,6 +211,7 @@ test("v3 USDC causes join the organizer's history and rating, each deployment wi
   release();
   const resolved = await result;
   assert.equal(resolved.profile?.degraded, false);
+  assert.equal(resolved.profile?.unread?.length, 0);
   assert.equal(resolved.profile?.partial, false);
   assert.deepEqual(Array.from(resolved.profile?.causes ?? [], cause => `${cause.version}:${cause.asset}`).sort(),
     ["v1:XLM", "v2:XLM", "v3:USDC"]);
@@ -284,6 +286,8 @@ test("two Cause v5 causes with a wallet each are one organizer's, and what the c
   for (const change of [{ unlisted: true }, { state: "Frozen" }, { state: "Ended", donated: 0n }, { creator: "wallet-1" }, { creator: "wallet-1", causeWallet: "wallet-0" }, { token: "token" }, { id: 9n }])
     assert.deepEqual(await left(change), ["2"], JSON.stringify(change, (_, value) => typeof value === "bigint" ? String(value) : value as unknown));
   assert.deepEqual(await left({ state: "Ended" }), ["1", "2"], "one that raised something stays, as finished");
+  const refunds = await profileOf({ phase: "default", pinned: only, v5: () => ({ state: "Refunding", pool: 1n }) });
+  assert.equal(refunds.profile?.causes[0]?.state, "Refundable", "its card says refunds are open, as in the Causes list");
 });
 
 test("Stellar failing on Cause v5 alone keeps the earlier causes and says the profile is not whole", async () => {

@@ -621,7 +621,7 @@ test("KYC before a cause starts: step 2 and the launch lock only once Sumsub is 
   // Step 2: the page passes Sumsub's state; Continue waits for an approved check only when it is connected.
   assert.match(source("../app/create/page.tsx"), /kycRequired=\{kycReady\(\)\}/);
   const screen = source("../components/screens/PrototypeCreateCauseScreen.tsx");
-  assert.match(screen, /step === 2 \? validBeneficiary && \(!kycRequired \|\| kyc === "approved"\)/);
+  assert.match(screen, /step === 2 && kycRequired && kyc !== "approved" && "beneficiary-kyc"/);
   assert.match(screen, /gate=\{!live \? undefined : kycRequired \? "required" : "soon"\}/);
   assert.match(screen, /disabled=\{busy \|\| kyc === "loading" \|\| soon\}/);
   for (const phrase of ["Identity checks open soon. You can continue for now.",
