@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { causeCopy } from "../lib/i18n/cause-v42";
 import { organizerTipCopy } from "../lib/i18n/organizer-tip";
 import type { Locale } from "../lib/i18n/config";
+import { readyBar, tapThrough } from "./helpers";
 
 // The organizer Tip flow on the real /organizer/<handle>/tip route, against the harness organizer
 // (lib/server/e2eHarness.ts harnessTipOrganizer). Every Server Action is intercepted: nothing moves on Testnet.
@@ -157,7 +158,7 @@ test("a tip runs amount, review, receipt and back to the profile with no tab bar
   await review.getByRole("checkbox").click();
   await expect.poll(() => calls.prepare.at(-1)).toEqual([handle, "200000000", organizer, true]);
   await expect(review.getByRole("checkbox")).not.toBeChecked();
-  await page.getByRole("button", { name: "Confirm tip", exact: true }).click();
+  await readyBar(page).getByRole("button", { name: "Confirm tip", exact: true }).click();
   // Owner pick (POV 7 board G4, 13 Dec 2026): the donation's Thank you, worded for a tip, thanks the tipper by name.
   const thanks = main.getByTestId("tip-thanks");
   await expect(thanks.getByRole("heading", { level: 2 })).toHaveText("Thank you, @reader");
@@ -208,7 +209,7 @@ for (const locale of ["en", "tl", "id", "vi"] as const) {
     expect(await extraScroll(page)).toBe(0);
     expect(await roomAboveBar(page)).toBeGreaterThanOrEqual(8);
     await page.screenshot({ path: testInfo.outputPath(`tip-review-dark-${locale}.png`) });
-    await page.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
+    await readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true }).click();
     await expect(page.getByRole("button", { name: c("Done"), exact: true })).toBeVisible();
     await settled(page);
     expect(await clipped(page)).toEqual([]);
@@ -250,7 +251,7 @@ for (const locale of ["en", "id"] as const) {
       await page.screenshot({ path: testInfo.outputPath(`tip-usdc-review-${locale}-${size.width}x${size.height}.png`) });
     }
     await page.setViewportSize({ width: 393, height: 852 });
-    await page.getByRole("button", { name: c("Confirm tip"), exact: true }).click();
+    await readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true }).click();
     const thanks = main.getByTestId("tip-thanks");
     await expect(thanks).toContainText(c("Organizer · 98%"));
     await expect(thanks).toContainText(c("Gets {amount}", { amount: "$4.90" }));
@@ -288,6 +289,40 @@ for (const locale of ["tl", "vi"] as const) {
   });
 }
 
+test("one tap too many on the disaster relief sheet over Confirm tip sends nothing", async ({ page }) => {
+  const { calls, main, c } = await openTip(page, { usdc: true });
+  await main.locator("#tip-amount").fill("5");
+  await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
+  const confirm = readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true });
+  await expect(confirm).toBeEnabled();
+  await page.getByTestId("tip-review").locator('[data-tip-row="vault"] button').click();
+  const sheet = page.getByRole("dialog", { name: c("Disaster relief") });
+  await expect(sheet).toBeVisible();
+  await tapThrough(sheet.getByRole("button", { name: "Got it", exact: true }), c("Confirm tip"));
+  await expect(confirm).toBeEnabled();
+  expect(calls.confirm).toEqual([]);
+  await confirm.click();
+  await expect.poll(() => calls.confirm.length).toBe(1);
+});
+
+test("quick taps on Review tip send nothing, one on the review that was read does", async ({ page }) => {
+  await page.clock.install();
+  const { calls, main, c } = await openTip(page, { usdc: true });
+  await main.locator("#tip-amount").fill("5");
+  const next = page.getByRole("button", { name: c("Review tip"), exact: true }), confirm = page.getByRole("button", { name: c("Confirm tip"), exact: true });
+  await expect(next).toBeEnabled();
+  // The time stands still, so a slow computer taps as quickly as a finger.
+  await page.clock.pauseAt(Date.now() + 5_000);
+  await next.click();
+  await expect.poll(async () => { await page.clock.runFor(20); return confirm.isVisible(); }).toBe(true);
+  for (let tap = 0; tap < 3; tap++) await confirm.click();
+  await page.clock.resume();
+  await expect(readyBar(page)).toBeVisible();
+  expect(calls.confirm).toEqual([]);
+  await confirm.click();
+  await expect.poll(() => calls.confirm.length).toBe(1);
+});
+
 test("a tip's Review read for longer than its 2 minutes is prepared again, and a stale one is never confirmed", async ({ page }) => {
   await page.clock.install();
   let issued = 0, failing = false;
@@ -296,7 +331,7 @@ test("a tip's Review read for longer than its 2 minutes is prepared again, and a
   await main.locator("#tip-amount").fill("5");
   await page.getByRole("button", { name: c("Review tip"), exact: true }).click();
   const review = page.getByTestId("tip-review");
-  const confirm = page.getByRole("button", { name: c("Confirm tip"), exact: true });
+  const confirm = readyBar(page).getByRole("button", { name: c("Confirm tip"), exact: true });
   await expect(review).toBeVisible();
   // Read for 1:50: the same tip is prepared again without a word.
   await page.clock.runFor(110_000);

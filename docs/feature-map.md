@@ -77,9 +77,12 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 - **Cek:** jalur uang, username lama, penerima yang belum bisa menerima USDC. `e2e/send-usdc.spec.ts`, `e2e/receive.spec.ts`.
 
 ## 12. Isi saldo dan tarik dana
-- **Sebutan:** Top up, Add money, Withdraw. **Rute:** `/topup`, `/withdraw`, `/withdraw/success/[id]`.
+- **Sebutan:** Top up, Add money, Withdraw, ramp, mitra uji. **Rute:** `/topup`, `/withdraw`, `/withdraw/success/[id]`, status pesanan di `/topup/order/[id]` dan `/withdraw/order/[id]`.
 - **Berkas:** `components/screens/TopUpScreen.tsx`, `components/screens/UsdcFaucetScreen.tsx`, `components/screens/WithdrawScreen.tsx`, `components/screens/UsdcWithdrawScreen.tsx`.
-- **Cek:** semuanya Testnet, "Coming soon" tetap tidak bisa dipakai. `e2e/payment-channels.spec.ts`.
+- **Mata uang lokal (simulasi Testnet dengan Stellar test anchor):** `components/ramp/RampStart.tsx` (pilih mata uang, jumlah, cara), `components/ramp/RampOrderScreen.tsx` (status), `components/ramp/RampParts.tsx`, teks `lib/i18n/ramp.ts`. Server: `app/ramp-actions.ts`, `lib/server/rampOrders.ts` (pesanan dan satu-satunya pembayaran), `lib/server/rampAnchor.ts` (percakapan dengan mitra).
+- **Setelan:** `SALAPI_RAMP` (`lib/server/rampRollout.ts`): `off` memakai layar lama, `preview` hanya pemilik, `default` semua orang.
+- **Admin:** daftar pesanan di `admin.salapi.app/?section=ramp` (`lib/admin-ramp.ts`, `lib/server/adminRamp.ts`); yang macet lebih dari 30 menit atau gagal disebut di digest harian.
+- **Cek:** semuanya Testnet, "Coming soon" tetap tidak bisa dipakai, pesanan yang sama terbuka lagi sesudah muat ulang, dan satu penarikan tidak pernah dibayar dua kali. `e2e/payment-channels.spec.ts`, `scripts/ramp-orders.test.mts`, `scripts/provider-demo-flow.test.mts`.
 
 ## 13. Profil dan halaman penggalang
 - **Sebutan:** tab Profil, You, profil publik, organizer. **Rute:** `/you`, `/organizer/[username]`, `/ngo/[id]`.

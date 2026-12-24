@@ -39,6 +39,8 @@ type Props = {
   sub?: ReactNode;
   invalid?: boolean;
   off?: boolean;
+  /** Not to be changed for now, drawn as before. */
+  still?: boolean;
   /** The amount field's own validation: the default lets through what isAmountDraft allows. */
   accept?: (text: string) => boolean;
   /** The currency sign before the figure: "$" unless the screen types in another currency (K10). */
@@ -47,12 +49,12 @@ type Props = {
   local?: LocalCurrency | null;
 };
 
-export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, accept = isAmountDraft, symbol = "$", local = null }: Props) {
+export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, still, accept = isAmountDraft, symbol = "$", local = null }: Props) {
   const [typing, setTyping] = useState(false);
   const figure = amountInput(text, local, next => { if (accept(next)) onChange(next); });
   const input = useRef<HTMLInputElement>(null);
   return <Typing.Provider value={typing}>
-    <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || undefined}>
+    <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || still || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
       <AmountTapArea className={styles.figure} data-amount-row="" {...figure.row}>
         <span className={styles.dollar} aria-hidden>{symbol}</span>

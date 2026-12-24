@@ -10,7 +10,10 @@
 
 import type { Locale } from "./i18n/config.ts";
 import { formatXlmDisplay } from "./format-stroops-display.ts";
-import { marketCurrency, validateMarketPrices, type MarketPriceResult } from "./market-prices.ts";
+import { marketCurrency, validateMarketPrices, type ExtraCurrency, type MarketPriceResult } from "./market-prices.ts";
+
+/** What an estimate can be read in: the Currency setting, or a currency only Add money and Withdraw offer. */
+type MoneyLocale = Locale | ExtraCurrency;
 
 /** Units in one USDC cent (USDC has seven decimals). */
 export const USDC_UNITS_PER_CENT = 100_000n;
@@ -159,10 +162,12 @@ function priceRatio(price: unknown): Ratio | null {
   return numerator > 0n ? { numerator, denominator } : null;
 }
 
-const LOCAL_DISPLAY: Record<Exclude<Locale, "en">, { intl: string; decimals: 0 | 2; scale: bigint }> = {
+const LOCAL_DISPLAY: Record<Exclude<MoneyLocale, "en">, { intl: string; decimals: 0 | 2; scale: bigint }> = {
   tl: { intl: "en-PH", decimals: 2, scale: 100n },
   id: { intl: "id-ID", decimals: 0, scale: 1n },
   vi: { intl: "vi-VN", decimals: 0, scale: 1n },
+  eur: { intl: "en-IE", decimals: 2, scale: 100n },
+  sgd: { intl: "en-SG", decimals: 2, scale: 100n },
 };
 
 /**
@@ -170,22 +175,24 @@ const LOCAL_DISPLAY: Record<Exclude<Locale, "en">, { intl: string; decimals: 0 |
  * rounded half-up to that currency's display decimals in bigint math. English reads "$", which is exact (one USDC), so
  * there is no estimate to show and the result is null. Also null when the quote is unavailable or too old.
  */
-export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResult, locale: Locale, nowMs = Date.now()): string | null {
+export function formatUsdcLocal(value: bigint | string, prices: MarketPriceResult, locale: MoneyLocale, nowMs = Date.now()): string | null {
   const text = usdcUnitsToLocalText(value, prices, locale, nowMs);
   return text === null || locale === "en" ? null : `≈ ${formatLocalText(text, locale)}`;
 }
 
 /** A local amount's exact decimal text ("200000", "580.25") with the currency's sign and grouping, "Rp 200.000": the
  *  text goes to Intl as a string, so it never passes through a float. Display only. */
-export function formatLocalText(text: string, locale: Exclude<Locale, "en">): string {
+export function formatLocalText(text: string, locale: Exclude<MoneyLocale, "en">): string {
   const display = LOCAL_DISPLAY[locale];
-  return new Intl.NumberFormat(display.intl, { style: "currency", currency: marketCurrency(locale).toUpperCase(),
+  const shown = new Intl.NumberFormat(display.intl, { style: "currency", currency: marketCurrency(locale).toUpperCase(),
     minimumFractionDigits: display.decimals, maximumFractionDigits: display.decimals }).format(text as `${number}`);
+  // "$" is US dollars everywhere in the app.
+  return locale === "sgd" ? shown.replace("$", "S$$") : shown;
 }
 
 /** The USDC price in the reader's currency, as an exact ratio; null for English, an unusable quote or a price that is
  *  not above zero. `freshOnly` takes a fresh quote only: the rate a Send review locks (K10). */
-function localUsdcPrice(prices: MarketPriceResult, locale: Locale, nowMs: number, freshOnly: boolean): Ratio | null {
+function localUsdcPrice(prices: MarketPriceResult, locale: MoneyLocale, nowMs: number, freshOnly: boolean): Ratio | null {
   if (locale === "en" || !LOCAL_DISPLAY[locale]) return null;
   const checked = validateMarketPrices(prices, nowMs);
   if (checked.status === "unavailable" || freshOnly && checked.status !== "fresh") return null;
@@ -195,7 +202,7 @@ function localUsdcPrice(prices: MarketPriceResult, locale: Locale, nowMs: number
 /** A USDC amount in the reader's currency as plain decimal text ("184208", "580.25"), half-up to that currency's
  *  decimals in bigint math, with no sign or grouping: what the Send amount field holds when it flips to the local
  *  currency (K10). Null where `formatUsdcLocal` gives none. */
-export function usdcUnitsToLocalText(value: bigint | string, prices: MarketPriceResult, locale: Locale, nowMs = Date.now()): string | null {
+export function usdcUnitsToLocalText(value: bigint | string, prices: MarketPriceResult, locale: MoneyLocale, nowMs = Date.now()): string | null {
   const amount = units(value);
   const price = localUsdcPrice(prices, locale, nowMs, false);
   if (!price || locale === "en") return null;
@@ -219,7 +226,7 @@ export function usdCentsToText(cents: bigint): string {
  * later rate never changes what is sent. Null for English, text that is not a local amount above zero, more than an
  * i128 holds, or a quote that cannot be used (with `freshOnly`, any quote that is not fresh).
  */
-export function localTextToUsdcCents(text: unknown, prices: MarketPriceResult, locale: Locale, nowMs = Date.now(), freshOnly = false): bigint | null {
+export function localTextToUsdcCents(text: unknown, prices: MarketPriceResult, locale: MoneyLocale, nowMs = Date.now(), freshOnly = false): bigint | null {
   if (typeof text !== "string" || locale === "en" || !LOCAL_DISPLAY[locale]) return null;
   const display = LOCAL_DISPLAY[locale];
   const value = text.trim();

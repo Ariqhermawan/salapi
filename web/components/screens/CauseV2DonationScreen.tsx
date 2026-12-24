@@ -61,7 +61,7 @@ import { CauseDonorCommentButton } from "@/components/cause/CauseDonorComments";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
-import { PoweredBy } from "@/components/wallet/WalletKit";
+import { Guarded, PoweredBy } from "@/components/wallet/WalletKit";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { replaceInPlace } from "@/components/RouteMotion";
@@ -1071,7 +1071,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
     </div>
 
     {/* R8/R9: the bottom panel says what this tap pays, the tip included, above a Donate button as wide as the panel. */}
-    {frame && form && createPortal(<div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="">
+    {frame && form && createPortal(<Guarded on={!info && !tipOpen && !claiming} className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="">
       <div className={styles.payTotal}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
         <YouPay testId="cause-v2-you-pay" value={money(totalCents)} field={field} cents={totalCents} typing={typing} />
@@ -1079,7 +1079,7 @@ export default function CauseV2DonationScreen({ routeId: routeIdProp, campaign: 
       <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-confirm-donation"
         disabled={tooSmall || insufficient || busy || recovery !== "ready" || auth !== "signedIn" || spending.status !== "ready" || (usdcCause && !usdcLine) || handlePending || checking}
         aria-busy={busy || undefined} onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>
-    </div>, webDock ?? frame)}
+    </Guarded>, webDock ?? frame)}
 
     {frame && !showSending && !form && createPortal(<div className={source.ctaBar} data-solo="">
       {step === "amount" ? usdcBlocked ? <button type="button" className={`${source.btn} ${source.btnPrimary}`} data-testid="cause-v2-enable-usdc"

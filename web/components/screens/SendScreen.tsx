@@ -43,7 +43,7 @@ import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/Sen
 import WalletReceipt, { ReceiptRoute } from "@/components/wallet/WalletReceipt";
 import { useExitValue } from "@/lib/ui/useExitDelay";
 import TransferShareSheet from "@/components/wallet/TransferShareSheet";
-import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, walletStyles as kit } from "@/components/wallet/WalletKit";
+import { Card, CopyRow, CtaBar, EmptyState, FieldHint, ListRow, PoweredBy, WalletButton, WalletHeader, initials, shortAddress as walletShortAddress, usePressGuard, walletStyles as kit } from "@/components/wallet/WalletKit";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
 import { useWebView } from "@/components/WebView";
@@ -180,7 +180,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const addMoney = useAddMoney(() => ({ to, ...typed.carried }));
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
-  const reviewDialog = useRef<HTMLDialogElement>(null);
+  const reviewDialog = useRef<HTMLDialogElement>(null), reviewDock = useRef<HTMLDivElement>(null);
   const closeReview = useRef<HTMLButtonElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
   const reviewTitle = useId();
@@ -269,6 +269,8 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     (held, next) => held.recipient === next.recipient && held.handle === next.handle && held.photoUrl === next.photoUrl,
     !!(transferPhase || done || unresolved));
   const reviewShown = review !== null;
+  // Send lies about where Review transfer was: a second tap approves nothing, also after the figures changed.
+  const guard = usePressGuard(reviewDock, reviewOpen, review ? `${review.recipient.address} ${review.recipient.asset === "USDC" ? review.recipient.amountUnits : review.recipient.amountStroops}` : "");
   const captureAvailableBalance = useCallback((balance: AvailableBalance | null) => setLiveBalance(balance), []);
   const captureUsdc = useCallback((usdc: UsdcSpendingBalance | null) => setLiveUsdc(usdc), []);
   // "More than your balance of $X (≈ Y XLM).", or the reserve or the fee when that is what keeps it out of reach.
@@ -975,7 +977,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
                   {isLocalPreview ? <p className={styles.notice}>{m("Testnet forms use fixed demo conversion, not the CoinGecko market estimate. Review the exact XLM before confirming.")}</p> : null}
                   {err && reviewOpen ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
                 </div>
-          <div className={styles.reviewDock} data-testid="transfer-review-actions">
+          <div ref={reviewDock} className={styles.reviewDock} data-testid="transfer-review-actions" {...guard}>
             <div className={styles.actions}>
               <Btn kind="primary" disabled={pending || balanceChecking} loading={pending} onClick={doSend}>{isLocalPreview ? m("Confirm local demo") : m("Send")}</Btn>
             </div>

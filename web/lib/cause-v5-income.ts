@@ -34,6 +34,8 @@ export type CauseV5IncomeRow = {
   amount: bigint | null;
   forwardAttempts: number;
   forwardHash: string | null;
+  /** The Personal wallet's own transaction inside the sponsor's fee-bump; the same hash without a sponsor. */
+  forwardInnerHash: string | null;
   forwardSequence: bigint | null;
   forwardMaxTime: bigint | null;
   /** Milliseconds: when the claim landed, or when the send was saved while that is unknown. */

@@ -32,8 +32,8 @@ import { supabaseAdminConfigured } from "@/lib/supabase/env";
 const TABLE = "cause_v5_income_sends";
 /** bigint columns are read as text: PostgREST would send them as JSON numbers. */
 const COLUMNS = "id,owner_id,wallet_address,contract_id,campaign_id::text,practice,exchange,destination,memo,status,claim_hash,"
-  + "claim_max_time::text,claimed_before_units::text,claimed_at,amount_units::text,forward_attempts,forward_hash,forward_sequence::text,"
-  + "forward_max_time::text,created_at";
+  + "claim_max_time::text,claimed_before_units::text,claimed_at,amount_units::text,forward_attempts,forward_hash,forward_inner_hash,"
+  + "forward_sequence::text,forward_max_time::text,created_at";
 const STATUSES: readonly CauseV5IncomeStatus[] = ["claiming", "not_claimed", "held", "sending", "sent", "kept"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UNITS = /^(?:0|[1-9]\d{0,18})$/;
@@ -72,6 +72,7 @@ function rowOf(value: unknown): CauseV5IncomeRow {
     campaignId: units("campaign_id"), exchange: row.exchange, destination: text("destination"), memo: text("memo"), practice: row.practice, status,
     claimHash: text("claim_hash", HASH), claimMaxTime: units("claim_max_time"), claimedBefore: units("claimed_before_units"), amount: optional("amount_units"),
     forwardAttempts: row.forward_attempts, forwardHash: row.forward_hash === null ? null : text("forward_hash", HASH),
+    forwardInnerHash: row.forward_inner_hash === null ? null : text("forward_inner_hash", HASH),
     forwardSequence: optional("forward_sequence"), forwardMaxTime: optional("forward_max_time"), at,
   };
 }
@@ -140,16 +141,16 @@ async function settleOnce(row: CauseV5IncomeRow): Promise<CauseV5IncomeRow> {
     // A later claim raised that figure too, once this one was on record as failed. That record then tells it.
     return await organizerStepFailed(row.contractId, row.claimHash) ? closeClaim(row, { landed: false, at: 0 }) : row;
   }
-  const { forwardHash, forwardMaxTime, forwardSequence } = row;
-  if (row.status !== "sending" || forwardHash === null || forwardMaxTime === null || forwardSequence === null) return row;
-  // The Personal wallet pays other things too, so a used number says nothing about this payment: only its own hash does.
+  const { forwardHash, forwardInnerHash, forwardMaxTime, forwardSequence } = row;
+  if (row.status !== "sending" || forwardHash === null || forwardInnerHash === null || forwardMaxTime === null || forwardSequence === null) return row;
+  // The Personal wallet pays other things too, so a used number says nothing about this payment: only its own hashes do.
   // ponytail: a payment first looked up again after the RPC forgot it, whose number something else used and that Horizon
   // answers 404 for, stays "sending". The migration's header says how the owner frees it.
-  const outcome = await callOutcome(forwardHash, forwardMaxTime, async () => await readAccountSequence(row.walletAddress) >= forwardSequence);
+  const outcome = await callOutcome(forwardHash, forwardMaxTime, async () => await readAccountSequence(row.walletAddress) >= forwardSequence, forwardInnerHash);
   if (!outcome) return row;
   if (!outcome.landed) return moved(row, { status: "held" });
   // Activity then calls it a withdrawal, as one made from Home. It is only a label, so failing to save it changes nothing.
-  await recordWalletWithdrawalLabel({ ownerId: row.ownerId, walletAddress: row.walletAddress, hash: forwardHash });
+  await recordWalletWithdrawalLabel({ ownerId: row.ownerId, walletAddress: row.walletAddress, hash: outcome.hash });
   return moved(row, { status: "sent", forwarded_at: new Date(outcome.at).toISOString() });
 }
 

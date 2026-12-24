@@ -10,6 +10,7 @@ import { attachActivityContexts, markArchivedVaultRows, resolveActivityContextTi
 import { attachConfirmedWalletWithdrawals } from "./walletActivityWithdrawal";
 import { markSalapiGrants, readSalapiGrantTransactions } from "./walletActivityGrant";
 import { markCauseReturns, readCauseReturns } from "./walletActivityReturn";
+import { markRampDeposits, readRampDeposits } from "./walletActivityTopup";
 import { attachOrganizerTips } from "./organizerTips";
 import { activityValuesAtTime, withValuesAtTime } from "./marketPriceHistory";
 import { usdcForUser } from "./usdcRollout";
@@ -219,6 +220,8 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
       }).catch(() => (rows: WalletActivityItem[]) => rows),
       phaseRead.then(phase => activityValuesAtTime(userId, page.address, page.items, usdcForUser(userId, phase))).catch(() => null),
       readSalapiGrantTransactions(userId, page.address, page.items).catch(() => new Map<string, string>()),
+      // Money added through the payment partner is a top up, by this owner's own finished orders.
+      readRampDeposits(userId, page.address, page.items).catch(() => new Map<string, string>()),
     ]);
     // Keep a rejected lookup from being reported unhandled while the labels below are read (each one already falls back).
     lookups.catch(() => {});
@@ -229,8 +232,8 @@ async function ownedActivity(userId: string, cursor: unknown, detail?: NonNullab
       .catch(() => ({ items: withdrawals, withheld: new Set(withdrawals.filter(item => item.direction === "received" && !item.context && item.counterparty).map(item => item.counterparty as string)) }));
     // A receipt shows only the movement it opened, picked after the tip fold has seen the whole operation.
     const annotated = detail ? tipped.filter(item => item.id === detail.itemId) : tipped;
-    const [[identities, applyTitles, values, grants], phase] = await Promise.all([lookups, phaseRead]);
-    const titled = applyTitles(annotated);
+    const [[identities, applyTitles, values, grants, deposits], phase] = await Promise.all([lookups, phaseRead]);
+    const titled = applyTitles(markRampDeposits(annotated, deposits));
     // The vault this viewer's `/vault` shows, decided as that page decides it (lib/server/vaultViewer.ts) for the
     // verified user: CB76 for everyone while the rollout is off, so no row changes. Once it is the USDC vault, CB76's
     // rows open its archive.

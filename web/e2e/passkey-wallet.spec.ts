@@ -71,6 +71,11 @@ test("every step up to the last says what does not work yet, and money left behi
     await expect(page.getByRole("button", { name: t("finish") })).toBeDisabled();
     expect((await world(page)).signed).toEqual([]);
   }
+  // An order in a local currency is over in a moment, so trying again stays possible.
+  await open(page, { stage: "signer_added", master: master(), answers: { "master-prepare": { ok: false, issue: "local_order" } } });
+  await page.getByRole("checkbox").check();
+  await expect(page.getByRole("alert")).toHaveText(t("local_order"));
+  await expect(page.getByRole("button", { name: t("finish") })).toBeEnabled();
 });
 
 test("a linked passkey whose next step was lost goes on without a second prompt", async ({ page }) => {

@@ -1,7 +1,9 @@
 // D4 Send receipts (lib/server/transactionReceipts.ts): reconcile the oldest unresolved receipts every 10 minutes, so a
 // receipt whose response was lost, whose tab closed or whose server restarted is settled without anyone clicking. Vercel
-// Cron (web/vercel.json) sends the CRON_SECRET bearer itself. Read-only toward Stellar: it never signs or resubmits.
+// Cron (web/vercel.json) sends the CRON_SECRET bearer itself. Open orders of Add money and Withdraw
+// (lib/server/rampOrders.ts) are settled beside them. Read-only toward Stellar: it never signs a payment or resubmits one.
 import { timingSafeEqual } from "node:crypto";
+import { settleOpenRampOrders } from "@/lib/server/rampOrders";
 import { reconcileUnresolvedSendReceipts } from "@/lib/server/transactionReceipts";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +17,8 @@ export async function GET(request: Request) {
   const actual = Buffer.from(request.headers.get("authorization") ?? ""), expected = Buffer.from(`Bearer ${secret}`);
   if (new URL(request.url).search || actual.length !== expected.length || !timingSafeEqual(actual, expected))
     return Response.json({ ok: false, error: "Unauthorized." }, { status: 401, headers });
-  const sends = await reconcileUnresolvedSendReceipts(25);
-  return Response.json({ ok: sends.ok, sends: { checked: sends.checked, changed: sends.changed } }, { status: sends.ok ? 200 : 503, headers });
+  const [sends, orders] = await Promise.all([reconcileUnresolvedSendReceipts(25), settleOpenRampOrders(25)]);
+  const ok = sends.ok && orders.ok;
+  return Response.json({ ok, sends: { checked: sends.checked, changed: sends.changed }, orders: { checked: orders.checked, changed: orders.changed } },
+    { status: ok ? 200 : 503, headers });
 }

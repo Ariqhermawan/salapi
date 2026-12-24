@@ -9,6 +9,7 @@ import { launchedCauseCount } from "@/lib/server/accountDeletion";
 import { readAccountWallet } from "@/lib/server/accountWallet";
 import { noteActionFailure } from "@/lib/server/actionErrors";
 import { arisanGatheringContract } from "@/lib/server/arisanGatherings";
+import { rampOrderUnderWay } from "@/lib/server/rampOrders";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { readTestnetAccount, testnetUsdcBalance } from "@/lib/server/usdcWallet";
 import {
@@ -191,6 +192,8 @@ async function movable(): Promise<State | Refused> {
     if (!account || !testnetUsdcBalance(account).authorized) return refuse("usdc_off");
     const elsewhere = await moneyElsewhere(owner.address);
     if (elsewhere) return refuse(elsewhere);
+    // Last, because the reads above take a while: such an order is finished with the key Salapi holds.
+    if (await rampOrderUnderWay(owner.ownerId)) return refuse("local_order");
   } catch { return refuse("account_unread"); }
   return state;
 }

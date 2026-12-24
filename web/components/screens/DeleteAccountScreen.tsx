@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
 import { Btn } from "@/components/ui/kit";
+import { Guarded } from "@/components/wallet/WalletKit";
 import { accountCopy } from "@/lib/i18n/revamp-account";
 import { DELETE_ACCOUNT_EMAIL, deleteAccountCopy } from "@/lib/i18n/account-delete";
 import type { AccountDeletionCode } from "@/lib/server/accountDeletion";
@@ -72,7 +73,8 @@ export default function DeleteAccountScreen({ signedIn }: { signedIn: boolean })
     <BottomSheet open={asking} onClose={() => { if (!inFlight.current) setAsking(false); }} title={d.confirmTitle} closeLabel={d.cancel}>
       <div style={{ display: "grid", gap: 8 }}>
         <p className={styles.notice} style={{ marginTop: 0 }}>{d.confirmBody}</p>
-        <Btn kind="danger" onClick={confirm} disabled={pending} loading={pending}>{pending ? d.deleting : d.confirm}</Btn>
+        {/* It can lie where the button that asks was: a double tap deletes nothing. */}
+        <Guarded on={asking}><Btn kind="danger" onClick={confirm} disabled={pending} loading={pending}>{pending ? d.deleting : d.confirm}</Btn></Guarded>
         <Btn kind="secondary" disabled={pending} onClick={() => setAsking(false)}>{d.cancel}</Btn>
         {error ? <p role="alert" className={styles.notice}>{d.errors[error]}</p> : null}
       </div>

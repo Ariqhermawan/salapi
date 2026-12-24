@@ -21,8 +21,9 @@ function fits(kind: WalletSuccessKind, item: WalletActivityItem) {
   return kind === "send" ? item.context === undefined : item.counterparty !== USDC_WITHDRAWAL_FEE_WALLET;
 }
 
-/** A bare transaction hash names its payment operations through public Horizon; each is then read as the owner's. */
-async function paymentOperations(hash: string): Promise<string[] | null> {
+/** A bare transaction hash names its movements through public Horizon, as Activity ids: each classic payment, and each
+ *  transfer of a contract call (the payment partner's USDC arrives as one). Each is then read as the owner's. */
+async function transactionMovements(hash: string): Promise<string[] | null> {
   try {
     const url = new URL(`/transactions/${hash}/operations`, HORIZON);
     url.searchParams.set("limit", String(MAX_OPERATIONS));
@@ -31,8 +32,11 @@ async function paymentOperations(hash: string): Promise<string[] | null> {
     if (!response.ok) return null;
     const body = await response.json() as { _embedded?: { records?: unknown } };
     const records = Array.isArray(body?._embedded?.records) ? body._embedded.records as Record<string, unknown>[] : [];
-    return records.filter(record => record?.type === "payment" && typeof record.id === "string" && record.transaction_hash === hash)
-      .map(record => record.id as string).slice(0, MAX_OPERATIONS);
+    return records.flatMap(record => typeof record?.id !== "string" || record.transaction_hash !== hash ? []
+      : record.type === "payment" ? [`${hash}.${record.id}.payment`]
+        : record.type === "invoke_host_function" && Array.isArray(record.asset_balance_changes)
+          ? (record.asset_balance_changes as { type?: unknown }[]).flatMap((change, index) => change?.type === "transfer" ? [`${hash}.${record.id}.sac-${index}`] : [])
+          : []).slice(0, MAX_OPERATIONS);
   } catch { return null; }
 }
 
@@ -40,11 +44,11 @@ export async function readWalletSuccessReceipt(id: string, kind: WalletSuccessKi
   const direct = parseWalletActivityDetailId(id);
   const hash = /^[a-f0-9]{64}$/i.test(id) ? id.toLowerCase() : null;
   if (!direct && !hash) return { status: "missing" };
-  const operations = direct ? [direct.operationId] : await paymentOperations(hash!);
-  if (operations === null) return { status: "unavailable" };
+  const movements = direct ? [id] : await transactionMovements(hash!);
+  if (movements === null) return { status: "unavailable" };
   let unavailable = false;
-  for (const operationId of operations) {
-    const detail = direct ?? parseWalletActivityDetailId(`${hash}.${operationId}.payment`);
+  for (const movement of movements) {
+    const detail = direct ?? parseWalletActivityDetailId(movement);
     if (!detail) continue;
     const result = await currentWalletActivity(null, detail);
     if (!result.ok && result.code === "unauthenticated") return { status: "unauthenticated" };

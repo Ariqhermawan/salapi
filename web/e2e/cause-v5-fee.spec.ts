@@ -3,6 +3,7 @@ import { causeCopy } from "../lib/i18n/cause-v42";
 import { causeV5GiveCopy } from "../lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "../lib/i18n/cause-v5-refund";
 import { screenModules } from "./screen-modules";
+import { readyDonate, tapThrough } from "./helpers";
 
 // Ariq, 24 Dec 2026: a Cause v5 takes one Salapi fee of 2%, and nothing of it goes to the Disaster Vault. The donors' own
 // screens (Donate, Thank you, its poster, the refund) with the sample cause of the local preview: no server, account or wallet.
@@ -107,8 +108,20 @@ for (const locale of LOCALES) test(`one Salapi fee of 2% from Donate to the refu
 
 for (const locale of LOCALES) test(`a tip that can't be sent says so, and that the donation can go without it (${locale})`, async ({ page }) => {
   await open(page, locale, "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => ({ ok: false, code: 'invalid_tip' }) },");
-  await page.getByTestId("cause-v5-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.locator(".payPanel [role=alert]")).toHaveText(causeV5GiveCopy(locale)("The tip can't be sent right now, and nothing was sent. You can still donate without it."));
+});
+
+test("one tap too many on the tip sheet over Donate sends nothing", async ({ page }) => {
+  await open(page, "en", "/donate/v5-1?amount=25", "Donate", "initialAmount: '25', actions: { ...sample.giveActions(''), prepareGift: async () => { window.asked = (window.asked ?? 0) + 1; return { ok: false, code: 'invalid_tip' }; } },");
+  const asked = () => page.evaluate(() => (window as unknown as { asked?: number }).asked ?? 0);
+  await expect(readyDonate(page)).toBeEnabled();
+  await page.getByTestId("cause-v5-tip-pill").click();
+  await tapThrough(page.getByRole("dialog").getByRole("button", { name: "No tip" }), "Donate");
+  await expect(readyDonate(page)).toBeEnabled();
+  expect(await asked()).toBe(0);
+  await readyDonate(page).click();
+  await expect.poll(asked).toBe(1);
 });
 
 // The tab that gave shows its own gift at once: the lists read past their warm copies, and the cause page lists it as the
@@ -117,7 +130,7 @@ for (const [sample, as, donor] of [["", "shown", "@sampleuser"], ["", "anonymous
   test(`a confirmed gift is remembered for this tab's lists and its cause page (${as})`, async ({ page }) => {
     await open(page, "en", "/donate/v5-1?amount=25", "Donate", `initialAmount: '25', actions: sample.giveActions('${sample}'),`);
     if (as === "anonymous") await page.locator("#cause-v5-anonymous").click();
-    await page.getByTestId("cause-v5-confirm-donation").click();
+    await readyDonate(page).click();
     await expect(page.locator(`[data-state="${sample || "confirmed"}"]`)).toBeVisible();
     const kept = await page.evaluate(() => ["salapi.cause-v2-just-donated.v1", "salapi.catalog-fresh.v1"].map(key => JSON.parse(sessionStorage.getItem(key) ?? "null")));
     expect(kept[0]).toEqual({ ownerId: OWNER, campaignId: "v5-1", transactionHash: HASH, donor, grossStroops: "250000000", amountUsd: null,

@@ -272,7 +272,7 @@ test("wallet pages' words: every line in four languages, with the same blanks, a
   // Every screen that can meet a refusal looks its sentence up in SPONSOR_REFUSAL_COPY (spread into their dictionaries).
   for (const sentence of [PASSKEY_WALLET_ONLY, PASSKEY_SIGNATURE_NEEDED]) assert.equal(new Set([sentence, ...(SPONSOR_REFUSAL_COPY as Record<string, readonly string[]>)[sentence]]).size, 4, sentence);
   // What can't be undone is told before it: MoveWallet.tsx shows this on each step, the last one too.
-  assert.match(passkeyCopy("en")("notYetText"), /start a cause, use savings or Arisan, rate or take a refund from an old campaign, claim a username or delete your account/);
+  assert.match(passkeyCopy("en")("notYetText"), /start a cause, use savings or Arisan, top up or cash out in a local currency, rate or take a refund from an old campaign, claim a username or delete your account/);
   assert.doesNotMatch(passkeyCopy("en")("notYetText"), /withdraw/i, "Withdraw asks the passkey like Send");
 });
 
@@ -289,7 +289,7 @@ function world(t: { mock: { timers: { enable(options: { apis: ["Date"]; now: num
   const db = createMemorySupabase();
   db.memory.rows("wallets").push({ user_id: OWNER, public_key: G, custody: "server", signer_public_key: null, turnkey_sub_org_id: null, username: "maria" });
   const chain = { master: 1, weights: new Map<string, number>(), threshold: 0 };
-  const state = { signedIn: true, causes: 0, usdc: true, horizon: true, sent: [] as string[],
+  const state = { signedIn: true, causes: 0, usdc: true, order: "" as "" | "on its way" | "unread", horizon: true, sent: [] as string[],
     /** Money in contracts: a savings goal, Arisan rooms, old campaigns newest first; `unread` names a contract that doesn't answer. */
     saved: null as bigint | null, rooms: [] as { status: string; locked: bigint }[], old: { D4: [], D5: [] } as Record<string, OldCampaign[]>, unread: "",
     /** What the network does with the next transaction: takes it, takes it but the answer is lost, or drops it. */
@@ -311,6 +311,7 @@ function world(t: { mock: { timers: { enable(options: { apis: ["Date"]; now: num
       "@/lib/server/userWallet": { getAuthenticatedSigner: async () => ({ publicKey: G, secret: "server-key", demo: false }) },
       "@/lib/server/usdcWallet": { readTestnetAccount: async () => ({}), testnetUsdcBalance: () => ({ authorized: state.usdc }) },
       "@/lib/server/arisanGatherings": { arisanGatheringContract: (kind: string) => kind === "installments" ? null : kind },
+      "@/lib/server/rampOrders": { rampOrderUnderWay: async () => { if (state.order === "unread") throw new Error("unread"); return state.order === "on its way"; } },
       "@/lib/server/stellar": {
         sc: { addr: (value: string) => value, u32: (value: number) => value, u64: (value: bigint) => value },
         smartSavingsId: () => "SAVINGS", arisanRoomsV42Id: () => null, donationCampaignId: () => "D4", recurringCampaignId: () => "D5",
@@ -475,6 +476,7 @@ test("who may move: not while money sits where a passkey can't take it out, and 
   const start = async () => { const answer = await steps.startPasskeySetup(); return answer.ok ? "ok" : answer.issue; };
   state.saved = 1n; assert.equal(await start(), "savings");
   state.saved = 0n; assert.equal(await start(), "ok", "an empty goal holds nothing");
+  state.order = "on its way"; assert.equal(await start(), "local_order"); state.order = "unread"; assert.equal(await start(), "account_unread"); state.order = "";
   for (const [status, issue] of [["Open", "arisan"], ["Active", "arisan"], ["Done", "ok"], ["Dissolved", "ok"]] as const) {
     state.rooms = [{ status: "Active", locked: 0n }, { status, locked: 5n }];
     assert.equal(await start(), issue, status);

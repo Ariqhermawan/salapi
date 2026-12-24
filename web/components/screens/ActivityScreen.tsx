@@ -397,7 +397,7 @@ export default function ActivityScreen() {
       : kind === "vault" || context?.type === "disaster-payout" ? <Image className={styles.activityPig} src="/prototype-ui/disaster-vault-funded-288.webp" alt="" width={30} height={30} />
         : campaignCover ? <Image className={styles.activityPurposeCover} src={campaignCover} alt="" width={30} height={30} />
           : rowCover ? <MediaImg className={styles.activityPurposeCover} {...coverProps} aria-hidden="true" />
-            : <span aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
+            : <span aria-hidden="true">{kind === "donation" ? <RiHandHeartLine size={16} aria-hidden="true" /> : kind === "topup" ? <RiWalletLine size={16} aria-hidden="true" /> : <RiGroupLine size={16} aria-hidden="true" />}</span>
       : counterparty ? kind === "withdrawal" || kind === "topup" ? <span aria-hidden="true"><RiWalletLine size={16} aria-hidden="true" /></span>
         : <AccountAvatar name={counterpartName.replace(/^@/, "")} photoUrl={counterpartIdentity?.photoUrl ?? null} size={30} alt={h("photo", { name: counterpartName })} /> : null;
     return { context, kind, rowCover, counterpartIdentity, hiddenTipper, purpose, identitySide, identityName, coverProps, picture };

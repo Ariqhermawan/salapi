@@ -148,6 +148,9 @@ export type DigestStats = {
   reports: { received: number; open: number; held: HeldPayout[] | null } | null;
   /** Identity checks: passed and sent back in the window, and under review for more than 24 hours now. Counts only. */
   verifications: { approved: number; retry: number; waiting: number } | null;
+  /** Orders of Add money and Withdraw (lib/server/adminRamp.ts): open for more than 30 minutes now, failed in the window, and
+   *  how many of those failed after their USDC left. Left out while there is no such table. */
+  ramp?: { stuck: number; failed: number; paidOut: number } | null;
 };
 
 const NA = "belum tersedia";
@@ -175,6 +178,10 @@ function attention(stats: DigestStats): string[] {
     lines.push("🟠 Saldo sponsor gas di bawah 2.000 XLM. Pendaftaran baru berhenti di 1.000 XLM: isi ulang akunnya.");
   if (stats.grants && stats.grants.failed > 0) lines.push(`🔴 ${num(stats.grants.failed)} grant USDC gagal dan perlu dicek (runbook grant).`);
   if (stats.treasury === "unreadable") lines.push("🔴 Treasury USDC tidak terbaca.");
+  const ramp = stats.ramp;
+  if (ramp === null) lines.push(`⚪ Isi saldo &amp; Tarik dana: ${NA}.`);
+  else if (ramp && (ramp.stuck || ramp.failed)) lines.push(`${ramp.paidOut ? "🔴" : "🟠"} <a href="https://admin.salapi.app/?section=ramp">Isi saldo &amp; Tarik dana</a>: ${
+    num(ramp.stuck)} macet lebih dari 30 menit · ${num(ramp.failed)} gagal${ramp.paidOut ? ` (${num(ramp.paidOut)} sesudah USDC keluar)` : ""}.`);
   return lines;
 }
 

@@ -82,6 +82,8 @@ test("page paths drop query strings and hashes, and redact personal segments", (
     ["/send/success/123", "/send/success/:id"],
     ["/topup/gcash/amount", "/topup/gcash/:id"],
     ["/topup/success/77", "/topup/success/:id"],
+    ["/topup/order/0f8fad5b-d9cb-469f-a165-70867728950e?next=%2Fhome", "/topup/order/:id"],
+    ["/withdraw/order/0f8fad5b-d9cb-469f-a165-70867728950e", "/withdraw/order/:id"],
     ["/arisan/room-8812", "/arisan/:id"],
     ["/arisan/new", "/arisan/new"],
     ["/arisan/scheduled/42", "/arisan/scheduled/:id"],

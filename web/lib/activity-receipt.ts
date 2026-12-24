@@ -4,6 +4,7 @@ import { receiptCopy, type ActivityReceiptKey } from "./i18n/activity-receipts.t
 import { circleDisplayTitle } from "./i18n/circles-content.ts";
 import { seedCauseTitle } from "./i18n/cause-seed-content.ts";
 import type { WalletActivityItem } from "./wallet-activity";
+import { RAMP_PARTNER_NAME } from "./ramp.ts";
 
 // One confirmed movement as the prototype's Activity card and receipt name it (cardFace and
 // ReceiptView): the kind word, the receipt's title, and the other side's name. Only the verified
@@ -24,7 +25,7 @@ export function receiptKind(receipt: WalletActivityItem): ReceiptKind {
     case "savings-withdrawal": return "savingsWithdrawal";
     case "wallet-withdrawal": return "withdrawal";
   }
-  return receipt.kind === "account-created" && receipt.direction === "received" ? "topup" : "transfer";
+  return receipt.direction === "received" && (receipt.kind === "account-created" || receipt.topup) ? "topup" : "transfer";
 }
 
 const CARD_KIND: Record<Exclude<ReceiptKind, "transfer">, ActivityReceiptKey> = {
@@ -37,21 +38,21 @@ const TITLE: Record<Exclude<ReceiptKind, "transfer">, ActivityReceiptKey> = {
   savingsDeposit: "titleSavingsDeposit", savingsWithdrawal: "titleSavingsWithdrawal",
 };
 
-/** "Donated", "Sent", "Received", "Contributed", "Deposit", "Refund", "Payout", "Top up", "Withdraw". */
+/** "Donated", "Sent", "Received", "Contributed", "Deposit", "Refund", "Payout", "Top up", "Add money", "Withdraw". */
 export function cardKindLabel(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
   const t = receiptCopy(locale);
   if (kind === "transfer" && receipt.grant) return t("kindGrant");
   if (kind === "transfer" && receipt.tip) return t("kindTip");
   if (kind === "transfer") return t(receipt.direction === "received" ? "kindReceived" : "kindSent");
-  return t(CARD_KIND[kind]);
+  return t(kind === "topup" && receipt.topup ? "kindAddMoney" : CARD_KIND[kind]);
 }
 
 /** The receipt's top bar: "Received", "Sent", "Donation", "Vault contribution", "Room deposit", … A plain transfer is
  *  titled by its direction, as its Activity card (owner decision, 10 Dec 2026: no longer "Transfer"). */
 export function receiptTitle(receipt: WalletActivityItem, locale: Locale): string {
   const kind = receiptKind(receipt);
-  if (kind !== "transfer") return receiptCopy(locale)(TITLE[kind]);
+  if (kind !== "transfer") return receiptCopy(locale)(kind === "topup" && receipt.topup ? "titleAddMoney" : TITLE[kind]);
   return receipt.tip && !receipt.grant ? receiptCopy(locale)("titleTip") : cardKindLabel(receipt, locale);
 }
 
@@ -65,9 +66,11 @@ export function anonymousTip(receipt: Pick<WalletActivityItem, "direction" | "ti
 
 /** The cause, vault, room or pool a movement is about, or null for a plain transfer, top up or
  *  withdrawal, whose other side is a wallet. A verified Circles link uses its translated title.
- *  Salapi's USDC sign-up grant is about Salapi, never the treasury's wallet. */
+ *  Salapi's USDC sign-up grant is about Salapi, never the treasury's wallet; money added through the payment partner is
+ *  about that partner, never its wallet. */
 export function purposeName(receipt: WalletActivityItem, locale: Locale): string | null {
   if (receipt.grant && !receipt.context) return SALAPI_GRANT_SENDER;
+  if (receipt.topup && !receipt.context) return RAMP_PARTNER_NAME;
   const context = receipt.context;
   if (!context || context.type === "wallet-withdrawal") return null;
   const h = activityCopy(locale);

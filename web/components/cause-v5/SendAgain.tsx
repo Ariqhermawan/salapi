@@ -75,7 +75,7 @@ export default function SendAgain<Task extends string>({ title, note, labelledBy
   const wrong = sending ? null : problem ?? (over === "late" ? "expired" : null);
   return <>
     <WalletButton busy={asking && !open} disabled={busy !== null} onClick={() => void ask()}>{t("Send again")}</WalletButton>
-    <WalletSheet open={open && review !== null} title={title} labelledBy={labelledBy} closeLabel={t("Close")} closeDisabled={sending || asking} onClose={() => setOpen(false)}
+    <WalletSheet open={open && review !== null} title={title} labelledBy={labelledBy} step={review?.intentId} closeLabel={t("Close")} closeDisabled={sending || asking} onClose={() => setOpen(false)}
       footer={review && (sending || !over) ? <WalletButton busy={sending} onClick={() => void send(review.intentId)}>{sending ? t("Sending…") : t("Send {amount} to {ex}", { amount, ex })}</WalletButton>
         : <WalletButton busy={asking} onClick={() => void ask()}>{t("Try again")}</WalletButton>}>
       {review ? <div className={styles.sheet}>

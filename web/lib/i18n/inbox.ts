@@ -13,6 +13,8 @@ export const INBOX_COPY = {
   "{amount} released to you": ["Na-release na sa iyo ang {amount}", "{amount} sudah dicairkan ke kamu", "{amount} đã được giải ngân cho bạn"],
   "You received {amount} for disaster relief": ["Nakatanggap ka ng {amount} para sa tulong sa sakuna", "Kamu dapat {amount} untuk bantuan bencana", "Bạn đã nhận {amount} cho cứu trợ thiên tai"],
   "Your withdrawal of {amount} was confirmed": ["Confirmed na ang {amount} na withdrawal mo", "Tarik dana {amount} kamu sudah dikonfirmasi", "Lệnh rút {amount} của bạn đã được xác nhận"],
+  // The same through the payment partner, under the name of its screen (`topup`).
+  "You added {amount}": ["Nag-top up ka ng {amount}", "Isi saldo {amount} sudah masuk", "Nạp tiền thành công {amount}"],
   "Top up of {amount} credited": ["Pasok na ang {amount} na top up mo", "Isi saldo {amount} sudah masuk", "Nạp tiền thành công {amount}"],
   // Salapi's USDC sign-up grant (usdc_grants).
   "Salapi added {amount} to your wallet": ["May {amount} ka mula sa Salapi sa wallet mo", "Salapi menambahkan {amount} ke wallet kamu", "Salapi đã tặng {amount} vào ví của bạn"],

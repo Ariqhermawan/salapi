@@ -9,8 +9,11 @@ export const QUOTE_RENEW_MARGIN_MS = 20_000;
 const MAX_FUTURE_SKEW_MS = 60_000;
 export const MARKET_CURRENCIES = ["usd", "php", "idr", "vnd"] as const;
 export type MarketCurrency = (typeof MARKET_CURRENCIES)[number];
+/** Only Add money and Withdraw read these. A quote without them (an older cached copy) stays valid. */
+export const EXTRA_CURRENCIES = ["eur", "sgd"] as const;
+export type ExtraCurrency = (typeof EXTRA_CURRENCIES)[number];
 export type AssetQuote = {
-  prices: Record<MarketCurrency, number>;
+  prices: Record<MarketCurrency, number> & Partial<Record<ExtraCurrency, number>>;
   /** CoinGecko's asset timestamp, in Unix seconds. */
   updatedAt: number;
 };
@@ -36,15 +39,19 @@ function validTimestamp(value: unknown, nowMs: number): value is number {
     && value * 1000 <= nowMs + MAX_FUTURE_SKEW_MS;
 }
 
+const usablePrice = (price: unknown): price is number => typeof price === "number" && Number.isFinite(price) && price > 0;
+
+/** The prices out of a quote or CoinGecko's answer: every main currency, or null, and the extras it has. */
+export function pickPrices(raw: Record<string, unknown>): AssetQuote["prices"] | null {
+  if (!MARKET_CURRENCIES.every(currency => usablePrice(raw[currency]))) return null;
+  return Object.fromEntries([...MARKET_CURRENCIES, ...EXTRA_CURRENCIES.filter(currency => usablePrice(raw[currency]))]
+    .map(currency => [currency, raw[currency]])) as AssetQuote["prices"];
+}
+
 function assetQuote(value: unknown, nowMs: number): AssetQuote | null {
   if (!record(value) || !record(value.prices) || !validTimestamp(value.updatedAt, nowMs)) return null;
-  const prices = {} as Record<MarketCurrency, number>;
-  for (const currency of MARKET_CURRENCIES) {
-    const price = value.prices[currency];
-    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
-    prices[currency] = price;
-  }
-  return { prices, updatedAt: value.updatedAt };
+  const prices = pickPrices(value.prices);
+  return prices && { prices, updatedAt: value.updatedAt };
 }
 
 /** Recheck freshness on every use, including cached browser/server quotes. */
@@ -87,8 +94,10 @@ export function isSupersededQuote(incoming: AvailableMarketPrices, held: unknown
   return !(incoming.status === "fresh" && current.status !== "fresh");
 }
 
-export function marketCurrency(locale: Locale): MarketCurrency {
-  return { en: "usd", tl: "php", id: "idr", vi: "vnd" }[locale] as MarketCurrency;
+export function marketCurrency(locale: Locale): MarketCurrency;
+export function marketCurrency(locale: Locale | ExtraCurrency): MarketCurrency | ExtraCurrency;
+export function marketCurrency(locale: Locale | ExtraCurrency): MarketCurrency | ExtraCurrency {
+  return ({ en: "usd", tl: "php", id: "idr", vi: "vnd", eur: "eur", sgd: "sgd" } as const)[locale];
 }
 
 /** Display-only estimate. USDC can deviate from USD; never assume a 1:1 rate. */

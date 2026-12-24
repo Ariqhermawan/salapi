@@ -1,7 +1,7 @@
 import "server-only";
 import { isLocalPreview } from "@/lib/local-preview";
 import {
-  MARKET_CURRENCIES, QUOTE_FRESH_AGE_MS, QUOTE_REFRESH_MS, QUOTE_RENEW_MARGIN_MS, isSupersededQuote, quoteRenewInMs,
+  QUOTE_FRESH_AGE_MS, QUOTE_REFRESH_MS, QUOTE_RENEW_MARGIN_MS, isSupersededQuote, pickPrices, quoteRenewInMs,
   validateMarketPrices,
   type AvailableMarketPrices, type AssetQuote, type MarketPriceResult,
 } from "@/lib/market-prices";
@@ -21,7 +21,7 @@ const CACHE_BYPASS_MIN_INTERVAL_MS = 60_000;
  */
 const MIN_REREAD_MS = 10_000;
 const MAX_RESPONSE_BYTES = 16_384;
-const PRICE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=stellar%2Cusd-coin&vs_currencies=usd%2Cphp%2Cidr%2Cvnd&include_last_updated_at=true&precision=full";
+const PRICE_URL = "https://api.coingecko.com/api/v3/simple/price?ids=stellar%2Cusd-coin&vs_currencies=usd%2Cphp%2Cidr%2Cvnd%2Ceur%2Csgd&include_last_updated_at=true&precision=full";
 let configuredKey = "";
 let cached: AvailableMarketPrices | null = null;
 let refreshAfter = 0;
@@ -36,14 +36,8 @@ function unavailable(reason: "not-configured" | "provider-unavailable" | "previe
 function providerAsset(value: unknown): AssetQuote | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  const prices = {} as AssetQuote["prices"];
-  for (const currency of MARKET_CURRENCIES) {
-    const price = raw[currency];
-    if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return null;
-    prices[currency] = price;
-  }
-  if (typeof raw.last_updated_at !== "number") return null;
-  return { prices, updatedAt: raw.last_updated_at };
+  const prices = pickPrices(raw);
+  return prices && typeof raw.last_updated_at === "number" ? { prices, updatedAt: raw.last_updated_at } : null;
 }
 
 function lastKnown(nowMs: number, failed = false): MarketPriceResult {

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyBar } from "./helpers";
 
 // Finishing a flow must leave none of its steps behind Back (prototype: `replace: true` at every hand-off,
 // `comeBack`, `useBack`). Each test opens the flow from an entry screen with client navigations, finishes it, then
@@ -121,7 +122,7 @@ for (const how of ["Done", "browser Back"] as const) {
     await main.getByLabel("Amount · USD", { exact: true }).fill("1.00");
     await main.getByLabel("To", { exact: true }).fill("imam");
     await page.getByRole("button", { name: "Review transfer", exact: true }).click();
-    await main.getByRole("button", { name: "Send", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
     const receipt = main.getByRole("article", { name: "Transfer receipt details" });
     await expect(receipt).toBeVisible();
     if (how === "Done") await page.getByRole("button", { name: "Done", exact: true }).click();

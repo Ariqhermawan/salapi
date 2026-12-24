@@ -78,7 +78,7 @@ test("Add money keeps the form once and comes back by popping to the marked scre
   assert.deepEqual(opened.router.calls.slice(1), ["replace:/app"]);
 });
 
-function successModule(options: { items: WalletActivityItem[]; code?: "unauthenticated" | "unavailable"; operations?: { id: string; type: string; transaction_hash: string }[] }) {
+function successModule(options: { items: WalletActivityItem[]; code?: "unauthenticated" | "unavailable"; operations?: { id: string; type: string; transaction_hash: string; asset_balance_changes?: { type: string }[] }[] }) {
   const exports = {} as typeof import("../lib/server/walletSuccessReceipt.ts");
   const reads: string[] = [];
   runInNewContext(compile("../lib/server/walletSuccessReceipt.ts"), {
@@ -131,6 +131,15 @@ test("a withdrawal receipt by hash is the payment to the destination, never Sala
   assert.equal(result.status, "ok");
   assert.equal(result.status === "ok" && result.receipt.counterparty, destination);
   assert.deepEqual(withdrawal.reads, [fee, operation]);
+});
+
+test("money added through the payment partner opens by its hash: the contract transfer to this wallet", async () => {
+  const topup = successModule({
+    operations: [{ id: operation, type: "invoke_host_function", transaction_hash: hash, asset_balance_changes: [{ type: "mint" }, { type: "transfer" }] }],
+    items: [item({ id: `${operation}:sac:1`, direction: "received", kind: "soroban-transfer", counterparty: feeWallet, topup: true })],
+  });
+  const result = await topup.readWalletSuccessReceipt(hash, "topup");
+  assert.equal(result.status, "ok"); assert.deepEqual(topup.reads, [operation]);
 });
 
 function gateModule(options: { configured: boolean; user?: { id: string } | null; error?: Error; throws?: Error }) {

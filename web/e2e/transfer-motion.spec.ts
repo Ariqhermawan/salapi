@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect, type Page, type TestInfo } from "@playwright/test";
+import { readyBar } from "./helpers";
 
 // Rendered motion checks use intercepted action responses. They never submit a
 // transfer, authenticate a real account, or claim a fixture is on-chain proof.
@@ -72,7 +73,7 @@ test("Send confirm stays in accessible animated pending state until the mocked s
     await expect(reviewAmount).toBeEnabled();
     await reviewAmount.click();
     await expect(main.getByRole("article", { name: "Transfer review details" })).toBeVisible();
-    await main.getByRole("button", { name: "Send", exact: true }).click();
+    await readyBar(page).getByRole("button", { name: "Send", exact: true }).click();
 
     const waiting = main.locator('[role="status"][aria-live="polite"]');
     await expect.poll(() => calls.confirm).toBe(1);

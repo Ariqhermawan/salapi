@@ -176,7 +176,7 @@ test("a guest gets no donation frame: the amount, then Sign in to donate, which 
 test("the money screens' web layout waits for the cookie and a computer, and moves no money of its own", () => {
   const kit = read("../components/wallet/WalletKit.tsx");
   assert.match(kit, /return useWebView\(\) \? \{ "data-web-wide": "", "data-web-money": "" \} : undefined;/);
-  assert.match(kit, /\{web \? <div className=\{styles\.webChoice\} data-web-only="">\{list\}<Doodle \/><\/div> : null\}/);
+  assert.match(kit, /\{web \? <div className=\{styles\.webChoice\} data-web-only="">\{list\}\{phone \? null : <Doodle \/>\}<\/div> : null\}/);
   for (const [file, rule] of [["../components/wallet/WalletKit.module.css", /^ {2}(:global\(html\[data-view="web"\]\) |\.webChoice )/],
     ["../components/screens/SendRevamp.module.css", /^ {2}:global\(html\[data-view="web"\]\) /],
     ["../components/screens/ReceiveScreen.module.css", /^ {2}:global\(html\[data-view="web"\]\) \[data-web-money\] /]] as const) {

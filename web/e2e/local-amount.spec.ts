@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { readyDonate } from "./helpers";
 
 // K10 past Send (Ariq, 22 Dec 2026): Donate, tips and the Vault are typed in the Currency setting too. The local amount is
 // only how it is typed: the dollars on the pay line are what the server is given, exactly, and what the donor is told.
@@ -111,7 +112,7 @@ test("Donate typed in IDR: Rp 200.000 at Rp 16.000 pays, and tells the server, e
   await expect(page.getByText(/Rp\s16\.000/).first()).toBeVisible();
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeDisabled();
   await field.fill("200000");
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   expect(sent("causeV2PrepareDonation")).toEqual([["v3-90001", "12.50"]]);
   expect(sent("causeV2ConfirmDonation")).toHaveLength(1);
@@ -206,7 +207,7 @@ test("a rate over 2 minutes old is never paid with: Donate asks for a fresh one,
   let quote: Quote = { age: 200 };
   const { field, sent } = await open(page, baseURL, "donate", { currency: "id", quote: () => quote });
   await type(field, "200000", "200.000");
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect(page.getByText("A fresh CoinGecko quote is unavailable.", { exact: true })).toBeVisible();
   expect(sent("causeV2PrepareDonation")).toEqual([]);
   // The digits still mean rupiah, and a fresh rate lets the same gift go.
@@ -214,7 +215,7 @@ test("a rate over 2 minutes old is never paid with: Donate asks for a fresh one,
   quote = { age: 0 };
   await page.getByRole("button", { name: "Refresh quote", exact: true }).click();
   await expect(page.getByText("A fresh CoinGecko quote is unavailable.", { exact: true })).toHaveCount(0);
-  await page.getByTestId("cause-v2-confirm-donation").click();
+  await readyDonate(page).click();
   await expect.poll(() => sent("causeV2PrepareDonation")).toEqual([["v3-90001", "12.50"]]);
 });
 

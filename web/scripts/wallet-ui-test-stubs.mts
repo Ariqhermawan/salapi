@@ -12,7 +12,7 @@ import * as usdcSpend from "../lib/usdc-spend-check.ts";
 import * as sendAsset from "../lib/send-asset.ts";
 
 const names = ["WalletHeader", "WalletButton", "CtaBar", "Card", "Rows", "ListRow", "FieldHint", "SuccessMark", "SwapIcon", "Chip",
-  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy"] as const;
+  "CopyRow", "MethodCard", "EmptyState", "Doodle", "WalletSheet", "StepsList", "CurrencyChoice", "PoweredBy", "Guarded"] as const;
 
 /** What the isolated wallet harnesses answer for the person's own photo; a test sets it and resets it to null. */
 export const walletUiState: { ownPhoto: string | null } = { ownPhoto: null };
@@ -25,6 +25,8 @@ export function walletUiModules(record: (path: string) => void = () => {}) {
   kit.initials = (name: string) => name.replace(/^@/, "").slice(0, 2).toUpperCase();
   // The web version (two columns on a computer) is off in these harnesses: every screen draws its phone layout.
   kit.useWebMoney = () => undefined;
+  // The wait before a press counts needs a page (e2e/send-recipient.spec.ts taps it).
+  kit.usePressGuard = () => ({});
   return {
     "@remixicon/react": new Proxy({}, { get: () => () => null }),
     "@/lib/i18n/wallet-parity": walletParity,

@@ -23,7 +23,7 @@ import { sparkAt } from "@/components/ui/react-bits/spark";
 import UsernameOnboarding from "@/components/UsernameOnboarding";
 import { SendingDots, SendingMark, sendingStyles } from "@/components/wallet/SendingMark";
 import TypeInRow from "@/components/wallet/TypeInRow";
-import { PoweredBy } from "@/components/wallet/WalletKit";
+import { Guarded, PoweredBy } from "@/components/wallet/WalletKit";
 import source from "@/components/cause/CauseSource.module.css";
 import styles from "@/components/screens/PrototypeDonationScreen.module.css";
 import { donationParams, expectConversion, trackExpected } from "@/lib/analytics";
@@ -518,7 +518,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
         {t("Your balance could not be verified.")} <button type="button" className={styles.v1Link} onClick={spending.refresh}>{t("Try again")}</button></p>}
     </div>
 
-    {frame && createPortal(form ? <div className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="" data-v5="">
+    {frame && createPortal(form ? <Guarded on={!info && !tipOpen && !claiming} step={ready} className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="" data-v5="">
       <div className={styles.payTotal}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
         <YouPay testId="cause-v5-you-pay" value={money((cents ?? 0) + tipCents)} field={field} cents={(cents ?? 0) + tipCents} typing={typing} />
@@ -528,7 +528,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       {ready === "blocked" ? <button type="button" className={primary} onClick={() => void readPending()}>{t("Try again")}</button>
         : <button type="button" className={primary} data-testid="cause-v5-confirm-donation" disabled={!canDonate} aria-busy={busy || undefined}
         onClick={() => void donate()}>{busy ? t("Preparing…") : t("Donate")}{busy && <RiLoader4Line size={18} className="sl-spin" aria-hidden="true" />}</button>}
-    </div> : <div className={source.ctaBar} data-solo="">
+    </Guarded> : <div className={source.ctaBar} data-solo="">
       <button type="button" className={primary} onClick={blocked ? () => router.push(ENABLE_USDC_HREF) : addMoney}>
         {blocked ? t("Enable USDC") : t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
     </div>, frame)}

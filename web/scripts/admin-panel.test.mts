@@ -17,6 +17,7 @@ import { adminUsersXlsx, crc32, excelMonth, excelWib, xlsxFilename } from "../li
 import { inflateRawSync } from "node:zlib";
 import { devicesByUser, normalizeUserAgent, parseUserAgent, summarizeDevices, type UserDevice } from "../lib/admin-devices.ts";
 import { adminReceiptsFilter, adminReceiptsUrl, parseReceiptSearch, renderReceiptDetail, renderReceiptsPanel, sevenDecimals, type AdminReceiptRow } from "../lib/admin-receipts-view.ts";
+import { renderRampPanel, type AdminRampRow } from "../lib/admin-ramp.ts";
 import { GAS_FEE_WINDOW_DAYS, adminGasFeeUrl, gasFeeWindowStart, gasXlm, renderGasFeePanel, runwayDays, summarizeGasFees, type GasFeeData, type GasFeeTx } from "../lib/admin-gas-fee.ts";
 
 const adminId = "00000000-0000-4000-8000-0000000000aa";
@@ -1880,4 +1881,74 @@ test("an account's page shows its checks, its wallet type and how far the move t
   const noSetup = (await identityPanel({ tables: { ...tables, passkey_wallet_setups: "down" } }).open(`/?user=${otherId}`)).page;
   assert.match(noSetup, /WALLET PASSKEY[\s\S]*Pindah ke passkey:<\/b> <span[^>]*>Gagal dimuat[\s\S]*Sedang diperiksa/);
   assert.doesNotMatch((await identityPanel({ tables: { wallets: "down" } }).open(`/?user=${otherId}`)).page, /WALLET CUSTODIAL/, "an unread wallet type is not a guess");
+});
+
+// ── Isi saldo & Tarik dana ────────────────────────────────────────────────────────────────────────────────────────
+const RAMP_NOW = new Date("2026-12-24T03:00:00Z");
+const rampRow = (over: Partial<AdminRampRow> = {}): AdminRampRow => ({
+  id: "00000000-0000-4000-8000-000000000001", kind: "deposit", stage: "done", currency: "IDR", method: "qris", payUnits: "50000000", feeUnits: "5000000", getUnits: "45000000",
+  partnerOrderId: "partner-1", transactionHash: "a".repeat(64), createdAt: "2026-12-24T01:00:00Z", completedAt: "2026-12-24T01:01:00Z", payBy: null,
+  ownerId: otherId, username: "farrel", wallet: address, sentAt: null, ...over,
+});
+const rampViewer = { viewerId: adminId, viewerEmail: "admin@example.com", appUrl: "https://salapi.app" };
+
+test("ramp view: totals from finished orders only, a stuck order first and marked, stages in words, times in WIB, everything escaped", () => {
+  const page = renderRampPanel(rampViewer, { rows: [
+    rampRow(), rampRow({ kind: "withdraw", currency: "PHP", method: "ewallet", payUnits: "20000000", getUnits: "18000000", sentAt: "2026-12-24T01:00:30Z" }),
+    // Open for exactly 30 minutes is not stuck yet; one second more is. A finished or cancelled one never is.
+    rampRow({ stage: "processing", createdAt: "2026-12-24T02:30:00Z", completedAt: null, transactionHash: null, username: null }),
+    rampRow({ stage: "sending", kind: "withdraw", createdAt: "2026-12-24T02:29:59Z", completedAt: null, username: "<b>x</b>", partnerOrderId: "<script>" }),
+    rampRow({ stage: "cancelled", createdAt: "2026-12-01T00:00:00Z", completedAt: null, getUnits: null, feeUnits: null, partnerOrderId: null, transactionHash: null }),
+    rampRow({ stage: "failed", kind: "withdraw", completedAt: null, sentAt: "2026-12-24T01:00:30Z" }), rampRow({ stage: "failed", completedAt: null }),
+  ] }, RAMP_NOW).value;
+  assert.match(page, /<strong>4\.50<\/strong><small>USDC dari 1 pesanan selesai/); assert.match(page, /<strong>2\.00<\/strong><small>USDC dari 1 pesanan selesai/);
+  assert.equal(page.match(/>Macet<\/span><span class="pill/g)?.length, 1);
+  const body = page.slice(page.indexOf("<tbody>"));
+  assert.ok(body.indexOf("Dikirim, menunggu Stellar") < body.indexOf("Selesai") && body.indexOf("Dikirim, menunggu Stellar") < body.indexOf("Diproses mitra"), "the stuck one leads");
+  assert.match(page, /1 pesanan masih terbuka lebih dari 30 menit/); assert.match(page, /1 penarikan gagal sesudah USDC-nya sampai di mitra/);
+  assert.equal(page.match(/Gagal sesudah USDC keluar/g)?.length, 1, "a deposit that failed took nothing");
+  assert.match(page, /24 Des 2026, 08\.00 WIB/); assert.match(page, /5\.00 USD → 4\.50 USDC/); assert.match(page, /2\.00 USDC → 1\.80 USD/); assert.match(page, /5\.00 USD → belum ada/);
+  assert.match(page, /IDR · QRIS/); assert.ok(page.includes(`href="/?user=${otherId}"`)); assert.ok(page.includes(`https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}`));
+  assert.doesNotMatch(page, /<script>|<b>x/); assert.doesNotMatch(page, /<form|method="post"/i, "read-only");
+});
+
+test("ramp view: pages of 50, a stale offset shows the last page, and a missing table or a failed read never reads as no orders", () => {
+  const rows = Array.from({ length: 60 }, (_, i) => rampRow({ partnerOrderId: `order-${i}` }));
+  const second = renderRampPanel(rampViewer, { rows }, RAMP_NOW, 9_999).value;
+  assert.match(second, /51 sampai 60 dari 60/); assert.ok(second.includes("order-59") && !second.includes("order-49<")); assert.doesNotMatch(second, /Berikutnya/);
+  assert.match(renderRampPanel(rampViewer, { rows: [] }, RAMP_NOW).value, /Belum ada pesanan\./);
+  assert.match(renderRampPanel(rampViewer, { error: "missing" }, RAMP_NOW).value, /Tabel pesanan belum ada/);
+  const down = renderRampPanel(rampViewer, { error: "unavailable" }, RAMP_NOW).value;
+  assert.match(down, /tidak bisa dibaca/); assert.doesNotMatch(down, /Belum ada pesanan|Semua pesanan/);
+});
+
+test("ramp loader and wiring: reads only, every page, usernames by account, behind the admin gate, with no POST path", async () => {
+  const saved = (i: number, over: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`, owner_id: otherId, wallet_address: address, kind: "withdraw", partner_order_id: "p", currency: "IDR", method: "bank",
+    pay_units: "20000000", fee_units: "2000000", get_units: "18000000", status: "review", memo: "1", partner_account: RECIPIENT, pay_by: "2026-12-24T00:00:00Z", transaction_hash: "b".repeat(64), payment_inner_hash: "c".repeat(64), payment_sequence: "2", payment_max_time: "3",
+    payment_attempts: 1, sent_at: null, completed_at: null, created_at: "2026-12-24T00:00:00Z", ...over });
+  const load = (orders: Record<string, unknown>[] | { code: string }) => {
+    const used: string[] = [];
+    const from = (table: string) => {
+      let range: [number, number] = [0, 999];
+      const query = new Proxy({} as Record<string, unknown>, { get: (_, name: string) => name === "then"
+        ? (resolve: (value: unknown) => unknown) => resolve(table === "wallets" ? { data: [{ user_id: otherId, username: "farrel" }].slice(...range), error: null }
+          : Array.isArray(orders) ? { data: orders.slice(range[0], range[1] + 1), error: null } : { data: null, error: orders })
+        : (...args: unknown[]) => { used.push(name); if (name === "range") range = args as [number, number]; return query; } });
+      return query;
+    };
+    const api = appRequire({ stubs: { "@/lib/local-preview": { isLocalPreview: false }, "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
+      "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from }) } } })<typeof import("../lib/server/adminRamp.ts")>("@/lib/server/adminRamp");
+    return { api, used };
+  };
+  const many = load(Array.from({ length: 501 }, (_, i) => saved(i)));
+  const read = plain(await many.api.loadAdminRamp()) as { rows: AdminRampRow[] };
+  assert.equal(read.rows.length, 501); assert.equal(read.rows[0].username, "farrel");
+  assert.equal(read.rows[0].stage, "review", "what is stored, though its time ran out"); assert.equal(read.rows[0].transactionHash, null, "a payment that never landed shows no transaction");
+  assert.deepEqual([...new Set(many.used)].filter(name => ["insert", "update", "upsert", "delete", "rpc"].includes(name)), []);
+  assert.deepEqual(plain(await load({ code: "PGRST205" }).api.loadAdminRamp()), { error: "missing" }); assert.deepEqual(plain(await load({ code: "57014" }).api.loadAdminRamp()), { error: "unavailable" });
+
+  const route = readFileSync(new URL("../app/admin/route.ts", import.meta.url), "utf8"), post = route.indexOf("export async function POST");
+  assert.ok(route.indexOf('if (access.status !== "admin")') < route.indexOf('params.get("section") === "ramp"') && route.indexOf('params.get("section") === "ramp"') < post);
+  assert.doesNotMatch(route.slice(post), /ramp/i, "orders cannot be changed from the panel");
+  assert.ok(renderRampPanel(rampViewer, { rows: [] }, RAMP_NOW).value.includes('<a href="/?section=ramp">Isi saldo &amp; Tarik dana</a>'));
 });
