@@ -20,16 +20,17 @@ to a shared fund for disasters.
 
 ## Withdrawals, proof and refunds
 
-Since 24 December 2026 every new cause runs on
+Every new cause runs on
 [Cause v5](https://stellar.expert/explorer/testnet/contract/CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL).
 The organizer can take out the cause money first, so they don't have to cover the
 costs themselves. Their own pay waits for proof.
 
-- **Withdraw any time.** Until refunds open, the organizer can withdraw any part of
-  the donations, with a public note saying what it is for. Each withdrawal needs a
-  permit signed by Salapi, which gives none while it reviews a report on the cause.
-  The first one to a new address is fixed at $15, or all that is left if that is
-  less, so a wrong address costs little.
+- **Withdraw any time.** Until refunds open, the organizer can withdraw $15 or more at
+  a time, or all that is left if that is less, with a public note saying what it is
+  for. Each withdrawal needs a permit signed by Salapi, which gives none while it
+  reviews a report on the cause. The first one to a new address is fixed at $15, or
+  all that is left if that is less, so a wrong address costs little. Only money whose
+  payment did not go out can be sent whole to a changed address.
 - **Proof opens the organizer's pay.** The fee and tips stay in the contract until
   the organizer posts photos of what the money bought. Nobody approves the photos
   first, and no donor ratings are needed. An open report holds the photos back, for
@@ -38,8 +39,8 @@ costs themselves. Their own pay waits for proof.
   what was never withdrawn, less 2%. Refunds stay open for one year. Money already
   withdrawn and tips are not refunded.
 - **If Salapi stops a cause,** refunds open at once, also for one year, with nothing
-  taken off. Donors also get back their tips and their part of the organizer's fee,
-  if no proof had opened them yet.
+  taken off. If no proof had opened them yet, donors also get back their part of the
+  organizer's fee and 98% of their tips. The other 2% went to Salapi when they gave.
 - **What goes to Salapi.** The whole fixed 2%, from each withdrawal, each refund and
   each tip. After the refund year, so does what nobody claimed, and any fee or tip
   that no proof ever opened.
@@ -57,8 +58,9 @@ Causes made before Cause v5 opened keep the rules of their own contract:
 - **The split.** The same amounts, but the fixed 2% is split in half: 1% for Salapi
   and 1% for a shared fund for disasters.
 - **Paid in stages.** A stage can be paid out after the organizer posts proof
-  and at least three donors to that stage rate it, whatever the stars. The
-  organizer claims the fee after the payout.
+  and at least three donors to that stage rate it, whatever the stars. In
+  causes made since 20 December 2026 the organizer claims the fee after the payout.
+  In earlier ones it is paid together with it.
 - **A wait before money leaves.** Salapi's server waits 24 hours after the third
   rating. An open report about the cause holds the payout longer, until day 23
   after that rating at most.

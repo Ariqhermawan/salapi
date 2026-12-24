@@ -81,7 +81,7 @@ This is the goal Salapi is built around, not a result we can show yet.
 
 ## How the money moves
 
-The organizer can withdraw the cause money first, and their own pay waits for proof. A $10 donation with a $1 tip, to a cause with a 5% organizer fee:
+New causes run on our newest contract, Cause v5. The organizer can withdraw the cause money first, and their own pay waits for proof. A $10 donation with a $1 tip, to a cause with a 5% organizer fee:
 
 ```mermaid
 flowchart TD
@@ -94,20 +94,21 @@ flowchart TD
 
 - **Withdrawals** go to the organizer's exchange address with a public note. On Testnet, a practice account stands in for the exchange. Each one needs a permit signed by Salapi's server, and the first to a new address is fixed at $15, or all that is left if that is less.
 - **The fee and tip** stay in the contract until the organizer posts photos of what the money bought. No donor ratings are needed.
-- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing taken off.
+- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing taken off, and any fee and tips still held go back to donors too.
 
 The fixed 2% is $0.20 of the $10 and $0.02 of the $1 tip. All of it goes to Salapi, and so does what nobody claims
 within the year that refunds are open. With no organizer fee, the cause gets $9.80.
 
-**Older causes** keep the rules they started with. Each stage is paid out after proof and three donor ratings, donors get
-their money back if a deadline is missed, and the fixed 2% is split in half between Salapi and a shared fund for disasters.
+**Older causes** keep the rules they started with. Each stage is paid out after proof and three donor ratings. If a deadline
+is missed, donors can claim back what was not paid out yet, fees included. The fixed 2% is split in half between Salapi and a
+shared fund for disasters.
 
 [How it works](docs/how-it-works.md) has the full rules for both, and what we found in the terms of seven other donation
 platforms.
 
 ## Who holds the keys
 
-Salapi is moving to **non-custodial wallets**, built with [Turnkey](https://www.turnkey.com).
+Salapi is moving to **wallets that users hold themselves**, built with [Turnkey](https://www.turnkey.com).
 
 | | Today, on Testnet | The plan for Mainnet |
 |---|---|---|
@@ -139,23 +140,23 @@ that approves cause payouts. [The details](docs/how-it-works.md#wallets-on-mainn
 ## See it in the app
 
 <p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-money-dark.webp"><img src="docs/readme/card-money-light.webp" width="144" alt="What the money bought. A cause lists two withdrawals of 31.50 and 15.00 dollars with their notes, and a photo."></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-fee-dark.webp"><img src="docs/readme/card-fee-light.webp" width="144" alt="The fee, before you give. A cause page explains that the organizer chose the fee, from 0 to 5% of each donation."></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-steps-dark.webp"><img src="docs/readme/card-steps-light.webp" width="144" alt="Proof before the payout, in an older cause. It lists its payout steps: funding, proof uploaded, at least three donor ratings, then funds released."></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-money-dark.webp"><img src="docs/readme/card-money-light.webp" width="144" alt="What the money bought. A cause lists two withdrawals of 31.50 and 15.00 dollars with their notes, and a photo."></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/card-receipt-dark.webp"><img src="docs/readme/card-receipt-light.webp" width="144" alt="A receipt for every payout. One payout lists its three transfers: 50.22, 0.54 and 0.54 dollars."></picture>
 </p>
 
-<p align="center"><sub>The live app on 23 December 2026. Demo causes, test money. The second and fourth screens show an older cause, paid after proof and ratings.</sub></p>
+<p align="center"><sub>The live app on 23 December 2026. Demo causes, test money. The first screen shows how new causes work: the organizer withdraws first. The other three show an older cause, paid after proof and ratings.</sub></p>
 
 ## Proof on Stellar
 
 Two full runs by the Salapi team, with its own test accounts. They are tests, not
 user activity. Each link opens the transaction on StellarExpert.
 
-| Cause | Gift | Proof | Money out | Organizer paid |
+| Cause | Gift | Money out | Proof | Organizer paid |
 |---|---|---|---|---|
-| [Village library](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2), 23 Dec<br>Withdraw any time, as in new causes. It ran on an earlier v5 contract, which still paid 1% to a shared disaster fund | [50 USDC and a 2 USDC tip](https://stellar.expert/explorer/testnet/tx/ded68d89b05af8e4ceea9883ffdf5ba391f6d9dbbb1c173921c4185a8c1c3c4a) | [Proof](https://stellar.expert/explorer/testnet/tx/eb8f90a607135e867b1ce1705c87b3cf105a097fe8e20abccc8d3cefa83cc517) | [15.00](https://stellar.expert/explorer/testnet/tx/0942d0b9e9bce02cea2896d2538ca975d8e47b683fcdd0afad32a5e30340fd2f), then [31.50](https://stellar.expert/explorer/testnet/tx/4bd48bf97a0ac187a5817f54142a918ae25ad5a9b5c6dbbbf9fe45f8ac9b4c2a) | [4.46](https://stellar.expert/explorer/testnet/tx/680f64c21076719fc2063af2c20952360cdf81df64bd6de5b145e76c174274b8), fee and tip |
-| [School garden](https://salapi.app/cause/v4-1), 20 Dec<br>An older cause, paid in stages | 54 USDC from 3 donors ([one of them](https://stellar.expert/explorer/testnet/tx/bfecb0a24344efa60b8add5c00355c98206f48f4a98e7c9f3ec126f3b1a71807)) | [Proof](https://stellar.expert/explorer/testnet/tx/1cef617179e33b29b17b1e00749b6777220c16d2694bf6578717b136715f411c), [3 ratings](https://stellar.expert/explorer/testnet/tx/298357cdddde7e3e724b560fc09958979da5ce74f5d33c0532218221e570b3ba) | [50.22](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) | [2.70](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) |
+| [Village library](https://stellar.expert/explorer/testnet/contract/CBGICGUAWLE2TUIMM6ZVIORNQPHOAM772VXGPYFTSMI2725BZI6LJJR2), 23 Dec<br>Withdraw any time, as in new causes. It ran on an earlier v5 contract, which still paid 1% to a shared disaster fund | [50 USDC and a 2 USDC tip](https://stellar.expert/explorer/testnet/tx/ded68d89b05af8e4ceea9883ffdf5ba391f6d9dbbb1c173921c4185a8c1c3c4a) | [15.00](https://stellar.expert/explorer/testnet/tx/0942d0b9e9bce02cea2896d2538ca975d8e47b683fcdd0afad32a5e30340fd2f), then [31.50](https://stellar.expert/explorer/testnet/tx/4bd48bf97a0ac187a5817f54142a918ae25ad5a9b5c6dbbbf9fe45f8ac9b4c2a) | [Proof](https://stellar.expert/explorer/testnet/tx/eb8f90a607135e867b1ce1705c87b3cf105a097fe8e20abccc8d3cefa83cc517) | [4.46](https://stellar.expert/explorer/testnet/tx/680f64c21076719fc2063af2c20952360cdf81df64bd6de5b145e76c174274b8), fee and tip |
+| [School garden](https://salapi.app/cause/v4-1), 20 Dec<br>An older cause, paid in stages after proof and ratings | 54 USDC from 3 donors ([one of them](https://stellar.expert/explorer/testnet/tx/bfecb0a24344efa60b8add5c00355c98206f48f4a98e7c9f3ec126f3b1a71807)) | [50.22](https://stellar.expert/explorer/testnet/tx/3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546) | [Proof](https://stellar.expert/explorer/testnet/tx/1cef617179e33b29b17b1e00749b6777220c16d2694bf6578717b136715f411c), [3 ratings](https://stellar.expert/explorer/testnet/tx/298357cdddde7e3e724b560fc09958979da5ce74f5d33c0532218221e570b3ba) | [2.70](https://stellar.expert/explorer/testnet/tx/37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba) |
 
 The contracts run on Testnet and cannot be upgraded:
 
@@ -174,7 +175,8 @@ Full IDs and earlier contracts are in [the deployment record](docs/operations/de
 |---|---|
 | Start a cause, donate, tip an organizer | Live on Testnet |
 | Withdraw a cause's donations any time, with a public note, to an exchange address (a practice account on Testnet) | Live on Testnet |
-| Claim the organizer fee and tips after proof, and refunds of what was never withdrawn | Live on Testnet |
+| Claim the organizer fee and tips after proof | Live on Testnet |
+| Refunds of what was never withdrawn, from 60 days after a cause's deadline or at once if Salapi stops it | Built and tested in code. None has opened yet |
 | Older causes: payouts after proof and three donor ratings, refunds when deadlines are missed | Live on Testnet |
 | Send USDC by `@username`, receive it, withdraw it to another Stellar wallet | Live on Testnet |
 | Phone and computer versions, in English, Tagalog, Indonesian and Vietnamese | Live |
@@ -199,16 +201,17 @@ Salapi existed before this hackathon. This is the main work merged in the submis
 | Payout safety: a 24-hour wait, a hold while a report is open, daily fee limits | [#662](https://github.com/Ariqhermawan/salapi/pull/662), [#666](https://github.com/Ariqhermawan/salapi/pull/666) |
 | Web version for computers, a new landing page, faster first visit, previews for shared links | [#453](https://github.com/Ariqhermawan/salapi/pull/453), [#463](https://github.com/Ariqhermawan/salapi/pull/463), [#474](https://github.com/Ariqhermawan/salapi/pull/474), [#697](https://github.com/Ariqhermawan/salapi/pull/697), [#648](https://github.com/Ariqhermawan/salapi/pull/648), [#670](https://github.com/Ariqhermawan/salapi/pull/670), [#643](https://github.com/Ariqhermawan/salapi/pull/643) |
 | Donate on one screen, each fee explained, amounts in local currency | [#584](https://github.com/Ariqhermawan/salapi/pull/584), [#585](https://github.com/Ariqhermawan/salapi/pull/585), [#684](https://github.com/Ariqhermawan/salapi/pull/684) |
-| [Non-custodial wallet](#who-holds-the-keys) with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
+| [Wallet that users hold themselves](#who-holds-the-keys), with a passkey, for sending and donating, not switched on yet | [#582](https://github.com/Ariqhermawan/salapi/pull/582), [#583](https://github.com/Ariqhermawan/salapi/pull/583) |
 | Contract keep-alive, and checks that stop repeated mistakes and leaked secrets | [#472](https://github.com/Ariqhermawan/salapi/pull/472), [#689](https://github.com/Ariqhermawan/salapi/pull/689), [#691](https://github.com/Ariqhermawan/salapi/pull/691) |
 
 Every merge: `git log origin/main --first-parent --since=2026-12-14T16:00:00Z --until=2026-12-29T20:00:00Z`
 
 ## Security
 
-- **The contracts enforce** the fee split, the payout rules and the refunds.
+- **The contracts enforce** the fee split, when refunds open and what they pay. New causes hold the organizer's fee and tips until a proof. Older ones pay out only after a proof and three donor ratings.
+- **Salapi's server enforces the rest:** that a proof has photos, the $15 first withdrawal, and the pauses after a report.
 - **You still trust Salapi on Testnet.** One server holds the encrypted wallet keys and Salapi's approval keys. [Moving the wallet keys out](#who-holds-the-keys) comes before Mainnet.
-- **Photos and ratings are not proof of delivery.** The contract cannot tell whether a photo is true, and nobody approves it first. Organizer identity checks are waived on Testnet.
+- **Photos and ratings are not proof of delivery.** The contract cannot tell whether a photo is true, and in new causes nobody approves it before the organizer's pay opens. Organizer identity checks are waived on Testnet.
 
 The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
@@ -216,7 +219,7 @@ The full model, with known tradeoffs, is in [`SECURITY.md`](SECURITY.md).
 
 1. Connect local cash in and out through a licensed partner or a Stellar anchor sandbox.
 2. Get an independent security review of the contracts.
-3. Open [the non-custodial wallet](#who-holds-the-keys) to everyone.
+3. Open [wallets that users hold themselves](#who-holds-the-keys) to everyone.
 4. Run a small Mainnet pilot, once lawyers confirm what it needs in Indonesia and the Philippines.
 
 ## Run it locally

@@ -262,7 +262,7 @@ SAC `Error(Contract, #13)` (missing) or `#11` (deauthorized).
 ## Cause Campaign v3 · USDC (K14 split claims) — Testnet deployment on 20 Dec 2026 (pinned)
 
 **Status: deployed and read back on Stellar Testnet on 20 Dec 2026, and pinned in code** as
-`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes used it from that day until Cause v5 opened on 24 Dec 2026. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
+`CONTRACTS.causeCampaignV4Usdc`, the app's `v4` route generation. New causes used it from that day until Cause v5 opened. Owner decision K14 (20 Dec 2026): the organizer fee is claimed apart from the cause
 money, and donors can see which part was taken. `contracts/cause-campaign-v3` is Cause v2 with one change. A stage
 release still pays the cause money plus the 1% Vault and 1% Salapi fees, but the organizer fee stays in the contract
 (outside `escrow`) until the creator calls `claim_fee(id, stage)`. That call opens only after the stage's release (Ariq:
@@ -300,7 +300,7 @@ node --experimental-strip-types scripts/verify-usdc-deployments.mts \
 
 ## Cause Campaign v5 · USDC (withdraw anytime + admin freeze) · Testnet deployment on 24 Dec 2026 (pinned, every new cause)
 
-**Status: deployed on Testnet, pinned as `CONTRACTS.causeCampaignV5Usdc`, and used by every new cause since 24 Dec 2026 (`SALAPI_CAUSE_V5=default`; going back means `preview`, never `off`).** Source `contracts/cause-campaign-v5` (PR #624). Organizers withdraw any time; organizer
+**Status: deployed on Testnet, pinned as `CONTRACTS.causeCampaignV5Usdc`, and used by every new cause (`SALAPI_CAUSE_V5=default`; going back means `preview`, never `off`).** Source `contracts/cause-campaign-v5` (PR #624). Organizers withdraw any time; organizer
 fees and tips are held until a proof; a dedicated admin key can only `freeze` a reported cause. Ariq named the authority
 on 20 Dec 2026: the same token and Salapi receiver as Cause v3 · USDC (K14), plus the admin below; on
 23 Dec 2026 an attestor key of its own, because the contract fixes that key for good and v5 should not share it with v2 to

@@ -52,11 +52,11 @@ Salapi is a **testnet preview / grant-stage prototype**. It runs on the Stellar 
   [the D3 report](docs/instawards/week-3-d3.md). Do not treat historical vault
   receipts or a disposable acceptance-test deployment as operational D3 cutover.
 
-## Cause v5 (withdraw any time, on Testnet since 21 Dec 2026, redeployed 23 and 24 Dec 2026, every new cause since 24 Dec 2026)
+## Cause v5 (withdraw any time, every new cause; on Testnet since 21 Dec 2026, redeployed 23 and 24 Dec 2026)
 
 - **Status:** deployed as
   `CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL` and open
-  to everyone since 24 Dec 2026: every new cause is a v5 cause
+  to everyone: every new cause is a v5 cause
   (`SALAPI_CAUSE_V5=default`). Going back means `preview`, where only selected
   accounts create v5 causes and the existing ones still open by link. Never `off`,
   which would hide money in a cause from the organizer who may withdraw it.
