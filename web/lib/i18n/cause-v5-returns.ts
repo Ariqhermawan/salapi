@@ -10,7 +10,6 @@ export const CAUSE_V5_RETURNS_COPY = {
     "Salapi menghentikan galang dana ini. Donasi ditutup, penggalang dana tidak bisa menarik dana, dan donatur bisa mengambil kembali bagiannya dari uang yang belum sampai ke penggalang dana.",
     "Salapi đã dừng mục đích này. Mục đích không nhận quyên góp, người tổ chức không thể rút tiền, và người quyên góp có thể lấy lại phần của mình trong số tiền chưa đến tay người tổ chức."],
   "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
-  "Salapi stopped it before it reached the organizer": ["Itinigil ito ng Salapi bago umabot sa organizer", "Dihentikan Salapi sebelum sampai ke penggalang dana", "Salapi đã dừng lại trước khi đến tay người tổ chức"],
 
   // The donor's card
   "Your part of a withdrawal Salapi stopped before it reached the organizer.": [

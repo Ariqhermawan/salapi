@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { withdrawalStands } from "@/lib/cause-v5-view";
 import { takesProofs } from "@/lib/cause-v5-view-model";
 import type { CauseNotice } from "@/lib/inbox";
 import { ledgerMs } from "@/lib/ledger-time";
@@ -24,7 +25,7 @@ const about = ({ id, title }: CauseV5Campaign) => ({ deployment: "v5" as const, 
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** Throws when either list could not be read: a shorter one would leave money out. */
-async function events({ contractId, campaign }: Read) {
+export async function causeV5Events({ contractId, campaign }: Read) {
   const [withdrawals, proofs] = await Promise.all([publicCauseV5Withdrawals(contractId, campaign), publicCauseV5Proofs(contractId, campaign)]);
   if (!withdrawals || !proofs) throw new Error("The cause's withdrawals and proofs could not be read.");
   return { withdrawals, proofs };
@@ -33,7 +34,7 @@ async function events({ contractId, campaign }: Read) {
 /** One cause's withdrawals and proofs, for its organizer's Activity and its donors' News. Throws when they could not be read. */
 export async function causeV5Activity(read: Read | null): Promise<OrganizerActivityItem[]> {
   if (!read) throw new Error("The cause could not be read.");
-  return causeV5ActivityItems({ id: read.campaign.id.toString(), title: read.campaign.title }, await events(read));
+  return causeV5ActivityItems({ id: read.campaign.id.toString(), title: read.campaign.title }, await causeV5Events(read));
 }
 
 /** Every withdrawal and proof in the causes this wallet gave to, from its first gift on. The contract says it gave: a saved
@@ -41,11 +42,11 @@ export async function causeV5Activity(read: Read | null): Promise<OrganizerActiv
 export async function givenCauseNotices(donor: string, given: Promise<{ causes: GivenCause[]; complete: boolean }>): Promise<News> {
   const { causes, complete } = await given;
   const read = await settledInTurn(causes.filter(({ campaign }) => campaign.withdrawalCount > 0 || campaign.proofCount > 0), async (cause): Promise<CauseNotice[]> => {
-    const [{ withdrawals, proofs }, gave] = await Promise.all([events(cause), donorTotal(cause.contractId, cause.campaign.id, donor)]);
+    const [{ withdrawals, proofs }, gave] = await Promise.all([causeV5Events(cause), donorTotal(cause.contractId, cause.campaign.id, donor)]);
     const named = about(cause.campaign);
     return gave === 0n ? [] : [
       ...withdrawals.filter(out => out.at >= cause.since).map(out => ({ kind: "withdrawal" as const, ...named, at: iso(out.at), index: out.index,
-        amountUnits: out.arriveUnits, note: out.note, underway: !out.forwarded })),
+        amountUnits: out.arriveUnits, note: out.note, underway: false, ...withdrawalStands(out) })),
       ...proofs.filter(proof => proof.at >= cause.since).map(proof => ({ kind: "proved" as const, ...named, at: iso(proof.at), index: proof.index })),
     ];
   });

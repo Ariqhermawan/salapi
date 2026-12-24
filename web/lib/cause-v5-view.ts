@@ -40,6 +40,10 @@ export type CauseV5PublicWithdrawal = {
   hash: string;
 };
 
+/** Where a withdrawal's money is, for every list that tells of one: nothing once the organizer has it. */
+export const withdrawalStands = (out: Pick<CauseV5PublicWithdrawal, "forwarded" | "stopped">): { underway?: true; returned?: true } =>
+  out.forwarded ? {} : out.stopped ? { returned: true } : { underway: true };
+
 /** What the organizer posted after a withdrawal: public paths of its photos, or none when Salapi does not hold them. */
 export type CauseV5PublicProof = { index: number; at: number; photos: string[] };
 
@@ -326,6 +330,14 @@ export type CauseV5RefundActions = {
   takeReturn(routeId: string): Promise<CauseV5ReturnResult>;
 };
 
+/** A cause's two balances after fees, worked out on the server (lib/cause-v5-money.ts homeMoney). `firstUnits`: what the
+ *  first withdrawal to a new exchange address brings. `unprovenUnits`: what was withdrawn since the last photos. The
+ *  organizer's fee and the tips are locked until photos, then open to move, then moved. */
+export type CauseV5HomeMoney = {
+  toWithdrawUnits: string; firstUnits: string; reachedUnits: string; unprovenUnits: string;
+  lockedUnits: string; lockedFeeUnits: string; openUnits: string; movedUnits: string;
+};
+
 /** Home and Your causes: one row per cause of the signed-in organizer. `withdrawableUnits` is what the contract still
  *  lets them take out ("0" once refunds opened or a freeze), and `withdrawSplit` of it says what reaches their exchange. */
 export type CauseV5HomeRow = {
@@ -334,6 +346,12 @@ export type CauseV5HomeRow = {
   donatedUnits: string; goalUnits: string; withdrawableUnits: string; withdrawnUnits: string;
   /** Still in the cause, whoever it belongs to by now: once refunds open, what donors can take back. */
   poolUnits: string;
+  /** Whether the organizer's public profile lists it: not while it is hidden or stopped, nor while v5 is a preview. */
+  onProfile: boolean;
+  /** The newest withdrawal while its money has not settled at the exchange, and what should arrive; null when all of it
+   *  did. `unread`: the saved withdrawals could not be read, so nothing may say that the money arrived. */
+  unsettled: { state: Exclude<CauseV5WithdrawalState, "arrived" | "failed"> | "unread"; units: string } | null;
+  money: CauseV5HomeMoney;
 };
 /** No rows for anyone who never launched a v5 cause. On `unavailable` say so: never "no causes", there may be money. */
 export type CauseV5OwnedResult = { ok: true; rows: CauseV5HomeRow[] } | { ok: false; code: "signed_out" | "unavailable" };

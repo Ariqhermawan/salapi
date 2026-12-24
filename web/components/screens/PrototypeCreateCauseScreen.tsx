@@ -50,6 +50,7 @@ import { useScrolled } from "./AccountKit";
 import { CauseChip, CauseStageList, CauseStageRow, causeDateTag, causeDay } from "./CauseOrganizerParts";
 import MediaImg from "@/components/ui/MediaImg";
 import { useWebLayoutShown, useWebView, WebColumn } from "@/components/WebView";
+import { YOUR_CAUSES_PATH } from "@/lib/ui/app-tabs";
 import styles from "./PrototypeCreateCauseScreen.module.css";
 
 /** The web version's preview beside the form (components/web/WebCreatePreview): loaded only for the web version, and
@@ -1069,7 +1070,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   ];
 
   if (done) {
-    const causeHref = createdId ? live ? causeV1DetailPath(createdId) : `/cause/${createdId}` : "/manage";
+    const causeHref = createdId ? live ? causeV1DetailPath(createdId) : `/cause/${createdId}` : YOUR_CAUSES_PATH;
     const coverSrc = effectiveMainPhotoIndex >= 0 ? photos[effectiveMainPhotoIndex].url : null;
     const deadline = new Date(`${endDate}T${endTime}:00`);
     return <CauseCreateLiveScreen causeHref={causeHref}

@@ -234,10 +234,3 @@ function baseOrganizer(wallet: string, peek: boolean): Promise<PublicCauseOrgani
   cache.set(wallet, entry);
   return entry.result;
 }
-
-/** The causes `wallet` started, as its public profile lists them (the same bounded, shared read), for You's "Your
- *  causes" tab (owner, 20 Dec 2026). null when the profile could not be read. */
-export async function readOrganizedCauses(wallet: string): Promise<{ handle: string | null; causes: OrganizerCause[] } | null> {
-  const { handle, profile } = await publicCauseOrganizer(wallet);
-  return profile ? { handle, causes: profile.causes } : null;
-}

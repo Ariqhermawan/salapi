@@ -95,10 +95,6 @@
 .emptyState p { margin:4px 0 0; color:var(--sl-sub); font-size:16px; line-height:24px; letter-spacing:-.011em; }
 .emptyAction { height:52px; margin-top:16px; padding:0 20px; border:0; border-radius:999px; background:linear-gradient(180deg,#2547d0,#4d82ff); color:#fff; font:500 16px/24px var(--font-geist-sans),system-ui,sans-serif; transition:scale 150ms ease-out; }
 .emptyAction:active { scale:.96; }
-.emptyLink { margin-top:4px; padding:8px; border:0; background:none; color:var(--sl-primary-ink); font:500 18px/24px var(--font-geist-sans),system-ui,sans-serif; }
-.listStatus { flex:none; color:var(--sl-sub); font-size:14px; line-height:20px; }
-.exactSmall { color:var(--sl-soft) !important; font-size:12px !important; line-height:16px !important; overflow-wrap:anywhere; }
-.listAction { margin-top:12px; }
 .info { display:inline-block; margin-left:8px; vertical-align:-2px; color:var(--sl-sub); }
 
 /* Dark: the Light-only colours above, redrawn with the theme's tokens (Light is unchanged). */

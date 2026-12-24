@@ -81,6 +81,10 @@ button.navRow:disabled { cursor: default; opacity: .5; }
   .sheetLayer[data-open='true'] .sheetOverlay { opacity: 0; }
   .sheetLayer[data-open='true'] .sheet { transform: translateY(100%); }
 }
+/* What arrives late in this sheet (a cause's history) must not move its buttons under a finger: it opens at its full height. */
+.sheet:has(> [data-tall]) { display: flex; height: 100%; flex-direction: column; }
+.sheet:has(> [data-tall]) > * { flex: none; }
+.sheet > [data-tall] { flex: 1 0 auto; }
 .sheetHandle { width: 36px; height: 4px; border-radius: 99px; background: var(--sl-fill); margin: 0 auto 16px; }
 .sheetTitle { margin: 0 0 12px; font: 500 24px/32px var(--font-geist-sans), system-ui, sans-serif; }
 .sheetActions { display: grid; gap: 8px; }

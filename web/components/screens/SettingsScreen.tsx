@@ -2,7 +2,7 @@
 import { requireWalletState } from "@/lib/wallet-state";
 
 // You, ported from the prototype's You57 (src/screens/You57.tsx), regrouped by the owner on 10 Dec 2026 (pick A): the
-// blue account card, then Salapi app (Install, Send feedback, Check for updates), Account, Fundraising, Preferences,
+// blue account card, then Salapi app (Install, Send feedback, Check for updates), Account, Preferences,
 // Help & legal, and a lone Sign out row that asks first. Every row is one size with a Salapi doodle in its chip.
 // Unavailable features stay labelled instead of resembling enabled controls.
 
@@ -51,6 +51,7 @@ import { GuestGiving, YourGiving, YouProfileExtras, YouSocials, shareProfile, yo
 import { YouTabs } from "@/components/YouTabs";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import { useWelcome } from "@/components/welcome/WelcomeProvider";
+import { UNREAD_OWNED_CAUSES, type OwnedCauses } from "@/lib/owned-causes";
 import type { YouTabsResult } from "@/lib/you-causes";
 import you from "@/components/YouProfile.module.css";
 import styles from "./SettingsRevamp.module.css";
@@ -65,13 +66,6 @@ const PREVIEW_PROFILE: YouProfile = { ownerId: "preview", socials: { instagram: 
 const PREVIEW_IMG = (name: string) => `/circles/generated/${name}.png`;
 /** Local preview only, like PREVIEW_PROFILE: sample causes and News so the tabs can be seen. */
 const PREVIEW_TABS: YouTabsResult = { ok: true, saved: ["v3-2"],
-  // Your causes (owner, 20 Dec 2026): a local preview account that started two causes.
-  organized: [
-    { route: "v4-1", title: "Solar lamps for a Bohol night school", coverSrc: PREVIEW_IMG("bohol-reading-shelves"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
-      done: false, asset: "USDC", raised: "540000000", manage: "/manage/v4-1" },
-    { route: "v3-4", title: "School shoes for 40 kids in Leyte", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "you" },
-      done: true, asset: "USDC", raised: "2000000000", manage: "/manage/v3-4" },
-  ],
   causes: [
     { route: "v3-1", title: "Reading shelves for a barangay library", coverSrc: PREVIEW_IMG("barangay-library"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "bukuntukdesa" }, done: true },
     { route: "v3-2", title: "Free clinic day for elders in Bohol", coverSrc: PREVIEW_IMG("bohol-clinic-day"), organizer: { wallet: "GAKZLTZFGSSM372XUKW2ZIJ5GSHVVIW5BYZIKIXRW2BW4MM6TUI5536Y", handle: "ruangpeduli" } },
@@ -161,6 +155,9 @@ function keptYou(): YouKept | null {
   return kept && kept.ownerId === owner ? kept : null;
 }
 
+/** Your causes as this account last saw them; dropped with every other figure once money moves (isMoneyKey). */
+const keptCauses = (owner: string) => readCached<OwnedCauses>(owner, PRIVATE_KEYS.yourCauses)?.value ?? null;
+
 /** `inPanel`: inside Home's settings panel, whose own title names it, so the page heading stays out. `view="profile"`: You as
  *  a profile (owner decision 14 Dec 2026, board Y1v2; compact so it shows down to its tabs on one phone screen): the card,
  *  its counts and actions, Your giving and the tabs; the rows
@@ -173,7 +170,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   const router = useRouter();
   const web = useWebView();
   // The web drawer on a computer is short (owner pick B, 20 Dec 2026, board B1): the card, "All settings" to the Settings page,
-  // the Salapi app rows, your causes, Currency, Help & legal and Sign out. The rest lives on that page's rail, and the
+  // the Salapi app rows, Saved causes, Currency, Help & legal and Sign out. The rest lives on that page's rail, and the
   // header already holds the language, the look and the bell. The phone panel and /settings keep every row.
   const webLayout = useWebLayoutShown();
   const slim = inPanel && webLayout;
@@ -215,6 +212,8 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   // You as a profile (lib/you-profile.ts): from the same one read, kept with the rest of what You showed.
   const [youProfile, setYouProfile] = useState<YouProfile | null>(isLocalPreview ? PREVIEW_PROFILE : kept?.profile ?? null);
   const [youProfileRead, setYouProfileRead] = useState<"loading" | "ready" | "failed">(isLocalPreview || kept?.profile ? "ready" : "loading");
+  // Your causes (lib/owned-causes.ts), the profile's first tab for an organizer: null while it is read.
+  const [ownedCauses, setOwnedCauses] = useState<OwnedCauses | null>(kept ? keptCauses(kept.ownerId) : null);
   // You's News, Supported and Saved tabs (board Y1v3): read only for the profile view, null while reading. What You last
   // showed this account fills them at once, as the profile above, while they are read again.
   const [youTabs, setYouTabs] = useState<YouTabsResult | null>(isLocalPreview ? PREVIEW_TABS : kept?.tabs?.ok ? { ...kept.tabs, kept: true } : null);
@@ -223,7 +222,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
     let active = true;
     // Stale-while-revalidate (lib/ui/private-cache.ts): what You last showed this account (its @username, wallet
     // address, email and counts) fills each part that has not arrived yet; every part is still read below.
-    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false, tabs: false };
+    const arrived = { handle: false, wallet: false, counts: false, email: false, profile: false, tabs: false, owned: false };
     const since = Date.now();
     const fresh: Partial<YouKept> = {};
     const keep = () => {
@@ -234,6 +233,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
           writeCached(owner, PRIVATE_KEYS.you, { ...fresh, profile: fresh.profile?.ownerId === owner ? fresh.profile : undefined, ownerId: owner }, { since });
       }).catch(() => {});
     };
+    if (isLocalPreview && profileView) void import("@/lib/owned-causes-preview").then(({ previewOwnedCauses }) => {
+      if (active) setOwnedCauses(previewOwnedCauses(new URLSearchParams(window.location.search).get("causes")));
+    });
     if (!isLocalPreview) {
       if (configured) void privateCacheOwner().then(owner => {
         const kept = owner ? readCached<YouKept>(owner, PRIVATE_KEYS.you)?.value : null;
@@ -243,6 +245,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         if (!arrived.counts) setOwnedCounts(kept.counts);
         if (!arrived.profile && kept.profile) { setYouProfile(kept.profile); setYouProfileRead("ready"); }
         if (profileView && !arrived.tabs && kept.tabs?.ok) setYouTabs({ ...kept.tabs, kept: true });
+        if (profileView && !arrived.owned) setOwnedCauses(keptCauses(kept.ownerId));
         if (!arrived.email) { setSupaEmail(kept.email); setJoinedAt(kept.joinedAt ?? null); setAuthFailed(false); setAuthChecked(true); }
       }).catch(() => {});
       // One Server Action for the @username, the wallet and the counts: separate ones ran one after another. Each part
@@ -254,6 +257,13 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         // Kept only when every part was read: an unread News or Saved would open the next visit on its error line.
         if (value?.ok && value.news !== null && value.saved !== null) { fresh.tabs = value; keep(); }
       }).catch(() => { if (active && !signOutInFlight.current) { arrived.tabs = true; setYouTabs({ ok: false }); } });
+      if (profileView) overview.then(read => Promise.all([read.counts, read.owned])).then(async ([{ ownerId }, value]) => {
+        if (!active || signOutInFlight.current) return;
+        arrived.owned = true; setOwnedCauses(value ?? UNREAD_OWNED_CAUSES);
+        // Kept for the account it was read for, and only when all of it was read.
+        if (value && !value.problem && ownerId && ownerId === await privateCacheOwner() && active && !signOutInFlight.current)
+          writeCached(ownerId, PRIVATE_KEYS.yourCauses, value, { since });
+      }).catch(() => { if (active && !signOutInFlight.current) { arrived.owned = true; setOwnedCauses(UNREAD_OWNED_CAUSES); } });
       overview.then(read => read.counts).then(value => {
         if (!active || signOutInFlight.current) return;
         arrived.counts = true; fresh.counts = value; setOwnedCounts(value); keep();
@@ -491,7 +501,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         onShowGiving={on => setYouProfile(value => value && { ...value, showGiving: on })} locale={locale} c={yc} toast={showToast} /> : null}
       </WebColumn>
       <WebColumn className={styles.webMain}>
-      {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} ownerId={youProfile?.ownerId ?? null}
+      {profileView && signedIn ? <YouTabs gifts={youProfile?.gifts ?? null} tabs={youTabs} owned={ownedCauses} launched={counts.causes} onOwned={setOwnedCauses} ownerId={youProfile?.ownerId ?? null}
         shown={youProfile?.shownCauses ?? null} onShown={next => setYouProfile(value => value && { ...value, shownCauses: next })}
         toast={showToast} locale={locale} c={yc} />
         : guestView ? <GuestGiving c={yc} action={webLayout ? <Btn kind="primary" full={false} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null} /> : null}
@@ -558,11 +568,11 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         </div>
       </section>
 
-      {slim ? null : <>
       <SectionLabel id="account-title">{p.account}</SectionLabel>
       {/* Busy while its held rows (a session cookie, the account still on its way) cannot be opened yet. */}
       <section className={styles.sheet} aria-labelledby="account-title" aria-busy={accountRows && !signedIn ? true : undefined}>
         <div className={styles.rows}>
+          {slim ? null : <>
           {/* A claimed name is read-only (You57): it shows, it does not open a rename. */}
           <SettingRow
             icon={doodle("username")}
@@ -586,19 +596,8 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
               trailing={chevron}
             />}
           </> : null}
-        </div>
-      </section>
-      </>}
-
-      <SectionLabel id="fundraising-title">{c.fundraising}</SectionLabel>
-      <section className={styles.sheet} aria-labelledby="fundraising-title">
-        <div className={styles.rows}>
-          <SettingRow
-            icon={doodle("your-causes")}
-            title={c.yourCauses}
-            onClick={() => router.push("/manage")}
-            trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.causes)}{chevron}</>}
-          />
+          </>}
+          {/* Your causes are on the profile, their one place (owner, 24 Dec 2026). */}
           <SettingRow
             icon={doodle("saved-causes")}
             title={campaignDiscoveryCopy(locale)("Saved causes")}

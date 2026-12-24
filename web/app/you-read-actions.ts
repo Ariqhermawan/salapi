@@ -3,14 +3,12 @@
 import { walletState } from "./actions";
 import { settingsHandle } from "./account-actions";
 import { readAccountSavedCauses } from "./cause-saved-actions";
-import { readOrganizedCauses } from "@/lib/server/causeOrganizer";
-import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
-import { causeV5Phase } from "@/lib/server/causeV5Rollout";
+import { loadEveryOwnedCause, type OwnedCauses } from "@/lib/owned-causes";
 import { readOwnedCauseCount } from "@/lib/server/ownedCauseCount";
 import { currentUserId, storedWalletPublicKey } from "@/lib/server/userWallet";
 import { readYouCauses } from "@/lib/server/youCauses";
 import { readYouProfile } from "@/lib/server/youProfile";
-import { YOU_TAB_CAUSES, organizedCauses, organizedCausesV5, supportedCauses, youCauseRoutes, type YouOrganizedCause, type YouTabsResult } from "@/lib/you-causes";
+import { YOU_TAB_CAUSES, supportedCauses, youCauseRoutes, type YouTabsResult } from "@/lib/you-causes";
 import type { YouProfile } from "@/lib/you-profile";
 
 type HandleResult = Awaited<ReturnType<typeof settingsHandle>>;
@@ -35,29 +33,17 @@ async function readSavedList(owner: Promise<string | null>): Promise<SavedList> 
   return { ownerId, ids };
 }
 
-/** The causes the account started (owner, 20 Dec 2026: an organizer's causes show on You), read only when its launch
- *  rows say it started any (or cannot tell): [] for none, null when unread. Cause v5 comes from the organizer's own list,
- *  not the public profile, which leaves out what the public may not see. */
-async function organized(counts: Promise<YouCounts>, address: Promise<string | null>): Promise<YouOrganizedCause[] | null> {
-  const [{ ownerId, causes }, wallet] = await Promise.all([counts, address]);
-  if (!wallet || causes === 0) return [];
-  const [read, v5] = await Promise.all([readOrganizedCauses(wallet), ownerId && causeV5Phase() !== "off" ? ownedCausesV5(ownerId, wallet) : []]);
-  return read ? [...organizedCausesV5(v5, wallet, read.handle, read.causes), ...organizedCauses(read.causes.filter(cause => cause.version !== "v5"), wallet, read.handle)] : null;
-}
-
-/** You's Your causes, News, Supported and Saved tabs (board Y1v3): the causes it started, the newest supported and saved
- *  causes and their News. */
-async function youTabs(profile: Promise<YouProfile | null>, savedList: Promise<SavedList>, started: Promise<YouOrganizedCause[] | null>): Promise<YouTabsResult> {
-  const [read, { ids }, mine] = await Promise.all([profile, savedList, started.catch(() => null)]);
-  const organizedPart = { organized: mine };
-  if (!read?.gifts) return { ok: false, ...organizedPart };
+/** You's News, Supported and Saved tabs (board Y1v3): the newest supported and saved causes and their News. */
+async function youTabs(profile: Promise<YouProfile | null>, savedList: Promise<SavedList>): Promise<YouTabsResult> {
+  const [read, { ids }] = await Promise.all([profile, savedList]);
+  if (!read?.gifts) return { ok: false };
   const routes = youCauseRoutes({
     supported: supportedCauses(read.gifts).slice(0, YOU_TAB_CAUSES).map(cause => cause.route),
     saved: (ids ?? []).slice(0, YOU_TAB_CAUSES),
   });
-  if (!routes) return { ok: false, ...organizedPart };
+  if (!routes) return { ok: false };
   const result = await readYouCauses(routes.supported, routes.saved);
-  return result.ok ? { ...result, saved: ids, ...organizedPart } : { ...result, ...organizedPart };
+  return result.ok ? { ...result, saved: ids } : result;
 }
 
 /**
@@ -68,8 +54,9 @@ async function youTabs(profile: Promise<YouProfile | null>, savedList: Promise<S
  * the cause counts; none of them rejects. Never cached.
  */
 export async function youOverview(options?: unknown): Promise<{ handle: Promise<HandleResult>; wallet: Promise<WalletResult>; counts: Promise<YouCounts>;
-  profile: Promise<YouProfile | null>; tabs: Promise<YouTabsResult | null> }> {
-  // The tabs read up to 24 causes on Stellar, so only You's profile view asks for them (`{ tabs: true }`).
+  profile: Promise<YouProfile | null>; tabs: Promise<YouTabsResult | null>; owned: Promise<OwnedCauses | null> }> {
+  // The tabs read up to 24 causes on Stellar, and Your causes every Cause contract, so only You's profile view asks for
+  // them (`{ tabs: true }`).
   const wantTabs = !!options && typeof options === "object" && (options as { tabs?: unknown }).tabs === true;
   // You as a profile (board Y1v2): socials, follow counts, gifts and tips.
   const profile = readYouProfile().catch(() => null);
@@ -78,7 +65,7 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
   // You shows the wallet's address (its copy button), never its balance: the saved address needs no Horizon read,
   // which took 0.3 to 1.1 s from sin1. Without a saved wallet (a guest, or a first sign-in still setting it up),
   // walletState as before.
-  const address = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null);
+  const stored = owner.then(ownerId => ownerId ? storedWalletPublicKey(ownerId) : null), address = stored.catch(() => null);
   const counts = accountCounts(savedList, address).catch((): YouCounts => ({ ownerId: null, causes: null, saved: null }));
   return {
     handle: settingsHandle().catch((): HandleResult => ({ ok: false })),
@@ -86,6 +73,10 @@ export async function youOverview(options?: unknown): Promise<{ handle: Promise<
       .catch((): WalletResult => WALLET_UNAVAILABLE),
     counts,
     profile,
-    tabs: wantTabs ? youTabs(profile, savedList, organized(counts, address)).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
+    tabs: wantTabs ? youTabs(profile, savedList).catch((): YouTabsResult => ({ ok: false })) : Promise.resolve(null),
+    // Your causes, the one list of them (owner pick A, 24 Dec 2026). An account that launched none costs no read on Stellar.
+    // Only one without a wallet launched none: a wallet that could not be read leaves the list unread (null), never empty.
+    owned: wantTabs ? Promise.all([counts, stored]).then(([{ ownerId, causes }, wallet]) => ownerId ? loadEveryOwnedCause(wallet ? causes : 0) : null)
+      .catch(() => null) : Promise.resolve(null),
   };
 }

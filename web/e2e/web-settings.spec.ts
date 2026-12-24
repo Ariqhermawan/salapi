@@ -7,7 +7,7 @@ import { REFERRAL_HIDDEN } from "../lib/referral";
 
 test.use({ isMobile: false, hasTouch: false });
 
-const RAIL = ["Username", "Account details", ...(REFERRAL_HIDDEN ? [] : ["Invite friends"]), "Your causes", "Saved causes", "Language", "Currency", "Appearance",
+const RAIL = ["Username", "Account details", ...(REFERRAL_HIDDEN ? [] : ["Invite friends"]), "Saved causes", "Language", "Currency", "Appearance",
   "Notifications", "Security", "Help center", "Contact support", "Privacy", "Terms"];
 
 async function webVersion(page: Page, baseURL: string | undefined, width = 1440, height = 900) {

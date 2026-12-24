@@ -65,7 +65,6 @@ test("Docs: a Cause v5 withdrawal pays 2% to Salapi, and its rules never name th
 
 test("the Manage tabs have titles of their own, and never a cause's own title", () => {
   const load = appRequire();
-  assert.deepEqual(load<{ metadata: unknown }>("@/app/manage/page").metadata, { title: "Your causes · Salapi" });
   const cause = load<{ metadata: unknown; generateMetadata?: unknown }>("@/app/manage/[id]/[[...parts]]/page");
   assert.deepEqual([cause.metadata, cause.generateMetadata], [{ title: "Your cause · Salapi" }, undefined]);
 });

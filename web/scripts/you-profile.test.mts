@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { appRequire } from "./app-require.ts";
-import * as youCauses from "../lib/you-causes.ts";
 import { givingSummary, storedGift, storedTip } from "../lib/you-profile.ts";
 import { YOU_COPY, youCopy } from "../lib/i18n/you-profile.ts";
 import { causeDone, newsTime, publicSupports, supportedCauses, youCauseRoutes } from "../lib/you-causes.ts";
@@ -44,7 +43,7 @@ test("totals: USDC and XLM apart, this month in the reader's month, causes count
 });
 
 test("every You profile phrase is translated (only proper names stay English)", () => {
-  const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout"]);
+  const shared = new Set(["Stellar Testnet", "Followers", "Public view", "Update", "Payout", "1 donor", "{count} donors"]);
   for (const [phrase, row] of Object.entries(YOU_COPY)) {
     assert.equal(row.length, 3, phrase);
     row.forEach((text, index) => {
@@ -120,7 +119,8 @@ test("a news card names the exact local day and clock, then how long ago while f
 test("News is read only for You's profile view, from the causes the account gave to", () => {
   const actions = readFileSync(new URL("../app/you-read-actions.ts", import.meta.url), "utf8");
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
-  assert.match(actions, /tabs: wantTabs \? youTabs\(profile, savedList, organized\(counts, address\)\)/);
+  assert.match(actions, /tabs: wantTabs \? youTabs\(profile, savedList\)/);
+  assert.match(actions, /owned: wantTabs \? /);
   assert.match(actions, /supportedCauses\(read\.gifts\)\.slice\(0, YOU_TAB_CAUSES\)/);
   assert.match(screen, /youOverview\(\{ tabs: profileView \}\)/);
   assert.match(screen, /profileView && signedIn \? <YouTabs/);
@@ -403,51 +403,113 @@ test("News reads a payout's amount on Stellar when it shows it, never from a kep
   assert.equal(reads, 3, "one fresh read, only for the cause with a payout");
 });
 
-test("Your causes: each cause the account started, with its Manage page, first among You's tabs", () => {
-  const wallet = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57";
-  const base = { title: "Clean water", category: "Health", location: "Cebu", coverSrc: "/c.png", createdAt: "1", paused: false, goal: "500000000",
-    fundingDeadline: "0", donorCount: 3, goalUsdCents: 5000, proofDocumented: false, ratings: { count: 0, total: 0 } };
-  const rows = youCauses.organizedCauses([
-    { ...base, id: "1", version: "v4", asset: "USDC", state: "Funding", netTotal: "540000000" },
-    { ...base, id: "7", version: "v1", state: "Released", netTotal: "10" },
-  ] as never, wallet, "ariq");
-  assert.deepEqual(rows.map(row => [row.route, row.manage, row.asset, row.done, row.raised]), [
-    ["v4-1", "/manage/v4-1", "USDC", false, "540000000"],
-    ["7", "/manage/v1-7", "XLM", true, "10"],
-  ]);
-  assert.deepEqual(rows[0].organizer, { wallet, handle: "ariq" });
-  const tabs = readFileSync(new URL("../components/YouTabs.tsx", import.meta.url), "utf8");
-  assert.match(tabs, /const showOrganized = organized === null \|\| \(organized\?\.length \?\? 0\) > 0;/);
-  assert.match(tabs, /picked \?\? \(showOrganized \? "organized" :/);
-  assert.match(tabs, /href=\{cause\.manage\}/);
-  for (const key of ["Started", "Manage", "Manage {title}", "Manage all causes"]) assert.equal((YOU_COPY as Record<string, readonly string[]>)[key]?.length, 3, key);
+
+// ── Your causes (owner pick A, 24 Dec 2026): the one list an organizer manages their causes from ─────────────────────
+
+type YouTabsProps = React.ComponentProps<typeof import("../components/YouTabs.tsx").YouTabs>;
+/** You's tabs as they are drawn: their order, the open one, the number on Your causes and the open panel's words. */
+async function drawnTabs(over: Partial<YouTabsProps> = {}, { query = "", web = false } = {}) {
+  const load = appRequire({ stubs: {
+    "@/components/WebView": { useWebLayoutShown: () => web }, "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
+    "next/navigation": { useSearchParams: () => new URLSearchParams(query) },
+  } });
+  const { YouTabs } = load<typeof import("../components/YouTabs.tsx")>("@/components/YouTabs");
+  const html = renderToStaticMarkup(React.createElement(YouTabs, { gifts: [], tabs: { ok: true, causes: [], news: [], saved: [] }, owned: null, launched: null, onOwned: () => undefined,
+    ownerId: "owner", shown: [], onShown: () => undefined, toast: () => undefined, locale: "en", c: (phrase, vars) => youCopy("en", phrase, vars), ...over }));
+  const words = (part: string) => part.replaceAll("&#x27;", "'").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  const [list, panel] = html.split('role="tabpanel"');
+  return { html, order: [...list.matchAll(/id="you-tab-(\w+)"/g)].map(match => match[1]), open: /aria-selected="true"[^>]*/.exec(list) ? /id="you-tab-(\w+)"[^>]*aria-selected="true"/.exec(list)?.[1] : null,
+    tab: words(list.slice(list.indexOf('id="you-tab-causes"'), list.indexOf("</button>", list.indexOf('id="you-tab-causes"')))), panel: words(panel), cards: [...html.matchAll(/data-cause="([^"]+)"/g)].map(match => match[1]) };
+}
+const { previewOwnedCauses } = appRequire({ stubs: { "@/app/owned-causes-actions": {} } })<typeof import("../lib/owned-causes-preview.ts")>("@/lib/owned-causes-preview");
+
+test("an organizer's tabs start with Your causes, open, with how many causes and how many wait for them", async () => {
+  const drawn = await drawnTabs({ owned: previewOwnedCauses("act"), launched: 3 });
+  assert.deepEqual([drawn.order, drawn.open], [["causes", "news", "supported", "saved"], "causes"]);
+  assert.match(drawn.tab, /\|3\|.*2.*\|Your causes\|/);
+  // What waits comes first, whatever the date; then the open fee.
+  assert.deepEqual(drawn.cards, ["v5-3", "v5-2", "v5-1"]);
+  assert.match(drawn.panel, /Show donors what their \$205\.00 bought\. This opens your \$26\.07\.\|Add photos\|/);
+  assert.match(drawn.panel, /\|Live\|22 donors\|Shelter and clean water for coastal families\|\$640\.00\| raised\|\$560\.00\| to go\|/);
+  // The two balances of a Cause v5, and its one Manage page.
+  assert.match(drawn.panel, /\|To withdraw\|\$402\.99\|Fee and tips\|\$26\.07\|History\|Manage\|/);
+  assert.match(drawn.html, /href="\/manage\/v5-2\/withdraw"/);
+  assert.match(drawn.panel, /Your causes are public\. Next steps show only to you\./);
 });
 
-test("Your causes takes every Cause v5 of the account from its own list, hidden and stopped ones too, and says which are public", () => {
-  const row = { routeId: "v5-7", title: "Books", photoUrl: null, state: "Frozen", organizerFeeBps: 300, category: "Education", createdAt: 1, donorCount: 2, unlisted: true,
-    donatedUnits: "250000000", goalUnits: "5000000000", withdrawableUnits: "0", withdrawnUnits: "0", poolUnits: "250000000" } as const;
-  assert.deepEqual(youCauses.organizedCausesV5([row], "GORG", "ariq", []), [{ route: "v5-7", title: "Books", coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: true,
-    asset: "USDC", raised: "250000000", manage: "/manage/v5-7", offProfile: true }]);
-  const off = (listed: Array<{ version: string; id: string }>) => youCauses.organizedCausesV5([row], "GORG", "ariq", listed as never)[0].offProfile;
-  assert.deepEqual([off([{ version: "v5", id: "7" }]), off([{ version: "v4", id: "7" }, { version: "v5", id: "8" }])], [undefined, true]);
+test("an account without a cause keeps News open and finds Your causes last, unless a link asked for it", async () => {
+  const none = previewOwnedCauses("none"), news = await drawnTabs({ owned: none, launched: 0 });
+  assert.deepEqual([news.order, news.open], [["news", "supported", "saved", "causes"], "news"]);
+  const asked = await drawnTabs({ owned: none, launched: 0 }, { query: "tab=causes" });
+  assert.deepEqual([asked.order.at(-1), asked.open], ["causes", "causes"]);
+  assert.match(asked.panel, /\|No causes yet\|Start one and manage it here\.\|Create a cause\|/);
 });
 
-test("Your causes says a cause is on the profile only when the public profile lists it", () => {
-  const { YouTabs } = appRequire({ stubs: {
-    "@/components/WebView": { useWebLayoutShown: () => false },
-    "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
-  } })<typeof import("../components/YouTabs.tsx")>("@/components/YouTabs");
-  const cause = (id: number, over: { offProfile?: true; done?: boolean } = {}) => ({ route: `v5-${id}`, title: `Books ${id}`, coverSrc: null, organizer: { wallet: "GORG", handle: "ariq" }, done: false,
-    asset: "USDC" as const, raised: "250000000", manage: `/manage/v5-${id}`, ...over });
-  const words = (...organized: ReturnType<typeof cause>[]) => renderToStaticMarkup(React.createElement(YouTabs, { gifts: [], tabs: { ok: true, causes: [], news: [], saved: [], organized },
-    ownerId: "owner", shown: [], onShown: () => undefined, toast: () => undefined, locale: "en", c: (phrase, vars) => youCopy("en", phrase, vars) })).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
-  assert.match(words(cause(1), cause(2)), /\|On your profile\|/);
-  assert.doesNotMatch(words(cause(1), cause(2)), /Not on profile/);
-  // One hidden or stopped cause: the line above counts, and that cause's own row says so.
-  const some = words(cause(1), cause(2, { offProfile: true }));
-  assert.match(some, /\|1 of 2 on profile\|/);
-  assert.match(some, /Books 1\|\$25\.00\| · Ongoing\|Manage\|Books 2\|\$25\.00\| · Ongoing · Not on profile\|Manage/);
-  assert.doesNotMatch(some, /On your profile/);
-  // The preview phase: none of them is public. The count is of the whole list, finished causes included.
-  assert.match(words(cause(1, { offProfile: true }), cause(2, { offProfile: true, done: true })), /\|0 of 2 on profile\|/);
+test("Your causes holds its place while it is read, and says when it could not be", async () => {
+  // How many causes were launched is known before the causes: the tab is first and open at once, so nothing moves.
+  const loading = await drawnTabs({ launched: 2 });
+  assert.deepEqual([loading.order[0], loading.open], ["causes", "causes"]);
+  assert.match(loading.tab, /\|2\|Your causes\|/);
+  assert.equal(loading.html.match(/sl-skel/g)?.length, 2);
+  // Nothing could be read is never "no causes yet", and one that could not be read never shortens the count.
+  const failed = await drawnTabs({ owned: { ...previewOwnedCauses("none"), problem: true }, launched: 2 });
+  assert.equal(failed.open, "causes");
+  assert.match(failed.panel, /These causes couldn't be loaded right now\.\|Try again/);
+  assert.doesNotMatch(failed.panel, /No causes yet/);
+  const some = await drawnTabs({ owned: { ...previewOwnedCauses("one"), problem: true }, launched: 2 });
+  assert.match(some.tab, /\|2\|/);
+  assert.match(some.panel, /Some of your causes couldn't be loaded right now\.\|Try again/);
+});
+
+test("a list that is not read to its end is never \"No causes yet\", and the tab still leads", async () => {
+  const none = previewOwnedCauses("none"), further = { ...none, next: { ...none.next, v4: "21" } };
+  const drawn = await drawnTabs({ owned: further, launched: null });
+  assert.deepEqual([drawn.order[0], drawn.open], ["causes", "causes"]);
+  assert.match(drawn.panel, /Your causes may be further back\.\|Load older causes/);
+  assert.doesNotMatch(drawn.panel, /No causes yet/);
+  assert.match(drawn.tab, /\|—\|Your causes\|/, "no count is made up");
+  // Causes above, and older pages left: the same button under them.
+  const some = previewOwnedCauses("act");
+  assert.match((await drawnTabs({ owned: { ...some, next: { ...some.next, v4: "21" } }, launched: null })).panel, /\|Load older causes\|/);
+  assert.doesNotMatch((await drawnTabs({ owned: some, launched: 3 })).panel, /Load older causes/);
+});
+
+test("a link to Your causes opens it first from the start, so the tabs do not change places once it is read", async () => {
+  const asked = await drawnTabs({}, { query: "tab=causes" });
+  assert.deepEqual([asked.order[0], asked.open], ["causes", "causes"]);
+  assert.equal((await drawnTabs({ owned: previewOwnedCauses("act"), launched: 3 }, { query: "tab=causes" })).order[0], "causes");
+  // Nobody asked and nothing is known: News, as for a donor.
+  assert.deepEqual([(await drawnTabs()).order.at(-1), (await drawnTabs({ launched: 0 }, { query: "tab=causes" })).order.at(-1)], ["causes", "causes"]);
+});
+
+test("a withdrawal that has not settled is the cause's next step, and a stopped cause promises no fee", async () => {
+  const drawn = await drawnTabs({ owned: previewOwnedCauses("money"), launched: 3 });
+  assert.match(drawn.panel, /\|\$15\.00 has not reached your exchange yet\. It is safe in this cause's wallet\.\|Check it\|/);
+  assert.match(drawn.panel, /\|\$15\.00 was sent to your exchange\. Check that it arrived\.\|Check it\|/);
+  assert.match(drawn.html, /href="\/manage\/v5-3"[^>]*>Check it/);
+  assert.match(drawn.html, /Fee and tips \$0\.00, No longer open for this cause/);
+});
+
+test("earlier causes have no second balance, and their step follows their contract", async () => {
+  const drawn = await drawnTabs({ owned: previewOwnedCauses("old"), launched: 3 });
+  assert.doesNotMatch(drawn.panel, /To withdraw|Fee and tips/);
+  assert.match(drawn.panel, /No donors yet\|[^]*Share your cause\|Manage\|[^]*Post an update\|Manage\|Released\|3 donors\|[^]*All money is released\|Manage\|/);
+  assert.match(drawn.html, /data-tone="quiet">Released</);
+  assert.match(drawn.html, /href="\/manage\/v4-2\/updates\/new"/);
+});
+
+test("more than three causes split into Ongoing and Done, a few at a time", async () => {
+  const phone = await drawnTabs({ owned: previewOwnedCauses("many"), launched: 10 });
+  assert.match(phone.panel, /\|Ongoing\|7\|Done\|3\|2 need you\|/);
+  assert.equal(phone.cards.length, 4);
+  assert.match(phone.panel, /\|Show 3 more\|/);
+  assert.equal((await drawnTabs({ owned: previewOwnedCauses("many"), launched: 10 }, { web: true })).cards.length, 5);
+});
+
+test("Your causes says which causes are not on the public profile", async () => {
+  const list = previewOwnedCauses("act");
+  const drawn = await drawnTabs({ owned: { ...list, causes: list.causes.map((cause, index) => index ? cause : { ...cause, onProfile: false }) }, launched: 3 });
+  assert.equal(drawn.panel.match(/Not on profile/g)?.length, 1);
+  assert.match(drawn.panel, /2 of 3 on profile\. Next steps show only to you\./);
+  assert.doesNotMatch(drawn.panel, /Your causes are public/);
 });

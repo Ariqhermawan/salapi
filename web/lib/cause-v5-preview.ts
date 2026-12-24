@@ -1,7 +1,7 @@
 // Sample Cause v5 data and stand-in actions for local preview only (NEXT_PUBLIC_LOCAL_PREVIEW=1): the page loads this
 // file in that mode alone. One made-up story keeps every figure consistent: $120.00 donated with $3.00 in tips and a 5%
 // fee. The arithmetic is the real one (lib/cause-v5-money.ts), so a screen never shows a sum the contract would not give.
-import { grossForArrival, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./cause-v5-money.ts";
+import { grossForArrival, homeMoney, MIN_WITHDRAW, withdrawRule, withdrawSplit } from "./cause-v5-money.ts";
 import { FIRST_WITHDRAWAL_NOTE } from "./cause-v5-withdrawal.ts";
 import type { CauseV5SettingChange } from "./cause-v5-settings.ts";
 import type { HomeCause, HomeRecentDonations } from "./home-campaigns.ts";
@@ -129,7 +129,8 @@ export const PREVIEW_HOME_ROWS: CauseV5HomeRow[] = [
   { routeId: "v5-3", state: "Open" as const, donatedUnits: String(usd(64)), goalUnits: String(usd(64)), title: "Reading corner for the barangay library", photoUrl: "/circles/generated/barangay-library.png", organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: String(usd(64)) },
   { routeId: "v5-4", state: "Open" as const, donatedUnits: String(usd(4584.75)), goalUnits: String(usd(6000)), title: "Rice for ten families after the flood", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: String(usd(1204.55)), withdrawnUnits: String(usd(3380.2)) },
   { routeId: "v5-5", state: "Open" as const, donatedUnits: String(usd(0)), goalUnits: String(usd(250)), title: "Wheelchair for Lolo Ben", photoUrl: null, organizerFeeBps: 500, withdrawableUnits: "0", withdrawnUnits: "0" },
-].map(row => ({ category: "Community", createdAt: 1_797_900_000_000, donorCount: 4, unlisted: false, poolUnits: row.withdrawableUnits, ...row }));
+].map(row => ({ category: "Community", createdAt: 1_797_900_000_000, donorCount: 4, unlisted: false, onProfile: true, unsettled: null, poolUnits: row.withdrawableUnits, ...row,
+  money: homeMoney({ ...row, pool: BigInt(row.withdrawableUnits), withdrawn: BigInt(row.withdrawnUnits), feeBase: 0n, incomeHeld: 0n, feeHeld: 0n, incomeClaimable: 0n, incomeClaimed: 0n }) }));
 
 const homeCause = (id: number, title: string, category: string, photo: string, goal: number, raised: number, donors: number, handle: string, place: string): HomeCause => ({
   id: `v3-${id}`, title, category, coverSrc: `/circles/generated/${photo}.png`, createdAt: String(HOME_NOW - id * 86_400), fundingDeadline: String(HOME_NOW + (10 + id) * 86_400),

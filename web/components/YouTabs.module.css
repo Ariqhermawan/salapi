@@ -1,19 +1,25 @@
-/* You's News, Supported and Saved tabs (board Y1v3, Y2). */
+/* You's Your causes, News, Supported and Saved tabs (canvas A of 24 Dec 2026; boards Y1v3, Y2). */
 .tabs { margin-top: 16px; color: var(--sl-ink); }
-.tabList { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-/* Your causes makes four (an account that started causes). */
-.tabList[data-tabs="4"] { grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 68px; padding: 0 6px;
+.tabList { display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)); gap: 8px; }
+/* First and counting, Your causes takes the width its label and its badge need. */
+.tabList[data-leads] { grid-template-columns: repeat(4, auto); }
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 68px; padding: 0 6px;
   border: 1px solid var(--sl-line); border-radius: 18px; background: var(--sl-surface); box-shadow: var(--sl-card-shadow); color: var(--sl-sub);
   font: inherit; font-size: 13px; font-weight: 500; line-height: 18px; cursor: pointer; transition: scale 150ms ease-out; }
 .tab:active { scale: .97; }
 .tab:focus-visible { outline: 2px solid var(--sl-grad-top); outline-offset: 2px; }
 .tabTop { display: grid; place-items: center; height: 26px; color: var(--sl-ink); }
 .tabTop strong { font-size: 20px; font-weight: 600; line-height: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.tab:first-child .tabTop { color: var(--sl-grad-top); }
+/* How many causes wait for the organizer. */
+.badge { position: absolute; top: 8px; right: 8px; min-width: 20px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--sl-focus); color: #fff; font-size: 12px; font-style: normal; font-weight: 600; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
 .tab[aria-selected="true"] { border-color: transparent; background: linear-gradient(180deg, var(--sl-grad-top), var(--sl-grad-bottom, var(--sl-grad-top)));
   color: #fff; box-shadow: 0 8px 20px color-mix(in srgb, var(--sl-grad-top) 30%, transparent); }
 .tab[aria-selected="true"] .tabTop { color: #fff; }
+.tab[aria-selected="true"] .badge { background: #fff; color: var(--sl-grad-top); }
+@media (min-width: 1024px) and (pointer: fine) {
+  :global(html[data-view="web"]) .tabList { grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  :global(html[data-view="web"]) .tabList[data-leads] .badge { top: 24px; right: 16px; }
+}
 
 .panel { padding-top: 14px; }
 /* One small row above a tab's list: Ongoing and Done (the app's segmented control), then the tab's own control
@@ -83,8 +89,3 @@ span.brief { display: block; width: 62%; height: 20px; border-radius: 8px; }
 /* A Supported row with its "On profile" switch beside the link (board Y2). */
 .withEnd { display: flex; align-items: center; gap: 12px; }
 .withEnd > a { flex: 1; min-width: 0; }
-/* Your causes: Manage beside each cause, outside the row's link. */
-.withEnd > a.manage { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--sl-line);
-  border-radius: 999px; color: var(--sl-ink); font-size: 14px; font-weight: 600; text-decoration: none; }
-.withEnd > a.manage:focus-visible { outline: 2px solid var(--sl-grad-top); outline-offset: 2px; }
-@media (hover: hover) { .withEnd > a.manage:hover { background: var(--sl-fill); } }

@@ -1,12 +1,14 @@
 "use client";
 
-// You's News, Supported and Saved tabs (owner pick, board Y1v3, 14 Dec 2026), under Your giving, and first, for an
-// account that started causes, Your causes (owner, 20 Dec 2026: an organizer looked for their cause and found it only in
-// the drawer), public unless the organizer page leaves one out. Only the account sees News, Supported and Saved. News: the supported causes' updates, proofs and payouts (lib/organizer-activity.ts rules), each under the cause
-// it belongs to, with its exact local time. A green check only where Stellar confirms something.
+// You's tabs under Your giving. Your causes (owner pick A, 24 Dec 2026; components/YourCauses.tsx) is an organizer's one
+// list to manage from: first, open, and counting what waits for them. For an account without a cause it goes last, and
+// News opens (board Y1v3, 14 Dec 2026). News: the supported causes' updates, proofs and payouts
+// (lib/organizer-activity.ts rules), each under the cause it belongs to, with its exact local time. A green check only
+// where Stellar confirms something. Only the account sees what News, Supported and Saved hold.
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiEyeLine, RiFileTextLine, RiLockLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
+import { RiArrowRightSLine, RiArrowRightUpLine, RiCheckboxCircleFill, RiFileTextLine, RiLockLine, RiMegaphoneLine, RiNotification3Line } from "@remixicon/react";
 import { setShownCauses } from "@/app/account-details-actions";
 import AccountAvatar from "@/components/AccountAvatar";
 import { useClientReady } from "@/components/cause/CauseParts";
@@ -14,6 +16,7 @@ import MediaImg from "@/components/ui/MediaImg";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { sparkAt } from "@/components/ui/react-bits/spark";
 import { useWebLayoutShown } from "@/components/WebView";
+import { YourCauses } from "@/components/YourCauses";
 import { monthOf } from "@/components/YouProfile";
 import { causeV1DetailPath } from "@/lib/cause-v1-route";
 import { withdrawalNoteText } from "@/lib/i18n/cause-v5-note";
@@ -21,6 +24,7 @@ import { seedCauseTitle } from "@/lib/i18n/cause-seed-content";
 import type { Locale } from "@/lib/i18n/config";
 import type { YouPhrase } from "@/lib/i18n/you-profile";
 import type { OrganizerActivityItem } from "@/lib/organizer-activity";
+import { byNextStep, hasOlderCauses, type OwnedCauses } from "@/lib/owned-causes";
 import { formatUsdcList, formatXlmList } from "@/lib/usdc-money";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { newsTime, supportedCauses, YOU_TAB_CAUSES, type YouCause, type YouTabsResult } from "@/lib/you-causes";
@@ -30,7 +34,7 @@ import styles from "./YouTabs.module.css";
 import source from "@/components/cause/CauseSource.module.css";
 
 type Copy = (phrase: YouPhrase, vars?: Record<string, string | number>) => string;
-type Tab = "organized" | "news" | "supported" | "saved";
+type Tab = "causes" | "news" | "supported" | "saved";
 const KIND_ICON = { update: RiMegaphoneLine, proof: RiFileTextLine, release: RiArrowRightUpLine } as const;
 const txLink = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 const causeHref = (route: string) => /^\d+$/.test(route) ? causeV1DetailPath(route) : `/cause/${route}`;
@@ -59,7 +63,7 @@ function NewsCard({ item, cause, photo, now, locale, c }: { item: OrganizerActiv
   const handle = cause.organizer.handle;
   const headline = item.kind === "update" ? item.title
     : item.kind === "proof" ? item.stage ? c("Posted proof for stage {n}", { n: item.stage }) : c("Posted proof")
-      : item.cause.asset === "USDC" ? c(item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
+      : item.cause.asset === "USDC" ? c(item.returned ? "{amount} goes back to donors" : item.underway ? "{amount} on its way" : "Withdrew {amount}", { amount: formatUsdcList(item.amountUnits ?? "0") }) : c("Payout for stage {n}", { n: item.stage ?? 1 });
   return <article className={styles.card} data-news-kind={item.kind}>
     <Link className={styles.banner} href={causeHref(cause.route)} prefetch={false}>
       <Thumb cause={cause} />
@@ -103,11 +107,15 @@ export function CauseRows({ rows, openLabel, locale }: { rows: Array<{ cause: Yo
   </ul>;
 }
 
-/** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs`: null while it is being read.
+/** `gifts`: the account's confirmed gifts (null while unread or unreadable). `tabs` and `owned` (the causes it launched):
+ *  null while they are being read. `launched`: how many it launched, known sooner than the causes themselves.
  *  `shown`: the supported causes its public profile names (board Y2); null while unread. */
-export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
+export function YouTabs({ gifts, tabs, owned, launched, onOwned, ownerId, shown, onShown, toast, locale, c }: { gifts: YouGift[] | null; tabs: YouTabsResult | null;
+  owned: OwnedCauses | null; launched: number | null; onOwned: (next: OwnedCauses) => void;
   ownerId: string | null; shown: string[] | null; onShown: (next: string[]) => void; toast: (text: string) => void; locale: Locale; c: Copy }) {
-  const [picked, setTab] = useState<Tab | null>(null);
+  // Every link to the list of causes opens this tab (lib/ui/app-tabs.ts YOUR_CAUSES_PATH), whatever the account holds.
+  const asked = useSearchParams().get("tab") === "causes";
+  const [picked, setTab] = useState<Tab | null>(asked ? "causes" : null);
   const web = useWebLayoutShown();
   const [view, setView] = useState<"ongoing" | "done" | null>(null);
   const [savingRoute, setSavingRoute] = useState<string | null>(null);
@@ -136,11 +144,14 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   const supported = gifts ? supportedCauses(gifts) : null;
   const saved = read?.saved ?? null;
   const loading = tabs === null;
-  // Your causes shows once the read says the account started causes (or could not read them); never while loading, for
-  // an account that started none, or from an older server.
-  const organized = tabs?.organized;
-  const showOrganized = organized === null || (organized?.length ?? 0) > 0;
-  const order: Tab[] = showOrganized ? ["organized", "news", "supported", "saved"] : ["news", "supported", "saved"];
+  // What waits for the organizer comes first; the tab counts it. A cause that could not be read, or is on a page not read
+  // yet, is still theirs, so the tab leads then too, and says so. Until anything is known, a link to this tab keeps it first.
+  const mine = owned ? byNextStep(owned.causes) : [], needs = mine.filter(cause => cause.step.need).length;
+  const needText = needs === 1 ? c("1 needs you") : c("{count} need you", { count: needs });
+  const unfinished = owned !== null && (owned.problem || hasOlderCauses(owned));
+  const causeCount = owned && !unfinished ? mine.length : launched ?? (mine.length || null);
+  const leads = owned ? mine.length > 0 || unfinished : launched === null ? asked : launched > 0;
+  const order: Tab[] = leads ? ["causes", "news", "supported", "saved"] : ["news", "supported", "saved", "causes"];
   // An empty, loading or unread tab is one short line under the tabs, without its title and lead, so You still fits one
   // phone screen (owner, 14 Dec 2026: "no news yet, yet it still scrolls a little"; 74 px over at 390 x 788).
   const brief = (text: YouPhrase | null) => text === null
@@ -161,10 +172,10 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   // The web version (board C-You) opens Supported while there is no news, so its wide column is not left empty
   // (owner, 16 Dec 2026); a tab the person picks stays, and the phone keeps News first.
   const newsItems = read?.news?.filter(item => byRoute.has(`${item.cause.version}-${item.cause.id}`)) ?? null;
-  const tab: Tab = picked ?? (showOrganized ? "organized" : web && newsItems && !newsItems.length && supported?.length ? "supported" : "news");
+  const tab: Tab = picked ?? (leads ? "causes" : web && newsItems && !newsItems.length && supported?.length ? "supported" : "news");
   const onlyYou = (text: YouPhrase) => <span className={styles.private}><RiLockLine size={14} aria-hidden="true" />{c(text)}</span>;
 
-  const tabButton = (id: Tab, label: string, top: ReactNode) => <button type="button" role="tab" id={`you-tab-${id}`} aria-controls={`you-panel-${id}`}
+  const tabButton = (id: Tab, label: string, top: ReactNode) => <button key={id} type="button" role="tab" id={`you-tab-${id}`} aria-controls={`you-panel-${id}`}
     aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={styles.tab} onClick={() => setTab(id)}
     onKeyDown={event => {
       const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -177,20 +188,11 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
   </button>;
 
   let panel: ReactNode;
-  if (tab === "organized") {
-    const all = (organized ?? []).map(cause => ({ cause,
-      sub: <><b className={styles.given}>{cause.asset === "USDC" ? formatUsdcList(cause.raised) : formatXlmList(cause.raised)}</b> · {c(cause.done ? "Done" : "Ongoing")}{cause.offProfile ? <> · {c("Not on profile")}</> : null}</>,
-      end: <Link className={styles.manage} href={cause.manage} prefetch={false}
-        aria-label={c("Manage {title}", { title: seedCauseTitle({ routeId: cause.route }, cause.title, locale) })}>{c("Manage")}</Link> }));
-    const done = all.filter(row => row.cause.done).length, onProfile = all.filter(row => !row.cause.offProfile).length;
-    const rows = all.filter(row => row.cause.done === (pick(done, all.length) === "done"));
-    panel = loading ? brief(null) : !organized ? brief("These causes couldn't be loaded right now.") : <>
-      {/* Public by default (owner, 20 Dec 2026). When the organizer page leaves one out, this counts and that row says so. */}
-      {bar(done, all.length, <span className={styles.private}><RiEyeLine size={14} aria-hidden="true" />
-        {onProfile === all.length ? c("On your profile") : c("{count} of {total} on profile", { count: onProfile, total: all.length })}</span>)}
-      {rows.length ? <CauseRows rows={rows} openLabel={c("Open cause")} locale={locale} /> : none(done, all.length)}
-      <Link className={styles.seeAll} href="/manage">{c("Manage all causes")}<RiArrowRightSLine size={18} aria-hidden="true" /></Link>
-    </>;
+  if (tab === "causes") {
+    const done = mine.filter(cause => cause.step.done).length, half = pick(done, mine.length), split = mine.length > 3;
+    const rows = split ? mine.filter(cause => cause.step.done === (half === "done")) : mine;
+    panel = <YourCauses owned={owned} rows={rows} half={half} count={causeCount} launched={launched} onOwned={onOwned} toast={toast} locale={locale} c={c} none={none(done, mine.length)}
+      head={split ? bar(done, mine.length, needs && half === "ongoing" ? <span className={styles.private}>{needText}</span> : null) : null} />;
   } else if (tab === "news") {
     const items = newsItems;
     const done = items?.filter(item => isDone(`${item.cause.version}-${item.cause.id}`)).length ?? 0;
@@ -247,13 +249,16 @@ export function YouTabs({ gifts, tabs, ownerId, shown, onShown, toast, locale, c
     </>;
   }
 
-  const count = (value: number | null | undefined) => <strong><MoneyFlow value={loading || value === null || value === undefined ? "—" : String(value)} /></strong>;
+  const count = (value: number | null | undefined) => <strong><MoneyFlow value={value === null || value === undefined ? "—" : String(value)} /></strong>;
+  const tops: Record<Tab, [label: string, top: ReactNode]> = {
+    causes: [c("Your causes"), <>{count(causeCount)}{needs ? <i className={styles.badge} role="img" aria-label={needText}>{needs}</i> : null}</>],
+    news: [c("News"), <RiNotification3Line key="bell" size={22} aria-hidden="true" />],
+    supported: [c("Supported"), count(loading ? null : supported?.length)],
+    saved: [c("Saved"), count(loading ? null : saved?.length)],
+  };
   return <section className={styles.tabs} aria-label={c("Your causes")} data-testid="you-tabs">
-    <div className={styles.tabList} role="tablist" aria-label={c("Your causes")} data-tabs={order.length}>
-      {showOrganized ? tabButton("organized", c("Started"), count(organized?.length)) : null}
-      {tabButton("news", c("News"), <RiNotification3Line size={22} aria-hidden="true" />)}
-      {tabButton("supported", c("Supported"), count(supported?.length))}
-      {tabButton("saved", c("Saved"), count(saved?.length))}
+    <div className={styles.tabList} role="tablist" aria-label={c("Your causes")} data-leads={leads || undefined}>
+      {order.map(id => tabButton(id, ...tops[id]))}
     </div>
     <div className={styles.panel} role="tabpanel" id={`you-panel-${tab}`} aria-labelledby={`you-tab-${tab}`}>{panel}</div>
   </section>;

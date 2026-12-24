@@ -23,7 +23,7 @@ import { causeV2DonorShown, recordCauseV2DonorDisplay } from "@/lib/server/cause
 import { getAuthenticatedSigner, getConfirmSigning } from "@/lib/server/userWallet";
 import { readApprovedKycPassForWallet } from "@/lib/server/causeKyc";
 import { attestCauseV2KycPass, causeV2TestnetKycWaiverEnabled,
-  readCauseV2Campaign, verifiedCauseDeployment } from "@/lib/server/causeCampaignV2";
+  readCauseV2Campaign, verifiedCauseDeployment, withReleasedFeeClaims } from "@/lib/server/causeCampaignV2";
 import { causeActionDeployment, causeDeployment, causeDeploymentRole, causeV2DeploymentByContract, pinnedCauseV2ContractIds,
   requireCauseDeployment, type CauseDeployment } from "@/lib/server/causeDeployments";
 import { usdcForUser } from "@/lib/server/usdcRollout";
@@ -502,7 +502,8 @@ export async function causeV2ReadOwnedCauses(beforeValue: unknown = "0", keyValu
       if (!usdc?.contractId || !(await ownerHasUsdcCauses(wallet, usdc.contractId)))
         return { ok: true as const, causes: [] as CauseV2Campaign[], nextBefore: null };
       const usdcPage = await verifiedOwnedPage(usdc, beforeValue);
-      return { ok: true as const, ...parseCauseV2OwnedCampaignPage(usdcPage, wallet.address, beforeValue) };
+      const { causes, nextBefore } = parseCauseV2OwnedCampaignPage(usdcPage, wallet.address, beforeValue);
+      return { ok: true as const, causes: await Promise.all(causes.map(cause => withReleasedFeeClaims(usdc, cause))), nextBefore };
     }
     // The organizer's Cause v2 (XLM) causes.
     const rawValue = await verifiedOwnedPage(requireCauseDeployment("v2"), beforeValue);

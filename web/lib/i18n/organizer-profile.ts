@@ -144,6 +144,7 @@ export const ORGANIZER_PROFILE_COPY = {
   // Cause v5 has no stages, and money that is not with the organizer yet is never said to be withdrawn.
   "Posted proof": ["Nag-post ng proof", "Mengunggah bukti", "Đã đăng bằng chứng"],
   "{amount} on its way": ["{amount} papunta na", "{amount} dalam perjalanan", "{amount} đang chuyển"],
+  "{amount} goes back to donors": ["Ibabalik sa mga donor ang {amount}", "{amount} kembali ke donatur", "{amount} được trả lại cho người quyên góp"],
   "Withdrew {amount}": ["Nag-withdraw ng {amount}", "Mencairkan {amount}", "Đã rút {amount}"],
   "Started a cause": ["Nagsimula ng fundraiser", "Memulai galang dana", "Đã bắt đầu một mục đích"],
   "Update · {cause}": ["Update · {cause}", "Kabar · {cause}", "Cập nhật · {cause}"],
@@ -155,6 +156,13 @@ export const ORGANIZER_PROFILE_COPY = {
   "No organizer activity yet": ["Wala pang activity ang organizer", "Belum ada aktivitas penggalang dana", "Người tổ chức chưa có hoạt động nào"],
   "Organizer activity couldn't be loaded right now.": ["Hindi ma-load ngayon ang activity ng organizer.", "Aktivitas penggalang dana belum bisa dimuat sekarang.", "Hiện chưa tải được hoạt động của người tổ chức."],
   "Tips couldn't be loaded right now.": ["Hindi ma-load ngayon ang mga tip.", "Tip belum bisa dimuat sekarang.", "Hiện chưa tải được các lượt tip."],
+  // Money by cause, in the Trust tab (24 Dec 2026): every withdrawal and the photos of each cause.
+  "Money by cause": ["Pera ng bawat fundraiser", "Uang tiap galang dana", "Tiền của từng mục đích"],
+  "What each cause raised, what the organizer withdrew, and the photos.": ["Ang nalikom ng bawat fundraiser, ang na-withdraw ng organizer, at ang photos.",
+    "Dana yang terkumpul, yang sudah ditarik penggalang dana, dan fotonya.", "Số tiền mỗi mục đích quyên được, số người tổ chức đã rút và ảnh."],
+  "Money and history": ["Pera at kasaysayan", "Uang dan riwayat", "Tiền và lịch sử"],
+  "History": ["Kasaysayan", "Riwayat", "Lịch sử"],
+  "No money has reached the organizer yet.": ["Wala pang perang nakarating sa organizer.", "Belum ada uang yang sampai ke penggalang dana.", "Chưa có khoản tiền nào đến tay người tổ chức."],
   "Read reviews": ["Basahin ang mga review", "Baca ulasan", "Đọc đánh giá"],
   // The web version's Updates tab (owner, 16 Dec 2026): the organizer's posts on their causes, newest first.
   "Updates": ["Mga update", "Kabar terbaru", "Cập nhật"],

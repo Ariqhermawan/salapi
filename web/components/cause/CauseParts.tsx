@@ -137,6 +137,7 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   labels: { dialog: string; close: string; previous: string; next: string; count: (current: number, total: number) => string; photo: (current: number, total: number) => string; video?: string };
 }) {
   const layer = usePhoneLayer();
+  const box = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const [current, setCurrent] = useState(at ?? 0);
@@ -155,9 +156,9 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
     const frame = window.requestAnimationFrame(() => {
       setCurrent(at);
       go(at, false);
-      // The video is the one slide that has to be operated (photos need no focus: Escape and the arrows are global),
-      // so opening on it puts focus on its player instead of leaving it on the button now hidden behind the gallery.
-      if (at === photos.length) player.current?.focus({ preventScroll: true });
+      // Focus leaves the button now hidden behind the gallery: for the player on the video, which has to be operated, and
+      // for the close button on a photo.
+      (at === photos.length ? player.current : box.current?.querySelector("button"))?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [at, go, photos.length]);
@@ -170,23 +171,31 @@ export function CauseGallery({ photos, video, at, onClose, labels }: {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      // The gallery is the top layer: a sheet under it stays open.
+      if (event.key === "Escape") { event.preventDefault(); onClose(); }
+      if (event.key === "Tab" && box.current) {
+        // Tab stays in here, and the sheet below does not hear of it: it would take the focus back.
+        event.stopImmediatePropagation();
+        const items = [...box.current.querySelectorAll<HTMLElement>("button, video")], first = items[0], last = items[items.length - 1];
+        const active = document.activeElement, out = !box.current.contains(active);
+        if (out || active === (event.shiftKey ? first : last)) { event.preventDefault(); (event.shiftKey ? last : first).focus({ preventScroll: true }); }
+      }
       // With the video focused, its own controls take the arrows (seek), so they do not also change the slide.
       if ((event.target as Element | null)?.tagName === "VIDEO") return;
       if (event.key === "ArrowRight") go(current + 1);
       if (event.key === "ArrowLeft") go(current - 1);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, current, onClose, go]);
   if (!open || !layer) return null;
-  return createPortal(<div className={styles.gallery} role="dialog" aria-modal="true" aria-label={labels.dialog}>
+  return createPortal(<div ref={box} className={styles.gallery} role="dialog" aria-modal="true" aria-label={labels.dialog}>
     <div className={styles.galleryBar}>
       <button type="button" className={styles.iconBtn} aria-label={labels.close} onClick={onClose}><RiCloseLine size={20} aria-hidden="true" /></button>
       <p aria-live="polite">{labels.count(current + 1, total)}</p>
       <span style={{ width: 40, height: 40 }} aria-hidden="true" />
     </div>
-    <div ref={strip} className={styles.galleryStrip}
+    <div ref={strip} className={styles.galleryStrip} tabIndex={-1}
       onScroll={event => { const width = event.currentTarget.clientWidth; if (width) setCurrent(Math.round(event.currentTarget.scrollLeft / width)); }}>
       {photos.map((src, index) => <div key={`${src}-${index}`}>
         <MediaImg src={src} alt={labels.photo(index + 1, photos.length)} sizes="100vw" minWidth={640} />
