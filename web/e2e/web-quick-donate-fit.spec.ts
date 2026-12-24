@@ -469,6 +469,50 @@ test("a comment opens the story at its gift, Comments at the comments, and See a
   await expect(page).toHaveURL(/\/cause\/v3-90001\?tab=activity$/);
 });
 
+// 25 Dec 2026: X, Esc and a click outside wait while a gift is on its way, but the popup's links opened their page and took
+// the donation frame with them. Nothing is sent here: the frame only carries the mark its screen has while it sends.
+test("while a gift is being sent the title, Full page and View profile leave the popup and its frame alone", async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  await harness(page, baseURL!, "light");
+  // The CI build has no Supabase, so every popup is a guest's: name a project and hold its session cookie.
+  await page.context().addCookies([{ name: "sb-e2e-harness-auth-token", value: "held", url: baseURL! }]);
+  await page.addInitScript(() => {
+    const Native = URL;
+    window.URL = class extends Native { constructor(url: string | URL, base?: string | URL) { super(url === "" && base === undefined ? "https://e2e-harness.supabase.co" : url, base); } };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/app");
+  const popup = page.getByTestId("web-quick-donate"), frame = popup.locator('iframe[data-web-popup="donate"]');
+  await expect(async () => {
+    if (!await popup.isVisible()) await page.getByTestId("web-lead-donate").first().click({ timeout: 2_000 });
+    await expect(frame).toBeAttached({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(popup.frameLocator('iframe[data-web-popup="donate"]').getByTestId("cause-v2-donation-amount")).toBeVisible({ timeout: 30_000 });
+  const mark = (on: boolean) => frame.evaluate((node, sending) => {
+    const { body } = (node as HTMLIFrameElement).contentDocument!;
+    if (!sending) return body.querySelector("[data-e2e-sending]")!.remove();
+    const sign = body.ownerDocument.createElement("i");
+    sign.dataset.testid = "cause-v2-donate-sending";
+    sign.dataset.e2eSending = "";
+    body.append(sign);
+  }, on);
+  await mark(true);
+  await expect(popup.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
+  for (const id of ["web-quick-title", "web-quick-full-page", "web-quick-organizer"]) await popup.getByTestId(id).click({ timeout: 5_000 });
+  // A new tab takes nothing with it.
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), popup.getByTestId("web-quick-title").click({ modifiers: ["ControlOrMeta"] })]);
+  await tab.close();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(popup).toBeVisible();
+  // Still the same frame, never loaded again.
+  await expect(popup.frameLocator('iframe[data-web-popup="donate"]').locator("[data-e2e-sending]")).toBeAttached();
+  // The gift is through: the title opens the page again.
+  await mark(false);
+  await popup.getByTestId("web-quick-title").click();
+  await expect(page).toHaveURL(/\/cause\/v3-90001$/);
+  await expect(popup).toHaveCount(0);
+});
+
 test("a cause with no comments shows none, and says nothing about them", async ({ page, baseURL }) => {
   test.setTimeout(120_000);
   const { release } = await gifts(page, baseURL!, "dark", "en", "90001", false);

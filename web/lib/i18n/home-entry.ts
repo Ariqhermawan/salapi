@@ -126,7 +126,7 @@ export const ENTRY_COPY = {
   // The cause peek (source `CausePeek.tsx`)
   // The cause's own Donate button: Tagalog says "Mag-donate" here, "Donate" on the tab bar (source `TabBar.tsx`).
   "Donate": ["Mag-donate", "Donasi", "Quyên góp"],
-  "Full page": ["Buong page", "Lihat lengkap", "Xem đầy đủ"],
+  "Full page": ["Buong page", "Halaman lengkap", "Trang đầy đủ"],
   "Close": ["Isara", "Tutup", "Đóng"],
   "{n} of {count}": ["{n} sa {count}", "{n} dari {count}", "{n} trên {count}"],
   "{amount} XLM raised": ["{amount} XLM ang nalikom", "{amount} XLM terkumpul", "Đã quyên góp {amount} XLM"],

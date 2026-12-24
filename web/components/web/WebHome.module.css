@@ -326,6 +326,11 @@ button.feedSaid:hover { color:var(--sl-ink); }
 .storyRecent > .feed { width:auto; margin:0; }
 /* The welcome's phone sheet (components/welcome/WelcomeSheet.tsx): the same story, one column (mockup .ph .wqin). */
 .sheetCopy .feed { justify-self:start; width:min(100%, 380px); margin-bottom:6px; color:var(--sl-ink); box-shadow:var(--sl-card-shadow); }
+/* A phone's row has no room for a long date beside the sentence (Tagalog, "50 minuto ang nakalipas" at 360 px left the name
+   0 px): it goes under the sentence then, so the name shows and the amount and the date stay whole. */
+:is(.sheetCopy, .sheetStory) .feed li { position:relative; display:flex; flex-wrap:wrap; align-content:center; min-height:40px; padding:4px 0 4px 38px; }
+:is(.sheetCopy, .sheetStory) .feed li > :first-child { position:absolute; top:calc(50% - 14px); left:0; }
+:is(.sheetCopy, .sheetStory) .feedLine { flex:1 1 auto; max-width:100%; }
 .sheetStory .storyIn { gap:14px; padding:14px 14px 20px; }
 .sheetStory .storyIn h2 { font-size:22px; }
 /* Raised by → Goes to side by side as on the laptop (Ariq's C2 Opsi 1, 20 Dec 2026): each side its face on top and the
