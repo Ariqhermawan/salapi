@@ -30,8 +30,8 @@ export const FEE_WALLETS: readonly FeeWallet[] = [
     about: "Menerima separuh fee tip dan seluruh biaya tarik sejak 25 Des 2026." },
   { id: "second", address: SALAPI_SECOND_FEE_WALLET, name: "Wallet fee kedua", label: "Kedua", owner: null, secretEnv: "SALAPI_FEE_WALLET_SECOND_SECRET",
     about: "Menerima separuh fee cause v5 dan separuh fee tip." },
-  { id: "former", address: SALAPI_FORMER_FEE_WALLET, name: "Wallet fee lama", label: "Lama", owner: "@jamamam", secretEnv: null,
-    about: "Wallet pribadi @jamamam. Masih menerima separuh fee cause v2 sampai v5, karena kontraknya tidak bisa diubah." },
+  { id: "former", address: SALAPI_FORMER_FEE_WALLET, name: "Wallet fee lama", label: "Lama", owner: "anggota tim", secretEnv: null,
+    about: "Wallet pribadi anggota tim. Masih menerima separuh fee cause v2 sampai v5, karena kontraknya tidak bisa diubah." },
 ];
 const walletName = (address: string) => FEE_WALLETS.find(wallet => wallet.address === address)?.name ?? short(address);
 
