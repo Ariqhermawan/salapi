@@ -435,6 +435,8 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         ? show({ text: formatUsdCents(Number(usdcUnitsToCents(totals.USDC, "floor")) + Math.round(xlmUsd * 100)), estimate: true }, roll)
         : <>{format(totals.USDC, "USDC", roll)} + {format(totals.XLM, "XLM", roll)}</>;
   const total = totalOf(true);
+  // The app gives no ratings on Cause v5 (owner decision, 24 Dec 2026), so its organizer is promised none.
+  const rateable = causes.some(cause => cause.version !== "v5");
   // Every rating, one row each (owner request, 17 Dec 2026: who rated, the stars and the comment): Cause v1 rows, and each
   // app-confirmed Cause v2 and v3 rating with its comment when it has one (lib/cause-v2-reviews.ts causeV2RatingRows).
   // A cause's ratings the list does not hold (made outside the app, past the read's limit, or the rows could not be
@@ -724,7 +726,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <ul>
             <li><CheckCircle size={22} aria-hidden="true" /><span><strong>{preview ? c("Example profile") : c("Stellar username registered")}</strong><small>{preview ? c("This profile contains sample data.") : c("The username resolves to the organizer’s public wallet.")}</small></span></li>
             {hasData && <li><FileText size={22} aria-hidden="true" /><span><strong>{proofs === 0 ? c("No proof documented yet") : proofs === 1 ? c("1 proof documented") : c("{count} proofs documented", { count: proofs })}</strong><small>{preview ? c("Example proof records.") : c("Proof commitments appear on each cause’s public payout history.")}</small></span></li>}
-            {rating && <li><Star size={22} aria-hidden="true" /><span><strong>{rating.figure ? c(rating.count === 1 ? "Rated {figure} · {count} donor rating" : "Rated {figure} · {count} donor ratings", { figure: rating.figure, count: rating.count }) : c("No donor ratings yet")}</strong><small>{preview ? c("Example donor ratings.") : c("Eligible donors rate the proof for each payout stage on Stellar.")}</small></span></li>}
+            {rating && rateable && <li><Star size={22} aria-hidden="true" /><span><strong>{rating.figure ? c(rating.count === 1 ? "Rated {figure} · {count} donor rating" : "Rated {figure} · {count} donor ratings", { figure: rating.figure, count: rating.count }) : c("No donor ratings yet")}</strong><small>{preview ? c("Example donor ratings.") : c("Eligible donors rate the proof for each payout stage on Stellar.")}</small></span></li>}
           </ul>
         </section>
           {!preview && <OrganizerMoney causes={causes.map(({ card, version, href, raised, asset }) => ({ id: card.id, title: card.title, image: card.image, asset, raised: format(raised, asset),
@@ -809,7 +811,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
               <footer><SkeletonLine width="56%" height={14} /></footer>
             </article>
           </div>
-            : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c("Donors can rate a cause once it is finished.")}</p></div>)}
+            : <div className={styles.reviewEmpty}><strong>{c("No reviews yet")}</strong><p>{c(rateable ? "Donors can rate a cause once it is finished." : "These causes aren’t rated. Look for photos of what the money bought on each cause’s page.")}</p></div>)}
         </div>
       </section>
     </>}

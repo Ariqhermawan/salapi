@@ -55,6 +55,10 @@ export const CAUSE_V5_GIVE_COPY = {
     "Pagkatapos ng share ng organizer at 2% para sa Salapi, para sa fundraiser na ito ang natitira sa donation mo. Nakatala ito sa Stellar, kung saan puwedeng i-check ng kahit sino.",
     "Setelah bagian penggalang dana dan 2% untuk Salapi, sisa donasimu untuk galang dana ini. Semuanya tercatat di Stellar, dan siapa pun bisa mengeceknya.",
     "Sau phần của người tổ chức và 2% cho Salapi, phần còn lại của khoản quyên góp dành cho mục đích này. Mọi thứ được ghi trên Stellar, ai cũng có thể kiểm tra."],
+  "Photos of what the money bought are posted on the cause page, so you can see the difference you made.": [
+    "Naka-post sa page ng fundraiser ang photos ng nabili ng pera, para makita mo ang naitulong mo.",
+    "Foto hasil belanjanya diunggah di halaman galang dana, jadi kamu bisa melihat perubahan yang kamu bantu.",
+    "Ảnh những gì đã mua được đăng trên trang của mục đích, để bạn thấy sự khác biệt mình tạo ra."],
   "Every withdrawal is public": ["Public ang bawat withdrawal", "Setiap penarikan terbuka", "Mọi lần rút đều công khai"],
   "Your donation waits in the cause until the organizer withdraws it. Each withdrawal is on Stellar, with a note saying what it is for.": [
     "Naghihintay ang donation mo sa fundraiser hanggang i-withdraw ito ng organizer. Nasa Stellar ang bawat withdrawal, may note kung para saan ito.",

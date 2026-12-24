@@ -15,6 +15,8 @@ test("each fee row opens its own doodle story, in the approved order", () => {
   assert.deepEqual(arts(info.slice(info.indexOf("const route"))), ["split", "delivered", "difference", "refund"]);
   for (const art of ["work", "share", "tip", "inspire", "team", "network-fee", "open-books", "split", "delivered", "difference", "refund"])
     assert.ok(existsSync(new URL(`../public/prototype-fee-story/story-${art}.png`, import.meta.url)), art);
+  // A Cause v5 has photos and no Updates, so its story promises none.
+  assert.match(info, /if \(v5\) \{[^]*?slides\[2\] = \{ \.\.\.slides\[2\], body: v5\("Photos of what the money bought are posted on the cause page,/);
   // Every story starts at its first slide: no start index into one shared story any more.
   assert.match(info, /<PrototypeFeeStory key=\{shown\} slides=\{story\.slides\} ariaLabel=\{story\.title\} onDone=\{onClose\} \/>/);
   assert.doesNotMatch(info, /start=/);

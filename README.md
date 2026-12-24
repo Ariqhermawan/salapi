@@ -94,7 +94,7 @@ flowchart TD
 
 - **Withdrawals** go to the organizer's exchange address with a public note. On Testnet, a practice account stands in for the exchange. Each one needs a permit signed by Salapi's server, and the first to a new address is fixed at $15, or all that is left if that is less.
 - **The fee and tip** stay in the contract until the organizer posts photos of what the money bought. No donor ratings are needed.
-- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing taken off. Any fee and tips still held go back to donors too, and so does a withdrawal that had not left for the organizer's exchange.
+- **Refunds** open 60 days after the deadline. Donors take back their part of what was never withdrawn, less the fixed 2%. Money already withdrawn can't be refunded, nor can tips. If Salapi stops a cause, refunds open at once with nothing more taken off. Any fee and tips still held go back to donors too, and so does a withdrawal that had not left for the organizer's exchange, less the 2% it already paid.
 
 The fixed 2% is $0.20 of the $10 and $0.02 of the $1 tip. All of it goes to Salapi, and so does what nobody claims
 within the year that refunds are open. With no organizer fee, the cause gets $9.80.

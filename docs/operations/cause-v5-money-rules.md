@@ -61,6 +61,24 @@ show the two parts added up, as "Salapi (2%)".
 | 32 | The parts are whole units that add up to exactly that money. Each is rounded down, and the units left over go one each to the parts that lost the most by it, the first wallet address on a tie. They are worked out once, saved together, and never change | `the parts add up to the money, to the unit…` in `cause-v5-return.test.mts`. The database holds it too: `20261224130000_cause_v5_returns.sql` |
 | 33 | A donor takes their part from the cause's page, once, into the wallet that gave. Its hashes are saved before it is sent, one is paid at a time per cause, and it is offered again only while no payment for it landed, or still can. One that never left waits again at once. One who can't hold USDC yet waits, and holds nobody up | `donors of a stopped cause who tap anything…`, and `a payment back the fee sponsor refuses never left…` in `cause-v5-return.test.mts`. The database holds it too |
 
+## Stopping a cause for good
+
+There is no button for this yet. While a report is **Under review** in admin.salapi.app nothing leaves the cause, but closing
+the report lets the organizer withdraw again. So when a report proves fraud, freeze the cause first and close the report after.
+Only Ariq runs it, from the WSL Stellar CLI that holds the admin key (`SECURITY.md`). It can't be undone.
+
+`<N>` is the number in the cause's address: 12 for `/cause/v5-12`. Look at the cause first (its title, `creator`, and that
+`frozen_at` is `null`), then freeze it:
+
+```bash
+C=CD6VO6I6M3AASKKJDYS3E2DBGR367F4G27Q43Z3P7IRR43TS6OADWDIL
+stellar contract invoke --network testnet --id $C --source salapi-cause-v5-admin-20261220 --send=no -- campaign --id <N>
+stellar contract invoke --network testnet --id $C --source salapi-cause-v5-admin-20261220 -- freeze --id <N>
+```
+
+Donations, withdrawals and proofs end at once, and every donor can take their part back on the cause's page for one year.
+A withdrawal still in the cause wallet goes back to its donors too (31 to 33).
+
 ## What the rules do not promise
 
 - Two taps on Donate, one after the other has been confirmed, are two gifts. Nothing tells them from someone who wants to

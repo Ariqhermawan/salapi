@@ -6,6 +6,7 @@ import { CauseV5Refusal, EXPIRY_MARGIN_SECONDS } from "@/lib/cause-v5-withdrawal
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
 import { causeV5Failure, networkFeeRefused } from "@/lib/server/causeV5Request";
 import { callOutcome } from "@/lib/server/causeV5Withdrawals";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { dropCatalogSnapshots } from "@/lib/server/publicCatalogSnapshot";
 import { submitPreparedContractCallAs } from "@/lib/server/stellar";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -80,6 +81,8 @@ export async function closeOrganizerStep(step: OrganizerStep, status: "confirmed
     ...(step.action === "claim_fee" && typeof paid === "bigint" ? { amount_stroops: paid.toString() } : {}) })
     .eq("operation_id", step.id).in("status", ["submitting", "pending"]);
   if (error) throw new Error("The cause step could not be saved.");
+  // Pausing, hiding or ending a cause changes which causes (and organizers) the landing counts.
+  if (status === "confirmed" && isSetting(step.action)) refreshLandingStatsAfter();
 }
 
 /** Submits a saved step, once, and records how it ended. Throws unless it is known to have landed. */

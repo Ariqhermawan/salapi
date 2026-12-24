@@ -97,6 +97,7 @@ export const ORGANIZER_PROFILE_COPY = {
   "{count} more confirmed donor ratings": ["{count} pang confirmed na rating ng mga donor", "{count} rating donatur terkonfirmasi lainnya", "Thêm {count} đánh giá đã xác nhận từ người quyên góp"],
   "No reviews yet": ["Wala pang review", "Belum ada ulasan", "Chưa có đánh giá"],
   "Donors can rate a cause once it is finished.": ["Puwedeng i-rate ng mga donor ang fundraiser kapag tapos na ito.", "Donatur bisa memberi rating setelah galang dana selesai.", "Người quyên góp có thể đánh giá khi mục đích kết thúc."],
+  "These causes aren’t rated. Look for photos of what the money bought on each cause’s page.": ["Walang rating ang mga fundraiser na ito. Tingnan sa page ng bawat fundraiser ang photos ng nabili ng pera.", "Galang dana ini tidak memakai rating. Lihat foto hasil belanjanya di halaman tiap galang dana.", "Các mục đích này không có đánh giá. Hãy xem ảnh những gì đã mua trên trang của từng mục đích."],
   "Loading reviews…": ["Nilo-load ang mga review…", "Memuat ulasan…", "Đang tải đánh giá…"],
   "What each cause on this page has raised, and the sum.": ["Ang nalikom ng bawat fundraiser sa page na ito, at ang total.", "Dana terkumpul tiap galang dana di halaman ini, beserta totalnya.", "Số tiền mỗi mục đích trên trang này đã quyên góp được, và tổng cộng."],
   "Total · {count} cause": ["Kabuuan · {count} fundraiser", "Total · {count} galang dana", "Tổng · {count} mục đích"],

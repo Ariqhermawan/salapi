@@ -203,6 +203,17 @@ test("Organizer shows verified public history in the prototype layout", async ({
 test("Trust lists the money of each cause: withdrawals with their receipt, photos, and a failed read that can be tried again", async ({ page }) => {
   const cause = { category: "Community", location: "Garut", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "2000000000", goalUsdCents: null, fundingDeadline: "1800086400",
     donorCount: 3, proofDocumented: true, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "467000000", asset: "USDC" };
+  // The app gives no ratings on Cause v5: an organizer with only such causes is promised none.
+  const profile = (causes: unknown[], rating: unknown = null) => ({ json: { handle: "readers_club", rating, profile: { partial: false, now, reviews: [], activity: [], causes } } });
+  const seeds = { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" };
+  for (const [causes, words] of [[[seeds], "These causes aren’t rated. Look for photos"], [[seeds, { ...cause, id: "2", version: "v4", title: "A roof for the reading room" }], "Donors can rate a cause once it is finished."]] as const) {
+    await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill(profile([...causes], { count: 0, figure: null })));
+    await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+    await harness(page, "?surface=organizer&tab=trust");
+    await expect(page.getByRole("region", { name: "Reviews" })).toContainText(words);
+    await expect(page.getByText("Eligible donors rate the proof")).toHaveCount(causes.length - 1);
+    await page.unrouteAll();
+  }
   await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null, profile: { partial: false, now, reviews: [], activity: [], causes: [
     { ...cause, id: "7", version: "v5", title: "Seed packets for a school garden" }, { ...cause, id: "2", version: "v4", title: "A roof for the reading room", netTotal: "0" },
     { ...cause, id: "4", version: "v1", title: "An earlier cause", asset: "XLM" }] } } }));

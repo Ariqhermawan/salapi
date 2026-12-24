@@ -44,6 +44,7 @@ test("each setting is reviewed first, then confirmed once, and the page says wha
   assert.equal((await w.views.publicCauseV5(7n))?.unlisted, true);
   assert.equal((await done(w, "show")).settings.unlisted, false);
   assert.equal(w.chain.stepSubmits, 4);
+  assert.deepEqual(w.landing, [{}, {}, {}, {}], "the landing counts its causes again after each");
   assert.deepEqual(operations(w), [["set_paused", "confirmed"], ["set_paused", "confirmed"], ["set_unlisted", "confirmed"], ["set_unlisted", "confirmed"]]);
 });
 
