@@ -29,8 +29,9 @@ import styles from "@/components/screens/PrototypeDonationScreen.module.css";
 import { donationParams, expectConversion, trackExpected } from "@/lib/analytics";
 import type { AvailableBalance } from "@/lib/available-balance";
 import { ENABLE_USDC_HREF } from "@/lib/cause-usdc-lines";
+import { confirmCauseV2Donation, rememberCauseV2Donation } from "@/lib/cause-v2-just-donated";
 import { causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "@/lib/cause-v2-route";
-import { causeDonateScreenSplit, causeDonationCents, causeDonationShares } from "@/lib/cause-v2-view";
+import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, type CauseDonateSplit } from "@/lib/cause-v2-view";
 import type { CauseV5Gift, CauseV5GiftActions, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftReview } from "@/lib/cause-v5-view";
 import { FLOW_EXITS } from "@/lib/flow-exit";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
@@ -42,6 +43,7 @@ import { amountInput } from "@/lib/ui/amount-input";
 import { useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
+import { sessionCookieOwner } from "@/lib/ui/session-owner";
 import { usdcShortfallLine, type UsdcShortfallFigures } from "@/lib/ui/shortfall-line";
 import { useExitFlow } from "@/lib/ui/useExitFlow";
 import { useGoBack } from "@/lib/ui/useGoBack";
@@ -72,6 +74,10 @@ const HASH = /^[a-f0-9]{64}$/;
 const TIP_SPARK_MS = 260;
 const usd = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdShort = (cents: number) => usd(cents).replace(/\.00$/, "");
+
+/** Salapi's fee is the contract's two parts of 1% (its `vault` and `salapi` wallets): added in units before a cent or a
+ *  percent is made of it, so it is what the two really pay and never 2% worked out again. */
+const oneSalapiFee = (split: CauseDonateSplit | null) => split && { ...split, vault: "0", salapi: String(BigInt(split.vault) + BigInt(split.salapi)) };
 
 /** This tab's notes, so a reload can say what a tap did: the review sent to Confirm, and whether a gift shows its donor. */
 const note = {
@@ -177,10 +183,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       feeStroops: shown.networkFeeSponsored === true || sample ? 0n : NETWORK_FEE_ESTIMATE_STROOPS });
     return check.ok ? refused?.of === `${field.text}+${tipUnits}` ? refused : null : check;
   })();
-  // What the fees come to when the whole gift has been withdrawn, by the contract's shares (1% + 1% + the organizer's).
-  const parts = cents ? causeDonateScreenSplit(cents, organizerFeeBps) : null;
+  // What the fees come to when the whole gift has been withdrawn, by the contract's shares (Salapi's and the organizer's).
+  const parts = oneSalapiFee(cents ? causeDonateScreenSplit(cents, organizerFeeBps) : null);
   const split = parts && cents ? causeDonationCents(cents, parts) : null;
-  const shareOf = parts ?? causeDonateScreenSplit(10_000, organizerFeeBps);
+  const shareOf = parts ?? oneSalapiFee(causeDonateScreenSplit(10_000, organizerFeeBps));
   const shares = shareOf ? causeDonationShares(shareOf, locale) : null;
   const canDonate = !tooSmall && !gap && !busy && ready === "ready" && spending.status === "ready" && !!line && handleChecked && !rereading;
 
@@ -206,7 +212,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     if (gift.state !== "confirmed") return;
     trackExpected(gift.receipt.hash, "donate", donationParams({ asset: "USDC", amountUsd: usdCentsToText(usdcUnitsToCents(gift.receipt.amountUnits, "floor")) }));
     void keepActivityAfterWrite(gift.receipt.hash);
-  }, [donatePath]);
+    // The lists and the cause page this tab opens next have the gift at once, also from a copy made before it.
+    try { confirmCauseV2Donation(sessionStorage, routeId, gift.receipt.hash, { grossStroops: gift.receipt.amountUnits, amountUsd: null }, new Date()); }
+    catch { /* Storage blocked: the server's reads have it within a minute or two. */ }
+  }, [donatePath, routeId]);
 
   /** As `show`, for a gift the server looked up. It goes on telling one that landed until this screen, which now has it,
    *  asks for it by its hash: an answer can be lost on the way. */
@@ -280,11 +289,12 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     setTipChosen(value); setTipOpen(false);
     window.setTimeout(() => sparkAt(tipLine.current?.firstElementChild ?? null), TIP_SPARK_MS);
   }, []);
-  const tipNoteText = v("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.");
+  const tipWords = { split: v("98% goes to the organizer, 2% to Salapi."),
+    whereItGoes: v("Your tip goes in the same payment as your donation. The organizer gets it after they post photos of what the money bought.") };
   /** The tip's amount: a sheet on the phone, a dialog over the web version's Donate popup, which answers in a message ("" for none). */
   const openTip = () => {
     if (!inPopup || !cause.organizer) { setTipOpen(true); return; }
-    window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: cause.organizer, initial: tipDraft?.usd ?? "", typed: tipTyped || field.unit, photoUrl: organizerPhoto, whereItGoes: tipNoteText },
+    window.parent.postMessage({ type: DONATE_TIP_OPEN, handle: cause.organizer, initial: tipDraft?.usd ?? "", typed: tipTyped || field.unit, photoUrl: organizerPhoto, words: tipWords },
       window.location.origin);
   };
   useEffect(() => {
@@ -302,7 +312,8 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
 
   const refusal = (code: CauseV5GiftCode): string => {
     switch (code) {
-      case "invalid_amount": case "invalid_tip": return t("Enter $1 or more.");
+      case "invalid_amount": return t("Enter $1 or more.");
+      case "invalid_tip": return v("The tip can't be sent right now, and nothing was sent. You can still donate without it.");
       case "paused": return t("The organizer isn't taking donations right now.");
       case "closed": return t("It no longer takes donations.");
       case "own_wallet": return v("This wallet belongs to the cause, so it can't donate to it.");
@@ -342,7 +353,13 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
       note.write(sentNote, null);
       const hash = result.gift.state === "confirmed" ? result.gift.receipt.hash : result.gift.hash;
       setNamed(as);
-      if (hash) { note.write(namedKey(hash), as ? "1" : "0"); expectConversion(hash, "donate"); }
+      if (hash) {
+        note.write(namedKey(hash), as ? "1" : "0"); expectConversion(hash, "donate");
+        // How this donor chose to appear, for the cause page once the gift is confirmed (lib/cause-v2-just-donated.ts).
+        const ownerId = sessionCookieOwner();
+        try { if (ownerId) rememberCauseV2Donation(sessionStorage, { ownerId, campaignId: routeId, transactionHash: hash, donor: as ? `@${handle}` : null, grossStroops: review.amountUnits, amountUsd: null }); }
+        catch { /* Storage blocked: the cause page's server read still lists it. */ }
+      }
       show(result.gift);
     } catch { settle(await whatBecame(review.intentId)); }
     finally { window.clearTimeout(slow); setSending(null); lock.current = false; setBusy(false); field.release(); }
@@ -472,16 +489,14 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
             <strong className={styles.value}>{money(split?.organizerFee ?? 0)}{organizerFeeBps > 0 && shares && <small>{shares.organizer}</small>}</strong>
             {infoButton("organizer", t("What is the organizer fee?"))}
           </div>
-          {([["vault", styles.vaultIcon, "/prototype-ui/tile-vault.png", t("Disaster Vault"), split?.vault, shares?.vault, t("What is the Disaster Vault?")],
-            ["platform", styles.platformIcon, "/salapi-mark-prototype.svg", t("Platform fee"), split?.salapi, shares?.salapi, t("What is the platform fee?")],
-          ] as const).map(([key, tone, art, name, value, share, ask]) => <div key={key} className={styles.row}>
-            <span className={`${styles.rowIcon} ${tone}`} aria-hidden="true">
-              {/* eslint-disable-next-line @next/next/no-img-element -- the vault's drawing and Salapi's mark */}
-              <img src={art} width={28} height={28} alt="" /></span>
-            <span className={styles.rowMain}><strong>{name}</strong></span>
-            <strong className={styles.value}>{money(value ?? 0)}{share && <small>{share}</small>}</strong>
-            {infoButton(key, ask)}
-          </div>)}
+          <div className={styles.row}>
+            <span className={`${styles.rowIcon} ${styles.platformIcon}`} aria-hidden="true">
+              {/* eslint-disable-next-line @next/next/no-img-element -- Salapi's mark */}
+              <img src="/salapi-mark-prototype.svg" width={28} height={28} alt="" /></span>
+            <span className={styles.rowMain}><strong>Salapi</strong><small>{t("Platform fee")}</small></span>
+            <strong className={styles.value}>{money(split?.salapi ?? 0)}{shares && <small>{shares.salapi}</small>}</strong>
+            {infoButton("platform", t("What is the platform fee?"))}
+          </div>
         </section>
         <section className={`${styles.breakdown} ${styles.causeReceives}`}><div className={styles.row}>
           <span className={`${styles.rowIcon} ${styles.receiveIcon}`} aria-hidden="true"><RiHandHeartLine size={22} /></span>
@@ -517,10 +532,10 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
         {blocked ? t("Enable USDC") : t("Add money")}<RiArrowRightSLine size={20} aria-hidden="true" /></button>
     </div>, frame)}
 
-    <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount={split ? usd(split.vault) : "—"} escrow={false} v5={v} />
+    <DonorFeeInfo open={info} onClose={() => setInfo(null)} vaultAmount="" escrow={false} v5={v} />
     <CauseSheet open={tipOpen} onClose={() => setTipOpen(false)} title={t("Add an extra tip")} closeLabel={t("Close")} bare>
       {cause.organizer && <DonateTipBody t={t} handle={cause.organizer} photoUrl={organizerPhoto} initial={tipDraft?.usd ?? ""} typed={tipTyped || field.unit}
-        whereItGoes={tipNoteText} onAdd={addTip} onNoTip={() => { setTipChosen(NO_TIP_AMOUNT); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
+        words={tipWords} onAdd={addTip} onNoTip={() => { setTipChosen(NO_TIP_AMOUNT); setTipOpen(false); }} onClose={() => setTipOpen(false)} />}
     </CauseSheet>
     <CauseSheet open={claiming} onClose={() => { if (!claimBusy.current) endClaim(null); }} title={t("Choose a username")} closeLabel={t("Close")}>
       <UsernameOnboarding sheet={{ onClaimed: name => endClaim(name), onCancel: () => endClaim(null), onBusy: value => { claimBusy.current = value; } }} />

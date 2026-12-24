@@ -606,14 +606,15 @@ test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by 
   assert.equal(syntax.status, 0, syntax.stderr);
   const code = source(path);
   const body = code.split("\n").filter(line => !line.trimStart().startsWith("#")).join("\n");
-  const pinned = { VAULT: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", SALAPI: FEE_RECEIVER, ATTESTOR: ATTESTOR_V5,
+  // 2% for Salapi (Ariq, 24 Dec 2026): the constructor's `vault` is a second Salapi wallet, never the Disaster Vault.
+  const pinned = { SALAPI_SECOND: "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA", SALAPI: FEE_RECEIVER, ATTESTOR: ATTESTOR_V5,
     ADMIN: "GDAFWOMNJCODYTZAYOPECGV53OZUECOJA2N6FYTNHJRHLWLTKRXWRLCI" };
   for (const line of [`TOKEN="${USDC_SAC}"`, ...Object.entries(pinned).map(([name, value]) => `${name}="${value}"`),
     `RPC_URL="${TESTNET_RPC_URL}"`, `PASSPHRASE="${TESTNET_PASSPHRASE}"`]) assert.ok(code.includes(line), line);
   // The constructor arguments follow lib.rs's __constructor order.
   assert.match(source("contracts/cause-campaign-v5/src/lib.rs"),
     /fn __constructor\(\s*env: Env,\s*token: Address,\s*vault: Address,\s*salapi: Address,\s*attestor: BytesN<32>,\s*admin: Address,\s*\)/);
-  assert.match(body, /ctor=\(-- --token "\$TOKEN" --vault "\$VAULT" --salapi "\$SALAPI" --attestor "\$ATTESTOR" --admin "\$ADMIN"\)/);
+  assert.match(body, /ctor=\(-- --token "\$TOKEN" --vault "\$SALAPI_SECOND" --salapi "\$SALAPI" --attestor "\$ATTESTOR" --admin "\$ADMIN"\)/);
   // Never builds, skips checks, aliases, touches app config, writes a file or leaves Testnet.
   assert.doesNotMatch(body, /cargo |--ignore-checks|--alias|\.env|vercel|web\/lib|sed -i|\btee\b|mainnet|Public Global/i);
   for (const match of body.matchAll(/\d?>+(?:&\d+|[^\s;|)&]*)/g)) assert.match(match[0], /^(?:>&2|2>&1|>\/dev\/null)$/, match[0]);
@@ -622,7 +623,9 @@ test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by 
   const upload = body.indexOf('uploaded="$("${upload[@]}"');
   const cap = body.indexOf('if [[ "$fee" -gt $(( MAX_FEE_XLM * 10000000 )) ]]; then');
   const deploy = body.indexOf('output="$("${deploy[@]}")"');
-  assert.ok(body.indexOf("--predeploy cause") > 0 && body.indexOf("--predeploy cause") < dryExit, "checks before the dry-run exit");
+  assert.match(body, /for receiver in "\$SALAPI" "\$SALAPI_SECOND"; do\s+node [^\n]+verify-usdc-deployments\.mts --preflight/, "both fee wallets are checked");
+  assert.ok(body.indexOf("--preflight") < dryExit, "checks before the dry-run exit");
+  assert.doesNotMatch(body, /CCYTNWES|USDC_VAULT/, "no Disaster Vault");
   assert.ok(dryExit < upload && upload < cap && cap < deploy, "upload, then the fee cap, then the deploy");
   // Printed once for the operator, run once.
   assert.equal(body.match(/"\$\{deploy\[@\]\}"/g)?.length, 2);
@@ -634,11 +637,13 @@ test("Cause v5 deploy script: pinned authority in constructor order, CI WASM by 
     const wasm = join(bin, "cause_campaign_v5.wasm");
     writeFileSync(wasm, "not a real wasm");
     const sha = "0".repeat(64);
-    const good = { STELLAR_SOURCE: "salapi-cause-v5-deployer", USDC_VAULT_ID: pinned.VAULT, USDC_VAULT_SIGNERS: JSON.stringify(GUARDIANS),
+    const good = { STELLAR_SOURCE: "salapi-cause-v5-deployer", USDC_CAUSE_SECOND_FEE_RECEIVER: pinned.SALAPI_SECOND,
       USDC_CAUSE_SALAPI_FEE_RECEIVER: pinned.SALAPI, USDC_CAUSE_ATTESTOR_HEX: pinned.ATTESTOR, CAUSE_V5_ADMIN_PUBLIC: pinned.ADMIN };
     const args = ["--wasm", wasm, "--wasm-sha256", sha];
     const cases: [Record<string, string>, string[], number, RegExp][] = [
-      [{ ...good, USDC_VAULT_ID: LEGACY_XLM_VAULT }, args, 2, /not the pinned Disaster Vault/],
+      [{ ...good, STELLAR_SOURCE: account(9) }, args, 2, /must be a Stellar CLI alias, never a key/],
+      [{ ...good, STELLAR_SOURCE: "ab".repeat(32) }, args, 2, /must be a Stellar CLI alias, never a key/],
+      [{ ...good, USDC_CAUSE_SECOND_FEE_RECEIVER: pinned.SALAPI }, args, 2, /USDC_CAUSE_SECOND_FEE_RECEIVER is not the pinned/],
       [{ ...good, USDC_CAUSE_SALAPI_FEE_RECEIVER: account(5) }, args, 2, /USDC_CAUSE_SALAPI_FEE_RECEIVER is not the pinned/],
       [{ ...good, USDC_CAUSE_ATTESTOR_HEX: ATTESTOR.toUpperCase() }, args, 2, /not the pinned attestor/],
       [{ ...good, CAUSE_V5_ADMIN_PUBLIC: "GBZOL54MAORZJKEDFGRIK25QZWBXLO2B4FKSSIOOZAYU7E4XOKQ4OBN5" }, args, 2, /not the pinned admin/],

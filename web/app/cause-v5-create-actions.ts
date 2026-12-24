@@ -13,6 +13,7 @@ import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib
 import { causeV5CreateFor, causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeWalletForDraft } from "@/lib/server/causeWallet";
 import { cancelConfirmationIntent, createConfirmationIntent, getConfirmationWallet, TOO_MANY_REVIEWS, type ConfirmationWallet } from "@/lib/server/confirmationIntent";
+import { refreshLandingStatsAfter } from "@/lib/server/landingStats";
 import { CONTRACTS, prepareContractCallAs, preparedContractCallHashAs, prewarmSubmission, readContract, sc, submitPreparedContractCallAs, txLink } from "@/lib/server/stellar";
 import { getConfirmSigning } from "@/lib/server/userWallet";
 
@@ -51,10 +52,17 @@ async function ownLaunch(wallet: { ownerId: string; address: string }, draftId: 
   return row;
 }
 
+/** The landing counts its causes and organizers again once a launch is public. */
+function told(result: CauseV5LaunchResult): CauseV5LaunchResult {
+  if (result.ok) refreshLandingStatsAfter();
+  return result;
+}
+
 /** Only a launch that was sent has a cause wallet to look for; asking for one here would make it. */
 async function settle(row: LaunchRow, running = false): Promise<CauseV5LaunchResult> {
   if (!row.hash) throw new LaunchRefusal(running ? LAUNCH_PENDING : "There is no pending cause launch to check.");
-  return settleLaunch(row, (await causeWalletForDraft(row)).publicKey);
+  const result = await settleLaunch(row, (await causeWalletForDraft(row)).publicKey);
+  return row.status === "published" ? result : told(result);
 }
 
 /** The server signs this cause's withdrawals, proofs and claims, so the wallet must answer to its own key alone. */
@@ -142,7 +150,7 @@ export async function causeV5ConfirmCreate(intentId: string): Promise<CauseV5Lau
       const sent = await submitPreparedContractCallAs(signing, intent.transactionXdr, expected);
       if (sent.ok && typeof sent.value === "bigint") {
         const cause = await readCauseV5(sent.value);
-        if (cause) return await publishLaunch({ ...row, metadataHash: draft.metadataHash }, hash, cause.campaign);
+        if (cause) return told(await publishLaunch({ ...row, metadataHash: draft.metadataHash }, hash, cause.campaign));
       } else if (!sent.ok && !sent.pending) {
         await markCauseV1Failed(intent.ownerId, row.draftId, hash, contractId);
         return { ok: false, error: networkFeeRefused(sent.error) ? sent.error : LAUNCH_FAILED };

@@ -8,6 +8,7 @@ import * as activity from "../lib/cause-v2-activity.ts";
 import { readCauseV2TickerPage, type CauseV2TickerCampaign } from "../lib/cause-v2-recent-donations.ts";
 import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import * as justDonated from "../lib/cause-v2-just-donated.ts";
+import { catalogFreshQuery } from "../lib/catalog-fresh.ts";
 import type { Locale } from "../lib/i18n/config.ts";
 import * as causeSeedContent from "../lib/i18n/cause-seed-content.ts";
 import * as causeV2View from "../lib/cause-v2-view.ts";
@@ -1163,6 +1164,17 @@ test("once the server read has the donation it is listed once, and another cause
   assert.equal(session.map.get(justDonated.JUST_DONATED_KEY), record);
   const fresh = causePage(session, { ...STALE, donations: [{ ...donation(1, "@rina_p"), id: TX, transactionHash: TX }] }, 1);
   assert.equal((await fresh.items()).length, 1);
+});
+
+test("a Cause v5 donation is remembered for its own cause only, never for the same number of another contract", () => {
+  const session = sessionStore() as unknown as Storage, at = new Date();
+  justDonated.rememberCauseV2Donation(session, { ownerId: OWNER, campaignId: "v5-7", transactionHash: TX, donor: "@rina_p", grossStroops: "250000000", amountUsd: null });
+  assert.equal(justDonated.takeCauseV2Donation(session, "v5-7", OWNER, at.getTime()), null, "not before it is confirmed");
+  justDonated.confirmCauseV2Donation(session, "v5-7", TX, { grossStroops: "250000000", amountUsd: null }, at);
+  assert.equal(catalogFreshQuery(session, at.getTime()), `&fresh=${TX.slice(0, 8)}`, "the lists read past their warm copies");
+  for (const other of ["7", "v3-7", "v4-7", "v5-70"]) assert.equal(justDonated.takeCauseV2Donation(session, other, OWNER, at.getTime()), null, other);
+  assert.deepEqual(justDonated.takeCauseV2Donation(session, "v5-7", OWNER, at.getTime()), { id: TX, transactionHash: TX, donor: "@rina_p", grossStroops: "250000000", amountUsd: null, confirmedAt: at.toISOString() });
+  assert.equal(justDonated.takeCauseV2Donation(session, "v5-7", OWNER, at.getTime()), null, "taken once");
 });
 
 test("the remembered donation is shown only to the account that made it, and signing out clears it", async () => {

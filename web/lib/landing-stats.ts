@@ -8,7 +8,7 @@ import { activityXlmToStroops, USDC_TESTNET_ISSUER, USDC_TESTNET_SAC } from "./w
 export type LandingStats = {
   /** Distinct organizer wallets behind the public causes. */
   organizers: number | null;
-  /** Public causes: what the Causes catalog lists (Cause v1 and Cause v2; unlisted causes are left out). */
+  /** Public causes: what the Causes catalog lists (Cause v5 once SALAPI_CAUSE_V5 is `default`; unlisted causes are left out). */
   causes: number | null;
   /** Testnet XLM donated to those causes, in stroops (an integer string). Null once the phase is `default`. */
   raisedStroops: string | null;

@@ -53,7 +53,7 @@ relevan saja. Rute dan berkas di sini dijaga `scripts/feature-map.test.mts`: tes
 
 ## 8. Buat dan kelola galang dana
 - **Sebutan:** tombol plus, form Create, Manage. **Rute:** `/create`, `/create/live/[id]`, `/manage`, `/manage/[id]`.
-- **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`.
+- **Berkas:** `components/screens/PrototypeCreateCauseScreen.tsx`, `components/screens/CauseV2ManageScreen.tsx`, `components/screens/CauseV2EditScreen.tsx`, `components/cause-v5/ManageScreen.tsx`, `components/cause-v5/IncomeSend.tsx` (fee dan tip ke exchange).
 - **Komputer:** pratinjau di samping form `components/web/WebCreatePreview.tsx`; daftar `components/web/WebYourCauses.tsx`.
 - **Cek:** draf tidak hilang saat kembali, satu tombol Back, foto diperkecil di perangkat. `e2e/web-notifications-manage.spec.ts`.
 
