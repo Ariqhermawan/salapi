@@ -1572,7 +1572,7 @@ test("a report on a Cause v5 says what Under review stops, before and while it d
   assert.match(note(during)!, /^Withdrawals of this cause are stopped\. The stop has no day limit/);
   for (const text of [before, during]) {
     assert.ok(note(text)!.includes(held), "the proof's own limit");
-    assert.match(note(text)!, /Fee and tips a proof already unlocked can still be claimed\.$/);
+    assert.match(note(text)!, /Fee and tips a proof already unlocked can still be moved to the organizer&#39;s Personal wallet, but during a review not to an exchange\.$/);
   }
   // Every contract counts its causes from 1 again: a report from before this cause's launch is about another one, and the
   // server lets it hold nothing (readCauseV5Reports). A cause that cannot be read is never taken for either.

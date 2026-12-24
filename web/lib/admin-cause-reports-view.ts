@@ -88,7 +88,7 @@ function holdsNote(report: AdminCauseReport, causeLaunchedAt: number | null): st
   return `${causeLaunchedAt === null ? "This cause could not be read just now. If this report is from before its launch, it holds no money. If not: " : ""}${
     report.status === "received" ? "Under review stops every withdrawal of this cause at once." : "Withdrawals of this cause are stopped."
   } The stop has no day limit: it ends when every report under review on this cause is closed. While a report is open, the organizer's proof waits too, and with it the fee and tips, for at most ${
-    String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report. Fee and tips a proof already unlocked can still be claimed.`;
+    String(REPORT_HOLD_SECONDS / 86_400n)} days from the oldest open report. Fee and tips a proof already unlocked can still be moved to the organizer's Personal wallet, but during a review not to an exchange.`;
 }
 
 function renderReport(viewer: AdminViewer, report: AdminCauseReport, files: readonly string[], notice: SafeHtml, causeLaunchedAt: number | null): SafeHtml {
