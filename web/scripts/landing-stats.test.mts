@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { appRequire } from "./app-require.ts";
+import { IDS, loadRegistry, strict } from "./usdc-registry-fixture.mts";
 import { addVolumeUnits, countLandingDonors, countSignups, sumSalapiUsdcSends, sumVaultContributions, summarizeLandingCauses, vaultContributionKey, type LandingStatsCause } from "../lib/landing-stats.ts";
 
 const V1 = "CBXKHSDDOZPMPXSKVQ6IYWGZFJK44PGOY6MEGAL7Y7NQTZHSMC7CC2WD";
@@ -136,6 +138,7 @@ const CAUSE_V3 = { type: "Address", value: "AAAAEgAAAAESH/GkzaaunQNt0Y3HohSzD/EP
 const TRANSFER = { type: "Sym", value: "AAAADwAAAAh0cmFuc2Zlcg==" };
 const DONATE = { type: "Sym", value: "AAAADwAAAAZkb25hdGUAAA==" };
 const USDC = { asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" };
+const ROUTER = "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW";
 const invoke = (call: object[], change: object, successful = true) => ({ type: "invoke_host_function", transaction_successful: successful,
   parameters: call, asset_balance_changes: [{ type: "transfer", ...change }] });
 
@@ -154,17 +157,111 @@ test("only a confirmed USDC Send from this wallet to another Salapi wallet count
     { type: "payment", transaction_successful: true, ...USDC, from: treasury, to: me, amount: "100.0000000" }, // the grant
     { type: "create_account", transaction_successful: true, funder: treasury, account: me, starting_balance: "0.0000000" },
   ];
-  assert.equal(sumSalapiUsdcSends(records, me, salapi), 10_000_001n);
-  assert.equal(sumSalapiUsdcSends([], me, salapi), 0n);
+  assert.equal(sumSalapiUsdcSends(records, me, salapi, ROUTER), 10_000_001n);
+  assert.equal(sumSalapiUsdcSends([], me, salapi, ROUTER), 0n);
 });
 
 test("an unreadable USDC transfer stops the Send count instead of becoming a figure", () => {
   const [me, friend] = ["A", "B"].map(wallet);
   const salapi = new Set([me, friend]);
-  assert.throws(() => sumSalapiUsdcSends([invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.5e3" })], me, salapi));
-  assert.throws(() => sumSalapiUsdcSends([{ ...invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1" }), asset_balance_changes: [] }], me, salapi));
-  assert.throws(() => sumSalapiUsdcSends([{ type: "payment" }], me, salapi));
-  assert.throws(() => sumSalapiUsdcSends([null], me, salapi));
+  assert.throws(() => sumSalapiUsdcSends([invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1.5e3" })], me, salapi, ROUTER));
+  assert.throws(() => sumSalapiUsdcSends([{ ...invoke([USDC_SAC, TRANSFER], { ...USDC, from: me, to: friend, amount: "1" }), asset_balance_changes: [] }], me, salapi, ROUTER));
+  assert.throws(() => sumSalapiUsdcSends([{ type: "payment" }], me, salapi, ROUTER));
+  assert.throws(() => sumSalapiUsdcSends([null], me, salapi, ROUTER));
+});
+
+// The $2.00 tip of 16 Dec 2026 as Horizon Testnet records it (6c03039527f0…): one call to the tip router, three transfers.
+const TIPPER = "GBRNAZEXRUO5HQY7TFZXHHWX6Z5GHRNCUVRE3FOMLC7GVY4QYE7G75LK", TIPPED = "GBZKV6ES57B5SWSWOOUNLYHXRFKJHJQHP73JRUOF33RXHPLMJCRGWO57";
+const SALAPI_FEE = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+const paid = (to: string, amount: string) => ({ type: "transfer", ...USDC, from: TIPPER, to, amount });
+const TIP = { type: "invoke_host_function", transaction_successful: true, parameters: [{ value: "AAAAEgAAAAGp6vtONdf21alZ4y/Q5qeN9+z9948Vj+J7CE/frMBgzg==", type: "Address" },
+  { value: "AAAADwAAAAN0aXAA", type: "Sym" }, { value: "AAAAEgAAAAAAAAAAYtBkl40d08MfmXNzntf2emPFoqViTZXMWL5q45DBPm8=", type: "Address" },
+  { value: "AAAAEgAAAAAAAAAAcqr4ku/D2VpWc6jV4PeJVJOmB3/2mNHF3uNzvWxIoms=", type: "Address" }, { value: "AAAACgAAAAAAAAAAAAAAAAExLQA=", type: "I128" }],
+  asset_balance_changes: [paid("CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75", "0.0200000"), paid(SALAPI_FEE, "0.0200000"), paid(TIPPED, "1.9600000")] };
+
+test("a tip through the router counts what reached the organizer, as it is added at once, never its two 1% shares", () => {
+  const count = (record: object, salapi = [TIPPER, TIPPED]) => sumSalapiUsdcSends([record], TIPPER, new Set(salapi), ROUTER);
+  assert.equal(count(TIP), 19_600_000n);
+  assert.equal(count(TIP, [TIPPER, TIPPED, SALAPI_FEE]), 19_600_000n, "Salapi's own share is no Send, even to a Salapi wallet");
+  assert.equal(count(TIP, [TIPPER]), 0n, "an organizer who is no Salapi wallet");
+  assert.equal(count({ ...TIP, asset_balance_changes: [paid(TIPPED, "0.0000040")] }), 40n, "a tip too small for the shares");
+  assert.equal(sumSalapiUsdcSends([TIP], TIPPER, new Set([TIPPER, TIPPED]), V1), 0n, "the same call on another contract");
+  // Without the organizer's transfer in it, or with more than the router ever makes, the record is not a figure.
+  for (const changes of [[], TIP.asset_balance_changes.slice(0, 2), [...TIP.asset_balance_changes, paid(TIPPED, "1.0000000")]])
+    assert.throws(() => count({ ...TIP, asset_balance_changes: changes }));
+});
+
+/** The landing's own count over the real v3 catalog, and a database that answers at most 1,000 rows a read, as Production's does. */
+function counting({ rows = {}, payments = {}, unreadable = "" }: { rows?: Record<string, Record<string, unknown>[]>; payments?: Record<string, unknown[]>; unreadable?: string }) {
+  const registry = loadRegistry({ v2: null, pin: { v3: IDS.v3, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default" } });
+  const chain = { unreadable, reads: 0 }, kept = new Map<string, unknown>(), organizer = Keypair.random().publicKey();
+  const from = (table: string) => {
+    let found = rows[table] ?? [], ordered = false;
+    const query = { select: () => query, not: () => query, eq: () => query, abortSignal: () => query,
+      order: () => { ordered = true; return query; }, limit: (most: number) => { found = found.slice(0, most); return query; },
+      range: (first: number, last: number) => { assert.ok(ordered, `${table}: pages need an order`); found = found.slice(first, last + 1); return query; },
+      then: (done: (answer: unknown) => unknown) => Promise.resolve({ data: found.slice(0, 1000), error: null }).then(done) };
+    return query;
+  };
+  const media = [{ url: "https://media.example.test/a.jpg", type: "image", mimeType: "image/jpeg", sha256: "a".repeat(64), sizeBytes: 1, cover: true, width: 1, height: 1 }];
+  const config = { creator: organizer, beneficiary: organizer, token: IDS.usdcSac, fundingDeadline: "1900000000", recurring: false, organizerFeeBps: 500 };
+  const uri = (id: string) => `https://salapi.app/api/public/cause-campaign-v3/metadata/draft-${id}`;
+  const published = ["1", "2"].map(id => ({ campaignId: id, contractId: IDS.v3, draftId: `draft-${id}`, metadataHash: "hash", media, metadataJson: JSON.stringify({ version: 1, draftId: `draft-${id}`,
+    contractId: IDS.v3, metadataUri: uri(id), title: `Cause ${id}`, category: "Education", summary: "Books.", organizer: { wallet: organizer }, beneficiary: { wallet: organizer, location: "Manila" },
+    goal: { asset: "USDC", units: "1000000000", usdCents: 10_000 }, fundingDeadline: config.fundingDeadline, recurring: false, organizerFeeBps: 500, media }) }));
+  const load = appRequire({ globals: { Uint8Array, process: { env: registry.env }, fetch: async (url: URL) =>
+    new Response(JSON.stringify({ _embedded: { records: payments[/\/accounts\/(G\w+)\/payments/.exec(String(url))![1]] ?? [] } })) }, stubs: {
+    "next/server": { after() {} }, "@/lib/local-preview": { isLocalPreview: false },
+    // Next's data cache: it keeps what the read returned, and nothing when it threw.
+    "next/cache": { revalidateTag() {}, unstable_cache: (read: (...args: unknown[]) => Promise<unknown>) => async (...args: unknown[]) => {
+      const key = JSON.stringify(args);
+      if (!kept.has(key)) kept.set(key, await read(...args));
+      return kept.get(key);
+    } },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, rpc: async () => ({ error: null }) }) },
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/causeV5Rollout": registry.causeV5Rollout,
+    "@/lib/server/vaultDeployments": { publicVaultKey: () => null, vaultDeployment: () => null }, "@/lib/server/adminDirectory": { loadAdminDirectory: async () => ({ users: [] }) },
+    "@/lib/server/causeCampaignV1": strict("causeCampaignV1", { publicCauseV1Catalog: async () => ({ ok: true, page: { contractId: IDS.v1, nextBefore: null, causes: [] } }) }),
+    "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCauseV2CatalogMetadata: async () => ({ rows: published, hasMore: false }) }),
+    "@/lib/server/causeV2Trending": { readCauseV2Trending: async () => null }, "@/lib/cause-campaign-v2": { parseCauseV2Campaign: (value: unknown) => value },
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, CONTRACTS: { ...registry.stellar.CONTRACTS as object, tipRouterUsdc: ROUTER }, sc: { u64: (value: bigint) => value, addr: (value: string) => value }, async readContract(_contract: string, method: string, [id]: unknown[] = []) {
+      if (method !== "campaign") return { clock: 1_800_000_000n, version: 2, token: IDS.usdcSac, payout_attestation_key: new Uint8Array(32).fill(1) }[method] ?? null;
+      chain.reads++;
+      if (String(id) === chain.unreadable) throw new Error("Soroban RPC 429");
+      return { id: String(id), metadataUri: uri(String(id)), metadataHash: "hash", title: `Cause ${id}`, category: "Education", summary: "Books.", config, photoCount: 1, createdAt: "1700000000",
+        goal: "1000000000", total: "250000000", netTotal: "240000000", state: "Funding", paused: false, unlisted: false, donorCount: 1, stages: [] };
+    } }),
+  } });
+  const { readLandingStatsAt } = load<typeof import("../lib/server/landingStats.ts")>("@/lib/server/landingStats");
+  const { causeCatalogGET } = load<typeof import("../lib/server/causePublicRoutes.ts")>("@/lib/server/causePublicRoutes");
+  return { chain, kept, count: async () => (await readLandingStatsAt())!.stats, async list() {
+    const answer = await causeCatalogGET(new Request("https://salapi.app/x?offset=0&scope=browse"), "v3"), body = await answer.json() as { partial?: true; page: { causes: { id: string }[] } };
+    return { edge: answer.headers.get("Vercel-CDN-Cache-Control"), partial: body.partial, ids: body.page.causes.map(item => item.id) };
+  } };
+}
+
+test("a cause that cannot be read makes no lower total, and the short list is kept for nobody", async () => {
+  const whole = counting({});
+  assert.deepEqual([(await whole.count()).raisedUsdcUnits, whole.chain.reads], ["500000000", 2], "one read per cause");
+  const short = counting({ unreadable: "2" });
+  const { causes, raisedUsdcUnits } = await short.count();
+  assert.deepEqual([causes, raisedUsdcUnits ?? null, short.chain.reads], [null, null, 3], "asked once more, then no figure: the last good one stays");
+  assert.deepEqual([await short.list(), short.kept.size], [{ edge: null, partial: true, ids: ["1"] }, 0]);
+  short.chain.unreadable = "";
+  const next = { edge: "max-age=60, stale-while-revalidate=86400", partial: undefined, ids: ["1", "2"] };
+  assert.deepEqual(await short.list(), next, "the next visitor gets every cause");
+  short.chain.unreadable = "2";
+  assert.deepEqual(await short.list(), next, "and that list stays while a cause cannot be read");
+});
+
+test("past 1,000 rows every donor is still counted, and so is a Send by the newest wallet", async () => {
+  const wallets = Array.from({ length: 1001 }, () => Keypair.random().publicKey()), newest = wallets[1000];
+  const { donors, sentUsdcUnits } = await counting({ rows: {
+    cause_campaign_v2_operations: wallets.map(wallet_address => ({ wallet_address, contract_id: IDS.v3, campaign_id: "1" })),
+    wallets: wallets.map(public_key => ({ public_key })),
+    wallet_confirmation_intents: [...Array(1000).fill({ wallet_address: wallets[0] }), { wallet_address: newest }],
+  }, payments: { [newest]: [invoke([USDC_SAC, TRANSFER], { ...USDC, from: newest, to: wallets[0], amount: "2.0000000" })] } }).count();
+  assert.deepEqual([donors, sentUsdcUnits], [1001, "20000000"]);
 });
 
 test("the landing reads Sends from the chain only for wallets that confirmed a USDC Send review", () => {

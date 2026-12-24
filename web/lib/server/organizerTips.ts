@@ -7,7 +7,7 @@ import { readRegistryHandles } from "@/lib/server/walletActivityIdentity";
 import { CONTRACTS, networkFeeSponsored } from "@/lib/server/stellar";
 import { USDC_WITHDRAWAL_FEE_WALLET } from "@/lib/usdc";
 import {
-  ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash,
+  ORGANIZER_TIPS_PAGE_SIZE, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash,
   tipOrder, tipOrganizerUnits, tipRouterSplit, tipWallet, type OrganizerTipsPage, type TipAsset,
 } from "@/lib/organizer-tip";
 import type { WalletActivityItem } from "@/lib/wallet-activity";
@@ -143,13 +143,13 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
     const [page, all, intents, given] = await Promise.all([
       query.order("confirmed_at", { ascending: false }).order("id", { ascending: false })
         .limit(ORGANIZER_TIPS_PAGE_SIZE + 1).abortSignal(timeout()),
-      admin.from(TABLE).select("asset, amount_units").eq("organizer_wallet", walletValue)
-        .limit(ORGANIZER_TIPS_TOTAL_ROWS + 1).abortSignal(timeout()),
+      import("@/lib/server/causeV5Withdrawals").then(({ everyRow }) => everyRow((from, to) => admin.from(TABLE).select("asset, amount_units")
+        .eq("organizer_wallet", walletValue).order("id").range(from, to).abortSignal(timeout()))),
       admin.from(INTENTS).select("id", { head: true, count: "exact" }).eq("id", "00000000-0000-4000-8000-000000000000").abortSignal(timeout()),
-      // Loaded here: this file is part of every Activity read, which has no use for the profile's causes.
+      // Loaded here, as `everyRow` is: this file is part of every Activity read, which has no use for the profile's causes.
       import("@/lib/server/causeV5Tips").then(({ readCauseV5Tips }) => readCauseV5Tips(walletValue)),
     ]);
-    if (page.error || all.error || intents.error || !Array.isArray(page.data) || !Array.isArray(all.data)) return { ok: false, code: "unavailable" };
+    if (page.error || intents.error || !Array.isArray(page.data)) return { ok: false, code: "unavailable" };
     const place = (row: Record<string, unknown>) => ({ at: row.confirmed_at, id: row.id }), after = cursor && { at: cursor.confirmedAt, id: cursor.id };
     const straight = page.data as Record<string, unknown>[], withGifts = given.rows.filter(row => !after || tipOrder(place(row), after) > 0);
     const found = withGifts.length ? [...straight, ...withGifts].sort((a, b) => tipOrder(place(a), place(b))) : straight;
@@ -163,8 +163,7 @@ export async function readOrganizerTipsPage(walletValue: unknown, before: string
     const last = rows.at(-1);
     const nextCursor = found.length > ORGANIZER_TIPS_PAGE_SIZE && last && typeof last.confirmed_at === "string" && typeof last.id === "string"
       ? `${last.confirmed_at}_${last.id}` : null;
-    const totalRows = [...all.data.slice(0, ORGANIZER_TIPS_TOTAL_ROWS), ...given.rows];
-    return { ok: true, tips, totals: organizerTipTotals(totalRows, all.data.length > ORGANIZER_TIPS_TOTAL_ROWS), nextCursor, ...(given.complete ? {} : { incomplete: true as const }) };
+    return { ok: true, tips, totals: organizerTipTotals([...all, ...given.rows]), nextCursor, ...(given.complete ? {} : { incomplete: true as const }) };
   } catch { return { ok: false, code: "unavailable" }; }
 }
 

@@ -37,8 +37,10 @@ const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: 
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
-export default function WebCauses({ causes, loading, error, onRetry, archiveLinks, forYou, giftAt = "" }: {
+export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "" }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
+  /** A cause could not be read, so the list is short: its totals are left out, as a figure that was not read is. */
+  partial?: boolean;
   /** A signed-in donor's For you picks (lib/for-you.ts), with each card's reason. */
   forYou?: readonly ForYouPick[] | null;
   /** The latest confirmed gift (useLiveGiftAt), so the numbers panel reads its figures again. */
@@ -166,7 +168,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     const open = list.map(({ cause }) => cause).filter(causeTakesGifts);
     // Spotlight: still taking gifts, Trending first, then closest to its goal.
     const spot = causesClosestFirst(open).sort((a, b) => Number(trending.has(b.id)) - Number(trending.has(a.id)));
-    const raised = raisedSum(list.map(({ cause }) => cause));
+    const raised = partial ? null : raisedSum(list.map(({ cause }) => cause));
     const KindIcon = kind ? HIGHLIGHT_ICON[kind.kind] : null;
     const art = mine ? <RiHeart3Line aria-hidden="true" /> : KindIcon ? <KindIcon aria-hidden="true" /> : <CategoryArt name={name} />;
     return <>
@@ -219,7 +221,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
     </div>
     : <div key={view} className={styles.view}>{view === ALL ? allView : categoryView(view)}</div>;
 
-  const total = raisedSum(causes);
+  const total = partial ? null : raisedSum(causes);
   // A landing figure still on its way keeps its cell shimmering, so the panel's cells never slide when it comes (they did
   // when the causes came first); one the read did not give is left out.
   const figure = (label: WebCausesPhrase, value: number | null | undefined, icon: string) => value === null ? null
@@ -262,7 +264,7 @@ export default function WebCauses({ causes, loading, error, onRetry, archiveLink
       <dl>
         {total ? <div className={styles.statHero}><dt>{webCausesCopy(locale, "Raised for causes")}</dt>
           <dd><MoneyFlow value={total} /><span className={styles.usdc}><Image src="/home-money/usdc.svg" alt="" width={22} height={22} />USDC</span></dd></div> : null}
-        <div><dt>{causesCopy(locale, "Causes")}</dt><dd><Image src="/landing/assets/icon-causes.webp" alt="" width={58} height={58} />{causes.length.toLocaleString("en-US")}</dd></div>
+        {!partial && <div><dt>{causesCopy(locale, "Causes")}</dt><dd><Image src="/landing/assets/icon-causes.webp" alt="" width={58} height={58} />{causes.length.toLocaleString("en-US")}</dd></div>}
         {figure("Donors", figures ? figures.donors : undefined, "/landing/assets/icon-donors.webp")}
         {figure("Registered organizers", figures ? figures.organizers : undefined, "/landing/assets/icon-organizers.webp")}
       </dl>

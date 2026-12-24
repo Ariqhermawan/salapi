@@ -12,7 +12,8 @@ import { revalidateTag, unstable_cache } from "next/cache";
  *    one snapshot per page, shared by every function instance and kept across deployments. After 60 s the stale
  *    snapshot is returned at once and refreshed after the response. A failed refresh keeps the last good snapshot.
  *
- * Only `ok` answers are kept on either layer; a failure is answered as before and never stored.
+ * Only whole `ok` answers are kept on either layer; a failure, or a list that is short because a cause could not be read
+ * (`partial`), is answered to whoever asked and never stored.
  */
 
 export const CATALOG_SNAPSHOT_SECONDS = 60;
@@ -34,7 +35,7 @@ export function dropCatalogSnapshots(action: unknown): void {
 }
 
 class UnsavedAnswer<R> extends Error {
-  constructor(readonly answer: R) { super("A failed public catalog read is not kept."); }
+  constructor(readonly answer: R) { super("A failed or short public catalog read is not kept."); }
 }
 
 type Arg = string | number | boolean;
@@ -43,11 +44,11 @@ type Arg = string | number | boolean;
  * `read` wrapped in a shared snapshot keyed by `keyParts` and its arguments. `read` must depend only on those (public,
  * viewer-independent inputs); never pass anything derived from a request's cookies or session.
  */
-export function publicCatalogSnapshot<A extends Arg[], R extends { ok: boolean }>(keyParts: string[],
+export function publicCatalogSnapshot<A extends Arg[], R extends { ok: boolean; partial?: boolean }>(keyParts: string[],
   read: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
   const cached = unstable_cache(async (...args: A) => {
     const answer = await read(...args);
-    if (!answer.ok) throw new UnsavedAnswer(answer);
+    if (!answer.ok || answer.partial) throw new UnsavedAnswer(answer);
     return answer;
   }, ["public-catalog-snapshot", ...keyParts], { revalidate: CATALOG_SNAPSHOT_SECONDS, tags: [TAG] });
   return async (...args: A) => {

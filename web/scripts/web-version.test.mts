@@ -106,8 +106,10 @@ test("a link to another Cause v2/v3 page of this site opens Quick donate; anythi
 // banner with a Spotlight on a category. Saved and a category page keep the phone screen.
 test("web Causes: numbers panel, a rail of views, Highlights over the chapters, and the phone screen for Saved and categories", () => {
   const screen = read("../components/screens/CauseV1CausesScreen.tsx");
-  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
+  assert.match(screen, /web && !initialSavedOnly && !categorySlugParam\s*\? <><WebCauses causes=\{causes\} partial=\{catalog\?\.partial\} loading=\{loading\} error=\{error\} onRetry=\{retry\} archiveLinks=\{usdcMainList === false\} forYou=\{forYou\} giftAt=\{giftAt\} \/>\{screen\}<\/> : screen/);
   const page = read("../components/web/WebCauses.tsx");
+  // A list that misses a cause gives no total and no count.
+  assert.equal(page.match(/partial \? null : raisedSum\(/g)?.length, 2); assert.match(page, /\{!partial && <div><dt>\{causesCopy\(locale, "Causes"\)\}/);
   // Shown on a computer only, full width, and the phone screen underneath is hidden there (globals.css).
   assert.match(page, /data-web-only data-web-wide data-web-causes/);
   assert.match(read("../app/globals.css"), /html\[data-view="web"\] :is\(\[data-web-causes\],\[data-web-vault\](,\[data-web-[a-z-]+\])*\) ~ \* \{ display:none; \}/);

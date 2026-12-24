@@ -296,7 +296,7 @@ function tipServer(options: ServerOptions = {}) {
       const intents = table === "wallet_confirmation_intents";
       const sponsorships = table === "network_fee_sponsorships";
       const filters: unknown[][] = [];
-      let columns = "", before: { at: string; id: string } | null = null;
+      let columns = "", before: { at: string; id: string } | null = null, pageOf = [0, Infinity];
       const answer = () => {
         calls.filters.push(filters);
         const matching = (row: Row) => filters.every(([kind, path, value]) => kind === "neq" ? column(row, path as string) !== value : kind === "eq" ? column(row, path as string) === value
@@ -317,7 +317,8 @@ function tipServer(options: ServerOptions = {}) {
         const selected = columns.split(",").map(name => name.trim());
         const project = (rows: Row[]) => rows.map(row => Object.fromEntries(Object.entries(row).filter(([key]) => selected.includes(key))));
         if (given) return options.v5?.broken === table ? { data: null, error: { code: "57014" } } : { data: project(given.filter(matching)), error: null };
-        if (columns === "asset, amount_units") return { data: project(options.totals ?? options.rows ?? []), error: null };
+        // At most 1,000 rows a read, as Production answers.
+        if (columns === "asset, amount_units") return { data: project(options.totals ?? options.rows ?? []).slice(pageOf[0], pageOf[1]).slice(0, 1000), error: null };
         const limit = Number(filters.find(([kind]) => kind === "limit")?.[1] ?? Infinity);
         return { data: project((options.rows ?? []).filter(row => !before || tip.tipOrder({ at: row.confirmed_at, id: row.id }, before) > 0)).slice(0, limit), error: null };
       };
@@ -325,7 +326,7 @@ function tipServer(options: ServerOptions = {}) {
         select(value: string) { columns = value; calls.selects.push(value); return chain; },
         eq(path: string, value: unknown) { filters.push(["eq", path, value]); return chain; },
         neq(path: string, value: unknown) { filters.push(["neq", path, value]); return chain; },
-        range() { return chain; },
+        range(from: number, to: number) { pageOf = [from, to + 1]; return chain; },
         in(path: string, value: unknown) { filters.push(["in", path, value]); return chain; },
         not(path: string) { filters.push(["not", path]); return chain; },
         or(value: string) { calls.or.push(value); const [, at, id] = /^confirmed_at\.lt\."([^"]+)",.*id\.lt\.([0-9a-f-]+)\)$/.exec(value)!; before = { at, id }; return chain; },
@@ -507,6 +508,12 @@ test("the public history names a tipper only by choice, and an Anonymous tip car
   // The client-side parser refuses an answer that carries a hash for an Anonymous tip.
   assert.equal(tip.parseOrganizerTipsPage({ ...plain(page), tips: [{ ...plain(page.tips[1]), transactionHash: otherHash }] }).ok, false);
   assert.deepEqual(tip.parseOrganizerTipsPage(plain(page)), plain(page));
+});
+
+test("an organizer with more than 1,000 tips has the whole total", async () => {
+  const page = await tipServer({ rows: storedRows, totals: Array.from({ length: 1500 }, () => ({ asset: "USDC", amount_units: "20000000" })) }).api.readOrganizerTipsPage(organizer);
+  assert.ok(page.ok);
+  assert.deepEqual(plain(page.totals), { count: 1500, xlmStroops: "0", usdcUnits: "30000000000", partial: false });
 });
 
 test("the history is newest first, paginated by a checked cursor, and hidden (unavailable) until the table exists", async () => {

@@ -62,6 +62,16 @@ test("Home and Causes hold v5 beside v3 and v4 once it is listed, newest first; 
   assert.deepEqual((await withFetch(catalogs(() => answer(false, [row("7", 10)])), () => readPublicHomeCauses(signal()))).causes.length, 2);
 });
 
+test("a list that misses a cause says so on Home and Causes, and an empty one is never \"no causes\"", async () => {
+  const short = (causes: Row[]) => Response.json({ ok: true, partial: true, role: "current", listed: true, page: { contractId, now: String(now), nextOffset: null, causes } });
+  const one = catalogs(() => short([row("7", 10)])), whole = catalogs(() => answer(true, [row("7", 10)])), read = (from: typeof one) => withFetch(from, () => readPublicHomeCauses(signal()));
+  const screen = async (from: typeof one) => (await causesScreen(from).screen.readCausesCatalog(signal(), { archive: false }) as { partial?: true }).partial;
+  assert.deepEqual([(await read(one)).partial, (await read(whole)).partial, await screen(one), await screen(whole)], [true, undefined, true, undefined]);
+  const none = (v5: Response) => (url: string) => url.includes("/cause-campaign-v5/") ? v5 : answer(true);
+  assert.equal(await withFetch(none(answer(true)), () => readHomeListedCauses(signal())), false);
+  await assert.rejects(withFetch(none(short([])), () => readHomeListedCauses(signal())));
+});
+
 test("a v5 cause that pays its donors back says Refunds open, and nothing offers to give to it", async () => {
   const view = giveView("open"), state = (state: typeof view.state, poolUnits: string) => causeV5CatalogCause({ ...view, state, poolUnits })?.state;
   assert.deepEqual([state("Open", "1"), state("Paused", "1"), state("Refunding", "1"), state("Refunding", "0"), state("Ended", "1"), state("Frozen", "1"), state("Closed", "0")],

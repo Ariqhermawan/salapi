@@ -12,6 +12,8 @@ export type CauseV2CatalogResult = {
     nextOffset: string | null;
     causes: CauseV2CatalogCause[];
   };
+  /** A cause on this page could not be read on Stellar, so the list is short: never kept, cached or added up. */
+  partial?: true;
 } | { ok: false; error: string };
 
 /**

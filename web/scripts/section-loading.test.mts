@@ -126,7 +126,7 @@ test("a public catalog snapshot keeps only verified answers, per key and argumen
     appRequire({ stubs: { "next/cache": nextCache(kept) } })<typeof import("../lib/server/publicCatalogSnapshot.ts")>("@/lib/server/publicCatalogSnapshot");
   assert.equal(CATALOG_EDGE_CACHE, "max-age=60, stale-while-revalidate=86400");
   assert.equal(CATALOG_SNAPSHOT_SECONDS, 60);
-  let answer: { ok: boolean; error?: string } = { ok: false, error: "down" };
+  let answer: { ok: boolean; error?: string; partial?: true } = { ok: false, error: "down" };
   let reads = 0;
   const read = publicCatalogSnapshot(["cause-catalog", "v3"], async (offset: number, browse: boolean) => {
     reads++;
@@ -134,12 +134,15 @@ test("a public catalog snapshot keeps only verified answers, per key and argumen
   });
   assert.deepEqual(await read(0, true), { ok: false, error: "down", page: 1 });
   assert.equal(kept.size, 0, "a failure is never kept");
+  answer = { ok: true, partial: true };
+  assert.deepEqual(await read(0, true), { ok: true, partial: true, page: 1 });
+  assert.equal(kept.size, 0, "nor is a page that misses a cause");
   answer = { ok: true };
   assert.deepEqual(await read(0, true), { ok: true, page: 1 });
   answer = { ok: false, error: "down" };
   assert.deepEqual(await read(0, true), { ok: true, page: 1 }, "the kept page answers while the reads fail");
   assert.deepEqual(await read(20, true), { ok: false, error: "down", page: 21 }, "each offset is its own snapshot");
-  assert.equal(reads, 3);
+  assert.equal(reads, 4);
   // The module reads no request input: no cookie, header or session can shape a kept page.
   assert.doesNotMatch(source("../lib/server/publicCatalogSnapshot.ts"), /cookies\(|headers\(|getUser|createClient/);
 });
