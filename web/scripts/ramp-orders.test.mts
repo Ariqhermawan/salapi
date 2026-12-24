@@ -711,4 +711,6 @@ test("Activity: a withdrawal to a bank names the partner it was paid to, never a
   const { purposeName, receiptKind } = w.load<typeof import("../lib/activity-receipt.ts")>("@/lib/activity-receipt");
   assert.deepEqual(marked.slice(0, 3).map(row => [receiptKind(row), purposeName(row, "id")]), [["withdrawal", "Stellar test anchor"], ["withdrawal", "Stellar test anchor"], ["withdrawal", null]]);
   assert.equal(filterWalletActivity(marked, "withdraw").length, 4);
+  const { walletNotice } = w.load<typeof import("../lib/inbox.ts")>("@/lib/inbox");
+  assert.deepEqual([marked[0], marked[2]].map(row => walletNotice(row, "$2.50", "en", null, null)), [{ title: "$2.50 was sent to the payment partner", kind: "withdraw" }, { title: "Your withdrawal of $2.50 was confirmed", kind: "withdraw" }]);
 });
