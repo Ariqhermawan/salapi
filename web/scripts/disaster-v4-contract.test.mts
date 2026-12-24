@@ -21,8 +21,9 @@ test("both vault pins (PR-10): CB76 honours DISASTER_V4_CONTRACT as before; the 
   const registry = readFileSync(new URL("../lib/server/vaultDeployments.ts", import.meta.url), "utf8");
   assert.match(stellar, /disasterV4Usdc: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75"/);
   assert.match(registry, /\{ key: "legacy-v4", contractId: disasterV4Id\(\), asset: "XLM", tokenSac: CONTRACTS\.tokenXlmSac, causeKey: "v2" \}/);
-  assert.match(registry, /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", splitCauseKey: "v4", tipRouter: CONTRACTS\.tipRouterUsdc \}/);
-  // The tip router (13 Dec 2026, owner decision): immutable, no admin, pays this vault 1% of every USDC tip.
-  assert.match(stellar, /tipRouterUsdc: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW"/);
+  assert.match(registry, /\{ key: "usdc-v4", contractId: CONTRACTS\.disasterV4Usdc, asset: "USDC", tokenSac: CONTRACTS\.tokenUsdcSac, causeKey: "v3", splitCauseKey: "v4", tipRouter: CONTRACTS\.tipRouterUsdcV1 \}/);
+  // The first tip router (13 to 25 Dec 2026) paid this vault 1% of every USDC tip; tips now pay Salapi alone.
+  assert.match(stellar, /tipRouterUsdcV1: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW"/);
+  assert.match(stellar, /tipRouterUsdc: "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4"/);
   assert.doesNotMatch(registry, /process\.env/, "no environment value ever names the USDC vault");
 });

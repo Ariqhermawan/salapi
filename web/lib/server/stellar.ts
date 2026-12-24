@@ -73,11 +73,14 @@ export const CONTRACTS = {
    */
   disasterV4Usdc: "CCYTNWESB6MJ6U3EJSHQR7YFZ7OIDDX2V6JIVO2BYOWDAFC3EJOLIU75",
   /**
-   * Tip router (contracts/tip-router, WASM e22f349f…606b, owner decision 13 Dec 2026): a USDC tip pays 1% to
-   * disasterV4Usdc, 1% to GBNLHGO5…7SAT (Cause v3's fee wallet) and the rest to the organizer in one call. Deployed
-   * 13 Dec 2026 in tx 81e0fad5…39ae; config() read back PASS (docs/operations/deployments.md). No admin: immutable.
+   * Tip router (contracts/tip-router, WASM e22f349f…606b): a USDC tip pays Salapi's 2% and the rest to the organizer in
+   * one call. The 2% is 1% to each of Salapi's two fee wallets, the same two as Cause v5 (owner decision, 25 Dec 2026).
+   * Deployed 25 Dec 2026 in tx 7be085ea…8d09; config() read back PASS (docs/operations/deployments.md). No admin: immutable.
    */
-  tipRouterUsdc: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW",
+  tipRouterUsdc: "CA2HONAFOUH5XVLALIBUMCVFC2UYOUDICVDNT76TGRWU3PAYZGI3FJX4",
+  /** The first tip router (13 to 25 Dec 2026): its tips paid 1% to disasterV4Usdc and 1% to Salapi. Read for those tips
+   *  only (the Vault's feed); no new tip names it. */
+  tipRouterUsdcV1: "CCU6V62OGXL7NVNJLHRS7UHGU6G7P3H566HRLD7CPMEE7X5MYBQM5CZW",
 } as const;
 
 // Cosmetic peso framing, testnet XLM has no value (crypto invisible UX).

@@ -29,8 +29,8 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d
 
 /**
  * What a USDC tip through the tip router (contracts/tip-router) moves, as the contract computes it: Cause v2's
- * `rounded_fee` (amount × 100 bps, plus 5,000, over 10,000) once for the Disaster Vault and once for Salapi, the rest
- * to the organizer. In the tip's own seven-decimal units; the three always sum to the amount.
+ * `rounded_fee` (amount × 100 bps, plus 5,000, over 10,000) once for each fee receiver, the rest to the organizer. Both
+ * are Salapi's own wallets since 25 Dec 2026; before, `vault` was the Disaster Vault. In the tip's own seven-decimal units; the three always sum to the amount.
  */
 export function tipRouterSplit(amountUnits: bigint): { organizer: bigint; vault: bigint; salapi: bigint } {
   const fee = (amountUnits * 100n + 5_000n) / 10_000n;
@@ -100,7 +100,7 @@ export type OrganizerTipRow = {
   asset: TipAsset;
   /** What the tipper gave. */
   amountUnits: string;
-  /** What reached the organizer when the tip router took 1% for the Disaster Vault and 1% for Salapi; null for a tip
+  /** What reached the organizer when the tip router took its 2% fee; null for a tip
    *  sent whole, and for one given with a donation. */
   organizerUnits: string | null;
   confirmedAt: string;

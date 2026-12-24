@@ -14,6 +14,8 @@ export const STELLAR_TESTNET_USDC = {
 } as const;
 /** Public Salapi Testnet wallet that receives the prototype's 0.25 USDC withdrawal fee. */
 export const USDC_WITHDRAWAL_FEE_WALLET = "GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT";
+/** Salapi's second fee wallet: Cause v5 and the tip router split Salapi's 2% over two wallets, which must differ. */
+export const SALAPI_SECOND_FEE_WALLET = "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA";
 
 /** Parse an actual USDC amount without float rounding. */
 export function usdcToUnitsExact(input: unknown): bigint | null {

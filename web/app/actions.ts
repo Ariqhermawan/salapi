@@ -241,7 +241,7 @@ type UsernameSendUsdcIntentPayload = {
   asset: "USDC";
   amountUnits: string;
   context?: TipContext;
-  /** A tip through the tip router (CONTRACTS.tipRouterUsdc, 13 Dec 2026): 1% Vault, 1% Salapi, the rest to the organizer.
+  /** A tip through the tip router (CONTRACTS.tipRouterUsdc): Salapi's 2%, the rest to the organizer.
    *  Absent on a plain Send, and on a tip reviewed before the router, which Confirm still sends whole. */
   tipRouter?: string;
 };
@@ -521,7 +521,7 @@ export async function confirmUsernameSend(intentId: string, reviewedAsset?: unkn
     if (result.ok) {
       // A confirmed tip is recorded here, on the server, inside Confirm: once per hash, under the reviewed intent's id.
       // Its saved review keeps the display choice whether or not this write lands (lib/server/organizerTips.ts).
-      // Through the tip router the organizer receives the amount less 1% Vault and 1% Salapi.
+      // Through the tip router the organizer receives the amount less Salapi's 2%.
       const routed = call.method === "tip";
       const organizerUnits = routed ? tipRouterSplit(saved.amount).organizer : saved.amount;
       const tip = payload.context ? await recordOrganizerTip({ intentId: intent.id, ownerId: intent.ownerId, tipperWallet: payload.sender,

@@ -5,7 +5,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { supabaseAdminConfigured } from "@/lib/supabase/env";
 import { readRegistryHandles } from "@/lib/server/walletActivityIdentity";
 import { CONTRACTS, networkFeeSponsored } from "@/lib/server/stellar";
-import { USDC_WITHDRAWAL_FEE_WALLET } from "@/lib/usdc";
+import { SALAPI_SECOND_FEE_WALLET, USDC_WITHDRAWAL_FEE_WALLET } from "@/lib/usdc";
 import {
   ORGANIZER_TIPS_PAGE_SIZE, ORGANIZER_TIPS_TOTAL_ROWS, organizerTipTotals, parseSendContext, publicTipRow, splitTipCursor, tipHash,
   tipOrder, tipOrganizerUnits, tipRouterSplit, tipWallet, type OrganizerTipsPage, type TipAsset,
@@ -40,7 +40,7 @@ export type OrganizerTipRecord = {
   intentId: string;
   ownerId: string; tipperWallet: string; organizerWallet: string; asset: TipAsset; amountUnits: string; showUsername: boolean;
   transactionHash: string; confirmedAt?: Date;
-  /** Through the tip router (1% Disaster Vault, 1% Salapi): what reached the organizer. Null or absent: sent whole. */
+  /** Through the tip router (2% fee): what reached the organizer. Null or absent: sent whole. */
   organizerUnits?: string | null;
 };
 
@@ -239,7 +239,7 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   if (innerByOuter && !sentRead.error && !receivedRead.error && Array.isArray(sentRead.data) && Array.isArray(receivedRead.data)) {
     intentsRead = true;
     for (const tip of [...sentRead.data, ...receivedRead.data].flatMap(row => savedTip(row) ?? [])) {
-      // A tip-router tip's transaction also pays the Vault and Salapi fee wallet, so the movement is picked by its ends
+      // A tip-router tip's transaction also pays two fee receivers, so the movement is picked by its ends
       // and amount, never by its hash alone; facts are kept per movement.
       const item = candidates.find(candidate => (innerByOuter.get(candidate.hash) ?? candidate.hash) === tip.hash
         && matches(candidate, tip.tipper, tip.organizer, tip.asset, tip.organizerUnits ?? tip.amountUnits));
@@ -281,8 +281,8 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   const marked = items.map(item => {
     const fact = item.context ? undefined : facts.get(item.id);
     if (!fact) return item;
-    // The tipper's tip-router tip is one row: the whole amount that left the wallet, with its 1% Disaster Vault and
-    // 1% Salapi parts, once both fee transfers of that same transaction are on the page with exactly those amounts.
+    // The tipper's tip-router tip is one row: the whole amount that left the wallet, with its fee parts (Salapi's, and
+    // the Disaster Vault's 1% of a tip before 25 Dec 2026), once both fee transfers of that same transaction are on the page with exactly those amounts.
     const routed = item.direction === "sent" && fact.organizerUnits !== null ? routedTipParts(items, item, fact) : null;
     if (routed) {
       for (const id of routed.siblings) folded.add(id);
@@ -298,14 +298,18 @@ export async function attachOrganizerTips(walletAddress: string, items: WalletAc
   return { items: folded.size ? marked.filter(item => !folded.has(item.id)) : marked, withheld };
 }
 
-/** The two fee transfers the tip router made beside the organizer's part, by the router's immutable config (the USDC
- *  vault and Salapi's fee wallet) and the contract's own split; null unless both are there and the parts add up. */
+/** The two fee transfers a tip router made beside the organizer's part, by that router's immutable config (Salapi's fee
+ *  wallet, and its second one, or the USDC vault for the first router) and the contract's own split; null unless both are
+ *  there and the parts add up. `vaultUnits` is what the Disaster Vault got: 0 since 25 Dec 2026. */
 function routedTipParts(items: WalletActivityItem[], tip: WalletActivityItem, fact: TipFact) {
   if (tip.asset.code !== "USDC" || !UNITS.test(fact.amountUnits)) return null;
   const split = tipRouterSplit(BigInt(fact.amountUnits));
   if (split.organizer.toString() !== tip.amountStroops || split.vault <= 0n) return null;
   const sibling = (to: string, units: bigint) => items.find(item => item.id !== tip.id && item.hash === tip.hash && item.direction === "sent"
     && !item.context && item.asset.code === "USDC" && item.counterparty === to && item.amountStroops === units.toString());
-  const vault = sibling(CONTRACTS.disasterV4Usdc, split.vault), salapi = sibling(USDC_WITHDRAWAL_FEE_WALLET, split.salapi);
-  return vault && salapi ? { siblings: [vault.id, salapi.id], vaultUnits: split.vault.toString(), salapiUnits: split.salapi.toString() } : null;
+  const salapi = sibling(USDC_WITHDRAWAL_FEE_WALLET, split.salapi), second = sibling(SALAPI_SECOND_FEE_WALLET, split.vault);
+  const vault = second ? undefined : sibling(CONTRACTS.disasterV4Usdc, split.vault), other = second ?? vault;
+  if (!salapi || !other) return null;
+  return { siblings: [other.id, salapi.id], vaultUnits: (vault ? split.vault : 0n).toString(),
+    salapiUnits: (second ? split.vault + split.salapi : split.salapi).toString() };
 }
