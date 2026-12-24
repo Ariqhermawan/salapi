@@ -1,6 +1,6 @@
 # Setelan Production (server-only)
 
-Arti dan nilai terakhir setiap setelan Production yang mengatur Cause, USDC, dan sponsor fee. Dipindahkan dari `CLAUDE.md` §4 pada 23 Desember 2026. Perbarui di sini, bukan di `CLAUDE.md`. Siapa yang memutuskan perubahannya ada di `CLAUDE.md` §4.
+Arti dan nilai terakhir setiap setelan Production yang mengatur Cause, KYC, USDC, dan sponsor fee. Dipindahkan dari `CLAUDE.md` §4 pada 23 Desember 2026. Perbarui di sini, bukan di `CLAUDE.md`. Siapa yang memutuskan perubahannya ada di `CLAUDE.md` §4.
 
 ## Cause
 
@@ -11,6 +11,19 @@ Kontrak Cause dipin di kode lewat registry `web/lib/server/causeDeployments.ts`,
 Nilai `default` juga memasukkan v5 ke daftar cause di Home, Causes, Saved, dan Sign in. Daftar USDC dibaca utuh: kalau katalog v3, v4, atau v5 tidak terbaca, daftar yang sudah tampil tetap dipakai, dan Home atau Causes yang belum punya daftar menampilkan galat, bukan daftar tanpa sebagian cause. Katalog menyimpan jawaban baik terakhirnya (tab yang baru berdonasi membaca langsung, tanpa salinan itu), jadi saat yang paling rawan adalah sebelum v5 pernah terbaca. Karena itu, segera sesudah sakelar menjadi `default`, dan setiap kali alamat kontrak v5 diganti selama `default`, buka `https://salapi.app/api/public/cause-campaign-v5/catalog?offset=0&scope=browse`: jawabannya harus 200 dengan `listed: true`, dan bacaan itu sekaligus mengisi salinannya. Kalau tetap 503 sesudah diulang, kembalikan ke `preview`.
 
 `CAUSE_V5_PRACTICE_EXCHANGE` (hanya di Production, dipasang sejak masa `preview`) adalah alamat exchange latihan di Testnet yang ditawarkan saat penggalang menarik dana, alamat publiknya ada di [deployments.md](deployments.md). Kalau kosong, formulir tarik dana terbuka tanpa alamat, dan penggalang biasa tidak punya tujuan yang menerima USDC Testnet. Cause v5 hanya bisa dihentikan untuk seterusnya dengan perintah `freeze` milik kunci admin; caranya ada di [cause-v5-money-rules.md](cause-v5-money-rules.md).
+
+## KYC (Didit)
+
+Sejak 24 Desember 2026 sekitar 14:49 WIB, pemeriksaan identitas di Production memakai Didit mode live: KTP dan selfie sungguhan, walau Salapi tetap di Stellar Testnet. Selama Didit terpasang, akun yang belum lolos tidak bisa meluncurkan cause baru, dan waiver KYC Testnet tidak lagi berlaku untuk peluncuran `v5`. Pencairan cause `v2` sampai `v4` tetap mengikuti `CAUSE_V2_TESTNET_KYC_WAIVER`. Donasi, Send, dan Receive tidak meminta KYC. Setelannya:
+
+- `NEXT_PUBLIC_KYC_PROVIDER=didit` memilih Didit; tanpa nilai ini app memakai Sumsub, yang tidak terpasang di Production.
+- `NEXT_PUBLIC_DIDIT_ENVIRONMENT=live` memilih mode live. Tanpa nilai ini app memakai mode Sandbox dan membaca `DIDIT_*`, bukan `DIDIT_LIVE_*`. Kedua `NEXT_PUBLIC_*` ditanam saat build, jadi perubahannya baru berlaku sesudah redeploy.
+- `DIDIT_LIVE_API_KEY` (rahasia), `DIDIT_LIVE_KYC_WORKFLOW_ID` (perorangan), dan `DIDIT_LIVE_KYB_WORKFLOW_ID` (organisasi) wajib ada ketiganya. Kalau salah satu kosong, app menganggap KYC belum terpasang: layarnya menampilkan "not connected" dan cause bisa diluncurkan lagi tanpa KYC selama waiver Testnet aktif.
+- `DIDIT_LIVE_WEBHOOK_SECRET` (rahasia) memeriksa tanda tangan `https://salapi.app/api/webhooks/didit`. Kalau kosong, webhook menjawab 503, tetapi status tetap terbaca saat pengguna membuka layarnya.
+
+Mengganti API key di Didit mematikan key lama, jadi pasang key baru di Vercel dan redeploy pada saat yang sama. Selama keduanya tidak cocok, KYC baru tidak bisa dimulai. Setiap pemeriksaan memakai saldo Didit (sekitar $0,33 untuk perorangan, mulai sekitar $2,40 untuk organisasi), dan Didit menolak sesi baru saat saldonya kurang. Cara cek cepat: `POST` kosong ke webhook harus menjawab 401, bukan 503.
+
+Terbukti pada 24 Desember 2026: event tes bertanda tangan dari Didit dijawab 200, sesi baru berhasil dibuat, dan status akun yang sudah lolos terbaca. Belum dites di Production: satu KYC baru dari awal sampai lolos, dan penolakan peluncuran untuk akun yang belum KYC.
 
 ## USDC
 
