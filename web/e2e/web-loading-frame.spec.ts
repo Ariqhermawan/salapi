@@ -54,6 +54,8 @@ async function loadWithScreenLate(page: Page, baseURL: string, route: string, ma
   await quote;
   await page.waitForTimeout(3500);
   expect(late, `${route}: the page's own screen was held`).toBeGreaterThan(0);
+  // A chunk the settled page fetches ahead can still be on its way here: the test ending under it is no failure.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   return page.evaluate(() => (window as unknown as { loadingBack: { back: number } }).loadingBack.back);
 }
 

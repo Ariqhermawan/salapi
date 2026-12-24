@@ -11,7 +11,7 @@ import { useLocalAmount, type AmountCarried } from "@/lib/ui/useLocalAmount";
 import { formatLocalText } from "@/lib/usdc-money";
 import styles from "./DonateTipSheet.module.css";
 
-/** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, typed?, photoUrl, whereItGoes? })
+/** The web Donate popup's tip dialog (WebQuickDonate): the frame asks with DONATE_TIP_OPEN ({ handle, initial, typed?, photoUrl, words? })
  *  and the popup answers with DONATE_TIP_RESULT ({ usd, typed? }, usd "" for no tip). Same origin only, checked on both sides. */
 export const DONATE_TIP_OPEN = "salapi:donate-tip";
 /** The tip's quick amounts (Ariq, 19 Dec 2026: from $1, Send's own floor), as typed USD text: chips only, the field still goes through donateTipDraft.
@@ -19,6 +19,9 @@ export const DONATE_TIP_OPEN = "salapi:donate-tip";
 const DONATE_TIP_PRESETS = ["1", "2", "5", "10"] as const;
 export const DONATE_TIP_RESULT = "salapi:donate-tip-result";
 export const NO_TIP_AMOUNT: AmountCarried = { amount: "", typed: "" };
+/** A Cause v5's own words, both or neither: its tip is in the donation's payment, not one of its own, and all of the
+ *  tip's 2% is Salapi's (every other cause's tip gives 1% to disaster relief). */
+export type TipWords = { split: string; whereItGoes: string };
 
 /**
  * The donor's extra tip for the organizer (K1, Ariq 19 Dec 2026, mockup R8/R9 "Tip @organizer"): typed in USD, or in the
@@ -26,14 +29,13 @@ export const NO_TIP_AMOUNT: AmountCarried = { amount: "", typed: "" };
  * payment after the donation confirms. The phone opens it in a bottom sheet (CauseSheet), the web Donate popup in a
  * dialog in the middle of the window (components/web/WebQuickDonate.tsx), so both draw this same body.
  */
-export default function DonateTipBody({ t, handle, photoUrl, initial, typed: initialTyped, whereItGoes, onAdd, onNoTip, onClose }: {
+export default function DonateTipBody({ t, handle, photoUrl, initial, typed: initialTyped, words, onAdd, onNoTip, onClose }: {
   t: CauseCopy; handle: string; photoUrl: string | null;
   /** The tip already added ("1.50"), or "" for none. */
   initial: string;
   /** What was typed for it in a local currency (lib/local-amount.ts typedTag). */
   typed?: string;
-  /** A Cause v5's own explanation: its tip is in the donation's payment, not one of its own. */
-  whereItGoes?: string;
+  words?: TipWords;
   /** The exact dollars, and what was typed. */
   onAdd: (tip: AmountCarried) => void; onNoTip: () => void; onClose: () => void;
 }) {
@@ -64,11 +66,11 @@ export default function DonateTipBody({ t, handle, photoUrl, initial, typed: ini
       aria-pressed={draft?.usd === donateTipDraft(value)?.usd} onClick={() => edit(value)}>${value}</button>)}</div>
     {invalid && <p className={styles.error} role="status">{field.minimum(t("Enter $1 or more."))}</p>}
     <p className={styles.split}>
-      <span>{t("98% goes to the organizer, 1% to disaster relief, 1% platform fee.")}</span>
+      <span>{words?.split ?? t("98% goes to the organizer, 1% to disaster relief, 1% platform fee.")}</span>
       <button type="button" className={styles.info} aria-label={t("Where does a tip go?")} aria-expanded={why}
         onClick={() => setWhy(open => !open)}><RiInformationFill size={18} aria-hidden="true" /></button>
     </p>
-    {why && <p className={styles.why}>{whereItGoes ?? t("The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.")}</p>}
+    {why && <p className={styles.why}>{words?.whereItGoes ?? t("The tip is its own payment, sent right after your donation through Salapi's tip router. It thanks the organizer and is not part of the cause.")}</p>}
     <button type="button" className={styles.add} data-testid="cause-v2-tip-add" disabled={!draft}
       onClick={add}>{draft ? t("Add {amount} tip", { amount: field.local ? formatLocalText(field.text, field.local) : `$${draft.usd.replace(/\.00$/, "")}` }) : t("Add an extra tip")}</button>
     <button type="button" className={styles.none} data-testid="cause-v2-tip-none" onClick={onNoTip}>{t("No tip")}</button>

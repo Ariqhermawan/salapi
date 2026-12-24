@@ -106,11 +106,12 @@ function parseCents(text: string): number | null {
   const [whole, fraction = ""] = text.split(".");
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
-/** Source `splitDonation` (store.ts): each fee rounded to the nearest cent, the cause gets the rest. */
-function splitDonation(cents: number, organizerFeeBps: number) {
+/** Source `splitDonation` (store.ts): each fee rounded to the nearest cent, the cause gets the rest. `v5`: both parts of 1%
+ *  are Salapi's on a Cause v5, so they are one fee, rounded once. */
+function splitDonation(cents: number, organizerFeeBps: number, v5 = false) {
   const share = (bps: number) => Math.round(cents * bps / 10_000);
-  const vault = share(VAULT_BPS);
-  const salapi = share(SALAPI_BPS);
+  const vault = v5 ? 0 : share(VAULT_BPS);
+  const salapi = share(v5 ? VAULT_BPS + SALAPI_BPS : SALAPI_BPS);
   const organizerFee = share(Math.min(Math.max(organizerFeeBps, 0), ORGANIZER_FEE_MAX_BPS));
   return { donation: cents, vault, salapi, organizerFee, campaignReceives: cents - vault - salapi - organizerFee };
 }
@@ -1033,7 +1034,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
   };
 
   const feeBps = Math.round(fee * 100);
-  const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps) : null;
+  const projection = validGoal ? live && version === 2 && !v5 ? splitForNetGoal(targetCents, feeBps) : splitDonation(targetCents, feeBps, v5) : null;
   const feeLabel = `${fee.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
   const finishLocalPreview = async () => {
     if (saving) return;
@@ -1345,9 +1346,9 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
           {projection ? <dl>
             <div><dt>{c("Donors give")}</dt><dd>{money(projection.donation)}<span className={styles.feeSlot} aria-hidden="true" /></dd></div>
             <div><dt>{c("Your organizer fee · {fee}", { fee: feeLabel })}</dt><dd>{money(projection.organizerFee)}{feeRowInfo("organizer", c("What is the organizer fee?"))}</dd></div>
-            {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. */}
-            <div><dt>{c("Disaster relief · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the disaster relief share?"))}</dd></div>
-            <div><dt>{c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
+            {/* One row each, as on Donate's review (owner, 13 Dec 2026), each with Donate's i. A Cause v5 has the one fee. */}
+            {!v5 && <div><dt>{c("Disaster relief · 1%")}</dt><dd>{money(projection.vault)}{feeRowInfo("vault", c("What is the disaster relief share?"))}</dd></div>}
+            <div><dt>{v5 ? c("Salapi · 2%") : c("Platform fee · 1%")}</dt><dd>{money(projection.salapi)}{feeRowInfo("platform", c("What is the platform fee?"))}</dd></div>
             <div className={styles.total}><dt>{c("The cause receives")}</dt><dd>{money(projection.campaignReceives)}{feeRowInfo("cause", c("What does the cause receive?"))}</dd></div>
           </dl> : <p>{c("Enter a goal to see what the fee comes to.")}</p>}
         </div>
@@ -1412,7 +1413,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
       goalCents={validGoal ? targetCents : 0} daysLeft={daysUntilEnd ?? undefined} organizer={payout ? `@${payout}` : c("Organizer")} wallet={wallet}
       place={location.trim()} />}
     <DonorFeeInfo open={feeInfo === "vault" ? "vault" : null} onClose={() => setFeeInfo(null)} vaultAmount={projection ? money(projection.vault) : "—"}
-      vaultLabel={c("If the goal is reached")} vaultLink={false} escrow={!v5} />
+      vaultLabel={c("If the goal is reached")} vaultLink={false} />
     {portalHost && (reviewOpen || feeStory) && createPortal(<>
     {reviewOpen && <div className={styles.backdrop} role="presentation" onClick={event => { if (event.target === event.currentTarget && !pendingPublish) void closeLaunchReview(); }}>
         <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="launch-confirm-title">

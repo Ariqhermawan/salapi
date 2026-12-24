@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as sdk from "@stellar/stellar-sdk";
 import { causeHasRoom } from "../lib/cause-deployment.ts";
+import { USDC_TESTNET_ISSUER } from "../lib/wallet-activity.ts";
 import { appRequire } from "./app-require.ts";
 import { IDS, loadRegistry, strict } from "./usdc-registry-fixture.mts";
 
 // Where the public lists take Cause v5 from the server: the first list `/causes`, Home and Sign in are drawn with, and
-// Home's LIVE strip. By SALAPI_CAUSE_V5 alone: until it is `default` every list answers exactly as without Cause v5.
+// Home's LIVE strip, and the landing's figures. By SALAPI_CAUSE_V5 alone: until it is `default` every list answers exactly
+// as without Cause v5.
 
 const NOW = 1_800_000_000n;
 const account = (byte: number) => sdk.StrKey.encodeEd25519PublicKey(Buffer.alloc(32, byte));
@@ -135,4 +137,113 @@ test("the LIVE strip has the newest gifts of open v5 causes, past their goal too
     "paused, unlisted, ended, past its deadline, frozen or in another token: not on the strip");
   assert.deepEqual(asked, ["1"], "a cause that is not open is never read from the database");
   for (const secret of [HASH, DONOR, OWNER]) assert.ok(!JSON.stringify(strip).includes(secret));
+});
+
+const USD = 10_000_000n;
+const ORGANIZER = account(1), GIVER = account(7), FRIEND = account(8), EXCHANGE = account(9);
+/** One record of a wallet's Horizon payment history: a contract call that moved USDC, or a plain payment. */
+const called = (contractId: string, method: string, from: string, to: string, amount: string) => ({ type: "invoke_host_function", transaction_successful: true,
+  parameters: [{ type: "Address", value: new sdk.Address(contractId).toScVal().toXDR("base64") }, { type: "Sym", value: sdk.xdr.ScVal.scvSymbol(method).toXDR("base64") }],
+  asset_balance_changes: [{ type: "transfer", asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, from, to, amount }] });
+const paidOut = (from: string, to: string, amount: string) => ({ type: "payment", transaction_successful: true, asset_code: "USDC", asset_issuer: USDC_TESTNET_ISSUER, from, to, amount });
+
+/** The landing's figures over the real v5 catalog, one v3 cause ($2, one donor) and the row open landings follow. */
+function landing(setting: string | undefined, v5: Record<string, unknown>[]) {
+  const registry = loadRegistry({ pin: { v3: IDS.v3, v5: IDS.v5, usdcVault: IDS.usdcVault }, env: { SALAPI_USDC_ROLLOUT: "default", SALAPI_CAUSE_V5: setting } });
+  const chain = { causes: v5, down: false, payments: {} as Record<string, unknown[]>, reads: 0 };
+  const shown = { id: 1, stats: {} as Record<string, unknown>, as_of: new Date(0).toISOString() }, rolls: Array<Record<string, unknown>> = [];
+  const gave = (contractId: string, campaignId: string, wallet: string) => ({ action: "donate", status: "confirmed", wallet_address: wallet, contract_id: contractId, campaign_id: campaignId });
+  const tables: Record<string, Record<string, unknown>[]> = { cause_campaign_v1_operations: [], cause_campaign_v2_operations: [gave(IDS.v3, "3", FRIEND)], landing_stats_snapshot: [shown],
+    wallets: [ORGANIZER, GIVER, FRIEND, EXCHANGE].map(public_key => ({ public_key })),
+    wallet_confirmation_intents: [ORGANIZER, GIVER].map(wallet_address => ({ wallet_address, action: "username_send", "payload->>asset": "USDC", consumed_at: "2026-12-24" })) };
+  const from = (table: string) => {
+    let rows = tables[table];
+    const query = { select: () => query, limit: () => query, not: () => query, abortSignal: () => query, maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+      eq: (name: string, value: unknown) => { rows = rows.filter(item => item[name] === value); return query; },
+      then: (resolve: (answer: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(resolve) };
+    return query;
+  };
+  // As public.publish_landing_stats: a figure that could not be read keeps its last value.
+  const rpc = (_name: string, { p_stats, p_as_of }: { p_stats: Record<string, unknown>; p_as_of: string }) => {
+    shown.stats = { ...shown.stats, ...Object.fromEntries(Object.entries(p_stats).filter(([, value]) => value !== null)) };
+    shown.as_of = p_as_of; rolls.push({ ...shown.stats });
+    return Object.assign(Promise.resolve({ error: null }), { abortSignal: async () => ({ error: null }) });
+  };
+  const jobs: Array<() => Promise<unknown>> = [];
+  const load = appRequire({ globals: { process: { env: registry.env }, fetch: async (url: URL) => {
+    const records = chain.payments[/\/accounts\/(G\w+)\/payments/.exec(String(url))![1]] ?? [];
+    return new Response(JSON.stringify({ _embedded: { records } }));
+  } }, stubs: {
+    "next/server": { after: (job: () => Promise<unknown>) => { jobs.push(job); } }, "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseAdminConfigured: () => true }, "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, rpc }) },
+    "@/lib/server/causeDeployments": registry.causes, "@/lib/server/usdcRollout": registry.rollout, "@/lib/server/causeV5Rollout": registry.causeV5Rollout,
+    "@/lib/server/vaultDeployments": { publicVaultKey: () => null, vaultDeployment: () => null }, "@/lib/server/adminDirectory": { loadAdminDirectory: async () => ({ users: [] }) },
+    "@/lib/server/causeCampaignV1": strict("causeCampaignV1", { publicCauseV1Catalog: async () => ({ ok: true, page: { contractId: IDS.v1, nextBefore: null, causes: [] } }) }),
+    "@/lib/server/causeCampaignV2": strict("causeCampaignV2", { publicCauseV2Catalog: async (_offset: number, _browse: boolean, { contractId, key }: { contractId: string; key: string }) =>
+      ({ ok: true, page: { contractId, nextOffset: null, causes: key === "v3" ? [row("3", { total: String(2n * USD) })] : [] } }) }),
+    "@/lib/server/causeCampaignV5": strict("causeCampaignV5", { verifiedCauseV5: async () => ({ contractId: IDS.v5 }) }),
+    "@/lib/server/causeV5Pages": strict("causeV5Pages", { causeV5PageOf: () => ({ location: "Manila", photos: ["https://media.example.test/a.jpg"] }) }),
+    "@/lib/server/causeV1Drafts": strict("causeV1Drafts", { readPublishedCausesByCampaign: async (_contract: string, ids: string[]) => ids.map(campaignId => ({ campaignId, media: [] })) }),
+    "@/lib/server/causeV2Trending": strict("causeV2Trending", { readCauseV2Trending: async () => null }),
+    "@/lib/server/stellar": strict("stellar", { ...registry.stellar, sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
+      async readContract(contractId: string, method: string, args: [bigint, number]) {
+        if (method === "username_of") return null;
+        assert.equal(contractId, IDS.v5);
+        chain.reads++;
+        if (chain.down) throw new Error("RPC down");
+        return method === "clock" ? NOW : chain.causes.filter(cause => args[0] === 0n || (cause.id as bigint) < args[0]).slice(0, args[1]);
+      } }),
+  } });
+  const { refreshLandingStatsAfter } = load<typeof import("../lib/server/landingStats.ts")>("@/lib/server/landingStats");
+  /** What the server does once a write was answered: each roll of the row open landings follow. */
+  async function after(change?: Parameters<typeof refreshLandingStatsAfter>[0]) {
+    rolls.length = 0;
+    refreshLandingStatsAfter(change);
+    for (const job of jobs.splice(0)) await job();
+    return rolls.map(({ causes, organizers, donors, raisedUsdcUnits, sentUsdcUnits }) => ({ causes, organizers, donors, raised: raisedUsdcUnits, sent: sentUsdcUnits }));
+  }
+  return { chain, tables, gave, after };
+}
+const gift = (units: bigint, unlisted = false) => ({ add: { kind: "gift" as const, contractId: IDS.v5, campaignId: "1", unlisted, units } });
+
+test("the landing counts a v5 gift once: the amount added at once is the full count's own, and nothing counts it again as the money moves on", async () => {
+  // One cause of the v3 organizer at 120% of its goal, one by somebody else, and three that no list shows or that hold nothing.
+  const causes = [onChain(5n, { state: ["Frozen"], frozen_at: NOW }), onChain(4n, { unlisted: true }), onChain(3n, { state: ["Ended"], donated: 0n }),
+    onChain(2n, { state: ["Refunding"], donated: 5n * USD, donor_count: 1, refunded: 5n * USD }, { creator: account(3) }), onChain(1n, { donated: 120n * USD, donor_count: 1 })];
+  const w = landing("default", causes);
+  w.tables.cause_campaign_v2_operations.push(w.gave(IDS.v5, "1", FRIEND), w.gave(IDS.v5, "4", account(4)));
+  const before = { causes: 3, organizers: 2, donors: 1, raised: String(127n * USD), sent: "0" };
+  assert.deepEqual(await w.after(), [before], "a gift to a hidden cause gives neither money nor a donor");
+
+  // GIVER gives $25 and tips $2.50: one call to the cause contract, and the contract's own total holds the $25.
+  causes[4] = onChain(1n, { donated: 145n * USD, donor_count: 2, tips: 25_000_000n, income_held: 24_500_000n });
+  w.tables.cause_campaign_v2_operations.push(w.gave(IDS.v5, "1", GIVER));
+  w.chain.payments[GIVER] = [called(IDS.v5, "donate", GIVER, IDS.v5, "27.5000000")];
+  const given = { ...before, donors: 2, raised: String(152n * USD) };
+  assert.deepEqual(await w.after(gift(25n * USD)), [{ ...before, raised: given.raised }, given]);
+
+  // The organizer withdraws it, takes the fee and tips after the proof, and sends money on to an exchange (here even one
+  // whose address is a Salapi wallet). None of it is a gift or a Send.
+  causes[4] = onChain(1n, { donated: 145n * USD, donor_count: 2, tips: 25_000_000n, withdrawn: 145n * USD, withdrawal_count: 2, income_claimed: 68_000_000n, proof_count: 1, last_proof_at: NOW });
+  w.chain.payments[ORGANIZER] = [called(IDS.v5, "withdraw", IDS.v5, account(2), "137.7500000"), called(IDS.v5, "claim_income", IDS.v5, ORGANIZER, "6.8000000"),
+    paidOut(account(2), EXCHANGE, "137.7500000"), paidOut(ORGANIZER, EXCHANGE, "6.8000000")];
+  assert.deepEqual(await w.after(), [given]);
+
+  // A Send between two Salapi wallets still counts, beside them.
+  w.chain.payments[GIVER].push(called(IDS.usdcSac, "transfer", GIVER, FRIEND, "1.0000000"));
+  assert.deepEqual(await w.after(), [{ ...given, sent: String(USD) }]);
+});
+
+test("until the switch is `default` a v5 gift moves no landing figure and v5 is not read; an unread v5 list keeps the last figures", async () => {
+  for (const setting of [undefined, "off", "preview"]) {
+    const w = landing(setting, [onChain(1n)]);
+    w.tables.cause_campaign_v2_operations.push(w.gave(IDS.v5, "1", GIVER));
+    const figures = { causes: 1, organizers: 1, donors: 1, raised: String(2n * USD), sent: "0" };
+    assert.deepEqual([await w.after(), await w.after(gift(25n * USD)), w.chain.reads], [[figures], [figures], 0], String(setting));
+  }
+  const w = landing("default", [onChain(1n)]), whole = (await w.after())[0];
+  assert.equal(whole.raised, String(122n * USD));
+  assert.deepEqual(await w.after(gift(25n * USD, true)), [whole], "a gift to a cause hidden from the lists adds nothing");
+  w.chain.down = true;
+  assert.deepEqual((await w.after()).map(({ causes, raised }) => [causes, raised]), [[whole.causes, whole.raised]], "a list read in part is no figure");
 });

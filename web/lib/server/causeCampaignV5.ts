@@ -1,12 +1,12 @@
 import "server-only";
 
-import { StrKey } from "@stellar/stellar-sdk";
 import { parseCauseV5Campaign, type CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import { isLocalPreview } from "@/lib/local-preview";
 import { causeDeployment } from "@/lib/server/causeDeployments";
+import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
-import { CONTRACTS, readContract, sc } from "@/lib/server/stellar";
+import { readContract, sc } from "@/lib/server/stellar";
 
 /*
  * Reads the pinned Cause v5 deployment. Every function here answers "not available" while SALAPI_CAUSE_V5 is `off`,
@@ -17,25 +17,25 @@ export type VerifiedCauseV5 = {
   contractId: string;
   /** The key the contract checks create and withdraw permits against, 32 raw bytes in hex. */
   attestor: string;
-  /** The account that receives Salapi's 1%. */
-  salapi: string;
 };
 
 const UNAVAILABLE = "Cause v5 is not available.";
+/** The contract's `salapi` and `vault`, which each receive 1% and must differ: two Salapi wallets (Ariq, 24 December 2026: 2%
+ *  to Salapi, no Disaster Vault). Both are accounts: unlike a vault contract, each needs its own USDC trustline. */
+const FEE_WALLETS = ["GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"] as const;
 const MAX_U64 = (1n << 64n) - 1n;
 
-/** The deployment's immutable facts, checked once a minute per instance: its version, token, Vault and permit key. */
+/** The deployment's immutable facts, checked once a minute per instance: its version, token, fee wallets and permit key. */
 const verifiedRead = memoizeSuccessByKey(async (contractId: string): Promise<VerifiedCauseV5> => {
   const deployment = causeDeployment("v5");
   if (!deployment || deployment.contractId !== contractId) throw new Error(UNAVAILABLE);
   const [version, config] = await Promise.all([readContract(contractId, "version"), readContract(contractId, "config")]);
   if (version !== deployment.version || !Array.isArray(config) || config.length !== 4) throw new Error("Cause v5 deployment is invalid.");
   const [token, vault, salapi, attestor] = config as unknown[];
-  if (token !== deployment.tokenSac || vault !== CONTRACTS.disasterV4Usdc
-    || typeof salapi !== "string" || !StrKey.isValidEd25519PublicKey(salapi)
+  if (token !== deployment.tokenSac || salapi !== FEE_WALLETS[0] || vault !== FEE_WALLETS[1]
     || !(attestor instanceof Uint8Array) || attestor.length !== 32 || attestor.every(byte => byte === 0))
     throw new Error("Cause v5 deployment is invalid.");
-  return { contractId, attestor: Buffer.from(attestor).toString("hex"), salapi };
+  return { contractId, attestor: Buffer.from(attestor).toString("hex") };
 }, 60_000);
 
 /** The pinned deployment once its facts match the registry; throws while the switch is off or when it cannot be read. */
@@ -43,6 +43,14 @@ export async function verifiedCauseV5(): Promise<VerifiedCauseV5> {
   const contractId = causeDeployment("v5")?.contractId;
   if (isLocalPreview || causeV5Phase() === "off" || !contractId) throw new Error(UNAVAILABLE);
   return verifiedRead(contractId);
+}
+
+/** Whether both Salapi fee wallets can take USDC now. The contract pays both in the same call, so one that cannot refuses the
+ *  whole withdrawal, refund or tip, with a code it also uses for something else. Throws when Horizon cannot be read. */
+export async function causeV5FeeWalletsReady(): Promise<boolean> {
+  const ready = (await Promise.all(FEE_WALLETS.map(usdcLineState))).every(state => state === "ok");
+  if (!ready) console.error("[cause-v5]", "A Salapi fee wallet cannot take USDC.");
+  return ready;
 }
 
 /** One cause, or null when Stellar answered with a record this app does not accept. Throws when it could not be read. */

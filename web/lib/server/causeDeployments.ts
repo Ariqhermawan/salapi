@@ -20,7 +20,7 @@ import { usdcForUser, usdcListedPublicly, usdcRolloutPhase, type UsdcRolloutPhas
  *   and gifts go to it, is the rollout switch's choice below (all off while SALAPI_USDC_ROLLOUT is unset).
  * - `v4`: Cause v3 · USDC CAMC4N… (K14, 20 Dec 2026): the Cause v2 ABI (`wasm` 2) with the organizer fee claimed apart,
  *   `version()` 3. Listed, current and paired with the USDC vault exactly like `v3`; both are "the USDC causes".
- * - `v5`: Cause v5 · USDC CBQENV… (withdraw anytime, 21 Dec 2026), `wasm` 5: its own ABI, read by
+ * - `v5`: Cause v5 · USDC CD6VO6… (withdraw anytime, 24 Dec 2026), `wasm` 5: its own ABI, read by
  *   lib/server/causeCampaignV5.ts only. Its switch is SALAPI_CAUSE_V5 (lib/server/causeV5Rollout.ts), not the rollout
  *   above: that switch alone sends new causes to it and lists it (lib/server/causeV5Catalog.ts causeV5Listing).
  */
@@ -72,11 +72,12 @@ function causeDeploymentEntries(): readonly CauseDeployment[] {
     { key: "v4", contractId: CONTRACTS.causeCampaignV4Usdc, wasm: 2, version: 3, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v4", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
       vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V2_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
-    // Cause v5: the same token, vault and fee receiver (owner choice, 21 Dec 2026), with its own ABI and its own permit
-    // key: Production never held a working seed for the key v2 to v4 pin, and v5 cannot launch or pay out without one.
+    // Cause v5: the same token, with its own ABI and its own permit key: Production never held a working seed for the key
+    // v2 to v4 pin, and v5 cannot launch or pay out without one. It funds no vault: both of its 1% parts go to Salapi
+    // (Ariq, 24 Dec 2026).
     { key: "v5", contractId: CONTRACTS.causeCampaignV5Usdc, wasm: 5, version: 5, asset: "USDC", tokenSac: CONTRACTS.tokenUsdcSac,
       apiNamespace: "cause-campaign-v5", draftsTable: "cause_campaign_v2_drafts", opsTable: "cause_campaign_v2_operations",
-      vaultKey: "usdc-v4", attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
+      vaultKey: null, attestorEnv: "CAUSE_CAMPAIGN_V5_ATTESTOR_SECRET", testnetKycWaiverDefault: true },
   ];
 }
 
