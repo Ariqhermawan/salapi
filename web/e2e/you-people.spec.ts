@@ -17,7 +17,7 @@ type Answer = { ok: true; total: number; people: Person[] } | { ok: false };
 const person = (username: string | null, day = "2026-12-04"): Person => ({ username, photoUrl: null, day });
 const list = (people: Person[], total = people.length): Answer => ({ ok: true, total, people });
 
-/** Answers readOwnFollows; `asked` holds the lists the page asked for. */
+/** Answers readOwnFollows; `asked` holds what the page asked with: the list and the account the card shows. */
 async function answerFollows(page: Page, answer: (kind: string, times: number) => Answer | Promise<Answer>) {
   const asked: string[] = [];
   await page.route("**/*", async route => {
@@ -26,9 +26,9 @@ async function answerFollows(page: Page, answer: (kind: string, times: number) =
     const manifest = [".next/server/server-reference-manifest.json", ".next/dev/server/server-reference-manifest.json"].find(existsSync)!;
     const names = JSON.parse(readFileSync(manifest, "utf8")).node as Record<string, { exportedName: string }>;
     if (names[id]?.exportedName !== "readOwnFollows") return route.fallback();
-    const kind = /followers|following/.exec(route.request().postData() ?? "")?.[0] ?? "";
-    asked.push(kind);
-    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:${JSON.stringify(await answer(kind, asked.length))}\n` });
+    const body = route.request().postData() ?? "", kind = /followers|following/.exec(body)?.[0] ?? "";
+    asked.push(body);
+    return route.fulfill({ contentType: "text/x-component", body: `0:{"a":"$@1","f":"","i":false}\n1:{"list":"$@2"}\n2:${JSON.stringify(await answer(kind, asked.length))}\n` });
   });
   return asked;
 }
@@ -53,12 +53,39 @@ test("Followers opens the names, newest first; only a row with a username opens 
   await expect(sheet.getByRole("link")).toHaveCount(2);
   await expect(rows.first().getByRole("link")).toHaveAttribute("href", "/organizer/rina_p");
   expect(await rows.evaluateAll(items => items.filter(item => item.scrollWidth > item.clientWidth).length)).toBe(0);
-  expect(asked[0]).toBe("followers");
+  expect(asked[0]).toBe('["followers","qa-owner"]');
   expect(await page.getByTestId("you-counts").boundingBox()).toEqual(card);
   // Closing hands the focus back to the number.
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Followers, 3" })).toBeFocused();
+});
+
+test("the card takes over the count its list has just read", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Followed once more, and unfollowed, since the card was drawn.
+  await answerFollows(page, kind => kind === "followers" ? list([person("rina_p"), person("budi_h")]) : list([]));
+  await open(page, "1,1");
+  for (const [before, after, title] of [["Followers, 1", "Followers, 2", "Followers"], ["Following, 1", "Following, 0", "Following"]]) {
+    await page.getByRole("button", { name: before }).click();
+    await expect(page.getByRole("dialog", { name: title }).getByText(/@budi_h|You don't follow anyone yet/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: after })).toBeFocused();
+  }
+});
+
+test("a focused number has a white ring on the blue card, inside its own cell", async ({ page }) => {
+  await open(page, "3,0");
+  await page.getByRole("button", { name: "Followers, 3" }).focus();
+  await page.keyboard.press("Tab");
+  const ring = (name: string) => page.getByRole("button", { name }).evaluate(node => { const { outlineColor, outlineStyle, outlineWidth, outlineOffset } = getComputedStyle(node); return [outlineColor, outlineStyle, outlineWidth, outlineOffset]; });
+  await expect(page.getByRole("button", { name: "Following, 0" })).toBeFocused();
+  expect(await ring("Following, 0")).toEqual(["rgb(255, 255, 255)", "solid", "2px", "-4px"]);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Edit profile" })).toBeFocused();
+  expect(await ring("Edit profile")).toEqual(["rgb(255, 255, 255)", "solid", "2px", "3px"]);
 });
 
 test("the list keeps its height from the first moment to the names, and says when there are more", async ({ page }) => {
@@ -81,6 +108,44 @@ test("the list keeps its height from the first moment to the names, and says whe
   await expect(page.getByRole("dialog", { name: "Following" }).getByRole("listitem")).toHaveCount(50);
   await expect(box).toContainText("Following since 4 Dec 2026");
   await expect(box).toContainText("Showing the newest 50 of 1,204.");
+});
+
+test("a count of 0 shows a row loading too, and its empty list takes the same room", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  let answer = () => {};
+  const waits = new Promise<void>(resolve => { answer = resolve; });
+  await answerFollows(page, async () => { await waits; return list([]); });
+  await open(page, "0,0");
+  await page.getByRole("button", { name: "Following, 0" }).click();
+  const box = page.getByTestId("follow-list");
+  await expect(box.locator("li")).toHaveCount(1);
+  await expect(box.locator("li strong")).toBeVisible();
+  const before = (await box.boundingBox())!.height;
+  answer();
+  await expect(box).toContainText("You don't follow anyone yet");
+  expect((await box.boundingBox())!.height).toBe(before);
+});
+
+test("See causes in the empty list reads on its sheet in Light and Dark", async ({ page, baseURL }) => {
+  await answerFollows(page, () => list([]));
+  for (const theme of ["light", "dark"]) {
+    await page.context().addCookies([{ name: "salapi-theme", value: theme, url: baseURL! }]);
+    await open(page, "3,0");
+    await page.getByRole("button", { name: "Following, 0" }).click();
+    const link = page.getByRole("link", { name: "See causes" });
+    await expect(link).toBeVisible();
+    const contrast = await link.evaluate(node => {
+      const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+      const light = (color: string) => rgb(color).slice(0, 3).map(part => part / 255).map(part => part <= .04045 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4)
+        .reduce((sum, part, index) => sum + part * [.2126, .7152, .0722][index], 0);
+      let back: Element = node;
+      while ((rgb(getComputedStyle(back).backgroundColor)[3] ?? 1) === 0) back = back.parentElement!;
+      const [low, high] = [getComputedStyle(node).color, getComputedStyle(back).backgroundColor].map(light).sort((a, b) => a - b);
+      return (high + .05) / (low + .05);
+    });
+    expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 test("a list that could not be read says so and tries again; an empty one says there is nobody", async ({ page }) => {

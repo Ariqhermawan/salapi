@@ -2,7 +2,7 @@
 
 // Who follows this account and whom it follows (owner, 24 Dec 2026): opened by the two counts on the account's own Profile,
 // never on a public one. The server names them only to the account whose list it is (lib/server/organizerFollows.ts).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { RiArrowRightSLine, RiCloseLine } from "@remixicon/react";
 import { readOwnFollows } from "@/app/organizer-follow-actions";
@@ -22,7 +22,7 @@ const PHOTO = 44;
 
 function Person({ person, kind, locale, c }: { person: FollowPerson; kind: FollowListKind; locale: Locale; c: Copy }) {
   const name = person.username ? `@${person.username}` : c("Salapi user");
-  // The server already chose the viewer's calendar day, so it is written as that day everywhere.
+  // The server sends a calendar day, so it is written as that day everywhere.
   const date = formatCauseDate(Date.parse(person.day) / 1_000, locale, { timeZone: "UTC" });
   const row = <>
     <AccountAvatar name={person.username ?? name} photoUrl={person.photoUrl} size={PHOTO} alt="" />
@@ -32,14 +32,14 @@ function Person({ person, kind, locale, c }: { person: FollowPerson; kind: Follo
     : <div className={tabs.row}>{row}</div>;
 }
 
-/** What the sheet holds: `read` null while it loads, drawn as `expected` rows (the count that was tapped) so nothing
- *  moves when the names land. */
+/** What the sheet holds: `read` null while it loads, drawn as `expected` rows (the count that was tapped, one for 0) so
+ *  nothing moves when the names land. */
 export function FollowList({ read, expected, kind, locale, c, onRetry }: { read: FollowListRead | null; expected: number; kind: FollowListKind;
   locale: Locale; c: Copy; onRetry: () => void }) {
   if (!read) return <div role="status" aria-busy="true" aria-label={c("Loading…")}>
-    {expected ? <ul className={tabs.rows} aria-hidden="true">{Array.from({ length: Math.min(expected, FOLLOW_LIST_ROWS) }, (_, index) => <li key={index}><div className={tabs.row}>
+    <ul className={tabs.rows} aria-hidden="true">{Array.from({ length: Math.min(Math.max(expected, 1), FOLLOW_LIST_ROWS) }, (_, index) => <li key={index}><div className={tabs.row}>
       <AccountAvatar name="" photoUrl={null} size={PHOTO} alt="" loading />
-      <span className={tabs.rowCopy}><strong className="sl-skel" /><small className="sl-skel" /></span></div></li>)}</ul> : null}
+      <span className={tabs.rowCopy}><strong className="sl-skel" /><small className="sl-skel" /></span></div></li>)}</ul>
   </div>;
   if (!read.ok) return <div role="alert"><EmptyState page={false} title={c("This list couldn't be loaded right now.")}><Btn kind="secondary" full={false} onClick={onRetry}>{c("Try again")}</Btn></EmptyState></div>;
   if (!read.people.length) return kind === "followers" ? <EmptyState page={false} title={c("No followers yet")} />
@@ -50,16 +50,19 @@ export function FollowList({ read, expected, kind, locale, c, onRetry }: { read:
   </>;
 }
 
+type Opened = { expected: number; ownerId: string | null; onTotal: (kind: FollowListKind, total: number) => void; onClose: () => void; locale: Locale; c: Copy };
+
 /** Mounted each time the sheet opens, so the names are always read again. */
-function OpenList({ onClose, ...list }: { kind: FollowListKind; expected: number; locale: Locale; c: Copy; onClose: () => void }) {
+function OpenList({ ownerId, onTotal, onClose, ...list }: Opened & { kind: FollowListKind }) {
   const { kind, c } = list, box = useRef<HTMLDivElement>(null);
   const [read, setRead] = useState<FollowListRead | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const landed = useEffectEvent((value: FollowListRead) => { setRead(value); if (value.ok) onTotal(kind, value.total); });
   useEffect(() => {
     let live = true;
-    readOwnFollows(kind).catch((): FollowListRead => ({ ok: false })).then(value => { if (live) setRead(value); });
+    readOwnFollows(kind, ownerId).then(answer => answer.list).catch((): FollowListRead => ({ ok: false })).then(value => { if (live) landed(value); });
     return () => { live = false; };
-  }, [kind, attempt]);
+  }, [kind, ownerId, attempt]);
   // Try again leaves with the state it was in, so the list takes the keyboard's focus and the sheet keeps it.
   const retry = () => { box.current?.focus({ preventScroll: true }); setRead(null); setAttempt(value => value + 1); };
   return <div ref={box} className={styles.people} tabIndex={-1} data-testid="follow-list">
@@ -68,9 +71,11 @@ function OpenList({ onClose, ...list }: { kind: FollowListKind; expected: number
   </div>;
 }
 
-/** `kind` null: closed. `expected`: the count on the card that was tapped. */
-export function FollowListSheet({ kind, expected, onClose, locale, c }: { kind: FollowListKind | null; expected: number; onClose: () => void; locale: Locale; c: Copy }) {
+/** `kind` null: closed. `expected`: the count on the card that was tapped; `onTotal` hands the card the count just read.
+ *  `ownerId`: the account the card shows. */
+export function FollowListSheet({ kind, ...list }: Opened & { kind: FollowListKind | null }) {
+  const { onClose, c } = list;
   return <BottomSheet open={kind !== null} onClose={onClose} title={kind ? c(kind === "followers" ? "Followers" : "Following") : ""} closeLabel={c("Close")}>
-    {kind ? <OpenList key={kind} kind={kind} expected={expected} locale={locale} c={c} onClose={onClose} /> : null}
+    {kind ? <OpenList key={kind} kind={kind} {...list} /> : null}
   </BottomSheet>;
 }

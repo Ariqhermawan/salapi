@@ -582,6 +582,7 @@ test("the list says which of its states it is in: loading, failed, really empty,
   assert.match(loading, /aria-busy="true"/);
   assert.equal(loading.split("<li").length - 1, 3, "as many rows as the number that was tapped");
   assert.equal(draw(null, "followers", "en", 900).split("<li").length - 1, 50);
+  assert.equal(draw(null, "following", "en", 0).split("<li").length - 1, 1, "a count of 0 shows that it is loading too");
   const failed = draw({ ok: false });
   assert.match(words(failed), /This list couldn't be loaded right now\.[^]*Try again/);
   assert.match(failed, /role="alert"/);
@@ -602,6 +603,9 @@ test("the list says which of its states it is in: loading, failed, really empty,
 
 test("on Profile the third number opens the Supported tab that already lists those causes", () => {
   const screen = readFileSync(new URL("../components/screens/SettingsScreen.tsx", import.meta.url), "utf8");
-  assert.match(screen, /<YouProfileExtras [^>]*[^]{0,260}onSupported=\{\(\) => showSupportedTab\(webLayout\)\}/);
+  assert.match(screen, /<YouProfileExtras [^>]*[^]{0,400}onSupported=\{\(\) => showSupportedTab\(webLayout\)\}/);
+  // The lists are asked for the account this card shows, and the card takes over the count a list has just read.
+  assert.match(screen, /<YouProfileExtras ownerId=\{youProfile\?\.ownerId \?\? null\}/);
+  assert.match(screen, /onTotal=\{\(kind, total\) => setYouProfile\(value => value && \{ \.\.\.value, \[kind\]: total \}\)\}/);
   // The jump itself, in a browser: e2e/you-people.spec.ts.
 });

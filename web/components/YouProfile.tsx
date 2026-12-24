@@ -74,13 +74,15 @@ export function ProfileCounts({ followers, following, supported, c, onOpen }: Co
 }
 
 /** Inside You's blue card, under the photo row: the three counts and the three actions. Followers and Following open
- *  their list; `onSupported` opens the Supported tab below, which already lists those causes. */
-export function YouProfileExtras({ handle, followers, following, supported, locale, c, onSupported, onShare }: Counts & { handle: string | null; locale: Locale; onSupported: () => void; onShare: () => void }) {
+ *  their list for the account shown here (`ownerId`), and `onTotal` brings back the count it read; `onSupported` opens
+ *  the Supported tab below, which already lists those causes. */
+export function YouProfileExtras({ ownerId, handle, followers, following, supported, locale, c, onTotal, onSupported, onShare }: Counts & { ownerId: string | null; handle: string | null; locale: Locale;
+  onTotal: (kind: FollowListKind, total: number) => void; onSupported: () => void; onShare: () => void }) {
   const router = useRouter();
   const [list, setList] = useState<FollowListKind | null>(null);
   return <>
     <ProfileCounts followers={followers} following={following} supported={supported} c={c} onOpen={kind => kind === "supported" ? onSupported() : setList(kind)} />
-    <FollowListSheet kind={list} expected={(list === "following" ? following : followers) ?? 0} onClose={() => setList(null)} locale={locale} c={c} />
+    <FollowListSheet kind={list} expected={(list === "following" ? following : followers) ?? 0} ownerId={ownerId} onTotal={onTotal} onClose={() => setList(null)} locale={locale} c={c} />
     <div className={styles.actions}>
       <button type="button" className={styles.edit} onClick={() => router.push("/settings/account")}><RiPencilLine size={18} aria-hidden="true" />{c("Edit profile")}</button>
       <button type="button" className={styles.glass} disabled={!handle} onClick={() => handle && router.push(`/organizer/${handle}?as=public`)}

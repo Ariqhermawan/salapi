@@ -25,13 +25,17 @@ const GIVEN = SUPPORTED.map(route => ({ route, title: `Supported cause ${route}`
 
 export default function PreviewYourCauses({ causes, card }: { causes: string; card?: string }) {
   const web = useWebView(), webLayout = useWebLayoutShown(), { locale } = useT(), c = youCopyFor(locale);
-  const [followers, following] = (card ?? "").split(",").map(value => /^\d+$/.test(value) ? Number(value) : null);
+  const [counts, setCounts] = useState(() => {
+    const [followers = null, following = null] = (card ?? "").split(",").map(value => /^\d+$/.test(value) ? Number(value) : null);
+    return { followers, following };
+  });
   const [owned, setOwned] = useState(() => sample(causes));
   return <div className={styles.screen} data-web-wide={web ? "" : undefined} data-web-you={web ? "" : undefined}>
     {/* The page's own header row (YouHeader.tsx), which keeps the web menu off the columns. */}
     {card ? <header /> : null}
     <WebColumn className={styles.webSide}>{card ? <section className={`${styles.profile} ${you.compact}`} data-profile-state="ready">
-      <YouProfileExtras handle="neet" followers={followers ?? null} following={following ?? null} supported={SUPPORTED.length} locale={locale} c={c} onSupported={() => showSupportedTab(webLayout)} onShare={() => {}} />
+      <YouProfileExtras ownerId="qa-owner" handle="neet" {...counts} supported={SUPPORTED.length} locale={locale} c={c}
+        onTotal={(kind, total) => setCounts(value => ({ ...value, [kind]: total }))} onSupported={() => showSupportedTab(webLayout)} onShare={() => {}} />
     </section> : <section data-profile-state="ready" style={{ height: 200, borderRadius: 24, background: "var(--sl-surface-alt)" }} />}</WebColumn>
     <WebColumn className={styles.webMain}>
       <YouTabs gifts={card ? GIFTS : []} tabs={{ ok: true, causes: card ? GIVEN : [], news: [], saved: [] }} owned={owned} launched={causes === "older" ? 1 : owned.causes.length} onOwned={setOwned}

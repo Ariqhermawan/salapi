@@ -20,7 +20,8 @@
 .counts > :is(div, button) + :is(div, button) { border-left: 1px solid color-mix(in srgb, #fff 24%, transparent); }
 .counts > button:disabled { cursor: default; }
 .counts > button:active:not(:disabled) { background: color-mix(in srgb, #fff 18%, transparent); }
-.counts > button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+/* Twice, here and on the actions: the page's own blue ring (SettingsRevamp.module.css) comes later and cannot be seen on this card. */
+.counts.counts > button:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
 @media (hover: hover) { .counts > button:hover:not(:disabled, :active) { background: color-mix(in srgb, #fff 10%, transparent); } }
 .counts :is(dd, strong) { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .counts :is(dt, small) { color: color-mix(in srgb, #fff 85%, transparent); font-size: 12px; line-height: 16px; }
@@ -30,7 +31,7 @@
   font: inherit; font-size: 15px; font-weight: 600; letter-spacing: -.011em; white-space: nowrap; cursor: pointer; transition: scale 150ms ease-out, opacity 150ms ease-out; }
 .actions button:active:not(:disabled) { scale: .97; }
 .actions button:disabled { opacity: .55; cursor: default; }
-.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.actions.actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .edit { flex: 1; min-width: 0; border: 0; background: #fff; color: var(--sl-grad-top); }
 .glass, .share { border: 1px solid color-mix(in srgb, #fff 32%, transparent); background: color-mix(in srgb, #fff 16%, transparent); color: #fff; }
 .glass { flex: 1; min-width: 0; }

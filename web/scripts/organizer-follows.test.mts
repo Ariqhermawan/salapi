@@ -124,7 +124,9 @@ const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const wallet = (n: number) => `G${"C".repeat(53)}${letters[Math.floor(n / 32)]}${letters[n % 32]}`;
 /** A database that really filters, orders, counts and cuts, so a missing filter hands out somebody else's rows. */
-function people(options: { account?: Account; follows?: Follow[]; short?: boolean; broken?: string[]; handles?: Map<string, string> | "down"; photos?: "down" } = {}) {
+function people(options: { account?: Account; follows?: Follow[]; short?: boolean; broken?: string[]; handles?: Map<string, string> | "down"; photos?: "down";
+  slow?: "account" | "registry" | "photos" } = {}) {
+  const never = new Promise<never>(() => {});
   const asked = { photoBatches: [] as number[], handles: [] as string[][], tables: [] as string[], bounded: 0 };
   const accounts = Array.from({ length: 90 }, (_, n) => ({ user_id: id(n), public_key: wallet(n) })).filter(row => row.user_id !== id(7));
   const admin = { from(table: string) {
@@ -142,24 +144,26 @@ function people(options: { account?: Account; follows?: Follow[]; short?: boolea
     };
     return query;
   } };
-  const api = appRequire({ globals: { AbortSignal }, stubs: {
+  const api = appRequire({ globals: { AbortSignal, setTimeout: (done: () => void, ms: number, ...values: []) => setTimeout(done, ms / 100, ...values) }, stubs: {
     "@stellar/stellar-sdk": { StrKey: { isValidEd25519PublicKey: (value: string) => /^G[A-Z2-7]{55}$/.test(value) } },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/supabase/admin": { createSupabaseAdmin: () => admin },
     "@/lib/supabase/env": { supabaseAdminConfigured: () => true },
-    "@/lib/server/accountWallet": { readAccountWallet: async () => options.account ?? { ok: true, ownerId: owner, address: mine } },
+    "@/lib/server/accountWallet": { readAccountWallet: async () => options.slow === "account" ? never : options.account ?? { ok: true, ownerId: owner, address: mine } },
     "@/lib/server/walletActivityIdentity": { async readRegistryHandles(wallets: string[]) {
       asked.handles.push(wallets);
       if (options.handles === "down") throw new Error("registry down");
+      if (options.slow === "registry") return never;
       return options.handles ?? new Map(wallets.map(value => [value, `user_${value.slice(-2).toLowerCase()}`]));
     } },
     "@/lib/server/publicAccountPhoto": { async readPublicAccountPhotosByHandle(byHandle: Map<string, string>) {
       asked.photoBatches.push(byHandle.size);
       if (options.photos === "down") throw new Error("photos down");
+      if (options.slow === "photos") return never;
       return new Map([...byHandle.keys()].map(handle => [handle, `/api/public/account-photo/@${handle}?v=1`]));
     } },
   } })<typeof import("../lib/server/organizerFollows.ts")>("@/lib/server/organizerFollows");
-  return { read: async (kind: unknown, zone?: string) => plain(await api.readOwnFollowList(kind, zone)), asked };
+  return { read: async (kind: unknown, expectedOwner: unknown = owner) => plain(await api.readOwnFollowList(kind, expectedOwner)), asked };
 }
 const followsMe = (n: number, created_at: string, organizer_wallet = mine): Follow => ({ follower_id: id(n), organizer_wallet, created_at });
 
@@ -172,9 +176,11 @@ test("an account reads the names in its own two lists, newest first, whatever th
   assert.deepEqual(await h.read("followers"), { ok: true, total: 3, people: [named(3, "2026-12-24"), named(4, "2026-12-23"), named(2, "2026-12-05")] });
   assert.deepEqual(await h.read("following"), { ok: true, total: 1, people: [named(9, "2026-12-06")] });
   assert.equal(h.asked.bounded, h.asked.tables.length, "every read has a timeout");
-  // The follow's day is the viewer's own: 18:30 UTC is already the next day in Jakarta.
-  const late = people({ follows: [followsMe(2, "2026-12-23T18:30:00Z")] });
-  assert.deepEqual([await late.read("followers", "Asia/Jakarta"), await late.read("followers")].map(answer => answer.ok && answer.people[0].day), ["2026-12-24", "2026-12-23"]);
+  // One zone for everyone, Jakarta, where 18:30 UTC is already the next day. A zone the caller could choose (a cookie, an
+  // argument) would show the minute of a follow: the day flips with it.
+  const late = await people({ follows: [followsMe(2, "2026-12-23T18:30:00Z")] }).read("followers");
+  assert.equal(late.ok && late.people[0].day, "2026-12-24");
+  assert.doesNotMatch(read("../app/organizer-follow-actions.ts"), /cookies|time-zone/i);
 });
 
 test("nobody else gets a name: a guest and an unknown session get nothing, and an answer holds no wallet, id or email", async () => {
@@ -184,6 +190,13 @@ test("nobody else gets a name: a guest and an unknown session get nothing, and a
     for (const kind of ["followers", "following"]) assert.deepEqual(await h.read(kind), { ok: false });
     assert.deepEqual(h.asked.tables, [], "no row is read for them");
   }
+  // The page shows another account than the one signed in now (another tab changed it): nothing, and no row is read. Whom
+  // the page names only ever closes the list: the rows are always the session's own.
+  for (const other of [id(2), mine, "", null, undefined]) {
+    const changed = people({ follows: [...follows, { follower_id: id(2), organizer_wallet: organizer, created_at: "2026-12-06T10:00:00Z" }] });
+    for (const kind of ["followers", "following"]) assert.deepEqual(await changed.read(kind, other ?? null), { ok: false });
+    assert.deepEqual(changed.asked.tables, []);
+  }
   // Only the kind can be asked for; an account or a wallet in its place is refused before any read.
   const h = people({ follows });
   for (const kind of [mine, id(2), "", null, undefined, { kind: "followers" }, ["followers"]]) assert.deepEqual(await h.read(kind), { ok: false });
@@ -191,8 +204,21 @@ test("nobody else gets a name: a guest and an unknown session get nothing, and a
   const answer = await people({ follows, handles: new Map() }).read("followers");
   assert.deepEqual(answer, { ok: true, total: 1, people: [{ username: null, photoUrl: null, day: "2026-12-05" }] }, "no username: neither a photo (its address would name the wallet) nor anything else");
   for (const text of [JSON.stringify(answer), JSON.stringify(await h.read("followers"))]) assert.doesNotMatch(text, /G[A-Z2-7]{55}|00000000-0000|@[^"/]*\./);
-  const action = read("../app/organizer-follow-actions.ts");
-  assert.match(action, /export async function readOwnFollows\(kind: unknown\) \{\s*return readOwnFollowList\(kind, viewerTimeZone\(/, "the action takes no account");
+});
+
+test("a slow list never holds up the next Server Action, and gives up by itself; slow photos only cost the photos", async () => {
+  // Server Actions run one at a time on the client: the action has to end while its list is still being read.
+  const asked: unknown[][] = [];
+  const { readOwnFollows } = appRequire({ stubs: { "@/lib/server/organizerFollows": { readOwnFollowList: (...args: unknown[]) => { asked.push(args); return new Promise(() => {}); } } } })
+    <typeof import("../app/organizer-follow-actions.ts")>("@/app/organizer-follow-actions");
+  assert.ok((await readOwnFollows("followers", owner)).list instanceof Promise);
+  assert.deepEqual(asked, [["followers", owner]]);
+
+  // One limit over all the names together, the session check included, which has none of its own.
+  const follows = [followsMe(2, "2026-12-05T10:00:00Z")];
+  for (const slow of ["account", "registry"] as const) assert.deepEqual(await people({ follows, slow }).read("followers"), { ok: false }, slow);
+  const bare = await people({ follows, slow: "photos" }).read("followers");
+  assert.deepEqual(bare.ok && bare.people.map(person => [person.username !== null, person.photoUrl]), [[true, null]]);
 });
 
 test("a read that failed says so: never an empty list, a missing row or a name taken away", async () => {

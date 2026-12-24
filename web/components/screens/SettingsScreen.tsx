@@ -491,8 +491,9 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
         </span>
         {guest ? <Btn kind="primary" full={false} className={styles.profileSignIn} onClick={signInGuest}>{t("signin.signIn")}</Btn> : null}
         </span>
-        {profileView && accountRows ? <YouProfileExtras handle={name} followers={youProfile?.followers ?? null}
-          following={youProfile?.following ?? null} supported={giving?.causes ?? null} locale={locale} c={yc} onSupported={() => showSupportedTab(webLayout)}
+        {profileView && accountRows ? <YouProfileExtras ownerId={youProfile?.ownerId ?? null} handle={name} followers={youProfile?.followers ?? null}
+          following={youProfile?.following ?? null} supported={giving?.causes ?? null} locale={locale} c={yc}
+          onTotal={(kind, total) => setYouProfile(value => value && { ...value, [kind]: total })} onSupported={() => showSupportedTab(webLayout)}
           onShare={() => { if (name) void shareProfile(name, yc, showToast); }} /> : null}
       </section>
 

@@ -34,7 +34,7 @@ export type FollowListKind = "followers" | "following";
 /** The newest accounts one list names. */
 export const FOLLOW_LIST_ROWS = 50;
 /** One account in a list and all of it that is sent: `username` null when it has none (then no photo either), `day` the
- *  calendar day of the follow for the viewer ("2026-12-24"). Never a wallet, a user id or an email. */
+ *  calendar day of the follow in Jakarta ("2026-12-24"), never its time. Never a wallet, a user id or an email. */
 export type FollowPerson = { username: string | null; photoUrl: string | null; day: string };
 export type FollowListRead = { ok: true; total: number; people: FollowPerson[] } | { ok: false };
 

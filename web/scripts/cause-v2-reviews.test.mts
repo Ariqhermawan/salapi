@@ -465,12 +465,13 @@ test("the organizer profile lists each rating with its rater, and keeps the on-c
 test("Privacy says exactly what follows and review comments make public, in every language", () => {
   const legal = read("../lib/i18n/legal.ts");
   const { legalPage } = appRequire()<typeof import("../lib/i18n/legal.ts")>("@/lib/i18n/legal");
-  // Owner, 24 Dec 2026: an organizer sees who follows them, everyone who already did included; nobody else does.
+  // Owner, 24 Dec 2026: whoever is followed sees who follows them, everyone who already did included; nobody else does.
+  // Any account can be followed, one that never made a cause too, so the sentence does not stop at organizers.
   for (const [locale, ...texts] of [
-    ["en", "The organizer you follow can see you in their own list of followers: your @username, your photo and the date", "This includes everyone who already followed them before 24 December 2026", "Nobody else can see who follows whom: a public profile shows only how many"],
-    ["tl", "Makikita ka ng organizer na fina-follow mo sa sarili niyang listahan ng followers: ang @username mo, ang photo mo at ang petsa", "Kasama rito ang lahat ng naka-follow na sa kanila bago ang Disyembre 24, 2026", "Walang ibang makakakita kung sino ang nagfo-follow kanino"],
-    ["id", "Penggalang yang kamu ikuti bisa melihatmu di daftar pengikutnya sendiri: @username-mu, fotomu, dan tanggalnya", "Ini termasuk semua orang yang sudah mengikuti mereka sebelum 24 Desember 2026", "Orang lain tidak bisa melihat siapa mengikuti siapa"],
-    ["vi", "Người tổ chức mà bạn theo dõi có thể thấy bạn trong danh sách người theo dõi của riêng họ: @username, ảnh của bạn và ngày theo dõi", "Điều này bao gồm cả những người đã theo dõi họ từ trước ngày 24 tháng 12 năm 2026", "Không ai khác thấy được ai theo dõi ai"],
+    ["en", "If you follow an organizer or another account", "Whoever you follow can see you in their own list of followers: your @username, your photo and the date", "This includes everyone who already followed them before 24 December 2026", "Nobody else can see who follows whom: a public profile shows only how many"],
+    ["tl", "Kapag nag-follow ka ng organizer o ibang account", "Makikita ka ng sinumang fina-follow mo sa sarili niyang listahan ng followers: ang @username mo, ang photo mo at ang petsa", "Kasama rito ang lahat ng naka-follow na sa kanila bago ang Disyembre 24, 2026", "Walang ibang makakakita kung sino ang nagfo-follow kanino"],
+    ["id", "Jika kamu mengikuti penggalang atau akun lain", "Siapa pun yang kamu ikuti bisa melihatmu di daftar pengikutnya sendiri: @username-mu, fotomu, dan tanggalnya", "Ini termasuk semua orang yang sudah mengikuti mereka sebelum 24 Desember 2026", "Orang lain tidak bisa melihat siapa mengikuti siapa"],
+    ["vi", "Nếu bạn theo dõi một người tổ chức hoặc tài khoản khác", "Người mà bạn theo dõi có thể thấy bạn trong danh sách người theo dõi của riêng họ: @username, ảnh của bạn và ngày theo dõi", "Điều này bao gồm cả những người đã theo dõi họ từ trước ngày 24 tháng 12 năm 2026", "Không ai khác thấy được ai theo dõi ai"],
   ]) {
     // Both forms of the page: before and after Cause v5 opened to everyone.
     for (const v5 of [false, true]) for (const text of texts)
