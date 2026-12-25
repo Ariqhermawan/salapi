@@ -11,6 +11,26 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 246,
+    date: "2026-12-25",
+    items: {
+      en: ["Download receipts is new in Settings: one file with your saved receipts for Send, tips and causes, each with its Stellar transaction.", "A payment that failed on Stellar now keeps its real record instead of reading as never sent."],
+      tl: ["May bagong Download receipts sa Settings: isang file ng mga na-save na receipt mo sa Send, tip at fundraiser, kasama ang Stellar transaction ng bawat isa.", "Ang bayad na pumalya sa Stellar ay may tunay nang record, hindi na lumalabas na hindi naipadala."],
+      id: ["Baru di Pengaturan, Unduh bukti transaksi: satu berkas berisi bukti tersimpan untuk Kirim, tip, dan galang dana, lengkap dengan transaksi Stellar-nya.", "Pembayaran yang gagal di Stellar kini menyimpan catatan aslinya, bukan lagi tertulis tidak pernah terkirim."],
+      vi: ["Mới trong Cài đặt, Tải xuống biên lai: một tệp gồm các biên lai đã lưu cho gửi tiền, tip và mục đích gây quỹ, kèm giao dịch Stellar của từng khoản.", "Khoản thanh toán thất bại trên Stellar giờ giữ đúng hồ sơ thật, không còn hiện là chưa từng gửi."],
+    },
+  },
+  {
+    id: 245,
+    date: "2026-12-25",
+    items: {
+      en: ["Try the App on the landing page now starts at Continue with Google. Home opens once you sign in or choose Continue as guest.", "After you sign out, Salapi opens at the same screen again."],
+      tl: ["Nagsisimula na ang Subukan sa landing page sa Magpatuloy gamit ang Google. Bubukas ang Home kapag nag-sign in ka o pinili ang Magpatuloy bilang bisita.", "Pagkatapos mong mag-sign out, sa parehong screen ulit bubukas ang Salapi."],
+      id: ["Coba App di halaman depan kini mulai dari Lanjutkan dengan Google. Beranda terbuka setelah kamu masuk atau memilih Lanjut sebagai tamu.", "Setelah kamu keluar akun, Salapi terbuka di layar yang sama lagi."],
+      vi: ["Try the App ở trang giới thiệu giờ bắt đầu từ Tiếp tục với Google. Trang chủ mở khi bạn đăng nhập hoặc chọn Tiếp tục với tư cách khách.", "Sau khi bạn đăng xuất, Salapi lại mở ở màn hình này."],
+    },
+  },
+  {
     id: 244,
     date: "2026-12-25",
     items: {

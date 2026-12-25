@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_CAUSES, WELCOME_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
+  freshWelcomeGifts, isWelcomeEntry, WELCOME_AMOUNTS, WELCOME_CAUSES, WELCOME_COOKIE, WELCOME_FORGET_COOKIE, WELCOME_MAX_AGE, welcomeCauses, welcomeDue, welcomeGiftIds,
   welcomeSeenCookie,
 } from "../lib/welcome.ts";
 import { WELCOME_COPY, welcomeCopy, WELCOME_TITLE } from "../lib/i18n/welcome.ts";
@@ -21,14 +21,12 @@ function cause(id: string, fields: Partial<HomeCause> = {}): HomeCause {
 }
 const gift = (id: string, createdAt: number): HomePublicDonation => ({ id, amountStroops: "50000000", createdAt: String(createdAt), display: { kind: "anonymous" } });
 
-test("the welcome shows only to a guest who has not seen it, in a top-level window, where sign-in exists", () => {
-  const guest = { seen: undefined, signedIn: false, frame: "document", enabled: true };
+test("the welcome shows only to a guest who has not seen it, where sign-in exists", () => {
+  const guest = { seen: undefined, signedIn: false, enabled: true };
   assert.equal(welcomeDue(guest), true);
-  assert.equal(welcomeDue({ ...guest, frame: null }), true);
   assert.equal(welcomeDue({ ...guest, seen: "1" }), false, "seen once, never again");
   assert.equal(welcomeDue({ ...guest, seen: "0" }), true);
   assert.equal(welcomeDue({ ...guest, signedIn: true }), false, "a Supabase session never gets it");
-  assert.equal(welcomeDue({ ...guest, frame: "iframe" }), false, "the landing's Try the App frame never gets it");
   assert.equal(welcomeDue({ ...guest, enabled: false }), false, "no sign-in to offer, no welcome");
 });
 
@@ -36,12 +34,13 @@ test("only Home's door shows it, also when a guest taps Home from another screen
   for (const path of ["/", "/app"]) assert.equal(isWelcomeEntry(path), true);
   for (const path of ["/causes", "/cause/v3-14", "/signin", "/r/ABC", "/app/", "/vault", "", null, undefined]) assert.equal(isWelcomeEntry(path), false);
   const provider = read("../components/welcome/WelcomeProvider.tsx");
-  // Seen is written only by Continue as guest (dismiss), never on a page load.
-  assert.equal(provider.match(/document\.cookie = /g)?.length, 1);
+  // Seen is written only by Continue as guest (dismiss), never on a page load; a session takes it away again.
+  assert.equal(provider.match(/document\.cookie = welcomeSeenCookie/g)?.length, 1);
+  assert.equal(provider.match(/document\.cookie = /g)?.length, 2);
   assert.match(provider, /const dismiss = useCallback\(\(\) => \{\s*document\.cookie = welcomeSeenCookie\([^;]*;\s*setDismissed\(true\);/);
   // Open wherever the current path is Home's door, not only for a document that opened there (Farrel, 18 Dec 2026:
   // a guest who came in by /causes and tapped Home got Home without it).
-  assert.match(provider, /const open = \(due \|\| asked\) && top && !dismissed && isWelcomeEntry\(pathname\);/);
+  assert.match(provider, /const open = \(due \|\| asked\) && own && !dismissed && isWelcomeEntry\(pathname\);/);
   // The web version's Sign in on the profile opens it again (Ariq, 20 Dec 2026); Continue as guest closes it again.
   assert.match(provider, /const reopen = useCallback\(\(\) => \{ setDismissed\(false\); setAsked\(true\); \}, \[\]\);/);
   assert.match(provider, /setDismissed\(true\);\s*setAsked\(false\);/);
@@ -118,10 +117,15 @@ test("the seen cookie lasts a year, for the whole site, first-party", () => {
   assert.equal(WELCOME_MAX_AGE, 31_536_000);
   assert.equal(welcomeSeenCookie(true), "salapi_welcome=1; Path=/; Max-Age=31536000; SameSite=Lax; Secure");
   assert.equal(welcomeSeenCookie(false), "salapi_welcome=1; Path=/; Max-Age=31536000; SameSite=Lax");
-  // The root layout decides before the first paint, from the cookie, the auth cookie and Sec-Fetch-Dest.
+  assert.equal(WELCOME_FORGET_COOKIE, "salapi_welcome=; Path=/; Max-Age=0; SameSite=Lax");
+  // The root layout decides before the first paint, from the cookie and the auth cookie, in the landing's frame too.
   const layout = read("../app/layout.tsx");
   assert.match(layout, /welcomeDue\(\{ seen: jar\.get\(WELCOME_COOKIE\)\?\.value, signedIn,/);
-  assert.match(layout, /frame: requestHeaders\.get\("sec-fetch-dest"\)/);
+  assert.doesNotMatch(layout, /sec-fetch-dest/);
+  // A session forgets Continue as guest (Ariq, 25 Dec 2026): signing out leads to the welcome, not to a guest's Home. The
+  // CI server has no Supabase, so no browser spec can hold a session.
+  assert.match(layout, /<WelcomeProvider due=\{welcome\} signedIn=\{signedIn\}>/);
+  assert.match(read("../components/welcome/WelcomeProvider.tsx"), /if \(signedIn && [^\n]*document\.cookie = WELCOME_FORGET_COOKIE/);
 });
 
 test("the welcome tells Home's Trending causes first, then the other open causes in the Causes list's order, five at most", () => {
