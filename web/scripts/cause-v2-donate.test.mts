@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { formatCauseDate } from "../lib/cause-date.ts";
-import { causeV2DonateAmount, causeV2DonateGatePath, causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "../lib/cause-v2-route.ts";
+import { causeV2DonateAmount, causeV2DonateAnonymous, causeV2DonateGatePath, causeV2DonatePath, DONATE_AMOUNT_DRAFT, DONATE_MIN_CENTS, donateAmountCents } from "../lib/cause-v2-route.ts";
 import { causeDonateScreenSplit, causeDonationCents, causeDonationShares, causeV2Finished, causeV2FundingOpen, causeV2ProgressPercent,
   causeV2Reach, causeV2StatusWord, causeDaysLeft, oneSalapiFee, preparedDonationMatches } from "../lib/cause-v2-view.ts";
 import { causeV1DonationSplit } from "../lib/cause-v1-money.ts";
@@ -51,6 +51,10 @@ test("donate steps live on their own routes and a guest signs in before the amou
 
   const route = source("../components/screens/CauseV2DonationRoute.tsx");
   assert.match(route, /const account = await readAccountWallet\(\);\n\s+if \(!account\.ok && account\.code === "guest"\)\n\s+redirect\(`\/signin\?\$\{new URLSearchParams\(\{ next: causeV2DonateGatePath\(parsed\.routeId, step/);
+  // The page hands "Donate anonymously" over, and the redirect keeps it, so an anonymous gift never comes back named.
+  assert.match(route, /causeV2DonateGatePath\(parsed\.routeId, step, \{ amount, typed, anonymous, tx: transactionHash \}\)/);
+  assert.match(source("../app/donate/[id]/(amount)/page.tsx"), /anonymous=\{causeV2DonateAnonymous\(anon\)\}/);
+  assert.deepEqual(["1", "0", undefined, ["1"]].map(causeV2DonateAnonymous), [true, false, false, false]);
   // The gate answers before the cause is awaited (its public read starts beside the session's), so a guest never sees
   // the amount form first.
   assert.ok(route.indexOf("redirect(`/signin") < route.indexOf("await detailRead"));
@@ -60,7 +64,7 @@ test("donate steps live on their own routes and a guest signs in before the amou
     assert.match(source(`../app/${step}`), /if \(\/\^v\[234\]-\/\.test\(id\)\)\n\s+return <CauseV2DonationRoute routeId=\{id\}/, step);
   // K2 (19 Dec 2026): one Donate screen; an old Review link opens it with its amount, and nothing on it is confirmed.
   assert.match(source("../app/donate/[id]/review/page.tsx"),
-    /if \(\/\^v\[234\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
+    /if \(\/\^v\[2345\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\), anonymous: causeV2DonateAnonymous\(anon\) \}\)\);/);
   assert.doesNotMatch(source("../app/donate/[id]/review/page.tsx"), /CauseV2DonationRoute/);
   assert.match(source("../app/cause/[id]/donate/page.tsx"), /redirect\(causeV2DonatePath\(id, "amount"/);
   assert.match(source("../app/cause/[id]/donate/[step]/page.tsx"), /redirect\(causeV2DonatePath\(id, value,/);

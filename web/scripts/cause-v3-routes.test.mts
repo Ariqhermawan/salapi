@@ -864,7 +864,7 @@ test("every builder and route page names the deployment; the v3 namespace mirror
   for (const page of ["app/donate/[id]/(amount)/page.tsx", "app/donate/[id]/success/page.tsx"])
     assert.match(source(`../${page}`), /<CauseV2DonationRoute routeId=\{id\}/, page);
   // K2: an old Review link of either namespace opens Donate with its amount.
-  assert.match(source("../app/donate/[id]/review/page.tsx"), /if \(\/\^v\[234\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\) \}\)\);/);
+  assert.match(source("../app/donate/[id]/review/page.tsx"), /if \(\/\^v\[2345\]-\/\.test\(id\)\) redirect\(causeV2DonatePath\(id, "amount", \{ amount: causeV2DonateAmount\(amount\), anonymous: causeV2DonateAnonymous\(anon\) \}\)\);/);
   assert.match(source("../app/create/live/[id]/page.tsx"), /const route = causeActionRouteId\(raw, true\);/, "a bare id there is Cause v2, explicitly");
   assert.match(source("../app/cause-v2/[id]/page.tsx"), /redirect\(`\/cause\/v2-\$\{id\}/, "the old alias keeps pointing at v2");
   assert.match(source("../components/screens/CauseV2DonationRoute.tsx"), /const harness = causeV2HarnessDetail\(parsed\.routeId\);\n\s+const route = harness \? null : causeV2Route\(parsed\.routeId\);/);

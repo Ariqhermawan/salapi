@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { myHandle } from "@/app/actions";
 import { causeV5CancelGift, causeV5CheckGift, causeV5ConfirmGift, causeV5PendingGift, causeV5PrepareGift } from "@/app/cause-v5-gift-actions";
 import { causeV5RouteId } from "@/lib/cause-deployment";
-import { causeV2DonateAmount, causeV2DonatePath, causeV2DonateTyped } from "@/lib/cause-v2-route";
+import { causeV2DonateAmount, causeV2DonateAnonymous, causeV2DonatePath, causeV2DonateTyped } from "@/lib/cause-v2-route";
 import type { CauseV5GiftActions, CauseV5PublicView } from "@/lib/cause-v5-view";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { readAccountWallet } from "@/lib/server/accountWallet";
@@ -39,7 +39,7 @@ export default async function DonateRoute({ id, success = false, query }: { id: 
   const account = await readAccountWallet();
   if (!account.ok && account.code === "guest") {
     if (causeV5Phase() === "off") notFound();
-    redirect(`/signin?${new URLSearchParams({ next: causeV2DonatePath(routeId, success ? "success" : "amount", { amount, typed, tx }) })}`);
+    redirect(`/signin?${new URLSearchParams({ next: causeV2DonatePath(routeId, success ? "success" : "amount", { amount, typed, anonymous: causeV2DonateAnonymous(query.anon), tx }) })}`);
   }
   const initialReads = success ? null : { spending: readAccountBalances().catch(() => null), pending: account.ok ? causeV5PendingGift(routeId) : null,
     handle: account.ok ? myHandle().catch(() => null) : null };

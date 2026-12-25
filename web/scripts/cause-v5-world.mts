@@ -754,7 +754,7 @@ export function world(setup: Setup = {}) {
   const detail = () => load<typeof import("../app/cause/_lib/cause-v5-detail.tsx")>("app/cause/_lib/cause-v5-detail.tsx");
   const donorPage = (id: string, donate = false) => drawn(detail().default({ id, donate }));
   /** `/donate/<id>`. */
-  const donatePage = (id: string) => drawn(load<typeof import("../components/cause-v5/DonateRoute.tsx")>("components/cause-v5/DonateRoute.tsx").default({ id, query: {} }));
+  const donatePage = (id: string, query: Record<string, string> = {}) => drawn(load<typeof import("../components/cause-v5/DonateRoute.tsx")>("components/cause-v5/DonateRoute.tsx").default({ id, query }));
   return { load, manage, donorPage, donatePage, card: (id: string) => detail().causeV5Card(id), homeListsOwnCauses, lists, actions, settings, gifts, refunds, openRefunds, launches, pages, runsCause, views, proofs, chain, campaign, landing, landLate, leave, tables, files, calls, viewer, intents, rows: () => tables.cause_v5_withdrawals, sends: () => tables.cause_v5_income_sends };
 }
 export type World = ReturnType<typeof world>;

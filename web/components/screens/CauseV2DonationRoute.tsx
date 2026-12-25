@@ -26,8 +26,8 @@ function nowSeconds() {
  * comes back to the step it asked for. An unreadable session falls through; the screen then reports its own status.
  * The route id names the deployment [C2]; an unpinned one is not found.
  */
-export default async function CauseV2DonationRoute({ routeId, step, amount, typed, transactionHash }: {
-  routeId: string; step: CauseV2DonateStep; amount?: string; /** What was typed in a local currency for it. */ typed?: string; transactionHash?: string;
+export default async function CauseV2DonationRoute({ routeId, step, amount, typed, anonymous, transactionHash }: {
+  routeId: string; step: CauseV2DonateStep; amount?: string; /** What was typed in a local currency for it. */ typed?: string; anonymous?: boolean; transactionHash?: string;
 }) {
   const parsed = causeV2RouteId(routeId);
   if (!parsed) notFound();
@@ -41,7 +41,7 @@ export default async function CauseV2DonationRoute({ routeId, step, amount, type
   detailRead.catch(() => {});
   const account = await readAccountWallet();
   if (!account.ok && account.code === "guest")
-    redirect(`/signin?${new URLSearchParams({ next: causeV2DonateGatePath(parsed.routeId, step, { amount, typed, tx: transactionHash }) })}`);
+    redirect(`/signin?${new URLSearchParams({ next: causeV2DonateGatePath(parsed.routeId, step, { amount, typed, anonymous, tx: transactionHash }) })}`);
   // Perf round 4: the screen's first reads (spendable balance, sign-in state, a donation still confirming, the donor's @username, whether tips work) start here,
   // beside the cause read, instead of after hydration one after another. The same functions and guards run; each
   // answer streams to the screen, which uses it once in place of its first call. Never in the E2E harness.

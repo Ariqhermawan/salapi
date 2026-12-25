@@ -378,6 +378,7 @@ test("/donate/v5-7 sends a guest to sign in without waiting for Stellar, and rea
   guest.viewer.signedIn = false;
   guest.chain.broken.add("rpc:silent"); // Stellar never answers
   assert.equal(await guest.donatePage("v5-7"), "/signin?next=%2Fdonate%2Fv5-7");
+  assert.equal(await guest.donatePage("v5-7", { amount: "25", anon: "1" }), `/signin?next=${encodeURIComponent("/donate/v5-7?amount=25&anon=1")}`, "anonymous stays anonymous through Sign in");
   assert.ok(guest.calls.includes("read:campaign"), "the cause is read beside the contract's own check, not after it");
   const off = giver({ phase: "off" });
   off.viewer.signedIn = false;
