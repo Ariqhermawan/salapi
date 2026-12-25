@@ -14,7 +14,14 @@
       "web/scripts/server-action-safety.test.mts",
       "web/scripts/sprint2-settlement.test.mts"
     ],
-    "command": "cd web && npm run test:sprint2-receipts && npm run test:sprint2-settlement && npm run test:week1-d1"
+    "command": "cd web && npm run test:sprint2-receipts && npm run test:sprint2-settlement && npm run test:week1-d1",
+    "lastRun": {
+      "date": "2026-12-25",
+      "commit": "d471477b2271ee24e06a362ee190d07b2ef17a21",
+      "passed": 282,
+      "failed": 0,
+      "skipped": 0
+    }
   },
   "fixtures": {
     "label": "public third-party Testnet transfers read with getTransaction; not Salapi wallets, not acceptance runs",
@@ -24,7 +31,7 @@
   },
   "hosted": {
     "status": "partial",
-    "reason": "The receipts migration is in Production since 17 Dec 2026. The other runs need a second signed-in account and, for the pilot, 20261209123000_sprint2_settlement_receipts.sql in Production.",
+    "reason": "The return Send needs account B signed in. The two pilot runs need the pilot contract on Testnet (treasury, platform fee and combined cap to be set by the product owner) and 20261209123000_sprint2_settlement_receipts.sql in its database.",
     "runs": [
       {
         "id": "send-a-to-b",
@@ -43,7 +50,8 @@
         "checkedWith": [
           "owner /api/receipts/export",
           "Horizon Testnet transaction and operations"
-        ]
+        ],
+        "protocolVersion": 30
       },
       {
         "id": "send-b-to-a",
@@ -51,7 +59,21 @@
       },
       {
         "id": "confirm-and-cancel",
-        "status": "pending"
+        "status": "done",
+        "environment": "production",
+        "network": "testnet",
+        "asset": "USDC",
+        "confirmedRun": "send-a-to-b (17 Dec 2026)",
+        "cancelledAt": "2026-12-25T09:33Z",
+        "reviewedAmountUnits": "10000000",
+        "receiptsBefore": 1,
+        "receiptsAfter": 1,
+        "balancesChanged": false,
+        "senderSequenceChanged": false,
+        "checkedWith": [
+          "owner /api/receipts/export before and after",
+          "Horizon Testnet accounts of A and B before, after, and past the review lifetime"
+        ]
       },
       {
         "id": "pilot-three-way-release",
@@ -61,6 +83,27 @@
         "id": "pilot-eligible-refund",
         "status": "pending"
       }
+    ],
+    "supplementary": [
+      {
+        "id": "cause-v3-usdc-release",
+        "label": "A Production Cause v3 release. Not the Sprint 2 pilot contract, and not counted as the pilot run.",
+        "contract": "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
+        "hash": "3b5f8b541b0996d7a0d47141d58059d366b47fd11c3d24c78a36842aaaf30546",
+        "ledger": 6344846,
+        "protocolVersion": 30,
+        "units": {
+          "beneficiary": "502200000",
+          "salapiFee": "5400000",
+          "vaultFee": "5400000"
+        },
+        "organizerFeeClaim": {
+          "hash": "37cd650fa389b96f21665e3cf5031e711da1a4546183c415b0243fe3008952ba",
+          "ledger": 6344859,
+          "units": "27000000"
+        },
+        "totalUnits": "540000000"
+      }
     ]
   },
   "excluded": [
@@ -68,5 +111,36 @@
     "tokens",
     "session data",
     "mappings from wallets or accounts to real identities"
-  ]
+  ],
+  "followUpPullRequests": [
+    "https://github.com/Ariqhermawan/salapi/pull/560",
+    "https://github.com/Ariqhermawan/salapi/pull/751"
+  ],
+  "build": {
+    "commit": "d471477b2271ee24e06a362ee190d07b2ef17a21",
+    "vercelDeployment": {
+      "environment": "Production",
+      "githubDeploymentId": 8836855408,
+      "state": "success",
+      "createdAt": "2026-12-25T04:59:34Z"
+    },
+    "ci": "https://github.com/Ariqhermawan/salapi/actions/runs/51728256558",
+    "deployedE2E": "https://github.com/Ariqhermawan/salapi/actions/runs/51728394701",
+    "stellarSdk": "17.3.0",
+    "testnetProtocolVersion": 30,
+    "rpcVersion": "30.0.1-6b6ec60c8bde5a93984b6290065d3882d384b25d",
+    "contracts": {
+      "usernameRegistry": {
+        "id": "CDDINUQXTF6SHZN2ZJ36IT7P4YOJ3OZN3H6LTYHVCQ35YYO7YTAWM4G3",
+        "wasmSha256": "c1a40a401219298918975bf17995cd3355409fe1967445be6ec072681ff83144"
+      },
+      "causeV3Usdc": {
+        "id": "CAMC4NZIL7OVKXDYA3A6CUHK2LG6VUMZFTVBHVKM7V62ASY2Z7VEPV55",
+        "wasmSha256": "0e749fd294e96ccb91cfeaffc68c9661b959369d8667e06a5f7188a7d5fbfcc2"
+      }
+    },
+    "pilotContract": "sprint2-campaign is not deployed, so it has no contract ID yet"
+  },
+  "rawArchive": "docs/instawards/evidence/sprint-2-week-4-d4-testnet.json",
+  "selfReview": "docs/instawards/sprint-2-week-4-self-review.md"
 }
