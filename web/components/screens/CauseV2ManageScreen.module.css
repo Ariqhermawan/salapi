@@ -172,3 +172,28 @@
 .photoAdd:disabled,.removePhoto:disabled { opacity:.5; }
 .hiddenInput { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; clip-path:inset(50%); }
 [data-theme="dark"] .photoAdd { border-color:#555; }
+/* The web version on a computer (25 Dec 2026: Manage of an earlier cause was a phone column in an empty window), as Cause v5's
+   Manage page (CauseV5.module.css): the title row every web page has, then on the hub and Payout the actions and stages on the
+   left, and what was raised with its status on the right, in view. Edit, Updates and the forms are one column in the middle. */
+@media (min-width:1024px) and (pointer:fine) {
+  :global(html[data-view="web"]) .screen[data-web-manage] { width:var(--web-col); min-height:0; margin:0 auto; padding:24px 0 48px; }
+  :global(html[data-view="web"]) .screen[data-web-manage] > header { position:relative; height:56px; margin:0 0 24px; padding:0; }
+  :global(html[data-view="web"]) .screen[data-web-manage] > header h1 { font-size:48px; line-height:56px; letter-spacing:-.02em; white-space:normal; }
+  :global(html[data-view="web"]) .screen[data-web-manage=""] > :not(header) { box-sizing:border-box; width:min(560px,100%); margin-inline:auto; }
+  :global(html[data-view="web"]) .screen[data-web-manage=""] > button { display:flex; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] { display:grid; grid-template-columns:minmax(0,1fr) 380px; column-gap:32px; align-items:start; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] > * { grid-column:1 / -1; min-width:0; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] > .webSide { display:block; position:sticky; top:76px; grid-row:2; grid-column:2; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] > .webMain { display:block; grid-row:2; grid-column:1; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] .stepStack > button { width:fit-content; min-width:260px; padding:0 24px; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] .stepStack > .centerNote { text-align:start; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] .kycRow { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  :global(html[data-view="web"]) .screen[data-web-manage="split"] .kycRow > button { width:auto; min-width:160px; padding:0 24px; }
+  /* The pinned bar keeps the form's width; the page ends above it. */
+  :global(html[data-view="web"]) .cta { right:0; bottom:24px; left:0; width:min(560px,100% - 32px); margin-inline:auto; }
+  :global(html[data-view="web"] .sl-app-frame):has(> .cta) .screen[data-web-manage] { padding-bottom:140px; }
+}
+/* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */
+@media (min-width:1416px) and (pointer:fine) {
+  :global(html[data-view="web"]) .screen[data-web-manage] > header > button { position:absolute; top:8px; left:-52px; }
+}

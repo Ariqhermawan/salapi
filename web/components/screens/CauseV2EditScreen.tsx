@@ -13,6 +13,7 @@ import type { CauseV2Campaign } from "@/lib/cause-campaign-v2";
 import { CAUSE_V2_EDIT_WINDOW_SECONDS, CAUSE_V2_STORY_MAX, CAUSE_V2_STORY_MIN, CAUSE_V2_TITLE_MAX } from "@/lib/cause-v2-edit";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { estimateUsdc } from "@/lib/market-prices";
 import { formatUsdCents } from "@/lib/ui/cause-amounts";
@@ -101,6 +102,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const [pendingLink, setPendingLink] = useState("");
   const [pendingNote, setPendingNote] = useState("");
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const web = useWebView() ? { "data-web-wide": "", "data-web-manage": "" } : {};
   const file = useRef<HTMLInputElement>(null);
 
   const staged = campaign.config.recurring;
@@ -237,7 +239,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const pendingLine = pendingHash && <p className={styles.reason} role="status">{known(pendingNote) || c("Cause edit is being confirmed.")} {c("Do not submit again.")} {pendingLink && <a href={pendingLink} target="_blank" rel="noreferrer">{c("Check transaction")}</a>}</p>;
 
   if (section === "goal") return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Edit goal")} onBack={back} backLabel={c("Back")} />
       <div className={styles.goalBody}>
         <section className={styles.card}>
@@ -283,7 +285,7 @@ export default function CauseV2EditScreen({ routeId: routeIdProp, campaign, sect
   const disabled = locked || busy || !!pendingHash;
 
   return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={c("Edit cause")} onBack={back} backLabel={c("Back")} />
       <CauseV2EditTabs hubPath={hubPath} active="details" c={c} />
       <section className={styles.card}>

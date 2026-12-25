@@ -15,6 +15,7 @@ import { causeHeldFeeStroops, type CauseV2Campaign } from "@/lib/cause-campaign-
 import { Btn, PoweredByStellar } from "@/components/ui/kit";
 import { Guarded } from "@/components/wallet/WalletKit";
 import { useT } from "@/components/I18nProvider";
+import { useWebView, WebColumn } from "@/components/WebView";
 import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { photoProblemText, shrinkPhoto } from "@/lib/ui/campaign-photo-preparation";
@@ -543,11 +544,13 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
     <a className={styles.secondaryButton} href={ENABLE_USDC_HREF}>{causeUsdcLineText(locale, CAUSE_USDC_NOTES.enableUsdc)}</a>
   </section> : null;
 
+  // The web version on a computer: the hub and Payout in two columns, every form as one (the CSS module).
+  const web = useWebView() ? { "data-web-wide": "", "data-web-manage": section === "hub" || section === "payout" ? "split" : "" } : {};
   return <>
-    <main className={styles.screen}>
+    <main className={styles.screen} {...web}>
       <CauseScreenHeader title={pageTitle} onBack={back} backLabel={c("Back")} />
       {section === "hub" && <>
-        <section className={styles.card}>
+        <WebColumn className={styles.webSide}><section className={styles.card}>
           <h2 className={`${styles.hubTitle} sl-cause-title`}>{campaign.title}</h2>
           <p className={styles.standing}>{c(standing(campaign))}</p>
           <div className={styles.goalLine}><span>{c("Goal")}</span><span>{goalUsdCents !== null ? `${formatUsdCents(goalUsdCents).slice(1)} USDC`
@@ -558,8 +561,8 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
           {BigInt(campaign.netTotal) > 0n && raised.secondary && <p className={styles.exactLine}>{c("{amount} raised", { amount: raised.secondary })}</p>}
         </section>
         {usdcWarning}
-        <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div>
-        <section className={styles.navRows} aria-label={c("Cause management")}>
+        <div className={styles.shareSlot}><button type="button" className={styles.primaryButton} onClick={() => void share()}>{c("Share")}</button></div></WebColumn>
+        <WebColumn className={styles.webMain}><section className={styles.navRows} aria-label={c("Cause management")}>
           {hubRows.map(({ title, sub, detail, info, icon: Icon, path }) => <button key={path} type="button" className={styles.navRow}
             onClick={() => router.push(`${hubPath}/${path}`)}>
             <span className={styles.methodBadge} aria-hidden="true"><Icon size={20} /></span>
@@ -568,7 +571,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             <RiArrowRightSLine size={20} aria-hidden="true" />
           </button>)}
         </section>
-        {error && <p className={styles.error} role="alert">{error}</p>}
+        {error && <p className={styles.error} role="alert">{error}</p>}</WebColumn>
       </>}
 
       {section === "settings" && <>
@@ -599,7 +602,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
       </>}
 
       {section === "payout" && <>
-        {usdcWarning}
+        <WebColumn className={styles.webSide}>{usdcWarning}
         <section className={styles.card}>
           <h2 className={`${styles.cardTitle} sl-cause-title`}>{campaign.title}</h2>
           <div className={styles.stats}>
@@ -608,9 +611,9 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
               <p className={styles.statNote}>{campaign.config.organizerFeeBps ? c("{percent} of what is raised", { percent: feePercent }) : c("You take no fee on this cause")}</p></div>
           </div>
           {released > 0n && <p className={styles.balanceNote}>{c("{released} released so far · {escrow} in escrow", { released: amount(released.toString()).primary, escrow: inEscrow.primary })}</p>}
-        </section>
+        </section></WebColumn>
 
-        {campaign.config.recurring && <section className={styles.card}>
+        <WebColumn className={styles.webMain}>{campaign.config.recurring && <section className={styles.card}>
           <h2 className={styles.cardTitle}>{c("Payout stages")}</h2>
           <p className={styles.intro}>{c("Funds leave escrow one stage at a time, each after donors rate its proof.")}</p>
           <CauseStageList>{causeV2StageViews(campaign).map(stageView => {
@@ -673,7 +676,7 @@ export default function CauseV2ManageScreen({ routeId: routeIdProp, campaign: in
             {campaign.state === "Refundable" && <button type="button" className={styles.secondaryButton} onClick={() => router.push(`/manage/${routeId}/refund`)}>{c("Claim a refund")}</button>}
             {ownerLine(c("Only this cause's organizer can upload proof or claim the payout."))}
           </div>
-        </section>
+        </section></WebColumn>
       </>}
 
       {section === "proof" && <>
