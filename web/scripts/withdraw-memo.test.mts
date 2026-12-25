@@ -143,7 +143,14 @@ const world = (custody: "server" | "turnkey", net: Net = { status: "SUCCESS" }) 
   const { verifiesPreparedTransaction } = load<typeof import("../lib/server/stellar.ts")>("@/lib/server/stellar");
   const reviews = () => db.memory.rows("wallet_confirmation_intents");
   const { USDC_WITHDRAWAL_FEE_WALLET: feeTo } = load<typeof import("../lib/usdc.ts")>("@/lib/usdc");
-  return { actions, reviews, feeTo, session, async review(amountUsdc = "5") {
+  const { confirmationIntentDigest } = load<typeof import("../lib/confirmation-intent.ts")>("@/lib/confirmation-intent");
+  /** The review as it stood `hours` ago, confirmed then and never noted what became of it. */
+  const age = (id: string, hours: number) => {
+    const row = reviews().find(item => item.id === id)! as Record<string, string>, expires_at = new Date(Date.now() - hours * 3_600_000).toISOString();
+    Object.assign(row, { consumed_at: expires_at, expires_at, intent_hash: confirmationIntentDigest({ action: "wallet_usdc_withdrawal", ownerId: row.owner_id,
+      walletAddress: row.wallet_address, payload: row.payload, transactionXdr: row.transaction_xdr, feeStroops: row.fee_stroops, expiresAt: expires_at }) });
+  };
+  return { actions, reviews, feeTo, session, age, async review(amountUsdc = "5") {
     const prepared = await actions.prepareWalletUsdcWithdrawal({ recipient: exchange.publicKey(), amountUsdc, memoType: "text", memo: "104729" });
     assert.equal(prepared.ok, true, prepared.error);
     return prepared.intentId!;
@@ -205,7 +212,7 @@ test("a withdrawal without an answer is found again; no other is prepared or sen
   assert.deepEqual([lost.ok, lost.pending, lost.intentId, sent.length], [false, true, first, before + 1]);
   // Reopened here (it kept the review's number), and from another device, which knows nothing.
   for (const answer of [await actions.checkWalletUsdcWithdrawal(first), await actions.checkWalletUsdcWithdrawal()])
-    assert.deepEqual([...shown(answer), answer!.intentId, answer!.hash], [false, true, first, lost.hash]);
+    assert.deepEqual([...shown(answer), answer!.intentId, answer!.hash, answer!.amountUsdc, answer!.recipient], [false, true, first, lost.hash, "5", exchange.publicKey()]);
   // A new review, and the one a second tab already had open.
   for (const answer of [await again(actions), await actions.confirmWalletUsdcWithdrawal(second)])
     assert.deepEqual([...shown(answer), answer.intentId, answer.hash], [false, true, first, lost.hash]);
@@ -219,6 +226,32 @@ test("a withdrawal without an answer is found again; no other is prepared or sen
   // The second tab's review ended with that refusal: it can never go out later.
   assert.equal((await actions.confirmWalletUsdcWithdrawal(second)).ok, false); assert.equal(sent.length, before + 1);
   assert.equal((await actions.confirmWalletUsdcWithdrawal(await review())).ok, true); assert.equal(sent.length, before + 2);
+});
+
+// Before this rule a used review only had the moment of its Confirm, so every old withdrawal looked like one still to be checked.
+test("a withdrawal of days ago keeps nobody waiting, whatever a read about it says; one of today does", async () => {
+  const net: Net = { status: "SUCCESS" }, { actions, review, age } = world("server", net), old = await review();
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(old)).ok, true);
+  net.status = "NOT_FOUND";
+  age(old, 23);
+  assert.deepEqual([(await again(actions)).intentId, (await again(actions)).pending], [old, true]);
+  age(old, 15 * 24);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null);
+  const id = await review();
+  net.status = "SUCCESS";
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(id)).ok, true);
+});
+
+test("a withdrawal that landed unheard is told once on another device, unless it is an old one", async () => {
+  const net = { ...UNKNOWN }, { actions, review, age } = world("server", net), first = await review();
+  assert.equal((await actions.confirmWalletUsdcWithdrawal(first)).pending, true);
+  net.status = "SUCCESS";
+  const news = await actions.checkWalletUsdcWithdrawal();
+  assert.deepEqual([news?.ok, news?.intentId, news?.amountUsdc, news?.recipient], [true, first, "5", exchange.publicKey()]);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null, "once");
+  assert.equal((await actions.checkWalletUsdcWithdrawal(first))?.ok, true, "and by its number whenever it is asked for");
+  age(first, 2);
+  assert.equal(await actions.checkWalletUsdcWithdrawal(), null, "no old one comes as a new receipt");
 });
 
 test("a withdrawal that did not land may be sent again only once Stellar refused it, or long after its last valid second", async () => {

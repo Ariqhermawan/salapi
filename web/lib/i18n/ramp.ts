@@ -129,6 +129,7 @@ export const RAMP_COPY = {
   "Keep the order number and tell Salapi, so we can look into it.": ["Itabi ang order number at sabihan ang Salapi para matingnan namin.", "Simpan nomor pesanannya dan kabari Salapi supaya kami cek.", "Hãy giữ mã đơn và báo cho Salapi để chúng tôi kiểm tra."],
   "Contact support": ["I-contact ang support", "Hubungi support", "Liên hệ hỗ trợ"],
   "Start again": ["Magsimula ulit", "Mulai lagi", "Bắt đầu lại"],
+  "Your last USDC withdrawal": ["Huling USDC withdrawal mo", "Penarikan USDC terakhirmu", "Lệnh rút USDC gần nhất của bạn"],
   "View status": ["Tingnan ang status", "Lihat status", "Xem trạng thái"],
   "Waiting for your approval": ["Hinihintay ang approval mo", "Menunggu persetujuanmu", "Đang chờ bạn duyệt"],
   "Loading your order…": ["Nilo-load ang order mo…", "Memuat pesananmu…", "Đang tải đơn của bạn…"],

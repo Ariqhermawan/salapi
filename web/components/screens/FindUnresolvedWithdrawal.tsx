@@ -1,21 +1,27 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { checkWalletUsdcWithdrawal } from "@/app/usdc-wallet-actions";
-import { keptWithdrawal } from "@/lib/ui/kept-withdrawal";
+import { useT } from "@/components/I18nProvider";
+import { OpenCard } from "@/components/ramp/RampParts";
+import { rampCopy } from "@/lib/i18n/ramp";
+import { keepWithdrawal, keptWithdrawal } from "@/lib/ui/kept-withdrawal";
 
-/** Withdraw opens on the person's own currency, or on the list of them. A USDC withdrawal nobody knows the result of yet,
- *  from this device or another one, comes first: its own screen says so and checks it. */
+/** A USDC withdrawal that was confirmed here or on another device and whose answer was never seen, as a card over the
+ *  currencies. USDC's own screen says what became of it. It holds up nothing else: the server refuses only another one. */
 export default function FindUnresolvedWithdrawal() {
-  const router = useRouter();
+  const router = useRouter(), c = rampCopy(useT().locale);
+  const [found, setFound] = useState(false);
   useEffect(() => {
-    let here = true;
-    const lead = () => { if (here) router.replace("/withdraw?cur=usdc"); };
-    if (keptWithdrawal()) lead();
-    // Without an answer nothing is said here; the server still refuses a second one.
-    else void checkWalletUsdcWithdrawal().then(found => { if (found && !found.ok && "pending" in found) lead(); }).catch(() => {});
-    return () => { here = false; };
-  }, [router]);
-  return null;
+    const kept = keptWithdrawal();
+    checkWalletUsdcWithdrawal(kept ?? undefined).then(answer => {
+      // None, or the one kept here is another account's.
+      if (!answer) { if (kept) keepWithdrawal(null); return; }
+      // One that landed is told once without its number, so the screen it opens on asks by it.
+      if ("intentId" in answer) keepWithdrawal(answer.intentId);
+      setFound(true);
+    }, () => setFound(!!kept));
+  }, []);
+  return found ? <OpenCard of="usdc" label="USDC" title={c("Your last USDC withdrawal")} onView={() => router.replace("/withdraw?cur=usdc")} /> : null;
 }

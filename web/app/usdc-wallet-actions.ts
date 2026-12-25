@@ -200,20 +200,26 @@ export async function enableWalletUsdc() {
   }
 }
 
-const STILL_UNKNOWN = "The transaction status is still unknown. Do not send it again; check the Testnet transaction.";
+const STILL_UNKNOWN = "Your money may already be on its way. Salapi will not send it twice. Tap Check again in a few minutes.";
 const NOTHING_SENT = "This withdrawal did not go through. Nothing was sent, so you can try again.";
 const NOT_SENT = { ok: false as const, error: NOTHING_SENT };
+/** How long after its review a withdrawal that landed is still told on a device that did not confirm it. */
+const NEWS_MS = 3_600_000;
 
 /** A confirmed withdrawal nobody knows the result of yet: its review, and the reviewed transaction's own hash. When Salapi
  *  paid the fee, Horizon and Stellar Expert find the payment by that hash too. */
-function unknownWithdrawal(intent: { id: string; transactionXdr: string }) {
+function unknownWithdrawal(intent: { id: string; transactionXdr: string; payload: unknown }) {
   const hash = Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex");
-  return { ok: false as const, pending: true as const, intentId: intent.id, hash, link: txLink(hash), error: STILL_UNKNOWN };
+  return { ok: false as const, pending: true as const, intentId: intent.id, hash, link: txLink(hash), ...whatLeft(parseUsdcWithdrawalPayload(intent.payload)), error: STILL_UNKNOWN };
+}
+/** Which withdrawal it is about, in the person's own terms. */
+function whatLeft(payload: UsdcWithdrawalPayload | null): { recipient?: string; amountUsdc?: string } {
+  return payload ? { recipient: payload.recipient, amountUsdc: usdcUnitsToAmount(payload.amountUnits) } : {};
 }
 
 /** The receipt of a withdrawal Stellar confirmed. `at` is when it was confirmed here, in ms. */
-async function withdrawalReceipt(intent: { ownerId: string }, payload: UsdcWithdrawalPayload, hash: string, at: number) {
-  return { ok: true as const, hash, link: txLink(hash), at, recipient: payload.recipient, memo: payload.memo,
+async function withdrawalReceipt(intent: { id: string; ownerId: string }, payload: UsdcWithdrawalPayload, hash: string, at: number) {
+  return { ok: true as const, intentId: intent.id, hash, link: txLink(hash), at, recipient: payload.recipient, memo: payload.memo,
     amountUsdc: usdcUnitsToAmount(payload.amountUnits), feeUsdc: usdcUnitsToAmount(payload.feeUnits), feeDestination: payload.feeDestination,
     receiveUsdc: usdcUnitsToAmount(BigInt(payload.amountUnits) - BigInt(payload.feeUnits)),
     activityLabelSaved: await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash }) };
@@ -233,18 +239,24 @@ async function withdrawalResult(intent: UsedConfirmationIntent) {
   return result.ok ? withdrawalReceipt(intent, intent.payload as UsdcWithdrawalPayload, result.hash, Date.parse(intent.expiresAt) - CONFIRMATION_INTENT_TTL_SECONDS * 1000) : NOT_SENT;
 }
 
-/** This person's withdrawal whose result is still unknown, besides `own`. While there is one, on any tab or device, no
- *  other is prepared or sent. Throws when that cannot be read, so nobody takes it for "none". */
-async function unresolvedWithdrawal(own?: string) {
+/** What became of this person's withdrawals, besides `own`, whose result nobody had noted yet. Throws when they cannot be
+ *  read, so nobody takes it for "none". */
+async function openWithdrawals(own?: string) {
   const earlier = (await unsettledConfirmationIntents("wallet_usdc_withdrawal")).filter(intent => intent.id !== own);
-  for (const result of await Promise.all(earlier.map(withdrawalResult))) if (!result.ok && "pending" in result) return result;
-  return null;
+  return Promise.all(earlier.map(withdrawalResult));
 }
+const stillUnknown = (results: Awaited<ReturnType<typeof openWithdrawals>>) => {
+  for (const result of results) if (!result.ok && "pending" in result) return result;
+  return null;
+};
+/** The one whose result is still unknown. While there is one, on any tab or device, no other is prepared or sent. */
+const unresolvedWithdrawal = async (own?: string) => stillUnknown(await openWithdrawals(own));
 
 /**
  * Withdraw asks this when it opens and on "Check again". With the review it confirmed and got no answer for: what became
  * of it. A review no Confirm reached is ended here, so one still on its way can send nothing afterwards. Without one, or
- * with another account's: this person's unresolved withdrawal from another tab or device, or null.
+ * with another account's: this person's unresolved withdrawal from another tab or device; else the receipt of one that
+ * this very call found to have landed, once, because the device that confirmed it never heard; or null.
  */
 export async function checkWalletUsdcWithdrawal(intentId?: string) {
   if (isLocalPreview) return null;
@@ -254,7 +266,8 @@ export async function checkWalletUsdcWithdrawal(intentId?: string) {
       const intent = await readConsumedConfirmationIntent(intentId, "wallet_usdc_withdrawal");
       if (intent) return await withdrawalResult(intent);
     }
-    return await unresolvedWithdrawal();
+    const results = await openWithdrawals();
+    return stillUnknown(results) ?? results.find(result => result.ok && Date.now() - result.at < NEWS_MS) ?? null;
   } catch {
     return intentId === undefined ? null : { ok: false as const, pending: true as const, intentId, hash: null, link: null, error: STILL_UNKNOWN };
   }
@@ -398,7 +411,7 @@ export async function confirmWalletUsdcWithdrawal(intentId: string) {
     }
     if (result.pending) {
       const activityLabelSaved = await recordWalletWithdrawalLabel({ ownerId: intent.ownerId, walletAddress: payload.sender, hash: result.hash });
-      return { ok: false as const, pending: true as const, intentId: intent.id, hash: result.hash, link: txLink(result.hash), activityLabelSaved, error: STILL_UNKNOWN };
+      return { ok: false as const, pending: true as const, intentId: intent.id, hash: result.hash, link: txLink(result.hash), activityLabelSaved, ...whatLeft(payload), error: STILL_UNKNOWN };
     }
     // Refused before it was sent, or Stellar said no: it can never leave any more.
     await settleConfirmationIntent(intent.id, false);

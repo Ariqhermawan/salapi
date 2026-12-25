@@ -11,6 +11,7 @@ import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import AmountCard, { Equivalent, isAmountDraft } from "@/components/wallet/AmountCard";
 import TypeInRow from "@/components/wallet/TypeInRow";
 import { CtaBar, Doodle, EmptyState, WalletButton, WalletHeader, WalletSheet, walletStyles as kit } from "@/components/wallet/WalletKit";
+import FindUnresolvedWithdrawal from "@/components/screens/FindUnresolvedWithdrawal";
 import { useWebSides } from "@/components/web/WebMoneyPanel";
 import WebRampPanel, { useWebRampNav } from "@/components/web/WebRampPanel";
 import { rampCopy, rampMethodName, RAMP_PROBLEM_TEXT } from "@/lib/i18n/ramp";
@@ -45,6 +46,8 @@ export default function RampStart({ kind, currency: picked, next, initialSpendin
   const balance: Balance = { available, checking: spending.status === "loading", retry: spending.refresh };
   const short = withdraw && line?.trustline === true && !balance.checking && available !== null && available < MIN;
   const list = currency === null, body = useRef<HTMLDivElement>(null);
+  /** What is still going on, over whatever this screen shows. */
+  const open = <>{withdraw ? <FindUnresolvedWithdrawal /> : null}<OpenOrder kind={kind} next={nav.next} /></>;
   /** The order of which nobody knows yet whether it was made or paid. Until that is known no other one starts. */
   const [lost, setLost] = useState<string | null>(null);
   useOnePageFit(body, !short && !web, currency ?? "");
@@ -54,18 +57,18 @@ export default function RampStart({ kind, currency: picked, next, initialSpendin
     {short || list ? <WebRampPanel kind={kind} step={list ? 1 : undefined} /> : null}
     <WalletHeader title={c(withdraw ? "Withdraw" : "Add money")} backLabel={c("Back")} onBack={nav.back} />
     {short ? <>
-      <OpenOrder kind={kind} next={nav.next} />
+      {open}
       <EmptyState art="wallet" title={c("Nothing to withdraw")} line={c("Withdrawals start at $1. Your balance is {amount}.", { amount: formatUsdcAvailable(available) })}>
         <WalletButton full={false} onClick={addMoney}>{c("Add money")}</WalletButton>
       </EmptyState>
     </> : list ? <div ref={body} className={`${kit.shortBody} ${css.list}`}>
-      <OpenOrder kind={kind} next={nav.next} />
+      {open}
       <RampCurrencies kind={kind} value={null} onChange={nav.choose} onList={nav.toList} />
       {web ? null : <><p className={`${css.note} ${css.listNote}`}>{c(HONEST[kind])}</p><Doodle /></>}
     </div> : <>
       <RampCurrencies kind={kind} value={currency} onChange={nav.choose} onList={nav.toList} />
       <div ref={body} className={css.step}>
-        <OpenOrder kind={kind} next={nav.next} />
+        {open}
         <Amount key={currency} kind={kind} currency={currency} next={nav.next} path={nav.at(currency)} balance={balance} web={web} lost={lost} onLost={setLost} onUsdc={() => nav.choose("USDC")} />
       </div>
     </>}

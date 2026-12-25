@@ -118,7 +118,16 @@ export function RampCurrencies({ kind, value, onChange, onList }: { kind: RampKi
     </section> : undefined} />;
 }
 
-/** The order of this kind that is still going on, asked once when the screen opens, as a small card that leads to it. */
+/** Something still going on, as a small card on top of the screens that start a new one. */
+export function OpenCard({ of, label, title, onView }: { of: "order" | "usdc"; label: string; title: string; onView: () => void }) {
+  return <section className={css.open} aria-label={label} data-ramp-open={of}>
+    <RiTimeLine size={20} aria-hidden />
+    <span><strong>{title}</strong></span>
+    <button type="button" className={css.act} onClick={onView}>{rampCopy(useT().locale)("View status")}</button>
+  </section>;
+}
+
+/** The order of this kind that is still going on, asked once when the screen opens. */
 export function OpenOrder({ kind, next }: { kind: RampKind; next?: string }) {
   const router = useRouter(), c = rampCopy(useT().locale);
   const [order, setOrder] = useState<RampOrder | null>(null);
@@ -129,11 +138,8 @@ export function OpenOrder({ kind, next }: { kind: RampKind; next?: string }) {
     return () => stop.abort();
   }, [kind]);
   if (!order) return null;
-  return <section className={css.open} aria-label={c("Order")} data-ramp-open="">
-    <RiTimeLine size={20} aria-hidden />
-    <span><strong>{c(order.stage === "review" ? "Waiting for your approval" : rampView(order).title)}</strong></span>
-    <button type="button" className={css.act} onClick={() => router.replace(rampOrderPath(order, next))}>{c("View status")}</button>
-  </section>;
+  return <OpenCard of="order" label={c("Order")} title={c(order.stage === "review" ? "Waiting for your approval" : rampView(order).title)}
+    onView={() => router.replace(rampOrderPath(order, next))} />;
 }
 
 /** Why it did not go on, and the way out of it. It takes the focus; `say` is for a reason that means something else here. */

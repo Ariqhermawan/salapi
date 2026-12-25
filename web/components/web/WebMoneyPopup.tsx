@@ -134,9 +134,9 @@ function WebMoneyPopup({ path, onClose }: { path: string; onClose: () => void })
 
   return <dialog ref={dialog} className={`${popup.sheet} ${styles.sheet}`} aria-label={title} data-testid="web-money"
     onCancel={event => { if (locked()) event.preventDefault(); }} onClose={() => onClosed()}
-    // The second click of a double click on the link lands here: it opened the popup, so it does not close it.
+    // The second click of a double click on the link lands here or on Close: it opened the popup, so it does not close it.
     onClick={event => { if (event.target === dialog.current && event.detail < 2 && !locked()) shut(); }}>
-    <button type="button" className={`${popup.close} ${styles.close}`} aria-label={homeCopy(locale, "Close")} onClick={shutIfIdle} disabled={sending}>
+    <button type="button" className={`${popup.close} ${styles.close}`} aria-label={homeCopy(locale, "Close")} onClick={event => { if (event.detail < 2) shutIfIdle(); }} disabled={sending}>
       <RiCloseLine size={20} aria-hidden="true" />
     </button>
     <div className={popup.frameBox} data-ready={ready || undefined}>

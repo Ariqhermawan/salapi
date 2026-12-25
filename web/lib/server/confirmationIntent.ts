@@ -261,6 +261,10 @@ export async function settleConfirmationIntent(id: string, landed: boolean): Pro
   if (error) console.error("confirmation intent: the result was not saved", id);
 }
 
+/** How long a review counts as one whose result is not known. Its transaction is valid for two minutes, so an older one can
+ *  never leave any more; and every review used before these two times existed carries a real one, whatever became of it. */
+const UNSETTLED_MS = 24 * 3_600_000;
+
 /** This signed-in wallet's confirmed reviews of one kind whose result is not known yet, newest first. Throws when they
  *  cannot be read: then nobody may say there are none.
  *  ponytail: at most 3 at once. The caller lets no second one start, so more only exist from before that rule. */
@@ -268,7 +272,7 @@ export async function unsettledConfirmationIntents(action: ConfirmationIntentAct
   const wallet = await confirmationWallet();
   const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents").select(USED_FIELDS)
     .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("action", action)
-    .gt("consumed_at", LANDED).order("expires_at", { ascending: false }).limit(3);
+    .gt("consumed_at", LANDED).gt("expires_at", new Date(Date.now() - UNSETTLED_MS).toISOString()).order("expires_at", { ascending: false }).limit(3);
   if (error) throw new Error("The confirmation service is unavailable.");
   // One that was edited after it was saved is refused by Confirm too, so it was never sent.
   return (data ?? []).map(row => usedIntent(row, action)).filter(intent => intent !== null);

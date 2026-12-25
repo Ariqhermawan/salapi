@@ -31,8 +31,10 @@ type WalletState = Awaited<ReturnType<typeof walletUsdcState>>;
 type Prepared = Extract<Awaited<ReturnType<typeof prepareWalletUsdcWithdrawal>>, { ok: true }>;
 type Receipt = Awaited<ReturnType<typeof confirmWalletUsdcWithdrawal>> | NonNullable<Awaited<ReturnType<typeof checkWalletUsdcWithdrawal>>>;
 /** A withdrawal that was confirmed and got no answer: nobody knows yet whether it left. */
-const noAnswer = (intentId: string): Receipt => ({ ok: false, pending: true, intentId, hash: null, link: null,
-  error: "The transaction status is still unknown. Do not send it again; check the Testnet transaction." });
+const noAnswer = (intentId: string, review?: Prepared): Receipt => ({ ok: false, pending: true, intentId, hash: null, link: null,
+  // Only these two: a review is itself `ok`.
+  ...(review && { recipient: review.recipient, amountUsdc: review.amountUsdc }),
+  error: "Your money may already be on its way. Salapi will not send it twice. Tap Check again in a few minutes." });
 const MINIMUM_UNITS = 10_000_000n;
 const WITHDRAWAL_FEE_UNITS = 2_500_000n;
 const CENT_UNITS = 100_000n;
@@ -72,7 +74,13 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   const [amountText, setAmountText] = useState("");
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  /** What the screen says in place of a receipt; the focus goes there, also from a review that closes. */
+  const said = useRef<HTMLHeadingElement>(null);
   const [looking, setLooking] = useState(false);
+  /** When it was last looked up here without a definite answer. */
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
+  /** The withdrawal shown is an earlier one, which kept the new one from being sent. */
+  const [earlier, setEarlier] = useState(false);
   // The receipt names the sender as the source does ("@you" and "You"); read once the review opens, never written.
   const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<"prepare" | "confirm" | "cancel" | null>(null);
@@ -106,9 +114,11 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   /** What became of the withdrawal confirmed here, or without `id` of one from another tab or device. Never sends. */
   const look = useCallback(async (id?: string) => {
     setLooking(true);
-    const answer = await checkWalletUsdcWithdrawal(id).catch(() => id ? noAnswer(id) : null);
+    const answer = await checkWalletUsdcWithdrawal(id).catch(() => undefined);
     setLooking(false);
-    if (!answer && !id) return;
+    if (id) setCheckedAt(Date.now());
+    // The check itself got no answer: what is on screen stays.
+    if (answer === undefined || !answer && !id) return;
     settle(answer);
     if (answer?.ok) invalidateMoneyReads();
   }, [settle]);
@@ -167,11 +177,12 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   });
 
   const prepare = async () => {
+    if (busy) return;
     if (!amountOk || !recipientOk || !memoOk || checking) return;
     setBusy("prepare"); setError("");
     try {
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
-      if (!result.ok) { if ("pending" in result) settle(result); else setError(result.error); return; }
+      if (!result.ok) { if ("pending" in result) { setEarlier(true); settle(result); } else setError(result.error); return; }
       setPrepared(result);
       if (handle === undefined) void myHandle().then(value => setHandle(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null)).catch(() => setHandle(null));
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
@@ -189,13 +200,18 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     keepWithdrawal(prepared.intentId);
     try {
       const result = await confirmWalletUsdcWithdrawal(prepared.intentId).finally(invalidateMoneyReads);
+      setEarlier("intentId" in result && result.intentId !== prepared.intentId);
       settle(result);
       if (result.ok) void refresh();
-    } catch { settle(noAnswer(prepared.intentId)); }
+    } catch {
+      settle(noAnswer(prepared.intentId, prepared));
+      // Asked at once: the link, and often the result, are there already.
+      void look(prepared.intentId);
+    }
     finally { setBusy(null); setPrepared(null); }
   };
   const cancel = async () => {
-    if (!prepared) return;
+    if (!prepared || busy === "confirm") return;
     setBusy("cancel");
     try { await cancelWalletUsdcWithdrawal(prepared.intentId); }
     finally { setPrepared(null); setBusy(null); }
@@ -248,6 +264,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
         {/* The fee wallet in the short form every other wallet row uses; the full address copies. */}
         <CopyRow label={w("Fee destination")} shown={shortAddress(receipt.feeDestination)} text={receipt.feeDestination} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
         <CopyRow label={w("Receipt ID")} shown={`${receipt.hash.slice(0, 8)}…${receipt.hash.slice(-4)}`} text={receipt.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
+        {earlier ? <p className={styles.receiptNote} role="status">{w("This is an earlier withdrawal. Your new one was not sent.")}</p> : null}
         {!receipt.activityLabelSaved ? <p className={styles.receiptNote} role="status">{w("The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.")}</p> : null}
         {receipt.link ? <a className={styles.explorerRow} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
       </WalletReceipt>
@@ -256,20 +273,27 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
 
   // "Choose a currency" and "Nothing to withdraw" are one page (source Withdraw52); the USDC form may scroll.
   const unknown = receipt && "pending" in receipt && receipt.pending ? receipt : null;
+  const which = unknown && "amountUsdc" in unknown && unknown.amountUsdc && unknown.recipient ? { units: usdcToUnitsExact(unknown.amountUsdc) ?? 0n, to: unknown.recipient } : null;
   return <div {...(sides ? root : { className: kit.screen, ...(!receipt && !short ? webMoney : undefined) })} data-withdraw-screen="true" data-one-page={!receipt && (short || currency === null) ? "" : undefined}
     data-money-sending={busy === "confirm" ? "" : undefined} data-withdraw-unknown={unknown ? "" : undefined}>
-    {sides && receipt && !amountUnits ? <WebMoneyCover title={w("Withdraw")} headline="USDC" line={w("Stellar network only · $0.25 Salapi fee")} /> : sides ? cover(amountUnits ?? 0n, WITHDRAWAL_FEE_UNITS, recipientOk ? recipient : null) : null}
-    <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : receipt ? goBack : onBack ?? goBack} />
+    {sides && which ? cover(which.units, WITHDRAWAL_FEE_UNITS, which.to) : sides && receipt && !amountUnits ? <WebMoneyCover title={w("Withdraw")} headline="USDC" line={w("Stellar network only · $0.25 Salapi fee")} /> : sides ? cover(amountUnits ?? 0n, WITHDRAWAL_FEE_UNITS, recipientOk ? recipient : null) : null}
+    <WalletHeader title={w("Withdraw")} backLabel={w("Back")} onBack={prepared ? cancel : onBack ?? goBack} />
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
-      <EmptyState art="missing" title={unknown ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
-        line={walletMessage(locale, receipt.error)}>
+      <EmptyState art="missing" small={!!unknown} announce={said} title={unknown ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
+        line={`${earlier ? `${w("This is an earlier withdrawal. Your new one was not sent.")} ` : ""}${walletMessage(locale, receipt.error)}`}>
+        {/* The web version says it on its blue side. */}
+        {which && !sides ? <div className={styles.which}><Rows label={w("Withdraw")}>
+          <ListRow label={w("Amount")} value={dollars(which.units)} />
+          <ListRow label={w("To")} value={shortAddress(which.to)} />
+        </Rows></div> : null}
+        {unknown && checkedAt ? <p>{w("Checked at {time}, still no answer", { time: new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: undefined }).format(checkedAt) })}</p> : null}
         {"link" in receipt && receipt.link ? <a className={kit.link} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
       </EmptyState>
       <CtaBar>
-        {unknown ? <WalletButton kind="secondary" busy={looking} onClick={() => void look(unknown.intentId)}>{w("Check again")}</WalletButton>
-          : <WalletButton kind="secondary" onClick={() => { setReceipt(null); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton>}
-        <WalletButton onClick={() => router.push("/activity")}>{w("Open Activity")}</WalletButton>
+        {unknown ? null : <WalletButton kind="secondary" onClick={() => { setReceipt(null); setEarlier(false); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton>}
+        <WalletButton kind={unknown ? "secondary" : "primary"} onClick={() => router.push("/activity")}>{w("Open Activity")}</WalletButton>
+        {unknown ? <WalletButton busy={looking} onClick={() => void look(unknown.intentId)}>{w("Check again")}</WalletButton> : null}
       </CtaBar>
     </> : short ? <>
       <EmptyState art="wallet" title={w("Nothing to withdraw")}
@@ -341,7 +365,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
         </CtaBar>
       </>}
     </>}
-    <WalletSheet open={!!prepared} title={w("Review withdrawal")} labelledBy="usdc-withdraw-review-title" closeDisabled={busy !== null} onClose={() => void cancel()}>
+    <WalletSheet open={!!prepared} title={w("Review withdrawal")} labelledBy="usdc-withdraw-review-title" closeDisabled={busy !== null} onClose={() => void cancel()} returnTo={said}
+      footer={<WalletButton busy={busy === "confirm"} disabled={busy === "cancel" || checking} onClick={confirm}>{busy === "confirm" ? w("Withdrawing…") : w("Withdraw")}</WalletButton>}>
       {prepared ? <>
         <Rows label={w("Review withdrawal")}>
           <ListRow label={w("To")} value={shortAddress(prepared.recipient)} />
@@ -354,7 +379,6 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
           <ListRow label={w("Arrives")} value={w("Within minutes")} />
         </Rows>
         <p className={styles.sheetNote}>{w("The Salapi withdrawal fee goes to the fee destination above. This sends a real USDC Testnet payment; a confirmed transfer can’t be reversed.")}</p>
-        <WalletButton busy={busy === "confirm"} disabled={busy === "cancel" || checking} onClick={confirm}>{busy === "confirm" ? w("Withdrawing…") : w("Withdraw")}</WalletButton>
       </> : null}
     </WalletSheet>
   </div>;

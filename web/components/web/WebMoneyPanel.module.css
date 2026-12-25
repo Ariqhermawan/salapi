@@ -34,14 +34,17 @@
 /* The popup in a very short window (1366x600): the steps make room for the form, and two ways to pay stand side by side as well. */
 @media (min-width: 1024px) and (pointer: fine) and (max-height: 680px) {
   :global(html[data-web-popup="money"]) .sides.sides.sides:has(> header) { padding-top: 8px; padding-bottom: 88px; }
-  :global(html[data-web-popup="money"]) .sides.sides.sides:has(> header):not(:has([data-wallet-cta])) { padding-bottom: 12px; }
+  /* No room for a button where none is pinned (the currencies). The bar is drawn in the frame's own layer, not in here. */
+  :global(html[data-web-popup="money"]:not(:has([data-wallet-cta]))) .sides.sides.sides:has(> header) { padding-bottom: 12px; }
   :global(html[data-web-popup="money"]) .sides.sides.sides ol[data-web-only] { display: none; }
   :global(html[data-web-popup="money"]) .sides.sides.sides > header { padding-right: 56px; }
   :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) { grid-template-columns: 1fr 1fr; }
   :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) > button { min-height: 52px; padding: 5px 12px; }
   :global(html[data-web-popup="money"]) .sides.sides [role="radiogroup"]:has(> :nth-child(2)):not(:has(> :nth-child(3))) > button > :last-child { margin-left: -32px; visibility: hidden; }
-  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) { padding-block: 8px; }
-  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) > input ~ label { margin-top: 8px; }
+  /* USDC's address and memo: each name stands beside its field. */
+  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 12px; padding-block: 8px; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) > * { margin-block: 0; }
+  :global(html[data-web-popup="money"]) .sides.sides.sides > :has(> input) > :not(label, input) { grid-column: 1 / -1; }
   :global(html[data-web-popup="money"]) .sides.sides[data-faucet-screen] > header ~ div { margin-top: 0; padding-block: 8px; }
   :global(html[data-web-popup="money"]) .sides.sides[data-faucet-screen] > header ~ div > a { padding-block: 8px; }
 }

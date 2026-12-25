@@ -20,6 +20,14 @@ function readsBehind(page: Page) {
   return () => reads;
 }
 
+/** The server of these tests has no wallets to read first; Retry reads the faked one, a person with USDC. (next dev reads twice by itself.) */
+async function readWallet(at: FrameLocator | Page, name = "Retry") {
+  const retry = at.getByRole("button", { name, exact: true }), ready = at.locator("#usdc-withdraw-address:enabled");
+  await retry.or(ready).first().waitFor();
+  if (await retry.count()) await retry.click();
+  await expect(ready).toBeVisible();
+}
+
 const READY = { "/send?to=rina": "[data-send-screen]", "/topup": "[data-topup-screen]", "/withdraw": "[data-withdraw-screen]", "/receive": "[data-receive-screen]" } as const;
 
 test("each link opens its popup and the address stays; Close, Esc, Back and a click outside close it, and the focus returns", async ({ page, baseURL }) => {
@@ -69,12 +77,39 @@ test("the amount and Continue are there at once, in the person's own money, and 
         await expect(inside.locator("aside[data-web-only]").getByRole("img", { name: "90.000", exact: true })).toBeVisible();
       }
       if (href === "/withdraw?cur=usdc") {
-        // This server has no wallets to read first; the answer to Retry is the form as a person with USDC sees it.
-        await inside.getByRole("button", { name: "Thử lại" }).click();
-        await expect(inside.locator("#usdc-withdraw-address")).toBeEnabled();
+        await readWallet(inside, "Thử lại");
       }
       const over = () => inside.locator("main.sl-main").evaluate(main => [main.scrollHeight - main.clientHeight, main.scrollWidth - main.clientWidth]);
       await expect.poll(over, `${href} at ${width}x${height}`).toEqual([0, 0]);
+      // Not scrolling is no proof that all of it is there: nothing may lie under the pinned button either.
+      const covered = () => inside.locator("main.sl-main").evaluate(main => {
+        main.scrollTo({ top: main.scrollHeight, behavior: "instant" });
+        const bar = document.querySelector("[data-wallet-cta]")?.getBoundingClientRect().top ?? innerHeight;
+        return [...main.querySelectorAll<HTMLElement>(":is(button, input, label, p, h2)")].filter(node => node.offsetParent && !node.closest("aside, [aria-hidden]") && node.getBoundingClientRect().bottom > bar + 1).map(node => node.id || node.textContent);
+      });
+      expect(await covered(), `${href} at ${width}x${height}`).toEqual([]);
+      if (href === "/withdraw?cur=usdc") {
+        // The most it can hold: a memo, and an amount over the balance with all its decimals.
+        await inside.locator("#usdc-withdraw-address").fill(otherWallet);
+        await inside.locator("#usdc-withdraw-memo").fill("104729");
+        for (const amount of ["1234.5678901", "999999999.1234567"]) {
+          await inside.locator("#usdc-withdraw-amount").fill(amount);
+          await expect(inside.locator("[data-amount-row] ~ div [role=status]")).toBeVisible();
+          expect(await covered(), `${href} with a memo at ${width}x${height}`).toEqual([]);
+          const fits = await inside.locator("#usdc-withdraw-amount").evaluate((input: HTMLInputElement) => {
+            const row = input.closest("[data-amount-row]")!.getBoundingClientRect(), figure = input.getBoundingClientRect();
+            return figure.left > row.left && figure.right <= row.right + 1 && input.scrollWidth <= input.clientWidth + 1;
+          });
+          expect(fits, `${amount} at ${width}x${height}`).toBe(true);
+        }
+        if (height === 600) {
+          // Lower than the form is tall: it scrolls, and its end still comes out from under Continue.
+          await page.setViewportSize({ width, height: 500 });
+          await expect.poll(async () => (await over())[0]).toBeGreaterThan(0);
+          expect(await covered(), `${href} at ${width}x500`).toEqual([]);
+          await page.setViewportSize({ width, height });
+        }
+      }
       // Close is never over the frame's own buttons.
       const close = (await dialog.getByRole("button").first().boundingBox())!, last = inside.locator("ol[data-web-only] > li").last(), steps = await last.count() ? await last.boundingBox() : null;
       if (steps) expect(steps.x + steps.width <= close.x || steps.y + steps.height <= close.y, `${href} at ${width}x${height}`).toBe(true);
@@ -142,14 +177,43 @@ test("Withdraw: the approval locks the popup, the running order does not, and it
 });
 
 /** The USDC form of Withdraw, filled in and confirmed. */
-async function withdrawUsdc(at: FrameLocator | Page) {
-  // The server of these tests has no wallets to read first; Retry reads the faked one. (next dev reads twice by itself.)
-  await at.getByRole("button", { name: "Retry", exact: true }).click();
+async function withdrawUsdc(at: FrameLocator | Page, memo = "") {
+  await readWallet(at);
   await at.locator("#usdc-withdraw-address").fill(otherWallet);
+  await at.locator("#usdc-withdraw-memo").fill(memo);
   await at.locator("#usdc-withdraw-amount").fill("5");
   await at.getByRole("button", { name: "Continue", exact: true }).click();
-  await at.locator("dialog[data-ready]").getByRole("button", { name: "Withdraw", exact: true }).click();
+  const confirm = at.locator("dialog[data-ready]").getByRole("button", { name: "Withdraw", exact: true });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await confirm.click();
 }
+
+// Chrome closes a dialog on a repeated Esc without asking (review of 25 Dec 2026): the form was back, with a live Continue.
+for (const [name, href, go] of [
+  ["USDC", "/withdraw?cur=usdc", (at: FrameLocator) => withdrawUsdc(at, "104729")],
+  ["Withdraw", "/withdraw", async (at: FrameLocator) => { await at.getByRole("button", { name: "$5", exact: true }).click(); await at.getByRole("button", { name: "Continue", exact: true }).click(); await at.locator("dialog[data-ready]").getByRole("button", { name: "Approve and send" }).click(); }],
+  ["Add money", "/topup", async (at: FrameLocator) => { await at.getByRole("button", { name: "Continue", exact: true }).click(); await at.locator("dialog[data-ready]").getByRole("button", { name: "Confirm", exact: true }).click(); }],
+] as const) test(`${name}: no number of Escs closes a payment on its way`, async ({ page, baseURL }) => {
+  const server = await webMoney(page, baseURL!);
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await openActivity(page);
+  await (await pageLink(page, href)).click();
+  const { dialog, inside } = moneyPopup(page), close = dialog.getByRole("button", { name: "Close", exact: true }).first();
+  await expect(inside.locator("[data-wallet-cta]")).toBeVisible();
+  let arrived!: () => void;
+  server.hold = new Promise<void>(resolve => { arrived = resolve; });
+  await go(inside);
+  await expect(close).toBeDisabled();
+  for (let press = 0; press < 4; press++) {
+    await page.keyboard.press("Escape");
+    await expect(inside.locator("dialog[open]"), `Esc ${press + 1}`).toBeVisible();
+  }
+  await expect(close).toBeDisabled();
+  await expect(dialog).toBeVisible();
+  arrived();
+  await expect(close).toBeEnabled();
+  expect(server.calls.filter(call => /^confirm|^start/.test(call))).toHaveLength(1);
+});
 
 test("USDC: a withdrawal whose answer is lost is found again, from the popup and the page, and is never sent twice", async ({ page, baseURL }) => {
   const server = await webMoney(page, baseURL!);
@@ -158,18 +222,29 @@ test("USDC: a withdrawal whose answer is lost is found again, from the popup and
   const reads = readsBehind(page), { dialog, inside } = moneyPopup(page), unknown = "Withdrawal status unknown";
   await (await pageLink(page, "/withdraw?cur=usdc")).click();
   await withdrawUsdc(inside);
-  await expect(inside.getByRole("heading", { name: unknown })).toBeVisible();
+  await expect(inside.getByRole("heading", { name: unknown })).toBeFocused();
+  // Looked up at once: which one it is, where to see it, and when it was asked.
+  await expect(inside.getByRole("link", { name: "View on Stellar" })).toBeVisible();
+  await expect(inside.getByRole("status").filter({ hasText: "Salapi will not send it twice" })).toContainText(/Checked at .+, still no answer/);
+  await expect(inside.locator("aside[data-web-only]")).toContainText(/\$5\.00.*gaqa…stvy/);
+  await expect.poll(() => inside.locator("main.sl-main").evaluate(main => main.scrollHeight - main.clientHeight)).toBe(0);
   await expect.poll(reads, "the page behind reads again: it may have left").toBeGreaterThan(0);
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(dialog).toHaveCount(0);
-  // Withdraw itself, which opens on the person's own currency, and the full page after a reload.
+  // Withdraw itself opens on the person's own currency, which it does not hold up; the card leads to it.
   await (await pageLink(page, "/withdraw")).click();
+  await inside.locator("#ramp-amount").fill("7");
+  await inside.getByRole("region", { name: "USDC" }).getByRole("button", { name: "View status" }).click();
   await expect(inside.getByRole("heading", { name: unknown })).toBeVisible();
   await expect(inside.locator("#usdc-withdraw-amount, #ramp-amount")).toHaveCount(0);
-  await page.goto("/withdraw");
+  await inside.getByRole("button", { name: "Back", exact: true }).click();
+  await inside.getByRole("radio").filter({ hasText: "PHP" }).click();
+  await expect(inside.locator("#ramp-amount")).toBeVisible();
+  // The full page after a reload.
+  await page.goto("/withdraw?cur=usdc");
   await expect(page.getByRole("heading", { name: unknown })).toBeVisible();
-  await expect(page.getByText("Do not send it again")).toBeVisible();
   await page.getByRole("button", { name: "Check again", exact: true }).click();
+  await expect(page.getByText(/^Checked at/)).toBeVisible();
   await expect(page.getByRole("heading", { name: unknown })).toBeVisible();
   await expect(page.locator("[data-wallet-receipt]"), "no receipt before Testnet confirmed it").toHaveCount(0);
   server.withdrawal = "landed";
@@ -178,6 +253,17 @@ test("USDC: a withdrawal whose answer is lost is found again, from the popup and
   await page.goto("/withdraw?cur=usdc");
   await expect(page.locator("#usdc-withdraw-amount")).toBeVisible();
   expect(server.calls).toEqual(["confirmWalletUsdcWithdrawal"]);
+});
+
+test("USDC: one refused because of an earlier withdrawal says that it was not sent, also beside the earlier one's receipt", async ({ page, baseURL }) => {
+  const server = await webMoney(page, baseURL!), said = "This is an earlier withdrawal. Your new one was not sent.";
+  Object.assign(server, { earlier: true, becomes: "unknown" });
+  await page.goto("/withdraw?cur=usdc");
+  await withdrawUsdc(page);
+  await expect(page.getByText(said)).toBeVisible();
+  server.withdrawal = "landed";
+  await page.getByRole("button", { name: "Check again", exact: true }).click();
+  await expect(page.locator('[data-wallet-receipt="success"]')).toContainText(said);
 });
 
 test("USDC: a withdrawal that did not land unlocks the form, and says that nothing was sent", async ({ page, baseURL }) => {
@@ -262,12 +348,26 @@ test("a window made narrower keeps Close in reach, and the amount and the review
 test("a double click on a link opens the popup and leaves it open", async ({ page, baseURL }) => {
   await webMoney(page, baseURL!);
   await openActivity(page);
-  const { dialog, inside } = moneyPopup(page), link = await pageLink(page, "/withdraw");
-  // Outside the popup, as a row of a list can be: the second click then lands beside it.
-  await link.evaluate(node => { node.style.left = "20px"; });
-  await link.dblclick();
+  const { dialog, inside } = moneyPopup(page), close = dialog.getByRole("button", { name: "Close", exact: true }).first();
+  await (await pageLink(page, "/withdraw")).click();
   await expect(inside.locator("[data-wallet-cta]")).toBeVisible();
-  await expect(dialog).toBeVisible();
+  const at = (await close.boundingBox())!;
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+  // Beside the popup, as a row of a list can be, and where Close is drawn: the second click lands on those.
+  for (const [left, top] of [[20, 8], [at.x, at.y]]) {
+    const link = await pageLink(page, "/withdraw");
+    await link.evaluate((node, [x, y]) => { node.style.left = `${x}px`; node.style.top = `${y}px`; }, [left, top]);
+    const spot = (await link.boundingBox())!;
+    await page.mouse.click(spot.x + 16, spot.y + 16);
+    await expect.poll(() => close.boundingBox(), "the popup stands where it ends up").toEqual(at);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await expect(inside.locator("[data-wallet-cta]")).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await close.click();
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test("the browser's Back after a popup goes to the page before, however far the flow went", async ({ page, baseURL }) => {
@@ -339,12 +439,16 @@ for (const [name, cookies, use] of [["a phone", {}, { isMobile: true, hasTouch: 
 
 test.describe("a phone with a withdrawal confirmed on another device", () => {
   test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
-  test("finds it when Withdraw opens", async ({ page, baseURL }) => {
-    const server = await webMoney(page, baseURL!, { salapi_view: "app" });
-    server.withdrawal = "unknown";
-    await page.goto("/withdraw");
-    await expect(page.getByRole("heading", { name: "Withdrawal status unknown" })).toBeVisible();
-  });
+  for (const [withdrawal, heading] of [["unknown", "Withdrawal status unknown"], ["landed", "Withdrawal on its way"]] as const)
+    test(`finds it when Withdraw opens (${withdrawal})`, async ({ page, baseURL }) => {
+      const server = await webMoney(page, baseURL!, { salapi_view: "app" });
+      Object.assign(server, { withdrawal, unheard: withdrawal === "landed" });
+      await page.goto("/withdraw");
+      await expect(page.getByRole("radio")).toHaveCount(7);
+      await page.getByRole("button", { name: "View status" }).click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(page.getByText("$5.00")).toBeVisible();
+    });
 });
 
 test("Dark: the share card at $0 keeps its dark drawing on white", async ({ page, baseURL }) => {
