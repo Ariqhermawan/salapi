@@ -24,7 +24,7 @@ async function openHome(page: Page) {
 }
 
 const sameDocument = (page: Page) => page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument === true);
-const activityTab = (page: Page) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Activity", exact: true });
+const activityTab = (page: Page) => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Activity", exact: true });
 
 test.beforeEach(async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: LOCALE_COOKIE, value: "en", url: new URL(baseURL ?? "http://localhost:4747").origin }]);

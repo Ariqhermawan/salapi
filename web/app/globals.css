@@ -584,6 +584,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
   font-size:14px; font-weight:500; line-height:18px;
   /* The tapped tab lights at once and eases in (source index.css `.tab`); BottomNav lights it before the path moves. */
   transition:background-color 150ms ease, color 150ms ease;
+  /* A link that feels like the button it was: no double-tap zoom, and no link preview on a long press. */
+  touch-action:manipulation; -webkit-touch-callout:none; user-select:none; text-align:center;
 }
 .sl-tabbar-tab[aria-current="page"] { color:var(--sl-primary); background:var(--sl-primary-10); }
 .sl-tabbar-tab:focus-visible { outline:2px solid var(--sl-primary); outline-offset:2px; }

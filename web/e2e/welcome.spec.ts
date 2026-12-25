@@ -165,7 +165,7 @@ test.describe("phone", () => {
     await page.goto("/causes");
     await expect(page.getByTestId("welcome")).toHaveCount(0);
     // A guest who came in by a link and taps Home is at Home's door too (Farrel, 18 Dec 2026).
-    await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
+    await page.getByRole("navigation", { name: "Main navigation", exact: true }).getByRole("link", { name: "Home", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByTestId("welcome")).toBeVisible();
     await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);

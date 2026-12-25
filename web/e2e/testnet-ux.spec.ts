@@ -75,7 +75,7 @@ async function reviewDockGeometry(page: Page) {
     const frame = dock.closest(".sl-app-frame")!.getBoundingClientRect();
     const rect = dock.getBoundingClientRect();
     const nav = document.querySelector('.sl-tabbar');
-    const navTop = nav ? Math.min(...[nav, ...nav.querySelectorAll("button, button > span")].map(node => node.getBoundingClientRect().top)) : frame.bottom;
+    const navTop = nav ? Math.min(...[nav, ...nav.querySelectorAll("a, a > span")].map(node => node.getBoundingClientRect().top)) : frame.bottom;
     const buttons = [...dock.querySelectorAll("button")].map(button => {
       const bounds = button.getBoundingClientRect();
       const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);

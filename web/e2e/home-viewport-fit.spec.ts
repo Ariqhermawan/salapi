@@ -89,7 +89,7 @@ for (const viewport of viewports) {
     await expect(cards.first()).toContainText("QA Testnet cause");
     await expect(cards.first()).toHaveAttribute("data-photo", "none");
     await expect(causes.getByRole("link", { name: "See all", exact: true })).toHaveAttribute("href", "/causes");
-    const controls = navigation.getByRole("button");
+    const controls = navigation.getByRole("link");
     await expect(controls).toHaveCount(5);
     const expectedTabSize = viewport.width < 340 ? "11px" : viewport.width < 380 ? "12px" : "14px";
     expect(await controls.first().evaluate(element => getComputedStyle(element).fontSize)).toBe(expectedTabSize);
