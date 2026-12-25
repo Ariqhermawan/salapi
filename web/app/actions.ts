@@ -56,7 +56,10 @@ import {
   consumeConfirmationIntent,
   createConfirmationIntent,
   getConfirmationWallet,
+  liveConfirmationIntent,
+  readConsumedConfirmationIntent,
 } from "@/lib/server/confirmationIntent";
+import { preparedMaxTime } from "@/lib/transaction-receipt";
 import {
   createArisanCommitment,
   deriveArisanSecret,
@@ -459,17 +462,38 @@ type UsernameSendConfirmResult =
  * `reviewedContext` is the tip the screen reviewed (left out by Send): a plain Send confirms only a plain Send review, and
  * a tip only the same tip to the same organizer, so a tip can never be replayed as something else.
  */
+/** Slack after a transfer's last valid second before "it can no longer land" is said. */
+const SEND_SETTLED_MARGIN_MS = 10_000;
+
+/**
+ * What became of one Send review, read and never guessed: its receipt, checked now; "open" while the Confirm that used the
+ * review up may still be saving and sending; null when it sent nothing and never will. The receipt is saved before any
+ * submission, and the transfer is valid no longer than its own time bounds. Throws when this cannot be read.
+ */
+async function sendReviewOutcome(intentId: unknown) {
+  const wallet = await getConfirmationWallet();
+  const receipt = await checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
+  if (receipt) return receipt;
+  const used = await readConsumedConfirmationIntent(intentId, "username_send");
+  // Never used by a Confirm: closed first (`landed` false), or run out.
+  if (!used || used.landed === false) return null;
+  const last = Math.max(Date.parse(used.expiresAt), (preparedMaxTime(used.transactionXdr) ?? 0) * 1000);
+  if (Date.now() <= last + SEND_SETTLED_MARGIN_MS) return "open" as const;
+  // Its Confirm may have saved the receipt between the two reads.
+  return checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
+}
+
 /**
  * A Confirm that arrives again for a review already used: its first answer was lost and the request was sent again (on
  * salapi.app, 20 Dec 2026, a $2 tip went through while the screen said "Tip not sent" and offered to send it again), or
  * another tab confirmed it. The receipt saved before that submission answers, as checkSendReceipt does: a submission
- * still to be checked, never an error that invites a second transfer. No receipt, or one that never reached Stellar:
- * nothing was submitted for this review (the receipt is saved before any submission), so the refusal stands.
+ * still to be checked, never an error that invites a second transfer. A review that sent nothing, and can send nothing any
+ * more, leaves the refusal as it is.
  */
 async function earlierSendSubmission(intentId: string): Promise<UsernameSendConfirmResult | null> {
   try {
-    const wallet = await getConfirmationWallet();
-    const own = await checkOwnSendReceipt(intentId, wallet.ownerId, wallet.address);
+    const own = await sendReviewOutcome(intentId);
+    if (own === "open") return { ok: false as const, pending: true as const, hash: null, link: null, receiptId: null, error: SEND_STILL_OPEN };
     if (!own || !(["submitting", "pending", "confirmed"] as const).some(status => status === own.status)) return null;
     return { ok: false as const, pending: true as const, hash: own.hash, link: txLink(own.hash), receiptId: intentId,
       error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${own.hash}.` };
@@ -578,20 +602,40 @@ export async function checkSubmittedTransfer(hash: string) {
   return checkSubmittedTransaction(hash);
 }
 
+const SEND_STILL_OPEN = "Salapi is still working on this transfer. Do not send it again. Check it again in a minute.";
+/** The marker of an earlier version named no review, so this never says that its transfer was not sent. */
+const SEND_NONE_OPEN = "No transfer from this wallet is still on its way. Check your wallet history before you send it again.";
+const SEND_FOREIGN = "This transfer was started from another account. Sign in with that account to check it.";
+
 /**
  * D4: the signed-in owner's own Send receipt, reconciled by its saved review id (never by a hash the browser sends).
- * Confirmed only when the Testnet result is the reviewed envelope and amounts; never signs or resubmits.
+ * Confirmed only when the Testnet result is the reviewed envelope and amounts; never signs or resubmits. A Send whose
+ * answer was lost asks by the same id: a review still open is used up first, so a Confirm that is still on its way finds
+ * it closed, and "nothing was sent" stays true. A review that is not this account's (`foreign`: somebody else signed in
+ * since) says nothing about what became of it. Null asks for a marker that names no review: this wallet's unresolved Send,
+ * or that none is left that could still go out.
  */
-export async function checkSendReceipt(receiptId: unknown) {
+export async function checkSendReceipt(asked: unknown) {
   if (isLocalPreview) return { ok: false as const, error: "Local preview cannot query submitted transactions." };
   try {
-    const wallet = await getConfirmationWallet();
-    const own = await checkOwnSendReceipt(receiptId, wallet.ownerId, wallet.address);
-    if (!own) return { ok: false as const, error: "No pending receipt was found for this wallet." };
+    let receiptId = asked;
+    if (receiptId === null) {
+      const wallet = await getConfirmationWallet();
+      // In this order: once no review can go out any more, every receipt there will be is saved.
+      if (await liveConfirmationIntent("username_send", SEND_SETTLED_MARGIN_MS)) return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
+      receiptId = (await latestUnresolvedSendReceipt(wallet.ownerId, wallet.address))?.intent_id ?? null;
+      if (!receiptId) return { ok: false as const, error: SEND_NONE_OPEN };
+    }
+    const closed = await cancelConfirmationIntent(receiptId, "username_send"), own = closed ? null : await sendReviewOutcome(receiptId);
+    if (!own && !closed && !await readConsumedConfirmationIntent(receiptId, "username_send")) return { ok: false as const, foreign: true as const, error: SEND_FOREIGN };
+    if (!own) return { ok: false as const, unsent: true as const, error: "The connection dropped before this transfer was sent. Nothing left your wallet. Review it again to send it." };
+    if (own === "open") return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
     const { status, hash } = own;
     if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
     if (status === "submitting" || status === "pending")
-      return { ok: false as const, pending: true as const, hash, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+      return { ok: false as const, pending: true as const, hash, receiptId: receiptId as string, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
+    // Asked without a review: this one may not be the transfer that was meant.
+    if (asked === null) return { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
     return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
   } catch {

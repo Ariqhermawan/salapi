@@ -508,20 +508,23 @@ test("while a balance is checked every money screen draws it dimmed and keeps ea
   // Send: Review transfer and Send, buttons and handlers.
   const send = source("components/screens/SendScreen.tsx");
   assert.equal(count(send, /onChecking=\{setBalanceChecking\}/g), 2, "USDC and XLM");
-  assert.match(send, /disabled=\{pending \|\| !valid \|\| balanceChecking\}/);
+  assert.match(send, /const canReview = !pending && valid && !balanceChecking;/);
+  assert.match(send, /disabled=\{!canReview\}/);
   assert.match(send, /<Btn kind="primary" disabled=\{pending \|\| balanceChecking\}/);
   assert.match(send, /if \(!valid \|\| units === null \|\| pending \|\| balanceChecking \|\|/);
   assert.match(send, /if \(!recipient \|\| submitting\.current \|\| unresolvedRef\.current \|\| balanceChecking\) return;/);
   // Tip: Review tip and Confirm tip, buttons and handlers.
   const tip = source("components/screens/TipScreen.tsx");
   assert.equal(count(tip, /onChecking=\{setBalanceChecking\}/g), 2, "USDC and XLM");
-  assert.match(tip, /disabled=\{pending \|\| !valid \|\| !mineChecked \|\| !ownerChecked \|\| balanceChecking\}/);
+  assert.match(tip, /const canReview = !pending && valid && mineChecked && ownerChecked && !balanceChecking;/);
+  assert.match(tip, /disabled=\{!canReview\}/);
   assert.match(tip, /disabled=\{pending \|\| !mineChecked \|\| balanceChecking\} onClick=\{confirmTip\}/);
   assert.match(tip, /tipsUnavailable \|\| balanceChecking\) return;/);
   assert.match(tip, /if \(!reviewed \|\| busy\.current \|\| balanceChecking\) return;/);
   // Withdraw: Continue and Withdraw, buttons and handlers.
   const withdraw = source("components/screens/UsdcWithdrawScreen.tsx");
-  assert.match(withdraw, /disabled=\{!recipientOk \|\| !amountOk \|\| !memoOk \|\| !ready \|\| checking\}/);
+  assert.match(withdraw, /const canContinue = recipientOk && amountOk && memoOk && ready && !checking;/);
+  assert.match(withdraw, /disabled=\{!canContinue\}/);
   assert.match(withdraw, /disabled=\{busy === "cancel" \|\| checking\} onClick=\{confirm\}/);
   assert.match(withdraw, /if \(!amountOk \|\| !recipientOk \|\| !memoOk \|\| checking\) return;/);
   assert.match(withdraw, /if \(!prepared \|\| checking\) return;/);

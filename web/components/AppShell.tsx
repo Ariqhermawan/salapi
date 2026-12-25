@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RiArrowDownSLine, RiSparkling2Fill } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
@@ -12,6 +12,7 @@ import { isLocalPreview } from "@/lib/local-preview";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { reloadAfterRouteChange, watchAutoUpdate } from "@/lib/ui/auto-update";
 import { whenScreenSettled } from "@/lib/ui/screen-settled";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { localStore, markRead, startSeen } from "@/lib/whats-new";
 import styles from "./AppShell.module.css";
 
@@ -71,10 +72,54 @@ export function OfflineOverlay() {
     // Both files: the look can change while offline.
     for (const src of [OFFLINE_ART, OFFLINE_ART_DARK]) { const art = new Image(); art.src = src; }
   }), []);
-  if (online) return null;
-  return <div className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay">
+  return online ? null : <OfflineScreen />;
+}
+
+/** A `<dialog>` opened with showModal, laid on the phone: it lies above every z-index, a payment sheet's too, and nothing
+ *  under it can be tapped, focused or read out. What is open below stays as it is until the connection is back, and gets
+ *  the focus again. The status bar and the home indicator drawn on a computer stay in view, as Figma 17 draws them. */
+function OfflineScreen() {
+  const node = useRef<HTMLDialogElement>(null);
+  // ponytail: looked at once, as the connection goes. A sheet whose answer arrives in that same moment opens above it; Send
+  // also checks the connection itself (SendScreen doSend).
+  const [over] = useState(() => document.querySelector("dialog[open]") !== null);
+  // The phone's Back leaves the sheet under this screen alone.
+  useBackCloses(over, () => {}, true);
+  useLayoutEffect(() => {
+    const dialog = node.current;
+    if (!dialog) return;
+    // With no such sheet Android's Back is not taken: it goes where it went before.
+    if (!over) dialog.setAttribute("closedby", "none");
+    // No key is for the sheets below, which listen on the document and the window. What it does by itself (Tab, Enter on
+    // "Try again") stays.
+    const keep = (event: KeyboardEvent) => event.stopImmediatePropagation();
+    window.addEventListener("keydown", keep, true);
+    // A Back that Chrome gives to every dialog at once (two in a row) must not take the sheet: it takes none for now.
+    const under = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")];
+    for (const sheet of under) sheet.setAttribute("closedby", "none");
+    const frame = dialog.closest(".sl-app-frame"), bar = frame?.querySelector<HTMLElement>(".sl-prototype-statusbar");
+    const align = () => {
+      const box = frame?.getBoundingClientRect();
+      if (box) for (const side of ["left", "top", "width", "height"] as const) dialog.style[side] = `${box[side]}px`;
+      dialog.style.clipPath = !over && bar?.offsetHeight ? `inset(${bar.getBoundingClientRect().height}px 0 0)` : "";
+    };
+    align();
+    window.addEventListener("resize", align);
+    dialog.showModal();
+    return () => {
+      window.removeEventListener("resize", align);
+      window.removeEventListener("keydown", keep, true);
+      for (const sheet of under) sheet.removeAttribute("closedby");
+      dialog.close();
+    };
+  }, [over]);
+  return <dialog ref={node} className={styles.offline} role="alertdialog" aria-modal="true" aria-labelledby="sl-offline-title" aria-describedby="sl-offline-body" data-testid="offline-overlay"
+    onCancel={event => event.preventDefault()}
+    // Chrome closes a dialog on the second Back in a row, whatever `cancel` says.
+    onClose={event => { if (!navigator.onLine && event.currentTarget.isConnected) event.currentTarget.showModal(); }}>
     <OfflineContent />
-  </div>;
+    <div className="sl-preview-home-indicator" aria-hidden="true" />
+  </dialog>;
 }
 
 /** The `/offline` page (kept for links to it): the same screen. With the connection back, "Try again" goes Home. */

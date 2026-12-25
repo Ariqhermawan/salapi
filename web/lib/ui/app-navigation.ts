@@ -5,8 +5,11 @@ const MAX_ENTRIES = 60;
 const VIEW_KEYS = new Set(["home-circles", "circles-discovery", "testnet-campaigns"]);
 const ID = /^[a-zA-Z0-9-]{16,64}$/;
 type Views = Record<string, string>;
-type Entry = { id: string; previous: string | null; pathname: string; scroll: number; views: Views };
+/** `sheets`: how many history entries of sheets (`openLayer`) lie under this screen's place in the history. `into`: the screen
+ *  that replaced this one from such an entry, so this one's own entry still lies under it. */
+type Entry = { id: string; previous: string | null; pathname: string; scroll: number; views: Views; sheets: number; into?: string };
 type Registry = { version: 1; session: string; entries: Entry[] };
+type BackStepWindow = Window & { salapiBackStep?: (event: Event) => void };
 export type NavigationScrollPlan = { entry: string; top: number; restore: boolean };
 export type AppBackDecision = "back" | "fallback" | "pending";
 
@@ -50,7 +53,7 @@ function readRegistry(raw: string | null): Registry | null {
     for (const entry of value.entries) {
       if (!entry || typeof entry.id !== "string" || !ID.test(entry.id) || ids.has(entry.id) || !(entry.previous === null || typeof entry.previous === "string" && ID.test(entry.previous)) ||
         typeof entry.pathname !== "string" || !safePathname(entry.pathname) || !Number.isFinite(entry.scroll) || entry.scroll < 0 || entry.scroll > 1000000 ||
-        !entry.views || typeof entry.views !== "object" || Array.isArray(entry.views)) return null;
+        !entry.views || typeof entry.views !== "object" || Array.isArray(entry.views) || entry.into !== undefined && !(typeof entry.into === "string" && ID.test(entry.into))) return null;
       ids.add(entry.id);
       const views: Views = {};
       for (const [key, snapshot] of Object.entries(entry.views)) {
@@ -59,7 +62,8 @@ function readRegistry(raw: string | null): Registry | null {
         if (!clean || clean !== snapshot) return null;
         views[key] = clean;
       }
-      entries.push({ id: entry.id, previous: entry.previous, pathname: entry.pathname, scroll: entry.scroll, views });
+      const sheets = Number.isInteger(entry.sheets) && entry.sheets > 0 && entry.sheets <= 20 ? entry.sheets : 0;
+      entries.push({ id: entry.id, previous: entry.previous, pathname: entry.pathname, scroll: entry.scroll, views, sheets, ...(entry.into ? { into: entry.into } : {}) });
     }
     return { version: 1, session: value.session, entries };
   } catch { return null; }
@@ -95,7 +99,7 @@ export function createAppNavigationTracker(win: Window) {
     });
   };
   const persist = () => { try { win.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(registry)); } catch { /* Memory-only when storage is denied. */ } };
-  const marker = (entry: Entry) => ({ version: 1, session: registry.session, entry: entry.id });
+  const marker = (entry: Entry) => ({ version: 1, session: registry.session, entry: entry.id, ...(entry.sheets ? { sheets: entry.sheets } : {}) });
   function trusted(state: unknown = win.history.state): Entry | null {
     if (!state || typeof state !== "object") return null;
     const metadata = (state as Record<string, unknown>)[MARKER] as { version?: number; session?: string; entry?: string } | undefined;
@@ -104,7 +108,7 @@ export function createAppNavigationTracker(win: Window) {
   }
   function makeEntry(pathname: string, previous: string | null): Entry | null {
     if (!safePathname(pathname)) return null;
-    const entry: Entry = { id: newId(), previous, pathname, scroll: 0, views: {} };
+    const entry: Entry = { id: newId(), previous, pathname, scroll: 0, views: {}, sheets: 0 };
     registry.entries.push(entry);
     if (registry.entries.length > MAX_ENTRIES) registry.entries.shift();
     return entry;
@@ -115,6 +119,48 @@ export function createAppNavigationTracker(win: Window) {
     delete result[MARKER];
     if (entry) result[MARKER] = marker(entry);
     return result;
+  }
+  // Sheets open over this screen, the first opened first (lib/ui/useBackCloses.ts). Each stands on one history entry of its
+  // own with the screen's URL, so the phone's Back leaves that entry, and the sheet with it, instead of the screen. A sheet
+  // that closes by itself leaves its entry there: taking it away is a Back too, and it would race the screen that the
+  // sheet's own button just opened. The next sheet uses the entry, and a Back with no sheet open passes over it.
+  const layers: { close: () => void }[] = [];
+  let pushEntry: History["pushState"] | undefined, replaceEntry: History["replaceState"] | undefined;
+  /** The last state and URL written for this screen, which its lower entries may not have (a tab changes them in place). */
+  let here: { state: unknown; url: string } = { state: null, url: "" };
+  const keep = () => { here = { state: win.history.state, url: win.location.href }; };
+  const sheetsHere = () => ((win.history.state as Record<string, { sheets?: number } | undefined> | null)?.[MARKER]?.sheets ?? 0);
+  function cover() {
+    const entry = trusted();
+    if (!entry || entry !== active) return;
+    while (pushEntry && entry.sheets < layers.length) { entry.sheets++; pushEntry.call(win.history, merged(win.history.state, entry), ""); }
+    keep(); persist();
+  }
+  /** Before Next and the listeners below hear of it (instrumentation-client.ts calls this first): a step between a screen's
+   *  own entry and its sheets' is no navigation. */
+  function onStep(event: Event) {
+    const landed = trusted(), top = active;
+    let entry = landed;
+    for (let hops = 0; entry?.into && hops < MAX_ENTRIES; hops++) entry = registry.entries.find((item) => item.id === entry!.into) ?? null;
+    if (!entry || !top) return;
+    if (entry !== top) {
+      // Forward onto a screen that was replaced: the one in its place lies above it.
+      if (landed !== entry) { event.stopImmediatePropagation(); win.history.go(1); }
+      return;
+    }
+    event.stopImmediatePropagation();
+    const depth = sheetsHere(), before = top.sheets;
+    top.sheets = depth;
+    replaceEntry?.call(win.history, merged(here.state, top), "", here.url);
+    keep(); persist();
+    // Forward onto a sheet's entry: past it, when there is anything there.
+    if (depth > before) { win.history.go(1); return; }
+    const open = claimedBack === null ? layers.length : 0;
+    // The app's own Back, or a Back no sheet had a use for: go on, to the next sheet's entry or off this screen.
+    if (depth >= open) { win.history.go(open - depth - 1); return; }
+    for (const layer of layers.slice(depth).reverse()) layer.close();
+    // A sheet that stays (its transaction is being sent) stands on an entry again.
+    win.setTimeout(cover, 0);
   }
   // Set only while replaceView changes this screen's own view (a tab): that replace keeps the scroll.
   let keepView = false;
@@ -127,6 +173,7 @@ export function createAppNavigationTracker(win: Window) {
     claimedBack = null;
     returned = restore;
     active = entry;
+    keep();
     pending = entry ? { entry: entry.id, top: restore ? entry.scroll : 0, restore } : null;
     revision++;
     persist();
@@ -139,13 +186,16 @@ export function createAppNavigationTracker(win: Window) {
       const originalPush = history.pushState;
       const originalReplace = history.replaceState;
       let attached = true;
+      pushEntry = originalPush; replaceEntry = originalReplace;
       const initial = trusted() ?? makeEntry(win.location.pathname, null);
+      if (initial) initial.sheets = sheetsHere();
       const restored = trusted() !== null;
       if (initial) originalReplace.call(history, merged(history.state, initial), "");
       // Started again on the same screen (React mounts effects twice in development): not a return.
       const again = !!initial && initial === active && !returned;
       transition(initial, restored);
       if (again) returned = false;
+      cover(); // A sheet that opened with the page was there before this started.
       const change = (push: boolean, data: unknown, unused: string, destination?: string | URL | null) => {
         const original = push ? originalPush : originalReplace;
         if (!attached) return original.call(history, data, unused, destination);
@@ -157,8 +207,10 @@ export function createAppNavigationTracker(win: Window) {
         // Next's insertion effect the outgoing DOM may have been replaced.
         const samePath = current?.pathname === url.pathname;
         const entry = !push && samePath ? current : makeEntry(url.pathname, push ? current?.id ?? null : current?.previous ?? null);
+        // Replaced from a sheet's entry: this screen's own entry still lies under the new one, and stands for it from now on.
+        if (!push && entry && current && entry !== current && current.sheets) { entry.sheets = current.sheets; current.into = entry.id; }
         original.call(history, merged(data, entry), unused, destination);
-        if (!push && entry === active && (sameUrl || keepView)) { persist(); return; }
+        if (!push && entry === active && (sameUrl || keepView)) { keep(); persist(); return; }
         transition(entry, false);
       };
       const push: History["pushState"] = (data, unused, url) => change(true, data, unused, url);
@@ -168,6 +220,7 @@ export function createAppNavigationTracker(win: Window) {
       const onPop = () => {
         const known = trusted();
         const target = known ?? makeEntry(win.location.pathname, null);
+        if (target) target.sheets = sheetsHere();
         if (target && !known) originalReplace.call(history, merged(history.state, target), "");
         transition(target, known !== null);
       };
@@ -175,6 +228,7 @@ export function createAppNavigationTracker(win: Window) {
       const onClick = () => { rememberScroll(); persist(); };
       const onPageHide = () => { rememberScroll(); persist(); };
       const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) transition(trusted(), true); };
+      (win as BackStepWindow).salapiBackStep = onStep;
       win.addEventListener("popstate", onPop);
       win.addEventListener("pagehide", onPageHide);
       win.addEventListener("pageshow", onPageShow);
@@ -188,7 +242,9 @@ export function createAppNavigationTracker(win: Window) {
         // Do not remove a newer wrapper installed by Next or another owner.
         if (history.pushState === push) history.pushState = originalPush;
         if (history.replaceState === replace) history.replaceState = originalReplace;
+        delete (win as BackStepWindow).salapiBackStep;
         win.removeEventListener("popstate", onPop);
+        pushEntry = replaceEntry = undefined;
         win.removeEventListener("pagehide", onPageHide);
         win.removeEventListener("pageshow", onPageShow);
         win.document.removeEventListener("scroll", onScroll, true);
@@ -221,6 +277,23 @@ export function createAppNavigationTracker(win: Window) {
         entry = previous;
       }
       return out;
+    },
+    /** How many history entries lie between here and the nth screen behind it, its sheets' included. */
+    stepsBack(screens: number): number {
+      let steps = 0;
+      let entry = trusted();
+      for (let left = screens; left > 0; left--) {
+        steps += 1 + (entry?.sheets ?? 0);
+        entry = registry.entries.find((item) => item.id === entry?.previous) ?? null;
+      }
+      return steps;
+    },
+    /** A sheet opened over this screen: the phone's Back calls `close`. The answer says that it is closed. */
+    openLayer(close: () => void): () => void {
+      const layer = { close };
+      layers.push(layer);
+      cover();
+      return () => { const at = layers.indexOf(layer); if (at >= 0) layers.splice(at, 1); };
     },
     claimBack(): AppBackDecision {
       // router.back() completes asynchronously. Do not queue another traversal
@@ -256,6 +329,8 @@ function clientTracker() { if (typeof window === "undefined") return undefined; 
 export function installAppNavigation() { return clientTracker()?.start() ?? (() => {}); }
 export function canGoBackInApp() { return clientTracker()?.canGoBack() ?? false; }
 export function appHistoryAncestors(): string[] { return clientTracker()?.ancestors() ?? []; }
+export function appHistorySteps(screens: number): number { return clientTracker()?.stepsBack(screens) ?? screens; }
+export function openBackLayer(close: () => void): () => void { return clientTracker()?.openLayer(close) ?? (() => {}); }
 export function claimAppBack(): AppBackDecision { return clientTracker()?.claimBack() ?? "fallback"; }
 export function replaceAppView(url: string) { if (clientTracker()) clientTracker()!.replaceView(url); else window.history.replaceState(null, "", url); }
 export function commitAppNavigation(pathname: string, query: string) { return clientTracker()?.commit(pathname, query) ?? null; }

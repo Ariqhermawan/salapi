@@ -52,7 +52,7 @@ function database(failInsert: string[] = [], missing: string[] = []) {
       not(column: string) { filters.push(row => row[column] !== null && row[column] !== undefined); return builder; },
       order() { return builder; },
       limit(n: number) { limit = n; return builder; },
-      async maybeSingle() { const { data } = run(); return { data: (data as Row[] | null)?.[0] ?? null, error: null }; },
+      async maybeSingle() { if (missing.includes(table)) return { data: null, error: { code: "42P01" } }; const { data } = run(); return { data: (data as Row[] | null)?.[0] ?? null, error: null }; },
       then(resolve: (value: unknown) => void) { resolve(missing.includes(table) ? { data: null, error: { code: "42P01" } } : run()); },
     };
     return builder;
@@ -212,6 +212,9 @@ test("deploy order: before the migration, Send keeps working without a receipt; 
   await early.api.finishSendReceipt(started, { ok: false, pending: true });
   assert.equal(early.calls.after, 0, "nothing to reconcile");
   assert.deepEqual({ ...(await early.api.reconcileUnresolvedSendReceipts(25)) }, { checked: 0, changed: 0, ok: true });
+  // A receipt that cannot be read is never "no receipt", which Send takes for "nothing was sent".
+  await assert.rejects(early.api.checkOwnSendReceipt(intentId, owner, golden.plain.source), /could not be read/);
+  await assert.rejects(early.api.latestUnresolvedSendReceipt(owner, golden.plain.source), /could not be read/);
   // A table that exists but cannot be written is not a deploy-order gap: nothing is submitted.
   const broken = server({ failInsert: ["wallet_send_receipts"] });
   await assert.rejects(broken.api.beginSendReceipt("isolated", golden.plain.preparedXdr, call, review), /No transaction was submitted/);

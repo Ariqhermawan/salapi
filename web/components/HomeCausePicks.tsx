@@ -40,6 +40,7 @@ import { useMarketPrices } from "@/components/MarketPricesProvider";
 import { useCatalogDollarsOnly } from "@/components/XlmDisplayProvider";
 import { validateMarketPrices } from "@/lib/market-prices";
 import { causePeekAmounts, causeToGo } from "@/lib/ui/cause-amounts";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -230,6 +231,8 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
   const [trigger, mount] = useState<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const toggle = (next: boolean) => { setOpen(next); if (!next) setQuery(""); };
+  useBackCloses(open, () => toggle(false));
   const placement = open ? menuPlace(trigger) : undefined;
   const label = (name: string) => copy(name === "All" ? "All categories" : name);
   const match = query.trim().toLocaleLowerCase();
@@ -237,7 +240,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
 
   return <>
     <div className={styles.categorySlot} data-look={look}>
-      <Popover.Root open={open} onOpenChange={next => { setOpen(next); if (!next) setQuery(""); }}>
+      <Popover.Root open={open} onOpenChange={toggle}>
         <Popover.Trigger ref={mount} className={styles.categoryButton} data-all={value === "All" || undefined} aria-label={value === "All" ? copy("Search categories") : copy("Category: {category}. Change").replace("{category}", label(value))}>
           {/* Causes has its own search field, so the chip there wears the All categories mark instead of a second magnifier. */}
           {value === "All" && look === "pill" ? <RiSearchLine size={16} aria-hidden="true" /> : <CategoryArt name={value} size={look === "chip" ? 20 : 18} />}
@@ -256,7 +259,7 @@ export function CategoryPicker({ categories, value, onChange, copy, look = "pill
             </div>
             {visible.length > 0 ? <div className={styles.categoryGrid} role="radiogroup" aria-label={copy("Cause categories")}>
               {visible.map(name => <button type="button" role="radio" key={name} aria-checked={value === name}
-                className={styles.categoryCell} onClick={() => { onChange(name); setOpen(false); setQuery(""); }}>
+                className={styles.categoryCell} onClick={() => { onChange(name); toggle(false); }}>
                 <span className={styles.categoryArt}><CategoryArt name={name} /></span>{label(name)}
               </button>)}
             </div> : <p className={styles.noMatch} role="status">{copy("No category matches “{search}”.").replace("{search}", query.trim())}</p>}

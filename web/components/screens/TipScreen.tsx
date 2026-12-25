@@ -193,6 +193,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
   const moneyHelps = usdcMode ? usdcGap?.reason === "balance" || usdcGap?.reason === "no_trustline" : !!xlmGap;
   const addMoney = useAddMoney(() => typed.carried, usdcMode && units !== null && usdcLine ? units - (usableUsdc ?? 0n) : null);
   const valid = units !== null && units > 0n && !belowMinimum && !tooLarge && !gapLine && !walletEmpty && (usdcMode || freshQuote !== null);
+  const canReview = !pending && valid && mineChecked && ownerChecked && !balanceChecking;
   const self = mine === handle;
   // The web version on a computer (owner, 16 Dec 2026; the #462 login note): Tip reads in two columns as Send does
   // (#460), the share card a tip makes on the left and the form, then Review, on the right under its steps. Sending,
@@ -504,7 +505,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
           : harnessBalance === null ? <AvailableWalletBalance headless marketPrices={prices} onBalance={captureBalance} onChecking={setBalanceChecking} /> : null}
         {walletEmpty ? <Card><EmptyState art="wallet" small title={c("Your wallet is empty")} line={c("Add money to tip.")} /></Card>
           : <AmountCard id="tip-amount" label={c("Amount · USD").replace("USD", typed.code)} regionLabel={c("Amount")} text={typed.text} onChange={editAmount}
-            symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)}
+            symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)} onGo={canReview ? () => reviewTip() : null}
             presets={presets} presetsLabel={c("Quick amounts")} invalid={belowMinimum || !!gapLine || undefined}
             sub={<>
               <span className={kit.block} data-available="">{usdcMode ? usableUsdc !== null ? <MoneyLine line={c("Available {amount}", { amount: MONEY_SLOT })} value={formatUsdcAvailable(usableUsdc)} checking={balanceChecking} /> : null
@@ -526,7 +527,7 @@ export default function TipScreen({ handle, address, sendAsset = "XLM", harnessB
     </div>
     {!unresolved && !self && !tipsUnavailable ? <CtaBar>
       {walletEmpty ? <WalletButton chevron onClick={addMoney}>{c("Add money")}</WalletButton>
-        : <WalletButton chevron disabled={pending || !valid || !mineChecked || !ownerChecked || balanceChecking} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
+        : <WalletButton chevron disabled={!canReview} busy={pending && !review} onClick={() => reviewTip()}>{c("Review tip")}</WalletButton>}
     </CtaBar> : null}
   </div>;
 }

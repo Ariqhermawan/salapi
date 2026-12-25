@@ -205,7 +205,7 @@ function Amount({ kind, currency, next, need, standing, path, balance, web, lost
     {web ? <WebRampPanel kind={kind} step={review ? 2 : 1}>{pair}</WebRampPanel> : null}
     <OpenOrder order={standing} next={next} refused={stands} ref={box} />
     <AmountCard id="ramp-amount" text={typed.text} onChange={text => { setFitting(false); typed.edit(text); setProblem(null); }} presets={presets} presetsLabel={c("Quick amounts")}
-      regionLabel={c(withdraw ? "Amount you withdraw" : "Amount you pay")} symbol={typed.symbol} local={typed.local} still={still} accept={text => typed.accepts(text, isAmountDraft)} invalid={!!wrong}
+      regionLabel={c(withdraw ? "Amount you withdraw" : "Amount you pay")} symbol={typed.symbol} local={typed.local} still={still} accept={text => typed.accepts(text, isAmountDraft)} invalid={!!wrong} onGo={ready && !lost ? () => void ask() : null}
       label={!withdraw ? c("Amount you pay") : available !== null ? <MoneyLine line={c("Withdraw from {amount}", { amount: MONEY_SLOT })} value={dollars(available)} checking={checking} /> : c("Amount you withdraw")}
       sub={<>{wrong ? <span className={css.error} role="alert">{wrong}</span>
         : !withdraw && typed.needsRate ? <TypeInRow typed={typed} units={units} onFlip={() => { setFitting(false); typed.flip(); }} />

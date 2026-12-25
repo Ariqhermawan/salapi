@@ -6,6 +6,7 @@ import { useT } from "@/components/I18nProvider";
 import { accountParityCopy } from "@/lib/i18n/account-parity";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import type { Locale } from "@/lib/i18n/config";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import styles from "./HomeLanguageMenu.module.css";
 
 /** The four languages in the K8 board's order, named as the board names them, with the landing's short codes (its
@@ -54,6 +55,7 @@ export default function HomeLanguageMenu() {
   const pill = useRef<HTMLButtonElement>(null);
   const current = HOME_LANGUAGES.find(language => language.code === locale) ?? HOME_LANGUAGES[0];
   const title = accountParityCopy(locale).language;
+  useBackCloses(open, () => { setOpen(false); pill.current?.focus({ preventScroll: true }); });
 
   useEffect(() => {
     if (!open) return;

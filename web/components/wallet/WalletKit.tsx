@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type
 import { createPortal } from "react-dom";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiCheckLine, RiCloseLine, RiFileCopyLine, RiInformationFill, RiTimeLine } from "@remixicon/react";
 import { useExitDelay } from "@/lib/ui/useExitDelay";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useWebView } from "@/components/WebView";
 import styles from "./WalletKit.module.css";
 
@@ -239,18 +240,20 @@ export function Doodle({ variant = "short" }: { variant?: "short" | "success" })
  *  `footer` is held at the bottom while the rest scrolls, so a long sheet always shows its button; `closeLabel` adds
  *  a close button beside the title. Without them the sheet is drawn as before.
  *  Its button lies where the one that opened it was: a tap too soon does nothing (usePressGuard), also after another `step`
- *  (or title).
+ *  (or title). The title takes the focus as it opens: no button does, so a second Enter neither approves nor closes.
  *  `returnTo` takes the focus after it closed when it is there (what went wrong), else the button that opened it does. */
 export function WalletSheet({ open, title, onClose, children, closeDisabled, labelledBy, footer, closeLabel, step, returnTo }: { open: boolean; title: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; labelledBy?: string; footer?: ReactNode; closeLabel?: string; step?: string; returnTo?: RefObject<HTMLElement | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const backdrop = useRef(false);
   const closer = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const mounted = useExitDelay(open);
   const [shown, setShown] = useState({ title, children, footer, step });
   if (open && (shown.title !== title || shown.children !== children || shown.footer !== footer || shown.step !== step)) setShown({ title, children, footer, step });
   const content = open ? { title, children, footer, step } : shown, page = content.step ?? content.title;
   const titleId = labelledBy ?? `wallet-sheet-${content.title.replace(/\W+/g, "-").toLowerCase()}`;
   const guard = usePressGuard(dialog, open, page, closer);
+  useBackCloses(open, () => { if (!closeDisabled) onClose(); }, true);
   useEffect(() => {
     const node = dialog.current;
     if (!mounted || !node) return;
@@ -267,6 +270,7 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
     align();
     window.addEventListener("resize", align);
     if (!node.open) node.showModal();
+    heading.current?.focus({ preventScroll: true });
     return () => {
       window.removeEventListener("resize", align);
       if (node.open) node.close();
@@ -288,9 +292,9 @@ export function WalletSheet({ open, title, onClose, children, closeDisabled, lab
     <div className={styles.sheetBody} data-pinned={content.footer ? "" : undefined}>
       <span className={styles.sheetHandle} aria-hidden />
       {closeLabel ? <div className={styles.sheetHead}>
-        <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>
+        <h2 ref={heading} id={titleId} tabIndex={-1} className={styles.sheetTitle}>{content.title}</h2>
         <button ref={closer} type="button" className={styles.sheetClose} aria-label={closeLabel} disabled={closeDisabled} onClick={onClose}><RiCloseLine size={20} aria-hidden /></button>
-      </div> : <h2 id={titleId} className={styles.sheetTitle}>{content.title}</h2>}
+      </div> : <h2 ref={heading} id={titleId} tabIndex={-1} className={styles.sheetTitle}>{content.title}</h2>}
       {content.footer ? <>
         {/* Another step starts at its top. */}
         <div key={page} className={styles.sheetScroll}>{content.children}</div>

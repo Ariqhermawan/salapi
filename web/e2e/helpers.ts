@@ -17,6 +17,12 @@ export async function openDonate(page: Page, path: string) {
   await page.waitForFunction(() => !document.querySelector("[data-testid=donate-loading], [hidden][id^=\"S:\"]")
     && Object.keys([...document.querySelectorAll("#app-content button")].at(-1) ?? {}).some(key => key.startsWith("__reactProps")));
 }
+/** An iPhone's Back with a sheet open (lib/ui/useBackCloses.ts), from when the sheet stands on its history entry: just after the page
+ *  has loaded that is a moment after it is seen, sooner than a person can press. */
+export async function sheetBack(page: Page) {
+  await page.waitForFunction(() => (history.state as { __salapiNavigation?: { sheets?: number } } | null)?.__salapiNavigation?.sheets);
+  await page.evaluate(() => history.back());
+}
 /** Donate, from when a press on it counts. */
 export const readyDonate = (scope: Page | Locator | FrameLocator) => scope.locator("[data-ready] > [data-testid$='-confirm-donation']");
 

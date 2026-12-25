@@ -50,13 +50,18 @@ import { useWebView } from "@/components/WebView";
 import WebSendPreview, { WebSendSteps, previewAmount } from "@/components/web/WebSendPreview";
 import MoneyFlow, { MONEY_SLOT, MoneyLine } from "@/components/ui/MoneyFlow";
 import { passkeyApprovalMessage, startPasskeyApproval, usePasskeyCustody } from "@/lib/passkey-approval";
+import { sessionCookieOwner } from "@/lib/ui/session-owner";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 
 const QUICK: Record<Locale, string[]> = { en: ["2", "5", "10", "20"], tl: ["100", "500", "1000", "2000"], id: ["20000", "50000", "100000", "200000"], vi: ["50000", "100000", "200000", "500000"] };
 const MAX_TRANSFER_STROOPS = pesosToStroopsExact("1000000000")!;
 const UNRESOLVED_SEND_KEY = "salapi:testnet:unresolved-send:v1";
-/** An unresolved send: its hash once known, and its server receipt (D4), which survives this tab, a sign-out and another
- *  device. Stored as "unknown", "<hash>" or "<hash>:<receipt id>". */
+/** An unresolved send: its hash once known, and its review, whose server receipt (D4) survives this tab, a sign-out and
+ *  another device. Stored as "unknown:<review id>", "<hash>" or "<hash>:<review id>", and as "unknown" by earlier versions. */
 type UnresolvedSend = { hash: string | null; receiptId?: string | null };
+/** Every account keeps its own: who signs in after it in this tab gets the form, and it gets its check back later. Without
+ *  a known account, and for what earlier versions stored, it is the key alone. */
+const unresolvedSendKey = () => { const owner = sessionCookieOwner(); return owner ? `${UNRESOLVED_SEND_KEY}:${owner}` : UNRESOLVED_SEND_KEY; };
 const RECEIPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** An XLM review keeps its quoted stroops and USD estimate; a USDC review is exact units ("$" is one USDC), no estimate. */
 type ReviewedAmount = { asset?: undefined; amountStroops: string; usdEstimate: string | null }
@@ -95,16 +100,20 @@ function usdcGapFor(units: bigint, usdc: UsdcSpendingBalance, xlm: AvailableBala
   } catch { return null; }
 }
 
+function readUnresolvedSend(stored: string | null): UnresolvedSend | null {
+  const [sent, receiptId] = (stored ?? "").split(":");
+  if (sent !== "unknown" && !/^[a-f0-9]{64}$/.test(sent)) return null;
+  const hash = sent === "unknown" ? null : sent;
+  return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
+}
 function storedUnresolvedSend(): UnresolvedSend | null {
   if (isLocalPreview || typeof window === "undefined") return null;
-  try {
-    const value = sessionStorage.getItem(UNRESOLVED_SEND_KEY);
-    if (value === "unknown") return { hash: null };
-    const [hash, receiptId] = (value ?? "").split(":");
-    if (!/^[a-f0-9]{64}$/.test(hash)) return null;
-    return receiptId && RECEIPT_ID.test(receiptId) ? { hash, receiptId } : { hash };
-  } catch { return null; }
+  try { return readUnresolvedSend(sessionStorage.getItem(unresolvedSendKey()) ?? sessionStorage.getItem(UNRESOLVED_SEND_KEY)); }
+  catch { return null; }
 }
+/** The same transfer: by its hash once both name one, else by its review. */
+const sameSend = (a: UnresolvedSend, b: UnresolvedSend) =>
+  !(a.hash && b.hash) && (a.receiptId || b.receiptId) ? a.receiptId === b.receiptId : a.hash === b.hash;
 
 export default function SendScreen({ initialTo, harnessBalance = null, sendAsset = "XLM", harnessUsdc = null, networkFeeSponsored = false, initialSpending = null }: {
   initialTo?: string;
@@ -179,6 +188,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   const [sharing, setSharing] = useState(false);
   const [unresolved, setUnresolved] = useState<UnresolvedSend | null>(null);
   const unresolvedRef = useRef<UnresolvedSend | null>(null);
+  /** The account that is signed in and the review of a marker that is not its own (the server says so): it stays for the
+   *  account that made it, and locks nothing until that account is back, also in this same open screen. */
+  const foreignSend = useRef<string | null>(null);
+  const forAccount = (receiptId: string) => `${sessionCookieOwner()}:${receiptId}`;
+  const savedSend = () => { const saved = storedUnresolvedSend(); return saved?.receiptId && forAccount(saved.receiptId) === foreignSend.current ? null : saved; };
   const reviewDialog = useRef<HTMLDialogElement>(null), reviewDock = useRef<HTMLDivElement>(null);
   const closeReview = useRef<HTMLButtonElement>(null);
   const amountInput = useRef<HTMLInputElement>(null);
@@ -329,12 +343,28 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [clean, canSuggest]);
 
+  const canReview = !pending && valid && !balanceChecking;
   function discardRecipient() {
     const intentId = recipient?.intentId;
     lookupVersion.current++;
     setRecipient(null);
     setIdentity(null);
     if (intentId) void cancelUsernameSend(intentId);
+  }
+  // Never while the transfer is being sent.
+  useBackCloses(reviewOpen, () => { if (!pending && !submitting.current) discardRecipient(); }, true);
+
+  /** D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server receipt,
+   *  so it is checked before anything new is sent. */
+  function restoreUnresolved() {
+    void unresolvedSendReceipt().then(found => {
+      const current = unresolvedRef.current;
+      // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
+      if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
+        || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
+      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
+      if (retainUnresolved({ hash: found.hash, receiptId: found.receiptId })) setErr("");
+    }).catch(() => undefined);
   }
 
   useEffect(() => {
@@ -349,16 +379,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     // Restore browser-only session state after hydration, never in SSR output.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnresolved(saved);
-    // D4: a send left unresolved in another tab, before a sign-out or on another device is restored from its server
-    // receipt, so it is checked before anything new is sent.
-    if (!saved?.receiptId) void unresolvedSendReceipt().then(found => {
-      const current = unresolvedRef.current;
-      // Only a well-formed server receipt locks the form; any other answer leaves Send as it is.
-      if (!found || typeof found.hash !== "string" || !/^[a-f0-9]{64}$/.test(found.hash)
-        || typeof found.receiptId !== "string" || !RECEIPT_ID.test(found.receiptId)) return;
-      if (submitting.current || current?.receiptId || (current?.hash && current.hash !== found.hash)) return;
-      retainUnresolved({ hash: found.hash, receiptId: found.receiptId });
-    }).catch(() => undefined);
+    if (!saved?.receiptId) restoreUnresolved();
     myHandle().then(value => {
       const handle = typeof value === "string" && RECIPIENT_USERNAME_PATTERN.test(value) ? value : null;
       setMine(handle);
@@ -368,6 +389,17 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     const requestVersion = lookupVersion;
     return () => { requestVersion.current++; };
   }, []);
+
+  // A send whose answer was lost: the server is asked about exactly that review (of an earlier version's marker: about this
+  // wallet's last ones) as Send opens, and again once the connection is back. While it is being sent, or already asked
+  // about, checkSubmitted does nothing.
+  useEffect(() => {
+    if (!unresolved || unresolved.hash) return;
+    checkSubmitted();
+    window.addEventListener("online", checkSubmitted);
+    return () => window.removeEventListener("online", checkSubmitted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new function on every render, which reads its state from refs
+  }, [unresolved]);
 
   useEffect(() => {
     if (isLocalPreview || !recipient) return;
@@ -427,9 +459,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     if (isLocalPreview) return false;
     if (typeof window !== "undefined") {
       try {
-        const stored = value.hash ? (value.receiptId ? `${value.hash}:${value.receiptId}` : value.hash) : "unknown";
-        sessionStorage.setItem(UNRESOLVED_SEND_KEY, stored);
-        if (sessionStorage.getItem(UNRESOLVED_SEND_KEY) !== stored) return false;
+        const stored = `${value.hash ?? "unknown"}${value.receiptId ? `:${value.receiptId}` : ""}`;
+        const key = unresolvedSendKey();
+        sessionStorage.setItem(key, stored);
+        if (sessionStorage.getItem(key) !== stored) return false;
       } catch { return false; }
     }
     unresolvedRef.current = value;
@@ -437,10 +470,19 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     return true;
   }
 
+  /** Settles this screen's transfer. A marker of another one stays: a later Send's, or another account's. */
   function clearUnresolved() {
+    const settled = unresolvedRef.current;
     unresolvedRef.current = null;
     setUnresolved(null);
-    try { if (typeof window !== "undefined") sessionStorage.removeItem(UNRESOLVED_SEND_KEY); } catch { /* a stale lock is safer than a retry */ }
+    try {
+      if (typeof window === "undefined" || !settled) return;
+      for (const key of new Set([unresolvedSendKey(), UNRESOLVED_SEND_KEY])) {
+        const stored = sessionStorage.getItem(key), kept = readUnresolvedSend(stored);
+        // The bare "unknown" of an earlier version names no transfer: any answer settles it.
+        if (kept && (sameSend(kept, settled) || stored === "unknown")) sessionStorage.removeItem(key);
+      }
+    } catch { /* a stale lock is safer than a retry */ }
   }
 
   function editAmount(value: string) {
@@ -453,7 +495,9 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
   }
 
   function reviewTransfer() {
-    if (!valid || units === null || pending || balanceChecking || unresolvedRef.current || storedUnresolvedSend()) return;
+    if (!valid || units === null || pending || balanceChecking || unresolvedRef.current) return;
+    const saved = savedSend();
+    if (saved) { unresolvedRef.current = saved; setUnresolved(saved); return; }
     const checkedQuote = validateMarketPrices(prices);
     // USDC needs no quote: "$" is one USDC, so no stale or missing CoinGecko price can hold a USDC Send back.
     if (!isLocalPreview && !usdcMode && checkedQuote.status !== "fresh") {
@@ -544,6 +588,11 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
 
   function doSend() {
     if (!recipient || submitting.current || unresolvedRef.current || balanceChecking) return;
+    // Known to be offline: said here, before the marker below could lock Send over a transfer that never left the phone.
+    if (!isLocalPreview && typeof navigator !== "undefined" && navigator.onLine === false) {
+      setErr(m("You're offline, so nothing was sent. Reconnect, then tap Send again."));
+      return;
+    }
     // Past its time (the refresh failed, a phone that slept): never sent. A fresh one is prepared for the person to send.
     if (recipient.asset === "USDC" && reviewStale(recipient.askedAt)) {
       const request = lookupVersion.current;
@@ -565,11 +614,12 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       void refresh(true);
       return;
     }
-    const saved = storedUnresolvedSend();
+    const saved = savedSend();
     if (saved) { unresolvedRef.current = saved; setUnresolved(saved); return; }
     // Save an uncertainty marker before the server call, so a reload or lost
     // response cannot quietly turn an in-flight send into a fresh confirmation.
-    if (!isLocalPreview && !retainUnresolved({ hash: null })) {
+    // It names the review, which is what the server answers about afterwards.
+    if (!isLocalPreview && !retainUnresolved({ hash: null, receiptId: recipient.intentId })) {
       setErr(m("Browser storage is unavailable. Sending is blocked because an unfinished transaction could not be retained safely."));
       return;
     }
@@ -578,6 +628,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     submitting.current = true;
     setTransferPhase("send");
     start(async () => {
+      let lost = false;
       setErr("");
       try {
         if (isLocalPreview && recipient.asset !== "USDC") {
@@ -613,7 +664,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
             amount: { amountStroops: r.amountStroops, usdEstimate: recipient.usdEstimate } });
         } else if ("pending" in r && r.pending) {
           // If updating storage fails, the existing 'unknown' marker remains.
-          const pendingSend = { hash: r.hash, receiptId: r.receiptId };
+          const pendingSend = { hash: r.hash, receiptId: r.receiptId ?? (r.hash ? null : recipient.intentId) };
           if (!retainUnresolved(pendingSend)) {
             unresolvedRef.current = pendingSend;
             setUnresolved(pendingSend);
@@ -626,26 +677,37 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           // USDC rejected at submit: the reread names the USDC limit, the XLM fee or the recipient's trustline.
           clearUnresolved(); setRecipient(null); keepUsdcShortfall(r, recipient.fieldText, recipient.username);
         } else { clearUnresolved(); setRecipient(null); setErr(r.error); if (isSendAssetChanged(r)) router.refresh(); }
-      } catch { setRecipient(null); setErr(m("The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.")); }
+      } catch { lost = true; setRecipient(null); setErr(m("The response was lost. Do not submit again. Verify the transaction in your wallet history; its hash was not received by this browser.")); }
       finally { submitting.current = false; setTransferPhase(null); }
+      if (lost) checkSubmitted();
     });
   }
 
   function checkSubmitted() {
     const hash = unresolvedRef.current?.hash;
     const receiptId = unresolvedRef.current?.receiptId;
-    if (!hash || submitting.current || isLocalPreview) return;
+    const asker = receiptId ? forAccount(receiptId) : null;
+    if (!unresolvedRef.current || submitting.current || isLocalPreview) return;
     submitting.current = true;
     setTransferPhase("check");
     start(async () => {
       try {
         // D4: a send with a server receipt is checked by that receipt (owner-scoped, verified against the review).
-        const result = receiptId ? await checkSendReceipt(receiptId) : await checkSubmittedTransfer(hash);
+        const result = hash && !receiptId ? await checkSubmittedTransfer(hash) : await checkSendReceipt(receiptId ?? null);
         if (result.ok) {
           clearUnresolved();
-          setDone({ link: result.link, hash, confirmedAt: Date.now(), statusOnly: true });
+          setDone({ link: result.link, hash: result.hash, confirmedAt: Date.now(), statusOnly: true });
           setErr("");
-        } else if ("pending" in result && result.pending) setErr(result.error);
+        } else if ("pending" in result && result.pending) {
+          // Found, and still to be confirmed: its hash was the part that got lost.
+          const kept = storedUnresolvedSend();
+          if (!hash && result.hash && (!kept || sameSend(kept, { hash: null, receiptId }))) retainUnresolved({ hash: result.hash, receiptId: receiptId ?? ("receiptId" in result && typeof result.receiptId === "string" ? result.receiptId : null) });
+          setErr(result.error);
+        }
+        else if ("foreign" in result) {
+          foreignSend.current = receiptId ? asker : null; unresolvedRef.current = null; setUnresolved(null); setRecipient(null); setErr(result.error);
+          restoreUnresolved(); // This account may have one of its own.
+        }
         else if ("expired" in result && result.expired) { clearUnresolved(); setRecipient(null); setErr(m("This transaction expired before it reached Testnet. Nothing was sent.")); }
         else { clearUnresolved(); setRecipient(null); setErr(result.error); }
       } catch { setErr(m("The status check is unavailable. The original transaction remains unresolved; do not submit again.")); }
@@ -667,6 +729,10 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
     try { await navigator.clipboard.writeText(text); setShareStatus(w("Receipt copied")); }
     catch { setShareStatus(w("Couldn’t copy the receipt")); }
   }
+
+  // On a short phone a message under the form began behind the pinned button.
+  const errorLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (err) errorLine.current?.scrollIntoView({ block: "nearest" }); }, [err, reviewOpen]);
 
   useEffect(() => {
     if (!shareStatus) return;
@@ -802,14 +868,14 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
       </> : <div className={styles.content}>
         {unresolved ? <>
           <article className={styles.ticket} aria-label={m("Unresolved Testnet submission")}>
-            <p role="status">{unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>
+            <p role="status">{unresolved.receiptId && !unresolved.hash ? m("The connection dropped before Salapi could answer. Check this transfer before you send again.") : unresolved.hash ? m("This signed transaction may already have been accepted. Check only this hash; do not send it again.") : m("This browser did not receive a transaction hash. Do not send again until the original attempt has been verified in your wallet history.")}</p>
             {unresolved.hash ? <>
               <dl className={styles.details}><div className={styles.addressRow}><dt>{m("Transaction hash")}</dt><dd className={styles.address}>{unresolved.hash}</dd></div></dl>
               <a className={styles.explorerLink} href={`https://stellar.expert/explorer/testnet/tx/${unresolved.hash}`} target="_blank" rel="noopener noreferrer">{m("View submitted transaction ↗")}</a>
             </> : null}
           </article>
           <div className={styles.actions}>
-            {unresolved.hash ? <Btn kind="primary" disabled={pending} loading={pending} onClick={checkSubmitted}>{m("Check submitted transaction")}</Btn> : null}
+            <Btn kind="primary" disabled={pending} loading={pending} onClick={checkSubmitted}>{m("Check submitted transaction")}</Btn>
             <Btn kind="ghost" size="md" onClick={() => router.push("/activity")}>{m("Open wallet history")}</Btn>
           </div>
           <p className={styles.notice}>{m("Only a confirmed failure unlocks another attempt. This session stores an unresolved hash or status marker, never payment or identity credentials.")}</p>
@@ -871,7 +937,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
               <EmptyState art="wallet" small title={walletEmpty ? m("Your wallet is empty") : m("Your balance is under $1")}
                 line={walletEmpty ? m("Add money to send it to someone.") : m("Transfers start at $1. Add money to send.")} />
             </Card> : <AmountCard id="send-amount" label={`${m("Amount ·")} ${typed.code}`} regionLabel={m("Amount")} text={amount} onChange={editAmount}
-              symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)}
+              symbol={typed.symbol} local={typed.local} accept={text => typed.accepts(text, isAmountDraft)} onGo={canReview ? reviewTransfer : null}
               presets={presets} presetsLabel={m("Quick amounts")} invalid={belowMinimum || insufficient || undefined}
               sub={usdcMode ? <>
                 {/* USDC: what can be sent in exact dollars, always in view; no XLM equivalent. With a Currency setting (K10)
@@ -910,11 +976,13 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           </section>}
           {showingForm ? <CtaBar>
             {walletBelowMinimum ? <WalletButton chevron onClick={addMoney}>{m("Add money")}</WalletButton>
-              : <WalletButton chevron disabled={pending || !valid || balanceChecking} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
+              : <WalletButton chevron disabled={!canReview} busy={pending && !reviewOpen} onClick={reviewTransfer}>{m("Review transfer")}</WalletButton>}
           </CtaBar> : null}
           {review ? (
             <dialog ref={reviewDialog} className={`${styles.reviewDialog} sl-sheet-dialog`} aria-labelledby={reviewTitle} data-closing={reviewOpen ? undefined : ""}
               onCancel={event => { event.preventDefault(); if (reviewOpen && !pending && !submitting.current) discardRecipient(); }}
+              // Chrome closes a dialog on a second Back in a row whatever onCancel says (WalletSheet).
+              onClose={() => { if (!reviewOpen || reviewDialog.current?.open !== false) return; if (pending || submitting.current) reviewDialog.current.showModal(); else discardRecipient(); }}
               onClick={event => {
                 if (!reviewOpen || event.target !== event.currentTarget || pending || submitting.current) return;
                 const rect = event.currentTarget.getBoundingClientRect();
@@ -987,7 +1055,7 @@ export default function SendScreen({ initialTo, harnessBalance = null, sendAsset
           ) : null}
         </>}
       </div>}
-      {err && !reviewOpen ? <p role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
+      {err && !reviewOpen ? <p ref={errorLine} role="alert" className={styles.error}>{balanceMessage(locale, moneyMessage(locale, err))}</p> : null}
     </div>
   );
 }

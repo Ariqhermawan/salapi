@@ -12,6 +12,7 @@ import { moneyCopy } from "@/lib/i18n/revamp-money";
 import { activityCopy, activityEstimateLabel } from "@/lib/i18n/wallet-activity";
 import { receiptCopy, valueDate } from "@/lib/i18n/activity-receipts";
 import { SALAPI_GRANT_SENDER } from "@/lib/activity-receipt";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import {
   activityAmountParts,
   activityAmountText,
@@ -62,6 +63,7 @@ export default function ActivityReceiptSheet({ receipt, address, identities, loc
   // receipt has no network-fee line, payer or fee receipt (as the USDC Send receipt). A viewer on XLM reads as before.
   const usdcViewer = useXlmDollarsOnly();
   const showFee = !usdcViewer;
+  useBackCloses(open, onClose, true);
 
   useEffect(() => {
     const node = dialog.current;

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
+import { sheetBack } from "./helpers";
 
 test.beforeEach(({ baseURL }) => {
   test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname),
@@ -133,6 +134,37 @@ test("live Cause cards use verified catalog data, market estimates, and their de
   await expect(page).toHaveURL(/\/causes\?s=Awaiting\+proof$/);
   await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /A community library in Jakarta/ })).toHaveCount(0);
+});
+
+// The phone's Back (lib/ui/useBackCloses.ts) as on an iPhone. It left Causes with a list or a menu open.
+test("Back closes the category list and the status menu, and what was picked in them leaves nothing for Back to do twice", async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { CloseWatcher?: unknown }).CloseWatcher; });
+  await page.route("**/api/market-prices", route => route.fulfill({ json: { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }));
+  await catalogRoute(page, [], [catalogCause("1", "A community library in Jakarta", "Education", "Funding"),
+    catalogCause("2", "Flood relief kits for Bekasi", "Disaster relief", "AwaitingProof")]);
+  await page.goto("/learn");
+  await page.goto("/causes");
+  const categories = page.getByRole("button", { name: "Search categories", exact: true }), find = page.getByRole("searchbox", { name: "Search categories", exact: true });
+  await categories.click();
+  await find.fill("dis");
+  await sheetBack(page);
+  await expect(find).toHaveCount(0);
+  const status = page.getByRole("button", { name: "Status: Status", exact: true }), menu = page.getByRole("menuitemradio");
+  await status.click();
+  await expect(menu.first()).toBeVisible();
+  await sheetBack(page);
+  await expect(menu).toHaveCount(0);
+  await expect(page).toHaveURL(/\/causes$/);
+  await status.click();
+  await page.getByRole("menuitemradio", { name: /awaiting proof/i }).click();
+  await expect(page).toHaveURL(/\/causes\?s=Awaiting\+proof$/);
+  await categories.click();
+  await expect(find).toHaveValue("");
+  await page.getByRole("radio", { name: "Disaster relief", exact: true }).click();
+  await expect(page).toHaveURL(/c=Disaster\+relief/);
+  await expect(page.getByRole("link", { name: /Flood relief kits for Bekasi/ }).first()).toBeVisible();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/learn$/);
 });
 
 test("live Causes includes a published v2 cause and opens its v2 detail route", async ({ page }) => {

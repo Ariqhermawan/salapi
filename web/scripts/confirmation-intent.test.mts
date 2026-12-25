@@ -13,6 +13,7 @@ function setup() {
   let identity = { ok: true as const, ownerId: owner, address: wallet };
   const rows = new Map<string, Record<string, unknown>>();
   let nextId = 1;
+  let failing = false;
   class TestDate extends Date {
     constructor(value?: string | number) { super(value === undefined ? now : value); }
     static now() { return now; }
@@ -21,8 +22,17 @@ function setup() {
     from(table: string) {
       assert.equal(table, "wallet_confirmation_intents");
       return {
-        // The review limit's count (scripts/saved-row-limits.test.mts).
-        select: () => ({ eq: () => ({ gt: async () => ({ count: rows.size, error: null }) }) }),
+        // The review limit's count (scripts/saved-row-limits.test.mts), or the rows that match.
+        select: () => {
+          const wanted: [string, unknown][] = [];
+          const query = { eq(column: string, value: unknown) { wanted.push([column, value]); return query; },
+            async gt(column: string, value: string) {
+              if (failing) return { data: null, count: null, error: { message: "Isolated store outage" } };
+              const found = [...rows.values()].filter(row => wanted.every(([name, is]) => row[name] === is));
+              return { count: rows.size, data: found.filter(row => Date.parse(String(row[column])) > Date.parse(value)), error: null };
+            } };
+          return query;
+        },
         insert(values: Record<string, unknown>) {
           const rowId = `00000000-0000-4000-8000-${String(nextId++).padStart(12, "0")}`;
           const normalized = { ...values, expires_at: new Date(String(values.expires_at)).toISOString().replace(".000Z", "+00:00") };
@@ -37,6 +47,7 @@ function setup() {
             gt(column: string, value: unknown) { filters.set(column, { op: "gt", value }); return query; },
             select() { return query; },
             async maybeSingle() {
+              if (failing) return { data: null, error: { message: "Isolated store outage" } };
               const row = rows.get(String(filters.get("id")?.value));
               const matches = row && [...filters].every(([column, filter]) => {
                 if (filter.op === "eq") return row[column] === filter.value;
@@ -64,6 +75,7 @@ function setup() {
     service, primitives, rows,
     setIdentity(value: typeof identity) { identity = value; },
     advance(ms: number) { now += ms; },
+    fail(value: boolean) { failing = value; },
   };
 }
 
@@ -111,6 +123,30 @@ test("expired and cancelled intents cannot be consumed", async () => {
     transactionXdr: "cancelled-xdr", feeStroops: "100" }) as { id: string };
   assert.equal(await env.service.cancelConfirmationIntent(live.id, "campaign_donate"), true);
   await assert.rejects(env.service.consumeConfirmationIntent(live.id, "campaign_donate"), /expired or was already used/);
+});
+
+test("closing a review answers false only when it was read, never when the store failed", async () => {
+  const env = setup();
+  const live = await env.service.createConfirmationIntent({ action: "username_send", payload: { amount: "100" }, transactionXdr: "xdr", feeStroops: "100" }) as { id: string };
+  env.fail(true);
+  await assert.rejects(env.service.cancelConfirmationIntent(live.id, "username_send"), /unavailable/);
+  env.fail(false);
+  assert.equal(await env.service.cancelConfirmationIntent(live.id, "username_send"), true);
+  assert.equal(await env.service.cancelConfirmationIntent(live.id, "username_send"), false);
+});
+
+test("a review can still go out until it is closed, or 10 seconds past its time, and only of its own wallet and kind", async () => {
+  const env = setup(), live = () => env.service.liveConfirmationIntent("username_send", 10_000);
+  const review = async () => (await env.service.createConfirmationIntent({ action: "username_send", payload: { amount: "100" }, transactionXdr: "xdr", feeStroops: "100" }) as { id: string }).id;
+  assert.equal(await live(), false);
+  await env.service.cancelConfirmationIntent(await review(), "username_send"); assert.equal(await live(), false, "closed");
+  const used = await review(); assert.equal(await live(), true, "open");
+  assert.equal(await env.service.liveConfirmationIntent("campaign_donate", 10_000), false);
+  env.setIdentity({ ok: true, ownerId: otherOwner, address: otherWallet }); assert.equal(await live(), false);
+  env.setIdentity({ ok: true, ownerId: owner, address: wallet });
+  await env.service.consumeConfirmationIntent(used, "username_send"); assert.equal(await live(), true, "being sent");
+  env.fail(true); await assert.rejects(live(), /unavailable/); env.fail(false);
+  env.advance(125_000); assert.equal(await live(), true); env.advance(10_000); assert.equal(await live(), false, "past its time");
 });
 
 test("tampered persisted intent is consumed but rejected before any caller can sign it", async () => {
