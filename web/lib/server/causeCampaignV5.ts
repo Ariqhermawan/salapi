@@ -19,7 +19,7 @@ export type VerifiedCauseV5 = {
   attestor: string;
 };
 
-const UNAVAILABLE = "Cause v5 is not available.";
+export const CAUSE_V5_UNAVAILABLE = "Cause v5 is not available.";
 /** The contract's `salapi` and `vault`, which each receive 1% and must differ: two Salapi wallets (Ariq, 24 December 2026: 2%
  *  to Salapi, no Disaster Vault). Both are accounts: unlike a vault contract, each needs its own USDC trustline. */
 const FEE_WALLETS = ["GBNLHGO5OMUC32EQYVU5NQBS5MHTO63VJWZU7UJV4G2R3ZSSLMC47SAT", "GBPAVUXDTD5KM6WI2X4AUQGJA55J5JUPF4UI7LBKVAY4RNNW25LUK5FA"] as const;
@@ -28,7 +28,7 @@ const MAX_U64 = (1n << 64n) - 1n;
 /** The deployment's immutable facts, checked once a minute per instance: its version, token, fee wallets and permit key. */
 const verifiedRead = memoizeSuccessByKey(async (contractId: string): Promise<VerifiedCauseV5> => {
   const deployment = causeDeployment("v5");
-  if (!deployment || deployment.contractId !== contractId) throw new Error(UNAVAILABLE);
+  if (!deployment || deployment.contractId !== contractId) throw new Error(CAUSE_V5_UNAVAILABLE);
   const [version, config] = await Promise.all([readContract(contractId, "version"), readContract(contractId, "config")]);
   if (version !== deployment.version || !Array.isArray(config) || config.length !== 4) throw new Error("Cause v5 deployment is invalid.");
   const [token, vault, salapi, attestor] = config as unknown[];
@@ -41,7 +41,7 @@ const verifiedRead = memoizeSuccessByKey(async (contractId: string): Promise<Ver
 /** The pinned contract; throws while the switch is off, before anything is read. */
 function pinnedCauseV5(): string {
   const contractId = causeDeployment("v5")?.contractId;
-  if (isLocalPreview || causeV5Phase() === "off" || !contractId) throw new Error(UNAVAILABLE);
+  if (isLocalPreview || causeV5Phase() === "off" || !contractId) throw new Error(CAUSE_V5_UNAVAILABLE);
   return contractId;
 }
 

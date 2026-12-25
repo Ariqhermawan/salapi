@@ -6,6 +6,7 @@ import { catalogBrowseDone, causeCatalogListing } from "../lib/cause-v2-catalog.
 import { homeListedCatalogs, readHomeListedCauses, readHomeRecentDonations, readPublicHomeCauses, type HomeCause } from "../lib/home-campaigns.ts";
 import * as savedCauses from "../lib/saved-causes.ts";
 import * as catalogFresh from "../lib/catalog-fresh.ts";
+import { causeCopy } from "../lib/i18n/cause-v42.ts";
 import { giveView } from "../lib/cause-v5-give-preview.ts";
 import { optimizedMediaUrl } from "../lib/ui/optimized-media.ts";
 import { appRequire } from "./app-require.ts";
@@ -461,6 +462,38 @@ function detailRoute(registry: Registry, env: Record<string, string | undefined>
   }, env);
   return { open: (routeId: string) => route.default({ routeId }) as Promise<{ type: unknown; props: Record<string, unknown> }> };
 }
+
+test("a cause that could not be read says so, with a way to try again, on every page of it; one that does not exist stays not found", async () => {
+  const registry = pinnedRegistry();
+  const open = async (unread: boolean) => {
+    const answer = async () => ({ ok: false, error: "", ...(unread ? { unread } : {}) });
+    const app = appRequire({ globals: { process: { env: {} } }, stubs: {
+      "next/navigation": { notFound(): never { throw new Error("not found"); } }, "next/headers": cookies(),
+      "@/lib/server/causeCampaignV1": { publicCauseV1PublishedDetail: answer }, "@/lib/server/causeCampaignV2": { publicCauseV2Detail: answer },
+      "@/lib/server/causeDeployments": registry.causes, "@/lib/server/marketPrices": { async getMarketPrices() { return { status: "unavailable" }; } },
+      "@/lib/server/accountWallet": { readAccountWallet: async () => ({ ok: false, code: "unavailable" }) }, "@/app/actions": { readAccountBalances: async () => null },
+      "@/app/cause-v1-actions": { causeV1SignedInState: async () => null },
+      "@/app/manage/_lib/organizer-server": { requireOrganizerSession: async () => ({ ok: true }) },
+    } });
+    type Page = { default(props: Record<string, unknown>): Promise<{ type: { name: string } }> };
+    const route = (id: string) => ({ params: Promise.resolve({ id }), searchParams: Promise.resolve({}) });
+    const page = (path: string, props: Record<string, unknown>) => app<Page>(path).default(props).then(drawn => drawn.type.name, (error: Error) => error.message);
+    return Promise.all([page("@/app/cause/[id]/page", route("v3-5")), page("@/app/cause/[id]/page", route("v1-5")),
+      page("@/components/screens/CauseV2DetailRoute", { routeId: "v3-5" }), page("@/components/screens/CauseV2DonationRoute", { routeId: "v3-5", step: "amount" }),
+      page("@/components/screens/CauseV1DonationRoute", { id: "v1-5", step: "success" }), page("@/app/manage/[id]/[[...parts]]/page", route("v3-5"))]);
+  };
+  assert.deepEqual(await open(true), [...Array(5).fill("CauseUnread"), "CauseV5Unreadable"]);
+  assert.deepEqual(await open(false), Array(6).fill("not found"));
+
+  // What it says, in the four languages, and that "Try again" reads the page again.
+  const screen = source("../components/CauseMissing.tsx");
+  assert.match(screen, /testId="cause-unread"[^]*onClick=\{\(\) => startReading\(\(\) => router\.refresh\(\)\)\}/);
+  for (const phrase of ["This cause can't be loaded right now", "Try again in a moment.", "Try again"] as const) {
+    assert.ok(screen.includes(`t("${phrase}")`), phrase);
+    const said = (["en", "tl", "id", "vi"] as const).map(locale => causeCopy(locale)(phrase));
+    assert.deepEqual([said[0], new Set(said).size], [phrase, 4]);
+  }
+});
 
 const now = 2_000_000;
 const contractId = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4";

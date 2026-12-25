@@ -64,6 +64,12 @@ export function causeHasRoom(routeId: string, netTotal: string, goal: string): b
   return causeV5RouteId(routeId) !== null || BigInt(netTotal) < BigInt(goal);
 }
 
+/** Whether a read failed because the contract has no cause with this number (its `Missing`, #1 in every Cause contract). After any
+ *  other failure the cause is only unread, and is never said not to exist. */
+export function isMissingCause(error: unknown): boolean {
+  return error instanceof Error && /Error\(Contract, #1\)/.test(error.message);
+}
+
 /** The public API namespace a route generation is served from: `cause-campaign-v2` stays bound to the XLM contract. */
 export function causeApiNamespace(key: CauseRouteKey): `cause-campaign-${CauseRouteKey}` {
   return `cause-campaign-${key}`;

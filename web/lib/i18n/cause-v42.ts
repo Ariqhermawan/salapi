@@ -284,6 +284,8 @@ export const CAUSE_V42_COPY = {
   "Copy link": ["I-copy ang link", "Salin tautan", "Sao chép liên kết"],
   "Browse causes": ["Mag-browse ng fundraiser", "Jelajahi galang dana", "Xem các mục đích"],
   "Cause": ["Fundraiser", "Galang dana", "Mục đích"],
+  "This cause can't be loaded right now": ["Hindi ma-load ang fundraiser na ito ngayon", "Galang dana ini belum bisa dimuat", "Hiện chưa tải được mục đích này"],
+  "Try again in a moment.": ["Subukan ulit mamaya.", "Coba lagi sebentar, ya.", "Vui lòng thử lại sau giây lát."],
   "This cause doesn't exist": ["Walang ganitong fundraiser", "Galang dana ini tidak ditemukan", "Không tìm thấy mục đích này"],
   "Check the link, or look through the causes that are live.": ["I-check ang link, o tingnan ang mga live na fundraiser.", "Cek tautannya, atau lihat galang dana yang sedang LIVE.", "Kiểm tra liên kết, hoặc xem các mục đích đang mở."],
   "Organizer": ["Organizer", "Penggalang dana", "Người tổ chức"],

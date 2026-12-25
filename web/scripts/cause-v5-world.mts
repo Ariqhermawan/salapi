@@ -637,6 +637,7 @@ export function world(setup: Setup = {}) {
     "@/app/actions": strict("app/actions", { myHandle: async () => null }),
     "@/components/cause-v5/ManageScreen": { default: "ManageScreen" }, "./CauseV5Unreadable": { default: "Unreadable" },
     "./organizer-server": { requireOrganizerSession: async (next: string) => { if (!viewer.signedIn) throw new Gone(`sign in, then ${next}`); return { ok: true }; } },
+    "@/components/CauseMissing": { CauseUnread: "Unread" },
     "@/lib/local-preview": { isLocalPreview: false },
     "@/lib/server/stellar": stellar,
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from, storage }) },

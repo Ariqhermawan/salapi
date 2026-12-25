@@ -360,6 +360,9 @@ test("/cause/v5-7 shows donors the cause, tells its own organizer apart, and doe
   assert.deepEqual(w.calls, [], "the old link to Donate reads nothing on the way");
   assert.deepEqual(await w.card("v5-7"), { title: "Books for Barangay Malaya", description: "New school books for sixty children in Barangay Malaya.", cover: null });
   for (const id of ["v5-0", "v5-x", "v5-99"]) assert.equal(await own(id), "not found", id);
+  w.chain.rpcDown = true;
+  const down = await w.donorPage("v5-7");
+  assert.deepEqual([typeof down !== "string" && down.screen, await w.card("v5-7")], ["Unread", null], "Stellar did not answer: it may well exist");
   const off = giver({ phase: "off" });
   assert.deepEqual([await off.donorPage("v5-7"), await off.donorPage("v5-7", true), await off.card("v5-7"), off.calls], ["not found", "not found", null, []], "nothing is read");
 });
@@ -373,6 +376,9 @@ test("/donate/v5-7 sends a guest to sign in without waiting for Stellar, and rea
     organizer: null, organizerFeeBps: 300, taking: "open" }]);
   assert.deepEqual(w.calls.filter(call => /proofs|withdrawals|returns/.test(call)), [], "no withdrawals, proofs or gifts list");
   assert.equal(await w.donatePage("v5-99"), "not found");
+  w.chain.rpcDown = true;
+  const down = await w.donatePage("v5-7");
+  assert.equal(typeof down !== "string" && down.screen, "Unread");
 
   const guest = giver();
   guest.viewer.signedIn = false;

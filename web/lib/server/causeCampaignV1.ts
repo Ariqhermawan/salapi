@@ -4,6 +4,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { parseCauseV1Campaign, type CauseV1Campaign } from "@/lib/cause-campaign-v1";
 import type { CauseV1CatalogCause, CauseV1CatalogResult } from "@/lib/cause-v1-catalog";
 import { causeV1RatingTotals } from "@/lib/cause-v1-detail";
+import { isMissingCause } from "@/lib/cause-deployment";
 import { CAUSE_V1_MAX_ID, parseCauseV1Id } from "@/lib/cause-v1-route";
 import { isLocalPreview } from "@/lib/local-preview";
 import { causeCampaignV1Id, CONTRACTS, readContract, sc } from "@/lib/server/stellar";
@@ -82,16 +83,17 @@ export async function publicCauseV1Page(beforeValue: unknown = "0") {
 
 /** Direct URLs can show unlisted causes; discovery remains filtered and viewer state stays private. */
 export async function publicCauseV1Detail(idValue: unknown, options: { allowUnlisted?: boolean } = {}) {
+  const unavailable: { ok: false; error: string; /** It could not be read now, so it may well exist. */ unread?: true } =
+    { ok: false, error: "Cause not found or temporarily unavailable." };
+  const id = parseCauseV1Id(idValue);
+  if (id === null || !causeCampaignV1Id()) return unavailable;
   try {
-    const id = causeV1Id(idValue);
     const contractId = await verifiedCauseV1Deployment();
     const campaign = publicCause(await readContract(contractId, "campaign", [sc.u64(id)]));
     if (campaign.id !== id.toString() || campaign.unlisted && !options.allowUnlisted)
       return { ok: false as const, error: "Cause not found." };
     return { ok: true as const, contractId, campaign };
-  } catch {
-    return { ok: false as const, error: "Cause not found or temporarily unavailable." };
-  }
+  } catch (error) { return isMissingCause(error) ? unavailable : { ...unavailable, unread: true as const }; }
 }
 
 type PublishedMetadata = Extract<Awaited<ReturnType<typeof readPublishedCauseV1Metadata>>, { ok: true }>;
@@ -153,13 +155,15 @@ export function projectCauseV1CatalogCause(campaign: CauseV1Campaign, stored: Ca
 }
 
 export async function publicCauseV1PublishedDetail(idValue: unknown) {
-  const unavailable = { ok: false as const, error: "Published cause is not available." };
+  const unavailable: { ok: false; error: string; unread?: true } = { ok: false, error: "Published cause is not available." };
   if (isLocalPreview) return unavailable;
   const result = await publicCauseV1Detail(idValue, { allowUnlisted: true });
   if (!result.ok) return result;
+  const { campaign, contractId } = result;
+  const published = await readPublishedCauseV1CatalogMetadata(contractId, [campaign.id]).catch(() => null);
+  if (!published) return { ...unavailable, unread: true as const };
   try {
-    const { campaign, contractId } = result;
-    const [stored] = await readPublishedCauseV1CatalogMetadata(contractId, [campaign.id]);
+    const [stored] = published;
     const publication = stored && verifiedPublication(campaign, stored, contractId);
     return publication ? { ...result, metadata: publication.metadata } : unavailable;
   } catch { return unavailable; }

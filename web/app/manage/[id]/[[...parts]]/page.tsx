@@ -9,6 +9,7 @@ import CauseV2ActivityManageScreen from "@/components/screens/CauseV2ActivityMan
 import { publicCauseV2Donations, publicCauseV2Updates } from "@/lib/server/causeV2Activity";
 import { publicCauseV2Detail } from "@/lib/server/causeCampaignV2";
 import { causeV2Route } from "@/lib/server/causeDeployments";
+import CauseV5Unreadable from "@/app/manage/_lib/CauseV5Unreadable";
 import { causeV2OrganizerDisplay, requireOrganizerSession } from "@/app/manage/_lib/organizer-server";
 import { causePayoutLineWarning } from "@/lib/server/causeUsdcLines";
 import { kycReady } from "@/lib/server/causeKyc";
@@ -54,7 +55,7 @@ export default async function ManageCauseAliasPage({ params, searchParams }: Pro
     // Every Manage screen is a signed-in screen in the source (`Gated`).
     const wallet = isLocalPreview ? null : await requireOrganizerSession(`/manage/${id}${parts.length ? `/${parts.join("/")}` : ""}`);
     const result = await publicCauseV2Detail(causeId, { allowUnlisted: true, deployment: route.deployment });
-    if (!result.ok) notFound();
+    if (!result.ok) return result.unread ? <CauseV5Unreadable /> : notFound();
     const display = await causeV2OrganizerDisplay(result.campaign, route.deployment);
     // The cause's own asset (its deployment's): a USDC cause's figures are exact and its goal edit reads no quote.
     const asset = route.deployment.asset;

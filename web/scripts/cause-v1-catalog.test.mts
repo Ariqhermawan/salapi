@@ -51,6 +51,8 @@ function publication(id: string, changes: Partial<CauseV1Campaign> = {}) {
 
 function catalogHarness(publications: ReturnType<typeof publication>[], options: { preview?: boolean; trendingUnavailable?: boolean } = {}) {
   const calls = { rpc: [] as string[], columns: [] as string[], trend: 0, ids: [] as string[] };
+  /** Which of the two does not answer. */
+  const down = { stellar: false, database: false };
   const chain = { causeCampaignV1Id: () => contract, CONTRACTS: { tokenXlmSac: token, usernameRegistry },
     sc: { u64: (value: bigint) => value, u32: (value: number) => value, addr: (value: string) => value },
     async readContract(id: string, method: string, args: unknown[] = []) {
@@ -60,7 +62,12 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
       if (method === "version") return 1;
       if (method === "token") return token;
       if (method === "clock") return BigInt(now);
-      if (method === "campaign") return publications.find(item => BigInt(item.campaign.id) === args[0])?.campaign;
+      if (method === "campaign") {
+        if (down.stellar) throw new Error("fetch failed");
+        const found = publications.find(item => BigInt(item.campaign.id) === args[0])?.campaign;
+        if (!found) throw new Error("HostError: Error(Contract, #1)"); // as the contract answers for a number no cause has
+        return found;
+      }
       assert.equal(method, "campaigns");
       return publications.map(item => item.campaign).filter(campaign => args[0] === 0n || BigInt(campaign.id) < (args[0] as bigint)).slice(0, 20);
     },
@@ -70,7 +77,7 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
     eq(key: string, value: string) { assert.equal(value, key === "status" ? "published" : contract); return query; },
     in(key: string, ids: string[]) { assert.equal(key, "campaign_id"); calls.ids = Array.from(ids); return query; },
     limit(count: number) { assert.equal(count, calls.ids.length); return query; },
-    async abortSignal(signal: AbortSignal) { assert.ok(signal instanceof AbortSignal); return { data: publications.map(item => item.row).filter(row => calls.ids.includes(row.campaign_id)) }; },
+    async abortSignal(signal: AbortSignal) { assert.ok(signal instanceof AbortSignal); if (down.database) return { data: null, error: { message: "timeout" } }; return { data: publications.map(item => item.row).filter(row => calls.ids.includes(row.campaign_id)) }; },
   };
   const api = load<typeof import("../lib/server/causeCampaignV1.ts")>("../lib/server/causeCampaignV1.ts", {
     "@/lib/supabase/admin": { createSupabaseAdmin: () => ({ from(table: string) { assert.equal(table, "cause_campaign_v1_drafts"); return query; } }) },
@@ -83,7 +90,7 @@ function catalogHarness(publications: ReturnType<typeof publication>[], options:
       donations: new Map([["6", new Map([[wallet(1), { latest: now - 60, net: 90_000_000n }], [wallet(7), { latest: now - 60, net: 50_000_000n }],
         [wallet(8), { latest: now - 4 * 86_400, net: 50_000_000n }], [wallet(9), { latest: now - 2 * 86_400, net: 100_000_000n }]])]]) }; } },
   });
-  return { api, calls };
+  return { api, calls, down };
 }
 
 test("catalog joins only the exact current on-chain publication and projects public metadata and assets", async () => {
@@ -331,6 +338,12 @@ test("versioned detail refuses invalid or mismatched records and retains unliste
   const page = await app.canonical(pageProps("v1-1"));
   assert.equal(page.props.campaign.unlisted, true);
   assert.equal(page.props.metadata.title, unlisted.campaign.title);
+  // Stellar or the database did not answer: the cause may well exist, so it is never "not found".
+  for (const part of ["stellar", "database"] as const) {
+    h.down[part] = true;
+    assert.equal(((await app.canonical(pageProps("v1-1"))).type as { name: string }).name, "CauseUnread", part);
+    h.down[part] = false;
+  }
 });
 
 test("published route renders the actual detail screen with the selected proof tab and the verified cover", async () => {
