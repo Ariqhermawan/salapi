@@ -1,15 +1,13 @@
 "use client";
 
 import { RiArrowRightUpLine, RiGlobalLine, RiMapPin2Fill, RiMapPin2Line, RiNewspaperLine } from "@remixicon/react";
-import { ScreenHeaderBar } from "@/components/VaultParts";
+import { ScreenHeaderBar } from "@/components/ScreenHeaderBar";
 import { useT } from "@/components/I18nProvider";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { VAULT_HIDDEN, VAULT_HIDDEN_HOME } from "@/lib/vault-key";
 import { AID_GROUPS, aidGroupShowcase, googleMapsUrl, showcaseLocale, type AidGroupSlug } from "@/lib/disaster-showcase";
 import { disasterVaultCopy } from "@/lib/i18n/disaster-vault";
 import { AidGroupLogo, IllustrationChip, NewsDay } from "./DisasterShowcase";
-import { useCauseCopy } from "@/components/cause/useCauseCopy";
-import { causePartnerHost, type CausePartner } from "@/lib/cause-partner";
 import cause from "@/components/cause/CauseSource.module.css";
 import styles from "./AidGroupScreen.module.css";
 
@@ -75,48 +73,5 @@ export function AidGroupDetails({ slug }: { slug: AidGroupSlug }) {
     </section>
     <p className={styles.foot}>{VAULT_HIDDEN ? copy("Facts on this page come from the group's own website. Salapi shows the group as an example; it has not invited or paid them.")
       : copy("Facts on this page come from the group's own website. Salapi shows the group so you can picture where the 20% would go; it has not invited or paid them.")}</p>
-  </>;
-}
-
-/** K7 (Ariq, 20 Dec 2026): a cause's partner NGO, as its organizer named it, in this page's layout. The cause page opens
- *  it full page on a phone and as a side sheet on a computer (components/cause/CausePartner.tsx). It has only what the
- *  organizer wrote: no map, no address and no "Got from" row, and it says Salapi has not checked it. */
-export type AidGroupPartner = CausePartner & { cause: string };
-
-export function PartnerAidGroupScreen({ partner, onBack }: { partner: AidGroupPartner; onBack: () => void }) {
-  const t = useCauseCopy();
-  // A <div>: it opens inside the cause page, whose <main> it sits in.
-  return <div className={styles.screen}>
-    <ScreenHeaderBar title={t("Partner NGO")} backLabel={t("Back")} onBack={onBack} />
-    <PartnerDetails partner={partner} />
-  </div>;
-}
-
-export function PartnerLogo({ partner, size, className }: { partner: CausePartner; size: number; className?: string }) {
-  // The logo Salapi re-encoded when the organizer picked it; without one, the name's first letter.
-  // eslint-disable-next-line @next/next/no-img-element -- a 256 px logo from the cause media bucket, drawn as is
-  if (partner.logo) return <img className={className} src={partner.logo} alt="" width={size} height={size} style={{ width: size, height: size }} />;
-  return <b className={className} style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">{partner.name.slice(0, 1).toUpperCase()}</b>;
-}
-
-export function PartnerDetails({ partner }: { partner: AidGroupPartner }) {
-  const t = useCauseCopy();
-  return <>
-    <section className={styles.head}>
-      <PartnerLogo partner={partner} size={64} className={styles.partnerLogo} />
-      <span>
-        <h2 id="cause-partner-name">{partner.name}</h2>
-        <IllustrationChip copy={t.text} label="Named by the organizer" />
-        <small className={styles.for}>{t("Partner of the cause: {title}", { title: partner.cause })}</small>
-      </span>
-    </section>
-    {partner.line ? <p className={styles.about}>{partner.line}</p> : null}
-    {partner.website ? <section className={`${cause.card} ${styles.details}`} aria-label={t("Website")}>
-      <ul>
-        <li><RiGlobalLine size={18} aria-hidden="true" /><span><small>{t("Website")}</small>
-          <a href={partner.website} target="_blank" rel="noopener noreferrer nofollow">{causePartnerHost(partner.website)}<RiArrowRightUpLine size={14} aria-hidden="true" /></a></span></li>
-      </ul>
-    </section> : null}
-    <p className={styles.foot}>{t("The organizer named this NGO and wrote this page. Salapi has not checked the link between them, and pays the NGO nothing.")}</p>
   </>;
 }

@@ -10,6 +10,13 @@ export const tapThrough = (last: Locator, under: string) => last.evaluate(async 
   await new Promise(requestAnimationFrame);
   [...document.querySelectorAll<HTMLElement>("button")].filter(each => each.textContent === name && each !== button).at(-1)!.click();
 }, under);
+/** Opens Donate by its address, until React has it. Its code is a download of its own, so after `load` the form can be drawn by the
+ *  server and not live yet: what is typed into it then is lost. */
+export async function openDonate(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForFunction(() => !document.querySelector("[data-testid=donate-loading], [hidden][id^=\"S:\"]")
+    && Object.keys([...document.querySelectorAll("#app-content button")].at(-1) ?? {}).some(key => key.startsWith("__reactProps")));
+}
 /** Donate, from when a press on it counts. */
 export const readyDonate = (scope: Page | Locator | FrameLocator) => scope.locator("[data-ready] > [data-testid$='-confirm-donation']");
 

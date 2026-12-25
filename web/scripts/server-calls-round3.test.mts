@@ -160,7 +160,7 @@ type InboxCauses = { owned?: Record<string, unknown[]>; donated?: Record<string,
 function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   const started: string[] = [];
   const page = options.page ?? Promise.resolve({ ok: true, items: [] });
-  const mod = load<{ readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
+  const mod = load<{ readInboxLatest(): Promise<{ ownerId: string; at: number } | null>; readInboxCauseNotices(ids?: unknown): Promise<{ ok: boolean; complete: boolean; notices?: unknown[] }> }>("../app/inbox-actions.ts", {
     // The fixtures are already in their parsed shape, here and in the donated ids below.
     "@/lib/cause-campaign-v2": { parseCauseV2OwnedCampaignPage: (page: unknown) => ({ causes: page, nextBefore: null }) },
     "@/lib/server/causeV5Refunds": { openRefunds: options.v5 ?? (async () => ({ refunds: [], complete: true })) },
@@ -185,6 +185,18 @@ function inbox(options: { page?: Promise<unknown> } & InboxCauses = {}) {
   });
   return { mod, started };
 }
+
+test("the Home bell's read answers the newest payment or identity result, with no chain read of causes", async () => {
+  const page = Promise.resolve({ ok: true, items: [{ createdAt: "2026-12-24T08:00:00Z" }, { createdAt: "2026-12-23T08:00:00Z" }] });
+  const result = { kind: "identity", id: "k", at: "2026-12-25T01:00:00Z" };
+  const h = inbox({ page, identity: async () => [result] });
+  assert.deepEqual({ ...await h.mod.readInboxLatest() }, { ownerId: ownerA, at: Date.parse(result.at) });
+  assert.deepEqual(h.started, ["page:GWALLET:null:{\"fees\":false}"]);
+  // One of the two that cannot be read does not hide the other; nothing at all, and nobody signed in, say nothing.
+  assert.equal((await inbox({ page, identity: async () => { throw new Error("no answer"); } }).mod.readInboxLatest())?.at, Date.parse("2026-12-24T08:00:00Z"));
+  assert.equal(await inbox().mod.readInboxLatest(), null);
+  assert.equal(await inbox({ wallet: async () => { throw new Error("guest"); } }).mod.readInboxLatest(), null);
+});
 
 test("the inbox reads the account's donations itself, without fee receipts, beside its own-causes read", async () => {
   const page = deferred<unknown>();

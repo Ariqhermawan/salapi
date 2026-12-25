@@ -11,7 +11,7 @@ import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
 import { readIdentityNotices } from "@/lib/server/diditKyc";
 import { readContract, sc } from "@/lib/server/stellar";
 import { readWalletActivityPage } from "@/lib/server/walletActivity";
-import { donatedCauseV2Ids, type CauseNotice } from "@/lib/inbox";
+import { donatedCauseV2Ids, newestNotice, type CauseNotice } from "@/lib/inbox";
 import { causeV2ProofDue, causeV2RefundsOpenedAt } from "@/lib/cause-v2-view";
 
 /** A cause notice the inbox shows, read from the chain for the signed-in wallet only (source Notifications12):
@@ -43,6 +43,17 @@ const iso = (seconds: bigint) => new Date(Number(seconds) * 1000).toISOString();
 async function donatedFromChain(address: string): Promise<string[]> {
   const page = await readWalletActivityPage(address, null, { fees: false }).catch(() => null);
   return page?.ok ? donatedCauseV2Ids(page.items) : [];
+}
+
+/** When this person's newest payment, or the result of their identity check, came: what lights the Home bell on a device that
+ *  has not seen it (components/InboxBell.tsx). One Horizon page and one saved row. What happened on causes is not asked
+ *  here, as readInboxCauseNotices reads them all from the chain. Null: nothing yet, a guest, or no answer. */
+export async function readInboxLatest(): Promise<{ ownerId: string; at: number } | null> {
+  const wallet = await getConfirmationWallet().catch(() => null);
+  if (!wallet) return null;
+  const [page, identity] = await Promise.all([readWalletActivityPage(wallet.address, null, { fees: false }).catch(() => null), readIdentityNotices(wallet).catch(() => [])]);
+  const at = newestNotice([...(page?.ok ? page.items.map(item => item.createdAt) : []), ...identity.map(notice => notice.at)]);
+  return at === null ? null : { ownerId: wallet.ownerId, at };
 }
 
 /** This wallet's own causes on one deployment. A page that cannot be read ends the walk with what was read before it. */

@@ -24,13 +24,13 @@ const COPY: Record<Locale, Copy> = {
     deleted: [
       "Your sign-in, profile, photo and settings. Your @username stops working: no one can send to it, and it cannot be claimed again.",
       "Your Salapi wallet and its key. Any Testnet USDC left in it goes back to Salapi first, because once the key is gone no one could use it. Any test XLM left in it is lost.",
-      "Your saved causes, drafts, follows, invite code and the feedback you sent.",
+      "Your saved causes, drafts, follows, invite code, the feedback you sent and the result of your identity check with its link.",
     ],
     keptHeading: "What stays",
     kept: [
       "Transactions already on the Stellar network are public and cannot be erased. Salapi no longer links them to your profile.",
       "Donations you made stay with the causes you gave to. A refund you have not claimed is lost, so claim it first.",
-      "Salapi keeps a few records without your profile: Testnet USDC it sent to your wallet, a coded fingerprint of your Google account so that USDC is given once per Google account, network fees it paid for you, tips you sent, donation records on some causes, reports you filed about a cause, and error logs, which are deleted after 90 days.",
+      "Salapi keeps a few records without your profile: Testnet USDC it sent to your wallet, a coded fingerprint of your Google account so that USDC is given once per Google account, network fees it paid for you, tips you sent, your Add money and Withdraw orders in a local currency, donation records on some causes, reports you filed about a cause, and error logs, which are deleted after 90 days.",
       "If you opened an identity check, what you gave Didit and its result stay at Didit, the company that runs the check, to help prevent fraud: someone who comes back with a new account can be recognised. Didit keeps them for the storage period set in Salapi's account there.",
     ],
     organizerHeading: "Organizers",
@@ -59,13 +59,13 @@ const COPY: Record<Locale, Copy> = {
     deleted: [
       "Ang sign-in, profile, larawan at settings mo. Hihinto ang @username mo: wala nang makakapagpadala rito, at hindi na ito makukuha ulit.",
       "Ang Salapi wallet mo at ang key nito. Ibabalik muna sa Salapi ang natitirang Testnet USDC dito, dahil kapag nawala na ang key, wala nang makakagamit nito. Mawawala ang natitirang test XLM dito.",
-      "Ang mga naka-save na cause, draft, sinusundan mong organizer, invite code at feedback na naipadala mo.",
+      "Ang mga naka-save na cause, draft, sinusundan mong organizer, invite code, feedback na naipadala mo at ang resulta ng identity check mo kasama ang link nito.",
     ],
     keptHeading: "Ano ang mananatili",
     kept: [
       "Pampubliko ang mga transaksyong nasa Stellar network na at hindi ito mabubura. Hindi na ito iuugnay ng Salapi sa profile mo.",
       "Mananatili sa mga cause ang mga donasyong naibigay mo. Mawawala ang refund na hindi mo pa nakukuha, kaya kunin mo muna ito.",
-      "May ilang record na itinatago ang Salapi nang wala ang profile mo: ang Testnet USDC na ipinadala nito sa wallet mo, ang naka-code na fingerprint ng Google account mo para isang beses lang maibigay ang USDC na iyon sa bawat Google account, ang network fee na binayaran nito para sa iyo, ang mga tip na ipinadala mo, ang donation records sa ilang cause, ang mga report na isinumite mo tungkol sa isang cause, at ang error logs, na binubura pagkalipas ng 90 araw.",
+      "May ilang record na itinatago ang Salapi nang wala ang profile mo: ang Testnet USDC na ipinadala nito sa wallet mo, ang naka-code na fingerprint ng Google account mo para isang beses lang maibigay ang USDC na iyon sa bawat Google account, ang network fee na binayaran nito para sa iyo, ang mga tip na ipinadala mo, ang mga order mo sa Mag-top up at Mag-withdraw sa lokal na currency, ang donation records sa ilang cause, ang mga report na isinumite mo tungkol sa isang cause, at ang error logs, na binubura pagkalipas ng 90 araw.",
       "Kung nagbukas ka ng identity check, mananatili sa Didit, ang kumpanyang nagpapatakbo ng check, ang ibinigay mo rito at ang resulta nito, para makatulong na maiwasan ang panloloko: puwedeng makilala ang taong bumalik gamit ang bagong account. Itinatago ito ng Didit sa loob ng storage period na nakatakda sa account ng Salapi roon.",
     ],
     organizerHeading: "Mga organizer",
@@ -94,13 +94,13 @@ const COPY: Record<Locale, Copy> = {
     deleted: [
       "Akses masuk, profil, foto, dan pengaturanmu. @username-mu berhenti berfungsi: tidak ada yang bisa mengirim ke sana, dan nama itu tidak bisa diklaim lagi.",
       "Wallet Salapi beserta kuncinya. Sisa USDC Testnet di dalamnya dikembalikan ke Salapi lebih dulu, karena setelah kuncinya hilang tidak ada yang bisa memakainya. Sisa XLM uji coba di dalamnya hilang.",
-      "Galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, dan masukan yang pernah kamu kirim.",
+      "Galang dana yang kamu simpan, draf, organizer yang kamu ikuti, kode undangan, masukan yang pernah kamu kirim, dan hasil pemeriksaan identitasmu beserta tautannya.",
     ],
     keptHeading: "Yang tetap ada",
     kept: [
       "Transaksi yang sudah tercatat di jaringan Stellar bersifat publik dan tidak bisa dihapus. Salapi tidak lagi menautkannya ke profilmu.",
       "Donasi yang sudah kamu berikan tetap di galang dana tujuannya. Refund yang belum kamu klaim akan hilang, jadi klaim dulu.",
-      "Salapi menyimpan beberapa catatan tanpa profilmu: USDC Testnet yang dikirim ke wallet-mu, kode satu arah yang dibuat dari akun Google-mu supaya USDC itu diberikan sekali per akun Google, biaya jaringan yang dibayarkan untukmu, tip yang kamu kirim, catatan donasi di sebagian galang dana, laporan yang kamu kirim tentang sebuah galang dana, dan log galat, yang dihapus setelah 90 hari.",
+      "Salapi menyimpan beberapa catatan tanpa profilmu: USDC Testnet yang dikirim ke wallet-mu, kode satu arah yang dibuat dari akun Google-mu supaya USDC itu diberikan sekali per akun Google, biaya jaringan yang dibayarkan untukmu, tip yang kamu kirim, pesanan Isi saldo dan Tarik dana-mu dalam mata uang lokal, catatan donasi di sebagian galang dana, laporan yang kamu kirim tentang sebuah galang dana, dan log galat, yang dihapus setelah 90 hari.",
       "Kalau kamu pernah membuka pemeriksaan identitas, yang kamu berikan kepada Didit dan hasilnya tetap ada di Didit, perusahaan yang menjalankan pemeriksaan, untuk membantu mencegah penipuan: orang yang datang lagi dengan akun baru bisa dikenali. Didit menyimpannya selama masa simpan yang diatur di akun Salapi di sana.",
     ],
     organizerHeading: "Penyelenggara",
@@ -129,13 +129,13 @@ const COPY: Record<Locale, Copy> = {
     deleted: [
       "Thông tin đăng nhập, hồ sơ, ảnh và cài đặt của bạn. @username của bạn ngừng hoạt động: không ai gửi tiền đến đó được nữa và không thể đăng ký lại tên này.",
       "Ví Salapi và khóa của ví. Số USDC Testnet còn lại trong ví được trả về Salapi trước, vì khi khóa đã mất thì không ai dùng được số tiền đó nữa. Số XLM thử nghiệm còn lại trong ví sẽ mất.",
-      "Các mục đích gây quỹ bạn đã lưu, bản nháp, người tổ chức bạn theo dõi, mã mời và góp ý bạn đã gửi.",
+      "Các mục đích gây quỹ bạn đã lưu, bản nháp, người tổ chức bạn theo dõi, mã mời, góp ý bạn đã gửi và kết quả kiểm tra danh tính cùng đường dẫn của bạn.",
     ],
     keptHeading: "Những gì được giữ lại",
     kept: [
       "Các giao dịch đã có trên mạng Stellar là công khai và không thể xóa. Salapi không còn liên kết chúng với hồ sơ của bạn.",
       "Các khoản quyên góp bạn đã gửi vẫn thuộc về các mục đích gây quỹ đã nhận. Khoản hoàn tiền bạn chưa nhận sẽ mất, nên hãy nhận trước.",
-      "Salapi giữ một số bản ghi không kèm hồ sơ của bạn: USDC Testnet đã gửi vào ví bạn, một dấu mã hóa của tài khoản Google của bạn để số USDC đó chỉ được tặng một lần cho mỗi tài khoản Google, phí mạng đã trả thay bạn, các khoản tip bạn đã gửi, bản ghi quyên góp ở một số mục đích gây quỹ, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi, được xóa sau 90 ngày.",
+      "Salapi giữ một số bản ghi không kèm hồ sơ của bạn: USDC Testnet đã gửi vào ví bạn, một dấu mã hóa của tài khoản Google của bạn để số USDC đó chỉ được tặng một lần cho mỗi tài khoản Google, phí mạng đã trả thay bạn, các khoản tip bạn đã gửi, các đơn Nạp tiền và Rút tiền bằng tiền địa phương của bạn, bản ghi quyên góp ở một số mục đích gây quỹ, các báo cáo bạn đã gửi về một mục đích gây quỹ và nhật ký lỗi, được xóa sau 90 ngày.",
       "Nếu bạn đã mở một lần kiểm tra danh tính, những gì bạn đưa cho Didit và kết quả vẫn nằm ở Didit, công ty thực hiện việc kiểm tra, để giúp ngăn gian lận: có thể nhận ra người quay lại bằng tài khoản mới. Didit giữ chúng trong thời hạn lưu trữ được đặt trong tài khoản của Salapi ở đó.",
     ],
     organizerHeading: "Người tổ chức",

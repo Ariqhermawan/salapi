@@ -76,12 +76,12 @@ const REASON_LABEL: Record<string, string> = {
   not_successful: "Transaksi tidak sukses",
 };
 
-/** An integer amount with 7 decimals (USDC units or XLM stroops) as text, never through a float. */
+/** An integer amount with 7 decimals (USDC units or XLM stroops) as id-ID text, never through a float. */
 export function sevenDecimals(value: string): string {
   if (!/^\d{1,39}$/.test(value)) return "";
   const units = BigInt(value), whole = units / 10_000_000n;
   const fraction = (units % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "").padEnd(2, "0");
-  return `${whole.toLocaleString("en-US")}.${fraction}`;
+  return `${whole.toLocaleString("id-ID")},${fraction}`;
 }
 
 /** What a search box value names: a transaction or inner hash, a wallet, an @username or a receipt id. Null otherwise. */
@@ -150,7 +150,7 @@ export function renderReceiptsPanel(viewer: AdminViewer, input: {
   const message = input.error === "missing" ? "Tabel receipt belum ada di database ini. Tidak ada yang diubah."
     : input.error === "unavailable" ? "Receipt tidak tersedia. Muat ulang dan coba lagi."
     : input.error === "invalid_search" ? "Pencarian tidak dikenali. Pakai tx hash, alamat wallet G…, @username, atau ID receipt." : "";
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "receipts", html`
     ${head()}
     <section class="panel" aria-labelledby="receipts-title">
       <div class="panel-title"><div><span class="eyebrow">RECEIPTS</span><h2 id="receipts-title">${title}</h2></div>
@@ -189,7 +189,7 @@ export function renderReceiptDetail(viewer: AdminViewer, input: {
   if (!input.row) {
     const message = input.error === "not_found" ? "Receipt ini tidak ada." : input.error === "missing" ? "Tabel receipt belum ada di database ini."
       : "Receipt tidak tersedia. Muat ulang dan coba lagi.";
-    return renderShell(viewer, "/", html`<header class="head"><div>${back}<h1>Receipt</h1></div></header>
+    return renderShell(viewer, "receipts", html`<header class="head"><div>${back}<h1>Receipt</h1></div></header>
       <section class="panel"><p class="empty" role="status">${message}</p></section>${FOOT}`);
   }
   const row = input.row;
@@ -198,7 +198,7 @@ export function renderReceiptDetail(viewer: AdminViewer, input: {
   const payer = row.feeChargedStroops
     ? row.feePayer ? html`${row.feePayer === row.wallet ? "Wallet pengirim" : "Sponsor"} · <a href="${explorer("account", row.feePayer)}" target="_blank" rel="noopener noreferrer">${short(row.feePayer)} ↗</a>`
       : html`Tidak tercatat (receipt lama dengan fee bump)` : html`—`;
-  return renderShell(viewer, "/", html`
+  return renderShell(viewer, "receipts", html`
     <header class="head"><div>${back}<h1>${amount(row)} · ${row.method === "tip" ? "Tip" : "Send"}</h1>
       <p>${STATUS_LABEL[row.status]} · dicatat ${when(row.createdAt)}</p></div>
       <a class="button ghost" href="${explorer("tx", row.hash)}" target="_blank" rel="noopener noreferrer">Buka di Stellar Expert ↗</a></header>

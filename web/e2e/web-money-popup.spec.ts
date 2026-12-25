@@ -266,6 +266,27 @@ test("USDC: one refused because of an earlier withdrawal says that it was not se
   await expect(page.locator('[data-wallet-receipt="success"]')).toContainText(said);
 });
 
+test("USDC: the receipt of a withdrawal from another device says that nothing new was sent, and a second lost answer has no check time yet", async ({ page, baseURL }) => {
+  const server = await webMoney(page, baseURL!);
+  Object.assign(server, { withdrawal: "landed", unheard: true });
+  await page.goto("/withdraw?cur=usdc");
+  await expect(page.locator('[data-wallet-receipt="success"]')).toContainText("This is your last withdrawal. Nothing new was sent.");
+  // Two answers are lost, one after the other: the first is looked up, the second not yet.
+  Object.assign(server, { withdrawal: null, lost: true, becomes: "nothing" });
+  await page.goto("/withdraw?cur=usdc");
+  await withdrawUsdc(page);
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  server.becomes = "unknown";
+  await page.route("**/withdraw?cur=usdc", async route => { if (server.calls.length === 2 && route.request().headers()["next-action"]) await held; return route.fallback(); });
+  await withdrawUsdc(page);
+  await expect(page.getByRole("heading", { name: "Withdrawal status unknown" })).toBeVisible();
+  await expect(page.getByText(/^Checked at/)).toHaveCount(0);
+  answer();
+  await expect(page.getByText(/^Checked at/)).toBeVisible();
+});
+
 test("USDC: a withdrawal that did not land unlocks the form, and says that nothing was sent", async ({ page, baseURL }) => {
   const server = await webMoney(page, baseURL!);
   // The tab is gone before any answer: only what it kept before Confirm leads back.

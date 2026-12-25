@@ -15,6 +15,7 @@ import { VALUE_UNAVAILABLE } from "@/lib/xlm-dollars";
 import { homeCopy, homeCount } from "@/lib/i18n/revamp-home";
 import { entryCopy } from "@/lib/i18n/home-entry";
 import { PROTOTYPE_CATEGORY_ASSETS } from "@/lib/prototype-causes";
+import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
 import type { PublicCauseOrganizer } from "@/lib/cause-organizer";
@@ -138,6 +139,11 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
     if (drag > 96) onClose();
     setDrag(0);
   };
+  // The next page's loading frame draws this cause at once (components/route-loading).
+  const keep = () => keepCauseCard(cause.id, { title: cause.title, cover: cause.coverSrc ?? null, organizer: !cause.organizer ? ""
+    : cause.organizer.handle ? `@${cause.organizer.handle}` : `${cause.organizer.wallet.slice(0, 6)}…${cause.organizer.wallet.slice(-4)}` });
+  // Donate opens Donate, not the cause page on the way to it; a Cause v1 donates on its own page.
+  const page = homeCauseHref(cause.id), donate = page.startsWith("/cause/") ? `/donate/${cause.id}` : `${page}?donate=1`;
   const grabProps = { onPointerDown: grab, onPointerMove: move, onPointerUp: release, onPointerCancel: release, "data-sheet-grab": "" };
 
   return <div className={styles.layer} data-open={visible}>
@@ -164,8 +170,8 @@ function Sheet({ kind, causes, start, now, visible, onClose, onMove, returnFocus
       </div>
       {/* Donate for the cause in view, where the cause page keeps it: the pinned glass bar. */}
       <div className={styles.actions}>
-        <Link className={styles.full} href={homeCauseHref(cause.id)}>{entryCopy(locale, "Full page")}</Link>
-        <Link className={styles.donate} href={`${homeCauseHref(cause.id)}?donate=1`} data-testid="cause-peek-donate">
+        <Link className={styles.full} href={page} onClick={keep}>{entryCopy(locale, "Full page")}</Link>
+        <Link className={styles.donate} href={donate} onClick={keep} data-testid="cause-peek-donate" data-quick-donate="">
           {entryCopy(locale, "Donate")}
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m13.17 12-4.95-4.95 1.41-1.41L16 12l-6.37 6.36-1.41-1.41z" /></svg>
         </Link>

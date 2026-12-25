@@ -11,6 +11,46 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 243,
+    date: "2026-12-25",
+    items: {
+      en: ["On a computer, Send, Add money, Withdraw and Receive now open right over the page you're on.", "If the connection drops while you withdraw USDC, Salapi finds that withdrawal again and never sends it twice."],
+      tl: ["Sa computer, ang Magpadala, Mag-top up, Mag-withdraw at Tumanggap ay bumubukas na sa ibabaw mismo ng page na tinitingnan mo.", "Kapag naputol ang koneksyon habang nagwi-withdraw ka ng USDC, hinahanap ulit ng Salapi ang withdrawal na iyon at hindi ito ipinapadala nang dalawang beses."],
+      id: ["Di komputer, Kirim, Isi saldo, Tarik dana, dan Terima kini terbuka langsung di atas halaman yang sedang kamu lihat.", "Kalau koneksi putus saat kamu menarik USDC, Salapi menemukan lagi penarikan itu dan tidak pernah mengirimnya dua kali."],
+      vi: ["Trên máy tính, Gửi, Nạp tiền, Rút tiền và Nhận nay mở ngay trên trang bạn đang xem.", "Nếu mất kết nối khi bạn rút USDC, Salapi sẽ tìm lại lệnh rút đó và không bao giờ gửi hai lần."],
+    },
+  },
+  {
+    id: 242,
+    date: "2026-12-25",
+    items: {
+      en: ["A cause you tap on Donate now opens with its photo, title and organizer already there, and the donation form comes up sooner.", "On a computer, a payment opened from Notifications now shows its receipt beside your Activity list.", "\"Donate anonymously\" stays ticked when you sign in before donating."],
+      tl: ["Ang fundraiser na pinindot mo sa Donate ay bumubukas na nang nandoon na ang larawan, pamagat at organizer, at mas mabilis lumabas ang form ng donasyon.", "Sa computer, katabi na ng listahan sa Aktibidad ang resibo ng payment na binuksan mo mula sa mga notification.", "Nananatiling may tsek ang \"Mag-donate bilang anonymous\" kapag nag-sign in ka bago mag-donate."],
+      id: ["Galang dana yang kamu ketuk di Donasi kini langsung terbuka dengan foto, judul, dan penggalangnya, dan formulir donasinya muncul lebih cepat.", "Di komputer, pembayaran yang dibuka dari Notifikasi kini menampilkan struknya di samping daftar Aktivitas.", "\"Donasi sebagai anonim\" tetap tercentang kalau kamu masuk dulu sebelum berdonasi."],
+      vi: ["Mục đích bạn chạm ở trang Quyên góp nay mở ra với sẵn ảnh, tiêu đề và người tổ chức, và biểu mẫu quyên góp hiện nhanh hơn.", "Trên máy tính, khoản thanh toán mở từ Thông báo nay hiện biên lai ngay cạnh danh sách Hoạt động.", "\"Quyên góp ẩn danh\" vẫn được chọn khi bạn đăng nhập trước khi quyên góp."],
+    },
+  },
+  {
+    id: 241,
+    date: "2026-12-25",
+    items: {
+      en: ["On a computer, every group on Donate now fits one screen: the first cause, its photo and both buttons.", "Choosing another group opens it at the top, even after you scrolled down.", "Cause photos start loading as soon as you point at a group."],
+      tl: ["Sa computer, kasya na sa isang screen ang bawat grupo sa Donate: ang unang fundraiser, ang larawan nito, at ang dalawang button.", "Kapag pumili ka ng ibang grupo, sa itaas ito nagbubukas kahit nakapag-scroll ka na pababa.", "Nagsisimulang mag-load ang mga larawan kapag itinuro mo ang isang grupo."],
+      id: ["Di komputer, setiap kelompok di Donasi kini pas satu layar: galang dana pertama, fotonya, dan kedua tombolnya.", "Memilih kelompok lain membukanya dari atas, walau kamu sudah menggulir ke bawah.", "Foto galang dana mulai dimuat begitu kamu mengarahkan kursor ke sebuah kelompok."],
+      vi: ["Trên máy tính, mỗi nhóm ở trang Quyên góp nay vừa một màn hình: mục đích đầu tiên, ảnh và cả hai nút.", "Chọn nhóm khác sẽ mở từ đầu trang, dù bạn đã cuộn xuống.", "Ảnh bắt đầu tải ngay khi bạn trỏ vào một nhóm."],
+    },
+  },
+  {
+    id: 240,
+    date: "2026-12-25",
+    items: {
+      en: ["When your balance is short, Add money now says how much is missing and starts on an amount that covers it when it can. Back brings your donation as you left it, with its amount, tip and anonymous choice.", "A tip bigger than your balance now has an Add money button too.", "Add money fits on one page on smaller phones, even with an open order."],
+      tl: ["Kapag kulang ang balanse mo, sinasabi na ng Mag-top up kung magkano ang kulang at nagsisimula sa halagang sapat kung kaya. Pagbalik mo, nandoon pa rin ang donasyon mo: halaga, tip at piniling anonymous.", "May button na rin na Mag-top up kapag mas malaki ang tip kaysa sa balanse mo.", "Kasya na sa isang page ang Mag-top up sa maliliit na phone, kahit may bukas na order."],
+      id: ["Kalau saldomu kurang, Isi saldo kini menyebut berapa kurangnya dan langsung memilih jumlah yang cukup bila bisa. Saat kembali, donasimu tetap seperti tadi: jumlah, tip, dan pilihan anonim.", "Tip yang melebihi saldo kini juga punya tombol Isi saldo.", "Isi saldo kini muat satu halaman di HP yang lebih kecil, juga saat ada pesanan yang masih terbuka."],
+      vi: ["Khi số dư không đủ, Nạp tiền nay cho biết còn thiếu bao nhiêu và chọn sẵn mức đủ nếu có thể. Khi quay lại, khoản quyên góp vẫn như cũ: số tiền, tip và lựa chọn ẩn danh.", "Tip lớn hơn số dư nay cũng có nút Nạp tiền.", "Nạp tiền nay vừa một trang trên điện thoại nhỏ hơn, kể cả khi còn đơn đang mở."],
+    },
+  },
+  {
     id: 239,
     date: "2026-12-25",
     items: {

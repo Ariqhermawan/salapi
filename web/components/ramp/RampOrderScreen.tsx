@@ -99,11 +99,11 @@ function Order({ order, typed, at, slow, next, take, retry, nav }: { order: Ramp
         <p>{c(slow && view.look === "wait" ? "The connection is slow. We keep checking." : view.call.body)}</p></Call> : null}
     </div>
     {problem ? <Problem problem={problem} say={problem === "open_order" ? "You already approved this order, so it cannot be cancelled." : undefined} path={rampOrderPath(order, next)} next={next} onUsdc={() => nav.choose("USDC")} /> : null}
-    <div className={css.more}><Rows label={c("Details")}>
-      {local ? <ListRow label={c("In US dollars")} value={`$${rampExact(deposit ? order.payUnits : get)}`} /> : null}
-      {order.feeUnits ? <ListRow label={c("Partner fee")} value={`$${rampExact(order.feeUnits)}`} /> : null}
+    <div className={css.more} data-short={view.call ? "" : undefined}><Rows label={c("Details")}>
       <CopyRow label={c("Order number")} shown={short(id)} text={id} copyLabel={c("Copy the order number")} copiedLabel={c("Copied")} failedLabel={c("Couldn’t copy")} />
       {order.transactionHash ? <ListRow label={c("Proof on Stellar")} value={<a className={css.act} href={`https://stellar.expert/explorer/testnet/tx/${order.transactionHash}`} target="_blank" rel="noopener noreferrer">{c("Open")}</a>} /> : null}
+      {local ? <ListRow label={c("In US dollars")} value={`$${rampExact(deposit ? order.payUnits : get)}`} /> : null}
+      {order.feeUnits ? <ListRow label={c("Partner fee")} value={`$${rampExact(order.feeUnits)}`} /> : null}
     </Rows></div>
     <p className={css.note}>{stage === "review" ? `${c("{amount} USDC leaves your balance and cannot be taken back.", { amount: rampExact(order.payUnits) })} ` : ""}{c("Testnet simulation: no real bank or e-wallet takes part.")}</p>
     {/* The approval can come where another button was: from the form after a lost answer, or while this page is open. */}

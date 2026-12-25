@@ -275,7 +275,7 @@ a.organizer:active { scale: 0.98; }
 .rtText::placeholder { color: var(--sl-sub); }
 .rtText:disabled { opacity: 0.6; }
 .rtHint { margin: 6px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
-.error { margin: 8px 0 0; color: var(--sl-warning-base); font: 400 14px/20px var(--font-sans); text-align: center; }
+.error { margin: 8px 0 0; color: var(--sl-warning); font: 400 14px/20px var(--font-sans); text-align: center; }
 
 /* ---- Photo gallery (prototype Gallery) ---- */
 .gallery { position: absolute; z-index: 30; inset: 0; display: flex; flex-direction: column; background: rgb(8 10 14); pointer-events: auto; animation: sheet-fade 200ms cubic-bezier(0.32, 0.72, 0, 1); }
@@ -342,6 +342,10 @@ a.organizer:active { scale: 0.98; }
   /* Owner, 16 Dec 2026 ("gambar nya sedikit di perkecil … sampe kebawah"): the cover leaves the left column room to reach the
      story and Powered by Stellar without scrolling on 1440 × 860 and 1280 × 800 screens; 624px is what the column holds besides it. */
   :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .coverEmpty) { height: clamp(180px, calc(100vh - 624px), 520px); }
+  /* That height leaves a strip on a laptop (828 x 180 at 1536 x 709), and its middle cut people's heads off. Two thirds of
+     what is cut goes from the photo's foot: of 0 to 50% tried on 14 causes, 32% keeps the most faces (25 Dec 2026). */
+  :global(html[data-view="web"]) .screen[data-web-cause] :is(.heroImage, .storySlide) { object-position: 50% 32%; }
+  :global(html[data-view="web"]) .screen[data-web-cause] { --cover-at: 50% 32%; }
   :global(html[data-view="web"]) .screen[data-web-cause] .title { font-size: 34px; line-height: 42px; }
   /* The web version's bars read on a bright cover (owner, 16 Dec 2026: "terlalu samar"): the same bars as WebStory.module.css,
      a scrim at the cover's top behind them. The phone keeps the source's bars. */

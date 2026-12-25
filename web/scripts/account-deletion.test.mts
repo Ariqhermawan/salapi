@@ -1,7 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { deleteAccount, launchedCauseCount, type AccountDeletionDeps } from "../lib/server/accountDeletion.ts";
+import { deleteAccountCopy } from "../lib/i18n/account-delete.ts";
+import { legalPage } from "../lib/i18n/legal.ts";
 import { loadModule } from "./usdc-treasury-fixture.mts";
+
+test("Delete account names the same records as Privacy: the check's result goes, the local-currency orders stay", () => {
+  const says = {
+    en: ["the result of your identity check with its link", "your Add money and Withdraw orders in a local currency"],
+    tl: ["ang resulta ng identity check mo kasama ang link nito", "ang mga order mo sa Mag-top up at Mag-withdraw sa lokal na currency"],
+    id: ["hasil pemeriksaan identitasmu beserta tautannya", "pesanan Isi saldo dan Tarik dana-mu dalam mata uang lokal"],
+    vi: ["kết quả kiểm tra danh tính cùng đường dẫn của bạn", "các đơn Nạp tiền và Rút tiền bằng tiền địa phương của bạn"],
+  };
+  for (const [locale, [gone, stays]] of Object.entries(says)) {
+    const { deleted, kept } = deleteAccountCopy(locale as keyof typeof says), privacy = JSON.stringify(legalPage(locale as keyof typeof says, "privacy"));
+    assert.ok(privacy.includes(gone) && privacy.includes(stays), `${locale} privacy`);
+    assert.ok(deleted.some(line => line.includes(gone)) && !kept.some(line => line.includes(gone)), locale);
+    assert.ok(kept.some(line => line.includes(stays)) && !deleted.some(line => line.includes(stays)), locale);
+  }
+});
 
 function deps(overrides: Partial<AccountDeletionDeps> = {}) {
   const calls: string[] = [];

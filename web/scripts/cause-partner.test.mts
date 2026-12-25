@@ -40,10 +40,10 @@ test("K7: the cause page shows the card under the organizer only when a partner 
   // Additive: the Vault's own aid group page and details are as they were.
   assert.match(aid, /export default function AidGroupScreen\(\{ slug \}: \{ slug: AidGroupSlug \}\)/);
   assert.match(aid, /export function AidGroupDetails\(\{ slug \}: \{ slug: AidGroupSlug \}\)/);
-  assert.match(aid, /<IllustrationChip copy=\{t\.text\} label="Named by the organizer" \/>/);
-  assert.match(aid, /rel="noopener noreferrer nofollow">\{causePartnerHost\(partner\.website\)\}/);
+  assert.match(card, /<IllustrationChip copy=\{t\.text\} label="Named by the organizer" \/>/);
+  assert.match(card, /rel="noopener noreferrer nofollow">\{causePartnerHost\(partner\.website\)\}/);
   // No example aid group is ever drawn on a cause: the card only takes what the organizer published.
-  assert.doesNotMatch(card + aid.slice(aid.indexOf("export type AidGroupPartner")), /AID_GROUPS|dompet|Dompet/);
+  assert.doesNotMatch(card, /AID_GROUPS|dompet|Dompet/);
 });
 
 test("K7: Create keeps the partner with the draft and launch publishes it only when named", async () => {

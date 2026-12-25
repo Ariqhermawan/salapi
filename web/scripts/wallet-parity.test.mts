@@ -5,8 +5,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { AuthSessionMissingError, isAuthSessionMissingError } from "@supabase/supabase-js";
 import { WALLET_PARITY_COPY, walletMessage, walletText, type WalletParityKey } from "../lib/i18n/wallet-parity.ts";
-import { safeAppFallback } from "../lib/ui/app-navigation.ts";
 import { usdShort } from "../lib/ui/usd-short.ts";
+import { appRequire } from "./app-require.ts";
 import { parseWalletActivityDetailId, type WalletActivityItem } from "../lib/wallet-activity.ts";
 
 const compile = (path: string) => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
@@ -30,25 +30,16 @@ test("wallet copy keeps English keys and complete Tagalog, Indonesian and Vietna
 });
 
 function comeBackModule(canGoBack: boolean) {
-  const exports = {} as typeof import("../lib/ui/come-back.ts");
   const router = { calls: [] as string[], back() { this.calls.push("back"); }, replace(href: string) { this.calls.push(`replace:${href}`); }, push(href: string) { this.calls.push(`push:${href}`); } };
-  runInNewContext(compile("../lib/ui/come-back.ts"), {
-    exports, URLSearchParams, Date, window: { location: { search: "?to=jamal_r" } },
-    require(name: string) {
-      if (name === "next/navigation") return { useRouter: () => router, usePathname: () => "/send" };
-      if (name === "./app-navigation") return { safeAppFallback, canGoBackInApp: () => canGoBack };
-      if (name === "../come-back-path") {
-        const paths = {} as typeof import("../lib/come-back-path.ts");
-        runInNewContext(compile("../lib/come-back-path.ts"), { exports: paths, URLSearchParams, require(dependency: string) {
-          if (dependency === "./ui/app-navigation") return { safeAppFallback };
-          throw Error(`Unexpected come-back path dependency ${dependency}`);
-        } });
-        return paths;
-      }
-      throw Error(`Unexpected come-back dependency ${name}`);
-    },
-  });
-  return { ...exports, router };
+  const told: unknown[] = [], window: Record<string, unknown> = { location: { search: "?to=jamal_r", origin: "https://salapi.app" } };
+  window.parent = window;
+  const load = appRequire({ globals: { window }, stubs: {
+    "next/navigation": { useRouter: () => router, usePathname: () => "/send" },
+    "@/lib/ui/app-navigation": { canGoBackInApp: () => canGoBack },
+  } });
+  return { ...load<typeof import("../lib/ui/come-back.ts")>("@/lib/ui/come-back"), router, told,
+    /** As the web's Donate popup draws it: the screen is in a frame. */
+    frame() { window.parent = { postMessage: (message: unknown, origin: string) => told.push([message, origin]) }; } };
 }
 
 test("come-back paths are same-origin app paths only, and Top up keeps where to return", () => {
@@ -76,6 +67,19 @@ test("Add money keeps the form once and comes back by popping to the marked scre
   assert.deepEqual(opened.router.calls, ["replace:/vault"]);
   opened.comeBack(opened.router, "topup", null, "/");
   assert.deepEqual(opened.router.calls.slice(1), ["replace:/app"]);
+});
+
+test("Add money says what is missing, to the cent above, and a form in the web's popup is kept by the page around it", () => {
+  const donate = comeBackModule(false), values = { amount: "5", anonymous: "1", tip: "1.00" };
+  donate.useAddMoney(() => values, 45_000_001n)();
+  donate.useAddMoney(undefined, 0n)();
+  assert.deepEqual(donate.router.calls, ["push:/topup?need=4.51&next=%2Fsend%3Fto%3Djamal_r", "push:/topup?next=%2Fsend%3Fto%3Djamal_r"]);
+  assert.deepEqual(donate.told, [], "a page of its own tells nobody");
+  donate.frame();
+  donate.useAddMoney(() => values)();
+  assert.deepEqual(donate.told, [[{ type: donate.KEPT_FORM, values }, "https://salapi.app"]]);
+  // That page keeps it for the donation Add money comes back to.
+  assert.match(readFileSync(new URL("../components/web/WebQuickDonate.tsx", import.meta.url), "utf8"), /data\?\.type === KEPT_FORM\) \{\s*if \(data\.values\) keepForm\(donatePath, data\.values\);/);
 });
 
 function successModule(options: { items: WalletActivityItem[]; code?: "unauthenticated" | "unavailable"; operations?: { id: string; type: string; transaction_hash: string; asset_balance_changes?: { type: string }[] }[] }) {

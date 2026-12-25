@@ -428,6 +428,117 @@ test("local money on: an open order above four ways to pay still leaves the form
   }
 });
 
+const SHORT_PHONES = [[360, 640], [375, 667], [390, 664]] as const;
+/** Nothing scrolls and no label is cut, measured until the screen has settled. */
+const wholePage = (page: Page) => page.locator("#app-content").evaluate(scroller => ({ over: scroller.scrollHeight - scroller.clientHeight,
+  cut: [...scroller.querySelectorAll<HTMLElement>("[role=radio], [role=radio] *")].filter(node => node.checkVisibility() && node.scrollWidth > node.clientWidth + 1).map(node => node.textContent) }));
+
+test("local money on: Add money opened from a gift that is short names what is missing and starts on an amount that brings it", async ({ page, baseURL }) => {
+  await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  await page.goto("/topup?need=4.50&next=%2Fdonate%2Fv2-90001");
+  await page.getByRole("radio", { name: /IDR · Indonesian rupiah/ }).click();
+  await expect(page).toHaveURL(/\/topup\?cur=idr&next=.*&need=4\.50$/);
+  // Rp 100k is $5.61, of which the partner keeps $0.56: the first of the four that brings $4.50.
+  await expect(page.locator("#ramp-amount")).toHaveValue("100.000");
+  await expect(page.locator("[data-ramp-need]")).toHaveText("You need about $4.50 more.");
+  // The radios are not drawn beside a row of names, so nothing sparks: it did over Back, in the top left corner.
+  const sparks = (width: number, height: number) => page.setViewportSize({ width, height }).then(() => page.getByRole("radio", { checked: false }).first().evaluate(way => {
+    (way as HTMLElement).click();
+    const radio = way.lastElementChild!.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>("body > canvas")].map(spark => { const box = spark.getBoundingClientRect(); return Math.abs(box.x + box.width / 2 - radio.x - radio.width / 2) < 2; });
+  }));
+  expect(await sparks(390, 844)).toEqual([true]);
+  await expect(page.locator("body > canvas")).toHaveCount(0);
+  expect(await sparks(360, 640)).toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  // What the person types stays theirs.
+  await page.getByRole("button", { name: "Rp 50k" }).click();
+  await expect(page.locator("#ramp-amount")).toHaveValue("50.000");
+  // More than one order brings: it starts on the largest, and says that one order will not do.
+  await page.goto("/topup?cur=idr&need=23.50");
+  await expect(page.locator("#ramp-amount")).toHaveValue("150.000");
+  await expect(page.locator("[data-ramp-need]")).toHaveText("You need about $23.50 more. One order brings up to about $9.00.");
+  for (const [width, height] of [[360, 640], [375, 812], [390, 844]]) for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.setViewportSize({ width, height });
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    await page.goto("/topup?cur=php&need=23.50");
+    await expect(page.locator("[data-ramp-need]")).toContainText("$9.00");
+    await expect.poll(() => wholePage(page), `${width}x${height} ${locale}`).toEqual({ over: 0, cut: [] });
+  }
+  // An address that says something else says nothing here.
+  await page.goto("/topup?cur=php&need=%3Cb%3E9");
+  await expect(page.locator("#ramp-amount")).toBeVisible();
+  await expect(page.locator("[data-ramp-need]")).toHaveCount(0);
+});
+
+test("local money on: with an open order or after a refusal, a phone still shows the whole form, also when short of an amount", async ({ page, baseURL }) => {
+  test.setTimeout(240_000);
+  let problem: "partner" | "trustline" | "open_order" = "partner";
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem, ...(problem === "open_order" ? { order: server.order! } : {}) }));
+  const card = page.locator("[data-ramp-open]");
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    // A phone a little taller lists the ways as rows, until something stands above them: that ran 137 to 162 px over (25 Dec 2026).
+    for (const [width, height] of [...SHORT_PHONES, [390, 763], [360, 780], [375, 812], [360, 822]]) for (const state of ["nothing", "an open order", "partner", "trustline", "open_order"] as const) {
+      const tall = height > 700;
+      if (tall && state !== "an open order" && state !== "trustline") continue;
+      await page.setViewportSize({ width, height });
+      server.order = state === "an open order" || state === "open_order" ? order("deposit", "processing") : null;
+      await page.goto(`/topup?cur=php${tall ? "&need=23.50" : ""}`);
+      await expect(page.locator("[data-ramp-need]")).toHaveCount(tall ? 1 : 0);
+      if (server.order) await expect(card).toBeVisible();
+      if (state !== "nothing" && state !== "an open order") {
+        problem = state;
+        await page.locator("[data-wallet-cta] button").last().click();
+        await readySheet(page).locator("button").last().click();
+        // The message has the focus, not the button under it. An order that is open already says so on its own card, once.
+        await expect(state === "open_order" ? card : page.locator(`[data-ramp-problem=${state}]`)).toBeFocused();
+        await expect(page.locator("[data-ramp-problem]")).toHaveCount(state === "open_order" ? 0 : 1);
+      }
+      await expect.poll(() => wholePage(page), `${width}x${height} ${locale} ${state}`).toEqual({ over: 0, cut: [] });
+    }
+  }
+});
+
+test.describe("local money on, on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  for (const [width, height] of [[1280, 800], [1366, 768], [1440, 830]]) test(`Add money stays on one page in a ${width} x ${height} window, also when short of an amount or refused`, async ({ page, baseURL }) => {
+    test.setTimeout(120_000);
+    await openRamp(page, baseURL!, () => ({ ok: false, problem: "trustline" }));
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL! }]);
+    await page.setViewportSize({ width, height });
+    for (const locale of ["en", "tl", "id", "vi"]) {
+      await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+      for (const path of ["/topup?cur=php", "/topup?cur=php&need=23.50"]) {
+        await page.goto(path);
+        await expect(page.locator("#ramp-amount")).toBeVisible();
+        await expect.poll(() => wholePage(page), `${locale} ${path}`).toEqual({ over: 0, cut: [] });
+      }
+      await page.locator("[data-wallet-cta] button").last().click();
+      await readySheet(page).locator("button").last().click();
+      await expect(page.locator("[data-ramp-problem=trustline]")).toBeFocused();
+      await expect.poll(() => wholePage(page), `${locale} refused`).toEqual({ over: 0, cut: [] });
+    }
+  });
+});
+
+test("local money on: while an order runs and after it ended, a short phone shows the order number without scrolling", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
+  const number = page.locator("[data-ramp-order] section button");
+  for (const locale of ["en", "tl", "id", "vi"]) {
+    await page.context().addCookies([{ name: "salapi_locale", value: locale, url: baseURL! }]);
+    for (const [width, height] of SHORT_PHONES) for (const [kind, stage, transactionHash] of [["withdraw", "failed", hash], ["withdraw", "sending", hash], ["withdraw", "expired", null], ["deposit", "failed", null]] as const) {
+      await page.setViewportSize({ width, height });
+      server.order = order(kind, stage, { transactionHash });
+      await page.goto(`/${kind === "deposit" ? "topup" : "withdraw"}/order/${id}`);
+      await expect(number).toBeVisible();
+      await expect.poll(async () => ({ ...await wholePage(page), above: (await number.boundingBox())!.y + (await number.boundingBox())!.height <= (await page.locator("[data-wallet-cta]").boundingBox())!.y }),
+        `${width}x${height} ${locale} ${kind} ${stage}`).toEqual({ over: 0, cut: [], above: true });
+    }
+  }
+});
+
 test("local money on: a payout that failed after the USDC left is written to Salapi, not started again", async ({ page, baseURL }) => {
   const server = await openRamp(page, baseURL!, () => ({ ok: false, problem: "unavailable" }));
   server.order = order("withdraw", "failed", { transactionHash: hash });

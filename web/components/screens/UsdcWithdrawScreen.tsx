@@ -79,8 +79,8 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
   const [looking, setLooking] = useState(false);
   /** When it was last looked up here without a definite answer. */
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
-  /** The withdrawal shown is an earlier one, which kept the new one from being sent. */
-  const [earlier, setEarlier] = useState(false);
+  /** Why the withdrawal shown is an earlier one: it kept the new one from being sent, or it was found when this opened. */
+  const [earlier, setEarlier] = useState<"" | "This is an earlier withdrawal. Your new one was not sent." | "This is your last withdrawal. Nothing new was sent.">("");
   // The receipt names the sender as the source does ("@you" and "You"); read once the review opens, never written.
   const [handle, setHandle] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState<"prepare" | "confirm" | "cancel" | null>(null);
@@ -119,6 +119,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     if (id) setCheckedAt(Date.now());
     // The check itself got no answer: what is on screen stays.
     if (answer === undefined || !answer && !id) return;
+    if (!id) setEarlier("This is your last withdrawal. Nothing new was sent.");
     settle(answer);
     if (answer?.ok) invalidateMoneyReads();
   }, [settle]);
@@ -182,7 +183,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     setBusy("prepare"); setError("");
     try {
       const result = await prepareWalletUsdcWithdrawal({ recipient, amountUsdc: amountText.trim(), memoType, memo: memoValue });
-      if (!result.ok) { if ("pending" in result) { setEarlier(true); settle(result); } else setError(result.error); return; }
+      if (!result.ok) { if ("pending" in result) { setEarlier("This is an earlier withdrawal. Your new one was not sent."); settle(result); } else setError(result.error); return; }
       setPrepared(result);
       if (handle === undefined) void myHandle().then(value => setHandle(typeof value === "string" && /^[a-z0-9_]{3,32}$/.test(value) ? value : null)).catch(() => setHandle(null));
     } catch { setError("Testnet could not prepare this withdrawal. Nothing was sent; try again."); }
@@ -200,10 +201,11 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     keepWithdrawal(prepared.intentId);
     try {
       const result = await confirmWalletUsdcWithdrawal(prepared.intentId).finally(invalidateMoneyReads);
-      setEarlier("intentId" in result && result.intentId !== prepared.intentId);
+      setEarlier("intentId" in result && result.intentId !== prepared.intentId ? "This is an earlier withdrawal. Your new one was not sent." : "");
       settle(result);
       if (result.ok) void refresh();
     } catch {
+      setEarlier(""); setCheckedAt(null);
       settle(noAnswer(prepared.intentId, prepared));
       // Asked at once: the link, and often the result, are there already.
       void look(prepared.intentId);
@@ -264,7 +266,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
         {/* The fee wallet in the short form every other wallet row uses; the full address copies. */}
         <CopyRow label={w("Fee destination")} shown={shortAddress(receipt.feeDestination)} text={receipt.feeDestination} copyLabel={w("Copy wallet address")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
         <CopyRow label={w("Receipt ID")} shown={`${receipt.hash.slice(0, 8)}…${receipt.hash.slice(-4)}`} text={receipt.hash} copyLabel={w("Copy receipt ID")} copiedLabel={w("Copied")} failedLabel={w("Couldn’t copy")} />
-        {earlier ? <p className={styles.receiptNote} role="status">{w("This is an earlier withdrawal. Your new one was not sent.")}</p> : null}
+        {earlier ? <p className={styles.receiptNote} role="status">{w(earlier)}</p> : null}
         {!receipt.activityLabelSaved ? <p className={styles.receiptNote} role="status">{w("The transfer is confirmed. Its withdrawal label could not be saved, so it may appear under Sent in Activity.")}</p> : null}
         {receipt.link ? <a className={styles.explorerRow} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
       </WalletReceipt>
@@ -281,7 +283,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
     {receipt ? <>
       {/* A submission whose result is not known, or that failed, is said plainly: no success is shown. */}
       <EmptyState art="missing" small={!!unknown} announce={said} title={unknown ? w("Withdrawal status unknown") : w("Withdrawal not confirmed")}
-        line={`${earlier ? `${w("This is an earlier withdrawal. Your new one was not sent.")} ` : ""}${walletMessage(locale, receipt.error)}`}>
+        line={`${earlier ? `${w(earlier)} ` : ""}${walletMessage(locale, receipt.error)}`}>
         {/* The web version says it on its blue side. */}
         {which && !sides ? <div className={styles.which}><Rows label={w("Withdraw")}>
           <ListRow label={w("Amount")} value={dollars(which.units)} />
@@ -291,7 +293,7 @@ export default function UsdcWithdrawScreen({ initialCurrency, initialWallet, cho
         {"link" in receipt && receipt.link ? <a className={kit.link} href={receipt.link} target="_blank" rel="noreferrer">{w("View on Stellar")}</a> : null}
       </EmptyState>
       <CtaBar>
-        {unknown ? null : <WalletButton kind="secondary" onClick={() => { setReceipt(null); setEarlier(false); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton>}
+        {unknown ? null : <WalletButton kind="secondary" onClick={() => { setReceipt(null); setEarlier(""); setAmountText(""); setError(""); }}>{w("Try again")}</WalletButton>}
         <WalletButton kind={unknown ? "secondary" : "primary"} onClick={() => router.push("/activity")}>{w("Open Activity")}</WalletButton>
         {unknown ? <WalletButton busy={looking} onClick={() => void look(unknown.intentId)}>{w("Check again")}</WalletButton> : null}
       </CtaBar>

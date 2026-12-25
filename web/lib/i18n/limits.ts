@@ -6,7 +6,7 @@ import type { Locale } from "./config";
 const en = {
   title: "Limits", back: "Back",
   yourLevel: "Your level", level0: "Level 0",
-  organizerFee: "Organizer fee", feeNone: "0%", feeUpTo5: "Up to 5%",
+  organizerFee: "Organizer fee", feeUpTo5: "Up to 5%",
   identityCheck: "Identity check",
   nextLevels: "Next levels",
   level1: "Level 1 · Basic ID", level2: "Level 2 · Enhanced ID",
@@ -29,7 +29,7 @@ const copies: Record<Locale, Copy> = {
   id: {
     title: "Batas", back: "Kembali",
     yourLevel: "Level kamu", level0: "Level 0",
-    organizerFee: "Bagian penggalang dana", feeNone: "0%", feeUpTo5: "Sampai 5%",
+    organizerFee: "Bagian penggalang dana", feeUpTo5: "Sampai 5%",
     identityCheck: "Pemeriksaan identitas",
     nextLevels: "Level berikutnya",
     level1: "Level 1 · ID dasar", level2: "Level 2 · ID lanjutan",
@@ -49,7 +49,7 @@ const copies: Record<Locale, Copy> = {
   tl: {
     title: "Mga limit", back: "Bumalik",
     yourLevel: "Level mo", level0: "Level 0",
-    organizerFee: "Organizer fee", feeNone: "0%", feeUpTo5: "Hanggang 5%",
+    organizerFee: "Organizer fee", feeUpTo5: "Hanggang 5%",
     identityCheck: "Identity check",
     nextLevels: "Mga susunod na level",
     level1: "Level 1 · Basic ID", level2: "Level 2 · Enhanced ID",
@@ -69,7 +69,7 @@ const copies: Record<Locale, Copy> = {
   vi: {
     title: "Giới hạn", back: "Quay lại",
     yourLevel: "Cấp của bạn", level0: "Cấp 0",
-    organizerFee: "Phí người tổ chức", feeNone: "0%", feeUpTo5: "Tối đa 5%",
+    organizerFee: "Phí người tổ chức", feeUpTo5: "Tối đa 5%",
     identityCheck: "Kiểm tra danh tính",
     nextLevels: "Các cấp tiếp theo",
     level1: "Cấp 1 · Giấy tờ cơ bản", level2: "Cấp 2 · Giấy tờ nâng cao",

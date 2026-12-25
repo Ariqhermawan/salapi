@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import { useParams, usePathname } from "next/navigation";
 import { RiArrowLeftSLine } from "@remixicon/react";
+import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { keptCauseCard } from "@/lib/ui/cause-card-handoff";
 import { useT } from "@/components/I18nProvider";
@@ -18,7 +20,8 @@ const WEB_SIDES = { "data-donate": "", "data-one-page": "", "data-web-wide": "",
 
 /** Donate while the server reads the cause's verified record: the header (Back works) and the form's cards shimmer.
  *  Opened from the cause page, the header names that cause at once (owner decision 5; since K2, 19 Dec 2026, Donate has
- *  no cause card). `/review` is an old link the route sends on to Donate (a local preview's sample cause keeps Review).
+ *  no cause card). The form's code is asked for now, not once the server has answered (25 Dec 2026).
+ *  `/review` is an old link the route sends on to Donate (a local preview's sample cause keeps Review).
  *  Thank you (`/success`) has no boundary: Donate's sits in the `(amount)` route group. */
 export default function DonateLoading() {
   const { t: common } = useT();
@@ -26,6 +29,7 @@ export default function DonateLoading() {
   const params = useParams<{ id?: string }>();
   const goBack = useGoBack(typeof params?.id === "string" ? `/cause/${encodeURIComponent(params.id)}` : "/causes");
   const card = typeof params?.id === "string" ? keptCauseCard(params.id) : null;
+  useEffect(() => { if (typeof params?.id === "string") loadDonateScreen(params.id); }, [params?.id]);
   const pathname = usePathname() ?? "";
   const review = pathname.endsWith("/review");
   const web = useWebLayoutShown();

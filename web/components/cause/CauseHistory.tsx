@@ -18,6 +18,8 @@ import styles from "./CauseHistory.module.css";
 
 const ICON = { out: RiArrowRightUpLine, proof: RiCameraLine, moved: RiArrowLeftRightLine } as const;
 const SHOWN = 4;
+/** A Cause v5 proof photo has a small copy for this list, made by its own route; the gallery opens the photo itself. */
+const thumb = (src: string) => src.startsWith("/api/public/cause-campaign-v5/") ? `${src}?w=256` : src;
 
 export default function CauseHistory({ items, none, onRetry, amount = item => formatUsdcList(item.units ?? "0"), network = "testnet" }: {
   /** Undefined while it is being read, null when it could not be. */
@@ -47,7 +49,7 @@ export default function CauseHistory({ items, none, onRetry, amount = item => fo
         <div><b>{what}</b>{about ? <small>{about}</small> : null}
           {photos && !photos.length ? <small>{c("These photos can't be shown right now.")}</small> : null}
           {photos?.length ? <div className={source.thumbs}>{photos.map((src, at) => <button key={src} type="button" onClick={() => setGallery({ photos, at })}
-            aria-label={c("Open photo {n} of {total}", { n: at + 1, total: photos.length })}><MediaImg src={src} alt="" loading="lazy" sizes="72px" maxWidth={256} /></button>)}</div> : null}</div>
+            aria-label={c("Open photo {n} of {total}", { n: at + 1, total: photos.length })}><MediaImg src={thumb(src)} alt="" loading="lazy" sizes="72px" maxWidth={256} /></button>)}</div> : null}</div>
         {item.hash ? <a href={`https://stellar.expert/explorer/${network === "mainnet" ? "public" : "testnet"}/tx/${item.hash}`} target="_blank" rel="noopener noreferrer"
           aria-label={`${c("Receipt")}: ${what}`}>{c("Receipt")}</a> : null}
       </li>;

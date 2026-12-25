@@ -67,10 +67,10 @@
 .atField > .input { padding-left: 30px; }
 .fieldHint { display: flex; gap: 6px; margin: 6px 0 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; }
 .fieldHint > svg { flex: none; margin-top: 2px; color: var(--sl-soft); }
-.fieldHint[data-tone='error'] { color: var(--sl-warning-base); }
+.fieldHint[data-tone='error'] { color: var(--sl-warning); }
 .fieldHint[data-tone='error'] > svg { color: var(--sl-warning-base); }
 .hint { margin: 0; color: var(--sl-sub); font: 400 14px/20px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-align: center; }
-.hintError { color: var(--sl-warning-base); }
+.hintError { color: var(--sl-warning); }
 
 /* Links and buttons (.link is a text link: no press scale, DESIGN.md "Motion"). */
 .link { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--sl-primary); font: 500 18px/24px "Outfit Variable", ui-sans-serif, system-ui, sans-serif; text-decoration: none; }
@@ -308,4 +308,9 @@ button.method:active, a.method:active { scale: 0.98; }
 @keyframes webSheetIn { from { transform: translateY(24px); opacity: 0; } }
 @media (min-width: 1024px) and (pointer: fine) {
   :global(html[data-view="web"]) :global(.sl-app-frame-preview):has([data-web-send]) .ctaBar { left: calc(100% - clamp(480px, 42%, 640px) + 48px); right: 48px; bottom: 24px; }
+}
+/* A short laptop window (1280 x 800): the seven currencies beside the amount take less, so the page does not scroll. */
+@media (min-width: 1024px) and (max-height: 840px) and (pointer: fine) {
+  :global(html[data-view="web"]) .webChoice .options { gap: 6px; }
+  :global(html[data-view="web"]) .webChoice .option { min-height: 56px; padding: 7px 16px; }
 }

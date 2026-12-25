@@ -14,7 +14,7 @@ const copy = {
   addMoney: ["Add money", "Mag-top up", "Isi saldo", "Nạp tiền"],
   // Public proof: the four records the team picks (owner decision, 22 Dec 2026). Amounts read from Horizon that day.
   proofRelease: ["Cause paid out: $50.22 to the recipient", "Na-release sa cause: $50.22 para sa recipient", "Galang dana cair: $50.22 untuk penerima", "Đã giải ngân: $50.22 cho người nhận"],
-  proofReleaseNote: ["20 Dec 2026 · $0.54 to disaster relief, $0.54 to Salapi", "20 Dis 2026 · $0.54 sa tulong sa sakuna, $0.54 sa Salapi", "20 Des 2026 · $0.54 untuk bantuan bencana, $0.54 untuk Salapi", "20/12/2026 · $0.54 cho cứu trợ thiên tai, $0.54 cho Salapi"],
+  proofReleaseNote: ["20 Dec 2026 · Salapi's 2% fee: $1.08. Half of that went to Salapi's disaster aid fund.", "20 Dis 2026 · 2% fee ng Salapi: $1.08. Kalahati nito ang napunta sa pondo ng Salapi para sa tulong sa sakuna.", "20 Des 2026 · Biaya 2% Salapi: $1.08. Separuhnya masuk ke dana bantuan bencana Salapi.", "20/12/2026 · Phí 2% của Salapi: $1.08. Một nửa trong đó đã vào quỹ cứu trợ thiên tai của Salapi."],
   proofFee: ["Organizer fee claimed: $2.70", "Kinuhang organizer fee: $2.70", "Bagian penggalang dana diklaim: $2.70", "Phí người tổ chức đã nhận: $2.70"],
   proofFeeNote: ["20 Dec 2026 · in its own transaction", "20 Dis 2026 · sa sarili nitong transaction", "20 Des 2026 · di transaksinya sendiri", "20/12/2026 · trong giao dịch riêng"],
   proofCause: ["Cause contract", "Cause contract", "Kontrak galang dana", "Hợp đồng gây quỹ"],

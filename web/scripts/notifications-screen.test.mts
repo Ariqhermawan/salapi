@@ -118,9 +118,13 @@ test("the web version draws its own layout over the phone screen, with filters r
   const rail = nodes(page).find(node => node.type === "nav" && node.props["aria-label"] === "Filter")!;
   assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(text), ["All3", "Payments1", "Causes1"]);
   assert.deepEqual(nodes(rail).filter(node => node.type === "button").map(node => node.props["aria-pressed"]), [true, false, false]);
-  // Each web row opens what the phone row opens.
+  // Each web row opens what the phone row opens, a payment as its row and receipt in Activity (owner, 25 Dec 2026).
   const hrefs = (root: unknown) => nodes(root).filter(node => node.type === "a" && typeof node.props.href === "string" && !String(node.props.href).startsWith("/signin")).map(node => node.props.href).sort();
   assert.deepEqual(hrefs(page), hrefs(phoneOnly));
+  const id = `${"a".repeat(64)}.25791987282128897.payment`;
+  const activityValue = { ...activity, items: [{ ...activity.items[0], id: "25791987282128897:payment" }] };
+  assert.ok(hrefs(setup({ activityValue })).includes(`/activity/${id}`));
+  assert.ok(hrefs(nodes(setup({ web: true, activityValue })).find(node => "data-web-notifications" in node.props)).includes(`/activity?receipt=${id}`));
   // The guest state has no rail and keeps the sign-in link.
   const guest = setup({ web: true, activityStatus: "guest", reportStatus: "guest", arisanStatus: "guest", activityValue: null, reportValue: null, arisanValue: null });
   const guestPage = nodes(guest).find(node => "data-web-notifications" in node.props)!;
@@ -358,4 +362,28 @@ test("an Anonymous tip notifies the organizer as Anonymous, while the same sende
     reportValue: { ...reports, reports: [] }, arisanValue: { ...arisanInbox, notifications: [], unreadCount: 0 } }));
   assert.match(named, /@alice tipped you 5 XLM/);
   assert.match(named, /@alice received your 5 XLM tip/);
+});
+
+test("the Home bell lights for an identity result this device has not seen, and asks for it once in a while", async () => {
+  const at = Date.now() - 60_000, dataset: Record<string, string> = {}, saved = new Map<string, string>();
+  const document = { documentElement: { dataset } };
+  const window = { localStorage: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) } };
+  let asked = 0, leave: unknown;
+  const { default: Bell } = appRequire({ globals: { document, window }, stubs: {
+    react: { useEffect: (run: () => unknown) => { leave = run(); } },
+    "next/navigation": { usePathname: () => "/app" },
+    "@/app/inbox-actions": { readInboxLatest: async () => { asked++; return { ownerId, at }; } },
+    "@/lib/local-preview": { isLocalPreview: false },
+    "@/lib/supabase/env": { supabaseConfigured: () => true },
+    "@/lib/supabase/client": { createSupabaseBrowser: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: ownerId } } } }) } }) },
+    "@/lib/ui/screen-settled": { whenScreenSettled: (run: () => void) => { run(); return () => {}; } },
+  } })<{ default: () => unknown }>("@/components/InboxBell");
+  const visit = async () => { Bell(); await new Promise(resolve => setImmediate(resolve)); (leave as () => void)(); };
+  await visit();
+  assert.equal(dataset.inboxNew, "");
+  // Notifications was opened: the dot goes, and Home does not ask again right after.
+  inbox.markInboxSeen(ownerId, at, Date.now(), window.localStorage);
+  await visit();
+  assert.equal(dataset.inboxNew, undefined);
+  assert.equal(asked, 1);
 });

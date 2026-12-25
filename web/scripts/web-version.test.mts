@@ -58,11 +58,13 @@ test("the web version is opt-in: every rule waits for the cookie and a computer,
 
 test("Quick donate sends nothing itself: it frames the app's own donate route and never changes the flow", () => {
   const quick = read("../components/web/WebQuickDonate.tsx");
-  assert.match(quick, /src=\{donatePath\}/);
+  // With what the form held before Add money, when it was opened there and is opened again.
+  assert.match(quick, /src=\{causeV2DonatePath\(cause\.id, "amount", kept && \{ \.\.\.kept, anonymous: kept\.anonymous === "1" \}\)\}/);
   assert.match(quick, /const donatePath = causeV2DonatePath\(cause\.id\);/);
   assert.doesNotMatch(quick, /\bfetch\(|from "@\/lib\/server|from "@\/app\/.*actions/);
-  // A guest signs in on the page itself, then comes back to the same donation.
-  assert.match(quick, /router\.push\(`\/signin\?next=\$\{encodeURIComponent\(donatePath\)\}`\)/);
+  // Whoever has to sign in does so on the page itself, at the address the frame went to: it names the donation to come back
+  // to, with its amount and "Donate anonymously".
+  assert.match(quick, /if \(path !== homeCauseHref\(cause\.id\)\) router\.push\(`\$\{path\}\$\{at\?\.search \?\? ""\}`\);/);
   // Esc, the backdrop and Close wait only while a gift is on its way (frameSending, read at the close); Review itself
   // closes (owner, 16 Dec 2026). A close that slips through while it sends opens it again.
   assert.match(quick, /onCancel=\{event => \{ if \(locked\(\)\) event\.preventDefault\(\); \}\}/);
@@ -905,6 +907,11 @@ test("web cause page: Save, Share and Donate in the raised card, a shorter cover
   assert.match(detail, /href=\{\x60\/donate\/\$\{savedId\}\x60\} data-testid="cause-v2-donate" data-quick-donate="">/);
   const css = read("../components/cause/CauseSource.module.css");
   assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.coverEmpty\) \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\); \}/);
+  // The strip that height leaves on a laptop keeps the faces in view (25 Dec 2026): the photo and the story's later ones alike.
+  assert.match(css, /\.screen\[data-web-cause\] :is\(\.heroImage, \.storySlide\) \{ object-position: 50% 32%; \}/);
+  // The tapped card's photo behind the cover has the same crop, so nothing jumps when the cover is in.
+  assert.match(css, /\.screen\[data-web-cause\] \{ --cover-at: 50% 32%; \}/);
+  assert.match(read("../lib/ui/cause-card-handoff.ts"), /var\(--cover-at, center\) \/ cover url/);
   assert.match(css, /\.screen\[data-web-cause\] \.funding > \.ctaBar \{ position: static;/);
   assert.doesNotMatch(css, /\.ctaBar\[data-cause\] \{ right: max\(/);
   assert.match(read("../components/vault/DisasterShowcase.module.css"), /main\[data-web-cause\]\) > \.hero \{ height: clamp\(180px, calc\(100vh - 624px\), 520px\);/);

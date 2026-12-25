@@ -21,7 +21,7 @@
 .field:focus-visible { outline: 2px solid var(--sl-primary); outline-offset: 1px; }
 .meta { display: flex; justify-content: space-between; gap: 12px; margin: -4px 0 0; color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
 .count { flex: none; font-variant-numeric: tabular-nums; }
-.error { margin: 0; color: var(--sl-warning-base); font: 400 12px/16px var(--font-sans); }
+.error { margin: 0; color: var(--sl-warning); font: 400 12px/16px var(--font-sans); }
 /* The posted comment, in the card's own place and as tall as it: one line here, all of it on the cause page. */
 .note { display: flex; grid-area: 1 / 1; min-width: 0; box-sizing: border-box; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 16px; background: var(--sl-fill); text-align: left; animation: noteIn 240ms ease-out; }
 .note small { color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
@@ -32,7 +32,7 @@
 .bubble { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--sl-fill); color: var(--sl-ink); font: 400 14px/20px var(--font-sans); overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
 .actions button { padding: 4px 0; border: 0; background: none; color: var(--sl-sub); font: 500 12px/16px var(--font-sans); }
-.actions button[data-danger] { color: var(--sl-warning-base); }
+.actions button[data-danger] { color: var(--sl-warning); }
 .actions span { color: var(--sl-sub); font: 400 12px/16px var(--font-sans); }
 .preview { display: grid; gap: 4px; }
 .item { display: flex; gap: 12px; margin-top: 14px; }

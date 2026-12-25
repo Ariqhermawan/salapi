@@ -264,13 +264,14 @@ test("Learn and Terms explain Cause v5 only to a viewer who sees it, with the co
     assert.ok(!JSON.stringify([usual, usualTerms]).includes(guides[0].body[0]) && !JSON.stringify(usualTerms).includes(terms[1].heading), locale);
     assert.equal(legalPage(locale, "privacy", true), legalPage(locale, "privacy"));
   }
-  // The USDC FAQ tells the older causes' fees; a viewer who sees Cause v5 also reads what those take, and nobody else does.
+  // The USDC FAQ: one Salapi fee of 2%, and money out through an exchange as it is today, for organizers on Testnet only.
+  const practice = { en: /practice exchange on Testnet/, tl: /Sa Testnet.*practice exchange/, id: /Di Testnet.*exchange latihan/, vi: /Trên Testnet.*sàn thử nghiệm/ };
+  const fee = { en: "Salapi's fee is 2%", tl: "2% ang fee ng Salapi", id: "biaya Salapi 2%", vi: "phí của Salapi là 2%" };
   for (const locale of ["en", "tl", "id", "vi"] as const) {
-    const usual = usdcFaqCopy(locale).guides, own = usdcFaqCopy(locale, true).guides, changed = own.filter((guide, index) => guide.body.length !== usual[index].body.length);
-    assert.equal(changed.length, 1, locale);
-    assert.match(changed[0].body.at(-2)!, /1%.*1%/, locale);
-    assert.match(changed[0].body.at(-1)!, /2%.*Salapi/, locale);
-    assert.doesNotMatch(changed[0].body.at(-1)!, /[–—]|vault|\b1%/i, locale);
+    const answers = usdcFaqCopy(locale).guides.map(guide => guide.body.join(" "));
+    assert.equal(answers.filter(answer => answer.includes(fee[locale])).length, 1, locale);
+    assert.equal(answers.filter(answer => practice[locale].test(answer)).length, 1, locale);
+    assert.match(learnGuidesCopy(locale, true).guides[0].body[1], /practice exchange|exchange latihan|sàn thử nghiệm/, locale);
   }
   const page = (path: string) => readFileSync(new URL(`../app/${path}/page.tsx`, import.meta.url), "utf8");
   for (const path of ["learn", "terms", "learn/usdc"]) assert.match(page(path), /causeV5=\{await causeV5ShownTo\(currentUserId\)\}/, path);

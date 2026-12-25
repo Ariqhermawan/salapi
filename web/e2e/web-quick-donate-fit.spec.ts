@@ -49,12 +49,8 @@ async function harness(page: Page, baseURL: string, theme: string, locale = "en"
       { id: "2", amountStroops: "70000000", createdAt: String(now - 3600), display: { kind: "anonymous" } }] }] } } }));
 }
 
-/**
- * Opens the harness cause's Quick donate from /causes and reads the slot its donation frame takes. The frame takes the
- * slot's whole column (the box's -16px margins) under its 1px top border; on Done the popup drops the organizer card, and
- * the frame takes its room and the gap under it. Layout sizes, not the on-screen box: the popup still scales in.
- */
-async function openQuickDonate(page: Page) {
+/** Opens the harness cause's Quick donate from /causes. */
+async function openPopup(page: Page) {
   const link = page.locator('a[href="/cause/v3-90001"]:not([data-full-story])').filter({ hasText: "Harness cause" }).first();
   // The popup's click handler loads after the page: a click before it opens the cause page, so go back and click again.
   await expect(async () => {
@@ -64,6 +60,15 @@ async function openQuickDonate(page: Page) {
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
     await expect(page.getByTestId("web-quick-donate")).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 60_000 });
+}
+
+/**
+ * Opens it and reads the slot its donation frame takes. The frame takes the
+ * slot's whole column (the box's -16px margins) under its 1px top border; on Done the popup drops the organizer card, and
+ * the frame takes its room and the gap under it. Layout sizes, not the on-screen box: the popup still scales in.
+ */
+async function openQuickDonate(page: Page) {
+  await openPopup(page);
   const slot = page.getByTestId("web-quick-guest");
   await expect(slot).toBeVisible();
   await expect(page.getByTestId("web-quick-donate").getByTestId("web-quick-recent").first()).toBeVisible();
@@ -131,6 +136,39 @@ for (const theme of ["light", "dark"]) for (const [width, height] of SIZES) {
     }
   });
 }
+
+// 25 Dec 2026: Add money opens in the page itself. The browser's Back returned to Causes with the popup closed, and opened
+// again it had lost the amount, the tip and "Donate anonymously". The CI server has no Supabase: its empty address is given
+// a name here, so the auth cookie is found (lib/supabase/client.ts) and the popup draws its real frame.
+test("Quick donate opened again after Add money and the browser's Back holds the gift as it was left", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
+  await harness(page, baseURL!, "light");
+  await page.context().addCookies([{ name: "sb-e2e-auth-token", value: "base64-x", url: baseURL! }]);
+  await page.addInitScript(() => {
+    if (window === window.top) window.URL = new Proxy(URL, { construct: (url, args) => new url(...(args[0] === "" ? ["https://e2e.supabase.co"] : args) as [string]) });
+  });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openPopup(page);
+  const frame = page.frameLocator("iframe[data-web-popup=donate]"), pill = frame.getByTestId("cause-v2-tip-pill");
+  const amount = frame.getByTestId("cause-v2-donation-amount"), hidden = frame.getByRole("checkbox", { name: "Donate anonymously" });
+  await expect(hidden).toBeEnabled({ timeout: 30_000 });
+  await amount.fill("50");
+  await hidden.check();
+  await pill.click();
+  const tip = page.getByTestId("web-quick-tip");
+  await tip.getByRole("button", { name: "$1", exact: true }).click();
+  await tip.getByTestId("cause-v2-tip-add").click();
+  await expect(pill).toHaveText("Extra tip $1");
+  await frame.getByRole("button", { name: "Add money", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/topup\?.*need=36\.00/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/causes$/);
+  await expect(page.getByTestId("web-quick-donate")).toHaveCount(0);
+  await openPopup(page);
+  await expect(amount).toHaveValue("50");
+  await expect(hidden).toBeChecked();
+  await expect(pill).toHaveText("Extra tip $1");
+});
 
 // Owner's QA, 16 Dec 2026 (Loom, Edge at 1920 × 1080 and 125%: a 1536 × 709 window): on a short laptop the popup's
 // donation scrolled at every step: $0 cut at the top of Amount, and Review's rows and Donate anonymously under Confirm.

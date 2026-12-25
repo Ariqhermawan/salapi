@@ -7,7 +7,7 @@ import { RiAddLine, RiApps2Line, RiArrowRightSLine, RiHeart3Line, RiSearchLine }
 import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
-import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
+import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, warmCausePhoto, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
 import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
@@ -24,6 +24,10 @@ type Row = { cause: PrototypeCause; reason?: ForYouPick["reason"]; toGo?: boolea
 const FOR_YOU_TONE = "#335cff";
 /** Revealed cards follow one another by this much (React Bits AnimatedContent, Galeri v2.6). */
 const REVEAL_STEP_MS = 70;
+/** A view's cards whose first photo loads as soon as it is chosen; the ones after them as they near the window. */
+const EAGER_CARDS = 12;
+/** The pointer (or keyboard focus) stays this long on a Browse row before its photos start: passing over it loads nothing. */
+const REST_MS = 80;
 const SUBS: Record<WebHighlightSlot, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", closest: "Still taking gifts, closest to goal first" };
 /** Each highlight's own page in Browse takes its pill's colour (the page's --trend, --fresh and --near). */
 const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: "#335cff", closest: "#1daf61" };
@@ -65,6 +69,12 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   // Trending leads as the Highlights card; New and Closest to goal follow For you as chapters. In a week nothing trends,
   // the next kind leads and is left out of the chapters.
   const [lead, ...kindChapters] = slots;
+  /** What a view of its own lists: For you, a highlight or a category. */
+  const viewRows = (name: string): Row[] => name === FOR_YOU ? forYouRows
+    : (slots.find(slot => slot.kind === name)?.causes ?? filterBrowseCauses(causes, name, ALL)).map(cause => ({ cause }));
+  // Its Spotlight: still taking gifts, Trending first, then closest to its goal.
+  const spotlight = (list: Row[]) => causesClosestFirst(list.map(({ cause }) => cause).filter(causeTakesGifts))
+    .sort((a, b) => Number(trending.has(b.id)) - Number(trending.has(a.id)));
   const markOf = (cause: PrototypeCause): CauseMark | undefined => trending.has(cause.id) ? "trending" : almost.has(cause.id) ? "almost" : undefined;
   // A short list gives no count, as it gives no total.
   const count = (n: number) => partial ? null : webCopy(locale, n === 1 ? "{n} cause" : "{n} causes", { n: n.toLocaleString("en-US") });
@@ -105,17 +115,36 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     return () => observer.disconnect();
   });
 
-  const colsRef = useRef<HTMLDivElement>(null);
-  const choose = (next: string) => {
-    setPicked(next);
-    const top = colsRef.current?.getBoundingClientRect().top;
-    if (top !== undefined && top < 0) {
-      scrollTo({ top: scrollY + top - 24, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-    }
-  };
+  // A view chosen (the open one too) opens at the top of the page (owner, 25 Dec 2026). The app scrolls inside .sl-main,
+  // not the window: at once with the new view, and a frame later, past a wheel movement still under way.
+  const [chosen, setChosen] = useState(0);
+  const choose = (next: string) => { setPicked(next); setChosen(times => times + 1); };
+  useLayoutEffect(() => {
+    const main = chosen ? viewRef.current?.closest(".sl-main") : null;
+    if (!main) return;
+    const top = () => main.scrollTo({ top: 0, behavior: "instant" });
+    top();
+    const frame = requestAnimationFrame(top);
+    return () => cancelAnimationFrame(frame);
+  }, [chosen]);
 
-  const grid = (list: Row[], solo: string | null) => <div className={styles.grid}>
-    {list.map(({ cause, reason, toGo }) => <WebCauseCard key={cause.id} cause={cause} mark={markOf(cause)} reason={reason} toGo={toGo} />)}
+  // A Browse row the pointer or the focus rests on starts its view's photos, the Spotlight's first.
+  const restRef = useRef(0);
+  const leave = () => window.clearTimeout(restRef.current);
+  const rest = (name: string) => {
+    leave();
+    restRef.current = window.setTimeout(() => {
+      const list = name === ALL ? [] : viewRows(name);
+      const [first] = name === ALL ? lead?.causes ?? [] : spotlight(list);
+      if (first) warmCausePhoto(first, true);
+      for (const { cause } of list.slice(0, EAGER_CARDS)) warmCausePhoto(cause);
+    }, REST_MS);
+  };
+  useEffect(() => () => window.clearTimeout(restRef.current), []);
+
+  const grid = (list: Row[], solo: string | null, eager = false) => <div className={styles.grid}>
+    {list.map(({ cause, reason, toGo }, index) => <WebCauseCard key={cause.id} cause={cause} mark={markOf(cause)} reason={reason} toGo={toGo}
+      eager={eager && index < EAGER_CARDS} />)}
     {solo && list.length === 1 && !searching ? <div className={styles.solo} data-reveal>
       <span className={styles.soloArt}><CategoryArt name={solo} /></span>
       <h3>{webCausesCopy(locale, "Only one {name} cause so far", { name: causesCopy(locale, solo) })}</h3>
@@ -160,35 +189,33 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     const mine = name === FOR_YOU;
     // A highlight (Trending, New, Closest to goal) opens as a category does: its pill's colour and line, all its causes.
     const kind = slots.find(slot => slot.kind === name);
-    const list = mine ? forYouRows : kind ? kind.causes.map(cause => ({ cause })) : filterBrowseCauses(causes, name, ALL).map(cause => ({ cause }));
+    const list = viewRows(name);
     const listed = searching ? list.filter(({ cause }) => filterBrowseCauses([cause], ALL, ALL, query).length) : list;
     const copy = mine ? { head: "Picked for you", line: "Causes close to the ones you helped, and a few that still need a first push.", tone: FOR_YOU_TONE } as const
       : kind ? { head: null, line: SUBS[kind.kind], tone: KIND_TONE[kind.kind] } : WEB_CAUSE_CATEGORY[name];
     const label = mine ? causesCopy(locale, "For you") : kind ? highlightName(locale, kind.kind) : causesCopy(locale, name);
     const head = copy?.head ? webCausesCopy(locale, copy.head) : label;
-    const open = list.map(({ cause }) => cause).filter(causeTakesGifts);
-    // Spotlight: still taking gifts, Trending first, then closest to its goal.
-    const spot = causesClosestFirst(open).sort((a, b) => Number(trending.has(b.id)) - Number(trending.has(a.id)));
+    const spot = spotlight(list);
     const raised = raisedSum(list.map(({ cause }) => cause));
     const KindIcon = kind ? HIGHLIGHT_ICON[kind.kind] : null;
     const art = mine ? <RiHeart3Line aria-hidden="true" /> : KindIcon ? <KindIcon aria-hidden="true" /> : <CategoryArt name={name} />;
     return <>
       <section className={styles.catHero} style={{ "--tone": copy?.tone ?? FOR_YOU_TONE } as CSSProperties} aria-labelledby="web-causes-cat">
-        <div className={styles.catKicker}>
-          <span className={styles.catArt}>{art}</span><b>{label}</b>{!partial && <span>· {count(list.length)}</span>}
-          {!mine && <Link href="/create" className={`${styles.btn} ${styles.btnSoft}`} prefetch={false}><RiAddLine size={16} aria-hidden="true" />{causesCopy(locale, "Start a cause")}</Link>}
-        </div>
+        {/* One row, so the Spotlight under it ends inside the window as the Highlights card does (owner, 25 Dec 2026). */}
         <div className={styles.catTop}>
+          <span className={styles.catArt}>{art}</span>
           <div className={styles.catCopy}>
+            <p className={styles.catKicker}>{head === label ? count(list.length) : <><b>{label}</b>{!partial && <span> · {count(list.length)}</span>}</>}</p>
             {/* The headline's words blur in one after another (React Bits BlurText). */}
-            <h2 id="web-causes-cat" className={styles.words}>{head.split(" ").flatMap((word, index) => [index ? " " : null,
+            <h2 id="web-causes-cat" className={styles.words} data-long={head.length > 44 || undefined}>{head.split(" ").flatMap((word, index) => [index ? " " : null,
               <span key={index} style={{ "--word": index } as CSSProperties}>{word}</span>])}</h2>
-            {copy ? <p>{webCausesCopy(locale, copy.line)}</p> : null}
+            {copy ? <p className={styles.catLine}>{webCausesCopy(locale, copy.line)}</p> : null}
           </div>
           {!partial && <dl className={styles.catStats}>
             {raised ? <div><dt>{webCausesCopy(locale, "Raised so far")}</dt><dd><MoneyFlow value={raised} /></dd></div> : null}
-            <div><dt>{webCausesCopy(locale, "Funding now")}</dt><dd>{open.length.toLocaleString("en-US")}</dd></div>
+            <div><dt>{webCausesCopy(locale, "Funding now")}</dt><dd>{spot.length.toLocaleString("en-US")}</dd></div>
           </dl>}
+          {!mine && <Link href="/create" className={`${styles.btn} ${styles.btnSoft}`} prefetch={false}><RiAddLine size={16} aria-hidden="true" />{causesCopy(locale, "Start a cause")}</Link>}
         </div>
         {spot.length > 0 && <WebHighlight key={name} kind="spot" causes={spot} big markOf={markOf}
           head={<><span className={styles.spot}><span className={styles.catArt}>{art}</span>{webCausesCopy(locale, "Spotlight")}</span>
@@ -197,7 +224,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
       </section>
       <h2 className={styles.browse}>{mine ? webCausesCopy(locale, "Your picks") : kind ? [label, count(list.length)].filter(Boolean).join(" · ")
         : webCausesCopy(locale, "Browse {name} causes", { name: label })}</h2>
-      {listed.length ? grid(listed, mine || kind ? null : name) : <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>}
+      {listed.length ? grid(listed, mine || kind ? null : name, true) : <p className={styles.state} role="status">{causesCopy(locale, "No causes match")}</p>}
     </>;
   };
 
@@ -270,7 +297,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
         {figure("Registered organizers", figures ? figures.organizers : undefined, "/landing/assets/icon-organizers.webp")}
       </dl>
     </section>}
-    <div className={styles.columns} ref={colsRef}>
+    <div className={styles.columns}>
       {waiting ? <div className={styles.rail} aria-hidden="true"><p>{webCausesCopy(locale, "Browse")}</p>
         <div className={styles.railList}><ol>{Array.from({ length: 11 }, (_, index) => <li key={index} data-gap={index === 1 || index === 4 || undefined}>
           <i className={`${styles.railSkel} sl-skel`} /></li>)}</ol></div>
@@ -279,7 +306,8 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
         <p>{webCausesCopy(locale, "Browse")}</p>
         <div className={styles.railList} ref={railRef}>
           <span className={styles.knob} style={knob} aria-hidden="true" />
-          <ol>{railItems.map((item, index) => <li key={item.key} data-gap={(index === firstKind || index === firstCategory) && index > 0 || undefined}>
+          <ol>{railItems.map((item, index) => <li key={item.key} data-gap={(index === firstKind || index === firstCategory) && index > 0 || undefined}
+            onPointerEnter={() => rest(item.key)} onPointerLeave={leave} onFocus={() => rest(item.key)} onBlur={leave}>
             <button type="button" aria-current={view === item.key ? "true" : undefined} onClick={() => choose(item.key)}>
               <span className={styles.railArt}>{item.art}</span><span>{item.label}</span>{!partial && <b>{item.n}</b>}
             </button>

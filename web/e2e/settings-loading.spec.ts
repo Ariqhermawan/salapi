@@ -1,5 +1,25 @@
 import { test, expect } from "@playwright/test";
 
+// 25 Dec 2026: Home no longer brings the Settings screen, so a tap can open the panel before its rows are there.
+test("Settings opened before its code has come says that it is loading", async ({ page, baseURL }) => {
+  await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
+  // With Data Saver Home does not fetch it ahead: it comes on the tap.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => ({ saveData: true, effectiveType: "4g" }) }));
+  let tapped = false, release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/_next/static/chunks/**/*.js", async route => { if (tapped) await held; await route.continue(); });
+  await page.goto("/app");
+  await expect.poll(() => page.evaluate(() => Boolean(window.history.state?.__salapiNavigation)), { timeout: 20_000 }).toBe(true);
+  tapped = true;
+  await page.getByTestId("home-account-button").click();
+  const panel = page.getByTestId("settings-panel");
+  await expect(panel.getByRole("status")).toHaveText("Loading…");
+  release();
+  await expect(panel.getByRole("button", { name: /Install Salapi/ })).toBeVisible();
+  await expect(panel.getByText("Loading…", { exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("You keeps a neutral identity while readonly account reads are pending", async ({ page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });

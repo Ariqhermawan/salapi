@@ -34,7 +34,9 @@ import { categorySlug } from "@/lib/donate-catalog";
 import { causeV5GiveCopy } from "@/lib/i18n/cause-v5-give";
 import { causeV5RefundCopy } from "@/lib/i18n/cause-v5-refund";
 import { causeV5ReturnsCopy } from "@/lib/i18n/cause-v5-returns";
-import { keepCauseCard } from "@/lib/ui/cause-card-handoff";
+import { keepCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
+import { connectionAllowsExtras } from "@/lib/ui/screen-settled";
+import { loadDonateScreen } from "@/components/cause/CauseScreens";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { useSavedCauses } from "@/lib/ui/useSavedCauses";
 import { formatUsdcList, usdcUnitsToCentsExact } from "@/lib/usdc-money";
@@ -77,6 +79,8 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const photos = page?.photos.length ? page.photos : view.photoUrl ? [view.photoUrl] : [];
   const cover = photos[0] ?? null;
   const organizer = page?.organizer ? `@${page.organizer}` : `${view.creator.slice(0, 6)}…${view.creator.slice(-4)}`;
+  // The tapped card's photo stays behind the cover until the cover is in. Read once: the page keeps its own card below.
+  const [shown] = useState(() => shownCover(routeId));
   // Donate's loading frame names the cause at once (lib/ui/cause-card-handoff.ts).
   useEffect(() => { keepCauseCard(routeId, { title, cover, organizer }); }, [routeId, title, cover, organizer]);
 
@@ -86,6 +90,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
   const progress = goal > 0n ? Math.min(100, Number(donated * 10_000n / goal) / 100) : 0;
   const goalCents = usdcUnitsToCentsExact(view.goalUnits);
   const taking = state === "Open" && view.deadlineAt > now;
+  useEffect(() => { if (taking && connectionAllowsExtras()) loadDonateScreen(routeId); }, [taking, routeId]);
   const deadline = String(Math.floor(view.deadlineAt / 1000)), clock = String(Math.floor(now / 1000));
   const days = causeDaysLeft(deadline, clock), lastDay = taking && days === 0 ? Number(BigInt(deadline) - BigInt(clock)) : null;
   const donors = view.donorCount === 0 ? t("No donors yet") : view.donorCount === 1 ? t("1 donor") : t("{n} donors", { n: view.donorCount.toLocaleString("en-US") });
@@ -194,7 +199,7 @@ export default function DonorScreen({ view, isOwner, now, refund }: { view: Caus
 
       <div className={styles.hero}>
         {cover ? <>
-          <MediaImg className={styles.heroImage} src={cover} alt="" fetchPriority="high" minWidth={384}
+          <MediaImg className={styles.heroImage} style={shown} src={cover} alt="" fetchPriority="high" minWidth={384}
             sizes={`${web ? "(min-width: 1024px) and (pointer: fine) 820px, " : ""}(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px`} />
           <button type="button" className={styles.heroOpen} onClick={() => setPhoto(0)} aria-label={page?.video
             ? t("Open photos and video, {n} in total", { n: photos.length + 1 }) : t("Open photos, {n} in total", { n: photos.length })} />

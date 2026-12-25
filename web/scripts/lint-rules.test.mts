@@ -2,6 +2,7 @@
 // that replaced it must pass. The checks go through eslint.config.mjs, so a path the config stopped covering fails too.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 
@@ -69,4 +70,15 @@ test("the team's own pages, product names and single words stay out", async () =
   assert.deepEqual(await broken("app/admin/page.tsx", `export const Head = () => <h1>All accounts today</h1>;`), []);
   assert.deepEqual(await broken("components/Badge.tsx", `export const Badge = () => <p title="Disaster Vault"><input placeholder="https://maps.app.goo.gl/..." />Stellar Testnet <b>USDC</b> →</p>;`), []);
   assert.deepEqual(await broken("components/I18nProvider.tsx", `localStorage.setItem(CURRENCY_PREF_KEY, choice);`), [], "the owner itself");
+});
+
+test("words are never drawn in the orange of borders and icons, which is 2.8 to 1 on white (25 Dec 2026)", () => {
+  const root = new URL("..", import.meta.url), faint: string[] = [];
+  for (const folder of ["app", "components"]) for (const file of readdirSync(new URL(folder, root), { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".module.css")) continue;
+    const css = readFileSync(new URL(`${folder}/${file.replaceAll("\\", "/")}`, root), "utf8").replace(/\/\*[^]*?\*\//g, "");
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
+      if (/(?:^|[;\s])color:\s*var\(--(?:sl-)?warning-base/.test(body) && selector.split(",").some(one => !/svg\s*$/.test(one))) faint.push(`${file}: ${selector.trim()}`);
+  }
+  assert.deepEqual(faint, [], "use var(--sl-warning)");
 });

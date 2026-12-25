@@ -33,7 +33,7 @@ runInNewContext(ts.transpileModule(readFileSync(new URL("../lib/vault-campaign-c
 
 type Prices = { status: "unavailable"; source: "CoinGecko"; reason: string } | { status: "fresh"; source: "CoinGecko"; fetchedAt: number;
   assets: { xlm: { updatedAt: number; prices: Record<string, number> }; usdc: { updatedAt: number; prices: Record<string, number> } } };
-function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string } = {}) {
+function render(receipt: WalletActivityItem | null, options: { unavailable?: boolean; locale?: "en" | "tl" | "id" | "vi"; identities?: walletActivity.WalletActivityIdentity[]; share?: (props: Record<string, unknown>) => void; info?: (props: Record<string, unknown>) => void; ownPhoto?: string | null; prices?: Prices; timeZone?: string; web?: boolean; onDone?: () => void } = {}) {
   const exports = {} as { default: React.ComponentType<Record<string, unknown>> };
   runInNewContext(source, { exports, URL, URLSearchParams, Intl, require(name: string) {
     if (name === "react") return React;
@@ -42,6 +42,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name === "@remixicon/react") return new Proxy({}, { get: (_, icon) => () => React.createElement("svg", { "data-icon": String(icon) }) });
     if (name === "next/link") return { default: (props: { href: string; children: React.ReactNode; className?: string; "data-cover"?: string }) => React.createElement("a", { href: props.href, className: props.className, "data-cover": props["data-cover"] }, props.children) };
     if (name === "@/components/AccountAvatar") return { default: (props: { name: string; photoUrl?: string | null }) => React.createElement("span", { "data-avatar": props.name, "data-photo": props.photoUrl ?? undefined }) };
+    if (name === "@/components/WebView") return { useWebLayoutShown: () => options.web ?? false };
     if (name === "@/components/I18nProvider") return { useT: () => ({ locale: options.locale ?? "en" }) };
     if (name === "@/components/MarketPricesProvider") return { useMarketPrices: () => ({ prices: options.prices ?? { status: "unavailable", source: "CoinGecko", reason: "provider-unavailable" } }) };
     if (name === "@/components/ui/VaultGift") return { VaultGiftShareSheet: () => null };
@@ -69,7 +70,7 @@ function render(receipt: WalletActivityItem | null, options: { unavailable?: boo
     if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => key }) };
     throw Error(`Unexpected receipt dependency ${name}`);
   } });
-  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone }));
+  return renderToStaticMarkup(React.createElement(exports.default, { receipt, address, identities: options.identities ?? [], unavailable: options.unavailable ?? false, timeZone: options.timeZone, onDone: options.onDone }));
 }
 
 const base = (overrides: Partial<WalletActivityItem> = {}): WalletActivityItem => ({
@@ -134,6 +135,20 @@ test("Vault, room and withdrawal receipts take their own titles and links; a tra
   const transfer = render(base({ kind: "payment", counterparty }));
   assert.match(text(transfer), /Sent.*Recipient wallet/);
   assert.match(text(render(base({ kind: "payment", counterparty, direction: "received" }))), /Received.*Sender wallet/);
+});
+
+// 25 Dec 2026: the web version drew a receipt's own page as a phone column in an empty window, its Share and Done at the
+// window's foot. It is one card under the menu, with them inside; Activity's panel and a phone keep what they had.
+test("on the web version a receipt's own page is a card with its buttons inside, a phone's is not", () => {
+  const receipt = base({ kind: "payment", counterparty });
+  const page = render(receipt, { web: true }), panel = render(receipt, { web: true, onDone: () => {} }), phone = render(receipt);
+  assert.match(page, /^<div class="screen" data-receipt-kind="transfer" data-receipt-panel="" data-web-wide="" data-web-receipt="">/);
+  assert.match(page, /<div class="dock">/);
+  assert.match(panel, /^<div class="screen" data-receipt-kind="transfer" data-receipt-panel="">/);
+  assert.match(panel, /<div class="dock">/);
+  assert.doesNotMatch(phone, /data-receipt-panel|data-web|class="dock"/);
+  // While the server reads it, the same card.
+  assert.match(readFileSync(new URL("../app/activity/[id]/loading.tsx", import.meta.url), "utf8"), /<div data-web-wide="" data-web-receipt=""><ActivityReceiptLoading \/><\/div>/);
 });
 
 test("a missing receipt and an unavailable read are different honest states", () => {

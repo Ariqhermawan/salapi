@@ -39,8 +39,8 @@ export default function WebRampPanel({ kind, step, look, children }: { kind: Ram
  * behind "Change" (owner, 25 Dec 2026). A phone lists them first, as before. A window that was a computer's when this opened
  * and is narrower now (made smaller, or zoomed) keeps the currency, so the amount and an open review stay.
  */
-export function useWebRampNav(kind: RampKind, next: string | undefined, picked: RampCurrency | null) {
-  const nav = useRampNav(kind, next), web = useWebLayoutShown(), { currency: own } = useT();
+export function useWebRampNav(kind: RampKind, next: string | undefined, picked: RampCurrency | null, need?: string) {
+  const nav = useRampNav(kind, next, need), web = useWebLayoutShown(), { currency: own } = useT();
   const listed = useSearchParams()?.get("cur") === "list", view = useWebView();
   const [shown, setShown] = useState(picked ?? rampCurrencyOrder(own)[0]), [listing, setListing] = useState(listed);
   const [wide] = useState(() => typeof window !== "undefined" && window.matchMedia(COMPUTER).matches);

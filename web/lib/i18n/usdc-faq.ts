@@ -1,5 +1,4 @@
 import type { Locale } from "./config";
-import { causeV5Rules } from "./cause-v5-rules.ts";
 import type { LearnGuidesCopy } from "./learn-guides";
 
 // The USDC FAQ (/learn/usdc), from the draft "FAQ USDC, user agreement, dan agreement organizer Salapi" (Ariq, 20 Dec 2026),
@@ -9,7 +8,9 @@ import type { LearnGuidesCopy } from "./learn-guides";
 // sponsor cap 100 XLM, and 50 writes or 200 XLM per wallet per 24 h in Production (docs/usdc-migration/FEE-SPONSORSHIP.md), local
 // estimates from CoinGecko (lib/server/marketPrices.ts), USDC swept to the treasury before an account is deleted
 // (lib/server/accountDeletion.ts). Local currencies on 24 Dec 2026: simulated on Testnet by a test partner that keeps about 10%, with
-// no Salapi fee (lib/ramp.ts, app/ramp-actions.ts), and not open to everyone yet, so the answers say "where … offers". The user agreement and organizer agreement wait for a lawyer and Ariq's decisions.
+// no Salapi fee (lib/ramp.ts, app/ramp-actions.ts); open to everyone signed in since 25 Dec 2026 (SALAPI_RAMP), but not in every
+// currency, so the answers say "where … offers". On fees, one general rule: Salapi's fee is 2% (owner, 25 Dec 2026).
+// The user agreement and organizer agreement wait for a lawyer and Ariq's decisions.
 
 const COPY: Record<Locale, LearnGuidesCopy> = {
   en: {
@@ -25,11 +26,11 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "New sign-ups get 100 Testnet USDC from Salapi's treasury, once per Google account. You can also receive USDC from other people by @username, or from any Stellar address through Receive. Real payments by card, bank, QRIS or GCash aren't connected yet. Where Add money offers your currency, it is a Testnet simulation: a test partner sends you Testnet USDC, and no bank or e-wallet is charged.",
       ] },
       { title: "How do I take USDC out?", body: [
-        "Withdraw to a “Stellar wallet” sends USDC to another Stellar address, from $1. Salapi's $0.25 fee comes out of that amount, so $1 delivers $0.75, and the wallet must already accept Circle's Testnet USDC. Enter the address and memo exactly as the recipient gives them. Real withdrawals to bank accounts aren't connected yet. Where Withdraw offers your currency, it is a Testnet simulation: your Testnet USDC goes to a test partner, and no bank or e-wallet is paid. Exchanges don't accept Testnet USDC; taking money out through an exchange only works on Mainnet.",
+        "Withdraw to a “Stellar wallet” sends USDC to another Stellar address, from $1. Salapi's $0.25 fee comes out of that amount, so $1 delivers $0.75, and the wallet must already accept Circle's Testnet USDC. Enter the address and memo exactly as the recipient gives them. Real withdrawals to bank accounts aren't connected yet. Where Withdraw offers your currency, it is a Testnet simulation: your Testnet USDC goes to a test partner, and no bank or e-wallet is paid. Exchanges don't accept Testnet USDC; taking money out through an exchange only works on Mainnet. Organizers can withdraw a cause's money to a practice exchange on Testnet.",
       ] },
       { title: "Are there fees?", body: [
         "Salapi pays the network fee for your transactions, up to 100 XLM per transaction, and up to 50 transactions or 200 XLM per wallet every 24 hours. Above that limit, or when Salapi can't cover the fee, the transaction is refused and nothing is sent.",
-        "Sending to an @username has no Salapi fee. Withdraw to a Stellar wallet has a $0.25 Salapi fee. Where Add money or Withdraw offers a local currency, Salapi takes no fee and the test partner keeps about 10%. Donations to older causes include 1% for disaster relief, 1% for Salapi and the organizer fee of 0–5%. A tip on an organizer's profile pays 2% to Salapi.",
+        "Sending to an @username has no Salapi fee. Withdraw to a Stellar wallet has a $0.25 Salapi fee. Where Add money or Withdraw offers a local currency, Salapi takes no fee and the test partner keeps about 10%. On donations and tips, Salapi's fee is 2%. A donation also includes the organizer fee of 0–5%.",
       ] },
       { title: "What are the risks?", body: [], bullets: [
         "Circle, the issuer of USDC, can freeze the USDC at a given address.",
@@ -61,11 +62,11 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Makakatanggap ang mga bagong sign-up ng 100 Testnet USDC mula sa treasury ng Salapi, isang beses para sa bawat Google account. Puwede ka ring makatanggap ng USDC mula sa ibang tao gamit ang @username, o mula sa kahit anong Stellar address sa Tumanggap. Hindi pa konektado ang totoong bayad gamit ang card, bangko, QRIS o GCash. Kapag nasa Mag-top up ang currency mo, Testnet simulation ito: padadalhan ka ng test partner ng Testnet USDC, at walang sisingiling bangko o e-wallet.",
       ] },
       { title: "Paano ko ilalabas ang USDC?", body: [
-        "Ang Mag-withdraw sa “Stellar wallet” ay nagpapadala ng USDC sa ibang Stellar address, simula $1. Kinukuha sa halagang iyon ang $0.25 na fee ng Salapi, kaya $0.75 ang darating sa $1, at dapat tumatanggap na ang wallet ng Testnet USDC ng Circle. Ilagay ang address at memo nang eksakto gaya ng ibinigay ng tatanggap. Hindi pa konektado ang totoong pag-withdraw sa bank account. Kapag nasa Mag-withdraw ang currency mo, Testnet simulation ito: mapupunta sa test partner ang Testnet USDC mo, at walang babayarang bangko o e-wallet. Hindi tumatanggap ng Testnet USDC ang mga exchange; sa Mainnet lang gagana ang paglabas ng pera sa exchange.",
+        "Ang Mag-withdraw sa “Stellar wallet” ay nagpapadala ng USDC sa ibang Stellar address, simula $1. Kinukuha sa halagang iyon ang $0.25 na fee ng Salapi, kaya $0.75 ang darating sa $1, at dapat tumatanggap na ang wallet ng Testnet USDC ng Circle. Ilagay ang address at memo nang eksakto gaya ng ibinigay ng tatanggap. Hindi pa konektado ang totoong pag-withdraw sa bank account. Kapag nasa Mag-withdraw ang currency mo, Testnet simulation ito: mapupunta sa test partner ang Testnet USDC mo, at walang babayarang bangko o e-wallet. Hindi tumatanggap ng Testnet USDC ang mga exchange; sa Mainnet lang gagana ang paglabas ng pera sa exchange. Sa Testnet, puwedeng i-withdraw ng mga organizer ang pera ng cause sa isang practice exchange.",
       ] },
       { title: "May bayad ba?", body: [
         "Binabayaran ng Salapi ang network fee ng mga transaksyon mo, hanggang 100 XLM bawat transaksyon, at hanggang 50 transaksyon o 200 XLM bawat wallet kada 24 oras. Lampas sa limit na iyon, o kapag hindi kayang bayaran ng Salapi ang fee, tatanggihan ang transaksyon at walang maipapadala.",
-        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw sa Stellar wallet. Kapag lokal na currency ang nasa Mag-top up o Mag-withdraw, walang fee ng Salapi at mga 10% ang kinukuha ng test partner. Kasama sa donation sa mga mas lumang cause ang 1% para sa tulong sa sakuna, 1% para sa Salapi at ang 0–5% na organizer fee. Sa tip sa profile ng organizer, 2% ang para sa Salapi.",
+        "Walang fee ng Salapi ang pagpapadala sa @username. May $0.25 na fee ng Salapi ang Mag-withdraw sa Stellar wallet. Kapag lokal na currency ang nasa Mag-top up o Mag-withdraw, walang fee ng Salapi at mga 10% ang kinukuha ng test partner. Sa donation at tip, 2% ang fee ng Salapi. Kasama rin sa donation ang 0–5% na organizer fee.",
       ] },
       { title: "Ano ang mga panganib?", body: [], bullets: [
         "Puwedeng i-freeze ng Circle, ang issuer ng USDC, ang USDC sa isang partikular na address.",
@@ -97,11 +98,11 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Pendaftar baru mendapat 100 USDC Testnet dari treasury Salapi, satu kali per akun Google. Kamu juga bisa menerima USDC dari pengguna lain lewat @username, atau dari alamat Stellar mana pun lewat Terima. Pembayaran sungguhan lewat kartu, bank, QRIS, atau GCash belum tersambung. Kalau Isi saldo menawarkan mata uangmu, itu simulasi Testnet: mitra uji mengirim USDC Testnet kepadamu, dan tidak ada bank atau e-wallet yang ditagih.",
       ] },
       { title: "Bagaimana saya mengeluarkan USDC?", body: [
-        "Tarik dana ke “Wallet Stellar” mengirim USDC ke alamat Stellar lain, mulai dari $1. Biaya Salapi $0.25 dipotong dari jumlah itu, jadi $1 sampai sebagai $0.75, dan wallet tujuan harus sudah menerima USDC Testnet dari Circle. Isi alamat dan memo persis seperti yang diberikan penerima. Penarikan sungguhan ke rekening bank belum tersambung. Kalau Tarik dana menawarkan mata uangmu, itu simulasi Testnet: USDC Testnet-mu masuk ke mitra uji, dan tidak ada bank atau e-wallet yang dibayar. Exchange tidak menerima USDC Testnet; keluar lewat exchange baru berlaku di Mainnet.",
+        "Tarik dana ke “Wallet Stellar” mengirim USDC ke alamat Stellar lain, mulai dari $1. Biaya Salapi $0.25 dipotong dari jumlah itu, jadi $1 sampai sebagai $0.75, dan wallet tujuan harus sudah menerima USDC Testnet dari Circle. Isi alamat dan memo persis seperti yang diberikan penerima. Penarikan sungguhan ke rekening bank belum tersambung. Kalau Tarik dana menawarkan mata uangmu, itu simulasi Testnet: USDC Testnet-mu masuk ke mitra uji, dan tidak ada bank atau e-wallet yang dibayar. Exchange tidak menerima USDC Testnet; keluar lewat exchange baru berlaku di Mainnet. Di Testnet, penggalang dana bisa menarik uang galang dananya ke exchange latihan.",
       ] },
       { title: "Apakah ada biayanya?", body: [
         "Salapi membayar biaya jaringan transaksimu, sampai 100 XLM per transaksi, dan sampai 50 transaksi atau 200 XLM per wallet per 24 jam. Di atas batas itu, atau saat Salapi tidak bisa menanggung biayanya, transaksi ditolak tanpa terkirim.",
-        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana ke wallet Stellar dipotong biaya Salapi $0.25. Kalau Isi saldo atau Tarik dana menawarkan mata uang lokal, Salapi tidak memotong biaya dan mitra uji mengambil sekitar 10%. Donasi ke galang dana lama dipotong 1% untuk bantuan bencana, 1% untuk Salapi, dan bagian penggalang dana 0–5%. Tip di profil penggalang dana dipotong 2% untuk Salapi.",
+        "Kirim ke @username tidak dipotong biaya Salapi. Tarik dana ke wallet Stellar dipotong biaya Salapi $0.25. Kalau Isi saldo atau Tarik dana menawarkan mata uang lokal, Salapi tidak memotong biaya dan mitra uji mengambil sekitar 10%. Untuk donasi dan tip, biaya Salapi 2%. Donasi juga sudah termasuk bagian penggalang dana 0–5%.",
       ] },
       { title: "Apa risikonya?", body: [], bullets: [
         "Circle, penerbit USDC, bisa membekukan USDC di alamat tertentu.",
@@ -133,11 +134,11 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
         "Người mới đăng ký nhận 100 USDC Testnet từ quỹ của Salapi, một lần cho mỗi tài khoản Google. Bạn cũng có thể nhận USDC từ người khác qua @username, hoặc từ bất kỳ địa chỉ Stellar nào qua Nhận. Thanh toán thật bằng thẻ, ngân hàng, QRIS hoặc GCash chưa được kết nối. Khi Nạp tiền có loại tiền của bạn, đó là mô phỏng trên Testnet: đối tác thử nghiệm gửi USDC Testnet cho bạn, và không ngân hàng hay ví điện tử nào bị trừ tiền.",
       ] },
       { title: "Làm sao để rút USDC ra?", body: [
-        "Rút tiền đến “Ví Stellar” gửi USDC đến một địa chỉ Stellar khác, từ $1. Phí $0,25 của Salapi trừ vào số tiền đó, nên $1 sẽ đến nơi là $0,75, và ví nhận phải chấp nhận USDC Testnet của Circle từ trước. Nhập địa chỉ và memo đúng như người nhận cung cấp. Rút tiền thật về tài khoản ngân hàng chưa được kết nối. Khi Rút tiền có loại tiền của bạn, đó là mô phỏng trên Testnet: USDC Testnet của bạn đến đối tác thử nghiệm, và không ngân hàng hay ví điện tử nào nhận tiền. Sàn giao dịch không nhận USDC Testnet; rút tiền qua sàn chỉ hoạt động trên Mainnet.",
+        "Rút tiền đến “Ví Stellar” gửi USDC đến một địa chỉ Stellar khác, từ $1. Phí $0,25 của Salapi trừ vào số tiền đó, nên $1 sẽ đến nơi là $0,75, và ví nhận phải chấp nhận USDC Testnet của Circle từ trước. Nhập địa chỉ và memo đúng như người nhận cung cấp. Rút tiền thật về tài khoản ngân hàng chưa được kết nối. Khi Rút tiền có loại tiền của bạn, đó là mô phỏng trên Testnet: USDC Testnet của bạn đến đối tác thử nghiệm, và không ngân hàng hay ví điện tử nào nhận tiền. Sàn giao dịch không nhận USDC Testnet; rút tiền qua sàn chỉ hoạt động trên Mainnet. Trên Testnet, người tổ chức có thể rút tiền của mục đích gây quỹ đến một sàn thử nghiệm.",
       ] },
       { title: "Có mất phí không?", body: [
         "Salapi trả phí mạng cho các giao dịch của bạn, tối đa 100 XLM mỗi giao dịch, và tối đa 50 giao dịch hoặc 200 XLM mỗi ví trong 24 giờ. Vượt quá giới hạn đó, hoặc khi Salapi không thể trả phí, giao dịch bị từ chối và không có gì được gửi.",
-        "Gửi đến @username không mất phí Salapi. Rút tiền đến ví Stellar mất phí Salapi $0,25. Khi Nạp tiền hoặc Rút tiền có loại tiền địa phương, Salapi không thu phí và đối tác thử nghiệm giữ khoảng 10%. Mỗi khoản quyên góp cho các mục đích gây quỹ cũ gồm 1% cho cứu trợ thiên tai, 1% cho Salapi và phí người tổ chức 0–5%. Tip trên trang của người tổ chức trả 2% cho Salapi.",
+        "Gửi đến @username không mất phí Salapi. Rút tiền đến ví Stellar mất phí Salapi $0,25. Khi Nạp tiền hoặc Rút tiền có loại tiền địa phương, Salapi không thu phí và đối tác thử nghiệm giữ khoảng 10%. Với khoản quyên góp và tip, phí của Salapi là 2%. Khoản quyên góp còn gồm phí người tổ chức 0–5%.",
       ] },
       { title: "Có những rủi ro gì?", body: [], bullets: [
         "Circle, đơn vị phát hành USDC, có thể đóng băng USDC tại một địa chỉ nhất định.",
@@ -158,10 +159,6 @@ const COPY: Record<Locale, LearnGuidesCopy> = {
   },
 };
 
-/** Where "Are there fees?" stands, in every language. */
-const FEES = 4;
-/** `causeV5`: this viewer sees Cause v5 (causeV5ShownTo). The answer on fees then also says what those causes take. */
-export function usdcFaqCopy(locale: Locale, causeV5 = false): LearnGuidesCopy {
-  const copy = COPY[locale] ?? COPY.en;
-  return !causeV5 ? copy : { ...copy, guides: copy.guides.map((guide, index) => index === FEES ? { ...guide, body: [...guide.body, causeV5Rules(locale).usdcFees] } : guide) };
+export function usdcFaqCopy(locale: Locale): LearnGuidesCopy {
+  return COPY[locale] ?? COPY.en;
 }
