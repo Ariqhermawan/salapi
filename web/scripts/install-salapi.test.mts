@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { INSTALL_BOOT_SCRIPT, INSTALL_EVENT } from "../lib/install-boot.ts";
 import { installHelp } from "../lib/ui/install.ts";
+import { THEME_COLOR } from "../lib/ui/theme.ts";
+import { appRequire } from "./app-require.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -53,6 +55,14 @@ test("the landing page installs the app: it carries the app's manifest and a pho
   assert.match(head, /<link rel="apple-touch-icon" href="\/apple-icon\.png" \/>/);
   assert.ok(existsSync(new URL("../app/apple-icon.png", import.meta.url)), "Next serves app/apple-icon.png at /apple-icon.png");
   assert.match(source("../app/manifest.ts"), /start_url: "\/app"/);
+});
+
+test("the installed app starts on the page's own ground and promises only what Salapi still does", () => {
+  const { default: manifest } = appRequire()<typeof import("../app/manifest.ts")>("@/app/manifest");
+  const app = manifest();
+  assert.equal(app.background_color, THEME_COLOR.light, "no dark flash before a light first screen");
+  assert.doesNotMatch(app.description ?? "", /save together/i, "Arisan is closed (8 Dec 2026)");
+  assert.deepEqual([app.start_url, app.id], ["/app", undefined], "installs stay the same app");
 });
 
 // Tester #30 (19 Dec 2026) read "Works offline" as sending money without signal; offline the app only says to reconnect.
