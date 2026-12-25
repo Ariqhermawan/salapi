@@ -1356,7 +1356,7 @@ export default function PrototypeCreateCauseScreen({ live = false, initialRecurr
                 aria-invalid={half && !row.item.trim() || undefined} onChange={event => updateBudget(index, { item: event.target.value })} />
               <input aria-label={c("Quantity of item {n}", { n: index + 1 })} inputMode="numeric" autoComplete="off" value={row.qty}
                 aria-invalid={half && (qty < 1 || qty > CAUSE_BUDGET_QTY_MAX) || undefined}
-                onChange={amountChange(row.qty, text => { if (/^(\d{1,5}\.?)?$/.test(text)) updateBudget(index, { qty: text }); }, null, 0)} />
+                onChange={amountChange(row.qty, text => { if (/^\d{0,5}\.?$/.test(text)) updateBudget(index, { qty: text }); }, null, 0)} />
               <input aria-label={c("Unit price of item {n}, in USD", { n: index + 1 })} inputMode="decimal" autoComplete="off" value={row.unit}
                 aria-invalid={off || half && !((parseCents(row.unit) ?? 0) >= 1) || undefined} aria-describedby={off ? "cause-budget-hint" : undefined}
                 onChange={amountChange(row.unit, text => { if (isAmountDraft(text)) updateBudget(index, { unit: text }); })} />
