@@ -50,3 +50,32 @@ test("the tab a visit started on opens without asking the server on the first re
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(asked).toEqual([]);
 });
+
+// The amount is drawn by the server, so on a slow line it takes digits before its code arrives. React then drew it empty again
+// (25 Dec 2026). What was typed is an amount like any other: the field's own rules read it, and the screen holds it.
+for (const [screen, path, field, typed, kept] of [
+  ["Donate", "/donate/v3-90001", "#cause-donation-amount", "12.345", "12.34"],
+  ["Send", "/send?to=rina", "#send-amount", "25", "25"],
+  ["Tip", "/organizer/e2e_tip_organizer/tip", "#tip-amount", "12.50", "12.50"],
+  ["Add money", "/topup?cur=idr", "#ramp-amount", "75000", "75.000"],
+] as const) test(`${screen}: an amount typed before the app's code has arrived is kept`, async ({ page, baseURL }) => {
+  test.skip(!["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseURL!).hostname), "The flow harness runs only on a local dev or CI server");
+  await page.context().addCookies(Object.entries({ salapi_e2e_balance: "5000000000", salapi_e2e_usdc: "1000000000", salapi_e2e_phase: "default", salapi_e2e_ramp: "1" })
+    .map(([name, value]) => ({ name, value, url: baseURL! })));
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/_next/static/**/*.js*", async route => { await released; await route.continue(); });
+  // No Server Action reaches the server: nothing is prepared, signed or sent.
+  await page.route("**/*", route => route.request().method() === "POST" ? route.abort() : route.fallback());
+  await page.goto(path, { waitUntil: "commit" });
+  const amount = page.locator(field);
+  await amount.fill(typed);
+  await expect(amount).toHaveValue(typed);
+  release();
+  await page.waitForFunction(id => Object.keys(document.querySelector(id) ?? {}).some(key => key.startsWith("__reactProps")), field);
+  await expect(amount).toHaveValue(kept);
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveAttribute("value", kept); // what React drew: the screen's own amount, not only what is on the page
+  await page.keyboard.press("Backspace");
+  await expect(amount).toHaveValue(kept === "75.000" ? "7.500" : kept.slice(0, -1));
+});
