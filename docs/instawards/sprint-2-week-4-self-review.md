@@ -14,10 +14,9 @@ Reviewed on 25 Dec 2026 against commit `d471477b`. This is the author's side rev
 
 1. **`expired` can be wrong after a long delay.** `envelopeExpired` in `web/lib/transaction-receipt.ts` checks that RPC cannot find the hash and that the time bound has passed. It does not check that RPC still keeps ledgers from that time. RPC keeps about seven days. A receipt left unresolved for longer could be marked `expired` although its transaction succeeded. This includes a confirmed result that failed the amount check, because that stays `pending` until RPC forgets it. Reconcile runs every ten minutes, so it takes a week-long outage or a mismatch to get there, and none is known. The fix is to require `oldestLedgerCloseTime` to be before the envelope's lifetime, or to ask Horizon, as other parts of the app already do.
 2. **The pilot has never run on Testnet.** Its release and refund are covered by contract and unit tests only.
-3. **One live Send direction is recorded.** The return Send is pending.
-4. **The first live receipt has no `fee_payer`.** It was saved before that column was filled. The payer in the evidence page comes from Horizon.
-5. **RPC no longer returns the first live Send.** It is older than the retention window. The raw archive holds the Horizon envelope and result instead.
-6. **The asset differs from the SOW.** The SOW names native XLM and the live runs use USDC. Written agreement with the reviewer is not recorded in this repository.
+3. **The first live receipt has no `fee_payer`.** It was saved before that column was filled. The payer in the evidence page comes from Horizon. The return Send on 25 Dec has it.
+4. **RPC no longer returns the first live Send.** It is older than the retention window. The raw archive holds the Horizon envelope and result instead.
+5. **The asset differs from the SOW.** The SOW names native XLM and the live runs use USDC. Written agreement with the reviewer is not recorded in this repository.
 
 ## What was not checked
 

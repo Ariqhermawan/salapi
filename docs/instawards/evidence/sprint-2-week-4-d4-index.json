@@ -31,7 +31,7 @@
   },
   "hosted": {
     "status": "partial",
-    "reason": "The return Send needs account B signed in. The two pilot runs need the pilot contract on Testnet (treasury, platform fee and combined cap to be set by the product owner) and 20261209123000_sprint2_settlement_receipts.sql in its database.",
+    "reason": "Both Sends and the cancelled review are done. The two pilot runs need the pilot contract on Testnet (treasury, platform fee and combined cap to be set by the product owner) and 20261209123000_sprint2_settlement_receipts.sql in its database.",
     "runs": [
       {
         "id": "send-a-to-b",
@@ -55,7 +55,28 @@
       },
       {
         "id": "send-b-to-a",
-        "status": "pending"
+        "status": "done",
+        "environment": "production",
+        "network": "testnet",
+        "protocolVersion": 30,
+        "asset": "USDC",
+        "receiptStatus": "confirmed",
+        "hash": "afb9931a23734352d5ee16ef6f1d1f992b21989e274ab4812c8002db2057d26d",
+        "innerHash": "bcfade074d1ed004360cf257449f2009a4b9399ed5ffd00a3201b98c8e2713b4",
+        "ledger": 6433663,
+        "amountUnits": "10000000",
+        "maxFeeStroops": "12168",
+        "feeChargedStroops": "7372",
+        "feePayer": "sponsor (fee bump), recorded in the receipt",
+        "balanceDeltas": {
+          "A": "+1.0000000",
+          "B": "-1.0000000"
+        },
+        "checkedWith": [
+          "owner /api/receipts/export",
+          "Testnet RPC getTransaction",
+          "Horizon Testnet transaction, operations and both accounts before and after"
+        ]
       },
       {
         "id": "confirm-and-cancel",

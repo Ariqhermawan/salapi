@@ -13,7 +13,7 @@ As in Week 3, the asset is Circle USDC on Stellar Testnet, not the native XLM na
 | A3 Unknown outcomes | An unreachable RPC, a not-found result inside the time bounds, or a mismatched result stays `pending` with its reason in the audit trail. `expired` requires NOT_FOUND and a latest ledger that closed after the envelope's `maxTime`. Reconcile runs after Confirm (`after()`), on Check, and every 10 minutes (`/api/cron/transaction-receipts`). It never signs or resubmits. | `transaction-receipts-server.test.mts` (A3 cases). `server-action-safety.test.mts` (expired clears the lock, unknown keeps it). |
 | A4 Restricted access | `/api/receipts/export` returns the signed-in owner's own wallet only. `/api/admin/receipts/export` and `/summary` are admin-only (admin host plus `SALAPI_ADMIN_USER_IDS`). CSV cells are quoted, and cells starting with `= + - @ tab CR` get a leading apostrophe. The label (`team` or `participant`), network and environment come from the server. The summary counts wallets and accounts and says they are not distinct people. Fees are three columns: `max_fee_stroops` (the reviewed ceiling), `fee_charged_stroops` and `fee_payer` (what the chain charged, and to whom: a fee-bump sponsor when Salapi paid the network fee). | `receipt-export.test.mts` |
 | A5 Evidence index | This page, [the machine index](evidence/sprint-2-week-4-d4-index.json), [the raw archive](evidence/sprint-2-week-4-d4-testnet.json) and [the self-review](sprint-2-week-4-self-review.md) | — |
-| A6 Equal timestamps and destination IDs, live reruns | Transfer events get IDs from hash, operation and index, so two identical transfers in one ledger stay distinct. Pilot releases and refunds fix their expected credits at review time (`request.expect`). | `transaction-receipt.test.mts` (identical events), `sprint2-settlement.test.mts` (three-way release and refund expectations). **Live reruns: 2 of 5 done** (see below). |
+| A6 Equal timestamps and destination IDs, live reruns | Transfer events get IDs from hash, operation and index, so two identical transfers in one ledger stay distinct. Pilot releases and refunds fix their expected credits at review time (`request.expect`). | `transaction-receipt.test.mts` (identical events), `sprint2-settlement.test.mts` (three-way release and refund expectations). **Live reruns: 3 of 5 done** (see below). |
 | A7 Labels | The fixtures above are public third-party Testnet transfers, labelled as such and not as Salapi results. Local tests are local. | — |
 
 The migration `20261217130000_transaction_receipts.sql` is additive. It was applied twice to a local Postgres 17, once without and once with the pilot table. The following behaved as expected:
@@ -54,9 +54,27 @@ The export then still labelled the reviewed ceiling `fee_stroops`, which read as
 
 Explorer: https://stellar.expert/explorer/testnet/tx/7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04
 
+### Done: the return USDC Send from account B to @A (Production, 25 Dec 2026)
+
+| Field | Receipt | Stellar Testnet |
+|---|---|---|
+| Status | `confirmed` | RPC `SUCCESS`, Horizon `successful: true` |
+| Hash | `afb9931a23734352d5ee16ef6f1d1f992b21989e274ab4812c8002db2057d26d` | same (fee bump) |
+| Inner hash | `bcfade074d1ed004360cf257449f2009a4b9399ed5ffd00a3201b98c8e2713b4` | same |
+| Ledger | 6433663 | 6433663, protocol 30, closed 09:46:14 UTC |
+| Transfer | 1.0000000 USDC (`10000000`), `GBNLH…7SAT` → `GALOF…5K7` | one USDC `transfer` with the same amount and parties |
+| B's USDC | — | 115.6099998 → 114.6099998 (−1.0000000) |
+| A's USDC | — | 89.0000000 → 90.0000000 (+1.0000000) |
+| Fee | reviewed ceiling 12168, charged 7372 stroops, payer `GB7IAQ…RJDU` | 7372 stroops charged to the same sponsor. B's XLM did not change. |
+| Timing | recorded 09:46:13 UTC, confirmed 09:46:15 UTC | — |
+
+This receipt names its fee payer, which the first one could not. The audit trail rows were not read, because that needs admin or database access.
+
+Explorer: https://stellar.expert/explorer/testnet/tx/afb9931a23734352d5ee16ef6f1d1f992b21989e274ab4812c8002db2057d26d
+
 ### Done: Confirm, then Cancel on a second review (Production, 25 Dec 2026)
 
-The Confirm is the Send above. For the Cancel, account A opened a new review of 1 USDC to @B in the app and closed it without pressing Send.
+The Confirm is the 17 Dec Send above. For the Cancel, account A opened a new review of 1 USDC to @B in the app and closed it without pressing Send.
 
 | Check | Before | After |
 |---|---|---|
@@ -98,8 +116,8 @@ It differs from the pilot in two ways: the organizer claims the fee in a second 
 
 ### Still pending
 
-1. The return USDC Send from B to @A, with its confirmed receipt, audit trail and both balance deltas. It needs account B signed in.
-2. A pilot three-way release (beneficiary, organizer and treasury deltas summing to the escrow) and one eligible refund. The pilot contract is not on Testnet. Deploying it needs the treasury address, the platform fee and the combined cap from the product owner, and `20261209123000_sprint2_settlement_receipts.sql` in the database it uses.
+1. A pilot three-way release (beneficiary, organizer and treasury deltas summing to the escrow) and one eligible refund. The pilot contract is not on Testnet. Deploying it needs the treasury address, the platform fee and the combined cap from the product owner, and `20261209123000_sprint2_settlement_receipts.sql` in the database it uses.
+2. The audit trail rows of both Sends, read by an admin.
 3. The recorded demo. Suggested order: open Send, review 1 USDC, cancel it, review again and confirm, open the receipt, then compare its hash on Stellar Expert. The pilot release and refund follow once they exist.
 
 Exclude secrets, tokens, session data and any mapping from wallets or accounts to real identities.
