@@ -140,8 +140,12 @@ async function observeOnHorizon(expected: ReceiptExpectation, maxTime: number): 
   return { ...seen, rpc, detail: seen.detail ?? detail };
 }
 
+/** One scheduled run over many receipts. Horizon can take 10 seconds to give no answer, and the run has 60: after the first
+ *  time it is not asked again until the next run. */
+type ReceiptRun = { horizonDown: boolean };
+
 /** Read one known hash and decide what its receipt may become. Never signs or resubmits. */
-export async function observeReceipt(expected: ReceiptExpectation, maxTime: number): Promise<Observation> {
+export async function observeReceipt(expected: ReceiptExpectation, maxTime: number, run?: ReceiptRun): Promise<Observation> {
   const response = await readTransactionForReceipt(expected.hash);
   if (!response) return { status: "pending", rpc: "UNREACHABLE", ledger: null, detail: { reason: "rpc_unreachable" } };
   if (response.status === "SUCCESS" || response.status === "FAILED") return observeLanded(response as unknown as ConfirmedTransaction, expected);
@@ -152,8 +156,8 @@ export async function observeReceipt(expected: ReceiptExpectation, maxTime: numb
   if (!(Number(response.latestLedgerCloseTime) > maxTime))
     return { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "not_found_within_time_bounds" } };
   // While Horizon does not answer, or cannot say, nothing changes.
-  return await observeOnHorizon(expected, maxTime).catch(() => null)
-    ?? { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "rpc_history_gone" } };
+  const seen = run?.horizonDown ? null : await observeOnHorizon(expected, maxTime).catch(() => { if (run) run.horizonDown = true; return null; });
+  return seen ?? { status: "pending", rpc: "NOT_FOUND", ledger: null, detail: { reason: "rpc_history_gone" } };
 }
 
 /**
@@ -196,11 +200,11 @@ async function preparedXdrOf(intentId: string, ownerId: string): Promise<string 
 }
 
 /** Reconcile one Send receipt. Unresolved rows are read from RPC, then Horizon; final rows are returned as they are. */
-export async function reconcileSendReceipt(row: SendReceiptRow): Promise<ReceiptStatus> {
+export async function reconcileSendReceipt(row: SendReceiptRow, run?: ReceiptRun): Promise<ReceiptStatus> {
   if (row.status !== "submitting" && row.status !== "pending") return row.status;
   const preparedXdr = await preparedXdrOf(row.intent_id, row.owner_id);
   if (!preparedXdr) return row.status;
-  const seen = await observeReceipt(sendExpectation(row, preparedXdr), Math.floor(Date.parse(row.max_time) / 1000));
+  const seen = await observeReceipt(sendExpectation(row, preparedXdr), Math.floor(Date.parse(row.max_time) / 1000), run);
   return applyObservation("send", row, seen);
 }
 
@@ -253,8 +257,9 @@ export async function reconcileUnresolvedSendReceipts(limit = 25): Promise<{ che
   if (schemaMissing(error)) return { checked: 0, changed: 0, ok: true };
   if (error) return { checked: 0, changed: 0, ok: false };
   let changed = 0;
+  const run: ReceiptRun = { horizonDown: false };
   for (const row of (data ?? []) as SendReceiptRow[]) {
-    const now = await reconcileSendReceipt(row).catch(() => row.status);
+    const now = await reconcileSendReceipt(row, run).catch(() => row.status);
     if (now !== row.status) changed += 1;
   }
   return { checked: data?.length ?? 0, changed, ok: true };

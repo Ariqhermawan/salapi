@@ -314,6 +314,17 @@ test("the scheduled reconcile settles every unresolved receipt and reports what 
   assert.deepEqual({ ...(await api.reconcileUnresolvedSendReceipts(25)) }, { checked: 0, changed: 0, ok: true });
 });
 
+test("a scheduled run asks a Horizon that does not answer once, however many old receipts wait, and still settles the others", async () => {
+  const { api, db, calls } = server({ reads: [notFound(later), notFound(later), parsed(golden.plain)], horizon: { newest: later, fails: () => { throw new DOMException("timed out", "TimeoutError"); } } });
+  for (const id of [1, 2, 3].map(n => intentId.replace(/^1/, String(n)))) {
+    seed(db, { intent_id: id, max_time: new Date(maxTime * 1000).toISOString() });
+    db.tables.wallet_confirmation_intents.at(-1)!.id = id;
+  }
+  assert.deepEqual({ ...(await api.reconcileUnresolvedSendReceipts(25)) }, { checked: 3, changed: 1, ok: true });
+  assert.deepEqual(db.tables.wallet_send_receipts.map(row => row.status), ["pending", "pending", "confirmed"]);
+  assert.deepEqual(calls.horizon, ["ledgers?order=desc&limit=1", "ledgers?order=asc&limit=1"], "10 seconds at most, not 10 for each");
+});
+
 test("deploy order: before the migration, Send keeps working without a receipt; any other database error blocks it", async () => {
   const review = { intentId, ownerId: owner, asset: "USDC" as const, recipient: golden.plain.to, amountUnits: golden.plain.amountUnits };
   const call = { source: golden.plain.source, contractId: USDC, method: "transfer", args: [], feeStroops: "100" };
