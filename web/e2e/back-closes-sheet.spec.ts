@@ -75,7 +75,7 @@ test("the settings panel on Home closes on Back and Home stays", async ({ page, 
   await iPhone(page);
   await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
   await page.goto("/causes");
-  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app$/);
   await page.getByTestId("home-account-button").click();
   const panel = page.getByTestId("settings-panel");
