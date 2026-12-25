@@ -102,7 +102,7 @@ function mount(name: ScreenName, locale: Locale, options: { preview?: boolean; s
     "@/lib/ui/usePublicAccountPhotos": { usePublicAccountPhotos: () => new Map() },
     "@/lib/vault-campaign-cover": { vaultCircleCover: () => null, donationRowCover: () => null },
     "@/components/ui/MediaImg": { default: "MediaImg" },
-    "@/components/screens/AccountKit": { useScrolled: () => false },
+    "@/components/screens/AccountKit": { useScrolled: () => false, ScreenHeader: "ScreenHeader" },
     "@/components/screens/ActivityReceiptSheet": { default: "ActivityReceiptSheet" },
     "@/components/screens/TransferActivityDetail": { default: "TransferActivityDetail" },
     "@/components/web/WebActivity": { WebActivityRail: "WebActivityRail", WebActivityHistory: "WebActivityHistory",
@@ -291,6 +291,9 @@ for (const locale of LOCALES) {
   test(`${locale}: transaction detail localizes invalid-hash errors without producing an explorer link`, async () => {
     const ui = mount("TxDetailScreen", locale, { hash: "invalid" }); await ui.flush(); ui.find(m("This is not a valid Stellar transaction hash."));
     assert.equal(nodes(ui.tree).filter(item => String(item.props.href ?? "").includes("/tx/")).length, 0);
+    // Back goes to the page that opened the receipt (a refund, Manage, Notifications), not always to Activity.
+    (nodes(ui.tree).find(item => item.type === "ScreenHeader")!.props.onBack as Handler)();
+    assert.deepEqual(ui.calls.navigations, ["back"]);
   });
   test(`${locale}: Activity tabs, empty help and public archive remain localized and separated`, async () => {
     const ui = mount("ActivityScreen", locale); await ui.flush(); ui.find(m("Activity")); ui.find(activityCopyModule.activityCopy(locale)("empty"));
