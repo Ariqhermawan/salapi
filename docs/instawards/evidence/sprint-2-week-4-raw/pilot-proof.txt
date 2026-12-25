@@ -1,0 +1,14 @@
+Salapi Sprint 2 settlement pilot, Stellar Testnet
+Proof statement for the release run
+
+Contract: CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB
+Campaign: School kits for one classroom
+
+This file is the proof the organizer submits before the release. Two approvers
+approve its SHA-256 hash, and the contract pays only after both have approved
+the same hash.
+
+The pilot uses Testnet USDC, which has no value. No school kits were bought and
+nobody outside the team is asked to give. The run shows how money is split
+between the beneficiary, the organizer and Salapi, and that nothing stays in
+the contract.

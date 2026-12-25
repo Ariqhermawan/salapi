@@ -2,10 +2,10 @@
 
 import { validConfirmationIntentId } from "@/lib/confirmation-intent";
 import { formatStroops } from "@/lib/format-stroops";
-import { getConfirmationWallet } from "@/lib/server/confirmationIntent";
-import { settlementConfig, settlementDeployment, settlementOperation } from "@/lib/server/sprint2Campaign";
-import { prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs, txLink } from "@/lib/server/stellar";
-import { applyObservation, observeReceipt, recordReceiptEvent, type Observation } from "@/lib/server/transactionReceipts";
+import { passkeyRefusal } from "@/lib/passkey-wallet";
+import { settlementDeployment, settlementOperation, settlementSession } from "@/lib/server/sprint2Campaign";
+import { networkFeeSponsored, prepareContractCallAs, preparedContractCallHashAs, submitPreparedContractCallAs, txLink } from "@/lib/server/stellar";
+import { applyObservation, neverSubmitted, observeReceipt, recordReceiptEvent, type Observation } from "@/lib/server/transactionReceipts";
 import { preparedMaxTime, type ReceiptStatus } from "@/lib/transaction-receipt";
 import { getAuthenticatedSigner } from "@/lib/server/userWallet";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
@@ -13,10 +13,12 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 const TABLE = "sprint2_settlement_receipts";
 const RECEIPT_FIELDS = "intent_id, action, transaction_hash, status, receipt, updated_at";
 
+// Every action here begins with settlementSession(): it alone decides who may use the pilot.
+
 function failure(error: unknown) {
   return {
     ok: false as const,
-    error: error instanceof Error && error.message.length <= 180 && !/HostError|XDR[=:]|\bS[A-Z2-7]{55}\b/.test(error.message)
+    error: error instanceof Error && error.message.length <= 300 && !/HostError|XDR[=:]|\bS[A-Z2-7]{55}\b/.test(error.message)
       ? error.message : "The settlement action could not be verified. Check the campaign before trying again.",
   };
 }
@@ -33,8 +35,8 @@ function ownerRows(ownerId: string, wallet: string, contractId: string) {
 
 export async function prepareSettlement(input: unknown) {
   try {
-    if (!settlementConfig()) throw new Error("The Sprint 2 Testnet preview is unavailable.");
-    const wallet = await getConfirmationWallet();
+    const { wallet } = await settlementSession();
+    if (wallet.passkey) throw passkeyRefusal("passkey_wallet");
     const deployment = await settlementDeployment();
     const operation = await settlementOperation(input, wallet.address, deployment);
     const tx = await prepareContractCallAs(wallet.address, deployment.contractId, operation.method, operation.args);
@@ -45,9 +47,9 @@ export async function prepareSettlement(input: unknown) {
       action: operation.method, request: { ...operation.request, expect: operation.expect }, review: operation.lines,
       transaction_xdr: tx.transactionXdr, fee_stroops: tx.feeStroops, expires_at: expiresAt,
     }).select("intent_id").single();
-    if (error || !data) throw new Error("The preview could not save this review.");
+    if (error || !data) throw new Error("The pilot could not save this review. Nothing was sent.");
     return { ok: true as const, id: data.intent_id as string, lines: operation.lines,
-      fee: `${formatStroops(tx.feeStroops)} XLM`, expiresAt };
+      fee: `${formatStroops(tx.feeStroops)} XLM${networkFeeSponsored() ? ", paid by Salapi" : ""}`, expiresAt };
   } catch (error) { return failure(error); }
 }
 
@@ -81,16 +83,14 @@ async function reconcile(row: SettlementRow) {
     status = await applyObservation("settlement", row, seen);
   }
   const hash = row.transaction_hash;
-  return { ok: true as const, hash, link: txLink(hash), status: status === "submitting" ? "pending" as const : status,
+  return { ok: true as const, link: txLink(hash), reason: null, status: status === "submitting" ? "pending" as const : status,
     campaignId: status === "confirmed" ? campaignId : null };
 }
 
 export async function confirmSettlement(idValue: unknown) {
   try {
-    const config = settlementConfig();
-    if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
+    const { config, wallet } = await settlementSession();
     const id = intentId(idValue);
-    const wallet = await getConfirmationWallet();
     const { data, error } = await ownerRows(wallet.ownerId, wallet.address, config.contractId)
       .eq("intent_id", id).eq("status", "review").gt("expires_at", new Date().toISOString()).maybeSingle();
     if (error || !data) throw new Error("This review expired, was used, or is unavailable.");
@@ -110,16 +110,23 @@ export async function confirmSettlement(idValue: unknown) {
     }).eq("intent_id", id).eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address)
       .eq("contract_id", deployment.contractId).eq("status", "review").gt("expires_at", new Date().toISOString())
       .select("intent_id").maybeSingle();
-    if (claimed.error || !claimed.data) throw new Error("Review the saved receipts before submitting another transaction.");
+    // 23505: the one-unresolved-per-wallet index. Nothing was sent for this review.
+    if (claimed.error?.code === "23505")
+      throw new Error("Nothing was sent: an earlier action of this wallet has no result yet. Load your receipts below and press Check status.");
+    if (claimed.error || !claimed.data) throw new Error("This review expired or was already used. Nothing was sent.");
     await recordReceiptEvent({ source: "settlement", intentId: id, ownerId: wallet.ownerId, hash, from: "review", to: "submitting" });
     const result = await submitPreparedContractCallAs(signer.secret, transactionXdr, expected);
     const row: SettlementRow = { intent_id: id, owner_id: wallet.ownerId, transaction_hash: hash, status: "submitting",
       action: operation.method, transaction_xdr: transactionXdr, wallet_address: wallet.address, request: data.request };
     if (!result.ok && !result.pending) {
-      // Rejected before inclusion: the envelope never reached the ledger, so the receipt is final and says so.
-      await applyObservation("settlement", row, { status: "failed", rpc: "FAILED", ledger: null,
+      const reason = failure(new Error(result.error)).error;
+      // Any other answer with a hash saw it fail on a ledger (a deadline passed on its way, for example). A second read that
+      // can't find it yet proves nothing, so the receipt stays pending until Check status reads that ledger and its fee.
+      if (!neverSubmitted(result)) return { ...await reconcile(row), reason };
+      // Refused before any ledger could take it: the receipt is final and says it was never sent.
+      const status = await applyObservation("settlement", row, { status: "failed", rpc: "FAILED", ledger: null,
         receipt: { network: "testnet", hash, submitted: false } });
-      return { ok: true as const, hash, link: txLink(hash), status: "failed" as const, campaignId: null };
+      return { ok: true as const, link: null, reason, status: status === "submitting" ? "pending" as const : status, campaignId: null };
     }
     return await reconcile(row);
   } catch (error) { return failure(error); }
@@ -127,10 +134,8 @@ export async function confirmSettlement(idValue: unknown) {
 
 export async function cancelSettlement(idValue: unknown) {
   try {
-    const config = settlementConfig();
-    if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
+    const { config, wallet } = await settlementSession();
     const id = intentId(idValue);
-    const wallet = await getConfirmationWallet();
     const { data, error } = await createSupabaseAdmin().from(TABLE).update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("intent_id", id).eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address)
       .eq("contract_id", config.contractId).eq("status", "review").select("intent_id").maybeSingle();
@@ -142,10 +147,8 @@ export async function cancelSettlement(idValue: unknown) {
 
 export async function checkSettlementReceipt(idValue: unknown) {
   try {
-    const config = settlementConfig();
-    if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
+    const { config, wallet } = await settlementSession();
     const id = intentId(idValue);
-    const wallet = await getConfirmationWallet();
     const { data, error } = await ownerRows(wallet.ownerId, wallet.address, config.contractId)
       .eq("intent_id", id).in("status", ["submitting", "pending"]).maybeSingle();
     const hash = data?.transaction_hash;
@@ -157,16 +160,14 @@ export async function checkSettlementReceipt(idValue: unknown) {
 
 export async function listSettlementReceipts() {
   try {
-    const config = settlementConfig();
-    if (!config) throw new Error("The Sprint 2 Testnet preview is unavailable.");
-    const wallet = await getConfirmationWallet();
+    const { config, wallet } = await settlementSession();
     const { data, error } = await createSupabaseAdmin().from(TABLE).select(RECEIPT_FIELDS)
       .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("contract_id", config.contractId)
       .not("transaction_hash", "is", null).order("updated_at", { ascending: false }).limit(15);
-    if (error) throw new Error("The preview could not load your receipts.");
+    if (error) throw new Error("The pilot could not load your receipts.");
     return { ok: true as const, receipts: (data ?? []).map(row => ({
       id: row.intent_id as string, action: row.action as string, status: row.status as string,
-      link: txLink(row.transaction_hash as string), campaignId: (row.receipt?.campaignId ?? null) as string | null,
+      link: row.receipt?.submitted === false ? null : txLink(row.transaction_hash as string), campaignId: (row.receipt?.campaignId ?? null) as string | null,
     })) };
   } catch (error) { return failure(error); }
 }

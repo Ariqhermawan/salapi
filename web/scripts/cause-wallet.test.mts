@@ -94,11 +94,11 @@ function sources(directory: string): string[] {
   });
 }
 
-test("only causeWallet.ts, account deletion's row count, a return's address, the admin panel's owner of a wallet and the migration name the table, and causeWallet.ts returns no secret", () => {
+test("only causeWallet.ts, account deletion's row count, a return's address, the admin panel's owner of a wallet, the receipt check and the migration name the table, and causeWallet.ts returns no secret", () => {
   const files = ["app/", "components/", "lib/", "scripts/", "supabase/"].flatMap(sources)
     .filter(path => !["scripts/cause-wallet.test.mts", "scripts/account-deletion.test.mts"].includes(path));
   assert.deepEqual(files.filter(path => /cause_wallets|cause-wallet/.test(read(path))),
-    ["lib/server/accountDeletion.ts", "lib/server/accountSegments.ts", "lib/server/causeV5Returns.ts", "lib/server/causeWallet.ts", "scripts/account-segments.test.mts", "scripts/cause-v5-create.test.mts", "scripts/cause-v5-return.test.mts", "scripts/cause-v5-world.mts", `supabase/migrations/${MIGRATION}`]);
+    ["lib/server/accountDeletion.ts", "lib/server/accountSegments.ts", "lib/server/causeReceipts.ts", "lib/server/causeV5Returns.ts", "lib/server/causeWallet.ts", "scripts/account-segments.test.mts", "scripts/cause-receipts.test.mts", "scripts/cause-v5-create.test.mts", "scripts/cause-v5-return.test.mts", "scripts/cause-v5-world.mts", `supabase/migrations/${MIGRATION}`]);
   // Account deletion only asks whether the owner has a row; it never reads a key column.
   assert.deepEqual(read("lib/server/accountDeletion.ts").match(/from\("cause_wallets"\)[^;]*;/g),
     ['from("cause_wallets").select("draft_id").eq("owner_id", userId).limit(1);']);
@@ -106,6 +106,8 @@ test("only causeWallet.ts, account deletion's row count, a return's address, the
   assert.deepEqual(read("lib/server/causeV5Returns.ts").match(/from\("cause_wallets"\)\.select\([^)]*\)/g), ['from("cause_wallets").select("public_key")']);
   // The admin panel asks who created the cause behind a wallet: the address and its owner, never a key column.
   assert.deepEqual(read("lib/server/accountSegments.ts").match(/from\("cause_wallets"\)\.select\([^)]*\)/g), ['from("cause_wallets").select("public_key, owner_id")']);
+  // The receipt check asks which address belongs to which cause, to compare a payment with Stellar; never a key column.
+  assert.deepEqual(read("lib/server/causeReceipts.ts").match(/from\("cause_wallets"\)\.select\([^)]*\)/g), ['from("cause_wallets").select("id,contract_id,campaign_id::text,public_key")']);
   // package.json names only this test file (its suite entry).
   assert.deepEqual(read("package.json").match(/cause_wallets|cause-wallet[^"\s]*/g), ["cause-wallet.test.mts"]);
   const code = read("lib/server/causeWallet.ts");

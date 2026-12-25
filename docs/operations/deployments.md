@@ -331,6 +331,25 @@ Testnet XLM on 24 Dec 2026 (1,038.3734492 on 21 Dec, during Testnet's rent spike
 | Script | `scripts/deploy-cause-campaign-v5-usdc-testnet.sh` (dry run unless `--execute`; `--execute` needs `--max-fee-xlm`) |
 | Practice exchange | `GAO7E5NTUCHTMALNXSYW4JKAGYBFYQO5DYWZ4VKJYIODJ4WM6A5HCCIE`, a Testnet account that stands in for an exchange, not a real one. It holds a Circle USDC trustline and asks for a memo (`config.memo_required` = `1`, SEP-29). For `CAUSE_V5_PRACTICE_EXCHANGE`; Salapi's code never needs its key. Read on 22 Dec 2026: the app's address check accepts it with a memo and answers `memo_required` without one |
 
+## Sprint 2 settlement pilot: Testnet deployment on 25 Dec 2026
+
+**Status: deployed on Stellar Testnet on 25 Dec 2026** for the two hosted runs of the Sprint 2 SOW: a release approved by two of
+three approvers, and a full refund ([sprint-2-week-4.md](../instawards/sprint-2-week-4.md)). Causes in the app do not use it.
+Owner decision (Ariq, 25 Dec 2026): Salapi's fee is 2%, and an organizer sets 0% to 5% as everywhere in Salapi, inside the 0% to
+10% the SOW proposed. The contract has no admin, setter or upgrade, so these values are permanent.
+
+| Item | Value |
+|---|---|
+| Contract | `CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB` |
+| Source | `contracts/sprint2-campaign`; the WASM is CI's `contract-wasm` artifact from run 51728256558 at `d471477b` (35,314 bytes) |
+| WASM hash | `e2079050596b813d611cbb6d10cd74fa8c02442be00aa630c8df04aba940ba6f` |
+| Upload transaction | [`f553d563…1f4d`](https://stellar.expert/explorer/testnet/tx/f553d5635bf0d1ce5745c64d67352186fa7a6c95a6fd5a4e39bc0580a5cf1f4d) (ledger 6433644) |
+| Deploy transaction | [`84843727…10a4`](https://stellar.expert/explorer/testnet/tx/848437275d2c4cc75ccdaee9ddbacf445791903f07aada008dd0c84afbc710a4) (ledger 6433646) |
+| Constructor arguments | `treasury` = `GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F` (Salapi's main fee wallet), `platform_fee_bps` = 200, `combined_cap_bps` = 700 |
+| Deployer | `GAOV4WOBVTVIEIP4QBRUFZMGVKKJHSK2BL4Y4WP6MDHAS52CUPIYAC5B`, the same as the tip routers' (no authority) |
+| Read-back | `version()` = 1, `settings()` = USDC SAC `CBIELTK6…DAMA`, `GAGOVWZZ…NV3F`, 200, 700: PASS. Simulated `create`: 0 and 500 bps accepted, 501 bps refused with error #4 |
+| Lifetime | instance and code extended to ledger 9433651 and 9433652 by hand: [`8b2e9a21…39c9`](https://stellar.expert/explorer/testnet/tx/8b2e9a2122674d6ece27a7f3228f39a7228d575179995c676337567a333339c9), [`ff853489…25a8`](https://stellar.expert/explorer/testnet/tx/ff853489fd3373b85f8524e8bcd109d8bdb4f5630d9aa3953190e566a2f825a8). The daily keeper does not watch it |
+
 ## Tip router: Testnet deployment on 25 Dec 2026 (pinned)
 
 **Status: deployed on Stellar Testnet on 25 Dec 2026 and pinned in code** as `CONTRACTS.tipRouterUsdc`

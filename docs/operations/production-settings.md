@@ -58,6 +58,23 @@ Pantau di `admin.salapi.app/?section=ramp`: order yang terbuka lebih dari 30 men
 
 Sejak 8 Desember 2026 sekitar 17:28 WIB, Production memakai `NETWORK_FEE_SPONSOR_MODE=on` dengan batas fee `NETWORK_FEE_SPONSOR_MAX_FEE_STROOPS`, sejak 22 Desember 2026 malam `1000000000` (100 XLM per transaksi, karena sewa data Testnet melonjak; sebelumnya 10 lalu 2,5 XLM). Akun sponsor `GB7IAQ…RJDU` membayar fee transaksi pengguna yang disiapkan dan dikonfirmasi (fee-bump) selama di bawah batas fee, 50 transaksi, dan 200 XLM per wallet per 24 jam (dua batas per wallet itu berlaku bersamaan). Pendaftaran baru berhenti saat akun sponsor tinggal 1.000 XLM. Di atas batas itu transaksi ditolak tanpa terkirim dan tidak pernah dibebankan ke XLM pengguna. Langkah trustline di layar referral belum disponsori. Sponsor juga membayar reserve akun wallet baru dan trustline dari Enable USDC manual, jadi wallet baru yang dibuat saat sign-in mulai dengan 0 XLM. Reserve wallet baru sudah terbukti di Production pada 8 Desember 2026: sign-up @sopranos mulai dengan 0 XLM, lalu pendaftaran username dan Send-nya dibayar sponsor. Donasi v3 dari wallet 0 XLM juga sudah terbukti pada 9 Desember 2026 (1 USDC dari @sopranos, fee dibayar sponsor). Enable USDC manual dari wallet 0 XLM belum diverifikasi. Trustline dari grant 100 USDC tetap disponsori treasury, dan akun yang belum ada saat grant berjalan dibuat oleh sponsor seperti saat sign-in, bukan Friendbot. Rincian, bukti, dan pertanyaan yang masih terbuka ada di [docs/usdc-migration/FEE-SPONSORSHIP.md](../usdc-migration/FEE-SPONSORSHIP.md). Mengubah atau mematikannya adalah keputusan Ariq, dikoordinasikan dengan Farrel yang meminta fitur ini. Wallet 0 XLM sudah ada sejak 8 Desember 2026, jadi mematikannya membuat wallet itu tidak bisa membayar fee.
 
+## Pilot settlement Sprint 2
+
+`/sprint-2/settlement` (`web/lib/server/sprint2Campaign.ts`) menjalankan kontrak `contracts/sprint2-campaign` di Stellar Testnet dengan USDC Circle: rilis ke tiga pihak dan refund penuh untuk bukti Instawards Sprint 2.
+
+| Setelan | Arti |
+|---|---|
+| `SPRINT2_SETTLEMENT_CONTRACT` | ID kontrak (C...) dari deploy Testnet. |
+| `SPRINT2_SETTLEMENT_TREASURY` | Alamat treasury yang dikunci kontrak itu, yaitu wallet fee utama (`USDC_WITHDRAWAL_FEE_WALLET` di `web/lib/usdc.ts`). |
+| `SPRINT2_SETTLEMENT_PLATFORM_BPS` | Bagian Salapi, `200` (2%). |
+| `SPRINT2_SETTLEMENT_CAP_BPS` | Batas gabungan, `700` (7%). Bagian penggalang paling banyak adalah sisanya, 5%. |
+| `SPRINT2_SETTLEMENT_OWNERS` | User id Supabase yang boleh memakainya di Production, dipisah koma. |
+
+- Di Production, kosong berarti tertutup. Akun yang tidak terdaftar melihat halaman tidak ditemukan dan semua aksinya ditolak server; tamu hanya melihat tautan masuk. Preview dan development lokal tetap terbuka untuk semua akun yang masuk.
+- Empat setelan pertama harus sama persis dengan `settings` di kontrak. Kalau berbeda, halaman menyebut kontraknya tidak terbaca atau setelannya tidak cocok, dan tidak ada yang bisa disiapkan.
+- Terapkan migrasi `20261209123000_sprint2_settlement_receipts`, lalu `20261225181000_sprint2_settlement_expired`, sebelum mengisi setelannya. File kedua wajib: `20261217130000` sudah berjalan di Production saat tabelnya belum ada, jadi tanpa file kedua tabelnya menolak status `expired` dan satu transaksi yang hilang mengunci wallet itu dari semua aksi pilot berikutnya.
+- Untuk menutup lagi, kosongkan `SPRINT2_SETTLEMENT_OWNERS` lalu redeploy build terbaru. Sebelum itu, selesaikan rilis atau refund setiap kampanye yang masih memegang USDC, karena aksinya ikut tertutup. Kontraknya sendiri tetap berjalan di Testnet.
+
 ## Wallet fee Salapi
 
 Halaman Fee masuk di `admin.salapi.app/?section=fee-wallets` menampilkan fee yang terkumpul dan bisa memindahkan USDC Testnet dari wallet fee Salapi. Fee jaringannya dibayar sponsor fee di atas; saat sponsor mati, tidak ada yang dikirim dan XLM wallet itu tidak dipakai.

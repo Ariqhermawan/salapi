@@ -1,0 +1,30 @@
+2026-12-25T09:57:42.087Z  Test SDF Network ; September 2015, protocol 30, SDK 17.3.0
+
+SEP-1  https://salapi.app/.well-known/stellar.toml
+{
+  "VERSION": "2.7.0",
+  "NETWORK_PASSPHRASE": "Test SDF Network ; September 2015",
+  "FEDERATION_SERVER": "https://salapi.app/api/federation"
+}
+PASS  the file names Testnet and an https federation server
+
+SEP-2, through the SDK's federation client
+PASS  account A's name resolves to account A, the address the return Send paid
+
+SEP-2, request by request
+PASS  a registered name: 200, CORS *, only stellar_address, account_id
+PASS  an unknown name: 404, CORS *, {"detail":"No account is registered for this username."}
+PASS  another domain: 400, CORS *, {"detail":"This domain is not served here."}
+PASS  no domain: 400, CORS *, {"detail":"Use username*domain for a federation lookup."}
+PASS  a name that is too short: 400, CORS *, {"detail":"Invalid username."}
+PASS  type=id: 400, CORS *, {"detail":"Only type=name is supported."}
+
+Pilot contract CCW7XFL27DOAO3NKW6YCXSTEIPVEJJHR3Q5PFWIINFXU2375LJP64RJB
+version 1
+settings {
+  "combined_cap_bps": 700,
+  "platform_fee_bps": 200,
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "treasury": "GAGOVWZZN24VU4UIGJ5KSKMGYPORXKND7IWVP7L6Y6Z5RFLSNJJXNV3F"
+}
+WASM 35314 bytes, sha256 e2079050596b813d611cbb6d10cd74fa8c02442be00aa630c8df04aba940ba6f

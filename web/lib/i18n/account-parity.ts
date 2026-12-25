@@ -10,6 +10,12 @@ const rows = {
   cancel: ["Cancel", "Cancel", "Batal", "Hủy"],
   signedOut: ["Signed out", "Naka-sign out ka na", "Kamu sudah keluar", "Đã đăng xuất"],
   copyAddressFailed: ["Couldn't copy the address", "Hindi makopya ang address", "Alamat gagal disalin", "Không sao chép được địa chỉ"],
+  // Settings: the owner's own receipts as a file (app/api/receipts/export).
+  receipts: ["Download receipts", "I-download ang receipts", "Unduh bukti transaksi", "Tải xuống biên lai"],
+  // Not in the file: a withdrawal from the person's own balance, and a Send from before its receipts were saved (17 Dec 2026).
+  receiptsSub: ["Saved receipts for Send, tips and causes (CSV)", "Mga na-save na receipt ng Send, tip at fundraiser (CSV)", "Bukti tersimpan untuk Kirim, tip, dan galang dana (CSV)", "Biên lai đã lưu cho gửi tiền, tip và mục đích gây quỹ (CSV)"],
+  receiptsSaving: ["Preparing your file…", "Inihahanda ang file mo…", "Menyiapkan file…", "Đang chuẩn bị tệp…"],
+  receiptsFailed: ["Could not download your receipts. Try again.", "Hindi ma-download ang receipts mo. Subukan ulit.", "Bukti transaksi gagal diunduh. Coba lagi.", "Chưa tải xuống được biên lai. Hãy thử lại."],
   // Account details (Account60).
   walletAddress: ["Wallet address", "Wallet address", "Alamat wallet", "Địa chỉ ví"],
   claim: ["Claim", "I-claim", "Klaim", "Nhận"],

@@ -1,4 +1,5 @@
-// D4: every account's transaction receipts as a safe CSV, for admins only (the admin host and SALAPI_ADMIN_USER_IDS).
+// D4: every account's transaction receipts, Sends and money of the causes, as a safe CSV, for admins only (the admin host
+// and SALAPI_ADMIN_USER_IDS).
 import { receiptsCsv } from "@/lib/receipt-export";
 import { readReceiptRows, receiptEnvironment, receiptTeam } from "@/lib/server/receiptExport";
 import { isModerator, moderatorFor, moderatorResponse } from "../../cause-reports/http";

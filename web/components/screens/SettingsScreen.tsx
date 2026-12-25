@@ -129,6 +129,27 @@ function doodle(name: string) {
   return <img src={`/you-doodles/${name}.png`} alt="" width={32} height={32} />;
 }
 
+/** The signed-in owner's own receipts as a file (app/api/receipts/export). Read first, not a plain link: a link saves an
+ *  error answer as if it were the file. The app on an iPhone's home screen has no downloads: a file link opens there
+ *  with no way back, so there the file goes to the phone's own sheet ("Save to Files"). Throws when there is no file. */
+async function downloadReceipts() {
+  const response = await fetch("/api/receipts/export", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(60_000) });
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("text/csv")) throw new Error("No receipts file.");
+  const name = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "salapi-receipts.csv";
+  const file = new File([await response.blob()], name, { type: "text/csv" });
+  // `standalone` exists only on an iPhone or iPad.
+  if ((navigator as Navigator & { standalone?: boolean }).standalone && navigator.canShare?.({ files: [file] })) {
+    try { return await navigator.share({ files: [file] }); }
+    catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  // Late: a phone may ask first, and read the file only then.
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 /** The sign-up month for the profile card, from Supabase Auth's `created_at`; nothing when it does not parse. */
 function joinedMonth(createdAt: string | null | undefined, locale: string): string | null {
   const time = createdAt ? Date.parse(createdAt) : NaN;
@@ -193,6 +214,7 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
   const [signOutPending, setSignOutPending] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [savingReceipts, setSavingReceipts] = useState(false);
   const update = useAppUpdate();
   const [leaving, setLeaving] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -608,6 +630,18 @@ export default function SettingsScreen({ inPanel = false, view = "settings", hea
             onClick={() => router.push("/you/saved")}
             trailing={<>{isLocalPreview ? quiet(c.noneYet) : count(counts.saved)}{chevron}</>}
           />
+          {accountRows ? <SettingRow
+            icon={doodle("terms")}
+            title={savingReceipts ? p.receiptsSaving : p.receipts}
+            sub={<span className={styles.rowWhole}>{p.receiptsSub}</span>}
+            busy={savingReceipts}
+            onClick={signedIn ? () => {
+              if (savingReceipts) return;
+              setSavingReceipts(true);
+              void downloadReceipts().catch(() => showToast(p.receiptsFailed)).finally(() => setSavingReceipts(false));
+            } : undefined}
+            trailing={chevron}
+          /> : null}
         </div>
       </section>
 
