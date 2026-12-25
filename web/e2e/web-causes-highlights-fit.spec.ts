@@ -103,6 +103,13 @@ test("a view chosen after scrolling opens at the top, the open one too", async (
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeInViewport();
     expect(await scrolled(page), `${name} opens at the top`).toBe(0);
   }
+  // A real wheel's scroll glides on for up to 0.24 s after the click (Playwright's jumps): the view still ends at its top.
+  await rail.getByRole("button", { name: /^New/ }).evaluate(async row => {
+    const until = performance.now() + 200, frame = () => new Promise(requestAnimationFrame);
+    (row as HTMLElement).click();
+    for (await frame(); performance.now() < until; await frame()) document.querySelector(".sl-main")!.scrollBy({ top: 40, behavior: "instant" });
+  });
+  await expect.poll(() => scrolled(page), { message: "New ends at the top past a scroll still gliding" }).toBe(0);
 });
 
 for (const theme of ["light", "dark"]) {

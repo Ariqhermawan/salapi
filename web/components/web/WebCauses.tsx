@@ -28,6 +28,8 @@ const REVEAL_STEP_MS = 70;
 const EAGER_CARDS = 12;
 /** The pointer (or keyboard focus) stays this long on a Browse row before its photos start: passing over it loads nothing. */
 const REST_MS = 80;
+/** A view chosen is held at its top this long: a wheel notch's or Page Down's own scroll glides on for up to 0.24 s (measured), whatever is set meanwhile. */
+const HOLD_TOP_MS = 300;
 const SUBS: Record<WebHighlightSlot, WebCausesPhrase> = { trending: "Most donors this week", new: "Started in the last 14 days", closest: "Still taking gifts, closest to goal first" };
 /** Each highlight's own page in Browse takes its pill's colour (the page's --trend, --fresh and --near). */
 const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: "#335cff", closest: "#1daf61" };
@@ -116,16 +118,22 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   });
 
   // A view chosen (the open one too) opens at the top of the page (owner, 25 Dec 2026). The app scrolls inside .sl-main,
-  // not the window: at once with the new view, and a frame later, past a wheel movement still under way.
+  // not the window: at once with the new view, then on every frame for HOLD_TOP_MS, until the glide of a scroll made
+  // before the click is over. A new wheel, key or pointer input lets go of it at once.
   const [chosen, setChosen] = useState(0);
   const choose = (next: string) => { setPicked(next); setChosen(times => times + 1); };
   useLayoutEffect(() => {
     const main = chosen ? viewRef.current?.closest(".sl-main") : null;
     if (!main) return;
-    const top = () => main.scrollTo({ top: 0, behavior: "instant" });
-    top();
-    const frame = requestAnimationFrame(top);
-    return () => cancelAnimationFrame(frame);
+    const until = performance.now() + HOLD_TOP_MS, input = new AbortController();
+    const hold = () => {
+      if (input.signal.aborted) return;
+      main.scrollTo({ top: 0, behavior: "instant" });
+      if (performance.now() < until) requestAnimationFrame(hold);
+    };
+    hold();
+    for (const type of ["wheel", "keydown", "pointerdown"]) window.addEventListener(type, () => input.abort(), { capture: true, passive: true, signal: input.signal });
+    return () => input.abort();
   }, [chosen]);
 
   // A Browse row the pointer or the focus rests on starts its view's photos, the Spotlight's first.
@@ -198,7 +206,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
     const spot = spotlight(list);
     const raised = raisedSum(list.map(({ cause }) => cause));
     const KindIcon = kind ? HIGHLIGHT_ICON[kind.kind] : null;
-    const art = mine ? <RiHeart3Line aria-hidden="true" /> : KindIcon ? <KindIcon aria-hidden="true" /> : <CategoryArt name={name} />;
+    const art = mine ? <RiHeart3Line aria-hidden="true" /> : KindIcon ? <KindIcon aria-hidden="true" data-kind={kind?.kind} /> : <CategoryArt name={name} />;
     return <>
       <section className={styles.catHero} style={{ "--tone": copy?.tone ?? FOR_YOU_TONE } as CSSProperties} aria-labelledby="web-causes-cat">
         {/* One row, so the Spotlight under it ends inside the window as the Highlights card does (owner, 25 Dec 2026). */}
