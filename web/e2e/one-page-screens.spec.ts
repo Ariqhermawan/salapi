@@ -32,6 +32,9 @@ const ROUTES: Route[] = [
   { path: "/notifications" },
   // A guest's Activity (25 Dec 2026: it scrolled 34-58 px on a 360 x 640 phone); with transfers it is a list.
   { path: "/activity" },
+  // 25 Dec 2026: the room for the menu was kept twice under these, 11 px (Tagalog) and 22 px too much on a short phone.
+  { path: "/settings/currency" },
+  { path: "/settings/security" },
   { path: "/signin?next=%2Fcreate" },
   { path: "/donate/v2-90001" },
   // An aid group (row I), the one with the longest text: its map tile gives way first.

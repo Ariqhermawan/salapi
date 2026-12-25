@@ -3,6 +3,8 @@
    you-manage.css, mapped onto the app's --sl-* tokens (Light and Dark, app/globals.css). Motion follows DESIGN.md "Motion":
    presses scale 0.96 (small) or 0.98 (wide), divider rows dim to 0.7, hover only for a fine pointer. */
 .screen { min-width: 0; padding: 0 16px calc(112px + env(safe-area-inset-bottom, 0px)); color: var(--sl-ink); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+/* A screen that is one page (data-one-page, app/globals.css): the shell already keeps the menu's room under it. */
+.screen[data-one-page] { padding-bottom: 16px; }
 
 /* Top bar of a pushed screen: glass back button, one-line 24/32 title, backdrop once scrolled. */
 .header { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 -16px 16px; padding: 0 16px 0 20px; }
