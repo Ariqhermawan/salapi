@@ -8,7 +8,7 @@ import { CategoryArt } from "@/components/HomeCausePicks";
 import { useT } from "@/components/I18nProvider";
 import MoneyFlow from "@/components/ui/MoneyFlow";
 import { Badge, HIGHLIGHT_ICON, highlightName, raisedSum, warmCausePhoto, WebCauseCard, WebHighlight, type CauseMark } from "@/components/web/WebCauseParts";
-import { ALL, browseCategories, browseCauseRows, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
+import { ALL, browseCategories, browseCauseRows, categorySlug, causeTakesGifts, causesClosestFirst, filterBrowseCauses, FOR_YOU_WAIT_MS, webCausesWaiting,
   webCauseHighlights, type WebHighlightSlot } from "@/lib/donate-catalog";
 import type { ForYouPick } from "@/lib/for-you";
 import { causesCopy } from "@/lib/i18n/causes-catalog";
@@ -43,7 +43,7 @@ const KIND_TONE: Record<WebHighlightSlot, string> = { trending: "#fa7319", new: 
  * The phone screen stays underneath for its own state; CSS shows this one on a computer only. Donate, a cause's photo
  * and its title open Quick donate (components/web/WebCauseLinks); Read story opens the cause page.
  */
-export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "" }: {
+export default function WebCauses({ causes, partial = false, loading, error, onRetry, archiveLinks, forYou, giftAt = "", category }: {
   causes: PrototypeCause[]; loading: boolean; error: string | null; onRetry: () => void; archiveLinks: boolean;
   /** A cause could not be read, so the list is short: its totals are left out, as a figure that was not read is. */
   partial?: boolean;
@@ -51,10 +51,12 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   forYou?: readonly ForYouPick[] | null;
   /** The latest confirmed gift (useLiveGiftAt), so the numbers panel reads its figures again. */
   giftAt?: string;
+  /** The category a shared link names (/causes/<slug>): the view the page opens on. */
+  category?: string;
 }) {
   const { locale } = useT();
   const [query, setQuery] = useState("");
-  const [picked, setPicked] = useState(ALL);
+  const [pick, setPicked] = useState<string | null>(null);
   const figures = useLandingFigures(giftAt);
   const searching = query.trim() !== "";
   const shown = searching ? filterBrowseCauses(causes, ALL, ALL, query) : causes;
@@ -65,6 +67,7 @@ export default function WebCauses({ causes, partial = false, loading, error, onR
   });
   // The rail lists them in the page's own order (browseCauseRows: a category with only finished causes last).
   const categories = browseCauseRows(causes, browseCategories(causes)).map(row => row.category);
+  const picked = pick ?? categories.find(name => categorySlug(name) === category) ?? ALL;
   const { slots, trending, almost } = webCauseHighlights(causes);
   const kinds: string[] = slots.map(slot => slot.kind);
   const view = picked === FOR_YOU ? (forYouRows.length ? FOR_YOU : ALL) : categories.includes(picked) || kinds.includes(picked) ? picked : ALL;

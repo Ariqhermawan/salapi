@@ -463,8 +463,8 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   const causes = useMemo(() => shown ? catalogCauseViews(shown, prices, photos, dollarsOnly, locale) : [], [shown, prices, photos, dollarsOnly, locale]);
   const loading = !error && (catalog === null || !shown?.causes.length && catalog.causes.length > 0);
   // For you (owner decision 14 Dec 2026): a signed-in donor's own picks, first on the main list (never Saved or a
-  // category page), from their gifts and follows; the day seed is the catalog's clock in the viewer's time zone.
-  const signals = useForYouSignals(!initialSavedOnly && !categorySlugParam);
+  // phone's category page), from their gifts and follows; the day seed is the catalog's clock in the viewer's time zone.
+  const signals = useForYouSignals(!initialSavedOnly && (web || !categorySlugParam));
   const forYou = useMemo((): ForYouPick[] | null | undefined => {
     if (signals.status === "none") return undefined;
     if (signals.status === "loading" || !shown) return null;
@@ -552,7 +552,8 @@ export default function CauseV1CausesScreen({ initialSavedOnly = false, category
   const retry = () => { setCatalog(null); setError(null); setAttempt(value => value + 1); };
   const screen = <PrototypeCausesScreen live initialSavedOnly={initialSavedOnly} categorySlugParam={categorySlugParam} causes={causes}
     archiveLinks={usdcMainList === false} forYou={forYou} onSavedIds={initialSavedOnly ? onSavedIds : undefined} loading={loading} loadError={error} onRetry={retry} />;
-  // The web version's Causes (components/web/WebCauses) on the main list; Saved and a category keep the phone screen.
-  return web && !initialSavedOnly && !categorySlugParam
-    ? <><WebCauses causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
+  // The web version's Causes (components/web/WebCauses) on the main list and, with that view open, on a category's link;
+  // Saved keeps the phone screen.
+  return web && !initialSavedOnly
+    ? <><WebCauses category={categorySlugParam} causes={causes} partial={catalog?.partial} loading={loading} error={error} onRetry={retry} archiveLinks={usdcMainList === false} forYou={forYou} giftAt={giftAt} />{screen}</> : screen;
 }
