@@ -354,6 +354,41 @@ test("Trust lists the money of each cause: withdrawals with their receipt, photo
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
+// The Giving card came with the profile's read, about two seconds in, above the tabs: they left the first screen, and a tap meant
+// for one landed on the card. It stands under the tab's content on a phone.
+test("the Giving card never moves an organizer's tabs, and stands under what they show", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const seen = { shift: 0 }; (window as unknown as { seen: typeof seen }).seen = seen;
+    new PerformanceObserver(list => { for (const entry of list.getEntries() as (PerformanceEntry & { value: number })[]) seen.shift += entry.value; }).observe({ type: "layout-shift", buffered: true });
+  });
+  let answer = () => {};
+  const asked = new Promise<void>(resolve => { answer = resolve; });
+  await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+  await page.route("**/api/public/cause-organizers/*?scope=profile", async route => { await asked; await route.fulfill({ json: {
+    handle: "readers_club", rating: { count: 0, figure: null }, socials: { instagram: "readers.club" },
+    profile: { partial: false, now, reviews: [], v2Reviews: [], activity: [], causes: [{ category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000",
+      paused: false, goal: "250000000", goalUsdCents: 2_500, fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 },
+      state: "Funding", netTotal: "50000000", id: "9", version: "v3", asset: "USDC", title: "A library for new readers" }] },
+    giving: { usdcUnits: "865000000", xlmStroops: "0", causes: 2, since: "2026-11-02T00:00:00.000Z", monthUsdcUnits: "120000000", tipsUsdcUnits: "30000000" },
+  } }); });
+  await harness(page, "?surface=organizer");
+  const tabs = page.getByRole("tablist"), giving = page.getByTestId("public-giving");
+  await expect(tabs).toBeVisible();
+  const before = (await tabs.boundingBox())!.y;
+  await page.evaluate(() => { (window as unknown as { seen: { shift: number } }).seen.shift = 0; });
+  answer();
+  await expect(giving).toBeVisible();
+  await expect(page.getByRole("link", { name: /A library for new readers/ })).toBeVisible();
+  const after = (await tabs.boundingBox())!.y, shift = await page.evaluate(() => new Promise<number>(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+    resolve((window as unknown as { seen: { shift: number } }).seen.shift)))));
+  console.log("tabs", before, "->", after, "shift", shift);
+  // The line of social links, which few organizers have, is all that may still arrive above them.
+  expect(after - before).toBeLessThanOrEqual(36);
+  expect(shift).toBeLessThan(0.1);
+  expect((await giving.boundingBox())!.y).toBeGreaterThan((await page.getByRole("tabpanel").boundingBox())!.y);
+});
+
 test("an account that never made a cause opens as a donor profile: card, giving and supported causes, no organizer parts", async ({ page }) => {
   let legacyReads = 0;
   await page.route(/\/api\/public\/campaigns\?creator=G[A-Z2-7]{55}$/, route => { legacyReads++; return route.fulfill({ json: { ok: true, now: "1800000000", campaigns: [] } }); });

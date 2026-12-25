@@ -611,6 +611,10 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
     <footer className={styles.powered}><PoweredByStellar /></footer>
   </div>;
 
+  // The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. It comes with
+  // the profile's read: on a phone it stands over the causes they support, where it pushes no tab from under a finger.
+  const giving = !preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null;
+
   return <div className={styles.screen} data-testid={pending ? "organizer-loading" : undefined} data-web-wide={web ? "" : undefined} data-web-profile={web ? "" : undefined}>
     <CauseScreenHeader title={c(donor ? "Profile" : "Organizer")} onBack={back} backLabel={c("Back")} />
     {/* Owner request 14 Dec 2026: the long blue paragraph read as clutter; now a title and one short line. */}
@@ -687,8 +691,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
           <dt><button type="button" className={styles.figureLink} aria-label={`${c("Rating")} · ${c("Read reviews")}`} onClick={showReviews}>{c("Rating")}</button></dt></div>
       </dl>}
     </section>
-    {/* The giving its owner made public on You (owner decision 14 Dec 2026, board Y1v2); off unless they turned it on. */}
-    {!preview && organizer?.giving ? <PublicGiving summary={organizer.giving} handle={handle} locale={locale} /> : null}
+    {web || donor ? giving : null}
     </WebColumn>
 
     <WebColumn className={styles.webMain}>
@@ -821,6 +824,7 @@ export default function OrganizerProfileScreen({ handle, address, preview = fals
         </div>
       </section>
     </>}
+    {web || donor ? null : giving}
     <PublicSupports handle={handle} supports={preview ? [] : organizer?.supports}
       supporterOnly={donor || (hasData && !preview && causes.length === 0 && !legacyLoading && !legacyError)} locale={locale} />
     </WebColumn>
