@@ -594,6 +594,16 @@ test("a check that gives no answer is asked once more, and the write goes on: si
   assert.equal(warm.asked().getLedgerEntries, 2);
 });
 
+test("a check that breaks refuses the write, and says so in the log", async t => {
+  const write = setup(ON, { authorize: async () => { throw new Error("chunk load failed"); } });
+  const { intent, expected } = await prepared(write.api);
+  const logged = t.mock.method(console, "error", () => {});
+  const result = await write.api.submitPreparedContractCallAs(user.secret(), intent.transactionXdr, expected);
+  assert.equal(result.error, write.api.NETWORK_FEE_SPONSOR_UNAVAILABLE);
+  assert.deepEqual([result.ok, write.sent.length], [false, 0]);
+  assert.deepEqual(logged.mock.calls.map(call => call.arguments), [["[fee-sponsor] check failed:", "chunk load failed"]]);
+});
+
 test("a check that gives no answer twice refuses the write: not signed, not sent, and the team reads which one it was", async t => {
   for (const [check, why] of [["getLedgerEntries", "sponsor balance"], ["ledgers", "sponsor balance"], ["offered", "wallet's day"], ["reserve", "record"]] as const) {
     const run = policySetup({ silent: { [check]: 2 } });

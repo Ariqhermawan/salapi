@@ -1009,7 +1009,10 @@ async function authorizeSponsorship(envelope: SponsoredEnvelope): Promise<{ ok: 
     const answer = await policy.authorizeSponsoredEnvelope(envelope);
     if (answer.ok) return { ok: true };
     return { ok: false, error: answer.reason === "daily_limit" ? NETWORK_FEE_SPONSOR_DAILY_LIMIT : NETWORK_FEE_SPONSOR_UNAVAILABLE };
-  } catch { return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE }; }
+  } catch (error) {
+    console.error("[fee-sponsor] check failed:", error instanceof Error ? error.message.slice(0, 200) : "unknown error");
+    return { ok: false, error: NETWORK_FEE_SPONSOR_UNAVAILABLE };
+  }
 }
 
 async function feeBumpHashForInner(innerHash: string): Promise<string | null> {
