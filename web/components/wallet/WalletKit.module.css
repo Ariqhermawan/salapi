@@ -215,6 +215,8 @@ button.method:active, a.method:active { scale: 0.98; }
 
 /* Bottom sheet (BottomSheet, .sheet): a modal dialog laid over the phone frame. */
 .sheetDialog {
+  /* The phone's layer lets taps through and has no type of its own. */
+  pointer-events: auto; font-family: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
   position: fixed; inset: auto auto var(--sheet-bottom, 0px) var(--sheet-center, 50%); box-sizing: border-box;
   width: min(var(--sheet-frame-width, 100vw), 500px); max-width: none; max-height: none; margin: 0; padding: 0;
   transform: translateX(-50%); overflow: hidden; border: 0; border-top: 1px solid var(--sl-line); border-radius: 24px 24px 0 0;

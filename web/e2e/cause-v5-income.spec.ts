@@ -10,7 +10,7 @@ const modules = screenModules(["components/cause-v5/ManageScreen", "components/I
 });
 
 async function open(page: Page, state: string, change = "") {
-  await page.setContent(`<div class="sl-app-frame" id="root"></div>`);
+  await page.setContent(`<div class="sl-app-frame"><div id="root"></div><div id="phone-layer"></div></div>`);
   await page.addScriptTag({ content: `${modules}
     const { previewActions, previewView } = require('lib/cause-v5-preview');
     window.asked = [];
