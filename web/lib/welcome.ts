@@ -21,19 +21,21 @@ export function isWelcomeEntry(pathname: string | null | undefined): boolean {
 }
 
 /**
- * Whether this request may open on the welcome: a guest (no Supabase auth cookie) who has not seen it, in a top-level
- * window. The landing's "Try the App" frame (`Sec-Fetch-Dest: iframe`) and the web version's popup frames never show it.
- * `enabled` is false where no sign-in exists at all (a build without Supabase, CI's E2E server), unless a harness spec asks.
+ * Whether this request may open on the welcome: a guest (no Supabase auth cookie) who has not seen it, in the landing's
+ * "Try the App" frame too (Ariq, 25 Dec 2026: nobody sees Home before Sign in or Continue as guest). `enabled` is false
+ * where no sign-in exists at all (a build without Supabase, CI's E2E server), unless a harness spec asks.
  */
-export function welcomeDue({ seen, signedIn, frame, enabled }: { seen: string | undefined; signedIn: boolean; frame: string | null;
-  enabled: boolean }): boolean {
-  return enabled && seen !== "1" && !signedIn && frame !== "iframe";
+export function welcomeDue({ seen, signedIn, enabled }: { seen: string | undefined; signedIn: boolean; enabled: boolean }): boolean {
+  return enabled && seen !== "1" && !signedIn;
 }
 
 /** The cookie that marks the welcome seen, for `document.cookie`. */
 export function welcomeSeenCookie(secure: boolean): string {
   return `${WELCOME_COOKIE}=1; Path=/; Max-Age=${WELCOME_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`;
 }
+
+/** Forgets Continue as guest once somebody signs in, so signing out leads to the welcome again and not to Home. */
+export const WELCOME_FORGET_COOKIE = `${WELCOME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 
 /** The most causes the welcome tells (Welcome B, Ariq 20 Dec 2026). */
 export const WELCOME_CAUSES = 5;
