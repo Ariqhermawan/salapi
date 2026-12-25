@@ -214,6 +214,7 @@ test("deploy order: before the migration, Send keeps working without a receipt; 
   assert.deepEqual({ ...(await early.api.reconcileUnresolvedSendReceipts(25)) }, { checked: 0, changed: 0, ok: true });
   // A receipt that cannot be read is never "no receipt", which Send takes for "nothing was sent".
   await assert.rejects(early.api.checkOwnSendReceipt(intentId, owner, golden.plain.source), /could not be read/);
+  await assert.rejects(early.api.latestUnresolvedSendReceipt(owner, golden.plain.source), /could not be read/);
   // A table that exists but cannot be written is not a deploy-order gap: nothing is submitted.
   const broken = server({ failInsert: ["wallet_send_receipts"] });
   await assert.rejects(broken.api.beginSendReceipt("isolated", golden.plain.preparedXdr, call, review), /No transaction was submitted/);

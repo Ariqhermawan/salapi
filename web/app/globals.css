@@ -622,8 +622,8 @@ input:disabled,button:disabled { cursor:not-allowed; }
   html[data-view="web"] .sl-app-frame:has([data-web-profile]) .sl-top-fade { height:0; }
   html[data-view="web"] :is([data-web-profile],[data-web-missing]) > [data-top-bar="veil"]::before { content:none; }
 }
-/* Figma 17 keeps the status bar and the home indicator over the offline screen. */
-.sl-app-frame:has([data-testid="offline-overlay"]) :is(.sl-prototype-statusbar,.sl-preview-home-indicator) { z-index:111; }
+/* Figma 17 keeps the status bar over the offline screen, which leaves its place open (AppShell.tsx OfflineScreen). */
+.sl-app-frame:has([data-testid="offline-overlay"]) .sl-prototype-statusbar { z-index:111; background:var(--sl-canvas); }
 .sl-appbar h1 { text-wrap:balance; }
 .sl-marketing { width:390px; height:min(760px,calc(100svh - 48px)); min-height:0; flex-direction:column; justify-content:space-between; gap:10px; padding:20px; color:var(--sl-ink); font-family:var(--font-geist-sans),system-ui,sans-serif; text-align:center; }
 .sl-brand { display:flex; flex-direction:column; align-items:center; gap:5px; }

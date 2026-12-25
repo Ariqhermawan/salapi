@@ -188,12 +188,14 @@ export async function readSendReceipt(intentId: string, ownerId: string, wallet:
   return data ? data as SendReceiptRow : null;
 }
 
-/** The newest unresolved Send of this wallet, so Send restores it after refresh, sign-out or another device. */
+/** The newest unresolved Send of this wallet, so Send restores it after refresh, sign-out or another device. Throws when it
+ *  cannot be read: then nobody may say there is none. */
 export async function latestUnresolvedSendReceipt(ownerId: string, wallet: string): Promise<SendReceiptRow | null> {
   const { data, error } = await createSupabaseAdmin().from(SEND_RECEIPTS).select(SEND_FIELDS)
     .eq("owner_id", ownerId).eq("wallet_address", wallet).in("status", [...UNRESOLVED])
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
-  return error || !data ? null : data as SendReceiptRow;
+  if (error) throw new Error("The transfer receipts could not be read.");
+  return data ? data as SendReceiptRow : null;
 }
 
 /** Scheduled reconcile of the oldest unresolved Send receipts. */

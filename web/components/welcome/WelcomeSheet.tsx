@@ -17,6 +17,7 @@ import { causeCopy } from "@/lib/i18n/cause-v42";
 import { homeCopy } from "@/lib/i18n/revamp-home";
 import { webCausesCopy } from "@/lib/i18n/web-causes";
 import { webCopy } from "@/lib/i18n/web-version";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useLiveGiftAt } from "@/lib/ui/useLiveGiftAt";
 import { usePublicAccountPhotos } from "@/lib/ui/usePublicAccountPhotos";
 import { usePublicOrganizerRatings } from "@/lib/ui/usePublicOrganizerRatings";
@@ -57,6 +58,8 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
   const [shared, setShared] = useState<"copied" | "failed" | null>(null);
   const donate = useRef<HTMLButtonElement>(null);
   const amountSheet = useRef<HTMLElement>(null);
+  useBackCloses(true, onClose);
+  useBackCloses(donating, () => setDonating(false)); // over the sheet, so Back closes it first
 
   // Focus moves into the sheet, back to what opened it on close; the story opens at its top.
   useEffect(() => {
@@ -76,7 +79,7 @@ export default function WelcomeSheet({ cause, story: startStory, photo = 0, onCl
     }
     raised.current = true;
     amountSheet.current?.focus({ preventScroll: true });
-    const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") setDonating(false); };
+    const onEscape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); setDonating(false); } };
     document.addEventListener("keydown", onEscape);
     return () => document.removeEventListener("keydown", onEscape);
   }, [donating]);

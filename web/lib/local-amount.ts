@@ -73,7 +73,9 @@ export function editedAmount(shown: string, raw: string, local: LocalCurrency | 
   if (/[.,]/.test(put)) {
     // A second decimal mark, and a point on its own in rupiah or dong, where the field groups by itself.
     if (/\./.test(head + rest) || !places && put === ".") return null;
-    return plainAmount(head + put + rest, places);
+    // A mark typed among the digits: those after it stay only when they fit as its decimals. Else they go and the mark
+    // stays, so that what is typed next is not read as more of the whole amount.
+    return plainAmount(head + put + (/\d$/.test(put) || rest.length <= places ? rest : ""), places);
   }
   return places ? head + put + rest : (head + put + rest).replace(/\..*/, ".");
 }

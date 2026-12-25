@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { sheetBack } from "./helpers";
 
 // The guest welcome, Welcome A v2 (Ariq, 18 Dec 2026; components/welcome): shown once to a guest at Home's door, over
 // Home. The CI server has no Supabase, so a spec asks for it with the harness cookie (lib/server/e2eHarness.ts
@@ -187,6 +188,28 @@ test.describe("phone", () => {
 
   test("with one Trending cause, UP NEXT on its last photo names the next open cause", async ({ page, baseURL }) => {
     await upNextAfterOneTrending(page, baseURL!, false);
+  });
+
+  // An iPhone, whose Back is a step in the history (lib/ui/useBackCloses.ts; e2e/back-closes-sheet.spec.ts has both phones).
+  test("Back closes the amount first, then the cause, and only then leaves the welcome", async ({ page, baseURL }) => {
+    await page.addInitScript(() => { delete (window as { CloseWatcher?: unknown }).CloseWatcher; });
+    await welcomeHome(page, baseURL!);
+    await page.goto("/learn");
+    await page.goto("/app");
+    await page.waitForLoadState("networkidle");
+    await page.getByTestId("welcome-cause-title").click();
+    const sheet = page.getByTestId("welcome-sheet"), amount = page.getByTestId("welcome-sheet-amount");
+    await sheet.getByTestId("welcome-sheet-donate").click();
+    await amount.getByTestId("guest-donate-amount").fill("25");
+    await sheetBack(page);
+    await expect(amount).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await sheetBack(page);
+    await expect(sheet).toHaveCount(0);
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("welcome-cause-title")).toBeVisible();
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/learn$/);
   });
 
   // Usulan C, Opsi 2 (Ariq, 20 Dec 2026): Share and Donate float at the popup's foot; Donate raises the amount as its own sheet.

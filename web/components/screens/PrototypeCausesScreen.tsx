@@ -14,6 +14,7 @@ import CauseSwipeCard, { causeListClass, causeSwipeCardClass, CauseSwipeSkeleton
 import SwipeStrip from "@/components/ui/SwipeStrip";
 import { useT } from "@/components/I18nProvider";
 import { useWebLayoutShown, useWebView } from "@/components/WebView";
+import { useBackCloses } from "@/lib/ui/useBackCloses";
 import { useConnectionAllowsExtras } from "@/lib/ui/useConnectionAllowsExtras";
 import AccountAvatar from "@/components/AccountAvatar";
 import OrganizerRating from "@/components/ui/OrganizerRating";
@@ -322,6 +323,7 @@ function DonateBar({ query, onQuery, status, statuses, onStatus }: {
   const copy = (phrase: string) => causesCopy(locale, phrase);
   const label = (option: string) => copy(option);
   const [menuOpen, setMenuOpen] = useState(false);
+  useBackCloses(menuOpen, () => setMenuOpen(false));
   const menuId = useId();
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);

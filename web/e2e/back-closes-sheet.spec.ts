@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readySheet, sheetBack } from "./helpers";
+import { signedInCreate } from "./helpers/create-session";
 import { screenModules } from "./screen-modules";
+import { webMoney } from "./web-money";
 
 // The phone's Back closes the open sheet, photo or menu first and keeps what was typed (lib/ui/useBackCloses.ts). Before, it
 // left the screen: in Donate, reading what a fee is and pressing Back threw the amount away.
@@ -83,6 +86,64 @@ test("the settings panel on Home closes on Back and Home stays", async ({ page, 
   await page.goBack();
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(/\/app$/);
+});
+
+test("the language menu closes on Back, which gives its button the focus again", async ({ page, baseURL }) => {
+  await iPhone(page);
+  await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
+  await page.goto("/app", { waitUntil: "networkidle" });
+  const language = page.getByTestId("home-language"), menu = page.getByTestId("home-language-menu");
+  await language.click();
+  await expect(menu).toBeVisible();
+  await sheetBack(page);
+  await expect(menu).toHaveCount(0);
+  await expect(language).toBeFocused();
+  await expect(page).toHaveURL(/\/app$/);
+});
+
+test("Create keeps what was typed when Back closes its category, date and time", async ({ page, baseURL }) => {
+  await iPhone(page);
+  await page.context().addCookies([{ name: "salapi_welcome", value: "1", url: baseURL! }]);
+  await signedInCreate(page);
+  await page.goto("/create");
+  const title = page.locator("#create-title"), open = page.locator(".sl-app-frame [role=dialog]");
+  await title.fill("Rice for three families in Garut");
+  await page.getByRole("button", { name: /^Category:/ }).click();
+  await expect(open).toBeVisible();
+  await sheetBack(page);
+  await expect(open).toHaveCount(0);
+  await expect(title).toHaveValue("Rice for three families in Garut");
+  await page.goto("/create?step=4");
+  const goal = page.locator("#cause-goal");
+  await goal.fill("150");
+  for (const id of ["#cause-end", "#cause-time"]) {
+    await page.locator(id).click();
+    await expect(open).toBeVisible();
+    await sheetBack(page);
+    await expect(open).toHaveCount(0);
+    await expect(page.locator(id)).toBeFocused();
+    await expect(goal).toHaveValue("150");
+  }
+});
+
+// Chrome closes a dialog on the second Back in a row, whatever the page says: the review was gone while its money left.
+test("a withdrawal that is being sent keeps its review through every Back, and the answer is read in it", async ({ page, baseURL }) => {
+  const server = await webMoney(page, baseURL!, { salapi_view: "phone" });
+  let answer = () => {};
+  server.hold = new Promise<void>(resolve => { answer = resolve; });
+  await page.goto("/withdraw?cur=idr");
+  await page.locator("#ramp-amount").fill("5");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await readySheet(page).getByRole("button", { name: "Approve and send" }).click();
+  await expect.poll(() => server.calls).toEqual(["prepareRampWithdraw", "confirmRampWithdraw"]);
+  const review = page.locator("dialog[open]");
+  for (let time = 0; time < 6; time++) {
+    await page.keyboard.press("Escape");
+    await expect(review).toBeVisible();
+  }
+  answer();
+  await expect(review).toHaveCount(0);
+  expect(server.calls).toEqual(["prepareRampWithdraw", "confirmRampWithdraw"]);
 });
 
 // The photo gallery over a sheet, and a sheet that may not close while its transaction is sent, in a page of their own.

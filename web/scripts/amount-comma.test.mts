@@ -66,6 +66,31 @@ test("the field's own grouping is never taken for a typed mark", () => {
   assert.equal(edit(pasted("1250"), ",", null, "insertText", 2).text, "12.50");
 });
 
+// 25 Dec 2026: with the caret among the digits, ".50" typed after the 1 of 1234 made 150.23.
+test("a decimal mark typed among the digits leaves the caret behind it, and what is typed next is its decimals", () => {
+  const { amountChange } = appRequire()<typeof import("../lib/ui/amount-input.ts")>("@/lib/ui/amount-input");
+  const frames: (() => void)[] = [];
+  Object.assign(globalThis, { requestAnimationFrame: (run: () => void) => frames.push(run) });
+  /** These keys, one by one, with the caret after the first digit of what is there: the field, `|` where the caret stands. */
+  const typedAt = (text: string, keys: string, local: LocalCurrency | null) => {
+    let caret = 1;
+    for (const key of keys) {
+      const shown = shows(text, local);
+      const input = { value: shown.slice(0, caret) + key + shown.slice(caret), selectionStart: caret + 1, setSelectionRange(at: number) { caret = at; } };
+      amountChange(text, next => { if (accepts(next, local)) text = next; }, local)({ target: input, nativeEvent: { inputType: "insertText", data: key } } as never);
+      // React writes the value back, which puts the caret at the end; the frame after it moves the caret.
+      input.value = shows(text, local); caret = input.value.length; frames.splice(0).forEach(run => run());
+    }
+    return `${shows(text, local).slice(0, caret)}|${shows(text, local).slice(caret)}`;
+  };
+  assert.equal(typedAt("1234", ".50", null), "1.50|");
+  assert.equal(typedAt("1234", ",50", "tl"), "1.50|");
+  assert.equal(typedAt("1234", ",50", "id"), "1,|");
+  assert.equal(typedAt("1234", "1,50", "id"), "11,|");
+  assert.equal(typedAt("1234", "5", "id"), "15.|234", "a digit among the digits keeps its place");
+  assert.equal(typedAt("123", ".", null), "1.|23", "digits that fit as the decimals stay");
+});
+
 test("no text, typed or pasted, makes more than its largest reading, and an edit never adds digits", () => {
   let seed = 7;
   const random = (below: number) => { seed = (seed * 48271) % 2147483647; return seed % below; };

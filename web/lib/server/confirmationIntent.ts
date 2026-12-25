@@ -279,6 +279,17 @@ export async function unsettledConfirmationIntents(action: ConfirmationIntentAct
   return (data ?? []).map(row => usedIntent(row, action)).filter(intent => intent !== null);
 }
 
+/** Whether a review of this kind can still be sent, or is being sent: open or used, and not `slackMs` past its time. Throws
+ *  when that cannot be read. */
+export async function liveConfirmationIntent(action: ConfirmationIntentAction, slackMs: number): Promise<boolean> {
+  const wallet = await confirmationWallet();
+  const { data, error } = await createSupabaseAdmin().from("wallet_confirmation_intents").select("consumed_at")
+    .eq("owner_id", wallet.ownerId).eq("wallet_address", wallet.address).eq("action", action)
+    .gt("expires_at", new Date(Date.now() - slackMs).toISOString());
+  if (error || !data) throw new Error("The confirmation service is unavailable.");
+  return data.some(row => row.consumed_at === null || Date.parse(String(row.consumed_at)) > Date.parse(LANDED));
+}
+
 /** A used review. `landed` is null while nobody knows yet what became of it. */
 export type UsedConfirmationIntent = StoredConfirmationIntent & { landed: boolean | null };
 
