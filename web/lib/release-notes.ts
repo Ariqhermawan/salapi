@@ -11,6 +11,16 @@ export type ReleaseNote = { id: number; date: string; items: Record<Locale, read
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    id: 245,
+    date: "2026-12-25",
+    items: {
+      en: ["Try the App on the landing page now starts at Continue with Google. Home opens once you sign in or choose Continue as guest.", "After you sign out, Salapi opens at the same screen again."],
+      tl: ["Nagsisimula na ang Subukan sa landing page sa Magpatuloy gamit ang Google. Bubukas ang Home kapag nag-sign in ka o pinili ang Magpatuloy bilang bisita.", "Pagkatapos mong mag-sign out, sa parehong screen ulit bubukas ang Salapi."],
+      id: ["Coba App di halaman depan kini mulai dari Lanjutkan dengan Google. Beranda terbuka setelah kamu masuk atau memilih Lanjut sebagai tamu.", "Setelah kamu keluar akun, Salapi terbuka di layar yang sama lagi."],
+      vi: ["Try the App ở trang giới thiệu giờ bắt đầu từ Tiếp tục với Google. Trang chủ mở khi bạn đăng nhập hoặc chọn Tiếp tục với tư cách khách.", "Sau khi bạn đăng xuất, Salapi lại mở ở màn hình này."],
+    },
+  },
+  {
     id: 244,
     date: "2026-12-25",
     items: {

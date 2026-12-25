@@ -116,11 +116,10 @@ export default async function RootLayout({
   const noSessionCookie = supabaseConfigured() && !signedIn;
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
-  // The guest welcome (Ariq, 18 Dec 2026; lib/welcome.ts): a guest who has not seen it, in a top-level window. Decided
-  // here from the cookies and the frame header, so the first paint already shows it or not. A build without sign-in shows
-  // it only when a harness spec asks (lib/server/e2eHarness.ts harnessWelcome).
-  const welcome = welcomeDue({ seen: jar.get(WELCOME_COOKIE)?.value, signedIn, frame: requestHeaders.get("sec-fetch-dest"),
-    enabled: supabaseConfigured() || await harnessWelcome() });
+  // The guest welcome (Ariq, 18 Dec 2026; lib/welcome.ts): a guest who has not seen it. Decided here from the cookies,
+  // so the first paint already shows it or not. A build without sign-in shows it only when a harness spec asks
+  // (lib/server/e2eHarness.ts harnessWelcome).
+  const welcome = welcomeDue({ seen: jar.get(WELCOME_COOKIE)?.value, signedIn, enabled: supabaseConfigured() || await harnessWelcome() });
   // The web version (lib/web-view.ts): drawn across a computer's window instead of the phone picture (globals.css).
   const webView = isWebView(jar.get(WEB_VIEW_COOKIE)?.value);
   // [C25] Home's guest card offers the 100 Testnet USDC only while USDC rolls out and the grant is on. Settings and the
@@ -181,7 +180,7 @@ export default async function RootLayout({
           <XlmDisplayProvider viewer={xlmDisplay.viewer} catalog={xlmDisplay.catalog}>
           <MarketPricesProvider>
           <WebViewProvider web={webView}>
-          <WelcomeProvider due={welcome}>
+          <WelcomeProvider due={welcome} signedIn={signedIn}>
           <Suspense fallback={null}><EntryToast /></Suspense>
           <Suspense fallback={null}><AppScrollReset /></Suspense>
           <div className="sl-shell sl-shell-preview flex min-h-dvh w-full flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-12 xl:gap-20">

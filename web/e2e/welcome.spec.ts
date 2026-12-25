@@ -102,6 +102,45 @@ async function fits(page: Page) {
   });
 }
 
+// Ariq, 25 Dec 2026: Try the App on the landing opened Home without Sign in. Its frame starts at the welcome like the app
+// itself, and only Continue as guest opens Home there. A popup of the web version (data-web-popup) never shows it.
+test.describe("the landing's Try the App", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  for (const [name, viewport] of [["a computer's drawn phone", { width: 1440, height: 950 }], ["a narrow window", { width: 684, height: 1000 }]] as const) {
+    test(`${name}: a guest meets the welcome, and Home only after Continue as guest`, async ({ page, baseURL }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await welcomeHome(page, baseURL!);
+      await page.goto("/landing?view=app", { waitUntil: "domcontentloaded" });
+      const app = page.frameLocator("iframe.live-app");
+      await expect(app.getByTestId("welcome")).toBeVisible({ timeout: 20_000 });
+      await expect(app.getByTestId("home-dashboard")).toBeHidden();
+      // Both buttons are on screen, whole, in the frame (0.99: the drawn phone is scaled).
+      for (const button of ["welcome-google", "welcome-guest"]) await expect(app.getByTestId(button)).toBeInViewport({ ratio: 0.99 });
+      // The causes come from the browser's own read, so the app is awake before the tap.
+      await expect(app.getByTestId("welcome-cause")).toContainText("Solar lamps", { timeout: 20_000 });
+      await app.getByTestId("welcome-guest").click();
+      await expect(app.getByTestId("home-dashboard")).toBeVisible();
+      await expect(app.getByTestId("welcome")).toHaveCount(0);
+    });
+  }
+
+  test("a money popup of the web version never shows it", async ({ page, baseURL }) => {
+    await welcomeHome(page, baseURL!, { web: true });
+    await page.goto("/causes");
+    await page.evaluate(() => {
+      const frame = document.createElement("iframe");
+      frame.dataset.webPopup = "money";
+      frame.src = "/app";
+      document.body.append(frame);
+    });
+    const popup = page.frameLocator("iframe[data-web-popup=money]");
+    await expect(popup.getByTestId("home-dashboard")).toBeAttached({ timeout: 20_000 });
+    await expect(popup.getByTestId("welcome")).toHaveCount(0);
+  });
+});
+
 test.describe("phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
