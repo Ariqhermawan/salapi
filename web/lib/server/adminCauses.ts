@@ -1,12 +1,13 @@
 import "server-only";
 import type { AdminCause, AdminCausesData, AdminCauseState, ChainCause } from "@/lib/admin-causes";
-import { parseCauseV5Campaign } from "@/lib/cause-campaign-v5";
+import { parseCauseV5Campaign, withdrawClosesAt } from "@/lib/cause-campaign-v5";
 import { causeControlsNow, controlKey } from "@/lib/cause-controls";
 import { causeReportCampaignId, causeReportDeployment } from "@/lib/cause-reports";
+import { KYC_WINDOW_SECONDS } from "@/lib/cause-v2-view";
 import { ledgerMs } from "@/lib/ledger-time";
 import { readAccounts } from "@/lib/server/accountSegments";
-import { causeDeploymentByContract, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
-import { readControlRows } from "@/lib/server/causeControls";
+import { causeDeploymentByContract, causeDeploymentRole, pinnedCauseDeployments, type CauseDeployment } from "@/lib/server/causeDeployments";
+import { readCauseControls, readControlRows } from "@/lib/server/causeControls";
 import { everyRow } from "@/lib/server/causeV5Withdrawals";
 import { memoizeSuccessByKey } from "@/lib/server/memoize-success";
 import { readContract, sc } from "@/lib/server/stellar";
@@ -27,20 +28,24 @@ const OLD_STATE: Record<string, AdminCauseState> = { Funding: "funding", Schedul
   Released: "paid", Refundable: "refunding", Closed: "ended" };
 /** Only what this page shows. The strict readers of Cause v1 to v4 refuse a whole cause for a proof link or for an organizer
  *  with a contract wallet, and a list to moderate from must not leave one out for that. */
-function causeOf({ key, contractId, wasm, asset, tokenSac }: CauseDeployment, value: unknown): ChainCause {
+function causeOf(deployment: CauseDeployment, value: unknown): ChainCause {
+  const { key, contractId, wasm, asset, tokenSac } = deployment;
   if (wasm === 5) {
-    const cause = parseCauseV5Campaign(value), done = cause.pool === 0n && cause.withdrawn > 0n ? "paid" : "ended";
+    const cause = parseCauseV5Campaign(value), going = cause.pool > 0n && cause.state !== "Frozen" && cause.state !== "Refunding", done = cause.pool === 0n && cause.withdrawn > 0n ? "paid" : "ended";
     if (cause.token !== tokenSac) throw new Error("Another token.");
     return { routeId: `${key}-${cause.id}`, contractId: contractId!, campaignId: String(cause.id), title: cause.title, category: cause.category, asset, creator: cause.creator, unlisted: cause.unlisted,
       state: cause.frozenAt !== null ? "frozen" : cause.state === "Open" ? "funding" : cause.state === "Paused" ? "paused" : cause.state === "Refunding" && cause.pool > 0n ? "refunding" : done,
-      goal: cause.goal, raised: cause.donated, withdrawn: cause.withdrawn, donors: cause.donorCount, organizerFeeBps: cause.organizerFeeBps, createdAt: iso(cause.createdAt), deadline: iso(cause.deadline) };
+      goal: cause.goal, raised: cause.donated, withdrawn: cause.withdrawn, donors: cause.donorCount, organizerFeeBps: cause.organizerFeeBps, createdAt: iso(cause.createdAt), deadline: iso(cause.deadline), refundsAt: going ? iso(withdrawClosesAt(cause)) : null };
   }
   const raw = record(value), config = record(raw.config), id = units(raw.id), state = OLD_STATE[String(Array.isArray(raw.state) ? raw.state[0] : raw.state)];
   if (!state || !id || config.token !== tokenSac || typeof config.creator !== "string" || !Array.isArray(raw.stages)) throw new Error("Not a cause.");
+  // An approved payout waits this long for its identity check, then donors can take it back (contract `kyc_deadline`). One waived in time stays.
+  const approvedAt = String(Array.isArray(raw.state) ? raw.state[0] : raw.state) === "Approved" ? record(raw.stages[Number(raw.current_stage) || 0]).approved_at : null;
   return { routeId: `${key}-${id}`, contractId: contractId!, campaignId: String(id), title: words(raw.title), category: words(raw.category), asset, creator: config.creator, unlisted: raw.unlisted === true,
-    state: state === "funding" && raw.paused === true ? "paused" : state, goal: units(raw.goal), raised: units(raw.net_total),
+    state: state !== "funding" ? state : causeDeploymentRole(deployment, null) === "archive" ? "archived" : raw.paused === true ? "paused" : state, goal: units(raw.goal), raised: units(raw.net_total),
     withdrawn: raw.stages.map(record).reduce((total, stage) => stage.released === true ? total + units(stage.funded) : total, 0n),
-    donors: Number(raw.donor_count) || 0, organizerFeeBps: Number(config.organizer_fee_bps) || 0, createdAt: iso(units(raw.created_at)), deadline: iso(units(config.funding_deadline)) };
+    donors: Number(raw.donor_count) || 0, organizerFeeBps: Number(config.organizer_fee_bps) || 0, createdAt: iso(units(raw.created_at)), deadline: iso(units(config.funding_deadline)),
+    refundsAt: typeof approvedAt === "bigint" ? iso(approvedAt + KYC_WINDOW_SECONDS) : null };
 }
 
 /** One contract's causes, kept for a minute. `unread`: how many of them this page could not make out. */
@@ -53,6 +58,18 @@ const readCauses = memoizeSuccessByKey(async (contractId: string): Promise<{ cau
   const causes = [first, ...await Promise.all(older)].flat().flatMap(row => { try { return [causeOf(deployment, row)]; } catch { return []; } });
   return { causes, unread: Number(newest) - causes.length };
 }, 60_000);
+
+const addressOf = ({ contractId, campaignId }: { contractId: string; campaignId: string }) => `${causeDeploymentByContract(contractId)?.key ?? contractId.slice(0, 6)}-${campaignId}`;
+const NEAR_DAYS = 7, DAY_MS = 86_400_000;
+/** The held causes whose money turns into refunds within a week, for the daily digest: whole days left, null when the cause could
+ *  not be read. A hold stops the organizer, not the contract's clock. Throws when the holds cannot be read. */
+export async function heldNearRefunds(now: Date): Promise<{ causeId: string; days: number | null }[]> {
+  const holds = [...(await readCauseControls()).values()].flatMap(({ held }) => held ?? []);
+  return (await Promise.all(holds.map(async hold => {
+    const cause = await readCauses(hold.contractId).then(({ causes }) => causes.find(({ campaignId }) => campaignId === hold.campaignId), () => undefined);
+    return { causeId: addressOf(hold), days: !cause ? null : cause.refundsAt === null ? Infinity : Math.max(0, Math.floor((Date.parse(cause.refundsAt) - now.getTime()) / DAY_MS)) };
+  }))).filter(({ days }) => days === null || days < NEAR_DAYS);
+}
 
 /** Each published cause's cover, small, by controlKey(). */
 async function readCovers(): Promise<Map<string, string>> {
@@ -89,7 +106,7 @@ export async function loadAdminCauses(): Promise<AdminCausesData> {
   const deployments = pinnedCauseDeployments();
   const [chains, accounts, covers, reports, controls] = await Promise.all([
     Promise.all(deployments.map(({ key, contractId }) => part(() => readCauses(contractId!), `Cause di kontrak ${key} belum terbaca dari Stellar, jadi tidak ada di daftar ini.`))),
-    part(readAccounts, "Akun belum terbaca, jadi nama organizer dan siapa yang orang asli belum diketahui."),
+    part(readAccounts, "Akun belum terbaca, jadi nama penggalang dan siapa yang orang asli belum diketahui."),
     part(readCovers, "Foto cause belum terbaca."),
     part(readOpenReports, "Laporan belum terbaca. Itu bukan berarti tidak ada laporan."),
     part(readControlRows, "Status ditahan dan disembunyikan belum terbaca, jadi daftar ini belum tahu cause mana yang sedang ditahan."),
@@ -101,7 +118,10 @@ export async function loadAdminCauses(): Promise<AdminCausesData> {
     return { ...cause, photo: covers?.get(key) ?? null, organizer: { wallet: creator, username, userId, segment }, reports: reports && reportsOf({ creator, ...cause }, reports),
       control: now && (now.get(key) ?? { held: null, hidden: null }) };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { causes: chains.some(Boolean) ? causes : null, partial: chains.some(chain => !chain || chain.unread > 0), problems, now: new Date(),
+  // A hold stands whatever Stellar answers, so one that is not on the list is named above it.
+  const holds = now && [...now.values()].flatMap(({ held }) => held ?? []), lost = holds?.filter(hold => !causes.some(cause => cause.contractId === hold.contractId && cause.campaignId === hold.campaignId)) ?? [];
+  if (lost.length) problems.push(`Masih ditahan, walau cause-nya belum terbaca: ${lost.map(hold => `${addressOf(hold)} (${hold.reason})`).join(", ")}.`);
+  return { causes: chains.some(Boolean) ? causes : null, partial: chains.some(chain => !chain || chain.unread > 0), held: holds && holds.length, problems, now: new Date(),
     reports: reports && { open: reports.length, review: reports.filter(report => report.status === "under_review").length },
     log: controls && controls.slice(-LOG_ROWS).reverse(),
     admins: new Map(accounts?.users.flatMap(({ id, wallet }) => actors.has(id.toLowerCase()) && wallet?.username ? [[id.toLowerCase(), wallet.username] as const] : [])) };

@@ -64,7 +64,7 @@ export function renderRampPanel(viewer: AdminViewer, data: AdminRampData, now: D
   // An offset past the end (a stale link) shows the last page, never an empty list.
   const offset = rows.length ? Math.min(wanted, Math.floor((rows.length - 1) / PAGE) * PAGE) : 0, page = rows.slice(offset, offset + PAGE);
   return renderShell(viewer, "ramp", html`
-    ${head(html`<a class="button" href="${adminRampUrl(offset)}">↻ Perbarui data</a>`)}
+    ${head(html`<a class="button" href="${adminRampUrl(offset)}">↻ Baca ulang</a>`)}
     ${stuck.length ? html`<p class="notice warn" role="status">${number(stuck.length)} pesanan masih terbuka lebih dari 30 menit. Cek status mitra dan cron transaction-receipts.</p>` : ""}
     ${lost ? html`<p class="notice warn" role="status">${number(lost)} penarikan gagal sesudah USDC-nya sampai di mitra. Cocokkan nomor pesanan mitra dan transaksi Stellar sebelum menghubungi pengguna.</p>` : ""}
     <section class="ribbon" aria-label="Angka utama Isi saldo dan Tarik dana">

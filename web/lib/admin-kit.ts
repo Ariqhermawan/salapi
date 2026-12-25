@@ -26,6 +26,12 @@ export function periodDays(period: Period, today: string): { from: string; to: s
   const ago = (days: number) => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
   return period === "semua" ? { from: "", to: "" } : period === "kemarin" ? { from: ago(1), to: ago(1) } : { from: period === "hari-ini" ? today : ago(period === "7-hari" ? 6 : 29), to: today };
 }
+/** One day back and one on, beside a day that was chosen: for a finger, a bar of thirty is too narrow. None past the ends. */
+export function daySteps(day: string, first: string, today: string, to: (day: string) => string, name: (day: string) => string): SafeHtml {
+  const by = (days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10), before = by(-1), after = by(1);
+  const step = (day: string, words: string, arrow: string) => html`<a href="${to(day)}" aria-label="${words}, ${name(day)}">${arrow}</a>`;
+  return html`${(before >= first || after <= today) && html`<nav class="pick" aria-label="Geser hari">${before >= first && step(before, "Hari sebelumnya", "←")}${after <= today && step(after, "Hari berikutnya", "→")}</nav>`}`;
+}
 export const periodOf = (value: string | null | undefined, usual: Period): Period => PERIODS.find(([id]) => id === value)?.[0] ?? usual;
 
 /** `hue`: a colour class of the money pages (k-tip, k-gift, k-donate …). `value` is only ever drawn; `show` is what is read. */
@@ -37,7 +43,9 @@ export function bars({ id, label, list, tall = 150 }: { id: string; label: strin
   const max = list.reduce((most, bar) => bar.value > most ? bar.value : most, 0n), peak = list.findIndex(bar => max > 0n && bar.value === max), chosen = list.some(bar => bar.on);
   // A ratio for the drawing only, never an amount.
   const share = (value: bigint) => max ? Number(value * 10_000n / max) / 100 : 0, dense = list.length > 12, every = Math.max(1, Math.ceil(list.length / 8));
-  return html`<ol class="bars${dense && " dense"}" id="${id}" aria-label="${label}" style="--tall:${tall}px;--n:${list.length}">${list.map((bar, i) => {
+  // On a phone seven amounts of this length do not fit beside each other: only the tallest or the chosen one stays.
+  const long = list.some(bar => bar.show.length > 6);
+  return html`<ol class="bars${dense && " dense"}${long && " long"}" id="${id}" aria-label="${label}" style="--tall:${tall}px;--n:${list.length}">${list.map((bar, i) => {
     const strong = chosen ? bar.on : i === peak, tip = bar.tip ?? `${bar.name}: ${bar.show}`;
     const body = html`<b>${bar.value || !dense ? bar.show : ""}</b><span class="stack" style="height:${share(bar.value)}%">${(bar.parts ?? [{ hue: "tip", value: bar.value }]).filter(item => item.value > 0n)
       .map(item => html`<i class="k-${item.hue}" style="flex:${bar.value ? Number(item.value * 10_000n / bar.value) : 0}"></i>`)}</span>`;
@@ -50,7 +58,7 @@ export function bars({ id, label, list, tall = 150 }: { id: string; label: strin
  *  (lib/server/adminFolds.ts). `folded` comes with the viewer. */
 export function foldCard(folded: ReadonlySet<string> | undefined, { id, title, eyebrow = "", aside, tint = "" }: { id: string; title: string; eyebrow?: string; aside?: SafeHtml | string; tint?: string }, body: SafeHtml): SafeHtml {
   const open = !folded?.has(id);
-  return html`<details class="card fcard ${tint}" id="${id}" data-fold="${id}"${open && html` open`}><summary><span class="ft">${eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}<span class="h">${title}</span></span>${aside && html`<span class="fa">${aside}</span>`}<span class="mini1"><span class="w-open">Minimize</span><span class="w-shut">Buka</span></span></summary>
+  return html`<details class="card fcard ${tint}" id="${id}" data-fold="${id}"${open && html` open`}><summary><span class="ft">${eyebrow && html`<span class="eyebrow">${eyebrow}</span>`}<span class="h">${title}</span></span>${aside && html`<span class="fa">${aside}</span>`}<span class="mini1"><span class="w-open">Tutup</span><span class="w-shut">Buka</span></span></summary>
     <div class="fb">${body}</div></details>`;
 }
 
@@ -68,22 +76,26 @@ export const KIT_STYLES = `
 .k-tip{--c:var(--tip)}.k-gift{--c:var(--gift)}.k-cause{--c:var(--cause)}.k-donate{--c:var(--donate)}.k-user{--c:var(--user)}.k-etc{--c:var(--etc)}
 .fig{white-space:nowrap;font-variant-numeric:tabular-nums}.fig small{font-size:.5em;font-weight:500;color:var(--ink2);letter-spacing:0}number-flow{--number-flow-mask-height:.12em;margin-block:-.25em;line-height:1}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-.tile{position:relative;display:grid;gap:10px;align-content:start;padding:18px 20px;border-radius:18px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:0;animation:rise .5s var(--ease) both;animation-delay:calc(var(--i)*50ms)}
+.tile{position:relative;container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;padding:18px 20px;border-radius:18px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;min-width:0;animation:rise .5s var(--ease) both;animation-delay:calc(var(--i)*50ms)}
 .tile .tl{font-size:13px;color:var(--ink2);font-weight:500}.tile .tl a{color:inherit;text-decoration:none}.tile .tl a::after{content:"";position:absolute;inset:0;border-radius:18px}.tile:has(.tl a:hover){box-shadow:inset 0 0 0 1px rgba(122,162,255,.45)}
-.tile .fig{font-size:clamp(28px,2.6vw,36px);line-height:1.05;font-weight:600;letter-spacing:-.03em}.tile p{margin:0;font-size:13px;color:var(--ink3);position:relative;z-index:1;pointer-events:none}.tile p :is(a,button){pointer-events:auto}
+/* As large as the card has room for: "12.345,67 USDC" is never cut. */
+.tile .fig{white-space:normal;font-size:clamp(18px,14cqi,36px);line-height:1.05;font-weight:600;letter-spacing:-.03em}.tile .nf{white-space:nowrap}.tile p{margin:0;font-size:13px;color:var(--ink3);position:relative;z-index:1;pointer-events:none}.tile p :is(a,button,[title]){pointer-events:auto}
 .t-blue .fig{color:#b9ccff}.t-green .fig{color:#6fe3bd}.t-red .fig{color:#ffa9b8}.t-violet .fig{color:#cdbcff}
 .spot::before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%),rgba(122,162,255,.14),transparent 70%);opacity:0;transition:opacity .25s;pointer-events:none}.spot:hover::before{opacity:1}
-.pick{display:inline-flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:12px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
+.whens{display:flex;flex-wrap:wrap;gap:8px}.pick{display:inline-flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:12px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line)}
 .pick a{padding:6px 12px;border-radius:9px;color:var(--ink2);text-decoration:none;font-size:13px;font-weight:500;white-space:nowrap;transition:background .15s,color .15s}.pick a:hover{color:var(--ink)}.pick a[aria-current]{background:var(--action);color:#fff}.pick a span{font:500 11px var(--mono)}
 .bars{display:flex;gap:clamp(3px,.8vw,10px);margin:0;padding:0;list-style:none}.bars.dense{gap:3px}
 .bar1{flex:1 1 0;min-width:0;max-width:120px;display:grid;grid-template-rows:var(--tall) auto;gap:8px;text-align:center}.dense .bar1{max-width:none}
 .bar1>a,.bar1>.col1{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;gap:6px;min-width:0;padding-top:20px;color:inherit;text-decoration:none;border-radius:8px}.bar1>a:hover,.bar1>.col1:hover{background:rgba(122,162,255,.07)}
-.bar1 b{font:600 13px/1 var(--mono);color:var(--ink2);white-space:nowrap}.bar1.strong b{color:var(--ink)}.hush b{display:none}.dense .strong b{position:relative;z-index:1;align-self:center}
-.stack{display:flex;flex-direction:column-reverse;min-height:3px;border-radius:5px 5px 0 0;overflow:hidden;opacity:.42;transform-origin:bottom;transition:opacity .2s;animation:grow .6s var(--spring) both;animation-delay:calc(var(--i)*min(90ms,900ms/var(--n)))}
+/* The value stands in the room above the bar and takes nothing from it: a bar's height is its amount alone. One wider than its bar leans away from the card's edge. */
+.bar1 b{flex:none;min-width:100%;align-self:center;position:relative;z-index:1;font:600 13px/1 var(--mono);color:var(--ink2);white-space:nowrap}.bar1.strong b{color:var(--ink)}.hush b{display:none}.bars li:first-child b,.dense li:nth-child(-n+3) b{align-self:flex-start}.bars li:last-child b,.dense li:nth-last-child(-n+3) b{align-self:flex-end}
+.stack{flex:none;display:flex;flex-direction:column-reverse;min-height:3px;border-radius:5px 5px 0 0;overflow:hidden;opacity:.42;transform-origin:bottom;transition:opacity .2s;animation:grow .6s var(--spring) both;animation-delay:calc(var(--i)*min(90ms,900ms/var(--n)))}
 .stack i{display:block;background:var(--c);min-height:1px}.strong .stack{opacity:1}a:hover .stack,.col1:hover .stack{opacity:.8}.strong a:hover .stack{opacity:1}.zero .stack{background:var(--line);opacity:1}.faint .stack{opacity:.35}
 .under{font:500 11px/1.2 var(--mono);color:var(--ink3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}.strong .under{color:var(--ink)}.sparse:not(.strong) .under{visibility:hidden}.dense .under{display:flex;justify-content:center;font-size:10px}
 [data-tip]::after{content:attr(data-tip);position:absolute;z-index:6;left:50%;bottom:calc(100% + 4px);transform:translate(-50%,4px);width:max-content;max-width:240px;padding:7px 10px;border-radius:9px;background:#26365e;color:var(--ink);font:500 12px/1.4 'Geist',sans-serif;letter-spacing:0;text-transform:none;white-space:normal;text-align:left;box-shadow:0 10px 30px rgba(3,7,18,.5);opacity:0;pointer-events:none;transition:opacity .12s,transform .12s}[data-tip]:hover::after,[data-tip]:focus-visible::after{opacity:1;transform:translate(-50%,0)}
 .bars li:nth-child(-n+3) [data-tip]::after{left:0;transform:translate(0,4px)}.bars li:nth-child(-n+3) [data-tip]:hover::after{transform:none}.bars li:nth-last-child(-n+3):not(:nth-child(-n+3)) [data-tip]::after{left:auto;right:0;transform:translate(0,4px)}
+/* A finger that opened a day does not leave its words standing over the page. */
+@media (hover:none){[data-tip]:not(:focus-visible)::after{display:none}}
 /* Thirty bars are narrow: a day's words open away from the nearer edge. */
 .dense li:nth-child(-n+11) [data-tip]::after,.dense li:nth-child(-n+11) [data-tip]:is(:hover,:focus-visible)::after{left:0;transform:none}.dense li:nth-last-child(-n+11) [data-tip]::after,.dense li:nth-last-child(-n+11) [data-tip]:is(:hover,:focus-visible)::after{left:auto;right:0;transform:none}
 .card{background:var(--panel);border-radius:18px;box-shadow:inset 0 0 0 1px var(--line);padding:20px;min-width:0;scroll-margin-top:16px}
@@ -103,6 +115,6 @@ main :is(.ex,.copy,.more,.who,.stamp a,.quiet a,.notice a){position:relative}mai
 @keyframes grow{from{transform:scaleY(0)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}}@keyframes slide{from{background-position:-60% 0}to{background-position:160% 0}}
 ::view-transition{pointer-events:none}::view-transition-old(root){animation-duration:.12s}::view-transition-new(root){animation-duration:.22s}
 @media (max-width:1180px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.tile{padding:14px}.fcard>summary{display:grid;grid-template-columns:minmax(0,1fr) auto}.mini1{grid-area:1/2}.fa{grid-area:2/1/auto/-1}.tile .fig{font-size:24px}.fcard>summary{padding:14px 16px}.fb{padding:0 16px 16px}.pick a{padding:8px 11px}}
+@media (max-width:640px){.tile{padding:14px}.fcard>summary{display:grid;grid-template-columns:minmax(0,1fr) auto}.mini1{grid-area:1/2}.fa{grid-area:2/1/auto/-1}.tile .fig{font-size:clamp(18px,14cqi,24px)}.bar1 b{font-size:11px}.long .bar1:not(.strong) b{display:none}.button{min-height:44px;justify-content:center}.fcard>summary{padding:14px 16px}.fb{padding:0 16px 16px}.pick a{padding:8px 11px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 `;

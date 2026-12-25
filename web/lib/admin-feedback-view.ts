@@ -10,8 +10,8 @@ export type AdminFeedbackRow = {
 export type AdminFeedbackState = "open" | "handled";
 export type AdminFeedbackFilter = { state?: AdminFeedbackState; offset?: number };
 
-const DATE = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+const DATE = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
 });
 const when = (value: string) => Number.isFinite(Date.parse(value)) ? `${DATE.format(new Date(value))} WIB` : "";
 const PAGE = 50;
@@ -51,7 +51,7 @@ export function renderFeedbackInbox(viewer: AdminViewer, input: {
     html`<a href="${adminFeedbackUrl({ state })}"${filter.state === state ? html` aria-current="page"` : ""}>${label}</a>`;
   return renderShell(viewer, "feedback", html`
     <header class="head"><div><span class="eyebrow">MASUKAN</span><h1>Feedback</h1><p>Bug, saran, rating, dan laporan dari formulir aplikasi · terbaru dulu</p></div>
-      <a class="button ghost" href="${adminFeedbackUrl(filter)}">Refresh</a></header>
+      <a class="button ghost" href="${adminFeedbackUrl(filter)}">Baca ulang</a></header>
     ${notice}
     <section class="panel" aria-labelledby="feedback-title">
       <div class="panel-title"><div><span class="eyebrow">FEEDBACK</span><h2 id="feedback-title">${filter.state === "open" ? "Belum ditangani" : filter.state === "handled" ? "Selesai" : "Semua feedback"}</h2></div>

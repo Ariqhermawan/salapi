@@ -118,6 +118,11 @@ async function advance(row: CauseV5WithdrawalRow, change: Record<string, unknown
   return data ? rowOf(data) : null;
 }
 
+/** A saved withdrawal that was never submitted: the money is still in the cause, and the next one may be made at once. */
+export function withdrawNeverLeft(row: CauseV5WithdrawalRow) {
+  return advance(row, { status: "not_withdrawn" });
+}
+
 /** Names another address for money that waits in the cause wallet. Null when the row moved: then the old one stands. */
 export function changeDestination(row: CauseV5WithdrawalRow, to: Pick<CauseV5WithdrawalRow, "exchange" | "destination" | "memo" | "practice" | "first">) {
   return advance(row, { exchange: to.exchange, destination: to.destination, memo: to.memo, practice: to.practice, first_to_address: to.first });

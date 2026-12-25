@@ -50,6 +50,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // number-flow's own browser build, copied by scripts/vendor-landing-number-flow.mjs.
     "public/landing/number-flow/**",
+    // Built from scripts/admin-panel/client.ts, which is linted; scripts/admin-kit.test.mts fails when the two differ.
+    "public/admin-panel.js",
   ]),
 ]);
 

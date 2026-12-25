@@ -41,7 +41,7 @@ test("only the real account is in a figure, a drawing, its scale and its lists; 
     // The sum of what the history shows: the real ones, and the rest beside it, never added.
     assert.match(total(page), new RegExp(`^Orang asli: 1 transaksi, ${mine} Redup, tidak dihitung: 6 transaksi \\((?:1 [^,)]+, ){5}1 [^,)]+\\), ${units(out)} ${unit}$`));
     assert.match(quiet(page), new RegExp(`Tidak ikut: 6 transaksi \\(.+\\), ${units(out)} ${unit}\\. Isi wallet ✓ ${TICK}`));
-    for (const label of ["akun tim", "akun tes", "akun simulasi", "akun load test", "tanpa akun", "Salapi"]) assert.ok(lines(page).some(line => line.includes(`<span class="seg">${label}</span>`)), label);
+    for (const label of ["akun tim", "akun tes", "akun simulasi", "akun uji beban", "tanpa akun", "Salapi"]) assert.ok(lines(page).some(line => line.includes(`<span class="seg">${label}</span>`)), label);
   }
 });
 
@@ -50,7 +50,7 @@ test("Gas fee opens with the XLM Salapi has left, in which wallet and for how lo
   const from = data(rows, {}, [real(1), real(2)]), page = open(GAS, from), first = tile(page, "gas-sisa");
   assert.ok(page.main.indexOf('data-n="gas-sisa"') < page.main.indexOf('data-n="gas-bayar"')); assert.equal(figure(page, "gas-sisa"), "9.987 XLM", "everyone's network fees left the wallet, the team's too");
   // 13 XLM in seven days, 9,700 above the sponsor's floor: more than a year.
-  assert.match(first, /Cukup untuk lebih dari setahun dengan pemakaian 7 hari terakhir\. 9\.700 XLM bisa dipakai sebelum sponsor berhenti\. Wallet gas GSPO…AAAA ↗ Salin/);
+  assert.match(first, /Cukup untuk lebih dari setahun dengan pemakaian 7 hari terakhir\. 9\.700 XLM lagi sampai sponsor berhenti\. Wallet gas GSPO…AAAA ↗ Salin/);
   assert.ok(page.main.includes(`data-copy="${SPONSOR}"`)); assert.ok(links(page.main).includes(`https://stellar.expert/explorer/testnet/account/${SPONSOR}`));
   assert.deepEqual(["gas-bayar", "gas-hari-ini", "gas-orang"].map(key => figure(page, key)), ["6 XLM", "3 XLM", "2"]); assert.match(tile(page, "gas-hari-ini"), /Kemarin 2 XLM/);
   // A period cuts what was paid and who was helped, never what is left or today.
@@ -66,8 +66,52 @@ test("Gas fee opens with the XLM Salapi has left, in which wallet and for how lo
 
 test("drawn from the table alone: it says so, keeps the sums, shows no tick, and asks for the same page read fresh", () => {
   const page = open(`${FEES}&src=tip`, data(undefined, { ledger: ledger(seven(), { stored: true }) }));
-  assert.match(plain(page.main), /Angka tersimpan, sedang disegarkan\. Stellar Testnet/); assert.equal(figure(page, "fees-total"), "0,02 USDC"); assert.ok(!page.main.includes(TICK)); assert.doesNotMatch(plain(page.main), /belum terbaca|belum bisa dicocokkan/);
+  assert.match(plain(page.main), /Angka tersimpan, disegarkan\. Stellar Testnet/); assert.equal(figure(page, "fees-total"), "0,02 USDC"); assert.ok(!page.main.includes(TICK)); assert.doesNotMatch(plain(page.main), /belum terbaca|belum bisa dicocokkan/);
   assert.match(page.body.value, /data-live="\/\?section=fee-wallets&amp;src=tip&amp;fresh=1"/); assert.doesNotMatch(open(FEES).body.value, /data-live=/);
+});
+
+test("what a page drawn from the table alone does not know keeps its place, so nothing moves when the fresh one comes in", () => {
+  const stored = data(undefined, { ledger: ledger(seven(), { stored: true }), limits: { ...LIMITS, account: null } });
+  for (const [query, told] of [["", "Semua isi wallet cocok dengan Stellar"], [FEES, "Isi wallet ✓ cocok dengan Stellar"], [GAS, "Isi wallet ✓ cocok dengan Stellar"]]) {
+    const old = plain(open(query, stored).main), fresh = plain(open(query).main), days = (page: string) => /Cukup untuk [^.]+\./.exec(page)?.[0];
+    assert.ok(fresh.includes(told)); assert.match(old, /Isi wallet sedang dicocokkan dengan Stellar/); assert.doesNotMatch(old, /✓/); assert.equal(days(old), days(fresh));
+  }
+  assert.match(open(GAS, stored).main, /data-failed="belum bisa dicocokkan">sedang dicocokkan dengan Stellar</); assert.match(plain(open(GAS, stored).main), /Kira-kira [\d.,]+ XLM lagi sampai sponsor berhenti\./);
+});
+
+test("a stored page from days ago: no day since is drawn or counted as nothing, and the stamp says until when it is whole", () => {
+  const old = data(undefined, { ledger: ledger(seven(), { stored: true, readAt: "2026-12-20T05:00:00Z" }) });
+  const page = open("periode=hari-ini", old); assert.equal(figure(page, "ov-gas"), "?"); assert.match(tile(page, "ov-gas"), /Belum terbaca, bukan nol/);
+  assert.match(page.main, /data-tip="Jumat, 25 Desember: belum terbaca, bukan nol"/); assert.match(page.main, /data-failed="Angka tersimpan, lengkap sampai 20 Des 2026, 12\.00 WIB"/);
+  assert.equal(figure(open(GAS, old), "gas-hari-ini"), "?"); assert.match(plain(open(GAS, old).main), /Sesudah 20 Des belum terbaca, bukan nol/);
+});
+
+test("the bars never add up to something else than the figure above them, and say when they are only the newest", () => {
+  const X = 10_000_000n, from = data(Array.from({ length: 60 }, (_, i) => gas(CAST.real.wallet, X, { at: new Date(Date.parse("2026-12-25T02:00:00Z") - i * 86_400_000).toISOString() })));
+  const added = (page: ReturnType<typeof open>) => [...page.main.split('<ol class="bars')[1].split("</ol>")[0].matchAll(/data-tip="[^:]+: (\d+) XLM/g)].reduce((all, [, n]) => all + Number(n), 0);
+  for (const [days, start] of [[7, "2026-12-19"], [30, "2026-11-26"], [1, "2026-12-25"]] as const) for (const by of ["hari", "minggu", "bulan"]) {
+    const page = open(`${GAS}&from=${start}&to=2026-12-25&by=${by}`, from);
+    if (days > 1 || by !== "hari") assert.deepEqual([added(page), figure(page, "gas-bayar")], [days, `${days} XLM`], `${days} by ${by}`);
+  }
+  const all = open(GAS, from); assert.deepEqual([added(all), figure(all, "gas-bayar")], [31, "60 XLM"]); assert.match(all.main, /Gas fee per hari <small>XLM, 31 hari terakhir saja<\/small>/);
+  assert.match(open(`${GAS}&by=bulan`, from).main, /Gas fee per bulan <small>XLM<\/small>/);
+});
+
+test("income says what of it is in a team member's wallet, on both pages, and its parts exactly under the pointer", () => {
+  const U = 10_000_000n, from = data([row({ account: FORMER, kind: "cause_withdrawal", units: 5n * U + 50_000n, payerWallet: CAST.real.wallet }), row({ account: SECOND, kind: "tip", units: U, payerWallet: CAST.real.wallet })]);
+  assert.match(tile(open("", from), "ov-fee"), /Termasuk 5,01 USDC di wallet Lama milik anggota tim\./); assert.match(tile(open(FEES, from), "fees-total"), /Termasuk 5,01 USDC di wallet Lama milik anggota tim\./);
+  assert.match(open("", from).main, /Dari donasi <span class="amt" title="5,005 USDC">5,01<\/span>/);
+  assert.doesNotMatch(tile(open("", data([row({ account: SECOND, units: U, payerWallet: CAST.real.wallet })])), "ov-fee"), /Termasuk/);
+});
+
+test("Ringkasan opens on Salapi's income, a month under way ends today, and donations say which ones are known", () => {
+  const from = data([gas(CAST.real.wallet, 5n, { at: "2026-12-08T05:00:00Z", amountUnits: 10_000_000n }), gas(CAST.real.wallet, 5n, { at: "2026-12-24T05:00:00Z", contractId: "CCAUSE", campaignId: "7" })]);
+  assert.match(open("", from).main, /<h2 id="ov-days">Per hari <small>Pendapatan dalam USDC/);
+  assert.match(open("periode=semua&hari=2026-12", from).main, /aria-label="Angka 1 sampai 25 Des"/);
+  assert.match(tile(open("periode=semua", from), "ov-donasi"), /1 donasi dari 1 orang\. Yang tercatat: gas fee-nya dibayar Salapi \(sejak 8 Des\) atau disertai tip\./);
+  assert.doesNotMatch(tile(open("periode=7-hari", data([gas(CAST.real.wallet, 5n, { at: "2026-12-08T05:00:00Z" }), gas(CAST.real.wallet, 5n, { at: "2026-12-24T05:00:00Z", amountUnits: 10_000_000n })])), "ov-donasi"), /Yang tercatat/);
+  // A donation that did not go through is not one that was not written down.
+  assert.match(plain(open("jenis=donasi", from).main), /Donasi ke .+?, gagal atau bukan USDC/);
 });
 
 test("a chart takes only what onlyReal() returned", () => {
@@ -85,12 +129,15 @@ test("the drawing: five names a side and one line for the rest, nothing for what
   const crowd = Array.from({ length: 9 }, (_, i) => real(i + 1)), acts = ["donate", "claim_username", "send", "open_account", "tip", "trustline", "create_cause"];
   const rows = crowd.flatMap((person, i) => acts.map((action, n) => gas(person.wallet, BigInt((9 - i) * (7 - n)) * 1_000_000n, { action }))), page = open(GAS, data(rows, {}, crowd)), flow = page.main.split('<div class="flow')[1].split('<div class="folds')[0];
   const names = (side: string) => [...flow.matchAll(new RegExp(`data-n="${side}\\d+"[\\s\\S]*?<span class="nm">([^<]+)<`, "g"))].map(([, name]) => name);
-  assert.deepEqual(names("w"), ["@orang1", "@orang2", "@orang3", "@orang4", "@orang5", "4 orang lain"]); assert.deepEqual(names("k"), ["Donasi", "Username", "Kirim uang", "Buat akun", "Tip", "Lainnya"]);
+  assert.deepEqual(names("w"), ["@orang1", "@orang2", "@orang3", "@orang4", "@orang5", "4 orang lain"]); assert.deepEqual(names("k"), ["Donasi", "Username", "Lainnya"]);
   // A name says all of its streams, the ones too thin to draw too, and a stream its own.
-  const tips = [...flow.matchAll(/data-tip="([^"]+)"/g)].map(([, tip]) => tip); assert.ok(tips.includes("@orang1: 25,20 XLM. Donasi 6,30, Username 5,40, Kirim uang 4,50, Buat akun 3,60, Tip 2,70, Lainnya 2,70"), tips[0]); assert.ok(tips.includes("@orang1, Donasi: 6,30 XLM, 1 transaksi")); assert.ok(tips.includes("Lainnya: 13,50 XLM, 18 transaksi. Aktifkan USDC 9, Buat cause 4,50"), tips.find(tip => tip.startsWith("Lainnya")));
+  const tips = [...flow.matchAll(/data-tip="([^"]+)"/g)].map(([, tip]) => tip); assert.ok(tips.includes("@orang1: 25,20 XLM. Lainnya 13,50, Donasi 6,30, Username 5,40"), tips[0]); assert.ok(tips.includes("@orang1, Donasi: 6,30 XLM, 1 transaksi")); assert.ok(tips.includes("Lainnya: 67,50 XLM, 45 transaksi. Kirim uang 22,50, Buat akun 18, Tip 13,50, Aktifkan USDC 9, Buat cause 4,50"), tips.find(tip => tip.startsWith("Lainnya")));
+  // A chosen kind is drawn by its own name, and beside each name stands what is lit of it, not that person's total over every kind.
+  const tipped = open(`${GAS}&src=tip`, data(rows, {}, crowd)).main.split('<div class="flow')[1].split('<div class="folds')[0], beside = (side: string) => [...tipped.matchAll(new RegExp(`data-n="${side}\\d+"[\\s\\S]*?<span class="nm">([^<]+)<\\/span>([\\s\\S]*?)<\\/span><\\/a>`, "g"))].map(([, name, amount]) => `${name} ${plain(amount).trim()}`);
+  assert.deepEqual(beside("w"), ["@orang1 2,70", "@orang2 2,40", "@orang3 2,10", "@orang4 1,80", "@orang5 1,50", "4 orang lain 3"]); assert.ok(beside("k").includes("Tip 13,50"), beside("k").join(", "));
   // The rest leads to the whole list under the drawing, and one more than five is no rest of one.
   assert.ok(links(flow).includes("/?section=gas-fee#gas-orang-semua")); assert.match(people(page), /<table class="rank" id="gas-orang-semua">/); assert.match(plain(people(page)), /Semua 9 orang/); assert.ok(!open(GAS, data(rows.filter(item => crowd.slice(0, 6).some(person => person.wallet === item.payerWallet)), {}, crowd)).main.includes("orang lain"));
-  const few = open(FEES).main; assert.doesNotMatch(few.split('<div class="flow')[1].split('<div class="folds')[0], /Penarikan cause|>Utama<|>Kedua</, "no line for a kind or a wallet without money");
+  const few = open(FEES).main; assert.doesNotMatch(few.split('<div class="flow')[1].split('<div class="folds')[0], /Fee dari donasi|>Utama<|>Kedua</, "no line for a kind or a wallet without money");
 });
 
 test("a ledger or accounts that cannot be read are a 503 without one figure, never a zero", () => {
@@ -226,8 +273,8 @@ test("the ends of the pages: the move form on Fee masuk, the sponsor's limits on
 test("every kind of row has words, and an amount nobody recorded is not a zero", () => {
   const acts = ["donate", "claim_username", "vault_gift", "send", "open_account", "tip", "trustline", "create_cause", "post_proof", "cause_setting", "withdraw", "refund", "claim", "anything_new", null];
   const page = open(GAS, data(acts.map((action, i) => gas(CAST.real.wallet, BigInt(i + 1), { action })))), said = lines(page).map(line => plain(line));
-  assert.equal(said.length, acts.length); assert.equal(new Set(said.map(line => /@wening (.+?) (?:tanpa nilai|tidak tercatat)/.exec(line)?.[1])).size, acts.length - 1, "only the two unknown acts share their words");
+  assert.equal(said.length, acts.length); assert.equal(new Set(said.map(line => /@wening (.+?) (?:tanpa nilai|tidak tercatat|gagal atau bukan USDC)/.exec(line)?.[1])).size, acts.length - 1, "only the two unknown acts share their words");
   const kinds = ["tip", "gift_tip", "cause_withdrawal", "cause_refund", "withdrawal_fee"] as const, fees = open(FEES, data(kinds.map((kind, i): FeeRow => row({ kind, units: BigInt(i + 1), payerWallet: CAST.real.wallet, amountUnits: 500_000_000n, tipUnits: kind === "gift_tip" ? 20_000_000n : null })))).main;
-  assert.match(plain(fees), /Tip untuk penggalang saat donasi 50 USDC ke cause 2 USDC/); assert.match(plain(fees), /Menarik 50 USDC keluar dari Salapi/); assert.match(plain(fees), /Penarikan dan refund cause/); assert.doesNotMatch(plain(fees), /belum pernah masuk/);
+  assert.match(plain(fees), /Tip untuk penggalang saat donasi 50 USDC ke cause 2 USDC/); assert.match(plain(fees), /Menarik 50 USDC keluar dari Salapi/); assert.match(plain(fees), /Fee dari donasi dan refund/); assert.doesNotMatch(plain(fees), /belum pernah masuk/);
   assert.match(plain(open(FEES).main), /Biaya tarik 0,25 USDC belum pernah masuk/);
 });

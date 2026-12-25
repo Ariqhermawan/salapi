@@ -354,7 +354,9 @@ export async function loadFeeLedger({ cron = false, stored: quick = false } = {}
   if (quick) {
     if (proven && isRecent(proven.readAt)) return proven;
     const rows = await storedRows();
-    if (rows.length) return { rows: rows.sort(newestFirst), caughtUp: sponsorConfig().sponsor !== null, stored: true, readAt: new Date().toISOString(),
+    // Nobody was asked what happened since: complete up to its newest row, or up to this server's last proof when that is later.
+    // ponytail: a copy that found nothing new leaves no trace, so a quiet morning reads "belum terbaca" until the fresh page is in.
+    if (rows.length) return { rows: rows.sort(newestFirst), caughtUp: sponsorConfig().sponsor !== null, stored: true, readAt: proven && proven.readAt > rows[0].at ? proven.readAt : rows[0].at,
       accounts: feedsNow().map(({ address }) => ({ address, held: rows.reduce((sum, row) => row.account === address ? sum + row.units : sum, 0n), gap: 0n })) };
   }
   if (reading) return reading;

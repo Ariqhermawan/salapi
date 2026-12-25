@@ -2,6 +2,7 @@ import "server-only";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { teamIds } from "@/lib/server/accountSegments";
 import { loadAdminDirectory } from "@/lib/server/adminDirectory";
+import { heldNearRefunds } from "@/lib/server/adminCauses";
 import { loadGasFeeData } from "@/lib/server/adminGasFee";
 import { readLandingStats } from "@/lib/server/landingStats";
 import { readUsdcGrantHealth } from "@/lib/server/usdcGrants";
@@ -214,12 +215,12 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
   const window: Window = { since: new Date(sinceMs).toISOString(), until: new Date(untilMs).toISOString() };
   const windowHours = Math.round((untilMs - sinceMs) / HOUR_MS);
   const directory = accounts();
-  const [users, payments, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart, verifications, ramp] = await Promise.all([
+  const [users, payments, landing, gasPart, health, errorPart, feedbackPart, openFeedback, reportPart, verifications, ramp, holds] = await Promise.all([
     // Gifts and grants are read together or not at all: the next digest then counts both again, never one of them twice.
     settle(() => signups(window, directory)), settle(() => Promise.all([donations(window, directory), grantsPaid(window)])),
     settle(() => readLandingStats()), settle(() => gas(window)), settle(() => readUsdcGrantHealth()), settle(() => errors(window)),
     settle(() => feedback(window)), settle(() => countOpenFeedback()), settle(() => reports(window)), settle(() => countVerifications(window)),
-    settle(() => rampAttention(window)),
+    settle(() => rampAttention(window)), settle(() => heldNearRefunds(now)),
   ]);
   // The landing's own rule: donations, Sends and vault contributions, each read in full, or no total at all.
   const parts = [landing?.raisedUsdcUnits, landing?.sentUsdcUnits, landing?.vaultUsdcUnits];
@@ -243,6 +244,7 @@ export async function runDailyDigest(now = new Date()): Promise<DigestRun> {
     reports: reportPart,
     verifications,
     ramp,
+    holds,
   };
   const message = formatDigest(stats, now);
   const result = await sendTelegram(message);

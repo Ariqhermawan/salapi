@@ -120,6 +120,9 @@ const KEPT_MS = 5 * 60_000;
 let kept: { at: string; limits: SponsorLimits } | null = null;
 export const lastSponsorLimits = () => kept && Date.now() - Date.parse(kept.at) < KEPT_MS ? kept : null;
 
+/** The limits without asking Stellar: the server's setting, with the balance when that was read a moment ago. */
+export const knownSponsorLimits = (): SponsorLimits => lastSponsorLimits()?.limits ?? { ...sponsorSetting().setting, account: null, unlanded: null };
+
 /** The Gas fee page's: `ledger` is the one the page is reading at the same moment, and says which envelopes landed. */
 export async function loadSponsorLimits(ledger: Promise<FeeLedger | null>, now = new Date()): Promise<SponsorLimits> {
   const { sponsor, setting } = sponsorSetting();

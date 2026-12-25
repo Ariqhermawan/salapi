@@ -153,6 +153,13 @@ async function updateOperation(ownerId: string, walletAddress: string, contractI
   if (error || !data) throw new Error("The cause operation result could not be saved.");
 }
 
+/** Asked last of all, once the payment is on record and before it is sent: an admin may have held the cause since Confirm asked.
+ *  Then it never leaves: it is on record as failed, and people read why. */
+async function refuseHeldSubmit(ownerId: string, walletAddress: string, contractId: string, campaignId: string, hash: string) {
+  try { await refuseHeldCause(contractId, campaignId); }
+  catch (error) { await updateOperation(ownerId, walletAddress, contractId, hash, "failed"); throw error; }
+}
+
 /**
  * [C1] Every pinned Cause v2-WASM contract (v2 now, v3 once pinned): a saved transaction hash is looked up on any of
  * them, and the caller then uses that row's own contract, never "current".
@@ -793,6 +800,7 @@ export async function causeV2ConfirmDonation(intentId: string, showUsernameValue
       feeStroops: intent.feeStroops, amountStroops: amount.toString(), payload: p });
     // How the donor appears in Activity, keyed by this transaction. Best effort: a failure leaves them Anonymous.
     await recordCauseV2DonorDisplay({ ownerId: intent.ownerId, contractId, campaignId: campaign.id, transactionHash: hash, showUsername });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(confirm.signing, intent.transactionXdr, expected);
     if (!result.ok) {
@@ -839,7 +847,8 @@ async function claimHold(deployment: CauseDeployment, campaign: CauseV2Campaign,
 }
 
 /** Checked at Review and again at Confirm; when it cannot be checked, nothing is prepared or sent. An admin's hold on the
- *  cause (lib/server/causeControls.ts) stops a claim as well as a report does, and has no day it ends on. */
+ *  cause (lib/server/causeControls.ts) stops a claim as well as a report does, and has no day it ends on: the panel and the daily
+ *  digest say when the contract opens refunds of an approved payout nobody claimed (30 days). */
 async function refuseHeldClaim(...stage: Parameters<typeof claimHold>) {
   const [hold] = await Promise.all([claimHold(...stage), refuseHeldCause(stage[0].contractId ?? "", stage[1].id)]);
   if (hold) throw new Error(hold.reason === "report" ? "Salapi is checking a report about this cause. You can claim once it is closed."
@@ -951,6 +960,7 @@ export async function causeV2ConfirmRelease(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "release", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {
@@ -1042,6 +1052,7 @@ export async function causeV2ConfirmClaimFee(intentId: string) {
     await saveOperation({ ownerId: intent.ownerId, walletAddress: signer.publicKey, contractId, campaignId: campaign.id,
       action: "claim_fee", transactionHash: hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops,
       amountStroops: p.amountStroops, payload: p });
+    await refuseHeldSubmit(intent.ownerId, signer.publicKey, contractId, campaign.id, hash);
     sent = hash;
     const result = await submitPreparedContractCallAs(signer.secret, intent.transactionXdr, expected);
     if (!result.ok) {

@@ -35,7 +35,10 @@ function load(path: string, stubs: Record<string, unknown>, env: Record<string, 
 
 /** A Supabase admin client whose queries resolve with `list` (awaited) or `row` (single/maybeSingle), recording each call.
  *  `hold`: what an admin did about the cause last, or a table that cannot be read. */
-function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolean; hold?: Hold } = {}, log: Array<[string, ...unknown[]]> = []) {
+function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolean; hold?: Hold; thenHold?: Hold } = {}, log: Array<[string, ...unknown[]]> = []) {
+  let asked = 0;
+  /** `thenHold`: what stands from the second time it is asked on. */
+  const now = () => asked++ && options.thenHold || options.hold;
   const chain: Record<string, unknown> = new Proxy({}, {
     get(_target, key) {
       if (key === "then") return (resolve: (value: unknown) => void) => resolve(options.listError ? { data: null, error: { message: "unreachable" } } : { data: options.list ?? [], error: null });
@@ -44,7 +47,7 @@ function supabase(options: { list?: unknown[]; row?: unknown; listError?: boolea
     },
   });
   const controls: Record<string, unknown> = new Proxy({}, { get: (_target, key) => key === "then" ? undefined : () => key !== "abortSignal" ? controls
-    : Promise.resolve(options.hold === "unread" ? { data: null, error: { message: "unreachable" } } : { data: [{ action: options.hold }], error: null }) });
+    : Promise.resolve(now()).then(hold => hold === "unread" ? { data: null, error: { message: "unreachable" } } : { data: [{ action: hold }], error: null }) });
   return { createSupabaseAdmin: () => ({ from(table: string) { log.push(["from", table]); return options.hold && table === "cause_controls" ? controls : chain; } }) };
 }
 type Hold = "hold" | "release" | "unread";
@@ -73,7 +76,7 @@ type ActionOptions = { unreadableCause?: string;
   lines?: Record<string, unknown>;
   pending?: unknown[];
   unreadable?: boolean;
-  hold?: Hold;
+  hold?: Hold; thenHold?: Hold;
 };
 
 /** app/cause-v2-actions.ts with its edges stubbed: a campaign of the named deployment, scripted balances and lines. */
@@ -84,7 +87,7 @@ function causeV2Actions(options: ActionOptions = {}) {
   const balances = [...(options.balances ?? [])];
   const modules: Record<string, unknown> = {
     "@/lib/cause-v2-kyc-mode": { selectCauseV2PayoutKycMode: async () => { calls.kyc += 1; return "testnet_waiver"; } },
-    "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable, hold: options.hold }, calls.queries),
+    "@/lib/supabase/admin": supabase({ list: options.pending ?? [], listError: options.unreadable, hold: options.hold, thenHold: options.thenHold }, calls.queries),
     "@/lib/server/confirmationIntent": {
       async getConfirmationWallet() { return { ownerId, address: wallet }; },
       async createConfirmationIntent(input: Record<string, unknown>) { calls.intents.push(input); return { id: "intent-1", feeStroops: input.feeStroops, expiresAt: "2026-12-05T00:00:00.000Z" }; },
@@ -391,6 +394,12 @@ test("a cause an admin holds, or whose hold nobody can read: no gift, payout or 
       assert.deepEqual([review.ok, review.error, run.calls.intents], [false, sentence, []], `${label}: Review`);
       const sent = await run.api[confirm]("intent-1", false);
       assert.deepEqual([sent.ok, sent.error, run.calls.submits, run.calls.queries.some(([call]) => call === "insert" || call === "upsert")], [false, sentence, 0, false], `${label}: Confirm`);
+    }
+    // A hold that comes after Confirm asked, once the payment is on record: it never leaves, and is on record as failed.
+    for (const [thenHold, sentence] of [["hold", CAUSE_HELD], ["unread", CAUSE_HOLD_UNREAD]] as const) {
+      const late = causeV2Actions({ ...options, registry, hold: "release", thenHold, intent }), sent = await late.api[confirm]("intent-1", false);
+      assert.deepEqual([sent.ok, sent.error, sent.pending, late.calls.submits], [false, sentence, undefined, 0], `${id} ${what}, ${thenHold} after it was saved`);
+      assert.ok(late.calls.queries.some(([call, change]) => call === "update" && (change as { status?: string }).status === "failed"), `${id} ${what}: closed`);
     }
     const go = causeV2Actions({ ...options, registry, hold: "release", intent });
     await go.api[confirm]("intent-1", false);

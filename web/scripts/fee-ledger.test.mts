@@ -74,7 +74,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
   }
   const chain = {
     down: (() => 0) as (path: string) => number, hold: Promise.resolve(), onBalance: (() => {}) as (account: string) => void,
-    usdc: new Map(Object.entries(FIX.wallets).map(([address, wallet]) => [address, BigInt(String(wallet.balances[0].balance).replace(".", ""))])), xlm: BigInt(FIX.sponsor.balance.replace(".", "")),
+    sponsoring: 0, usdc: new Map(Object.entries(FIX.wallets).map(([address, wallet]) => [address, BigInt(String(wallet.balances[0].balance).replace(".", ""))])), xlm: BigInt(FIX.sponsor.balance.replace(".", "")),
     lists: new Map<string, Json[]>([...Object.entries(FIX.wallets).map(([address, wallet]): [string, Json[]] => [address, [...wallet.payments]]), [SPONSOR, [...HISTORY]]]),
     effects: new Map<string, Json[]>([[String(TOP_UP.hash), TOP_UP_EFFECTS]]), operations: new Map<string, Json>(),
   };
@@ -128,7 +128,7 @@ function world(setup: { env?: Record<string, string>; missing?: boolean; rows?: 
     if (!list) {
       chain.onBalance(id);
       const usdc = chain.usdc.get(id), xlm = id === SPONSOR ? chain.xlm : 100_000_000n, amount = (units: bigint) => move(id, id, units).amount;
-      return json({ account_id: id, sequence: "7", subentry_count: 1, num_sponsoring: 0, num_sponsored: 0, balances: [...(usdc === undefined ? [] : [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: amount(usdc), is_authorized: true }]), { asset_type: "native", balance: amount(xlm), selling_liabilities: "0.0000000" }] });
+      return json({ account_id: id, sequence: "7", subentry_count: 1, num_sponsoring: id === SPONSOR ? chain.sponsoring : 0, num_sponsored: 0, balances: [...(usdc === undefined ? [] : [{ asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: ISSUER, balance: amount(usdc), is_authorized: true }]), { asset_type: "native", balance: amount(xlm), selling_liabilities: "0.0000000" }] });
     }
     assert.equal(list, id === SPONSOR ? "transactions" : "payments");
     assert.equal(url.searchParams.get("include_failed"), id === SPONSOR ? "true" : null, "the sponsor pays for failed transactions too");
@@ -273,11 +273,40 @@ test("a page opens from the table and asks Stellar nothing; what the read behind
   assert.notEqual(await w.loadFeeLedger(), one); assert.ok(w.asked.length);
 });
 
+test("a stored ledger is as old as its newest row, or as this server's last proof: the days since are not zeros", async () => {
+  const w = world(); await w.loadFeeLedger(); w.forgetFeeLedger();
+  const newest = Math.max(...w.rows.map(row => Date.parse(String(row.occurred_at)))), at = async () => Date.parse((await w.loadFeeLedger({ stored: true })).readAt);
+  // The copy stopped: 6 days later nobody knows what happened since, and Horizon does not answer.
+  w.clock.ahead = newest + 6 * 86_400_000 - Date.now(); w.chain.down = () => 503;
+  assert.equal(await at(), newest);
+  const { deskOf } = w.load<typeof import("../lib/admin-money-desk.ts")>("@/lib/admin-money-desk"), accounts = { users: [], person: (wallet: string) => ({ wallet, userId: null, username: null, segment: "unknown" as const }) };
+  const desk = async () => { const D = deskOf({ ledger: null, accounts: null, causes: new Map(), now: new Date(Date.now() + w.clock.ahead) }, await w.loadFeeLedger({ stored: true }), accounts); return [D.partial, D.seen]; };
+  const last = new Date(newest + 7 * 3_600_000).toISOString().slice(0, 10);
+  assert.deepEqual(await desk(), [{ fees: true, gas: true }, { fees: last, gas: last }]);
+  // Proven to the end by this server, so nothing happened until then: a zero is a zero.
+  w.chain.down = () => 0; const { readAt } = await w.loadFeeLedger(); w.clock.ahead += 60_000;
+  assert.equal(await at(), Date.parse(readAt)); assert.deepEqual(await desk(), [{ fees: false, gas: false }, { fees: null, gas: null }]);
+});
+
 test("only a proven ledger is kept, and not when money left meanwhile", async () => {
   const w = world(); await w.loadFeeLedger(); w.forgetFeeLedger(); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true);
   w.chain.usdc.set(MAIN, 5n); assert.deepEqual(gaps(await w.loadFeeLedger()), [5n, 0n, 0n, 0n]); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "a gap");
   w.chain.usdc.set(MAIN, 0n); w.chain.down = () => 503; await w.loadFeeLedger(); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "Horizon was down");
   w.chain.down = () => 0; const reading = w.loadFeeLedger(); w.forgetFeeLedger(); assert.deepEqual(gaps(await reading), PROVEN); assert.equal((await w.loadFeeLedger({ stored: true })).stored, true, "read before the money left");
+});
+
+test("Ringkasan and Gas fee say the same number of days, from the table and read fresh, above the sponsor's floor", async () => {
+  const real = (wallet: string) => ({ wallet, userId: "00000000-0000-4000-8000-000000000002", username: "dewi", segment: "real" as const });
+  // 9,988 XLM held, 104 of it locked for the 101 wallets and 4 USDC lines it opened, and the sponsor stops at 9,800.
+  const w = world({ env: { NETWORK_FEE_SPONSOR_MIN_XLM: "9800" }, stubs: {
+    "@/lib/server/adminAccess": { readAdminAccess: async () => ({ status: "admin", userId: "00000000-0000-4000-8000-000000000001", email: null, adminIds: new Set(), folded: new Set() }) },
+    "@/lib/server/accountSegments": { teamIds: () => new Set(), readAccounts: async () => ({ users: [], person: real }) }, "@/lib/server/adminUserDetail": { loadCauseTitles: async () => new Map() },
+  } });
+  w.chain.sponsoring = 206; w.clock.ahead = Date.parse("2026-12-24T17:30:00Z") - Date.now(); await w.loadFeeLedger(); w.forgetFeeLedger();
+  const { GET } = w.load<{ GET(request: Request): Promise<Response> }>("@/app/admin/route");
+  const days = async (path: string) => /Cukup untuk ([^.]+?)(?: dengan pemakaian|\.)/.exec((await (await GET(new Request(`https://admin.salapi.app${path}`, { headers: { host: "admin.salapi.app" } }))).text()).replace(/<style>[^]*?<\/style>|<[^>]+>/g, ""))?.[1];
+  const said = []; for (const path of ["/", "/?section=gas-fee", "/?fresh=1", "/?section=gas-fee&fresh=1", "/"]) said.push(await days(path));
+  assert.match(said[0]!, /^sekitar [1-9]\d* hari$/); assert.deepEqual(said, Array(5).fill(said[0]));
 });
 
 test("Ringkasan, Fee masuk and Gas fee answer while Stellar is silent, and name the address that has them read fresh", async () => {

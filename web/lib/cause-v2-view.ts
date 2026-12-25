@@ -70,7 +70,7 @@ export function causeV2ReleasedStroops(campaign: Pick<CauseV2Campaign, "stages">
 
 /** The contract's proof and rating windows, and how long an approved stage waits for its identity check or waiver. */
 const PROOF_WINDOW_SECONDS = 7n * 86_400n;
-const KYC_WINDOW_SECONDS = 30n * 86_400n;
+export const KYC_WINDOW_SECONDS = 30n * 86_400n;
 type StageClock = Pick<CauseV2Campaign, "state" | "escrow" | "currentStage" | "fundingClosedAt" | "lastReleaseAt" | "stages" | "config">;
 const later = (a: bigint, b: bigint) => a > b ? a : b;
 

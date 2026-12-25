@@ -6,7 +6,7 @@ import { controlKey, type ControlAction, type ControlRow } from "./cause-control
 import type { AdminCause, AdminCausesData } from "./admin-causes.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import { bars, choices, explorer, scrollRows, tiles, type Tile } from "./admin-kit.ts";
-import { brief, dated, int, rounded, SEGMENT, sum, text } from "./admin-money-desk.ts";
+import { brief, dated, int, onBar, rounded, SEGMENT, sum, text } from "./admin-money-desk.ts";
 import { wibDay } from "./admin-users.ts";
 import type { AdminViewer } from "./admin-view.ts";
 
@@ -20,19 +20,19 @@ type Status = { id: string; label: string; about: string; has(cause: AdminCause)
 const STATUS: readonly Status[] = [
   { id: "aktif", label: "Aktif", about: "Terlihat di daftar dan menerima donasi.", has: cause => cause.state === "funding" && !cause.control?.held && !hidden(cause) },
   { id: "ditahan", label: "Ditahan", about: "Tidak ada donasi masuk dan tidak ada uang keluar sampai dibuka lagi. Refund tetap jalan.", has: cause => !!cause.control?.held },
-  { id: "dijeda", label: "Dijeda organizer", about: "Organizer menghentikan donasi untuk sementara.", has: cause => cause.state === "paused" },
-  { id: "selesai", label: "Selesai", about: "Penggalangannya berakhir, dananya sudah cair, atau sedang kembali ke donatur.", has: cause => cause.state === "ended" || cause.state === "paid" || cause.state === "refunding" },
+  { id: "dijeda", label: "Dijeda penggalang", about: "Penggalang menghentikan donasi untuk sementara.", has: cause => cause.state === "paused" },
+  { id: "selesai", label: "Selesai", about: "Penggalangannya berakhir, dananya sudah cair, sedang kembali ke donatur, atau kontrak lamanya tidak menerima donasi lagi.", has: cause => cause.state === "archived" || cause.state === "ended" || cause.state === "paid" || cause.state === "refunding" },
   { id: "tersembunyi", label: "Disembunyikan", about: "Tidak muncul di daftar, tetapi halamannya tetap terbuka lewat link. Yang belum berakhir masih bisa menerima donasi.", has: hidden },
   { id: "beku", label: "Dibekukan di kontrak", about: "Dihentikan permanen di Stellar. Donatur bisa mengambil kembali bagiannya.", has: cause => cause.state === "frozen" },
   { id: "semua", label: "Semua", about: "Semua cause dari semua kontrak, termasuk yang lama.", has: () => true },
 ];
-const STATE: Record<AdminCause["state"], readonly [string, string]> = { funding: ["Menerima donasi", "ok"], paused: ["Dijeda organizer", ""], ended: ["Berakhir", ""], paid: ["Sudah cair", ""], refunding: ["Refund terbuka", ""], frozen: ["Dibekukan di kontrak", "bad"] };
+const STATE: Record<AdminCause["state"], readonly [string, string]> = { funding: ["Menerima donasi", "ok"], paused: ["Dijeda penggalang", ""], archived: ["Arsip, donasi ditutup", ""], ended: ["Berakhir", ""], paid: ["Sudah cair", ""], refunding: ["Refund terbuka", ""], frozen: ["Dibekukan di kontrak", "bad"] };
 const SORTS = [["terbaru", "Terbaru"], ["terkumpul", "Terbanyak terkumpul"], ["laporan", "Paling banyak laporan"]] as const;
 const DID: Record<ControlAction, readonly [string, string]> = { hold: ["menahan", "Cause ini sekarang ditahan."], release: ["membuka lagi", "Cause ini dibuka lagi."],
   hide: ["menyembunyikan", "Cause ini tidak muncul lagi di daftar."], show: ["menampilkan lagi", "Cause ini tidak lagi disembunyikan Salapi."] };
 
 // ---------- the address ----------
-export type CauseNotice = "updated" | "same" | "reason" | "unavailable";
+export type CauseNotice = "updated" | "same" | "changed" | "reason" | "unavailable";
 type Query = { status: string; category: string; q: string; sort: string; chart: string; show: number };
 const STEP = 40, USUAL: Query = { status: "aktif", category: "", q: "", sort: "terbaru", chart: "uang", show: STEP };
 /** Whatever does not fit is dropped, never an error page. */
@@ -60,23 +60,28 @@ export function causesHref(from: URLSearchParams, { contractId, campaignId }: { 
 function noticeOf(notice: string | null, last: ControlRow | undefined): SafeHtml | "" {
   return notice === "updated" ? line(`Tersimpan. ${last ? DID[last.action][1] : ""}`)
     : notice === "same" ? line("Tidak ada yang diubah: cause ini memang sudah begitu.")
+    : notice === "changed" ? line("Belum diubah: ada tindakan lain sesudah halamanmu dibuka. Yang berlaku sekarang ada di sini.", true)
     : notice === "reason" ? line("Belum ditahan. Tulis alasannya, minimal 5 huruf.", true)
     : notice === "unavailable" ? line("Belum tersimpan. Cek statusnya sebelum mencoba lagi.", true) : "";
 }
 const who = ({ actorId }: ControlRow, { admins }: AdminCausesData) => admins.has(actorId.toLowerCase()) ? `@${admins.get(actorId.toLowerCase())}` : "admin";
 
+const isV5 = ({ routeId }: AdminCause) => routeId.startsWith("v5-");
+/** What the contract does while the cause is held, for the money that waits in it. */
+const lapse = (cause: AdminCause) => cause.refundsAt && `mulai ${dated(wibDay(cause.refundsAt))} donatur bisa mengambil uangnya sebagai refund dan penggalang tidak bisa mencairkannya lagi${isV5(cause) ? "" : ", kecuali cek identitas penerimanya sudah tercatat di kontrak"}`;
+
 function manage(cause: AdminCause, back: string, open: boolean): SafeHtml {
-  const { control, routeId, contractId, campaignId } = cause, v5 = routeId.startsWith("v5-");
+  const { control, routeId, contractId, campaignId } = cause, v5 = isV5(cause), ends = lapse(cause);
   const form = (action: ControlAction, about: string, button: SafeHtml, reason?: SafeHtml) => html`<form method="post" action="${back}"><p>${about}</p>
-      <input type="hidden" name="contract" value="${contractId}"><input type="hidden" name="campaign" value="${campaignId}"><input type="hidden" name="action" value="${action}">${reason ?? html`<input type="hidden" name="reason" value="">`}${button}</form>`;
+      <input type="hidden" name="contract" value="${contractId}"><input type="hidden" name="campaign" value="${campaignId}"><input type="hidden" name="action" value="${action}"><input type="hidden" name="step" value="${(action === "hold" || action === "release" ? control?.held : control?.hidden)?.id ?? 0}">${reason ?? html`<input type="hidden" name="reason" value="">`}${button}</form>`;
   return html`<details class="act" id="k-${routeId}"${open && html` open data-as="1"`}><summary class="button ghost small" aria-label="Kelola ${cause.title}">Kelola</summary><div class="ab">
     ${control ? html`<div class="two">${control.held
       ? form("release", "Donasi, penarikan, fee, dan tip jalan lagi begitu cause ini dibuka.", html`<button class="button">Buka lagi</button>`)
-      : form("hold", "Selama ditahan, tidak ada donasi baru dan tidak ada uang keluar: penarikan, fee, dan tip berhenti. Refund ke donatur tetap jalan. Di Stellar tidak ada yang berubah, dan cause ini bisa dibuka lagi kapan saja.", html`<button class="button hold">Tahan cause</button>`,
-        html`<label>Alasan, hanya untuk tim<input name="reason" required minlength="5" maxlength="300" autocomplete="off" placeholder="Contoh: fotonya milik orang lain"></label>`)}
+      : form("hold", "Selama ditahan, tidak ada donasi baru dan tidak ada uang keluar: penarikan, fee, dan tip berhenti. Refund ke donatur tetap jalan. Di Stellar tidak ada yang berubah, jadi cause ini bisa dibuka lagi, tetapi tenggat di kontraknya tetap berjalan" + (ends ? `: ${ends}.` : "."), html`<button class="button hold">Tahan cause</button>`,
+        html`<label>Alasan, hanya untuk tim<input name="reason" required minlength="5" maxlength="300" data-keep autocomplete="off" placeholder="Contoh: fotonya milik orang lain"></label>`)}
     ${control.hidden
-      ? form("show", `Disembunyikan Salapi sejak ${when(control.hidden.at)}.${cause.unlisted ? " Organizer juga menyembunyikannya sendiri, jadi cause ini tetap tidak muncul." : " Cause ini akan muncul lagi di daftar."}`, html`<button class="button ghost">Tampilkan lagi</button>`)
-      : form("hide", `Cause ini hilang dari Beranda dan daftar Donasi. Halamannya tetap terbuka lewat link${cause.state === "funding" && !control.held ? " dan donasi tetap bisa masuk" : ""}.${cause.unlisted ? " Organizer sudah menyembunyikannya sendiri." : ""}`, html`<button class="button ghost">Sembunyikan dari daftar</button>`)}</div>`
+      ? form("show", `Disembunyikan Salapi sejak ${when(control.hidden.at)}.${cause.unlisted ? " Penggalang juga menyembunyikannya sendiri, jadi cause ini tetap tidak muncul." : " Cause ini akan muncul lagi di daftar."}`, html`<button class="button ghost">Tampilkan lagi</button>`)
+      : form("hide", `Cause ini hilang dari Beranda dan daftar Donasi. Halamannya tetap terbuka lewat link${cause.state === "funding" && !control.held ? " dan donasi tetap bisa masuk" : ""}.${cause.unlisted ? " Penggalang sudah menyembunyikannya sendiri." : ""}`, html`<button class="button ghost">Sembunyikan dari daftar</button>`)}</div>`
       : html`<p>Status cause ini belum terbaca, jadi belum bisa diubah. Muat ulang halaman ini.</p>`}
     <details class="ice"><summary>Bekukan permanen di kontrak</summary>${cause.state === "frozen" ? html`<p>Cause ini sudah dibekukan di kontrak. Itu tidak bisa dibatalkan.</p>`
       : !v5 ? html`<p>Kontrak cause ini (${routeId.split("-")[0]}) tidak punya fungsi bekukan. Yang bisa dilakukan adalah menahannya di Salapi.</p>`
@@ -92,7 +97,7 @@ function causeRow(cause: AdminCause, at: number, { viewer, data, q, notice, now 
   // A ratio for the bar only, never an amount.
   const part = cause.goal > 0n ? Number(cause.raised * 100n / cause.goal) : 0, [state, tone] = STATE[cause.state];
   // "Menerima donasi" goes without saying in the list of active ones, and is not so while the cause is held.
-  const pills = [held && ["Ditahan", "amber"], !control && ["Ditahan atau tidak: belum terbaca", ""], (cause.state !== "funding" || control && !held && q.status !== "aktif") && [state, tone], control?.hidden && ["Disembunyikan Salapi", ""], cause.unlisted && ["Disembunyikan organizer", ""]].filter(pill => !!pill);
+  const pills = [held && ["Ditahan", "amber"], !control && ["Ditahan atau tidak: belum terbaca", ""], (cause.state !== "funding" || control && !held && q.status !== "aktif") && [state, tone], control?.hidden && ["Disembunyikan Salapi", ""], cause.unlisted && ["Disembunyikan penggalang", ""]].filter(pill => !!pill);
   return html`<li id="${anchor(cause.contractId, cause.campaignId)}" class="${[held && "held", notice !== null && "now"].filter(Boolean).join(" ")}" style="--i:${Math.min(at, 8)}">
     ${cause.photo ? html`<img class="ph" src="${cause.photo}" alt="" width="56" height="56" loading="lazy" decoding="async">` : html`<span class="ph" aria-hidden="true">${categoryName(cause.category).slice(0, 1)}</span>`}
     <div class="id1"><a class="ti" href="${viewer.appUrl}/cause/${cause.routeId}" target="_blank" rel="noopener noreferrer">${cause.title}<span aria-hidden="true"> ↗</span></a>
@@ -100,9 +105,9 @@ function causeRow(cause: AdminCause, at: number, { viewer, data, q, notice, now 
       ${(pills.length || !!reports?.length) && html`<p class="pl">${pills.map(([label, tone]) => html`<span class="ps ${tone}">${label}</span>`)}${!!reports?.length && html`<a class="ps bad" href="/?section=cause-reports${reports.length === 1 && html`&amp;report=${reports[0]}`}">${int(reports.length)} laporan terbuka →</a>`}</p>`}</div>
     <div class="mo"><p><b>${text(cause.raised)}</b> dari ${text(cause.goal)} ${cause.asset}</p><p class="pr"><span class="pg" aria-hidden="true"><i style="width:${Math.min(100, part)}%"></i></span>${int(part)}%</p>
       <p>${int(cause.donors)} donatur · ${cause.deadline ? html`<span class="nb">sampai ${dated(wibDay(cause.deadline))}</span>` : "tanpa batas"} · <span class="nb">ditarik ${text(cause.withdrawn)}</span></p></div>
-    ${held && html`<p class="why"><b>Ditahan oleh ${who(held, data)}</b>, ${when(held.at)}: ${held.reason}</p>`}
+    ${held && html`<p class="why"><b>Ditahan oleh ${who(held, data)}</b>, ${when(held.at)}: ${held.reason}${cause.refundsAt && html`<span>Tenggat di kontrak tetap berjalan: ${lapse(cause)}.</span>`}</p>`}
     ${notice}
-    ${manage(cause, url(q, { show: q.show }), now === "reason" && notice !== null)}
+    ${manage(cause, url(q, { show: q.show }), (now === "reason" || now === "unavailable") && notice !== null)}
   </li>`;
 }
 
@@ -119,10 +124,10 @@ export function renderCausesPage(viewer: AdminViewer, data: AdminCausesData, par
   const raised = (list: readonly AdminCause[], asset: AdminCause["asset"]) => sum(list.filter(cause => cause.asset === asset).map(cause => ({ u: cause.raised }))), open = real.filter(active), extra = all.filter(active).length - open.length, usdc = raised(real, "USDC"), xlm = raised(real, "XLM");
   // Without an admin's steps nobody can say what is held or hidden, so these three are never a number then.
   const blind = ({ id }: Status) => (id === "aktif" || id === "ditahan" || id === "tersembunyi") && all.some(cause => !cause.control);
-  const held = all.filter(STATUS[1].has), unread = { text: "?", note: "Belum terbaca" } as const;
+  const lapsing = all.filter(STATUS[1].has).flatMap(cause => cause.refundsAt ?? []).sort()[0], unread = { text: "?", note: "Belum terbaca" } as const;
   const figures: Tile[] = [
-    { key: "cause-aktif", label: `Aktif${least}`, href: url(USUAL), tone: "blue", ...(known && !blind(STATUS[0]) ? { text: int(open.length), note: `${int(new Set(open.map(cause => cause.organizer.wallet)).size)} organizer${extra ? `, dan ${int(extra)} dari akun lain` : ""}` } : unread) },
-    { key: "cause-tahan", label: `Ditahan${least}`, href: url(USUAL, { status: "ditahan" }), ...(all.every(cause => cause.control) ? { text: int(held.length), note: held.length ? "Uangnya berhenti sampai dibuka lagi" : "Tidak ada yang ditahan", ...(held.length && { tone: "red" as const }) } : unread) },
+    { key: "cause-aktif", label: `Aktif${least}`, href: url(USUAL), tone: "blue", ...(known && !blind(STATUS[0]) ? { text: int(open.length), note: `${int(new Set(open.map(cause => cause.organizer.wallet)).size)} penggalang${extra ? ` · ${int(open.length + extra)} kalau akun tim dan tes ikut` : ""}` } : unread) },
+    { key: "cause-tahan", label: "Ditahan", href: url(USUAL, { status: "ditahan" }), ...(data.held !== null ? { text: int(data.held), note: !data.held ? "Tidak ada yang ditahan" : lapsing ? `Paling dekat jadi refund: ${dated(wibDay(lapsing))}` : "Uangnya berhenti sampai dibuka lagi", ...(data.held && { tone: "red" as const }) } : unread) },
     { key: "cause-uang", label: `Terkumpul${least}`, tone: "green", ...(known ? { text: rounded(usdc), unit: "USDC", title: `${text(usdc)} USDC`, note: xlm ? `dan ${rounded(xlm)} XLM di cause lama` : "Dari cause USDC" } : unread) },
     { key: "cause-lapor", label: "Laporan terbuka", href: "/?section=cause-reports", ...(data.reports ? { text: int(data.reports.open), note: data.reports.open ? `${int(data.reports.review)} sedang ditinjau` : "Tidak ada yang menunggu", ...(data.reports.open && { tone: "red" as const }) } : unread) },
   ];
@@ -135,25 +140,27 @@ export function renderCausesPage(viewer: AdminViewer, data: AdminCausesData, par
   const categories = [...CAUSE_CATEGORIES, ...new Set(all.map(cause => cause.category))].filter((name, i, names) => names.indexOf(name) === i && all.some(cause => cause.category === name));
   const order = (a: AdminCause, b: AdminCause) => q.sort === "laporan" ? (b.reports?.length ?? 0) - (a.reports?.length ?? 0) : q.sort === "terkumpul" ? (a.asset === b.asset ? a.raised < b.raised ? 1 : a.raised > b.raised ? -1 : 0 : a.asset === "USDC" ? -1 : 1) : 0;
   // The cause that was just changed stays in view, also when its new status no longer fits the filter.
-  const list = all.filter(cause => cause === focus || found.includes(cause) && status.has(cause) && inCategory(cause)).sort(order), end = Math.max(q.show, focus ? list.indexOf(focus) + 1 : 0), more = list.length - end, money = q.chart === "uang" || blind(STATUS[0]);
+  const list = all.filter(cause => cause === focus || found.includes(cause) && status.has(cause) && inCategory(cause)).sort(order), end = Math.max(q.show, focus ? list.indexOf(focus) + 1 : 0), more = list.length - end, near = found.filter(inCategory), others = near.length ? near : found, money = q.chart === "uang" || blind(STATUS[0]);
   return page(html`${tiles("Ringkasan cause", figures)}
-    <p class="quiet">${known ? `Aktif, Terkumpul, dan grafik hanya cause milik orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semua${data.partial ? " yang terbaca" : "nya"}.` : ""} Uang di sebuah cause tidak dipisah menurut siapa donaturnya.` : "Siapa organizer yang orang asli belum terbaca, jadi angka dan grafiknya menunggu."}</p>
+    <p class="quiet">${known ? `Aktif, Terkumpul, dan grafik hanya cause milik orang asli.${left.length ? ` Tidak dihitung: ${left.join(", ")}. Daftar di bawah memuat semua${data.partial ? " yang terbaca" : "nya"}.` : ""} Uang di sebuah cause tidak dipisah menurut siapa donaturnya.` : "Siapa penggalang yang orang asli belum terbaca, jadi angka dan grafiknya menunggu."}</p>
     ${known && categories.length > 0 && html`<section class="card" aria-labelledby="per-kategori"><div class="ch"><h2 id="per-kategori">Per kategori</h2>${blind(STATUS[0]) ? html`<span class="muted">Terkumpul (USDC)</span>` : choices("Ukuran grafik", [{ label: "Terkumpul (USDC)", href: url(q, { chart: "uang" }), on: money }, { label: "Cause aktif", href: url(q, { chart: "aktif" }), on: !money }])}</div>
       ${bars({ id: "cause-kategori", label: money ? "USDC terkumpul per kategori" : "Cause aktif per kategori", tall: 130, list: categories.map(category => {
         const mine = real.filter(cause => cause.category === category), units = raised(mine, "USDC"), going = mine.filter(active).length, on = category === q.category;
-        // The bar says whole USDC, what is under it on hover says it exactly.
-        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: money ? units && units < 10_000_000n ? "<1" : int(units / 10_000_000n) : int(going), tip: `${categoryName(category)}: ${money ? `${text(units)} USDC` : `${int(going)} cause aktif`}`, on, href: url(q, { category: on ? "" : category }) };
+        // The bar says it in short, what is under it on hover says it exactly.
+        return { label: categoryName(category), name: categoryName(category), value: money ? units : BigInt(going), show: money ? units && units < 10_000_000n ? "<1" : onBar(units) : int(going), tip: `${categoryName(category)}: ${money ? `${text(units)} USDC` : `${int(going)} cause aktif`}`, on,
+          // It opens what it counts: raised is of causes in any status, active of the active ones.
+          href: url(q, { category: on ? "" : category, status: money ? "semua" : "aktif" }) };
       }) })}</section>`}
     <section class="cf" aria-label="Saringan">
       ${choices("Kategori", [{ label: "Semua kategori", href: url(q, { category: "" }), on: !q.category, count: blind(status) ? "?" : count(status.has) }, ...categories.map(category => ({ label: categoryName(category), href: url(q, { category }), on: category === q.category, count: blind(status) ? "?" : count(cause => status.has(cause) && cause.category === category) }))])}
       ${choices("Status", STATUS.map(item => ({ label: item.label, href: url(q, { status: item.id }), on: item === status, count: blind(item) ? "?" : count(cause => item.has(cause) && inCategory(cause)) })))}
       <div class="fl"><form class="find" method="get" action="/" role="search" data-now><input type="hidden" name="section" value="causes">${(["status", "category", "sort", "chart"] as const).map(name => q[name] !== USUAL[name] && html`<input type="hidden" name="${NAMES[name]}" value="${q[name]}">`)}
-        <input type="search" name="q" value="${q.q}" maxlength="80" placeholder="Judul, @organizer, atau v5-12" aria-label="Cari cause"><button class="button ghost">Cari</button></form>
+        <input type="search" name="q" value="${q.q}" maxlength="80" placeholder="Judul, @penggalang, atau v5-12" aria-label="Cari cause"><button class="button ghost">Cari</button></form>
         <div class="sorts">${SORTS.map(([id, label]) => html`<a href="${url(q, { sort: id })}"${q.sort === id && html` aria-current="true"`}>${label}</a>`)}</div></div>
       <p class="quiet">${status.about}</p>
     </section>
     ${list.length ? html`<ul class="cz" aria-label="Daftar cause">${list.slice(0, end).map((cause, at) => causeRow(cause, at, { viewer, data, q, notice: cause === focus ? said : null, now: notice }))}</ul>`
-      : html`<p class="empty">${blind(status) ? "Status ditahan dan disembunyikan belum terbaca, jadi daftar ini belum bisa disaring begitu." : html`Tidak ada cause ${data.partial && "yang terbaca "}${q.q ? `yang cocok dengan “${q.q}”` : "dengan saringan ini"}.`}${found.length > 0 && html` <a href="${url(q, { status: "semua", category: "" })}">Lihat ${int(found.length)} cause di semua status</a>`}</p>`}
+      : html`<p class="empty">${blind(status) ? "Status ditahan dan disembunyikan belum terbaca, jadi daftar ini belum bisa disaring begitu." : html`Tidak ada cause ${data.partial && "yang terbaca "}${q.q ? `yang cocok dengan “${q.q}”` : "dengan saringan ini"}.`}${others.length > 0 && html` <a href="${url(q, { status: "semua", category: near.length ? q.category : "" })}">Lihat ${int(others.length)} cause ${near.length && q.category ? `${categoryName(q.category)} ` : ""}di semua status</a>`}</p>`}
     ${more > 0 && html`<p class="mr"><a class="button ghost" href="${url(q, { show: end + STEP })}">Tampilkan ${int(Math.min(STEP, more))} lagi</a> <span class="muted">${int(end)} dari ${int(list.length)}</span></p>`}`);
 }
 

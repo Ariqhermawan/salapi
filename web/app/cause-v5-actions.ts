@@ -13,6 +13,7 @@ import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/serv
 import { prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { requirePermitKey, signWithdrawPermit, withdrawArgs, type CauseV5Permit } from "@/lib/server/causeV5Attestation";
 import { destinationRefusal, practiceExchange, savedAddressRefusal, type ExchangeDestination } from "@/lib/server/causeV5Destination";
+import { stoppedNow } from "@/lib/server/causeControls";
 import { closeClaim, keepIncome, readIncomeSend, requireIncomeReady, saveIncomeSend, sendIncome, settleIncomeSend } from "@/lib/server/causeV5Income";
 import { anotherStepOpen, closeOrganizerStep, organizerStepOpen, saveOrganizerStep, settleOrganizerStep, type OrganizerStepStatus } from "@/lib/server/causeV5Operations";
 import { ownedCausesV5 } from "@/lib/server/causeV5Lists";
@@ -20,7 +21,7 @@ import { proofPhotos, saveProof } from "@/lib/server/causeV5Proofs";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
 import { causeV5Failure as failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { failureOn, latest, nowSeconds, readCauseV5Stops, readOrganizerCause, type OrganizerCause } from "@/lib/server/causeV5Views";
-import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal } from "@/lib/server/causeV5Withdrawals";
+import { changeDestination, markWithdrawalSeen, readWithdrawal, saveWithdrawal, settleWithdrawal, withdrawNeverLeft } from "@/lib/server/causeV5Withdrawals";
 import { ensureCauseWalletReadyFor, sendCauseForward } from "@/lib/server/causeWallet";
 import { usdcLineState } from "@/lib/server/causeUsdcLines";
 import { createConfirmationIntent, getConfirmationWallet } from "@/lib/server/confirmationIntent";
@@ -190,6 +191,8 @@ export async function causeV5ConfirmWithdraw(intentId: string): Promise<CauseV5V
       withdrawHash, withdrawMaxTime: BigInt(review.maxTime),
       withdrawInnerHash: Buffer.from(TransactionBuilder.fromXDR(intent.transactionXdr, Networks.TESTNET).hash()).toString("hex") });
     if (!row) throw new CauseV5Refusal("withdrawal_in_flight");
+    const stopped = await stoppedNow(contractId, campaign.id);
+    if (stopped) { await withdrawNeverLeft(row); throw new CauseV5Refusal(stopped); }
     // From here the money may move, so whatever happens next is told by the saved row, never by an error.
     let refused: CauseV5ActionCode | undefined;
     try {
@@ -421,7 +424,8 @@ async function takeStep(intentId: string, kind: "proof" | "claim" | "send"): Pro
     const { wallet, contractId, campaign } = cause;
     if (intent.used && kind === "send") throw new CauseV5Refusal("checking");
     const block = kind === "proof" ? proofBlock(campaign, { ...cause, nowSeconds: nowSeconds() }) : kind === "send" ? incomeSendBlock(campaign, cause) : claimBlock(campaign, cause);
-    if (intent.used && (!block || block === "unavailable" || block === "hold_unread")) throw new CauseV5Refusal("checking");
+    // The same for a hold that came after the first: that one may still be on its way, or may have landed.
+    if (intent.used && (!block || block === "unavailable" || block === "hold_unread" || block === "held")) throw new CauseV5Refusal("checking");
     if (block) throw new CauseV5Refusal(block);
     const to = kind === "send" ? await checkedIncomeDestination(cause) : null;
     const proofHash = typeof payload.proofHash === "string" && /^[a-f0-9]{64}$/.test(payload.proofHash) ? payload.proofHash : null;
@@ -449,6 +453,13 @@ async function takeStep(intentId: string, kind: "proof" | "claim" | "send"): Pro
       // Nothing was submitted: without its row, nobody would know where the claimed money was meant to go.
       await closeOrganizerStep(step, "failed");
       throw error;
+    }
+    // A hold stops the fee and tips, never the photos.
+    const stopped = kind === "proof" ? null : await stoppedNow(contractId, campaign.id);
+    if (stopped) {
+      if (send) await closeClaim(send, { landed: false, at: 0 });
+      await closeOrganizerStep(step, "failed");
+      throw new CauseV5Refusal(stopped);
     }
     // From here it may have landed, so only Stellar's answer counts, never an error.
     let status: OrganizerStepStatus = "submitting", feeRefused = false;

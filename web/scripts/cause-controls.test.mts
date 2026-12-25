@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { CAUSE_HELD, CAUSE_HOLD_UNREAD, causeControlsNow, type ControlAction, type ControlRow } from "../lib/cause-controls.ts";
 import { CAUSE_HOLD_COPY } from "../lib/i18n/cause-hold.ts";
+import { causeV5Step } from "../lib/owned-cause-step.ts";
 import { appRequire } from "./app-require.ts";
 import { code, control, DONOR, FIRST, GIVER, newAddress, sha256, TO, USD, withdraw, world, type World } from "./cause-v5-world.mts";
 import { IDS } from "./usdc-registry-fixture.mts";
@@ -104,6 +105,54 @@ test("Cause v5: a hold that comes between the two payments of one Confirm keeps 
   control(moved, "hold"); moved.chain.forgets = "none";
   const told = await moved.actions.causeV5Reconcile(ROUTE);
   assert.equal(told.ok && told.view.withdrawals[0].state, "sent");
+});
+
+/** Holds the cause (or breaks that read) the moment a row is saved in this table: after Confirm asked, before anything is sent. */
+function stopOnSave(w: World, table: string, stop: (w: World) => void) {
+  const rows = w.tables[table], push = rows.push.bind(rows);
+  let armed = true;
+  rows.push = (...items) => { if (armed) { armed = false; stop(w); } return push(...items); };
+}
+
+test("Cause v5: a hold that comes after Confirm asked, while the payment is saved or signed, still stops it, and the payment is on record as never sent", async () => {
+  for (const [stop, refusal] of [[(w: World) => { control(w, "hold"); }, "held"], [unread, "hold_unread"]] as const) {
+    for (const [index, table, open] of [[0, "cause_campaign_v2_operations", "status"], [1, "cause_v5_withdrawals", "status"], [4, "cause_campaign_v2_operations", "status"], [5, "cause_v5_income_sends", "status"]] as const) {
+      const [name, start, prepare, confirm] = MONEY[index], w = await start(), id = await intentOf(prepare(w)), was = out(w);
+      stopOnSave(w, table, stop);
+      assert.equal(await code(confirm(w, id) as never), refusal, name);
+      assert.deepEqual(out(w), was, `${name}: nothing was sent`);
+      assert.ok(["failed", "not_withdrawn", "not_claimed"].includes(String(w.tables[table].at(-1)![open])), `${name}: ${w.tables[table].at(-1)![open]}`);
+      // So it can be made again at once, once the cause is open.
+      w.chain.broken.clear();
+      if (refusal === "held") control(w, "release");
+      w.chain.now += 1n;
+      assert.equal(await code(confirm(w, await intentOf(prepare(w))) as never), "ok", `${name}, released`);
+    }
+    // The payment to the exchange is built after the claim landed.
+    const w = await open(), id = await intentOf(w.actions.causeV5PrepareIncomeSend(ROUTE));
+    w.chain.beforePayment = () => { w.chain.beforePayment = () => undefined; stop(w); };
+    const onward = await w.actions.causeV5ConfirmIncomeSend(id);
+    assert.deepEqual([w.chain.onwards.length, w.sends().at(-1)!.status], [0, "held"], "the money waits in Personal");
+    if (refusal === "held") assert.deepEqual([onward.view?.income.last?.state, onward.view?.income.last?.refused], ["not_sent", "held"]);
+  }
+});
+
+test("Cause v5: a second Confirm whose first is on its way is never told that the hold stopped it", async () => {
+  const w = await open(), id = await intentOf(w.actions.causeV5PrepareShare(ROUTE));
+  // The first Confirm took the review and has not saved its step yet.
+  w.intents.get(id)!.consumed = true;
+  control(w, "hold");
+  assert.equal(await code(w.actions.causeV5ConfirmShare(id)), "checking");
+});
+
+test("Cause v5: Your causes promises nothing about an open fee while nobody can say whether the cause is held", async () => {
+  const w = await open();
+  w.tables.cause_campaign_v2_drafts[0].transaction_hash = "ab".repeat(32);
+  w.chain.withdrawn = w.chain.proven = w.chain.donated; // Only the fee is left to move.
+  const why = async () => { const read = await w.actions.causeV5OwnedCauses(); assert.ok(read.ok); return causeV5Step(read.rows[0], false).why; };
+  assert.equal(await why(), "Donors can see the photos. Your fee and tips are open.");
+  unread(w);
+  assert.equal(await why(), "Donors can see the photos.");
 });
 
 test("Cause v5: refunds, photos and the organizer's settings go on while the cause is held or nobody can say", async () => {

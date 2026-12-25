@@ -62,11 +62,11 @@ function holdsNote(report: AdminCauseReport, chain: ReportedCauseV5["chain"]): s
   if (beforeLaunch(report, chain))
     return "Laporan ini dikirim sebelum cause yang sekarang memakai nomor ini dibuka. Apa pun statusnya, laporan ini tidak menahan uang.";
   if (chain && chain.stoppedAt !== null)
-    return "Cause ini sudah dibekukan permanen. Apa pun status laporan ini, tidak ada yang bisa ditarik, dibuktikan, atau dikirim ke exchange. Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal organizer.";
+    return "Cause ini sudah dibekukan permanen. Apa pun status laporan ini, tidak ada yang bisa ditarik, dibuktikan, atau dikirim ke exchange. Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal penggalang.";
   return `${chain === null ? "Cause ini belum terbaca saat ini. Kalau laporan ini dikirim sebelum cause-nya dibuka, laporan ini tidak menahan uang. Kalau bukan: " : ""}${
     report.status === "received" ? "Status Sedang ditinjau langsung menghentikan semua penarikan cause ini." : "Penarikan cause ini sedang berhenti."
-  } Berhentinya tidak punya batas hari: penarikan jalan lagi setelah semua laporan yang sedang ditinjau untuk cause ini ditutup. Selama ada laporan terbuka, bukti dari organizer juga menunggu, dan bersamanya fee dan tip, paling lama ${
-    String(REPORT_HOLD_SECONDS / 86_400n)} hari sejak laporan terbuka yang paling lama. Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal organizer, tetapi selama ditinjau tidak bisa ke exchange.`;
+  } Berhentinya tidak punya batas hari: penarikan jalan lagi setelah semua laporan yang sedang ditinjau untuk cause ini ditutup. Selama ada laporan terbuka, bukti dari penggalang juga menunggu, dan bersamanya fee dan tip, paling lama ${
+    String(REPORT_HOLD_SECONDS / 86_400n)} hari sejak laporan terbuka yang paling lama. Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal penggalang, tetapi selama ditinjau tidak bisa ke exchange.`;
 }
 
 /** Only the contract's admin key can stop a Cause v5 cause, and no server code reads or uses it (docs/operations/cause-v5-money-rules.md,
@@ -86,7 +86,7 @@ function stopPart(report: AdminCauseReport, cause: ReportedCauseV5 | null): Safe
       ${chain ? html`<p class="muted">Di kontrak, cause ini belum dibekukan.</p>`
         : html`<p class="notice warn" role="status">Kontraknya belum terbaca saat ini, jadi halaman ini belum tahu apakah cause ini sudah dibekukan. Perintah pertama menunjukkannya.</p>`}
       <p class="muted">Membekukan langsung menghentikan donasi, penarikan, dan bukti, dan setiap donatur bisa mengambil kembali bagiannya di halaman cause selama satu tahun. Ini tidak bisa dibatalkan.${
-        open ? " Tutup laporan ini hanya sesudahnya, karena menutupnya bisa membuat organizer menarik uang lagi." : ""}</p>
+        open ? " Tutup laporan ini hanya sesudahnya, karena menutupnya bisa membuat penggalang menarik uang lagi." : ""}</p>
       <p class="muted">Tidak ada tombolnya: hanya pemilik yang bisa, di WSL pada laptop yang menyimpan kunci admin. Klik sebuah perintah untuk memilih semuanya, lalu salin.</p>
       <p class="muted">1. Lihat dulu. Ini tidak mengubah apa pun. Cek judulnya, <b>creator</b>, dan bahwa <b>frozen_at</b> masih null.${chain ? "" : html` Cek juga bahwa <b>created_at</b> tidak lebih dari ${
         String(Math.floor(Date.parse(report.submittedAt) / 1000))}: kalau lebih, laporan ini tentang cause sebelumnya dengan nomor yang sama, dan cause yang ini tidak boleh dibekukan karenanya.`}</p>

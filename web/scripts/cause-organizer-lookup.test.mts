@@ -303,6 +303,18 @@ test("a cause an admin hid is not on the public profile, one that is held reads 
   assert.deepEqual(await shown(null), [["v1", "v2", "v5"], true, true], "shown for now, said to be not whole, and never kept");
 });
 
+test("hiding a cause leaves its organizer's rating and the ratings behind it as they were, and names it nowhere among their causes", async () => {
+  const of = async (controls: Parameters<typeof controlsStub>[0]) => {
+    const { api, release } = harness(1, false, "registered_handle", { controls }); release();
+    const { rating, profile } = await api.publicCauseOrganizer("wallet-0", "profile");
+    return { rating, reviews: profile!.v2Reviews?.length, causes: profile!.causes.map(cause => cause.version).sort(), text: JSON.stringify(profile) };
+  };
+  const all = await of([]), hidden = await of([["v2:1", "hide"]]);
+  assert.deepEqual([hidden.rating, hidden.reviews], [all.rating, all.reviews]);
+  assert.deepEqual([all.rating, all.causes, hidden.causes], [{ count: 4, figure: "4.0" }, ["v1", "v2"], ["v1"]]);
+  assert.doesNotMatch(hidden.text, /"title":"[^"]*","[^}]*"version":"v2"/);
+});
+
 test("Stellar failing on Cause v5 alone keeps the earlier causes and says the profile is not whole", async () => {
   const { profile, rating } = await profileOf({ phase: "default", pinned: { v5: "v5" }, failVerify: "v5" });
   assert.deepEqual([profile?.causes.map(cause => cause.version).sort(), profile?.degraded, rating], [["v1", "v2"], true, null]);

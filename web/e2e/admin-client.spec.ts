@@ -4,11 +4,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { expect, test as base, type Page } from "@playwright/test";
+import type { AdminCause } from "../lib/admin-causes.ts";
 import type { SafeHtml } from "../lib/admin-html.ts";
+import { data as money, gas, open, real } from "../scripts/admin-money-fixture.ts";
 import { appRequire } from "../scripts/app-require.ts";
 
-const load = appRequire(), { html } = load<typeof import("../lib/admin-html.ts")>("@/lib/admin-html");
+const load = appRequire(), { html, SafeHtml: Safe } = load<typeof import("../lib/admin-html.ts")>("@/lib/admin-html");
 const kit = load<typeof import("../lib/admin-kit.ts")>("@/lib/admin-kit"), view = load<typeof import("../lib/admin-view.ts")>("@/lib/admin-view");
+const { renderCausesPage, causesHref } = load<typeof import("../lib/admin-causes-view.ts")>("@/lib/admin-causes-view");
+const CAUSES = Array.from({ length: 50 }, (_, i): AdminCause => ({ routeId: `v5-${i + 1}`, contractId: "CCAUSE", campaignId: String(i + 1), title: `Cause ${i + 1}`, category: "Community", photo: null, asset: "USDC", state: i > 47 ? "frozen" : "funding", unlisted: false, goal: 10n ** 9n, raised: 0n, withdrawn: 0n,
+  donors: 0, organizerFeeBps: 100, createdAt: "2026-12-01T00:00:00Z", deadline: null, refundsAt: null, organizer: { wallet: `G${"A".repeat(55)}`, username: "wening", userId: null, segment: "real" }, reports: [], control: { held: null, hidden: null } }));
 const SCRIPT = readFileSync("public/admin-panel.js"), NONCE = "dGVzdC1ub25jZS10ZXN0LW5vbmNl";
 // The part of the panel's real policy (proxy.ts) that this script and its styles live under.
 const CSP = `default-src 'self'; script-src 'self' 'nonce-${NONCE}' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; form-action 'self'`;
@@ -25,7 +30,7 @@ function panel() {
       ${period === "30-hari" && html`<p id="tambahan" style="height:60px">Satu bulan penuh.</p>`}
       ${kit.choices("Periode", [["7-hari", "7 hari"], ["30-hari", "30 hari"]].map(([id, label]) => ({ label, href: `/?periode=${id}`, on: id === period })))}
       ${kit.choices("Jenis", [["", "Semua"], ["tip", "Tip"]].map(([id, label]) => ({ label, href: `/?periode=${period}${id && `&jenis=${id}`}#hari`, on: id === kind })))}
-      ${kit.bars({ id: "hari", label: "Per hari", list: Array.from({ length: n }, (_, i) => ({ label: String(i + 1), name: `Hari ${i + 1}`, value: i === n - 1 ? 9n : BigInt(i + 1) * more % 9n, show: String(i) })) })}
+      ${kit.bars({ id: "hari", label: "Per hari", list: Array.from({ length: n }, (_, i) => ({ href: `/?periode=${period}&hari=${i + 1}`, label: String(i + 1), name: `Hari ${i + 1}`, value: i === n - 1 ? 9n : BigInt(i + 1) * more % 9n, show: String(i) })) })}
       ${kit.foldCard(state.folded, { id: "perangkat", title: "Perangkat" }, html`<p>Isi kartu perangkat</p>`)}
       <form class="filters" method="get" action="/"><label>Bulan <input type="month" name="month" value="${params.get("month") ?? ""}"></label><label>Dari <input type="date" name="from" value="${params.get("from") ?? ""}"></label>
         <label>Segmen <select name="jenis"><option value="">Semua</option><option value="tip"${kind === "tip" && html` selected`}>Tip</option></select></label><label>Cari <input type="search" name="q" value="${params.get("q") ?? ""}"></label>
@@ -47,6 +52,11 @@ function panel() {
       const fold = new URLSearchParams(body); if (fold.get("open") === "1") state.folded.delete(fold.get("id")!); else state.folded.add(fold.get("id")!);
       return response.writeHead(204).end();
     }
+    if (section === "causes") {
+      if (request.method === "POST") { const form = new URLSearchParams(body); return response.writeHead(303, { location: causesHref(params, { contractId: form.get("contract")!, campaignId: form.get("campaign")! }, state.saves ? "updated" : "unavailable") }).end(); }
+      return page(200, "Cause", renderCausesPage(viewer(), { causes: CAUSES, partial: false, held: 0, reports: { open: 0, review: 0 }, log: [], admins: new Map(), problems: [], now: new Date("2026-12-26T05:00:00Z") }, params).body);
+    }
+    if (section === "gas-fee") return page(200, "Gas fee", new Safe(open(url.search, money([gas(real(1).wallet, 5_000_000n), gas(real(2).wallet, 4_000_000n)], {}, [real(1), real(2)])).body.value));
     if (request.method === "POST") return page(422, "Fee masuk", view.renderShell(viewer(), "fee-wallets", html`<h1>Ditolak</h1><input name="amount" value="${new URLSearchParams(body).get("amount")}">`));
     if (params.has("format")) return response.writeHead(200, { "content-type": "application/vnd.ms-excel", "content-disposition": "attachment; filename=salapi.xlsx" }).end("x");
     if (section === "keluar" || !state.signedIn) return page(401, "Masuk", view.renderAdminGate({ status: "signin" }, "https://salapi.app"));
@@ -147,7 +157,10 @@ test("the last click wins, and Baca ulang really reads again", async ({ page, sa
 
 test("a link is asked for once it is rested on, once, and a download or a page that reads again never before the click", async ({ page, salapi }) => {
   const at = async (name: string) => { const box = (await page.getByRole("main").getByRole("link", { name, exact: true }).boundingBox())!; return [box.x + box.width / 2, box.y + box.height / 2] as const; };
-  const month = await at("30 hari"), tip = await at("Tip"), again = await at("Baca ulang"); salapi.asked.length = 0;
+  const month = await at("30 hari"), tip = await at("Tip"), again = await at("Baca ulang"); await settled(page); salapi.asked.length = 0;
+  // Every bar is a link, and a hover is how its amount is read: that asks the server for nothing.
+  for (const bar of await page.locator("#hari a").all()) { await bar.hover(); await page.waitForTimeout(90); }
+  expect(salapi.asked).toEqual([]);
   await page.mouse.move(...month); await page.mouse.move(...tip); await page.mouse.move(5, 5); await page.waitForTimeout(120); expect(salapi.asked).toEqual([]);
   await page.mouse.move(...again); await page.waitForTimeout(150); expect(salapi.asked).toEqual([]);
   await page.mouse.move(...month); await expect.poll(() => salapi.asked).toEqual(["GET /?periode=30-hari"]);
@@ -183,6 +196,40 @@ test("filters apply by themselves, but never a date half typed, and a form that 
   await page.getByRole("link", { name: "Ringkasan" }).first().click(); await expect(page).toHaveURL(/\/$/); await expect(day).toHaveValue(""); await expect(page.getByLabel("Segmen")).toHaveValue("");
   salapi.asked.length = 0; await page.getByLabel("Jumlah").fill("2.5"); await page.getByLabel("Cari").focus(); await page.waitForTimeout(900); expect(salapi.asked).toEqual([]);
   await send.click(); await expect(page.locator("h1")).toHaveText("Ditolak"); await expect(page.locator('main [name="amount"]')).toHaveValue("2.5"); expect(await kept(page)).toBe(false);
+});
+
+test("on the way back a search field says what the list is filtered by, also when it still has the focus", async ({ page }) => {
+  const field = page.getByLabel("Cari");
+  for (const word of ["carlo", "zzz"]) { await field.fill(word); await field.press("Enter"); await expect(page).toHaveURL(new RegExp(`q=${word}$`)); await expect(field).toBeFocused(); await expect(field).toHaveValue(word); }
+  await page.goBack(); await expect(page).toHaveURL(/q=carlo$/); await expect(field).toHaveValue("carlo");
+  await page.goBack(); await expect(page).not.toHaveURL(/q=/); await expect(field).toHaveValue("");
+});
+
+test("a choice about one person that was not saved never lands on the next one", async ({ page }) => {
+  await page.goto(new URL("/?section=gas-fee&who=orang1", page.url()).href); await page.evaluate(() => { (window as unknown as { first: boolean }).first = true; });
+  const form = page.locator("details.mark"); await form.locator("summary").click(); await form.getByLabel("Akun tim").check();
+  const who = page.locator('[name="who"]'); await who.fill("@orang2"); await who.press("Enter");
+  await expect(form).toContainText("@orang2 adalah"); expect(await kept(page)).toBe(true);
+  expect(await form.locator('[name="userId"]').inputValue()).toBe(real(2).user.id); await expect(form.getByLabel("Akun tim")).not.toBeChecked(); await expect(form.getByLabel("Orang asli")).toBeChecked();
+});
+
+test("causes: a reason that could not be saved is put back once, and one that was saved is forgotten", async ({ page, salapi }) => {
+  await page.goto(new URL("/?section=causes", page.url()).href);
+  const row = page.locator("#c-CCAUSE-3"), reason = row.getByLabel(/Alasan/), hold = row.getByRole("button", { name: "Tahan cause" });
+  salapi.saves = false; await row.locator("summary").first().click(); await reason.fill("Foto milik orang lain"); await hold.click();
+  await expect(row.getByRole("status")).toContainText("Belum tersimpan"); await expect(reason).toBeVisible(); await expect(reason).toHaveValue("Foto milik orang lain"); expect(page.url()).not.toContain("Foto");
+  await page.reload(); await expect(reason).toHaveValue("");
+  salapi.saves = true; await reason.fill("Foto milik orang lain"); await hold.click(); await expect(row.getByRole("status")).toContainText("Tersimpan");
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+});
+
+test("causes: more of the list is read on from its first new row, and on a phone the chosen filter is in view", async ({ page }) => {
+  await page.goto(new URL("/?section=causes", page.url()).href);
+  const more = page.getByRole("link", { name: /Tampilkan \d+ lagi/ }); await more.focus(); await page.keyboard.press("Enter");
+  await expect(page.locator(".cz > li")).toHaveCount(48); await expect(more).toHaveCount(0); await expect(page.locator("#c-CCAUSE-41 a.ti")).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto(new URL("/?section=causes&status=beku", page.url()).href);
+  const line = page.getByRole("navigation", { name: "Status" }), chosen = line.locator("[aria-current]"); await expect(chosen).toContainText("Dibekukan");
+  await expect.poll(async () => { const [out, own] = [(await line.boundingBox())!, (await chosen.boundingBox())!]; return own.x >= out.x && own.x + own.width <= out.x + out.width; }).toBe(true);
 });
 
 test("an answer that is no page of the panel is opened by the browser itself", async ({ page, salapi }) => {

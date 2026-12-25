@@ -85,7 +85,7 @@ export function causeV5Step(row: Pick<CauseV5HomeRow, "routeId" | "state" | "don
     : act("withdraw", "Withdraw", `${manage}/withdraw`, row.held === "unread" ? { why: "{amount} is still in this cause.", amount: money.toWithdrawUnits }
     : first && BigInt(money.firstUnits) < BigInt(money.toWithdrawUnits) ? { why: "Ready to withdraw. The first {amount} checks your address.", amount: money.firstUnits }
       : { why: "{amount} is ready to withdraw.", amount: money.toWithdrawUnits }, true);
-  if (money.openUnits !== "0") return act("move", "Move {amount}", manage, { why: "Donors can see the photos. Your fee and tips are open.", amount: money.openUnits });
+  if (money.openUnits !== "0") return act("move", "Move {amount}", manage, { why: row.held === "unread" ? "Donors can see the photos." : "Donors can see the photos. Your fee and tips are open.", amount: money.openUnits });
   if (photos) return wait(REPORT_WAIT, { why: "Someone reported this cause. You can add photos once Salapi has checked it, or after 23 days at the latest." });
   if (state === "Frozen") return wait("Salapi is checking this cause", { why: "Salapi stopped this cause and is checking it." });
   if (state === "Refunding" && row.poolUnits !== "0") return wait("Refunds are open", { why: "Refunds are open. Donors can take back what is left." });

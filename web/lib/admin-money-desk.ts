@@ -4,7 +4,7 @@ import { FEE_WALLETS, type FeeMoveForm, type FeeMoveProblem, type FeeWalletsData
 import type { SponsorLimits } from "./admin-gas-fee.ts";
 import { html, type SafeHtml } from "./admin-html.ts";
 import type { Accounts, FeeLedger, Person, Segment } from "./admin-money.ts";
-import { onlyReal as realOf, wibDay, type Real } from "./admin-users.ts";
+import { onlyReal as realOf, SEGMENT_WORDS, wibDay, type Real } from "./admin-users.ts";
 
 export type MoneyData = {
   /** null, either of them: it could not be read, so no figure is shown and the answer is a 503. */
@@ -42,11 +42,11 @@ export const FLOWS: Record<FlowKey, Flow> = {
     kinds: {
       tip: { label: "Tip", hue: "tip" },
       gift_tip: { label: "Tip saat donasi", hue: "gift" },
-      cause_withdrawal: { label: "Penarikan cause", hue: "cause" },
+      cause_withdrawal: { label: "Fee dari donasi", hue: "cause" },
       cause_refund: { label: "Refund cause", hue: "cause" },
       withdrawal_fee: { label: "Biaya tarik", hue: "etc" },
     },
-    legend: [["tip", "Tip"], ["gift", "Tip saat donasi"], ["cause", "Penarikan cause"], ["etc", "Biaya tarik"]],
+    legend: [["tip", "Tip"], ["gift", "Tip saat donasi"], ["cause", "Fee dari donasi"], ["etc", "Biaya tarik"]],
   },
   gas: {
     section: "gas-fee", unit: "XLM", name: "Gas fee", heads: ["Untuk siapa", "Saat apa", "Dibayar dari"],
@@ -69,12 +69,18 @@ export const FLOWS: Record<FlowKey, Flow> = {
     legend: [["donate", "Donasi"], ["user", "Username"], ["etc", "Lainnya"]],
   },
 };
+/** The acts the gas drawing names. The others share one line: a dozen thin streams say less than their sum. */
+export const GAS_NAMED = ["donate", "claim_username", "vault_gift"];
 export const FEE_ENDS: Record<string, End> = Object.fromEntries(FEE_WALLETS.map(({ id, label, address, about, owner }) => [id, { label, address, about, owner }]));
 /** How a row that is not counted is named. Real accounts carry no label. */
-export const SEGMENT: Record<Segment, string> = { real: "orang asli", team: "akun tim", qa: "akun tes", simulation: "akun simulasi", load_test: "akun load test", salapi: "Salapi", unknown: "tanpa akun" };
-export const SEGMENT_HEAD: Record<Segment, string> = { real: "Orang asli", team: "Tim", qa: "Akun tes", simulation: "Simulasi", load_test: "Load test", salapi: "Salapi", unknown: "Tanpa akun" };
-/** Acts that move no money: the others without an amount say it was not recorded. */
-export const NO_VALUE = new Set(["claim_username", "open_account", "trustline", "create_cause", "post_proof", "cause_setting", "other"]);
+export const SEGMENT: Record<Segment, string> = { ...SEGMENT_WORDS, salapi: "Salapi", unknown: "tanpa akun" };
+export const SEGMENT_HEAD: Record<Segment, string> = { real: "Orang asli", team: "Tim", qa: "Akun tes", simulation: "Simulasi", load_test: "Uji beban", salapi: "Salapi", unknown: "Tanpa akun" };
+/** Acts that move no money. */
+const NO_VALUE = new Set(["claim_username", "open_account", "trustline", "create_cause", "post_proof", "cause_setting", "other"]);
+/** Acts whose USDC is always copied (AMOUNT_AT in lib/server/feeLedger.ts): one without it moved none. */
+const ALWAYS = new Set(["donate", "tip", "send", "vault_gift"]);
+/** Why there is no amount beside this act. `paid`: a fee came out of it, so it did go through. */
+export const noValue = (kind: string, paid: boolean) => NO_VALUE.has(kind) ? "tanpa nilai" : !paid && ALWAYS.has(kind) ? "gagal atau bukan USDC" : "tidak tercatat";
 export const EXPLORER = "https://stellar.expert/explorer/testnet";
 /** Transactions on one page of the history. */
 export const PAGE = 100;
@@ -105,6 +111,13 @@ export function rounded(units: bigint): string {
   const step = 10n ** BigInt(7 - head.split(",")[1].length);
   const near = split((units + step / 2n) / step * step)[0];
   return near.includes(",") ? near : `${near},00`;
+}
+/** What stands on a bar, short enough for its width: "5,7 jt", "12,3 rb", no decimals from a hundred up. Its tip has the exact amount. */
+export function onBar(units: bigint): string {
+  const one = 10_000_000n;
+  if (units < 10_000n * one) return units < 100n * one ? rounded(units) : int((units + one / 2n) / one);
+  const [step, word] = units < 999_950n * one ? [1_000n * one, "rb"] : [1_000_000n * one, "jt"], tenths = (units * 10n + step / 2n) / step;
+  return `${tenths < 1_000n && tenths % 10n ? `${tenths / 10n},${tenths % 10n}` : int((tenths + 5n) / 10n)} ${word}`;
 }
 export const DAY = 86_400_000;
 export const dayMs = (day: string) => Date.parse(`${day}T00:00:00Z`), msDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -161,7 +174,7 @@ export type Desk = {
   rows: Record<FlowKey, readonly MoneyRow[]>; ends: Record<FlowKey, Record<string, End>>; held: Record<string, Held>;
   /** Not proven complete: new rows could not be read, or a wallet does not match Stellar. */
   partial: Record<FlowKey, boolean>;
-  /** The last stored day, when a wallet moved after it and that could not be read: the days since are not known to be zero. */
+  /** The last stored day, when a wallet moved after it and that could not be read, or was not asked yet: the days since are not known to be zero. */
   seen: Record<FlowKey, string | null>;
 };
 
@@ -199,8 +212,10 @@ export function deskOf(data: MoneyData, ledger: FeeLedger, accounts: Accounts): 
     const account = ledger.accounts.find(item => item.address === end.address), mine = ledger.rows.filter(row => row.account === end.address);
     return [id, { held: account?.held ?? null, gap: account?.gap ?? null, moved: mine.length > 0, other: mine.reduce((total, row) => row.kind === "other" ? total + row.units : total, 0n) }];
   }));
-  const gapped = (flow: FlowKey) => Object.keys(ends[flow]).some(id => held[id].gap !== 0n), partial = (flow: FlowKey) => !ledger.caughtUp || gapped(flow);
-  const today = wibDay(data.now.toISOString()), seen = (flow: FlowKey) => {
+  const today = wibDay(data.now.toISOString()), upTo = wibDay(ledger.readAt), behind = ledger.stored && upTo < today ? upTo : null;
+  const gapped = (flow: FlowKey) => Object.keys(ends[flow]).some(id => held[id].gap !== 0n), partial = (flow: FlowKey) => !ledger.caughtUp || gapped(flow) || behind !== null;
+  const seen = (flow: FlowKey) => {
+    if (behind) return behind;
     const last = !ledger.caughtUp && gapped(flow) && sorted.findLast(({ row }) => feeEnd.has(row.account) === (flow === "fees")), day = last ? wibDay(last.row.at) : today;
     return day < today ? day : null;
   };

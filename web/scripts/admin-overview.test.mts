@@ -54,7 +54,7 @@ test("the fee a donation will bring: each contract's own share, rounded down per
   const half = due([give(USDC), give(USDC, { contractId: "CNEW" })]); assert.equal(figure(half, "ov-due"), "0,02 USDC"); assert.match(tile(half, "ov-due"), /Perkiraan fee dari donasi .*sebagian mungkin sudah masuk\. 1 donasi belum ikut\./);
   for (const none of [due([give(USDC, { contractId: "CNEW" })]), due([give(USDC)], { feeBps: undefined })]) { assert.equal(figure(none, "ov-due"), "?"); assert.match(tile(none, "ov-due"), /belum diketahui/); }
   // A failed transaction, or one in XLM, has no amount: it is no donation in the figures, and says so in the history.
-  const lost = due([give(USDC), give(0n, { amountUnits: null })]); assert.match(tile(lost, "ov-donasi"), /1 donasi dari 1 orang/); assert.ok(lines(open("jenis=donasi", data([give(0n, { amountUnits: null })]))).every(line => /tidak tercatat/.test(line)));
+  const lost = due([give(USDC), give(0n, { amountUnits: null })]); assert.match(tile(lost, "ov-donasi"), /1 donasi dari 1 orang/); assert.ok(lines(open("jenis=donasi", data([give(0n, { amountUnits: null })]))).every(line => /gagal atau bukan USDC/.test(line)));
 });
 
 test("a period cuts the figures, the history and the drawings; a day is one click on its bar, and off again", () => {
@@ -70,21 +70,22 @@ test("a period cuts the figures, the history and the drawings; a day is one clic
   assert.ok(links(day).some(link => link.startsWith("/?section=gas-fee&") && link.includes("from=2026-12-19&to=2026-12-19")), "the drawing's links keep the day");
   for (const bad of ["hari=2026-02-31", "hari=2026-13", "hari=2027-01-01", "hari=x", "ukuran=apa", "jenis=__proto__"]) assert.equal(show(bad).main, show("").main, bad);
   // Longer than 45 days: a bar per month.
-  const long = data([...rows, give(7n * USDC, { at: "2026-10-31T18:00:00Z" }), give(9n * USDC, { at: "2026-10-31T16:00:00Z" })]), months = open("periode=semua", long);
+  const long = data([...rows, give(7n * USDC, { at: "2026-10-31T18:00:00Z" }), give(9n * USDC, { at: "2026-10-31T16:00:00Z" })]), months = open("periode=semua&ukuran=donasi", long);
   assert.deepEqual(days(months).map(({ tip }) => tip), ["Okt 2026: 9 USDC", "Nov 2026: 107 USDC", "Des 2026: 15 USDC"], "the month is the one in WIB"); assert.equal(figure(open(days(months)[1].link.slice(2), long), "ov-donasi"), "107 USDC");
 });
 
 test("the wallets: the XLM left and how long, the fee wallets, and a team member's own one out of the sum", () => {
   const day = 1_000_000_000n, rows = [row({ account: SPONSOR, kind: "other", units: 101n * day, at: at("01") }), ...["19", "20", "21", "22", "23", "24", "25"].map((d, i) => gas(i % 2 ? CAST.team.wallet : me, day, { at: at(d, "02") })),
     row({ account: MAIN, units: 30n, payerWallet: me }), row({ account: SECOND, units: 4n, payerWallet: me }), row({ account: FORMER, units: 500n, payerWallet: me })];
-  const page = open("", data(rows, { limits: undefined })), card = bare(cut(page, 'class="ov-hold"', "</section>"));
-  assert.equal(figure(page, "ov-sisa"), "9.400 XLM"); assert.match(card, /Cukup untuk sekitar 94 hari\. Rata-rata 100 XLM terpakai per hari/, "team accounts spend it too");
+  // The balance was not asked: worked out from the rows, less the wallet's own reserve and the floor where the sponsor stops.
+  const page = open("", data(rows, { limits: { ...LIMITS, account: null } })), card = bare(cut(page, 'class="ov-hold"', "</section>"));
+  assert.equal(figure(page, "ov-sisa"), "9.400 XLM"); assert.match(card, /Cukup untuk sekitar 92 hari\. Rata-rata 100 XLM terpakai per hari/, "team accounts spend it too");
   assert.equal(figure(page, "ov-simpan"), "0,0000034 USDC"); assert.match(card, /Lama .*Milik anggota tim, tidak ikut dijumlah\. 0,00005 USDC/); assert.match(card, /Semua isi wallet cocok dengan Stellar/);
   for (const address of [SPONSOR, MAIN, SECOND, FORMER]) { assert.ok(page.main.includes(`data-copy="${address}"`)); assert.ok(links(page).includes(`https://stellar.expert/explorer/testnet/account/${address}`)); }
   // With the sponsor's limits: only what it may still spend above its floor.
   assert.match(bare(open("", data(rows, { limits: LIMITS })).main), /sekitar 97 hari/);
   // Nobody asked Stellar: the stored sum is shown, the tick is not.
-  const stored = open("", data(rows, { ledger: ledger(rows, { stored: true }) })); assert.match(bare(stored.main), /Angka tersimpan, sedang disegarkan/); assert.doesNotMatch(stored.main, /cocok dengan Stellar/); assert.match(stored.body.value, /data-live="\/\?fresh=1"/);
+  const stored = open("", data(rows, { ledger: ledger(rows, { stored: true }) })); assert.match(bare(stored.main), /Angka tersimpan, disegarkan/); assert.doesNotMatch(stored.main, /cocok dengan Stellar/); assert.match(stored.body.value, /data-live="\/\?fresh=1"/);
 });
 
 test("Horizon down or a ledger not read to the end: the least it can be, or not read yet, never a zero", () => {
@@ -94,7 +95,7 @@ test("Horizon down or a ledger not read to the end: the least it can be, or not 
   assert.equal(days(some).filter(day => /belum terbaca, bukan nol/.test(day.tip)).length, 5, "21 to 25 December"); assert.equal(days(open("periode=7-hari&ukuran=tip", blind([...seven(), row({ payerWallet: CAST.team.wallet, at: at("21") })]))).filter(day => /belum terbaca, bukan nol/.test(day.tip)).length, 5, "read up to the 21st, with nothing found on that day"); assert.match(text, /Hari sesudah 20 Des belum terbaca, bukan nol\./);
   const none = open("", blind(seven().filter(item => item.payerWallet !== me)));
   for (const key of ["ov-fee", "ov-due", "ov-donasi", "ov-gas"]) { assert.equal(figure(none, key), "?", key); assert.match(tile(none, key), /Belum terbaca, bukan nol/, key); }
-  assert.match(bare(none.main), /Donasi belum terbaca\. .*Transaksi yang cocok belum terbaca/); assert.doesNotMatch(bare(none.main), /Semua 0/); assert.doesNotMatch(bare(none.main), /[Tt]idak ada (?:transaksi|fee|gas|donasi)/);
+  assert.match(bare(none.main), /Pendapatan belum terbaca\. .*Transaksi yang cocok belum terbaca/); assert.doesNotMatch(bare(none.main), /Semua 0/); assert.doesNotMatch(bare(none.main), /[Tt]idak ada (?:transaksi|fee|gas|donasi)/);
   // Read to the end, the same rows are a zero.
   const zero = open("", data(seven().filter(item => item.payerWallet !== me), { feeBps: bps })); assert.equal(figure(zero, "ov-fee"), "0 USDC"); assert.match(bare(zero.main), /Tidak ada transaksi orang asli yang cocok/);
 });
@@ -112,5 +113,5 @@ test("the history: 200 at most with the whole sum, a search that is escaped, and
 test("every measure keeps the same days, so the bars move and not the axis", () => {
   const rows = [give(5n * USDC, { at: at("10"), tipUnits: USDC }), row({ units: 200_000n, amountUnits: 10n * USDC, payerWallet: me, at: at("20") }), row({ account: SECOND, kind: "cause_withdrawal", units: 7n, amountUnits: 350n, payerWallet: me, at: at("20") })], tips = (measure: string) => days(open(`periode=semua&ukuran=${measure}`, data(rows)));
   for (const measure of ["pendapatan", "donasi", "tip", "gas"]) assert.equal(tips(measure).length, 16, measure);
-  assert.match(tips("pendapatan")[10].tip, /^Minggu, 20 Desember: 0,0200007 USDC \(Donasi yang dicairkan 0,0000007, Tip langsung 0,02\)$/); assert.match(tips("tip")[0].tip, /: 1 USDC$/); assert.match(tips("tip")[10].tip, /: 10 USDC$/); assert.match(tips("donasi")[10].tip, /tidak ada donasi$/);
+  assert.match(tips("pendapatan")[10].tip, /^Minggu, 20 Desember: 0,0200007 USDC \(Fee dari donasi 0,0000007, Tip langsung 0,02\)$/); assert.match(tips("tip")[0].tip, /: 1 USDC$/); assert.match(tips("tip")[10].tip, /: 10 USDC$/); assert.match(tips("donasi")[10].tip, /tidak ada donasi$/);
 });

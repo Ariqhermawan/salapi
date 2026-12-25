@@ -1,12 +1,11 @@
 // Ringkasan, the admin panel's first page (admin.salapi.app/): what came in, what was given and what it cost over a period,
 // day by day, what Salapi's wallets hold now, and every transaction behind it. One choice of period (`periode`), or one day
 // of it (`hari`), cuts the figures, the history and the drawings. Real people only, except where a line says otherwise.
-import { runwayDays } from "./admin-gas-fee.ts";
 import { html, SafeHtml } from "./admin-html.ts";
-import { type Bar, bars, choices, explorer, fig, type Period, periodDays, periodOf, PERIODS, scrollRows, tiles } from "./admin-kit.ts";
-import { CLEAR, CLOCK, DAY, dayFormat, dayMs, type Desk, FEE_ENDS, type FlowKey, FLOWS, href, type Hue, inCut, int, month, msDay, onlyReal, people, type Query, type RealRow, rounded, short, span, sum, text, UNREAD } from "./admin-money-desk.ts";
+import { type Bar, bars, choices, daySteps, explorer, fig, type Period, periodDays, periodOf, PERIODS, scrollRows, tiles } from "./admin-kit.ts";
+import { CLEAR, CLOCK, DAY, dayFormat, dayMs, type Desk, FEE_ENDS, type FlowKey, FLOWS, GAS_NAMED, href, type Hue, inCut, int, month, msDay, noValue, onBar, onlyReal, people, type Query, type RealRow, rounded, short, span, sum, text, UNREAD } from "./admin-money-desk.ts";
 import { flow } from "./admin-money-flow.ts";
-import { did, figure, heldMoney, isOut, outWords, personLink, stamp, unfinished, wallet } from "./admin-money-view.ts";
+import { checking, did, figure, forDays, heldMoney, isOut, lent, nearly, outWords, personLink, runway, stamp, unfinished, wallet } from "./admin-money-view.ts";
 import { accountSegment, dailySignups, onlyReal as realOf } from "./admin-users.ts";
 
 const MEASURES = [["pendapatan", "Pendapatan", "USDC"], ["donasi", "Donasi", "USDC"], ["tip", "Tip", "USDC"], ["gas", "Gas fee", "XLM"]] as const;
@@ -15,11 +14,9 @@ type Measure = (typeof MEASURES)[number][0];
 type KindKey = (typeof KINDS)[number][0];
 /** `day`: one WIB day, or one month ("2026-11") where the chart has a bar per month. */
 type View = { period: Period; day: string; measure: Measure; kind: KindKey; who: string };
-const USUAL: View = { period: "30-hari", day: "", measure: "donasi", kind: "semua", who: "" };
+const USUAL: View = { period: "30-hari", day: "", measure: "pendapatan", kind: "semua", who: "" };
 const NAMES: Record<keyof View, string> = { period: "periode", day: "hari", measure: "ukuran", kind: "jenis", who: "cari" };
 const LISTED = 200, BY_MONTH = 45;
-/** What the network holds back for each entry the sponsor opens (a wallet is two, a USDC line one), for when its limits were not read. */
-const RESERVE = 5_000_000n;
 
 /** Whatever does not fit is dropped, never an error page. */
 function viewOf(params: URLSearchParams, today: string): View {
@@ -45,7 +42,7 @@ export function actsOf(D: Desk): Act[] {
     const known = map.get(row.hash);
     map.set(row.hash, { hash: row.hash, at: row.at, day: row.day, gas: known?.gas ?? null, row: known?.row.kind === "donate" ? known.row : row, fee: (known?.fee ?? 0n) + row.u, donated: known?.donated ?? row.gift, tipped: known?.tipped ?? (isTip(row) ? row.value : null) });
   }
-  // Rounded down for each donation, as the contract does.
+  // An estimate, rounded down: a contract may round its share of one donation a unit differently.
   return [...map.values()].map(act => { const bps = D.data.feeBps?.get(contract.get(act.hash) ?? ""); return { ...act, due: act.donated === null || bps === undefined ? null : act.donated * BigInt(bps) / 10_000n }; }).sort((a, b) => b.at - a.at);
 }
 /** An amount in a sentence: the digits that say something, the exact one on hover. */
@@ -67,16 +64,13 @@ function slotsOf(view: View, first: string, today: string): Slot[] {
   const n = Math.max(7, days);
   return Array.from({ length: n }, (_, i) => { const day = msDay(dayMs(today) - (n - 1 - i) * DAY); return { key: day, label: n > 12 ? String(Number(day.slice(8))) : `${weekday(day)} ${Number(day.slice(8))}`, name: full(day) }; });
 }
-/** What stands on a bar: no decimals where they no longer say anything. */
-const onBar = (units: bigint) => units >= 1_000_000_000n ? int((units + 5_000_000n) / 10_000_000n) : rounded(units);
-
 function perDay(D: Desk, view: View, acts: readonly Act[]): SafeHtml {
   const [, name, unit] = MEASURES.find(([id]) => id === view.measure)!, key: FlowKey = view.measure === "pendapatan" || view.measure === "tip" ? "fees" : "gas", seen = D.seen[key];
   const ofRows = (flow: FlowKey): Point[] => onlyReal(D.rows[flow]).map(row => ({ day: row.day, u: row.u, hue: FLOWS[flow].kinds[row.kind].hue }));
   const points: Point[] = view.measure === "pendapatan" ? ofRows("fees") : view.measure === "gas" ? ofRows("gas")
     : acts.flatMap(act => { const u = view.measure === "donasi" ? act.donated : act.tipped; return u ? [{ day: act.day, u, hue: view.measure === "donasi" ? "donate" : act.row.kind === "tip" ? "tip" : "gift" }] : []; });
   const legend: readonly (readonly [Hue, string])[] = view.measure === "donasi" ? [["donate", "Donasi"]] : view.measure === "tip" ? [["tip", "Tip langsung"], ["gift", "Tip saat donasi"]] : key === "gas" ? FLOWS.gas.legend
-    : [["cause", "Donasi yang dicairkan"], ["tip", "Tip langsung"], ["gift", "Tip saat donasi"], ["etc", "Biaya tarik"]];
+    : [["cause", "Fee dari donasi"], ["tip", "Tip langsung"], ["gift", "Tip saat donasi"], ["etc", "Biaya tarik"]];
   // One start for every measure, so that changing the measure moves the bars and not the days.
   const first = acts.at(-1)?.day ?? D.today, slots = slotsOf(view, first, D.today), marked = view.day || (view.period === "hari-ini" || view.period === "kemarin" ? periodDays(view.period, D.today).to : "");
   const list = slots.map((slot): Bar => {
@@ -95,24 +89,21 @@ function perDay(D: Desk, view: View, acts: readonly Act[]): SafeHtml {
 }
 
 // ---------- what the wallets hold ----------
-/** How long the XLM lasts at the last seven days' pace: everyone's, because every kind of account spends it. */
 function lasting(D: Desk): SafeHtml | string {
-  const { held } = D.held.sponsor, { limits } = D.data, account = limits?.account && limits.account !== "missing" ? limits.account : null, rows = D.rows.gas;
-  if (held === null || D.partial.gas) return "Berapa hari cukupnya belum bisa dihitung, catatannya belum lengkap.";
-  const reserve = account?.baseReserveStroops ?? RESERVE, deposits = (list: typeof rows) => list.reduce((n, row) => n + (row.kind === "open_account" ? 2n : row.kind === "trustline" ? 1n : 0n), 0n) * reserve;
-  const week = rows.filter(row => row.at >= D.now.getTime() - 7 * DAY), used = sum(week) + deposits(week), free = account && limits ? account.availableStroops - limits.floorStroops : held - deposits(rows), days = runwayDays(free, used);
-  return days === null ? "Tidak terpakai dalam 7 hari terakhir." : html`Cukup untuk <b>${days > 365n ? "lebih dari setahun" : `sekitar ${int(days)} hari`}</b>. Rata-rata ${rounded(used / 7n)} XLM terpakai per hari dalam 7 hari terakhir.`;
+  const left = runway(D);
+  if (!left) return "Berapa hari cukupnya belum bisa dihitung, catatannya belum lengkap.";
+  return left.days === null ? "Tidak terpakai dalam 7 hari terakhir." : html`Cukup untuk <b>${forDays(left.days)}</b>. Rata-rata ${rounded(left.perDay)} XLM terpakai per hari dalam 7 hari terakhir.`;
 }
 function wallets(D: Desk): SafeHtml {
   const { sponsor } = D.ends.gas, gas = D.held.sponsor.held, ends = Object.entries(FEE_ENDS), own = ends.filter(([, end]) => !end.owner), all = own.some(([id]) => D.held[id].held === null) ? null : total(own.map(([id]) => D.held[id].held));
-  const missing = html`<p class="ov-un">${UNREAD[0].toUpperCase() + UNREAD.slice(1)}</p>`, checked = ends.concat([["sponsor", sponsor]]).every(([id]) => D.held[id].gap === 0n) && !D.data.ledger?.stored;
+  const missing = html`<p class="ov-un">${UNREAD[0].toUpperCase() + UNREAD.slice(1)}</p>`, checked = ends.concat([["sponsor", sponsor]]).every(([id]) => D.held[id].gap === 0n), stored = D.data.ledger?.stored;
   return html`<section class="ov-hold" aria-label="Isi wallet Salapi sekarang">
     <div class="card spot ov-gas"><h2>Sisa XLM untuk gas fee</h2>${gas === null ? missing : fig("ov-sisa", rounded(gas), { unit: "XLM", title: `${text(gas)} XLM` })}<p>${lasting(D)}</p>
       <p class="ov-at">${wallet(sponsor)}</p></div>
     <div class="card ov-fees"><div class="bar"><h2>Fee yang tersimpan</h2><a class="more" href="/?section=fee-wallets#pindah">Pindahkan uang →</a></div>
       ${all === null ? missing : fig("ov-simpan", rounded(all), { unit: "USDC", title: `${text(all)} USDC` })}
       <ul>${ends.map(([id, end]) => html`<li${end.owner && html` class="alien"`}><span>${wallet(end)}${end.owner && html`<small class="own">Milik ${end.owner}, tidak ikut dijumlah.</small>`}</span>${heldMoney(D.held[id].held, "USDC")}</li>`)}</ul></div>
-    ${checked && html`<p class="ok"><span aria-hidden="true">✓</span> Semua isi wallet cocok dengan Stellar.</p>`}</section>`;
+    ${stored ? html`<p class="ok">Isi wallet ${checking}.</p>` : checked && html`<p class="ok"><span aria-hidden="true">✓</span> Semua isi wallet cocok dengan Stellar.</p>`}</section>`;
 }
 
 // ---------- history ----------
@@ -120,14 +111,15 @@ const HAS: Record<KindKey, (act: Act) => boolean> = {
   semua: () => true, donasi: act => act.donated !== null || act.row.kind === "donate", tip: act => act.tipped !== null || isTip(act.row), fee: act => act.fee !== null, gas: act => act.gas !== null,
 };
 /** What they did, with what it was worth. */
-function doing({ row, donated, tipped }: Act): SafeHtml {
+function doing({ row, donated, tipped, fee }: Act): SafeHtml {
   const cause = row.cause ? html`<cite>${row.cause}</cite>` : "cause";
   if (donated) return html`Donasi <b>${text(donated)} USDC</b> ke ${cause}${tipped && html`, ditambah tip ${text(tipped)} USDC`}`;
+  if (row.kind === "donate") return html`Donasi ke ${cause}, ${noValue(row.kind, fee !== null)}`;
   return row.kind === "tip" && tipped ? html`Memberi tip <b>${text(tipped)} USDC</b>${row.to && html` ke <b>${row.to}</b>`}` : did(row);
 }
 /** The figure at the end of a line: what the chosen kind is about, and under it what that meant for Salapi. */
-function worth({ donated, tipped, fee, gas, due }: Act, kind: KindKey): SafeHtml {
-  const came = fee !== null && html`<b class="in">+${about(fee, "USDC")}</b>`, cost = gas !== null && html`−${about(gas, "XLM")}`, of = (units: bigint | null) => units ? html`<b>${about(units, "USDC")}</b>` : html`<span class="muted">tidak tercatat</span>`;
+function worth({ row, donated, tipped, fee, gas, due }: Act, kind: KindKey): SafeHtml {
+  const none = html`<span class="muted">${noValue(row.kind, fee !== null)}</span>`, came = fee !== null && html`<b class="in">+${about(fee, "USDC")}</b>`, cost = gas !== null && html`−${about(gas, "XLM")}`, of = (units: bigint | null) => units ? html`<b>${about(units, "USDC")}</b>` : none;
   if (kind === "donasi") return html`${of(donated)}${due !== null && html`<small>perkiraan fee ${about(due, "USDC")}</small>`}`;
   if (kind === "tip") return html`${of(tipped)}${fee !== null && html`<small>fee +${about(fee, "USDC")}</small>`}`;
   return kind === "gas" || !came ? html`<b>${cost}</b>` : html`${came}${kind === "semua" && cost && html`<small>gas fee ${cost}</small>`}`;
@@ -147,28 +139,30 @@ function history(D: Desk, view: View, inTime: readonly Act[], base: Query, out: 
 
 export function overview(D: Desk, q: Query, params = new URLSearchParams()): SafeHtml {
   const view = viewOf(params, D.today), clear: Query = { ...q, ...CLEAR, by: "hari", page: 1 };
-  const cut = !view.day ? periodDays(view.period, D.today) : view.day.length === 7 ? { from: `${view.day}-01`, to: msDay(Date.UTC(Number(view.day.slice(0, 4)), Number(view.day.slice(5)), 0)) } : { from: view.day, to: view.day };
+  const cut = !view.day ? periodDays(view.period, D.today) : view.day.length === 7 ? { from: `${view.day}-01`, to: view.day === D.today.slice(0, 7) ? D.today : msDay(Date.UTC(Number(view.day.slice(0, 4)), Number(view.day.slice(5)), 0)) } : { from: view.day, to: view.day };
   const base: Query = { ...clear, ...cut }, within = inCut(base), acts = actsOf(D), inTime = acts.filter(within), fees = onlyReal(D.rows.fees).filter(within), gas = onlyReal(D.rows.gas).filter(within);
   const given = inTime.filter(act => act.donated), known = given.filter(act => act.due !== null), donors = new Set(given.map(act => act.row.pid)).size, out = [...D.rows.fees, ...D.rows.gas].filter(isOut).filter(within);
-  const from = (...kinds: string[]) => sum(fees.filter(row => kinds.includes(row.kind)));
+  const from = (...kinds: string[]) => nearly(sum(fees.filter(row => kinds.includes(row.kind))), "USDC");
+  // A donation leaves a trace here when Salapi paid its network fee, or when a tip came with it.
+  const paidSince = D.rows.gas[0]?.day, early = given.length > 0 && paidSince && (!cut.from || cut.from < paidSince) && ` Yang tercatat: gas fee-nya dibayar Salapi (sejak ${short(paidSince)}) atau disertai tip.`;
   const signups = dailySignups(realOf(D.accounts.users, accountSegment), D.now, 7);
   const drawing = (key: FlowKey, rows: readonly RealRow[], title: string, how: string, options: Parameters<typeof flow>[4]) => html`<section class="card desk" aria-labelledby="ov-${key}"><div class="bar"><h2 id="ov-${key}">${title}</h2><a class="more" href="${href(base, { key })}">Buka ${FLOWS[key].name.toLowerCase()} →</a></div>
       ${rows.length ? html`<p class="quiet">${how}</p>${flow(D, key, rows, base, options)}` : html`<p class="none">${D.partial[key] ? `${FLOWS[key].name} orang asli ${UNREAD}` : `Tidak ada ${FLOWS[key].name.toLowerCase()} orang asli di periode ini`}.</p>`}</section>`;
   return html`<style>${new SafeHtml(LOOK)}</style><header class="top"><div><h1>Ringkasan</h1>${stamp(D, goTo(view), " 1 USDC dihitung 1 USD.")}</div>
-      ${choices("Periode", [...PERIODS.map(([id, label]) => ({ label, href: goTo(view, { period: id, day: "" }), on: !view.day && id === view.period })), ...(view.day ? [{ label: `${view.day.length === 7 ? month(cut.from) : short(view.day)} ×`, href: goTo(view, { day: "" }), on: true }] : [])])}</header>
+      <div class="whens">${choices("Periode", [...PERIODS.map(([id, label]) => ({ label, href: goTo(view, { period: id, day: "" }), on: !view.day && id === view.period })), ...(view.day ? [{ label: `${view.day.length === 7 ? month(cut.from) : short(view.day)} ×`, href: goTo(view, { day: "" }), on: true }] : [])])}${cut.from && cut.from === cut.to && daySteps(cut.from, acts.at(-1)?.day ?? D.today, D.today, day => goTo(view, { day, period: view.period === "semua" ? "semua" : (["7-hari", "30-hari"] as const).find(id => (id !== "7-hari" || view.period !== "30-hari") && day >= periodDays(id, D.today).from) ?? "semua" }), short)}</div></header>
     ${(D.partial.fees || D.partial.gas) && unfinished(D, D.partial.gas ? "gas" : "fees", clear)}
     <div class="ov-figs">${tiles(cut.from ? `Angka ${span(cut.from, cut.to)}` : "Angka sejak awal", [
-      figure(D, "fees", fees, { key: "ov-fee", label: "Pendapatan Salapi", unit: "USDC", tone: "green", note: `Dari donasi ${rounded(from("cause_withdrawal", "cause_refund"))}, dari tip ${rounded(from("tip", "gift_tip"))}, biaya tarik ${rounded(from("withdrawal_fee"))}.` }, sum(fees)),
+      figure(D, "fees", fees, { key: "ov-fee", label: "Pendapatan Salapi", unit: "USDC", tone: "green", note: html`Dari donasi ${from("cause_withdrawal", "cause_refund")}, dari tip ${from("tip", "gift_tip")}, biaya tarik ${from("withdrawal_fee")}.${lent(fees)}` }, sum(fees)),
       given.length && !known.length ? { key: "ov-due", label: "Perkiraan fee dari donasi", text: "?", unit: "USDC", note: "Persentase fee kontraknya belum diketahui." }
         : figure(D, "gas", known, { key: "ov-due", label: "Perkiraan fee dari donasi", unit: "USDC", note: given.length ? `Masuk saat penggalang mencairkan, sebagian mungkin sudah masuk.${known.length < given.length ? ` ${int(given.length - known.length)} donasi belum ikut.` : ""}` : "" }, total(known.map(act => act.due))),
-      figure(D, "gas", given, { key: "ov-donasi", label: "Donasi lewat Salapi", unit: "USDC", note: given.length ? `${int(given.length)} donasi dari ${int(donors)} orang.` : "Tidak ada donasi di periode ini." }, total(given.map(act => act.donated))),
+      figure(D, "gas", given, { key: "ov-donasi", label: "Donasi lewat Salapi", unit: "USDC", note: given.length ? `${int(given.length)} donasi dari ${int(donors)} orang.${early || ""}` : "Tidak ada donasi di periode ini." }, total(given.map(act => act.donated))),
       figure(D, "gas", gas, { key: "ov-gas", label: "Gas fee dibayar", unit: "XLM", note: gas.length ? `${int(gas.length)} transaksi, untuk ${int(people(gas))} orang.` : "Tidak ada yang dibayar di periode ini." }, sum(gas)),
     ])}<p class="ov-new"><a href="/?section=users#baru">Pendaftar baru hari ini: ${fig("ov-baru", int(signups.at(-1)!.count))} <span>(${int(signups.reduce((n, day) => n + day.count, 0))} dalam 7 hari)</span> →</a></p></div>
     ${perDay(D, view, acts)}
     ${wallets(D)}
     ${history(D, view, inTime, clear, out.length ? ` Tidak ikut: ${outWords(out)}.` : "")}
     ${drawing("fees", fees, "Dari mana fee datang", "Baca dari kiri: siapa yang membayar, lewat apa, lalu masuk ke wallet mana. Makin tebal, makin besar.", { budget: 84, top: 4 })}
-    ${drawing("gas", gas, "Ke mana gas fee pergi", "Baca dari kanan: wallet gas membayar, saat orang melakukan apa, lalu untuk siapa. Makin tebal, makin besar.", { budget: 132, top: 5, fold: ["donate", "claim_username", "vault_gift"] })}`;
+    ${drawing("gas", gas, "Ke mana gas fee pergi", "Baca dari kanan: wallet gas membayar, saat orang melakukan apa, lalu untuk siapa. Makin tebal, makin besar.", { budget: 132, top: 5, fold: GAS_NAMED })}`;
 }
 
 // On top of the kit's styles (lib/admin-kit.ts) and the money pages' (lib/admin-money-view.ts).

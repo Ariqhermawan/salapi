@@ -31,6 +31,10 @@ export async function causeHeld(contractId: string, campaignId: string | bigint)
   return data[0]?.action === "hold";
 }
 
+/** The last question before a saved payment is sent: an admin may have held the cause since Confirm asked. null: it may go. */
+export const stoppedNow = (contractId: string, campaignId: string | bigint): Promise<"held" | "hold_unread" | null> =>
+  causeHeld(contractId, campaignId).then(held => held ? "held" : null, () => "hold_unread");
+
 /** Throws what people read when this cause is held, or when nobody can say. */
 export async function refuseHeldCause(contractId: string, campaignId: string | bigint): Promise<void> {
   if (await causeHeld(contractId, campaignId)) throw new Error(CAUSE_HELD);
@@ -50,23 +54,33 @@ export async function listedPage<C extends { id: string; paused: boolean }, P ex
   }) } };
 }
 
-/** The form's four fields, each exactly once and nothing else. Null: not a form this panel sent. */
-export function parseCauseControl(fields: URLSearchParams): { contractId: string; campaignId: string; action: ControlAction; reason: string } | null {
-  const contractId = fields.get("contract") ?? "", campaignId = fields.get("campaign") ?? "", action = CONTROL_ACTIONS.find(item => item === fields.get("action")), reason = (fields.get("reason") ?? "").trim();
-  return action && [...fields.keys()].sort().join() === "action,campaign,contract,reason" && /^C[A-Z2-7]{55}$/.test(contractId) && /^[1-9]\d{0,17}$/.test(campaignId) && reason.length <= 300
-    ? { contractId, campaignId, action, reason } : null;
+/** Characters as the database counts them (`char_length`): an emoji is one. */
+const letters = (text: string) => [...text].length;
+type Asked = { contractId: string; campaignId: string; action: ControlAction; reason: string;
+  /** The hold (or hide) that stood when the form was drawn, as its row's id; 0 for none. */
+  step: number };
+/** The form's five fields, each exactly once and nothing else. Null: not a form this panel sent. */
+export function parseCauseControl(fields: URLSearchParams): Asked | null {
+  const contractId = fields.get("contract") ?? "", campaignId = fields.get("campaign") ?? "", action = CONTROL_ACTIONS.find(item => item === fields.get("action")), reason = (fields.get("reason") ?? "").trim(), step = fields.get("step") ?? "";
+  return action && [...fields.keys()].sort().join() === "action,campaign,contract,reason,step" && /^C[A-Z2-7]{55}$/.test(contractId) && /^[1-9]\d{0,17}$/.test(campaignId) && /^\d{1,15}$/.test(step) && letters(reason) <= 300
+    ? { contractId, campaignId, action, reason, step: Number(step) } : null;
 }
 
-/** Writes one step. "same": it already stood that way, so nothing is written. The admin route checks its gate before this. */
-export async function addCauseControl({ contractId, campaignId, action, reason, actorId }: { contractId: string; campaignId: string; action: ControlAction; reason: string; actorId: string }): Promise<"updated" | "same" | "reason" | "unavailable"> {
+/** Writes one step. "same": it already stood that way, so nothing is written; "changed": another hold or hide stands there now
+ *  than the one on the admin's page, so nothing is written either. The admin route checks its gate before this.
+ *  ponytail: read, then written, so two admins in the same moment can still pass each other; one database function closes that. */
+export async function addCauseControl({ contractId, campaignId, action, reason, step, actorId }: Asked & { actorId: string }): Promise<"updated" | "same" | "changed" | "reason" | "unavailable"> {
   if (!parseAdminIds(process.env.SALAPI_ADMIN_USER_IDS).has(actorId.toLowerCase()) || isLocalPreview || !supabaseAdminConfigured()) return "unavailable";
-  if (action === "hold" && reason.length < 5) return "reason";
+  if (action === "hold" && letters(reason) < 5) return "reason";
+  /** The reason is never logged: it is about a person. */
+  const failed = (error: unknown) => { console.error("[admin] a cause step was not saved:", action, String((error as { code?: unknown } | null)?.code ?? (error instanceof Error ? error.name : "unknown"))); return "unavailable" as const; };
   try {
-    const now = (await readCauseControls()).get(controlKey(contractId, campaignId));
-    if (action === "hold" ? now?.held : action === "release" ? !now?.held : action === "hide" ? now?.hidden : !now?.hidden) return "same";
+    const now = (await readCauseControls()).get(controlKey(contractId, campaignId)), stands = action === "hold" || action === "release" ? now?.held : now?.hidden;
+    if (action === "hold" || action === "hide" ? stands : !stands) return "same";
+    if (stands && stands.id !== step) return "changed";
     const { error } = await createSupabaseAdmin().from(TABLE).insert({ contract_id: contractId, campaign_id: campaignId, action, reason, actor_id: actorId });
-    if (error) return "unavailable";
+    if (error) return failed(error);
     dropCatalogSnapshotsNow();
     return "updated";
-  } catch { return "unavailable"; }
+  } catch (error) { return failed(error); }
 }

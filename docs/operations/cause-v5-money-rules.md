@@ -66,9 +66,15 @@ show the two parts added up, as "Salapi (2%)".
 
 An admin can hold a cause in admin.salapi.app, and release it there. This is a rule of the app, not of the contract:
 while it is held, no gift and no payment to the organizer (withdrawal, Send again, another address, fee and tips) is prepared or
-sent, for a Cause v5 and for the earlier kinds, and one is also refused when the hold can't be read. What already left is settled
+sent, for a Cause v5 and for the earlier kinds, and one is also refused when the hold can't be read. It is asked at Review, at
+Confirm, and once more when the payment is on record and about to be sent; one stopped there is on record as never sent. What already left is settled
 as usual, and refunds, photos, comments and the organizer's settings go on. The panel can also keep a cause out of the public
-lists, which stops no money. The tests are in `cause-controls.test.mts` and `usdc-cause-flows.test.mts`. The contract's own
+lists, which stops no money and changes nobody's rating.
+
+A hold does not stop the contract's clocks. A Cause v5 closes withdrawals and opens refunds 60 days after its deadline, and an
+approved payout of the earlier kinds becomes a refund 30 days after its approval unless the payout wallet's identity check is
+on the contract by then. A report lets go by itself on day 23 because of that; a hold does not, until Ariq decides otherwise.
+So the panel shows that day in the form and on every held cause, and the daily digest names the ones within a week. The tests are in `cause-controls.test.mts` and `usdc-cause-flows.test.mts`. The contract's own
 freeze stays Ariq's command (below).
 
 ## Stopping a cause for good

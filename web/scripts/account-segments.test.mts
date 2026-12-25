@@ -57,7 +57,7 @@ test("real only: every headline and chart of Pengguna counts the real account, a
     adminIds: new Set([ADMIN]), viewerId: ADMIN, viewerEmail: null, snapshot: snapshot(users), now: NOW, appUrl: "https://salapi.app" }).value;
   for (const [key, figure] of [["daftar-hari", 0], ["daftar-kemarin", 1], ["daftar-bulan", 1], ["asli", 1]] as const) assert.ok(page.includes(`data-n="${key}">${figure}<`), key);
   assert.match(page, /1 punya wallet · 1 pernah bertransaksi/); assert.match(page, /Sejak 00\.00 WIB · 1 dalam 7 hari/);
-  assert.match(page, /Tidak ikut: <a [^>]*>3 akun tim<\/a>, <a [^>]*>1 akun simulasi<\/a>, <a [^>]*>1 akun load test<\/a>, <a [^>]*>2 akun QA<\/a>\.<\/p>/);
+  assert.match(page, /Tidak ikut: <a [^>]*>3 akun tim<\/a>, <a [^>]*>1 akun simulasi<\/a>, <a [^>]*>1 akun uji beban<\/a>, <a [^>]*>2 akun tes<\/a>\.<\/p>/);
   const chart = page.slice(page.indexOf('id="pendaftaran"'), page.indexOf('id="aktivasi"'));
   assert.deepEqual([...chart.matchAll(/<b>(\d*)<\/b><span class="stack"/g)].map(found => found[1]).filter(Boolean), ["1", "1"], "one month, one day");
   assert.match(chart, /Pendaftaran harian 30 hari terakhir: 1 orang asli/);
@@ -176,7 +176,7 @@ test("the account page offers the mark, says who set it, and offers nothing wher
   assert.deepEqual([...open.matchAll(/name="as" value="(\w+)"( checked)?/g)].map(found => [found[1], !!found[2]]), [["real", true], ["team", false], ["qa", false]]);
   assert.match(open, /halaman depan salapi\.app, akun tim tidak/);
   assert.match(renderAccountMark(account(8, { app_metadata: marked("team") }), "@user_8", "boss").value, /<b>Akun tim<\/b>\. Ditandai @boss pada 25 Des 2026, 08\.15 WIB\.[^]*value="team" checked/);
-  for (const [n, text] of [[1, "akun tim dari setelan server"], [3, "akun simulasi menurut data akunnya"], [4, "akun load test menurut"], [5, "akun tes menurut"]] as const) {
+  for (const [n, text] of [[1, "akun tim dari setelan server"], [3, "akun simulasi menurut data akunnya"], [4, "akun uji beban menurut"], [5, "akun tes menurut"]] as const) {
     const ruled = renderAccountMark(everyKind()[n - 1], "@x").value;
     assert.match(ruled, new RegExp(text)); assert.doesNotMatch(ruled, /<form|<input/);
   }

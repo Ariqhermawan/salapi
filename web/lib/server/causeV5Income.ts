@@ -6,6 +6,7 @@ import { parseExchangeMemo } from "@/lib/cause-v5-money";
 import { CauseV5Refusal } from "@/lib/cause-v5-withdrawal";
 import { isLocalPreview } from "@/lib/local-preview";
 import { readCauseV5 } from "@/lib/server/causeCampaignV5";
+import { stoppedNow } from "@/lib/server/causeControls";
 import { parsedCauseForwardPayment, prepareCauseForwardPayment } from "@/lib/server/causeForwardPayment";
 import { savedAddressRefusal } from "@/lib/server/causeV5Destination";
 import { organizerStepFailed } from "@/lib/server/causeV5Operations";
@@ -203,6 +204,9 @@ export async function sendIncome(row: CauseV5IncomeRow, causeWallet: string, cla
     forward_inner_hash: prepared.hash, forward_sequence: prepared.sequence, forward_max_time: prepared.maxTime });
   // Another request saved its own payment first: that one is sent, and this one never is.
   if (!saved) return await readIncomeSend(row.id, row.ownerId) ?? row;
+  // Last of all, as sendCauseForward does (lib/server/causeWallet.ts): an admin may have held the cause while it was signed.
+  const stopped = await stoppedNow(row.contractId, row.campaignId);
+  if (stopped) { await moved(saved, { status: "held" }); throw new CauseV5Refusal(stopped); }
   const sent = await submitSignedPayment(transaction);
   if (sent.ok || sent.hash) return settleIncomeSend(saved, sent.ok);
   // Without a hash it never left (the sponsor refused the fee, say), so the money waits again at once.

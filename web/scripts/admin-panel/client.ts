@@ -75,9 +75,9 @@ const tallness = (stack: HTMLElement) => stack.getBoundingClientRect().height;
 
 /** What is on screen: its address, and the page as the server wrote it. */
 let shown = address(location.href), page: Page;
-/** Puts `next` in place. `same`: the same page with another filter, or (`quiet`) with newer figures. */
-function put(next: Page, same: boolean, quiet: boolean) {
-  const held = document.activeElement as HTMLElement | null, top = held?.getBoundingClientRect().top ?? 0, menu = held?.closest("nav")?.getAttribute("aria-label");
+/** Puts `next` in place. `same`: the same page with another filter, or (`quiet`) with newer figures. `back`: a page that was here before. */
+function put(next: Page, same: boolean, quiet: boolean, back: boolean) {
+  const held = document.activeElement as HTMLElement | null, top = held?.getBoundingClientRect().top ?? 0, menu = held?.closest("nav")?.getAttribute("aria-label"), more = !!held?.closest(".mr");
   if (next.side && page.side) patch(page.side, next.side, document.querySelector(".side")!, []);
   document.title = next.title;
   if (!same) {
@@ -88,8 +88,8 @@ function put(next: Page, same: boolean, quiet: boolean) {
   }
   const before = new Map(charts().map(([id, all]) => [id, all.map(tallness)])), fresh: Element[] = [];
   patch(page.main, next.main, main(), fresh); page = next;
-  // A field says what the page was filtered by. Not the one that is being typed in, and never a form that sends something.
-  if (!quiet) for (const form of main().querySelectorAll("form")) if (asks(form) && !(held?.matches("input,select,textarea") && form.contains(held))) form.reset();
+  // A field says what the page was filtered by. Not the one that is being typed in, unless this is the way back, and never a form that sends something.
+  if (!quiet) for (const form of main().querySelectorAll("form")) if (asks(form) && (back || !(held?.matches("input,select,textarea") && form.contains(held)))) form.reset();
   // Newer figures for the page that is here come in without a show.
   if (quiet) for (const part of fresh) for (const move of part.getAnimations({ subtree: true })) if (move.timeline === document.timeline) move.finish();
   if (!calm.matches) for (const [id, all] of charts()) {
@@ -100,8 +100,11 @@ function put(next: Page, same: boolean, quiet: boolean) {
       if (height && Math.abs(from - height) > .5) stack.animate([{ transform: `scaleY(${from / height})` }, { transform: "none" }], { duration: 480, delay: Math.min(i * 18, 300), easing: "cubic-bezier(.34,1.3,.64,1)", fill: "backwards" });
     });
   }
+  // More of a list ("Tampilkan 20 lagi") is read on from its first new part, which stands where the link was.
+  const first = more ? fresh.find(part => part.matches("li"))?.querySelector<HTMLElement>("a[href]") : null;
+  if (first) first.focus({ preventScroll: true });
   // What was pressed stays under the pointer when the text above it grew or shrank. The browser's own anchor would add its move to this one.
-  if (held?.isConnected) {
+  else if (held?.isConnected) {
     if (main().contains(held) && top >= 0 && top <= innerHeight) {
       root.style.overflowAnchor = "none"; scrollBy({ top: held.getBoundingClientRect().top - top, behavior: "instant" });
       requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ""; }));
@@ -109,7 +112,7 @@ function put(next: Page, same: boolean, quiet: boolean) {
   }
   // The place the keyboard was in, else the page itself, so a screen reader goes on from there.
   else if (held) ((held.id ? document.getElementById(held.id) : null) ?? (menu ? main().querySelector<HTMLElement>(`nav[aria-label="${CSS.escape(menu)}"] a[aria-current]`) : null) ?? main()).focus({ preventScroll: true });
-  dress();
+  dress(quiet);
 }
 
 // ── asking ──
@@ -151,7 +154,7 @@ async function go(url: string, { push = true, y, again = false, quiet = false }:
     if (push && to !== shown) { keep(); history.pushState({ y: 0 }, "", to + hash); }
     const show = () => {
       if (mine !== turn) return;
-      put(next, same, quiet); shown = to;
+      put(next, same, quiet, y !== undefined); shown = to;
       say(same && !quiet ? next.main.querySelector("h1")?.textContent ?? "" : "");
       if (quiet) return;
       const target = unfold(hash), box = target?.getBoundingClientRect();
@@ -202,10 +205,12 @@ document.addEventListener("click", event => {
   if (url) { event.preventDefault(); void go(url, { again: address(url) === shown || asked(url, "fresh") !== null }); }
 });
 let near = 0;
-/** A link the pointer or the keyboard rests on is asked for before it is pressed. A finger is already pressing, or only scrolls. */
+/** A link of the menu, a period or a filter that the pointer or the keyboard rests on is asked for before it is pressed. Never a
+ *  bar or a name: a hover is how their words are read, and each page costs the server a handful of reads. A finger is already
+ *  pressing, or only scrolls. */
 for (const kind of ["pointerover", "focusin"] as const) document.addEventListener(kind, event => {
   clearTimeout(near);
-  const url = (event as PointerEvent).pointerType === "touch" ? null : linkAt(event.target);
+  const url = (event as PointerEvent).pointerType !== "touch" && (event.target as Element).closest?.(".side,.pick,.active-filters") ? linkAt(event.target) : null;
   if (url && address(url) !== shown && asked(url, "fresh") === null) near = window.setTimeout(() => { ask(url).catch(() => {}); }, 65);
 }, { passive: true });
 
@@ -213,8 +218,11 @@ for (const kind of ["pointerover", "focusin"] as const) document.addEventListene
 const actionOf = (form: HTMLFormElement) => new URL(form.getAttribute("action") ?? "", location.href);
 /** By its attributes: a field named "method" or "action" hides the form's own. */
 const asks = (form: HTMLFormElement) => form.getAttribute("method")?.toLowerCase() !== "post" && actionOf(form).pathname === "/";
+/** What was typed into a form that sends it (`data-keep`) is held for the one page that comes next. */
+const TYPED = "admin-typed";
 document.addEventListener("submit", event => {
-  const form = event.target as HTMLFormElement;
+  const form = event.target as HTMLFormElement, typed = form.querySelector<HTMLInputElement>("[data-keep]")?.value;
+  if (typed && !event.defaultPrevented) try { sessionStorage.setItem(TYPED, typed); } catch { /* A browser that keeps nothing: it is typed again. */ }
   if (event.defaultPrevented || !asks(form)) return;
   const url = actionOf(form);
   url.search = new URLSearchParams([...new FormData(form, event.submitter)].flatMap(([name, value]) => typeof value === "string" && value.trim() ? [[name, value.trim()]] : [])).toString();
@@ -254,15 +262,17 @@ document.addEventListener("pointermove", event => {
 }, { passive: true });
 
 /** What the page in place needs from the script. `data-live`: the server answered from what it had stored, so it is read again behind it. */
-function dress() {
+function dress(quiet = false) {
   const here = main();
   for (const card of here.querySelectorAll<HTMLDetailsElement>("[data-fold]")) card.dataset.now = String(card.open);
   for (const button of here.querySelectorAll<HTMLElement>("[data-copy]")) button.hidden = false;
   for (const form of here.querySelectorAll<HTMLFormElement>("form.filters")) if (asks(form)) { const act = form.querySelector<HTMLElement>(".filter-actions"), button = act?.querySelector("button"); if (act && button) { button.hidden = true; act.hidden = !act.querySelector("a"); } }
   roll();
-  // On a phone the menu is one line that scrolls: the place in place is in view.
-  const nav = document.querySelector<HTMLElement>(".main-nav"), now = nav?.querySelector<HTMLElement>("[aria-current]");
-  if (nav && now) nav.scrollLeft += now.getBoundingClientRect().right - nav.getBoundingClientRect().right + 24;
+  // On a phone the menu and the filters are lines that scroll: what is chosen is in view. Newer figures leave them where they are.
+  if (!quiet) for (const line of [document.querySelector(".main-nav"), ...here.querySelectorAll(".pick,.sorts")]) {
+    const box = line?.getBoundingClientRect(), now = line?.querySelector("[aria-current]")?.getBoundingClientRect();
+    if (box && now) line!.scrollLeft += now.right > box.right ? now.right - box.right + 24 : now.left < box.left ? now.left - box.left - 24 : 0;
+  }
   if (here.dataset.live) void go(here.dataset.live, { push: false, again: true, quiet: true });
 }
 if (main()) {
@@ -272,5 +282,11 @@ if (main()) {
   document.body.append(bar, note);
   history.scrollRestoration = "manual"; history.replaceState({ y: y ?? scrollY }, "", shown + location.hash);
   if (y) jump(y);
+  // Its form came back open: it was not saved, so the words are still needed.
+  try {
+    const typed = sessionStorage.getItem(TYPED), field = main().querySelector<HTMLInputElement>("details[open] [data-keep]");
+    sessionStorage.removeItem(TYPED);
+    if (typed && field && !field.value) field.value = typed;
+  } catch { /* A browser that keeps nothing. */ }
   dress();
 }

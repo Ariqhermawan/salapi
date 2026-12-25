@@ -87,7 +87,7 @@ async function heldBack(contractId: string, campaigns: CauseV5Campaign[], contro
         oldest: own.length ? BigInt(Date.parse(String(own[0].created_at))) / 1000n : null });
       return [campaign.id, { withdraw: paused(campaign) || withdraw === "under_review", proof: proof === "open_report", ...(paused(campaign) ? { paused: true as const } : {}) }];
     }));
-  } catch { return new Map(asked.map(({ id }) => [id, "unread"])); }
+  } catch { return new Map(campaigns.filter(campaign => asked.includes(campaign) || campaign.incomeClaimable > 0n).map(({ id }) => [id, "unread"])); }
 }
 
 /** The same, as the rows Home and Your causes draw. */

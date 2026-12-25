@@ -1,7 +1,7 @@
 // The admin's money pages (lib/admin-money-view.ts) as a browser draws them, from the made-up ledger of
 // scripts/admin-money-fixture.ts: no sideways scroll at any width, amounts inside their columns, readable text, one scale for the streams, and the keyboard.
 import { expect, test, type Page } from "@playwright/test";
-import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND, seven } from "../scripts/admin-money-fixture.ts";
+import { CAST, data, gas, ledger, MAIN, MOVES, open, real, row, SECOND, seven, SPONSOR } from "../scripts/admin-money-fixture.ts";
 
 // The widest name and cause title people can type: 32 letters, and 90 without a space.
 const LONG = { ...real(4), name: "w".repeat(32) }, TITLE = "Perpustakaan".padEnd(90, "supercalifragilistic"), crowd = [real(0), real(1), real(2), real(3), LONG, real(5), real(6), real(7), real(8)];
@@ -80,6 +80,19 @@ for (const width of [390, 1280]) test(`Gas fee opens with what is left, bigger t
   for (const other of rest) expect(first.size).toBeGreaterThan(other.size * 1.2);
 });
 
+// 12.345,67 with its unit on every laptop, and bars as tall as their amounts. The tallest carries its amount on top, the days beside it do not.
+const parts = [35_000_000_000n, 34_000_000_000n, 33_000_000_000n, 20_000_000_000n, 1_456_700_000n], thousands = parts.flatMap((units, i) => [row({ units, payerWallet: crowd[i].wallet, at: days(3 + i) }), gas(crowd[i].wallet, units, { at: days(3 + i), contractId: "CCAUSE", campaignId: "7", amountUnits: units })]);
+for (const width of [390, 1280, 1366, 1440]) test(`no tile cuts its figure, and a larger amount never has a shorter bar, at ${width} px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 }); await page.route("**/*", route => route.abort()); await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const query of ["", "section=fee-wallets", "section=gas-fee"]) await test.step(query || "Ringkasan", async () => {
+    await page.setContent(open(query, from([row({ account: SPONSOR, kind: "other", units: 999_999_900_000n, at: days(0) }), ...thousands])).document(), { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".tiles").first()).toContainText("12.345,67");
+    expect(await page.locator(".tile").evaluateAll(tiles => tiles.flatMap(tile => { const end = tile.getBoundingClientRect().right - parseFloat(getComputedStyle(tile).paddingRight); return [...tile.querySelectorAll(".fig,.fig *,p")].filter(part => part.getBoundingClientRect().right > end + 1).map(part => part.textContent); })), "cut").toEqual([]);
+    const tall = (await page.locator(".bars .stack").evaluateAll(stacks => stacks.map(stack => ({ share: parseFloat((stack as HTMLElement).style.height), px: stack.getBoundingClientRect().height })))).filter(bar => bar.share).sort((a, b) => a.share - b.share);
+    expect(tall.length).toBe(5); for (let i = 1; i < 5; i++) expect(tall[i].px, JSON.stringify(tall)).toBeGreaterThan(tall[i - 1].px);
+  });
+});
+
 test("a stream says its amount under the pointer, and only the stream takes it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await show(page, "Gas fee");
@@ -95,8 +108,8 @@ test("Tab reaches every node of the flow with a visible ring, and skips the stre
   await page.setViewportSize({ width: 1280, height: 860 });
   await show(page, "Gas fee");
   const reached = new Set<string>(), nodes = await page.locator(".flow a.nd").count();
-  // Five people and five kinds, each with one line for the rest.
-  expect(nodes).toBe(12);
+  // Five people and three kinds, each with one line for the rest.
+  expect(nodes).toBe(10);
   for (let i = 0; i < 140 && reached.size < nodes; i++) {
     await page.keyboard.press("Tab");
     const at = await page.evaluate(() => { const link = document.activeElement!, style = getComputedStyle(link), said = getComputedStyle(link, "::after"); return { node: link.matches(".flow a.nd") ? link.getAttribute("aria-label")! : "", ring: style.outlineStyle, tip: Number(said.opacity) ? said.content : "", stream: Boolean(link.closest("svg")) }; });

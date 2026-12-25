@@ -5,7 +5,7 @@ import type { CauseV5Campaign } from "@/lib/cause-campaign-v5";
 import type { CauseV5Gift, CauseV5GiftCode, CauseV5GiftFailure, CauseV5GiftInput, CauseV5GiftResult, CauseV5GiftReview } from "@/lib/cause-v5-view";
 import { readAccountBalances } from "@/lib/server/accountSpending";
 import { causeV5FeeWalletsReady, readCauseV5, verifiedCauseV5 } from "@/lib/server/causeCampaignV5";
-import { causeHeld } from "@/lib/server/causeControls";
+import { causeHeld, stoppedNow } from "@/lib/server/causeControls";
 import { closeGift, donorTotal, earlierGift, giftFigures, readGift, saveGift, settleGift } from "@/lib/server/causeV5Gifts";
 import { causeV5Failure, consumedReview, networkFeeRefused, record } from "@/lib/server/causeV5Request";
 import { causeV5Phase } from "@/lib/server/causeV5Rollout";
@@ -157,6 +157,12 @@ export async function causeV5ConfirmGift(intentId: string, showUsername: boolean
       organizerFeeBps: campaign.organizerFeeBps, amount, tip, mark, hash, transactionXdr: intent.transactionXdr, feeStroops: intent.feeStroops });
     if (!gift) return { ok: true, gift: await readGift({ ownerId: intent.ownerId, address: publicKey }, { hash }).then(same => same && settleGift(same)).catch(() => null)
       ?? { state: "checking", hash } };
+    const stopped = await stoppedNow(contractId, id);
+    if (stopped) {
+      const became = await closeGift(gift, "failed", 0);
+      if (became.state !== "failed") return { ok: false, code: "gift_checking", gift: became };
+      throw new GiftRefusal(stopped);
+    }
     // From here the money may move, so a gift is always the answer. A name that cannot be saved leaves the donor Anonymous.
     try {
       if (showUsername === true)

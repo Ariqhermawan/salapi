@@ -88,7 +88,9 @@ export interface AdminAccountRow {
 
 export const ADMIN_PAGE_SIZE = 25;
 export const SEGMENT_FILTERS: readonly AdminSegmentFilter[] = ["real", "all", "team", "simulation", "load_test", "qa"];
-export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Load test", qa: "QA" };
+export const SEGMENT_LABEL: Record<AdminSegmentFilter, string> = { all: "Semua", real: "Asli", team: "Tim", simulation: "Simulasi", load_test: "Uji beban", qa: "Tes" };
+/** The same in a sentence, wherever the panel says who is not counted. */
+export const SEGMENT_WORDS: Record<AdminSegment, string> = { real: "orang asli", team: "akun tim", qa: "akun tes", simulation: "akun simulasi", load_test: "akun uji beban" };
 /** The sort pills; "lama" is offered by the Daftar column header instead. */
 export const SORTS: readonly AdminSort[] = ["daftar", "masuk", "tx"];
 const SORT_KEYS: readonly string[] = [...SORTS, "lama"];

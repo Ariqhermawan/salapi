@@ -45,8 +45,8 @@ export type AdminReceiptSearch =
 
 const PAGE = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const DATE = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Jakarta", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+const DATE = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });
 const when = (value: string) => Number.isFinite(Date.parse(value)) ? `${DATE.format(new Date(value))} WIB` : "";
 const short = (value: string) => value.length > 14 ? `${value.slice(0, 6)}…${value.slice(-6)}` : value;
@@ -123,7 +123,7 @@ export function adminReceiptsFilter(params: URLSearchParams): AdminReceiptFilter
 function head(): SafeHtml {
   return html`<header class="head"><div><span class="eyebrow">PANTAU</span><h1>Receipts</h1>
       <p>Struk Send yang dicatat sebelum dikirim dan dicocokkan dengan Stellar Testnet · hanya baca · CSV dan Ringkasan juga memuat donasi, penarikan, klaim, dan refund cause</p></div>
-    <span><a class="button ghost" href="/api/admin/receipts/export">Download CSV</a> <a class="button ghost" href="/api/admin/receipts/summary">Ringkasan JSON</a></span></header>`;
+    <span><a class="button ghost" href="/api/admin/receipts/export">Unduh CSV</a> <a class="button ghost" href="/api/admin/receipts/summary">Ringkasan JSON</a></span></header>`;
 }
 
 function who(username: string | null, address: string, userId?: string): SafeHtml {
@@ -170,7 +170,7 @@ export function renderReceiptsPanel(viewer: AdminViewer, input: {
           <thead><tr><th>Dicatat</th><th>Kirim</th><th>Penerima</th><th>Status</th><th>Transaksi</th></tr></thead>
           <tbody>${rows.map(row => html`<tr>
             <td data-label="Dicatat">${when(row.createdAt)}<small>${who(row.username, row.wallet, row.ownerId)}</small></td>
-            <td data-label="Kirim"><strong>${amount(row)}</strong><small>${row.method === "tip" ? "Tip ke organizer" : "Send"}</small></td>
+            <td data-label="Kirim"><strong>${amount(row)}</strong><small>${row.method === "tip" ? "Tip ke penggalang" : "Send"}</small></td>
             <td data-label="Penerima">${who(row.recipientUsername, row.recipient)}</td>
             <td data-label="Status">${pill(row.status)}<small>${when(row.updatedAt)}</small></td>
             <td data-label="Transaksi"><a href="${adminReceiptUrl(row.id)}">Detail</a><small><a href="${explorer("tx", row.hash)}" target="_blank" rel="noopener noreferrer">${short(row.hash)} ↗</a></small></td>
@@ -199,7 +199,7 @@ export function renderReceiptDetail(viewer: AdminViewer, input: {
   const fee = row.feeChargedStroops ? `${sevenDecimals(row.feeChargedStroops)} XLM` : "Belum ada (belum selesai di chain)";
   const payer = row.feeChargedStroops
     ? row.feePayer ? html`${row.feePayer === row.wallet ? "Wallet pengirim" : "Sponsor"} · <a href="${explorer("account", row.feePayer)}" target="_blank" rel="noopener noreferrer">${short(row.feePayer)} ↗</a>`
-      : html`Tidak tercatat (receipt lama dengan fee bump)` : html`—`;
+      : html`Tidak tercatat (receipt lama dengan fee bump)` : html`tidak ada`;
   return renderShell(viewer, "receipts", html`
     <header class="head"><div>${back}<h1>${amount(row)} · ${row.method === "tip" ? "Tip" : "Send"}</h1>
       <p>${STATUS_LABEL[row.status]} · dicatat ${when(row.createdAt)}</p></div>
@@ -210,10 +210,10 @@ export function renderReceiptDetail(viewer: AdminViewer, input: {
         <div><dt>Pengirim</dt><dd>${who(row.username, row.wallet, row.ownerId)}</dd></div>
         <div><dt>Penerima</dt><dd>${who(row.recipientUsername, row.recipient)}</dd></div>
         <div><dt>Jumlah</dt><dd>${amount(row)} <small>(${row.amountUnits} unit)</small></dd></div>
-        <div><dt>Jenis</dt><dd>${row.method === "tip" ? "Tip ke organizer (tip router)" : "Send @username"}</dd></div>
+        <div><dt>Jenis</dt><dd>${row.method === "tip" ? "Tip ke penggalang (tip router)" : "Send @username"}</dd></div>
         <div><dt>Tx hash</dt><dd><a href="${explorer("tx", row.hash)}" target="_blank" rel="noopener noreferrer"><code>${row.hash}</code></a></dd></div>
-        <div><dt>Inner hash</dt><dd>${row.innerHash ? html`<code>${row.innerHash}</code>` : "— (tanpa fee bump)"}</dd></div>
-        <div><dt>Ledger</dt><dd>${row.ledger ?? "—"}</dd></div>
+        <div><dt>Inner hash</dt><dd>${row.innerHash ? html`<code>${row.innerHash}</code>` : "tidak ada (tanpa fee bump)"}</dd></div>
+        <div><dt>Ledger</dt><dd>${row.ledger ?? "tidak ada"}</dd></div>
         <div><dt>Batas waktu kirim</dt><dd>${when(row.maxTime)}</dd></div>
         <div><dt>Fee maksimal (review)</dt><dd>${sevenDecimals(row.maxFeeStroops)} XLM</dd></div>
         <div><dt>Fee dipotong</dt><dd>${fee}</dd></div>
@@ -227,9 +227,9 @@ export function renderReceiptDetail(viewer: AdminViewer, input: {
           <tbody>${events.map(event => html`<tr>
             <td data-label="Waktu">${when(event.at)}</td>
             <td data-label="Perubahan">${event.from ? `${EVENT_LABEL[event.from] ?? event.from} → ` : ""}<strong>${EVENT_LABEL[event.to] ?? event.to}</strong></td>
-            <td data-label="RPC">${event.rpcStatus ?? "—"}</td>
-            <td data-label="Ledger">${event.ledger ?? "—"}</td>
-            <td data-label="Keterangan">${event.reason ? REASON_LABEL[event.reason] ?? event.reason : "—"}</td>
+            <td data-label="RPC">${event.rpcStatus ?? "tidak ada"}</td>
+            <td data-label="Ledger">${event.ledger ?? "tidak ada"}</td>
+            <td data-label="Keterangan">${event.reason ? REASON_LABEL[event.reason] ?? event.reason : "tidak ada"}</td>
           </tr>`)}</tbody></table></div>`
           : html`<p class="muted">Belum ada riwayat.</p>`}
     </section>

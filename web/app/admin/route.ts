@@ -29,7 +29,7 @@ import { readRequestBodyUpTo } from "@/lib/server/readRequestBodyUpTo";
 import { XLSX_TYPE, adminUsersXlsx, xlsxFilename } from "@/lib/admin-xlsx";
 import { renderMoneyPage, type MoneyData } from "@/lib/admin-money-view";
 import { FeeLedgerMissing, forgetFeeLedger, isRecent, loadFeeLedger } from "@/lib/server/feeLedger";
-import { lastSponsorLimits, loadSponsorLimits } from "@/lib/server/adminGasFee";
+import { knownSponsorLimits, lastSponsorLimits, loadSponsorLimits } from "@/lib/server/adminGasFee";
 import { adminFeeWalletsUrl, isFeeMoveProblem, renderFeeMove, type FeeMoveProblem, type FeeWalletsData } from "@/lib/admin-fee-wallets";
 import { loadFeeWallets } from "@/lib/server/adminFeeWallets";
 import { confirmFeeWalletMove, prepareFeeWalletMove, readFeeWalletMove } from "@/lib/server/feeWalletMoves";
@@ -86,12 +86,12 @@ const movedSince = (moves: FeeWalletsData | undefined, readAt: string) => !moves
 async function moneyPage(doc: Doc, access: Admin, params: URLSearchParams, asked?: MoneyData["asked"]): Promise<Response> {
   const section = params.get("section"), now = new Date(), quick = params.get("fresh") !== "1" && !asked?.form;
   let noTable = false;
-  const last = section !== "fee-wallets" && quick ? lastSponsorLimits() : null;
+  const last = section === "gas-fee" && quick ? lastSponsorLimits() : null;
   const reading = orNull("fee ledger", loadFeeLedger({ stored: quick }).catch(error => { noTable = error instanceof FeeLedgerMissing; throw error; }));
   const [read, accounts, causes, moves, limits] = await Promise.all([
     reading, orNull("accounts", readAccounts()), orNull("cause titles", loadCauseTitles()),
     section !== "fee-wallets" ? undefined : quick ? soon(loadFeeWallets(now)) : loadFeeWallets(now),
-    quick ? last?.limits : section !== "gas-fee" ? undefined : orNull("sponsor", loadSponsorLimits(reading, now)),
+    section === "fee-wallets" ? undefined : quick || section !== "gas-fee" ? knownSponsorLimits() : orNull("sponsor", loadSponsorLimits(reading, now)),
   ]);
   // A ledger that was just proven needs no fresh page behind it, unless the rest of this page does.
   const behind = read && quick && (section === "gas-fee" ? !last || !isRecent(last.at) : section === "fee-wallets" && movedSince(moves, read.readAt));

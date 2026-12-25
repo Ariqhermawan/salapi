@@ -143,7 +143,7 @@ test("overview numbers and months link to the matching directory filter", () => 
   assert.match(page, /<a href="\/\?section=users#users">Total orang asli<\/a><\/span><span class="fig"><span class="nf" data-n="asli">1</);
   assert.match(page, /<a href="\/\?section=users&amp;month=2026-11#users">Bulan ini<\/a><\/span><span class="fig"><span class="nf" data-n="daftar-bulan">1</);
   // Everyone else is one quiet line, each number a link to those accounts.
-  assert.match(page, /hanya orang asli, kecuali yang menyebut akun lain\. Tidak ikut: <a href="\/\?section=users&amp;segment=simulation#users">1 akun simulasi<\/a>, <a href="\/\?section=users&amp;segment=qa#users">1 akun QA<\/a>\.<\/p>/);
+  assert.match(page, /hanya orang asli, kecuali yang menyebut akun lain\. Tidak ikut: <a href="\/\?section=users&amp;segment=simulation#users">1 akun simulasi<\/a>, <a href="\/\?section=users&amp;segment=qa#users">1 akun tes<\/a>\.<\/p>/);
   assert.doesNotMatch(page, /Total akun<\/span>/);
   // October only had test accounts: a chart of real people starts in November.
   const chart = (page: string) => [...cardOf(page, "pendaftaran").match(/id="per-bulan"[^]*?<\/ol>/)![0].matchAll(/<a href="([^"]*)" data-tip="[^"]*" aria-label="([^"]*)"( aria-current="true")?><b>([^<]*)</g)].map(found => found.slice(1));
@@ -377,7 +377,7 @@ test("the Excel export has real columns, @usernames as text, numeric tx, filters
   const sheet = parts.get("xl/worksheets/sheet1.xml")!;
   assert.match(sheet, /<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"\/>/);
   assert.match(sheet, /<autoFilter ref="A1:J4"\/>/);
-  for (const [i, title] of ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Tx terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID"].entries())
+  for (const [i, title] of ["Tanggal daftar (WIB)", "Bulan daftar", "Email", "Username", "Wallet address", "Transaksi terkirim", "Login via", "Terakhir masuk (WIB)", "Admin", "User ID"].entries())
     assert.match(sheet, new RegExp(`<c r="${String.fromCharCode(65 + i)}1" s="1" t="inlineStr"><is><t xml:space="preserve">${title.replace(/[()]/g, "\\$&")}</t></is></c>`));
   // Row 2: real Excel date + month cells, separate columns, @username kept as text, numeric tx.
   assert.match(sheet, /<c r="A2" s="2"><v>46345\.96/);
@@ -397,8 +397,8 @@ test("the Excel export has real columns, @usernames as text, numeric tx, filters
   assert.match(sheet, /<c r="F4" t="inlineStr"><is><t xml:space="preserve">gagal dimuat<\/t>/);
   const summary = parts.get("xl/worksheets/sheet2.xml")!;
   assert.match(summary, /Total akun asli<\/t><\/is><\/c><c r="B5" s="5"><v>3<\/v>/);
-  assert.match(summary, /Total tx terkirim<\/t><\/is><\/c><c r="B6" s="5"><v>24<\/v>/);
-  assert.match(summary, /Akun dengan tx gagal dimuat<\/t><\/is><\/c><c r="B7" s="5"><v>1<\/v>/);
+  assert.match(summary, /Total transaksi terkirim<\/t><\/is><\/c><c r="B6" s="5"><v>24<\/v>/);
+  assert.match(summary, /Akun dengan transaksi gagal dimuat<\/t><\/is><\/c><c r="B7" s="5"><v>1<\/v>/);
   // Months newest first: Nov 2026 (1 account, 24 tx), then Okt 2026 (2 accounts, 0 tx).
   assert.match(summary, /<row r="10"><c r="A10" s="3"><v>46327<\/v><\/c><c r="B10" s="5"><v>1<\/v><\/c><c r="C10" s="5"><v>24<\/v><\/c><\/row>/);
   assert.match(summary, /<row r="11"><c r="A11" s="3"><v>46296<\/v><\/c><c r="B11" s="5"><v>2<\/v><\/c><c r="C11" s="5"><v>0<\/v><\/c><\/row>/);
@@ -415,8 +415,8 @@ test("rows from what is stored: an account newer than the snapshot is not counte
   const parts = unzip(adminUsersXlsx(rows, new Set(), new Date("2026-11-20T05:00:00Z")));
   assert.match(parts.get("xl/worksheets/sheet1.xml")!, /<c r="F3" t="inlineStr"><is><t xml:space="preserve">belum dihitung<\/t>/);
   const summary = parts.get("xl/worksheets/sheet2.xml")!;
-  assert.match(summary, /Tx dari snapshot \(WIB\)<\/t><\/is><\/c><c r="B\d+" s="2"><v>46346\.04/); // 20 Nov 2026, 01.03 WIB
-  assert.match(summary, /Akun belum ada di snapshot<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
+  assert.match(summary, /Dari catatan harian \(WIB\)<\/t><\/is><\/c><c r="B\d+" s="2"><v>46346\.04/); // 20 Nov 2026, 01.03 WIB
+  assert.match(summary, /Akun belum ada di catatan harian<\/t><\/is><\/c><c r="B\d+" s="5"><v>1<\/v>/);
 });
 
 test("the panel offers the real-accounts Excel export", () => {
@@ -424,7 +424,7 @@ test("the panel offers the real-accounts Excel export", () => {
     users: [user()], rows: [], query: { segment: "qa", q: "", page: 1, month: "2026-10", sort: "daftar" }, page: 1, pages: 1, matches: 0,
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, now: new Date(), appUrl: "https://salapi.app",
   }));
-  assert.match(page, /<a class="button ghost small" href="\/\?section=users&amp;format=xlsx&amp;month=2026-10" download>⬇ Export akun asli \(Excel, sesuai filter\)<\/a>/);
+  assert.match(page, /<a class="button ghost small" href="\/\?section=users&amp;format=xlsx&amp;month=2026-10" download>⬇ Unduh akun asli \(Excel, sesuai filter\)<\/a>/);
 });
 
 test("team accounts leave the real count; test flags still win over the team flag", () => {
@@ -481,7 +481,7 @@ test("the panel shows the team segment, sort links, the 30 daily bars and card l
   // 18 Nov = one real signup; 19 Nov = one team signup, which no bar shows. A day lists its own accounts.
   assert.match(daily, /<li class="bar1 strong[^"]*"[^>]*><a href="\/\?section=users&amp;from=2026-11-18&amp;to=2026-11-18#users" data-tip="18 Nov: 1 orang asli" aria-label="18 Nov: 1 orang asli"><b>1<\/b><span class="stack" style="height:100%">/);
   assert.match(daily, /<li class="bar1 zero[^"]*"[^>]*><a [^>]*aria-label="19 Nov: 0 orang asli"><b><\/b><span class="stack" style="height:0%">/);
-  for (const label of ["Daftar", "Akun", "Username", "Wallet", "Tx terkirim"]) assert.match(page, new RegExp(`<td( class="num")? data-label="${label}">`));
+  for (const label of ["Daftar", "Akun", "Username", "Wallet", "Transaksi terkirim"]) assert.match(page, new RegExp(`<td( class="num")? data-label="${label}">`));
 });
 
 const snap = (rows: Record<string, [string | null, number]>) => new Map(Object.entries(rows).map(([id, [username, txSent]]) => [id, { wallet: address, username, txSent }]));
@@ -517,29 +517,29 @@ test("the activation panel reports snapshot state honestly, and tx sort needs a 
     adminIds: new Set(), viewerId: adminId, viewerEmail: null, snapshot, now: new Date("2026-11-20T05:00:00Z"), appUrl: "https://salapi.app",
   }));
   const none = render(null);
-  assert.match(cardOf(none, "aktivasi"), /<span class="fa"><span class="warn">Belum ada snapshot<\/span><\/span>/);
+  assert.match(cardOf(none, "aktivasi"), /<span class="fa"><span class="warn">Belum ada catatan harian<\/span><\/span>/);
   assert.match(none, /<b>Belum ada<\/b>\s*<span class="fname">Punya username<\/span>/);
-  assert.doesNotMatch(none, /Tx terbanyak/);
+  assert.doesNotMatch(none, /Transaksi terbanyak/);
   // A read that failed is said as one, never as "none yet".
   const broken = cardOf(render(undefined), "aktivasi");
-  assert.match(broken, /<span class="fa"><span class="warn">Snapshot gagal dimuat<\/span><\/span>/); assert.doesNotMatch(broken, /Belum ada/);
+  assert.match(broken, /<span class="fa"><span class="warn">Catatan harian gagal dimuat<\/span><\/span>/); assert.doesNotMatch(broken, /Belum ada/);
   assert.match(broken, /<b><span class="warn">Gagal dimuat<\/span><\/b>\s*<span class="fname">Punya username<\/span>/);
   const ready = render({ day: "2026-11-20", capturedAt: "2026-11-19T17:15:00Z", latest: snap({ a: ["a_1", 4] }), weekAgoDay: null, weekAgoAt: null, weekAgo: null });
   // Minimised it still says the one figure that matters.
   assert.match(cardOf(ready, "aktivasi"), /<span class="fa"><span class="shut"><b>50%<\/b> pernah bertransaksi<\/span><\/span>/);
-  assert.match(ready, /<\/summary><p>Snapshot 20 Nov 2026, 00\.15 WIB\./);
+  assert.match(ready, /<\/summary><p>Catatan harian 20 Nov 2026, 00\.15 WIB\./);
   assert.match(ready, /data-n="langkah-1">1<\/span><\/span><\/b>\s*<span class="fname">Punya username<\/span>/);
   assert.match(ready, /Login 7 hari/); assert.match(ready, /Login 30 hari/); assert.match(ready, /masuk pertama saat mendaftar ikut dihitung/); assert.doesNotMatch(ready, /Login ulang|Masuk 7 hari|Masuk 30 hari|pukul 00\.15/);
-  assert.match(ready, /Bertransaksi 7 hari \(butuh 7 hari riwayat snapshot\)/);
+  assert.match(ready, /Bertransaksi 7 hari \(butuh 7 hari catatan harian\)/);
   // With a week of history the figure names its two snapshots, each by the time it was taken.
   assert.match(render({ day: "2026-11-20", capturedAt: "2026-11-19T18:03:00Z", latest: snap({ a: ["a_1", 4] }), weekAgoDay: "2026-11-13", weekAgoAt: "2026-11-12T17:41:00Z", weekAgo: snap({ a: ["a_1", 2] }) }),
-    /data-n="transaksi-7">1<\/span><\/span><span>Bertransaksi 7 hari, antara snapshot 13 Nov 2026, 00\.41 WIB dan 20 Nov 2026, 01\.03 WIB<\/span>/);
+    /data-n="transaksi-7">1<\/span><\/span><span>Bertransaksi 7 hari, antara catatan 13 Nov 2026, 00\.41 WIB dan 20 Nov 2026, 01\.03 WIB<\/span>/);
   assert.match(ready, /<span class="fname">Pernah bertransaksi<\/span><small>≥1 transaksi selain klaim username<\/small>/);
   assert.match(ready, /50% dari terdaftar · <em>100% dari langkah sebelumnya<\/em>/);
   // Who signed up comes before what they did next.
   assert.ok(ready.indexOf('id="pendaftaran"') < ready.indexOf('id="aktivasi"'));
-  assert.match(ready, /1 akun asli belum ada di snapshot/);
-  assert.match(ready, /<a href="\/\?section=users&amp;sort=tx#users">Tx terbanyak<\/a>/);
+  assert.match(ready, /1 akun asli belum ada di catatan harian/);
+  assert.match(ready, /<a href="\/\?section=users&amp;sort=tx#users">Transaksi terbanyak<\/a>/);
 });
 
 // adminSnapshot runs with a mocked directory loader and Supabase.
@@ -671,14 +671,14 @@ test("the detail page shows each part, says when a part failed, and escapes acco
   assert.match(page, /9875\.5 XLM · 12 USDC/);
   assert.match(page, /<strong>24<\/strong>/);
   assert.match(page, /\$50\.00 USDC · 15 XLM total · 1 jumlahnya tidak terbaca/); // 150000000 stroops; the two assets are never added up
-  assert.match(page, /Kampanye #v3-14<\/span><span>\$50\.00 USDC /);
-  assert.match(page, /Donasi kampanye<small>&lt;i&gt;Solar&lt;\/i&gt;<\/small>/);
+  assert.match(page, /Cause #v3-14<\/span><span>\$50\.00 USDC /);
+  assert.match(page, /Donasi cause<small>&lt;i&gt;Solar&lt;\/i&gt;<\/small>/);
   assert.match(page, /<span class="dir-sent">Kirim<\/span>/);
   assert.match(page, /12\.5 XLM/);
   assert.match(page, /<span class="handle">@teman_1<\/span>/); // a Salapi counterparty is named by username
   assert.match(page, /Pembuatan akun/);
   assert.match(page, new RegExp(`href="https://stellar.expert/explorer/testnet/tx/${"a".repeat(64)}" target="_blank" rel="noopener noreferrer"`));
-  assert.match(page, /Kampanye #7 <small>\(anonim\)<\/small>/);
+  assert.match(page, /Cause #7 <small>\(anonim\)<\/small>/);
   assert.match(page, /<h2 id="campaigns-title">Dibuat<\/h2><\/div><\/div>\s*<span class="muted">Belum ada wallet<\/span>/);
   assert.match(page, /<h2 id="arisan-title">Room<\/h2><\/div><\/div>\s*<span class="warn">Gagal dimuat<\/span>/);
   // Shared shell: section links go back to the overview.
@@ -851,7 +851,7 @@ test("the filter bar keeps segment and sort, offers every signup month, and show
   assert.match(page, /<a class="chip" href="\/\?section=users&amp;segment=all&amp;q=budi&amp;sort=masuk#users" aria-label="Hapus filter tanggal">Daftar 1 Nov 2026 sampai 15 Nov 2026/);
   assert.match(page, /aria-label="Hapus pencarian">Cari "budi" </);
   assert.match(page, /<a class="clear" href="\/\?section=users&amp;segment=all&amp;sort=masuk#users">Reset<\/a>/);
-  assert.match(page, /href="\/\?section=users&amp;format=xlsx&amp;from=2026-11-01&amp;to=2026-11-15" download>⬇ Export akun asli \(Excel, sesuai filter\)/);
+  assert.match(page, /href="\/\?section=users&amp;format=xlsx&amp;from=2026-11-01&amp;to=2026-11-15" download>⬇ Unduh akun asli \(Excel, sesuai filter\)/);
   // Tab counts follow the range: only the November signup is inside it.
   assert.match(page, /Semua <span>1<\/span>/);
 });
@@ -909,7 +909,7 @@ test("period filters left in the URL never hide newer signups or leave an unexpl
   // Search misses say which segment was searched and point at matches elsewhere.
   assert.match(panel(all, "q=zzz"), /<p class="empty">Tidak ada akun asli yang cocok dengan pencarian "zzz"\. <a href="\/\?section=users#users">Hapus semua filter<\/a><\/p>/);
   assert.match(panel(all, "q=sim.new"), /<p class="empty">Tidak ada akun asli yang cocok dengan pencarian "sim\.new"\. 1 akun cocok di segmen lain\. <a href="\/\?section=users&amp;segment=all&amp;q=sim\.new#users">Cari di semua segmen<\/a><\/p>/);
-  assert.match(panel(all, "segment=qa"), /<p class="empty">Belum ada akun di segmen QA\.<\/p>/);
+  assert.match(panel(all, "segment=qa"), /<p class="empty">Belum ada akun di segmen Tes\.<\/p>/);
   // Search text is escaped in the message.
   assert.match(panel(all, "q=%3Cb%3E"), /pencarian "&lt;b&gt;"/);
 });
@@ -948,11 +948,11 @@ test("the Daftar header sorts by signup date, newest first, and toggles to oldes
   assert.match(head("segment=all&sort=lama"), /<th aria-sort="ascending"><a class="th-sort" href="\/\?section=users&amp;segment=all#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↑<\/span><\/a><\/th>/);
   // Another sort active: the header offers newest first, unmarked.
   assert.match(head("sort=masuk"), /<th><a class="th-sort" href="\/\?section=users#users" title="Urutkan dari pendaftar terbaru">Daftar<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
-  // Tx terkirim sorts only when the daily snapshot exists.
-  assert.match(head(""), /<th class="num">Tx terkirim<\/th>/);
+  // Transaksi terkirim sorts only when the daily snapshot exists.
+  assert.match(head(""), /<th class="num">Transaksi terkirim<\/th>/);
   const snapshot: SnapshotState = { day: "2026-12-03", capturedAt: "2026-12-03T00:00:00Z", latest: new Map(), weekAgoDay: null, weekAgoAt: null, weekAgo: null };
-  assert.match(head("", snapshot), /<th class="num"><a class="th-sort" href="\/\?section=users&amp;sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
-  assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?section=users&amp;sort=tx#users" title="Urutkan dari tx terbanyak">Tx terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
+  assert.match(head("", snapshot), /<th class="num"><a class="th-sort" href="\/\?section=users&amp;sort=tx#users" title="Urutkan dari transaksi terbanyak">Transaksi terkirim<span class="th-arrow" aria-hidden="true">↕<\/span><\/a><\/th>/);
+  assert.match(head("sort=tx", snapshot), /<th class="num" aria-sort="descending"><a class="th-sort" href="\/\?section=users&amp;sort=tx#users" title="Urutkan dari transaksi terbanyak">Transaksi terkirim<span class="th-arrow" aria-hidden="true">↓<\/span><\/a><\/th>/);
 });
 
 // ── Pengguna baru, Aktif dalam 48 jam, and the cards that stay minimised ──
@@ -996,9 +996,12 @@ test("Pengguna baru: a first transaction or a device nobody could read is said a
   const saved = (txSent: number, wallet = address): SnapshotState => ({ day: "2026-12-26", capturedAt: "2026-12-25T23:32:00Z", weekAgoDay: null, weekAgoAt: null, weekAgo: null, latest: new Map([[uid(1), { wallet, username: "budi", txSent }]]) });
   // An account without a wallet has sent nothing for certain. The username claim is not a first transaction.
   assert.deepEqual([first(pageAt(users)), first(pageAt(users, "", { snapshot: saved(2) })), first(pageAt(users, "", { snapshot: saved(1) }))], [["Belum diketahui", "Belum"], ["Sudah", "Belum"], ["Belum", "Belum"]]);
-  assert.deepEqual(first(pageAt(users, "", { snapshot: saved(9, "GOLD") })), ["Belum diketahui", "Belum"], "the snapshot is of a wallet it no longer has");
-  assert.match(cardOf(pageAt(users, "", { snapshot: undefined }), "baru"), /Transaksi pertama belum diketahui: snapshot gagal dimuat\./);
-  const kind = (page: string) => cardOf(page, "baru").match(/<span(?: class="un")?>([^<]*)<small>(?:Perangkat|iOS 18\.1)<\/small><\/span>/)?.[1];
+  assert.deepEqual(first(pageAt(users, "", { snapshot: saved(9, "GOLD") })), ["Ikut catatan berikutnya", "Belum"], "the snapshot is of a wallet it no longer has");
+  // When the last daily count is older than everyone here, it is not asked: one line says so instead of a column without an answer.
+  const newer = cardOf(pageAt([users[0]], "", { snapshot: { ...saved(1), latest: new Map() } }), "baru");
+  assert.doesNotMatch(newer, /<small>Transaksi pertama/); assert.match(newer, /Semua akun ini lebih baru, jadi ikut di catatan berikutnya\./);
+  assert.match(cardOf(pageAt(users, "", { snapshot: undefined }), "baru"), /Transaksi pertama belum diketahui: catatan harian gagal dimuat\./);
+  const kind = (page: string) => cardOf(page, "baru").match(/<span class="dv(?: un)?">([^<]*)<small>(?:Perangkat|iOS 18\.1)<\/small><\/span>/)?.[1];
   assert.deepEqual([kind(pageAt(users, "", { devices: null })), kind(pageAt(users)), kind(pageAt(users.slice(0, 1), "", { devices: devicesByUser([device(uid(1), UA.iphoneSafari, created_at)]) }))],
     ["Gagal dimuat", "Belum terekam", "Ponsel"]);
   const page = pageAt(users);
@@ -1033,7 +1036,7 @@ test("the cards' tabs and searches keep each other and the directory's filter", 
   const search = "segment=all&month=2026-12&sort=masuk&baru=kemarin&aktif=semua&cari=budi", page = pageAt([user({ last_sign_in_at: "2026-12-26T03:00:00Z" })], search);
   const keeps = "section=users&amp;segment=all&amp;month=2026-12&amp;sort=masuk";
   assert.ok(page.includes(`href="/?${keeps}&amp;baru=7-hari&amp;aktif=semua&amp;cari=budi">7 hari`), "a tab inside a card has no hash: the page stays where it is");
-  assert.ok(page.includes(`href="/?${keeps}&amp;baru=kemarin&amp;aktif=lain&amp;cari=budi">Tim dan uji`));
+  assert.ok(page.includes(`href="/?${keeps}&amp;baru=kemarin&amp;aktif=lain&amp;cari=budi">Tim dan tes`));
   assert.ok(page.includes(`href="/?section=users&amp;segment=all&amp;month=2026-12&amp;baru=kemarin&amp;aktif=semua&amp;cari=budi#users">Daftar terbaru`));
   const hidden = (form: string) => [...page.slice(page.indexOf(`<form class="${form}`)).split("</form>")[0].matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map(found => `${found[1]}=${found[2]}`);
   assert.deepEqual(hidden("find"), ["section=users", "segment=all", "month=2026-12", "sort=masuk", "baru=kemarin", "aktif=semua"]);
@@ -1046,7 +1049,7 @@ test("a card this admin minimised comes back closed, with its one figure in the 
   const open = (folded?: ReadonlySet<string>) => { const page = pageAt(people, "", { identity, folded }); return cards.filter(id => cardOf(page, id).startsWith(`id="${id}" data-fold="${id}" open>`)); };
   assert.deepEqual([open(), open(new Set(["perangkat", "aktivasi"])), open(new Set(cards))], [cards, ["baru", "aktif", "pendaftaran", "wallet"], []]);
   const page = pageAt(people, "", { identity, folded: new Set(cards) }), header = (id: string) => cardOf(page, id).split("</summary>")[0].match(/<span class="fa">(.*?)<\/span><span class="mini1">/)![1].replace(/<[^>]+>/g, "");
-  assert.deepEqual(cards.map(header), ["1 hari ini", "1 orang asli", "1 bulan ini, Des 2026", "Belum ada snapshot", "0 dengan passkey", "0 akun terekam"]);
+  assert.deepEqual(cards.map(header), ["1 hari ini", "1 orang asli", "1 bulan ini, Des 2026", "Belum ada catatan harian", "0 dengan passkey", "0 akun terekam"]);
 });
 
 // --- The gas sponsor (lib/admin-gas-fee.ts, lib/server/adminGasFee.ts); its page is in admin-money-view.test.mts --------
@@ -1431,12 +1434,12 @@ test("receipts: the list puts what needs a look first, links the chain, escapes 
   assert.match(page, /<a href="\/\?section=receipts&amp;state=attention" aria-current="page">Perlu dicek <span>4<\/span><\/a>/);
   assert.match(page, /Terkonfirmasi <span>5<\/span>/); assert.match(page, /Semua <span>9<\/span>/);
   assert.match(page, /<strong>1,00 USDC<\/strong><small>Send<\/small>/);
-  assert.match(page, /<strong>1,00 XLM<\/strong><small>Tip ke organizer<\/small>/);
+  assert.match(page, /<strong>1,00 XLM<\/strong><small>Tip ke penggalang<\/small>/);
   assert.match(page, /class="pill report-status under_review">Menunggu</);
   assert.match(page, /href="https:\/\/stellar\.expert\/explorer\/testnet\/tx\/7edd94d1e7ef2e3c317b1113b134585cf8a3e42f1324bae5e9b2723a16d46d04"/);
   assert.match(page, /href="\/\?section=receipts&amp;receipt=99306702-2ea0-415a-97f5-789ab100fa3b">Detail</);
   assert.match(page, /@jamamam/); assert.match(page, /&lt;script&gt;/); assert.doesNotMatch(page, /<script>x/);
-  assert.match(page, /href="\/api\/admin\/receipts\/export">Download CSV</);
+  assert.match(page, /href="\/api\/admin\/receipts\/export">Unduh CSV</);
   assert.match(page, /Lebih lama →/);
   // Read-only: a search form (GET) and links, never a form that posts.
   assert.doesNotMatch(page, /method="post"/i);
@@ -1458,7 +1461,7 @@ test("receipts: the detail shows the reviewed ceiling apart from the fee charged
   assert.match(detail, /<dt>Fee dipotong<\/dt><dd>0,0007372 XLM<\/dd>/);
   assert.match(detail, /<dt>Pembayar fee<\/dt><dd>Sponsor · <a href="https:\/\/stellar\.expert\/explorer\/testnet\/account\/GB7IAQUKOYYIGSPFTVLXU7EVLTQOQ4U6G7KA7DCIRMUJUYGW4WUZRJDU"/);
   assert.match(detail, /<code>01d7fbfdc23ed073fe2045b3bc0f2e715c667dd8953798181c006ef3514d6bde<\/code>/);
-  assert.match(detail, /Menunggu → <strong>Menunggu<\/strong><\/td>\s*<td data-label="RPC">NOT_FOUND<\/td>\s*<td data-label="Ledger">—<\/td>\s*<td data-label="Keterangan">Belum ditemukan, masih dalam batas waktu/);
+  assert.match(detail, /Menunggu → <strong>Menunggu<\/strong><\/td>\s*<td data-label="RPC">NOT_FOUND<\/td>\s*<td data-label="Ledger">tidak ada<\/td>\s*<td data-label="Keterangan">Belum ditemukan, masih dalam batas waktu/);
   assert.match(detail, /Menunggu → <strong>Terkonfirmasi<\/strong><\/td>\s*<td data-label="RPC">SUCCESS<\/td>\s*<td data-label="Ledger">6301708/);
   assert.ok(detail.indexOf("Sedang dikirim") < detail.indexOf("Terkonfirmasi</strong>"), "oldest first");
   assert.doesNotMatch(detail, /method="post"/i);
@@ -1574,7 +1577,7 @@ test("a report on a Cause v5 says what Under review stops, before and while it d
   assert.match(note(during)!, /^Penarikan cause ini sedang berhenti\. Berhentinya tidak punya batas hari/);
   for (const text of [before, during]) {
     assert.ok(note(text)!.includes(held), "the proof's own limit");
-    assert.match(note(text)!, /Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal organizer, tetapi selama ditinjau tidak bisa ke exchange\.$/);
+    assert.match(note(text)!, /Fee dan tip yang sudah terbuka karena bukti masih bisa dipindahkan ke wallet Personal penggalang, tetapi selama ditinjau tidak bisa ke exchange\.$/);
   }
   // Every contract counts its causes from 1 again: a report from before this cause's launch is about another one, and the
   // server lets it hold nothing (readCauseV5Reports). A cause that cannot be read is never taken for either.
@@ -1801,8 +1804,8 @@ test("verifications: the figures are of real people, and one line says whose che
   const rows = [checkRow(), checkRow({ owner_id: id(1) }), checkRow({ owner_id: id(2) }), checkRow({ owner_id: id(2), applicant_type: "company" }), checkRow({ owner_id: id(3) })];
   const { page } = await identityPanel({ users: [user(), qa, team], tables: { didit_kyc_sessions: rows } }).open("/?section=verifications");
   assert.equal(total(page, "Orang", "Terverifikasi"), "1"); assert.match(page, /Perusahaan · 0</); assert.match(page, /<h2 id="totals-title">Hasil cek orang asli<\/h2><\/div><span class="tag">1 cek</);
-  assert.match(page, /Tidak dihitung: 2 cek dari akun tim, 1 cek dari akun QA, 1 cek dari akun yang sudah dihapus\. Daftar di bawah memuat semuanya\./);
-  assert.equal(listed(page), 5); assert.match(page, /<span class="pill team">Tim<\/span>/); assert.match(page, /<span class="pill qa">QA<\/span>/);
+  assert.match(page, /Tidak dihitung: 2 cek dari akun tim, 1 cek dari akun tes, 1 cek dari akun yang sudah dihapus\. Daftar di bawah memuat semuanya\./);
+  assert.equal(listed(page), 5); assert.match(page, /<span class="pill team">Tim<\/span>/); assert.match(page, /<span class="pill qa">Tes<\/span>/);
   // Without the accounts nobody knows whose they are: no figure, instead of a 0.
   const lost = (await identityPanel({ users: "down", tables: { didit_kyc_sessions: rows } }).open("/?section=verifications")).page;
   assert.match(lost, /Data akun gagal dimuat, jadi cek orang asli tidak bisa dipisahkan/); assert.doesNotMatch(lost, /Orang · \d|Tidak dihitung/); assert.equal(listed(lost), 5);
@@ -1930,7 +1933,7 @@ test("ramp view: the totals are real people's; a team or test order is in the li
   const page = renderRampPanel(rampViewer, { rows: [rampRow(), rampRow({ ownerId: adminId, segment: "team", getUnits: "900000000" }), rampRow({ ownerId: adminId, segment: "team", stage: "processing", createdAt: "2026-12-24T02:00:00Z", completedAt: null }),
     rampRow({ kind: "withdraw", segment: "qa", payUnits: "900000000" }), rampRow({ kind: "withdraw", segment: null, payUnits: "900000000" })] }, RAMP_NOW).value;
   assert.match(page, /Semua pesanan<\/span><strong>1<\/strong><small>1 orang asli · 0 masih terbuka/); assert.match(page, /<strong>4,50<\/strong><small>USDC dari 1 pesanan selesai/); assert.match(page, /<strong>0,00<\/strong><small>USDC dari 0 pesanan selesai/);
-  assert.match(page, /Tidak dihitung: 2 pesanan dari akun tim, 1 pesanan dari akun QA, 1 pesanan dari akun yang sudah dihapus\./);
+  assert.match(page, /Tidak dihitung: 2 pesanan dari akun tim, 1 pesanan dari akun tes, 1 pesanan dari akun yang sudah dihapus\./);
   assert.match(page, /1 pesanan masih terbuka lebih dari 30 menit/); assert.equal(page.match(/data-label="Akun"/g)?.length, 5); assert.equal(page.match(/<span class="pill team">Tim<\/span>/g)?.length, 2);
   assert.doesNotMatch(renderRampPanel(rampViewer, { rows: [rampRow()] }, RAMP_NOW).value, /Tidak dihitung/);
 });
