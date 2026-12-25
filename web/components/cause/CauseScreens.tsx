@@ -23,3 +23,10 @@ export function loadCauseScreen(id: string) {
   const screen = id.startsWith("v5-") ? import("@/components/cause-v5/DonorScreen") : /^v[2-4]-/.test(id) ? import("@/components/screens/CauseV2DetailScreen") : null;
   screen?.catch(() => {});
 }
+
+/** The same for `/donate/<id>`: its cause's page asks as soon as it is drawn, ahead of what its other links fetch, because
+ *  Donate is the tap most likely to come next. */
+export function loadDonateScreen(id: string) {
+  const screen = id.startsWith("v5-") ? import("@/components/cause-v5/DonateScreen") : /^v[2-4]-/.test(id) ? import("@/components/screens/CauseV2DonationScreen") : null;
+  screen?.catch(() => {});
+}

@@ -8,7 +8,7 @@ import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import MediaImg from "@/components/ui/MediaImg";
 import { useT } from "@/components/I18nProvider";
 import { useCauseCopy } from "@/components/cause/useCauseCopy";
-import { keptCauseCard } from "@/lib/ui/cause-card-handoff";
+import { keptCauseCard, shownCover } from "@/lib/ui/cause-card-handoff";
 import { useGoBack } from "@/lib/ui/useGoBack";
 import { WebColumn, useWebLayoutShown, useWebView } from "@/components/WebView";
 import cause from "@/components/cause/CauseSource.module.css";
@@ -30,13 +30,13 @@ export default function CauseDetailLoading() {
   const web = useWebView();
   const webLayout = useWebLayoutShown();
   const id = useParams<{ id?: string }>()?.id ?? "";
-  const card = keptCauseCard(id);
+  const card = keptCauseCard(id), shown = shownCover(id);
   useEffect(() => loadCauseScreen(id), [id]);
   return <main className={cause.screen} data-testid="cause-detail-loading" data-web-wide={web || undefined} data-web-cause={web || undefined}>
     <FloatingCauseHeader title={card?.title ?? ""} onBack={back} overlay backLabel={copy("Back")} />
     <div role="status" aria-busy="true"><span className="sr-only">{t("common.loading")}</span></div>
     <div className={cause.hero} aria-hidden="true">{card?.cover
-      ? <MediaImg className={cause.heroImage} src={card.cover} alt="" fetchPriority="high" minWidth={384}
+      ? <MediaImg className={shown ? cause.heroImage : `${cause.heroImage} sl-skel`} style={shown} src={card.cover} alt="" fetchPriority="high" minWidth={384}
         sizes={`${web ? "(min-width: 1024px) and (pointer: fine) 820px, " : ""}(max-width: 639px) 100vw, (pointer: coarse) 100vw, 390px`} />
       : <div className={`${styles.cover} sl-skel`} />}</div>
     {card ? <CausePageTitle className={cause.title} title={card.title} />

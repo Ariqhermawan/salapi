@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { createPortal } from "react-dom";
 import { RiCloseLine } from "@remixicon/react";
 import { usePhoneLayer } from "@/components/cause/CauseParts";
+import { useT } from "@/components/I18nProvider";
 import { orReload } from "@/lib/ui/or-reload";
 import { connectionAllowsExtras, whenScreenSettled } from "@/lib/ui/screen-settled";
 import styles from "./SettingsPanel.module.css";
@@ -19,6 +20,7 @@ const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), selec
 export default function SettingsPanel({ open, onClose, title, closeLabel }: {
   open: boolean; onClose: () => void; title: string; closeLabel: string;
 }) {
+  const { t } = useT();
   const layer = usePhoneLayer();
   const [mounted, setMounted] = useState(open);
   const panel = useRef<HTMLDivElement>(null);
@@ -78,7 +80,10 @@ export default function SettingsPanel({ open, onClose, title, closeLabel }: {
         <button type="button" className={styles.close} aria-label={closeLabel} onClick={() => close.current()}><RiCloseLine size={22} aria-hidden="true" /></button>
       </div>
       <div className={styles.body}>{SettingsScreen ? <SettingsScreen inPanel />
-        : <div className="sl-skel" style={{ height: 320, borderRadius: 20 }} aria-hidden="true" />}</div>
+        : <div role="status" aria-busy="true">
+          <span className="sr-only">{t("common.loading")}</span>
+          <div className="sl-skel" style={{ height: 320, borderRadius: 20 }} aria-hidden="true" />
+        </div>}</div>
     </div>
   </div>, layer);
 }

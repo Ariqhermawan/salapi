@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { readyDonate, tapThrough } from "./helpers";
+import { openDonate, readyDonate, tapThrough } from "./helpers";
 
 // DESIGN.md PR-09: donating to a USDC cause on the real `/donate/v3-90001` routes (the dev/CI harness twin [C21]). The
 // harness cookies set the wallet: `salapi_e2e_balance` is the XLM that pays the network fee, `salapi_e2e_usdc` the Circle
@@ -71,7 +71,7 @@ const answers = {
 test("USDC cause: the exact USDC balance, no quote, no XLM fee line; one Donate tap sends exact USDC and Success confirms", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, answers);
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   const amount = page.getByTestId("cause-v2-donation-amount");
   await expect(amount).toBeVisible();
   await expect(page.getByTestId("cause-v2-balance")).toContainText("Salapi balance");
@@ -112,7 +112,7 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   // Registered last, so asked first: Confirm's request reaches nothing and its answer never comes back.
   await page.route("**/*", route => actionNames().get(route.request().headers()["next-action"] ?? "") === "causeV2ConfirmDonation"
     ? route.abort("connectionreset") : route.fallback());
-  await page.goto("/donate/v3-90001?amount=10");
+  await openDonate(page, "/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
   await readyDonate(page).click();
   // The read-back cannot be read: Donate waits, saying so, and nothing is sent again.
@@ -125,7 +125,7 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
   await expect(page.getByRole("heading", { name: "Thank you, @rina_p" })).toBeVisible();
   // A lost answer read back at once opens Thank you in place.
-  await page.goto("/donate/v3-90001?amount=10");
+  await openDonate(page, "/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled({ timeout: 30_000 });
   await readyDonate(page).click();
   await expect(page).toHaveURL(new RegExp(`/donate/v3-90001/success\\?tx=${hash}$`));
@@ -138,7 +138,7 @@ test("USDC cause: a Confirm whose answer is lost is read back and opens Thank yo
 test("USDC cause: each fee's i on Donate opens its own story, and nothing is prepared", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, answers);
-  await page.goto("/donate/v3-90001?amount=10");
+  await openDonate(page, "/donate/v3-90001?amount=10");
   await expect(page.getByTestId("cause-v2-donate-fees")).toContainText("@harness_org");
   for (const [button, story, art] of [["What is the organizer fee?", "Why an organizer fee?", "story-work.png"],
     ["What is the platform fee?", "Why a platform fee?", "story-team.png"], ["What does the cause receive?", "Where your donation goes", "story-split.png"],
@@ -161,7 +161,7 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
   const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true,
     prepareOrganizerTip: { ok: true, intentId: "tip-1", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" },
     confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-row-1", routed: true } });
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   const pill = page.getByTestId("cause-v2-tip-pill");
   await expect(pill).toHaveText("Add an extra tip");
@@ -190,7 +190,7 @@ test("USDC cause: an extra tip adds to You pay, and goes as a second payment onc
 test("USDC cause: one tap too many on a sheet over Donate sends nothing", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true }), sent = () => calls.filter(call => call.name === "causeV2PrepareDonation");
-  await page.goto("/donate/v3-90001?amount=10");
+  await openDonate(page, "/donate/v3-90001?amount=10");
   await expect(readyDonate(page)).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId("cause-v2-tip-pill").click();
   await tapThrough(page.getByRole("dialog").getByRole("button", { name: "No tip" }), "Donate");
@@ -221,7 +221,7 @@ test("USDC cause: a tip whose Confirm answers with an earlier submission is chec
     await wallet(page, baseURL, "500000000");
     const calls = await mockActions(page, { ...answers, organizerTipsAvailable: true, prepareOrganizerTip: prepareTip,
       confirmOrganizerTip: confirm, ...(check ? { checkSubmittedOrganizerTip: check } : {}) });
-    await page.goto("/donate/v3-90001");
+    await openDonate(page, "/donate/v3-90001");
     await page.getByTestId("cause-v2-donation-amount").fill("10");
     await page.getByTestId("cause-v2-tip-pill").click();
     const sheet = page.getByRole("dialog", { name: "Add an extra tip" });
@@ -252,7 +252,7 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
   await mockActions(page, { ...answers, organizerTipsAvailable: true, causeDonorCommentState: { ok: true, status: "open", own: [] },
     prepareOrganizerTip: { ok: true, intentId: "tip-1", asset: "USDC", amountUnits: "10000000", recipient: organizer, showUsername: true, sender: "GDONOR" },
     confirmOrganizerTip: { ok: true, hash: "e".repeat(64), tipId: "tip-row-1", routed: true } });
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   await page.getByTestId("cause-v2-tip-pill").click();
   await page.getByTestId("cause-v2-tip-amount").fill("1");
@@ -290,7 +290,7 @@ for (const locale of ["en", "tl"]) test(`USDC cause: Thank you with its tip line
 test("USDC cause: Donate with a username fits one 390×844 screen and nothing sits under the pay panel", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   await mockActions(page, answers);
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   await expect(page.getByTestId("cause-v2-confirm-donation")).toBeEnabled();
   const fit = () => page.evaluate(() => {
@@ -314,7 +314,7 @@ test("USDC cause: Donate with a username fits one 390×844 screen and nothing si
 test("an old Review address opens Donate with the amount kept, and prepares nothing", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "500000000");
   const calls = await mockActions(page, answers);
-  await page.goto("/donate/v3-90001/review?amount=10.00");
+  await openDonate(page, "/donate/v3-90001/review?amount=10.00");
   await expect(page).toHaveURL(/\/donate\/v3-90001\?amount=10(\.00)?$/);
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveValue(/^10(\.00)?$/);
   await expect(page.getByTestId("cause-v2-you-pay").getByRole("img", { name: "$10.00", exact: true })).toBeVisible();
@@ -325,13 +325,13 @@ test("an old Review address opens Donate with the amount kept, and prepares noth
 test("USDC cause: no trustline offers Enable USDC instead of an amount; an unauthorized line says Circle has not authorized it", async ({ page, baseURL }) => {
   await wallet(page, baseURL, "none");
   const calls = await mockActions(page, answers);
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await expect(page.getByTestId("cause-v2-usdc-blocked")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Enable USDC to give to this cause" })).toBeVisible();
   await expect(page.getByTestId("cause-v2-donation-amount")).toHaveCount(0);
   await expect(page.getByTestId("cause-v2-enable-usdc")).toBeVisible();
   await wallet(page, baseURL, "unauthorized");
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await expect(page.getByText("Circle has not authorized this wallet's USDC.")).toBeVisible();
   expect(calls.filter(call => call.name === "causeV2PrepareDonation")).toHaveLength(0);
 });
@@ -341,7 +341,7 @@ test("USDC cause: a server USDC shortfall (the network fee) is said under the am
   await mockActions(page, { ...answers, causeV2PrepareDonation: { ok: false, code: "usdc_shortfall", asset: "USDC", reason: "fee",
     availableUnits: "500000000", xlmAvailableStroops: "50000", feeStroops: "100000",
     error: "Network fees are running low. Contact Salapi support." } });
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   await readyDonate(page).click();
   await expect(page.getByText("Network fees are running low. Contact Salapi support.", { exact: true })).toBeVisible();
@@ -351,7 +351,7 @@ test("USDC cause: a server USDC shortfall (the network fee) is said under the am
 test("rollout off: a Cause v2 (XLM) gift is unchanged — no USDC fee hint, the XLM spend rule and copy", async ({ page, baseURL }) => {
   await page.context().addCookies([{ name: "salapi_e2e_balance", value: "1000000000", url: baseURL! }]);
   await mockActions(page, answers);
-  await page.goto("/donate/v2-90001");
+  await openDonate(page, "/donate/v2-90001");
   await expect(page.getByTestId("cause-v2-donation-amount")).toBeVisible();
   await expect(page.getByTestId("cause-v2-usdc-fee-hint")).toHaveCount(0);
   await expect(page.getByTestId("cause-v2-usdc-blocked")).toHaveCount(0);
@@ -362,9 +362,9 @@ test("phase `default` (harness cookie): the USDC cause takes the gift while Caus
   await page.context().addCookies([{ name: "salapi_e2e_phase", value: "default", url: baseURL! }]);
   await wallet(page, baseURL, "500000000");
   await mockActions(page, answers);
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await expect(page.getByTestId("cause-v2-balance").getByRole("img", { name: "$50.00", exact: true }).first()).toBeVisible();
-  await page.goto("/donate/v2-90001");
+  await openDonate(page, "/donate/v2-90001");
   await expect(page.getByTestId("cause-v2-donate-archived")).toBeVisible();
 });
 
@@ -386,7 +386,7 @@ test("USDC cause: Donate shows Sending, then Still sending after 15 s, then Than
   const pageLoads: string[] = [];
   // A page load is a GET of the success route (the document or its RSC payload); Server Actions post to the address.
   page.on("request", request => { if (request.method() === "GET" && /\/donate\/v3-90001\/success/.test(request.url())) pageLoads.push(request.url()); });
-  await page.goto("/donate/v3-90001");
+  await openDonate(page, "/donate/v3-90001");
   await page.getByTestId("cause-v2-donation-amount").fill("10");
   await readyDonate(page).click();
   const sending = page.getByTestId("cause-v2-donate-sending");
