@@ -9,6 +9,8 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RiArrowLeftSLine, RiBugLine, RiLightbulbLine, RiStarFill, RiStarLine } from "@remixicon/react";
 import SettingsScreen from "@/components/screens/SettingsScreen";
+import { useWebLayoutShown } from "@/components/WebView";
+import YouHeader from "@/components/YouHeader";
 import { feedbackIdentity, submitFeedback } from "@/app/feedback-actions";
 import { useT } from "@/components/I18nProvider";
 import { LOCALE_META } from "@/lib/i18n/config";
@@ -49,6 +51,7 @@ export default function YouFeedbackScreen({ commit, about }: {
   const copy = COPY[locale] ?? COPY.en;
   const p = accountParityCopy(locale);
   const router = useRouter();
+  const web = useWebLayoutShown();
   // Back to the screen that opened it: Home or You (the settings panel), or a Vault NGO. You only for a direct link.
   const close = useGoBack("/you");
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -106,7 +109,8 @@ export default function YouFeedbackScreen({ commit, about }: {
 
   const sheetTitle = choice ? kinds[choice].title : copy.title;
   return <div className={styles.page}>
-    <SettingsScreen />
+    {/* On a computer the drawer opens it from the wide Profile, which stays drawn behind the sheet; a phone keeps its settings list. */}
+    {web ? <SettingsScreen view="profile" header={<YouHeader />} /> : <SettingsScreen />}
     <BottomSheet open onClose={close} title={sheetTitle} closeLabel={copy.close}>
       {!choice ? <>
         <p className={styles.intro}>{copy.intro}</p>

@@ -90,7 +90,7 @@ test("no page draws anything under the menu, and its title stands level with it,
 test("a screen with no web layout keeps its column under the menu, and the menu is whole and takes a click", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await cookies(page, baseURL!);
-  await page.goto("/settings");
+  await page.goto("/savings");
   await expect(page.locator("#app-content")).toBeVisible();
   await expect(page.locator("[data-web-wide]")).toHaveCount(0);
   // The menu is wider than the 480 px column and stands over it: a column that clips would hide it (23 Dec 2026).

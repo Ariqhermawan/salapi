@@ -1327,6 +1327,7 @@ test("web Settings, Learn and the legal pages draw their web layout first and hi
   assert.match(read("../components/web/WebReader.tsx"), /data-web-only data-web-wide \{\.\.\.\{ \[`data-web-\$\{name\}`\]: "" \}\}>/);
   const screens: [string, string][] = [["CurrencyPickerScreen", 'WebSettings current="currency"'], ["LanguagePickerScreen", 'WebSettings current="language"'],
     ["AppearancePickerScreen", 'WebSettings current="appearance"'], ["SecurityScreen", 'WebSettings current="security"'], ["AccountDetailsScreen", 'WebSettings current="account"'],
+    ["LimitsScreen", 'WebSettings current="limits"'], ["DeleteAccountScreen", 'WebSettings current="delete"'],
     ["PrototypeReferralsScreen", 'WebSettings current="invite"'], ["PrototypeLearnScreen", 'WebReader name="learn"'], ["LegalScreen", 'WebReader name="legal"']];
   for (const [file, web] of screens) {
     const source = read(`../components/screens/${file}.tsx`);

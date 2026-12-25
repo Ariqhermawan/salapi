@@ -71,7 +71,7 @@ test("the organizer page arrives in one step: its loading frame is the page itse
   assert.match(profile, /: loading && <button type="button" disabled aria-hidden="true" tabIndex=\{-1\}><Info size=\{17\}/);
   assert.match(read("../components/screens/OrganizerProfileScreen.module.css"), /\.pendingLine \{ height: 1lh; display: flex; align-items: center; \}/);
   // A tab tap keeps the panel's height that holds the scroll, so the tab bar stays where it was tapped.
-  assert.match(profile, /panel\.style\.minHeight = `\$\{Math\.max\(0, panel\.offsetHeight - below\)\}px`;/);
+  assert.match(profile, /panel\.style\.minHeight = scroller\.scrollTop > 0 \? `\$\{Math\.max\(0, panel\.offsetHeight - below\)\}px` : "";/);
 });
 
 test("the tip page has its own loading frame, not the organizer's", () => {
