@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { INSTALL_BOOT_SCRIPT, INSTALL_EVENT } from "../lib/install-boot.ts";
 import { installHelp } from "../lib/ui/install.ts";
 import { DICTS } from "../lib/i18n/dictionaries.ts";
@@ -45,6 +45,14 @@ test("You shows Install Salapi outside the installed app, with the browser's dia
   assert.match(screen, /if \(outcome === "unavailable"\) setInstallSteps\(help\);/);
   const copy = source("../lib/i18n/app-shell.ts");
   for (const phrase of ["Install Salapi", "Install from Safari", "Install on this device", "Open in your browser first"]) assert.ok(copy.includes(`"${phrase}": [`), phrase);
+});
+
+test("the landing page installs the app: it carries the app's manifest and a phone icon that exists", () => {
+  const head = source("../public/landing/index.html").split("</head>")[0];
+  assert.match(head, /<link rel="manifest" href="\/manifest\.webmanifest" \/>/);
+  assert.match(head, /<link rel="apple-touch-icon" href="\/apple-icon\.png" \/>/);
+  assert.ok(existsSync(new URL("../app/apple-icon.png", import.meta.url)), "Next serves app/apple-icon.png at /apple-icon.png");
+  assert.match(source("../app/manifest.ts"), /start_url: "\/app"/);
 });
 
 // Tester #30 (19 Dec 2026) read "Works offline" as sending money without signal; offline the app only says to reconnect.
