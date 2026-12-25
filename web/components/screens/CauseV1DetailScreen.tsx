@@ -4,6 +4,7 @@ import Image from "next/image";
 import MediaImage from "@/components/ui/MediaImage";
 import FloatingCauseHeader, { CausePageTitle } from "@/components/ui/FloatingCauseHeader";
 import CauseOrganizerRow from "@/components/ui/CauseOrganizerRow";
+import { useCauseCopy } from "@/components/cause/useCauseCopy";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -261,6 +262,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
   // A viewer whose money is USDC sees this XLM cause's figures as today's "≈" USD estimate, or "Value unavailable"
   // without a quote; never XLM. A viewer on XLM reads exactly as before.
   const dollarsOnly = useXlmDollarsOnly();
+  const t = useCauseCopy();
   const back = useGoBack("/causes");
   const [requestedTab, setTab] = useState<DetailTab>(initialTab);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
@@ -649,7 +651,7 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
         <section className={`${styles.card} ${styles.activity}`}>
           <h2 className={styles.cardHeading}>Where the funds stand</h2>
           <div className={styles.proofStats}>
-            {[{ label: "Confirmed contributions", amount: campaign.netTotal, info: "confirmed" as const },
+            {[{ label: "Confirmed contributions", amount: campaign.total, info: "confirmed" as const },
               { label: "Held in escrow", amount: campaign.escrow, info: "escrow" as const }].map(item => {
               const estimate = usd(item.amount, xlmPriceUsd);
               return <div className={styles.proofStat} key={item.label}>
@@ -660,6 +662,10 @@ export default function CauseV1DetailScreen({ campaign, metadata: metadataValue,
                 {dollarsOnly ? <strong>{estimate ? `≈${estimate}` : NO_VALUE} <small>{estimate ? "USD" : ""}</small></strong>
                   : <><strong>{estimate ? `≈${estimate}` : xlm(item.amount)} <small>{estimate ? "USD" : ""}</small></strong>
                     <span>{xlm(item.amount)}</span></>}
+                {item.info === "confirmed" && BigInt(campaign.netTotal) > 0n && <em>
+                  {t(campaign.config.organizerFeeBps > 0 ? "After the 2% and organizer fees · {amount}" : "After the 2% fee · {amount}",
+                    { amount: usd(campaign.netTotal, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(campaign.netTotal)) })}
+                </em>}
                 {item.info === "confirmed" && BigInt(organizerFee) > 0n && <em>
                   {`Organizer fee (${campaign.config.organizerFeeBps / 100}%) · ${usd(organizerFee, xlmPriceUsd) ?? (dollarsOnly ? NO_VALUE : xlm(organizerFee))}`}
                 </em>}
