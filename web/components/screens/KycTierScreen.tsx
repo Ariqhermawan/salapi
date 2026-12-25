@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiStairsLine, RiTimeLine } from "@remixicon/react";
 import { useT } from "@/components/I18nProvider";
+import { WebColumn } from "@/components/WebView";
 import { Ico } from "@/components/ui/kit";
 import { SkeletonLine } from "@/components/ui/LoadingSkeleton";
 import { causeV1DraftReturnPath } from "@/lib/cause-v1-route";
@@ -303,7 +304,7 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
             : outcome === "rejected" ? { title: c.notApproved, body: c.kycRejectedBody } : null;
   const doneLabel = draftReturn ? c.kycReturnToDraft : flowReturn === "/you/tiers" ? c.kycBackLimits : flowReturn ? c.kycBackCause : c.kycBackProfile;
 
-  return <div className={styles.screen} data-kyc-screen="true">
+  return <WebColumn className={styles.stage}><div className={styles.screen} data-kyc-screen="true" data-web-wide="">
     <header className={styles.top}>
       <button type="button" onClick={back} className={styles.back} aria-label={c.back}><RiArrowLeftSLine size={20} aria-hidden="true" /></button>
       <div className={styles.header}>
@@ -405,5 +406,5 @@ export default function KycTierScreen({ connected = true }: { connected?: boolea
     </section> : null}
 
     {step !== 1 ? <footer className={styles.footer}><span>{LIVE ? c.kycLiveFooter : c.kycSandboxWarning}</span></footer> : null}
-  </div>;
+  </div></WebColumn>;
 }

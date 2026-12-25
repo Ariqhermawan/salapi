@@ -100,6 +100,11 @@ test("all account copy keys exist in all four locales with identical interpolati
   assert.strictEqual(accountCopy("invalid" as Locale), ACCOUNT_COPY.en);
 });
 
+// A computer has the same choice (25 Dec 2026): the line under Device named a phone there.
+test("the Device look names the device, never a phone", () => {
+  for (const locale of LOCALES) assert.doesNotMatch(accountCopy(locale).themeDeviceSub, /phone|\bHP\b|điện thoại/i, locale);
+});
+
 test("interpolation preserves exact numeric warnings and does not erase unknown placeholders", () => {
   for (const locale of LOCALES) {
     assert.ok(accountText(locale, "decimalError", { dp: 7 }).includes("7"));

@@ -13,7 +13,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/I18nProvider";
+import { useWebView } from "@/components/WebView";
 import { T, Btn, Card, Chip, Row } from "@/components/ui/kit";
+import WebSettings, { webSettingsStyles as web } from "@/components/web/WebSettings";
 import { KYC_LIVE as LIVE, readCauseKyc, type CauseKyc } from "@/lib/cause-v2-manage";
 import { hasAuthCookie } from "@/lib/supabase/client";
 import { supabaseConfigured } from "@/lib/supabase/env";
@@ -38,6 +40,7 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
   const c = limitsCopy(locale);
   const router = useRouter();
   const goBack = useGoBack("/settings/account");
+  const webView = useWebView();
   const [view, setView] = useState<View>({ kind: "loading" });
 
   /** `saved`: Salapi's own record, at once; without it the server asks Didit first. */
@@ -79,59 +82,67 @@ export default function LimitsScreen({ kycReady }: { kycReady: boolean }) {
     { name: c.level2, rows: [[c.needs, c.enhancedIdCheck], [c.completedCauses, c.completedCausesValue], [c.organizerFee, c.feeUpTo5]] },
   ];
 
-  return (
+  /** `wide`: in the settings page's pane, where the two next levels stand side by side. */
+  const content = (wide: boolean) => <>
+    {view.kind === "guest" ? (
+      <Card p={18}>
+        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: T.slate }}>{c.guest}</p>
+      </Card>
+    ) : (
+      <Card p={18}>
+        <p style={{ margin: 0, fontSize: 12.5, color: T.slate }}>{c.yourLevel}</p>
+        <h2 style={{ margin: "4px 0 10px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{c.level0}</h2>
+        <Row title={c.organizerFee} trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{c.feeUpTo5}</span>} style={{ padding: "12px 0", minHeight: 0 }} />
+        <Row title={c.identityCheck} trailing={statusChip} divider={false} style={{ padding: "12px 0 0", minHeight: 0 }} />
+        {view.kind === "unavailable" ? (
+          <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>
+        ) : null}
+        <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{soon ? c.opensSoon : LIVE ? c.checkNote : c.sandboxNote}</p>
+      </Card>
+    )}
+
+    <section aria-label={c.nextLevels} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2 style={{ margin: 0, fontSize: 13, fontWeight: 650, color: T.slate }}>{c.nextLevels}</h2>
+      <div className={wide ? web.options : undefined} style={wide ? undefined : { display: "contents" }}>
+        {levels.map(level => (
+          <Card key={level.name} p={0}>
+            <div style={{ padding: "14px 16px 2px", fontSize: 14, fontWeight: 650 }}>{level.name}</div>
+            {level.rows.map(([label, value], index) => (
+              <Row
+                key={label}
+                title={label}
+                trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{value}</span>}
+                divider={index < level.rows.length - 1}
+                style={{ padding: "12px 16px", minHeight: 0 }}
+              />
+            ))}
+          </Card>
+        ))}
+      </div>
+      <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{c.nextLevelsNote}</p>
+    </section>
+
+    {view.kind === "guest" ? (
+      <Btn className={web.action} onClick={signIn}>{c.signIn}</Btn>
+    ) : view.kind === "unavailable" ? (
+      <Btn className={web.action} kind="secondary" onClick={() => { setView({ kind: "loading" }); void read(); }}>{c.retry}</Btn>
+    ) : (
+      <Btn className={web.action} disabled={view.kind === "loading" || soon} onClick={verify}>
+        {view.kind === "ready" && view.status !== "none" ? c.viewIdentityCheck : c.verifyIdentity}
+      </Btn>
+    )}
+  </>;
+
+  const phone = (
     <div style={{ fontFamily: T.fontSans, color: T.ink, minHeight: "100%", padding: "0 16px" }}>
       {/* Source ScreenHeader: the round back button and a left 24/32 title (Tiers64). */}
       <ScreenHeader title={c.title} onBack={goBack} backLabel={c.back} />
 
       {/* 110px clears the floating tab bar, as on the other tabbed screens. */}
-      <div style={{ padding: "0 0 110px", display: "flex", flexDirection: "column", gap: 16 }}>
-        {view.kind === "guest" ? (
-          <Card p={18}>
-            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: T.slate }}>{c.guest}</p>
-          </Card>
-        ) : (
-          <Card p={18}>
-            <p style={{ margin: 0, fontSize: 12.5, color: T.slate }}>{c.yourLevel}</p>
-            <h2 style={{ margin: "4px 0 10px", fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{c.level0}</h2>
-            <Row title={c.organizerFee} trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{c.feeUpTo5}</span>} style={{ padding: "12px 0", minHeight: 0 }} />
-            <Row title={c.identityCheck} trailing={statusChip} divider={false} style={{ padding: "12px 0 0", minHeight: 0 }} />
-            {view.kind === "unavailable" ? (
-              <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.5, color: T.slate }}>{c.unavailable}</p>
-            ) : null}
-            <p style={{ margin: "12px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{soon ? c.opensSoon : LIVE ? c.checkNote : c.sandboxNote}</p>
-          </Card>
-        )}
-
-        <section aria-labelledby="limits-next-levels" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <h2 id="limits-next-levels" style={{ margin: 0, fontSize: 13, fontWeight: 650, color: T.slate }}>{c.nextLevels}</h2>
-          {levels.map(level => (
-            <Card key={level.name} p={0}>
-              <div style={{ padding: "14px 16px 2px", fontSize: 14, fontWeight: 650 }}>{level.name}</div>
-              {level.rows.map(([label, value], index) => (
-                <Row
-                  key={label}
-                  title={label}
-                  trailing={<span style={{ fontSize: 14, fontWeight: 600 }}>{value}</span>}
-                  divider={index < level.rows.length - 1}
-                  style={{ padding: "12px 16px", minHeight: 0 }}
-                />
-              ))}
-            </Card>
-          ))}
-          <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: T.slate }}>{c.nextLevelsNote}</p>
-        </section>
-
-        {view.kind === "guest" ? (
-          <Btn onClick={signIn}>{c.signIn}</Btn>
-        ) : view.kind === "unavailable" ? (
-          <Btn kind="secondary" onClick={() => { setView({ kind: "loading" }); void read(); }}>{c.retry}</Btn>
-        ) : (
-          <Btn disabled={view.kind === "loading" || soon} onClick={verify}>
-            {view.kind === "ready" && view.status !== "none" ? c.viewIdentityCheck : c.verifyIdentity}
-          </Btn>
-        )}
-      </div>
+      <div style={{ padding: "0 0 110px", display: "flex", flexDirection: "column", gap: 16 }}>{content(false)}</div>
     </div>
   );
+  // The web version on a computer: the same cards in the settings page, the phone screen kept out of sight.
+  if (!webView) return phone;
+  return <><WebSettings current="limits" onBack={goBack}>{content(true)}</WebSettings>{phone}</>;
 }

@@ -231,8 +231,13 @@
   :global(html[data-view="web"]) .screen[data-web-profile] > .webMain { grid-column: 2; }
   :global(html[data-view="web"]) .screen[data-web-profile] .tabs { margin-top: 0; gap: 12px; }
   :global(html[data-view="web"]) .screen[data-web-profile] .tabs button { min-height: 76px; border-radius: 18px; }
-  :global(html[data-view="web"]) .screen[data-web-profile] .rail { margin: 0 0 -10px; padding: 0 0 12px; scroll-padding-inline: 0; }
-  :global(html[data-view="web"]) .screen[data-web-profile] .slide { flex-basis: min(560px, 88%); }
+  /* Every running cause at once, two across; a mouse has no swipe, so no dots. One alone is a card, not a strip across the page. */
+  :global(html[data-view="web"]) .screen[data-web-profile] .rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
+  :global(html[data-view="web"]) .screen[data-web-profile] .rail[data-one] { grid-template-columns: minmax(0, 640px); }
+  :global(html[data-view="web"]) .screen[data-web-profile] .rail[data-one] .slide > * { --cover-height: 220px; }
+  :global(html[data-view="web"]) .screen[data-web-profile] .dots { display: none; }
+  /* The card shown while they load is one of the two. */
+  :global(html[data-view="web"]) .screen[data-web-profile] :global([data-testid="causes-loading"]) > div > span { display: block; width: calc(50% - 6px); }
   :global(html[data-view="web"]) .screen[data-web-profile] .supports { margin-top: 0; }
 }
 /* Back hangs in the gutter once it has room, so the title starts where every web page's title does. */

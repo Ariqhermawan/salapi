@@ -222,6 +222,60 @@ test("Organizer shows verified public history in the prototype layout", async ({
   await expect(reviews.getByRole("link", { name: "School books delivered" })).toHaveAttribute("href", "/cause/v2-8?tab=reviews");
 });
 
+// The computer version's check, 25 Dec 2026: a mouse has no swipe, so the second card was cut and the dots were the only way to it.
+test.describe("on a computer", () => {
+  test.use({ isMobile: false, hasTouch: false });
+  const base = { category: "Education", location: "Jakarta, ID", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "100000000", goalUsdCents: 2_500,
+    fundingDeadline: "1800086400", donorCount: 5, proofDocumented: false, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "30000000", asset: "USDC", version: "v3" };
+  const titles = ["A library for new readers", "School books for Garut", "A reading corner by the market"];
+  async function open(page: Page, baseURL: string, count: number, size: { width: number; height: number }) {
+    await page.unrouteAll();
+    await page.route("**/api/public/cause-organizers/*?scope=profile", route => route.fulfill({ json: { handle: "readers_club", rating: null,
+      profile: { partial: false, now, reviews: [], activity: [], causes: titles.slice(0, count).map((title, index) => ({ ...base, id: String(index + 1), title })) } } }));
+    await page.route(/\/api\/public\/campaigns\?creator=/, route => route.fulfill({ json: { ok: true, now, campaigns: [] } }));
+    await page.context().addCookies([{ name: "salapi_view", value: "web", url: baseURL }]);
+    await page.setViewportSize(size);
+    await harness(page, "?surface=organizer");
+    await expect(page.getByRole("tabpanel").getByRole("link", { name: titles[0] })).toBeVisible();
+  }
+
+  test("running causes stand two across, whole and without dots, and one alone is a card, not a strip", async ({ page, baseURL }) => {
+    for (const size of [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+      await open(page, baseURL!, 3, size);
+      const rail = page.getByRole("group", { name: "Running causes" });
+      const [a, b, c] = await rail.locator(":scope > *").evaluateAll(slides => slides.map(node => node.getBoundingClientRect().toJSON() as DOMRect));
+      expect(Math.abs(a.width - b.width)).toBeLessThan(1);
+      expect([b.y, c.x]).toEqual([a.y, a.x]);
+      expect(c.y).toBeGreaterThan(a.bottom);
+      const box = (await page.getByRole("tabpanel").boundingBox())!;
+      expect(b.right).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(await rail.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+      await expect(page.getByRole("button", { name: "Cause 2 of 3" })).toBeHidden();
+
+      await open(page, baseURL!, 1, size);
+      const one = (await rail.locator(":scope > *").boundingBox())!;
+      expect(one.width / one.height).toBeLessThan(2);
+    }
+  });
+
+  test("a short tab leaves no hole above Reviews, and once scrolled the page still stays where it was", async ({ page, baseURL }) => {
+    await open(page, baseURL!, 3, { width: 1280, height: 720 });
+    const hole = () => page.getByRole("tabpanel").evaluate(panel => panel.getBoundingClientRect().bottom - Math.max(...[...panel.children].map(node => node.getBoundingClientRect().bottom)));
+    const before = await hole();
+    await page.getByRole("tab", { name: "Updates" }).click();
+    await expect(page.getByRole("tab", { name: "Updates" })).toHaveAttribute("aria-selected", "true");
+    await expect.poll(hole).toBeLessThanOrEqual(Math.max(before, 24));
+
+    await page.getByRole("tab", { name: "Running" }).click();
+    await expect(page.getByRole("tabpanel").getByRole("link", { name: titles[2] })).toBeVisible();
+    const main = page.locator("#app-content"), top = () => main.evaluate(node => Math.round(node.scrollTop));
+    await main.evaluate(node => node.scrollTo({ top: 60, behavior: "instant" }));
+    await page.getByRole("tab", { name: "Updates" }).click();
+    await expect(page.getByRole("tab", { name: "Updates" })).toHaveAttribute("aria-selected", "true");
+    expect(await top()).toBe(60);
+  });
+});
+
 test("Trust lists the money of each cause: withdrawals with their receipt, photos, and a failed read that can be tried again", async ({ page }) => {
   const cause = { category: "Community", location: "Garut", coverSrc: cover, createdAt: "1799991000", paused: false, goal: "2000000000", goalUsdCents: null, fundingDeadline: "1800086400",
     donorCount: 3, proofDocumented: true, ratings: { count: 0, sum: 0 }, state: "Funding", netTotal: "467000000", asset: "USDC" };

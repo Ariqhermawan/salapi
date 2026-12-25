@@ -125,7 +125,7 @@ const rows = {
   off: ["Off", "Naka-off", "Nonaktif", "Đang tắt"],
   appearance: ["Appearance", "Itsura", "Tampilan", "Giao diện"],
   themeDevice: ["Device", "Device", "Perangkat", "Thiết bị"],
-  themeDeviceSub: ["Follows your phone's light or dark setting", "Sumusunod sa light o dark setting ng phone mo", "Ikuti pengaturan terang atau gelap di HP kamu", "Theo chế độ sáng hoặc tối của điện thoại"],
+  themeDeviceSub: ["Follows your device's light or dark setting", "Sumusunod sa light o dark setting ng device mo", "Ikuti pengaturan terang atau gelap di perangkatmu", "Theo chế độ sáng hoặc tối của thiết bị"],
   themeLight: ["Light", "Light", "Terang", "Sáng"],
   themeDark: ["Dark", "Dark", "Gelap", "Tối"],
   copyWalletAddress: ["Copy wallet address", "I-copy ang wallet address", "Salin alamat wallet", "Sao chép địa chỉ ví"],

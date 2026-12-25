@@ -15,25 +15,26 @@ import styles from "./WebSettings.module.css";
 
 export { styles as webSettingsStyles };
 
-export type WebSettingsPage = "username" | "account" | "invite" | "saved" | "language" | "currency" | "appearance"
+export type WebSettingsPage = "username" | "account" | "limits" | "delete" | "invite" | "saved" | "language" | "currency" | "appearance"
   | "notifications" | "security" | "help" | "support" | "privacy" | "terms";
-type Item = [page: WebSettingsPage, label: string, href: string, doodle: string];
+type Item = [page: WebSettingsPage, label: string, href: string, doodle?: string];
 
 /** The settings as the Settings drawer groups and names them (components/screens/SettingsScreen.tsx, view "settings"),
- *  each opening its own page. The drawer's Salapi app rows (Install, feedback, updates) stay on the phone list. */
+ *  each opening its own page. The drawer's Salapi app rows (Install, feedback, updates) stay on the phone list. Without a
+ *  doodle: Limits, which belongs to Account details, and Delete account, last here as on the phone. */
 function useGroups(): [string, Item[]][] {
   const { t, locale } = useT();
   const c = accountCopy(locale);
   const p = accountParityCopy(locale);
   return [
-    [p.account, [["username", t("settings.username"), "/username", "username"], ["account", c.accountDetails, "/settings/account", "account-details"],
+    [p.account, [["username", t("settings.username"), "/username", "username"], ["account", c.accountDetails, "/settings/account", "account-details"], ["limits", p.limits, "/you/tiers"],
       ...(REFERRAL_HIDDEN ? [] : [["invite", c.inviteFriends, "/you/invite", "invite-friends"] satisfies Item]),
       ["saved", campaignDiscoveryCopy(locale)("Saved causes"), "/saved", "saved-causes"]]],
     [t("settings.preferences"), [["language", t("settings.language"), "/settings/language", "language"], ["currency", p.currency, "/settings/currency", "currency"],
       ["appearance", c.appearance, "/settings/appearance", "appearance"], ["notifications", t("settings.notifications"), "/notifications", "notifications"],
       ["security", t("settings.security"), "/settings/security", "security"]]],
     [c.helpLegal, [["help", c.helpCenter, "/learn", "help-center"], ["support", c.contactSupport, `mailto:${DELETE_ACCOUNT_EMAIL}`, "send-feedback"],
-      ["privacy", c.privacy, "/privacy", "privacy"], ["terms", c.terms, "/terms", "terms"]]],
+      ["privacy", c.privacy, "/privacy", "privacy"], ["terms", c.terms, "/terms", "terms"], ["delete", c.deleteAccount, "/delete-account"]]],
   ];
 }
 
@@ -60,7 +61,7 @@ export default function WebSettings({ current, onBack, children }: { current: We
           <ul>{items.map(([page, name, href, doodle]) => <li key={page}>
             <Link href={href} aria-current={page === current ? "page" : undefined}>
               {/* eslint-disable-next-line @next/next/no-img-element -- the drawer's own 96 px doodle, drawn at 28 */}
-              <img src={`/you-doodles/${doodle}.png`} alt="" width={28} height={28} />{name}
+              {doodle ? <img src={`/you-doodles/${doodle}.png`} alt="" width={28} height={28} /> : <span />}{name}
             </Link>
           </li>)}</ul>
         </section>)}
