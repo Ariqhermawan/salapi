@@ -480,6 +480,8 @@
 /* The bottom panel (CauseSource's bar, drawn as a card). */
 .payPanel[data-pay][data-solo] { height: auto; gap: 8px; padding: 10px 6px 6px; border-color: var(--sl-line); border-radius: 32px; background: var(--sl-surface); }
 .payTotal { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px 0 16px; }
+/* It takes the focus from the amount (Enter), to be read, not to be used. */
+.payTotal:focus-visible { outline: none; }
 .payTotal > span { display: grid; min-width: 0; }
 .payTotal strong { color: var(--sl-ink); font: 600 16px/22px var(--font-geist-sans), Outfit, system-ui, sans-serif; letter-spacing: -.011em; }
 .payTotal small { overflow: hidden; color: var(--sl-sub); font: 400 13px/18px var(--font-geist-sans), Outfit, system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }

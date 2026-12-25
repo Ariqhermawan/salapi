@@ -497,7 +497,7 @@ test("while a balance is checked every money screen draws it dimmed and keeps ea
   // Donate and Quick donate (one screen since K2): Donate and its handler wait for a confirmed balance.
   const donate = source("components/screens/CauseV2DonationScreen.tsx");
   assert.match(donate, /const checking = !spending\.value && !!spending\.checking;/);
-  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\) \|\| handlePending \|\| checking\}\n\s+aria-busy/);
+  assert.match(donate, /auth !== "signedIn" \|\| spending\.status !== "ready" \|\| \(usdcCause && !usdcLine\) \|\| handlePending \|\| checking;/);
   assert.match(donate, /handlePending \|\| checking \|\| claiming \|\| tipOpen\) return;/);
   assert.equal(count(donate, /checking=\{checking\}/g), 4, "the balance line under the quick amounts (4, its dollars beside local money included)");
   // Contribute: one gate for Review contribution and Contribute.

@@ -47,6 +47,10 @@ export function amountGo(review: (() => void) | null) {
   };
 }
 
+/** "You pay" over the Donate button: where "go" in the amount leads, as Donate has no review step. It never pays. */
+export const DONATE_TOTAL = "donate-total";
+export const toDonateTotal = () => document.getElementById(DONATE_TOTAL)?.focus({ preventScroll: true });
+
 /**
  * The big amount field in the currency it is typed in: a local amount is shown grouped ("1.500.000") and handed back
  * without the grouping, with the caret kept beside the same digit; dollars are shown as typed, as before. `row` goes on

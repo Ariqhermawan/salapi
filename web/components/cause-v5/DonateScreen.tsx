@@ -39,7 +39,7 @@ import { balanceMessage, balanceText } from "@/lib/i18n/insufficient-balance";
 import { openPasskeyApproval, passkeyApprovalMessage, usePasskeyCustody, type PasskeyWindow } from "@/lib/passkey-approval";
 import { donateTipDraft } from "@/lib/send-asset";
 import { NETWORK_FEE_ESTIMATE_STROOPS } from "@/lib/spend-check";
-import { amountInput } from "@/lib/ui/amount-input";
+import { amountGo, amountInput, DONATE_TOTAL, toDonateTotal } from "@/lib/ui/amount-input";
 import { KEPT_FORM, takeKept, useAddMoney } from "@/lib/ui/come-back";
 import { invalidateMoneyReads } from "@/lib/ui/private-cache";
 import { keepActivityAfterWrite } from "@/lib/ui/private-read";
@@ -457,7 +457,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
           <label htmlFor="cause-donation-amount">{t("Amount · USD").replace("USD", field.code)}</label>
           <AmountTapArea className={styles.amountInput} {...figure.row}><span>{field.symbol}</span><div className={styles.field} data-rolling={typing ? undefined : ""}>
             <input id="cause-donation-amount" data-testid="cause-v5-donation-amount"
-              inputMode="decimal" autoComplete="off" placeholder="0" {...figure.field} readOnly={busy}
+              inputMode="decimal" autoComplete="off" placeholder="0" {...figure.field} {...amountGo(canDonate ? toDonateTotal : null)} readOnly={busy}
               aria-invalid={(amount !== "" && (tooSmall || !!gap)) || undefined}
               onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />
             {!typing && <div className={styles.roll} data-empty={field.text === "" ? "" : undefined} aria-hidden="true"><MoneyFlow value={figure.shown || "0"} point={figure.point} /></div>}
@@ -524,7 +524,7 @@ export default function DonateScreen({ cause, actions, initialAmount = "", initi
     </div>
 
     {frame && createPortal(form ? <Guarded on={!info && !tipOpen && !claiming} step={ready} className={`${source.ctaBar} ${styles.payPanel}`} data-solo="" data-pay="" data-v5="">
-      <div className={styles.payTotal}>
+      <div id={DONATE_TOTAL} className={styles.payTotal} tabIndex={-1}>
         <span><strong>{t("You pay")}</strong><small>{tipDraft ? <>{withTip[0]}<em>{usdShort(tipCents)}</em>{withTip[1]}</> : t("From Salapi balance")}</small></span>
         <YouPay testId="cause-v5-you-pay" value={money((cents ?? 0) + tipCents)} field={field} cents={(cents ?? 0) + tipCents} typing={typing} />
       </div>

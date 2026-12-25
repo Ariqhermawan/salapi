@@ -31,8 +31,9 @@ export function collapsedCaretToEnd(input: HTMLInputElement) {
  * the caret always lands at the end. An empty amount is an empty value with a "0" placeholder, so the first digit
  * typed replaces the 0. The field keeps its own `inputMode="decimal"` (numeric keypad on iOS and Android); focusing
  * from the tap itself keeps the keyboard opening on iOS, which only allows it inside a user gesture.
+ * `suggested`: the amount is still the screen's own suggestion, so it is selected and the first digit typed replaces it.
  */
-export default function AmountTapArea({ onClick, onFocus, onBlur, ...props }: HTMLAttributes<HTMLDivElement>) {
+export default function AmountTapArea({ suggested, onClick, onFocus, onBlur, ...props }: HTMLAttributes<HTMLDivElement> & { suggested?: boolean }) {
   const click = (event: MouseEvent<HTMLDivElement>) => {
     onClick?.(event);
     const input = event.currentTarget.querySelector("input");
@@ -47,7 +48,12 @@ export default function AmountTapArea({ onClick, onFocus, onBlur, ...props }: HT
     const input = event.target;
     // No box ever (owner, 5 Dec 2026); a keyboard focus alone gets the underline under the number (CSS).
     if (input instanceof HTMLInputElement) event.currentTarget.dataset.focus = keyboardModality ? "keyboard" : "pointer";
-    if (input instanceof HTMLInputElement) requestAnimationFrame(() => { if (document.activeElement === input) collapsedCaretToEnd(input); });
+    if (!(input instanceof HTMLInputElement)) return;
+    const shown = input.value;
+    requestAnimationFrame(() => {
+      if (document.activeElement !== input) return;
+      if (suggested && input.value === shown) input.select(); else collapsedCaretToEnd(input);
+    });
   };
   const blur = (event: FocusEvent<HTMLDivElement>) => {
     onBlur?.(event);

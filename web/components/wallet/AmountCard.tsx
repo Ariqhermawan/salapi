@@ -49,11 +49,13 @@ type Props = {
   symbol?: string;
   /** The local currency being typed, which groups the digits; null for dollars. */
   local?: LocalCurrency | null;
+  /** The amount is still the one the screen suggested, not the person's: typing replaces it (AmountTapArea). */
+  suggested?: boolean;
   /** What the screen's review button does, for Enter in the field (amountGo); null while that button is off. */
   onGo?: (() => void) | null;
 };
 
-export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, still, accept = isAmountDraft, decimals, symbol = "$", local = null, onGo }: Props) {
+export default function AmountCard({ id, label, regionLabel, text, onChange, presets, presetsLabel, sub, invalid, off, still, accept = isAmountDraft, decimals, symbol = "$", local = null, suggested, onGo }: Props) {
   const [typing, setTyping] = useState(false);
   const figure = amountInput(text, local, next => { if (accept(next)) onChange(next); }, decimals);
   const input = useRef<HTMLInputElement>(null);
@@ -62,7 +64,7 @@ export default function AmountCard({ id, label, regionLabel, text, onChange, pre
   return <Typing.Provider value={typing}>
     <section className={styles.card} aria-label={regionLabel ?? (typeof label === "string" ? label : undefined)} data-off={off || undefined} inert={off || still || undefined}>
       <label htmlFor={id} className={styles.label}>{label}</label>
-      <AmountTapArea className={styles.figure} data-amount-row="" {...figure.row} {...long}>
+      <AmountTapArea className={styles.figure} suggested={suggested} data-amount-row="" {...figure.row} {...long}>
         <span className={styles.dollar} aria-hidden>{symbol}</span>
         <span className={styles.field} data-rolling={!typing || undefined}>
           <input ref={input} id={id} className={styles.input} inputMode="decimal" autoComplete="off" placeholder="0"
