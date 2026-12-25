@@ -630,12 +630,12 @@ export async function checkSendReceipt(asked: unknown) {
     if (!own && !closed && !await readConsumedConfirmationIntent(receiptId, "username_send")) return { ok: false as const, foreign: true as const, error: SEND_FOREIGN };
     if (!own) return { ok: false as const, unsent: true as const, error: "The connection dropped before this transfer was sent. Nothing left your wallet. Review it again to send it." };
     if (own === "open") return { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN };
-    const { status, hash } = own;
+    const { status, hash } = own, going = status === "submitting" || status === "pending";
+    // Asked without a review: this one may not be the transfer that was meant, so nothing is said of what became of it.
+    if (asked === null) return going ? { ok: false as const, pending: true as const, hash: null, error: SEND_STILL_OPEN } : { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "confirmed") return { ok: true as const, hash, link: txLink(hash) };
-    if (status === "submitting" || status === "pending")
+    if (going)
       return { ok: false as const, pending: true as const, hash, receiptId: receiptId as string, error: `Transaction status is unknown. Do not resubmit. Check Testnet hash ${hash}.` };
-    // Asked without a review: this one may not be the transfer that was meant.
-    if (asked === null) return { ok: false as const, error: SEND_NONE_OPEN };
     if (status === "expired") return { ok: false as const, expired: true as const, error: "This transaction expired before it reached Testnet. Nothing was sent." };
     return { ok: false as const, error: `Transaction failed on Testnet. hash=${hash}` };
   } catch {
